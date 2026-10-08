@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -232,9 +233,16 @@ func serve(ctx context.Context, args []string) error {
 	}
 	if is("worker") {
 		host, _ := os.Hostname()
+		guard := &egress.Guard{Logger: log}
+		// Local development only: reach provider fakes on loopback. Every other
+		// non-public address is still refused, and openbao installs ignore it.
+		if envBool("TASKIEM_DEV_EGRESS_LOOPBACK", false) && cfg.KMS == "local" {
+			log.Warn("TASKIEM_DEV_EGRESS_LOOPBACK: connectors may call loopback addresses")
+			guard.Blocked = func(a netip.Addr) bool { return !a.IsLoopback() && egress.BlockedAddr(a) }
+		}
 		for _, q := range cfg.Queues {
 			w := &runtime.Worker{Store: e.store, Registry: e.registry, Secrets: e.vault, Connections: e.vault,
-				Egress: &egress.Guard{Logger: log}, ID: host + "/" + q + "/" + strconv.Itoa(os.Getpid()), Queue: strings.TrimSpace(q), Logger: log}
+				Egress: guard, ID: host + "/" + q + "/" + strconv.Itoa(os.Getpid()), Queue: strings.TrimSpace(q), Logger: log}
 			tasks = append(tasks, w.Run)
 		}
 	}
