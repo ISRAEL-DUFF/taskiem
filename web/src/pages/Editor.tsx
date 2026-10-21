@@ -1,19 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Background, Controls, ReactFlow, useReactFlow, type Connection, type EdgeChange, type NodeChange } from "@xyflow/react";
 import type { Step, WorkflowDefinition } from "@sdk/wd";
-import { ApiError, get, post, put, type ConnectorInfo, type MergeConflict, type Problem, type TriggerInfo, type VersionInfo, type WorkflowSummary } from "../api";
-import { useAuth } from "../auth";
-import { StepNode, type StepFlowNode } from "../canvas/StepNode";
+import { ApiError, get, post, put, type ConnectorInfo, type JSONSchema, type MergeConflict, type Problem, type TriggerInfo, type VersionInfo, type WorkflowSummary, type EmailEndpoint } from "../api";
+import { useAdvanced, useAuth } from "../auth";
+import { SchedulePicker } from "../canvas/PlainPickers";
+import { sourcesFor } from "../lib/plaincanvas";
+import { StepNode, TRIGGER_NODE, TriggerNode, triggerCard, type StepFlowNode, type TriggerFlowNode } from "../canvas/StepNode";
 import { StepPanel } from "../canvas/StepPanel";
+import { FormTriggerEditor, startFormTrigger } from "../canvas/FormEditor";
+import { EmailAddressCard, EmailTriggerSettings } from "../canvas/EmailTrigger";
 import { connect, disconnect, freshId, newStep, removeStep, renameStep, toGraph, type Layout } from "../lib/graph";
 import { merge } from "../lib/schema";
 import { EnvSelect, useEnvironments, type Deployment } from "../environments";
 import { Badge, ErrorBox, Field, JsonInput, Modal, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { AIBuilder } from "./AIBuild";
+import { resolveSchema } from "../lib/values";
+import { SchemaForm } from "../forms/SchemaForm";
+import { NeedsList } from "./Readiness";
+import { ProblemLine } from "../forms/ProblemLine";
+import type { ReadyNeed, Readiness } from "../lib/readiness";
 
-const nodeTypes = { step: StepNode };
-const PALETTE: Step["type"][] = ["connector", "http", "code", "transform", "approval", "signal", "wait", "branch", "parallel", "foreach"];
+const nodeTypes = { step: StepNode, trigger: TriggerNode };
+const PALETTE: Step["type"][] = ["connector", "http", "code", "transform", "approval", "form", "signal", "wait", "branch", "parallel", "foreach"];
+
+/** The steps an owner adds without Advanced, in their words. */
+const PLAIN_PALETTE: [Step["type"], string][] = [
+  ["connector", "Use a service"],
+  ["approval", "Ask for approval"],
+  ["form", "Ask someone to fill in a form"],
+  ["wait", "Wait"],
+];
 
 interface Loaded {
   workflow: WorkflowSummary;
@@ -45,6 +62,7 @@ export function Editor() {
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const { can } = useAuth();
+  const advanced = useAdvanced();
   const wf = useLoad(() => get<Loaded>(`/v1/workflows/${id}`), [id]);
   const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
   const version = Number(params.get("v")) || wf.data?.workflow.latest_version || 0;
@@ -53,14 +71,69 @@ export function Editor() {
   const [def, setDef] = useState<WorkflowDefinition>();
   const [layout, setLayout] = useState<Layout>({});
   const [problems, setProblems] = useState<Problem[]>([]);
+  // A publish refused for what the version still needs.
+  const [needs, setNeeds] = useState<{ version: number; needs: ReadyNeed[] }>();
   const [selected, setSelected] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [tab, setTab] = useState<"canvas" | "settings" | "code" | "json" | "triggers">("canvas");
+  // ?tab=settings opens on the trigger (a new form opens on its questions).
+  const [tab, setTab] = useState<"canvas" | "settings" | "code" | "json" | "triggers">(() => (params.get("tab") === "settings" ? "settings" : "canvas"));
   const [notice, setNotice] = useState("");
   const [starting, setStarting] = useState(false);
   const [merge, setMerge] = useState<{ conflicts: MergeConflict[]; latest: number }>();
   const [ai, setAI] = useState(false);
+  // Full screen: the canvas and step panel over the whole window, for building.
+  const [full, setFull] = useState(false);
+  const [sideOpen, setSideOpen] = useState(true);
+  const box = useRef<HTMLDivElement>(null);
   const act = useAction();
+
+  // F toggles full screen, Esc leaves it; not while typing or in a dialog.
+  useEffect(() => {
+    if (tab !== "canvas") return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [contenteditable=true], .modal")) return;
+      if (e.key === "Escape") setFull(false);
+      else if (e.key === "f" || e.key === "F") setFull((f) => !f);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab]);
+  useEffect(() => {
+    if (!full) return;
+    document.documentElement.classList.add("no-scroll");
+    return () => document.documentElement.classList.remove("no-scroll");
+  }, [full]);
+  // Something to read outside the canvas (what publishing needs, an error, a
+  // merge to resolve) brings the page back.
+  useEffect(() => {
+    if (needs || act.error || merge) setFull(false);
+  }, [needs, act.error, merge]);
+  // The canvas fills the window below whatever sits above it on the page.
+  const hasDef = !!def;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "";
+    if (full) return;
+    const wide = window.matchMedia("(min-width: 861px)");
+    const fit = () => {
+      if (!wide.matches) {
+        el.style.height = "";
+        return;
+      }
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.height = `${Math.max(520, Math.floor(window.innerHeight - top - 24))}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.closest(".page") ?? document.body);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [tab, full, hasDef]);
 
   useEffect(() => {
     if (!doc.data) return;
@@ -85,20 +158,43 @@ export function Editor() {
     }, 600);
   };
 
+  const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
+  // An email trigger's card shows the address mail starts it at.
+  const emailTrigger = doc.data?.definition.trigger.type === "email";
+  const emailEndpoints = useLoad(
+    () => (emailTrigger ? get<{ endpoints: EmailEndpoint[] }>(`/v1/workflows/${id}/email`) : Promise.resolve({ endpoints: [] })),
+    [id, emailTrigger],
+  );
+  const emailAddress = emailEndpoints.data?.endpoints.find((e) => e.environment === "prod" && e.status === "live")?.address || undefined;
   const invalid = useMemo(() => (def ? problemSteps(def, problems) : new Set<string>()), [def, problems]);
   const graph = useMemo(() => (def ? toGraph(def, layout) : { nodes: [], edges: [] }), [def, layout]);
-  const nodes: StepFlowNode[] = graph.nodes.map((n) => ({
+  const stepNodes: StepFlowNode[] = graph.nodes.map((n) => ({
     id: n.id,
     type: "step",
     position: n.position,
     selected: n.id === selected,
+    measured: sizes[n.id],
     data: { step: n.step, invalid: invalid.has(n.id) },
   }));
+  // What starts it, left of the steps that need nothing, joined to them.
+  const trigger = def ? triggerCard(graph.nodes, def.trigger, { measured: sizes[TRIGGER_NODE], data: { detail: emailAddress } }) : null;
+  const nodes: (StepFlowNode | TriggerFlowNode)[] = trigger ? [trigger.node, ...stepNodes] : stepNodes;
+  const edges = trigger ? [...graph.edges, ...trigger.edges] : graph.edges;
 
-  const onNodesChange = (changes: NodeChange<StepFlowNode>[]) => {
+  const onNodesChange = (changes: NodeChange<StepFlowNode | TriggerFlowNode>[]) => {
     let l = layout;
     let steps = def?.steps;
+    // The canvas measures each card and reports it here; a card it has no
+    // size for stays hidden, so the sizes outlive reloads of the definition.
+    const measured = changes.filter((c) => c.type === "dimensions" && c.dimensions);
+    if (measured.length > 0)
+      setSizes((was) => {
+        const next = { ...was };
+        for (const c of measured) if (c.type === "dimensions" && c.dimensions) next[c.id] = c.dimensions;
+        return next;
+      });
     for (const c of changes) {
+      if ("id" in c && c.id === TRIGGER_NODE) continue;
       if (c.type === "position" && c.position) {
         l = { ...l, [c.id]: c.position };
         if (!c.dragging) saveLayout(l);
@@ -117,13 +213,13 @@ export function Editor() {
     for (const c of changes) {
       if (c.type === "remove" && steps) {
         const [source, target] = c.id.split("->");
-        if (source && target) steps = disconnect(steps, source, target);
+        if (source && target && source !== TRIGGER_NODE) steps = disconnect(steps, source, target);
       }
     }
     if (steps && steps !== def?.steps) editSteps(steps);
   };
   const onConnect = (c: Connection) => {
-    if (!def || !c.source || !c.target) return;
+    if (!def || !c.source || !c.target || c.source === TRIGGER_NODE) return;
     const next = connect(def.steps, c.source, c.target);
     if (!next) {
       setNotice("That connection would make a cycle.");
@@ -182,9 +278,15 @@ export function Editor() {
       try {
         r = await post(`/v1/workflows/${id}/versions/${v}/publish`);
       } catch (e) {
+        // Not ready: what it needs, each with its fix, instead of an error.
+        if (e instanceof ApiError && e.status === 422 && e.body.code === "not_ready") {
+          setNeeds({ version: v, needs: (e.body.needs as ReadyNeed[] | undefined) ?? [] });
+          return;
+        }
         if (e instanceof ApiError && e.status === 422) setProblems(e.problems as Problem[]);
         throw e;
       }
+      setNeeds(undefined);
       if (r.state === "pending_approval") {
         setNotice(`Version ${v} is waiting for a second person to publish it (Approvals → Publishing to review).`);
         wf.reload();
@@ -206,52 +308,81 @@ export function Editor() {
 
   return (
     <>
-      <div className="toolbar">
-        <h1 className="grow" style={{ margin: 0 }}>
-          {wf.data.workflow.name}
-        </h1>
-        <select
-          aria-label="Version"
-          value={version}
-          style={{ width: "auto" }}
-          onChange={(e) => {
-            if (dirty && !confirm("Discard unsaved changes?")) return;
-            setParams({ v: e.target.value });
-          }}
-        >
-          {wf.data.versions.map((v) => (
-            <option key={v.version} value={v.version}>
-              v{v.version} · {v.state}
-            </option>
-          ))}
-        </select>
-        {current && <Badge value={dirty ? "draft" : current.state} />}
-        {dirty && <span className="hint">unsaved</span>}
-        {can("workflow.edit") && !managed && (
-          <>
-            <button onClick={() => void validate()} disabled={act.busy}>
-              Validate
+      <p className="crumbs">
+        <Link to="/workflows" aria-label="Back to Workflows">
+          Workflows
+        </Link>
+      </p>
+      <div className="editor-head">
+        <div className="editor-title">
+          <h1>{wf.data.workflow.name}</h1>
+          {dirty ? (
+            <span className="badge warn">Unsaved changes</span>
+          ) : current?.state === "published" ? (
+            <span className="badge published">Live</span>
+          ) : (
+            current && <Badge value={current.state} />
+          )}
+        </div>
+        <div className="page-actions">
+          {(advanced || wf.data.versions.length > 1) && (
+            <select
+              aria-label="Version"
+              value={version}
+              style={{ width: "auto" }}
+              onChange={(e) => {
+                if (dirty && !confirm("Discard unsaved changes?")) return;
+                setParams({ v: e.target.value });
+              }}
+            >
+              {wf.data.versions.map((v) => (
+                <option key={v.version} value={v.version}>
+                  Version {v.version} · {v.state}
+                </option>
+              ))}
+            </select>
+          )}
+          {can("workflow.edit") && !managed && (
+            <>
+              {advanced && (
+                <button onClick={() => void validate()} disabled={act.busy}>
+                  Validate
+                </button>
+              )}
+              <button onClick={() => setAI(true)} disabled={act.busy || dirty} title={dirty ? "Save your changes first" : undefined}>
+                Change with AI
+              </button>
+              <button onClick={() => void act.run(() => save())} disabled={act.busy || !dirty}>
+                Save draft
+              </button>
+            </>
+          )}
+          {can("run.start") && wf.data.workflow.active_version && (
+            <button onClick={() => setStarting(true)} disabled={act.busy}>
+              Start run
             </button>
-            <button onClick={() => void act.run(() => save())} disabled={act.busy || !dirty}>
-              Save draft
+          )}
+          {can("workflow.publish") && !managed && (
+            <button className="primary" onClick={() => void publish()} disabled={act.busy || (!dirty && current?.state === "published")}>
+              Publish
             </button>
-            <button onClick={() => setAI(true)} disabled={act.busy || dirty} title={dirty ? "Save your changes first" : undefined}>
-              Change with AI
-            </button>
-          </>
-        )}
-        {can("workflow.publish") && !managed && (
-          <button className="primary" onClick={() => void publish()} disabled={act.busy || (!dirty && current?.state === "published")}>
-            Publish
-          </button>
-        )}
-        {can("run.start") && wf.data.workflow.active_version && (
-          <button onClick={() => setStarting(true)} disabled={act.busy}>
-            Start run
-          </button>
-        )}
+          )}
+        </div>
       </div>
       <ErrorBox error={act.error} />
+      {needs && (
+        <div>
+          <p>Version {needs.version} is saved, but not published yet: fix these, then publish again.</p>
+          <NeedsList
+            needs={needs.needs}
+            onChanged={() =>
+              void get<Readiness>(`/v1/workflows/${id}/versions/${needs.version}/readiness`).then((r) =>
+                setNeeds(r.ready ? undefined : { version: needs.version, needs: r.needs }),
+              )
+            }
+          />
+        </div>
+      )}
       <Deployments workflow={id} deployments={wf.data.deployments} canPromote={can("workflow.publish")} onChange={wf.reload} />
       {managed && (
         <div className="notice" role="status">
@@ -270,26 +401,67 @@ export function Editor() {
           <ul>
             {problems.map((p, i) => (
               <li key={i}>
-                <code>{p.path}</code> {p.message}
+                <ProblemLine p={p} onStep={setSelected} />
               </li>
             ))}
           </ul>
         </div>
       )}
       <div className="tabs" role="tablist">
-        {(["canvas", "settings", "code", "json", "triggers"] as const).map((t) => (
+        {(advanced ? (["canvas", "settings", "code", "json", "triggers"] as const) : (["canvas", "settings", "triggers"] as const)).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            {{ canvas: "Canvas", settings: "Trigger & settings", code: "Code", json: "JSON", triggers: "Endpoints" }[t]}
+            {(advanced ? { canvas: "Canvas", settings: "Trigger & settings", code: "Code", json: "JSON", triggers: "Endpoints" } : { canvas: "Steps", settings: "When it runs", code: "", json: "", triggers: "Web addresses" })[t]}
           </button>
         ))}
       </div>
       {tab === "canvas" && (
-        <div className="editor">
+        <div className={full ? "editor-full" : "editor-wrap"} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${wf.data.workflow.name}, full screen` : undefined}>
+          {full && (
+            <div className="full-bar">
+              <div className="editor-title">
+                <strong className="full-name">{wf.data.workflow.name}</strong>
+                {dirty ? <span className="badge warn">Unsaved changes</span> : current?.state === "published" ? <span className="badge published">Live</span> : current && <Badge value={current.state} />}
+                {problems.length > 0 && (
+                  <span className="badge failed">
+                    {problems.length} problem{problems.length > 1 ? "s" : ""}
+                  </span>
+                )}
+                {notice && <span className="hint full-notice">{notice}</span>}
+              </div>
+              <div className="page-actions">
+                {can("workflow.edit") && !managed && (
+                  <button onClick={() => void act.run(() => save())} disabled={act.busy || !dirty}>
+                    Save draft
+                  </button>
+                )}
+                {can("workflow.publish") && !managed && (
+                  <button className="primary" onClick={() => void publish()} disabled={act.busy || (!dirty && current?.state === "published")}>
+                    Publish
+                  </button>
+                )}
+                <button onClick={() => setFull(false)} title="Leave full screen (Esc)">
+                  <ExitFullIcon /> Exit full screen
+                </button>
+              </div>
+            </div>
+          )}
+        <div className={`editor${sideOpen ? "" : " no-side"}`} ref={box}>
           <div className="canvas">
+            <div className="canvas-tools">
+              {!full && (
+                <button onClick={() => setFull(true)} title="Full screen (F)" aria-label="Full screen">
+                  <FullIcon />
+                </button>
+              )}
+              <button onClick={() => setSideOpen((o) => !o)} aria-expanded={sideOpen} aria-controls="step-panel" title={sideOpen ? "Hide the step panel" : "Show the step panel"}>
+                <PanelIcon /> {sideOpen ? "Hide panel" : "Show panel"}
+              </button>
+            </div>
             <ReactFlow
               nodes={nodes}
-              edges={graph.edges}
+              edges={edges}
               nodeTypes={nodeTypes}
+              onNodeClick={(_, n) => (n.id === TRIGGER_NODE ? (setFull(false), setTab("settings")) : setSideOpen(true))}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
@@ -301,19 +473,25 @@ export function Editor() {
             >
               <Background />
               <Controls />
-              <FitOnChange count={def.steps.length} />
+              <FitOnChange count={def.steps.length} frame={`${full}${sideOpen}`} />
             </ReactFlow>
           </div>
-          <div className="side">
+          <div className="side" id="step-panel" hidden={!sideOpen}>
             {can("workflow.edit") && (
               <>
                 <div className="hint">Add a step{selected ? ` after ${selected}` : ""}:</div>
                 <div className="palette">
-                  {PALETTE.map((t) => (
-                    <button key={t} onClick={() => addStep(t)}>
-                      + {t}
-                    </button>
-                  ))}
+                  {advanced
+                    ? PALETTE.map((t) => (
+                        <button key={t} onClick={() => addStep(t)}>
+                          + {t}
+                        </button>
+                      ))
+                    : PLAIN_PALETTE.map(([t, words]) => (
+                        <button key={t} onClick={() => addStep(t)}>
+                          + {words}
+                        </button>
+                      ))}
                 </div>
               </>
             )}
@@ -322,6 +500,8 @@ export function Editor() {
                 key={sel.id}
                 step={sel}
                 others={def.steps.filter((s) => s.id !== sel.id).map((s) => s.id)}
+                names={Object.fromEntries(def.steps.map((s) => [s.id, s.name ?? ""]))}
+                sources={sourcesFor(def as Parameters<typeof sourcesFor>[0], sel.id, connectors.data?.connectors ?? [])}
                 connectors={connectors.data?.connectors ?? []}
                 onChange={(s) => editSteps(def.steps.map((x) => (x.id === sel.id ? s : x)))}
                 onRename={(to) => {
@@ -335,15 +515,17 @@ export function Editor() {
                   editSteps(removeStep(def.steps, sel.id));
                   setSelected(null);
                 }}
+                problems={stepProblemsOf(def, problems, sel.id)}
               />
             ) : (
               <p className="hint">Select a step to edit it. Drag from a step's right handle to another step to make it run after; select an arrow and press Delete to remove it.</p>
             )}
           </div>
         </div>
+        </div>
       )}
-      {tab === "settings" && <SettingsTab def={def} onChange={edit} connectors={connectors.data?.connectors ?? []} />}
-      {tab === "code" && (
+      {tab === "settings" && <SettingsTab workflow={id} def={def} onChange={edit} connectors={connectors.data?.connectors ?? []} problems={problems} />}
+      {advanced && tab === "code" && (
         <CodeTab
           def={def}
           onApply={(next, probs) => {
@@ -352,7 +534,7 @@ export function Editor() {
           }}
         />
       )}
-      {tab === "json" && (
+      {advanced && tab === "json" && (
         <div className="card">
           <p className="hint">The whole definition (wd/v1). Edits apply as you type, once the JSON is valid.</p>
           <JsonInput value={def} onChange={(v) => v && typeof v === "object" && edit(v as WorkflowDefinition)} rows={30} />
@@ -381,7 +563,7 @@ export function Editor() {
           )}
         </p>
       )}
-      {starting && <StartRun workflow={id} onClose={() => setStarting(false)} onStarted={(run) => nav(`/runs/${run}`)} />}
+      {starting && <StartRun workflow={id} def={def} onClose={() => setStarting(false)} onStarted={(run) => nav(`/runs/${run}`)} />}
       {ai && (
         <AIBuilder
           workflow={id}
@@ -408,7 +590,7 @@ export function Editor() {
 }
 
 /** Refits the view when steps are added or removed, so new steps are visible. */
-function FitOnChange({ count }: { count: number }) {
+function FitOnChange({ count, frame }: { count: number; frame: string }) {
   const rf = useReactFlow();
   const first = useRef(true);
   useEffect(() => {
@@ -418,11 +600,43 @@ function FitOnChange({ count }: { count: number }) {
     }
     const t = setTimeout(() => void rf.fitView({ maxZoom: 1, duration: 200 }), 30);
     return () => clearTimeout(t);
-  }, [count, rf]);
+  }, [count, frame, rf]);
   return null;
 }
 
-function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; onChange: (d: WorkflowDefinition) => void; connectors: ConnectorInfo[] }) {
+const FullIcon = () => (
+  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+    <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+  </svg>
+);
+const ExitFullIcon = () => (
+  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+    <path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" />
+  </svg>
+);
+const PanelIcon = () => (
+  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <rect x="2" y="2.5" width="12" height="11" rx="2" />
+    <path d="M10 2.5v11" />
+  </svg>
+);
+
+/** The validator's problems with one top-level step, at paths relative to it. */
+function stepProblemsOf(def: WorkflowDefinition, problems: Problem[], id: string): Problem[] {
+  const idx = def.steps.findIndex((s) => s.id === id);
+  const out: Problem[] = [];
+  for (const p of problems) {
+    for (const pre of [`/steps/${idx}`, `/steps/${id}`]) {
+      if (p.path === pre || p.path.startsWith(pre + "/")) {
+        out.push({ ...p, path: p.path.slice(pre.length) });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+function SettingsTab({ workflow, def, onChange, connectors, problems }: { workflow: string; def: WorkflowDefinition; onChange: (d: WorkflowDefinition) => void; connectors: ConnectorInfo[]; problems: Problem[] }) {
   const t = def.trigger;
   const cfg = (t.config ?? {}) as Record<string, unknown>;
   const setCfg = (patch: Record<string, unknown>) => onChange({ ...def, trigger: { ...t, config: merge(cfg, patch) } });
@@ -432,7 +646,9 @@ function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; o
     onChange({ ...def, settings: Object.keys(next).length ? next : undefined } as WorkflowDefinition);
   };
   const conn = connectors.find((c) => c.ref === cfg.connector);
+  const advanced = useAdvanced();
   return (
+    <>
     <div className="card" style={{ maxWidth: 760 }}>
       <Field label="Name">
         <input value={def.name} onChange={(e) => onChange({ ...def, name: e.target.value })} />
@@ -440,24 +656,29 @@ function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; o
       <Field label="Description">
         <textarea rows={2} value={def.description ?? ""} onChange={(e) => onChange({ ...def, description: e.target.value || undefined } as WorkflowDefinition)} />
       </Field>
-      <h2>Trigger</h2>
-      <Field label="Type">
+      <h2>{advanced ? "Trigger" : "When it runs"}</h2>
+      <Field label={advanced ? "Type" : "It runs"}>
         <select
           value={t.type}
           onChange={(e) => {
             const type = e.target.value as typeof t.type;
+            if (type === "form") return onChange(startFormTrigger(def));
             const config: Record<string, unknown> | undefined =
-              type === "webhook" ? { path: "/" + def.id.replace(/^wf_/, ""), auth: "hmac" } : type === "schedule" ? { cron: "0 9 * * 1-5" } : type === "connector_event" ? { connector: "paystack@1", trigger: "transfer_event" } : undefined;
+              type === "webhook" ? { path: "/" + def.id.replace(/^wf_/, ""), auth: "hmac" } : type === "schedule" ? { cron: "0 9 * * 1-5" } : type === "connector_event" ? { connector: "paystack@1", trigger: "transfer_event" } : type === "email" ? {} : undefined;
             onChange({ ...def, trigger: config ? { type, config } : { type } });
           }}
         >
-          <option value="manual">Manual / API</option>
-          <option value="webhook">Webhook</option>
-          <option value="schedule">Schedule</option>
-          <option value="connector_event">Connector event</option>
+          <option value="manual">{advanced ? "Manual / API" : "When someone starts it"}</option>
+          {(advanced || t.type === "webhook") && <option value="webhook">{advanced ? "Webhook" : "When another system calls it"}</option>}
+          <option value="schedule">{advanced ? "Schedule" : "On a schedule"}</option>
+          <option value="connector_event">{advanced ? "Connector event" : "When something happens in a service"}</option>
+          <option value="form">{advanced ? "Form" : "When someone fills in a form"}</option>
+          <option value="email">{advanced ? "Email" : "When an email comes in"}</option>
+          {!["manual", "webhook", "schedule", "connector_event", "form", "email"].includes(t.type) && <option value={t.type}>{t.type.replaceAll("_", " ")}</option>}
         </select>
       </Field>
-      {t.type === "webhook" && (
+      {t.type === "webhook" && !advanced && <p className="hint">Another system starts it at its web address (under Web addresses). Turn on Advanced in Settings to change how.</p>}
+      {t.type === "webhook" && advanced && (
         <>
           <div className="row">
             <Field label="Path">
@@ -476,7 +697,8 @@ function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; o
           </Field>
         </>
       )}
-      {t.type === "schedule" && (
+      {t.type === "schedule" && !advanced && <SchedulePicker cron={String(cfg.cron ?? "")} onChange={(cron) => setCfg({ cron, timezone: cfg.timezone ?? "Africa/Lagos" })} />}
+      {t.type === "schedule" && advanced && (
         <div className="row">
           <Field label="Cron" hint="Five fields: minute hour day month weekday">
             <input className="mono" value={String(cfg.cron ?? "")} onChange={(e) => setCfg({ cron: e.target.value })} />
@@ -500,10 +722,12 @@ function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; o
                   ))}
               </select>
             </Field>
-            <Field label="Trigger">
+            <Field label={advanced ? "Trigger" : "What happens"}>
               <select value={String(cfg.trigger ?? "")} onChange={(e) => setCfg({ trigger: e.target.value })}>
                 {conn?.triggers.map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>
+                    {advanced ? x : x.replace(/_event$/, "").replace(/_/g, " ")}
+                  </option>
                 ))}
               </select>
             </Field>
@@ -519,9 +743,16 @@ function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; o
           </Field>
         </>
       )}
-      <h2>Inputs schema</h2>
-      <p className="hint">JSON Schema for trigger.body; fields marked "x-pii" are encrypted per data subject.</p>
-      <JsonInput value={def.inputs?.schema} onChange={(v) => onChange({ ...def, inputs: v === undefined ? undefined : { schema: v as object } } as WorkflowDefinition)} rows={8} />
+      {t.type === "email" && <EmailTriggerSettings config={cfg} onChange={setCfg} />}
+      {t.type !== "form" && t.type !== "email" && advanced && (
+        <>
+          <h2>Inputs schema</h2>
+          <p className="hint">JSON Schema for trigger.body; fields marked "x-pii" are encrypted per data subject.</p>
+          <JsonInput value={def.inputs?.schema} onChange={(v) => onChange({ ...def, inputs: v === undefined ? undefined : { schema: v as object } } as WorkflowDefinition)} rows={8} />
+        </>
+      )}
+      {advanced && (
+      <>
       <h2>Run settings</h2>
       <div className="row">
         <Field label="Run timeout">
@@ -539,7 +770,12 @@ function SettingsTab({ def, onChange, connectors }: { def: WorkflowDefinition; o
           <input type="number" min={1} value={settings.max_concurrency ?? ""} onChange={(e) => setSettings({ max_concurrency: e.target.value ? Number(e.target.value) : undefined })} />
         </Field>
       </div>
+      </>
+      )}
     </div>
+    {t.type === "form" && <FormTriggerEditor def={def} onChange={onChange} problems={problems} />}
+    {t.type === "email" && <EmailAddressCard workflow={workflow} />}
+    </>
   );
 }
 
@@ -555,6 +791,8 @@ function Endpoints({ workflow }: { workflow: string }) {
   const { data, error } = useLoad(() => get<{ triggers: TriggerInfo[] }>(`/v1/workflows/${workflow}/triggers`), [workflow]);
   const act = useAction();
   const [made, setMade] = useState<SigningSecret | null>(null);
+  // Production only, unless asked: the other environments are rehearsals.
+  const [allEnvs, setAllEnvs] = useState(false);
   if (error) return <ErrorBox error={error} />;
   if (!data) return null;
   if (data.triggers.length === 0) return <div className="empty card">The published version is started manually or through the API: POST /v1/workflows/{workflow}/runs.</div>;
@@ -580,12 +818,12 @@ function Endpoints({ workflow }: { workflow: string }) {
           <tr>
             <th>Environment</th>
             <th>Type</th>
-            <th>Endpoint or schedule</th>
+            <th>Web address or schedule</th>
             <th>Version</th>
           </tr>
         </thead>
         <tbody>
-          {data.triggers.map((t) => (
+          {data.triggers.filter((t) => allEnvs || t.environment === "prod" || !data.triggers.some((x) => x.environment === "prod")).map((t) => (
             <tr key={t.id}>
               <td>{t.environment}</td>
               <td>{t.type.replaceAll("_", " ")}</td>
@@ -598,6 +836,13 @@ function Endpoints({ workflow }: { workflow: string }) {
                   </div>
                 )}
                 {t.url && !t.remote && <code>{window.location.origin + t.url}</code>}
+                {t.url && !t.remote && <div className="hint">{endpointPurpose(t)}</div>}
+                {t.email && (
+                  <>
+                    <code>{t.email}</code>
+                    <div className="hint">Email sent or forwarded to this address starts the workflow (see When it runs).</div>
+                  </>
+                )}
                 {t.secret_name && t.auth !== "none" && (
                   <div className="hint">
                     Signed with the secret {t.secret_name} ({t.auth}){" "}
@@ -619,16 +864,32 @@ function Endpoints({ workflow }: { workflow: string }) {
           ))}
         </tbody>
       </table>
+      {data.triggers.some((t) => t.environment !== "prod") && (
+        <button className="link" onClick={() => setAllEnvs(!allEnvs)}>
+          {allEnvs ? "Show production only" : "Show the other environments"}
+        </button>
+      )}
     </>
   );
+}
+
+/** What a trigger's web address is for, in plain words. */
+export function endpointPurpose(t: TriggerInfo): string {
+  if (t.type === "webhook") return "Give this address to the system that sends you the data, such as your website or shop.";
+  const service = t.service ?? t.connector?.split("@")[0] ?? "the service";
+  if (t.polled) return `Taskiem checks ${service} for new events every few minutes. To get them at once, you can also add this address in ${service}'s dashboard; it is optional.`;
+  return `Add this address in ${service}'s dashboard, so ${service} tells Taskiem when something happens.`;
 }
 
 /** Which version each environment runs, and promotion into gated ones. */
 function Deployments({ workflow, deployments, canPromote, onChange }: { workflow: string; deployments: Deployment[]; canPromote: boolean; onChange: () => void }) {
   const envs = useEnvironments();
   const act = useAction();
+  const advanced = useAdvanced();
   const list = envs.data?.environments ?? [];
-  if (list.length === 0) return null;
+  // One business, one place it runs: environments show with Advanced, or
+  // once someone has set up promotion between them.
+  if (list.length === 0 || (!advanced && !list.some((e) => e.promotion_from))) return null;
   const at = (env: string) => deployments.find((d) => d.environment === env);
   return (
     <div className="deployments hint" aria-label="Deployments">
@@ -662,18 +923,37 @@ function Deployments({ workflow, deployments, canPromote, onChange }: { workflow
   );
 }
 
-function StartRun({ workflow, onClose, onStarted }: { workflow: string; onClose: () => void; onStarted: (run: string) => void }) {
+function StartRun({ workflow, def, onClose, onStarted }: { workflow: string; def?: WorkflowDefinition; onClose: () => void; onStarted: (run: string) => void }) {
   const [input, setInput] = useState<unknown>({});
   const [env, setEnv] = useState("prod");
+  const [advanced, setAdvanced] = useState(false);
+  // Environments and raw input are for businesses with Advanced on.
+  const technical = useAdvanced();
   const act = useAction();
+  // A form from the workflow's inputs, as chat's run asks them (N5).
+  const schema = resolveSchema(def?.inputs?.schema as JSONSchema | undefined, (def?.types ?? {}) as Record<string, JSONSchema>);
+  const asks = !!schema?.properties && Object.keys(schema.properties).length > 0;
   return (
     <Modal title="Start a run" onClose={onClose}>
-      <Field label="Environment">
-        <EnvSelect value={env} onChange={setEnv} />
-      </Field>
-      <Field label="Input (trigger.body)">
-        <JsonInput value={input} onChange={setInput} rows={8} />
-      </Field>
+      {technical && (
+        <Field label="Environment">
+          <EnvSelect value={env} onChange={setEnv} />
+        </Field>
+      )}
+      {asks && !advanced ? (
+        <SchemaForm schema={schema as JSONSchema} value={input as Record<string, unknown> | undefined} onChange={setInput} expressions={false} />
+      ) : technical || advanced ? (
+        <Field label="Input (JSON)" data-technical>
+          <JsonInput value={input} onChange={setInput} rows={8} />
+        </Field>
+      ) : (
+        <p>{def?.name ?? "This workflow"} needs nothing from you to start. Start it now to see it work.</p>
+      )}
+      {asks && technical && (
+        <label className="inline hint" data-technical>
+          <input type="checkbox" checked={advanced} onChange={(e) => setAdvanced(e.target.checked)} /> Advanced: enter JSON
+        </label>
+      )}
       <ErrorBox error={act.error} />
       <div className="toolbar">
         <button
@@ -713,7 +993,7 @@ function CodeTab({ def, onApply }: { def: WorkflowDefinition; onApply: (def: Wor
   }, [def]);
   const changed = base !== undefined && code !== base;
   return (
-    <div className="card">
+    <div className="card" data-technical>
       <p className="hint">
         This workflow as TypeScript with <code>@taskiem/sdk</code>, the same code <code>taskiem codegen</code> writes. Edit it and apply: the code is
         compiled to a definition, and the canvas shows the result. Expressions are arrow functions or CEL strings; logic belongs in code steps.

@@ -5,6 +5,7 @@ package ingest
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -162,6 +163,19 @@ func Check(def *wd.Definition, reg connector.Lookup) error {
 			return fmt.Errorf("a ussd trigger needs a service_code")
 		}
 		return nil
+	case "storefront":
+		switch str(c, "action") {
+		case "order", "enquiry", "callback", "booking":
+			return nil
+		}
+		return fmt.Errorf("a storefront trigger's action is order, enquiry, callback or booking")
+	case "form":
+		// The pages, conditions and fields are checked by wd.Validate.
+		_, err := def.FormTriggerConfig()
+		return err
+	case "email":
+		// The senders and attachments are checked by the schema.
+		return nil
 	}
 	return fmt.Errorf("%s triggers are not available yet", def.Trigger.Type)
 }
@@ -206,6 +220,20 @@ func SyncEnvironments(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, envs
 			return err
 		}
 	}
+	// A workflow that no longer has a form trigger closes its form.
+	if def.Trigger.Type != "form" {
+		if _, err := tx.Exec(ctx, `UPDATE form_endpoints SET status = 'closed', updated_at = now()
+			WHERE workflow_id = $1 AND environment = ANY ($2) AND status IN ('live', 'paused')`, wf, envs); err != nil {
+			return err
+		}
+	}
+	// One that no longer starts from email stops taking mail.
+	if def.Trigger.Type != "email" {
+		if _, err := tx.Exec(ctx, `UPDATE email_endpoints SET status = 'closed', updated_at = now()
+			WHERE workflow_id = $1 AND environment = ANY ($2) AND status = 'live'`, wf, envs); err != nil {
+			return err
+		}
+	}
 	for _, env := range envs {
 		id := uuid.Must(uuid.NewV7())
 		switch def.Trigger.Type {
@@ -247,10 +275,84 @@ func SyncEnvironments(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, envs
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, service_code)
 				VALUES ($1, $2, $3, $4, $5, 'ussd', $6)`, id, tenant, wf, version, env, code)
+		case "storefront":
+			// One workflow per storefront form in an environment: a
+			// submission starts the one deployed for its form.
+			action := str(c, "action")
+			var other string
+			e := tx.QueryRow(ctx, `SELECT w.name FROM triggers t JOIN workflows w ON w.id = t.workflow_id
+				WHERE t.type = 'storefront' AND t.environment = $1 AND t.storefront_action = $2 AND t.workflow_id <> $3`, env, action, wf).Scan(&other)
+			if e == nil {
+				return fmt.Errorf("%w: the storefront's %s form already starts workflow %q in %s", ErrTriggerTaken, action, other, env)
+			}
+			if !errors.Is(e, pgx.ErrNoRows) {
+				return e
+			}
+			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, storefront_action)
+				VALUES ($1, $2, $3, $4, $5, 'storefront', $6)`, id, tenant, wf, version, env, action)
+		case "form":
+			// The form is live at its endpoint's public id, which stays
+			// the same across versions; a paused or closed form stays so.
+			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type)
+				VALUES ($1, $2, $3, $4, $5, 'form')`, id, tenant, wf, version, env)
+			if err == nil {
+				_, err = tx.Exec(ctx, `INSERT INTO form_endpoints (id, tenant_id, workflow_id, environment, public_id, version, form)
+					VALUES ($1, $2, $3, $4, $5, $6, $7)
+					ON CONFLICT (workflow_id, environment) DO UPDATE SET version = EXCLUDED.version, form = EXCLUDED.form, updated_at = now()`,
+					uuid.Must(uuid.NewV7()), tenant, wf, env, NewFormID(), version, formCopy(def))
+			}
+		case "email":
+			// Mail is taken at the endpoint's address, which stays the same
+			// across versions; a closed one opens again (a suspended one
+			// stays so).
+			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type)
+				VALUES ($1, $2, $3, $4, $5, 'email')`, id, tenant, wf, version, env)
+			if err == nil {
+				_, err = tx.Exec(ctx, `INSERT INTO email_endpoints (id, tenant_id, workflow_id, environment, public_id, version)
+					VALUES ($1, $2, $3, $4, $5, $6)
+					ON CONFLICT (workflow_id, environment) DO UPDATE SET version = EXCLUDED.version,
+					  status = CASE WHEN email_endpoints.status = 'suspended' THEN 'suspended' ELSE 'live' END, updated_at = now()`,
+					uuid.Must(uuid.NewV7()), tenant, wf, env, NewFormID(), version)
+			}
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// NewFormID is a form's public id: 12 random lowercase letters and digits
+// (60 bits; 32 letters, so unbiased), in the form's address.
+func NewFormID() string {
+	const alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
+}
+
+// formCopy is what the form host may read of a form's definition: its
+// trigger, inputs schema and the types it uses, never the steps.
+func formCopy(def *wd.Definition) []byte {
+	out := map[string]json.RawMessage{}
+	if t, err := json.Marshal(def.Trigger); err == nil {
+		out["trigger"] = t
+	}
+	if def.RawInputs != nil {
+		if in, err := json.Marshal(def.RawInputs); err == nil {
+			out["inputs"] = in
+		}
+	}
+	if len(def.RawTypes) > 0 {
+		if ty, err := json.Marshal(def.RawTypes); err == nil {
+			out["types"] = ty
+		}
+	}
+	raw, _ := json.Marshal(out)
+	return raw
 }

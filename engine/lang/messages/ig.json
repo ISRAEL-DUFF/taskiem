@@ -4,6 +4,50 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "agent.consent_locked": {
+      "text": "Koodu ezighi ezi dị ọtụtụ. Rịọ onye ọrụ ahụ ka o nye gị koodu ọhụrụ.",
+      "reviewed": false
+    },
+    "agent.consent_none": {
+      "text": "Ọ dịghị azụmahịa na-echere nkwenye gị. Rịọ onye ọrụ ahụ ka ọ malite ọzọ.",
+      "reviewed": false
+    },
+    "agent.consent_ok": {
+      "text": "Daalụ. {agent} ({code}), onye ọrụ Taskiem, nwere ike ịhazi peeji {business} n'ime awa 24 na-abịa. Ziga STOP AGENT ebe a mgbe ọ bụla ka ịkwụsị ya.",
+      "reviewed": false
+    },
+    "agent.consent_taken": {
+      "text": "Ejikọtala nọmba a na akaụntụ Taskiem ọzọ, ya mere ọ pụghị ikwenye maka azụmahịa a.",
+      "reviewed": false
+    },
+    "agent.consent_wrong": {
+      "text": "Koodu ahụ ezighi ezi. Lee koodu dị na ihuenyo onye ọrụ ahụ, ma ziga AGREE na koodu ahụ ọzọ.",
+      "reviewed": false
+    },
+    "agent.none_to_stop": {
+      "text": "Ọ dịghị onye ọrụ na-arụ ọrụ na azụmahịa gị ugbu a.",
+      "reviewed": false
+    },
+    "agent.page_live": {
+      "text": "Peeji {business} adịla ndụ: {link}\nZiga MY PAGE ebe a mgbe ọ bụla iji gbanwee ọnụahịa, tinye ngwaahịa ma ọ bụ hụ ịtụ.",
+      "reviewed": false
+    },
+    "agent.share_button": {
+      "text": "Kesaa nọmba m",
+      "reviewed": false
+    },
+    "agent.share_number": {
+      "text": "Iji kwenye, pịa Share my number n'okpuru. Telegram ga-ezitere Taskiem nọmba dị na akaụntụ gị, ka Taskiem mara na ọ bụ nke gị.",
+      "reviewed": false
+    },
+    "agent.share_own": {
+      "text": "Kesaa nọmba nke gị site na bọtịnụ ahụ, ọ bụghị nke onye ọzọ. Ziga AGREE na koodu ahụ ọzọ ka ịmalite ọzọ.",
+      "reviewed": false
+    },
+    "agent.stopped": {
+      "text": "O mechaala. {agents} enweghịzi ike ịrụ ọrụ na azụmahịa gị.",
+      "reviewed": false
+    },
     "approval.status.approved": {
       "text": "kwadoro",
       "reviewed": false
@@ -48,8 +92,16 @@
       "text": "Jụ",
       "reviewed": false
     },
+    "button.yes": {
+      "text": "Ee",
+      "reviewed": false
+    },
     "button.yes_add": {
       "text": "Ee, tinye ya",
+      "reviewed": false
+    },
+    "button.yes_publish": {
+      "text": "Ee, bipụta ya",
       "reviewed": false
     },
     "button.yes_run": {
@@ -58,6 +110,78 @@
     },
     "button.yes_save": {
       "text": "Ee, chekwaa ya",
+      "reviewed": false
+    },
+    "customer.booking_confirmed": {
+      "text": "Edokwala: {service}, {when}. Iji gbanwee ma ọ bụ kagbuo: {link}",
+      "reviewed": false
+    },
+    "customer.booking_declined": {
+      "text": "Ndo, anyị enweghị ike ịnabata ndokwa gị {reference} ({service}, {when}). Biko họrọ oge ọzọ: ị nwere ike idokwa ọzọ.",
+      "reviewed": false
+    },
+    "customer.booking_declined_refund": {
+      "text": "Ndo, anyị enweghị ike ịnabata ndokwa gị {reference} ({service}, {when}). A ga-alaghachi gị ego gị.",
+      "reviewed": false
+    },
+    "customer.booking_moved": {
+      "text": "Ebugara ndokwa gị {reference} na {when}. Iji gbanwee ma ọ bụ kagbuo: {link}",
+      "reviewed": false
+    },
+    "customer.booking_pay": {
+      "text": "Iji jide ndokwa gị {reference}, kwụọ {total} n'ime otu ụbọchị: {url}",
+      "reviewed": false
+    },
+    "customer.booking_reminder_day": {
+      "text": "Ncheta: {service} echi, {when} ({reference}). Iji gbanwee ma ọ bụ kagbuo: {link}",
+      "reviewed": false
+    },
+    "customer.booking_reminder_hours": {
+      "text": "Anyị ga-ahụ gị n'oge na-adịghị anya: {service} na {when} ({reference}).",
+      "reviewed": false
+    },
+    "customer.callback_thanks": {
+      "text": "Daalụ. Anyị ga-akpọghachi gị n'oge na-adịghị anya ({reference}).",
+      "reviewed": false
+    },
+    "customer.enquiry_thanks": {
+      "text": "Anyị anatala ajụjụ gị ({reference}) ma anyị ga-aza n'oge na-adịghị anya.",
+      "reviewed": false
+    },
+    "customer.order_confirmed_delivery": {
+      "text": "E kwadoola iwu gị {reference}. Anyị ga-ebuga ya n'oge na-adịghị anya.",
+      "reviewed": false
+    },
+    "customer.order_confirmed_pickup": {
+      "text": "E kwadoola iwu gị {reference}. Anyị ga-ezitere gị ozi mgbe ọ dị njikere ka ị bịa nara ya.",
+      "reviewed": false
+    },
+    "customer.order_declined": {
+      "text": "Ndo, anyị enweghị ike ịnabata iwu gị {reference}.",
+      "reviewed": false
+    },
+    "customer.order_declined_refund": {
+      "text": "Ndo, anyị enweghị ike ịnabata iwu gị {reference}. A ga-alaghachi gị ego gị {total}.",
+      "reviewed": false
+    },
+    "customer.order_link_expired": {
+      "text": "Njikọ ịkwụ ụgwọ maka {reference} agwụla, ya mere a kagburu iwu ahụ. Ị nwere ike ịzụ ọzọ.",
+      "reviewed": false
+    },
+    "customer.order_paid_delivery": {
+      "text": "Anatala ụgwọ maka {reference}. Anyị ga-ebuga ya n'oge na-adịghị anya.",
+      "reviewed": false
+    },
+    "customer.order_paid_pickup": {
+      "text": "Anatala ụgwọ maka {reference}. Anyị ga-ezitere gị ozi mgbe ọ dị njikere ka ị bịa nara ya.",
+      "reviewed": false
+    },
+    "customer.order_pay": {
+      "text": "Anabatala iwu gị {reference}. Kwụọ {total} ebe a n'ime otu ụbọchị: {url}",
+      "reviewed": false
+    },
+    "customer.order_ready": {
+      "text": "{name}: iwu gị {reference} adịla njikere.",
       "reviewed": false
     },
     "lang.current": {
@@ -78,6 +202,38 @@
     },
     "lang.unavailable": {
       "text": "{name} adịghị ebe a. Asụsụ dị ebe a: {languages}.",
+      "reviewed": false
+    },
+    "ready.connection_ambiguous": {
+      "text": "Ị nwere njikọ {service} karịa otu; họrọ nke a ga-eji.",
+      "reviewed": false
+    },
+    "ready.connection_disabled": {
+      "text": "Agbanyụọla njikọ {service} gị; gbanye ya ma ọ bụ jikọọ ya ọzọ.",
+      "reviewed": false
+    },
+    "ready.connection_expired": {
+      "text": "Njikọ {service} gị agwụla; jikọọ ya ọzọ.",
+      "reviewed": false
+    },
+    "ready.connection_missing": {
+      "text": "Jikọọ {service}.",
+      "reviewed": false
+    },
+    "ready.role": {
+      "text": "Ọ dịbeghị onye nwere ọrụ {role}, ya mere a ga-ajụ ndị nwe ya; nye ya mmadụ ma ọ bụrụ na ha kwesịrị ikpebi.",
+      "reviewed": false
+    },
+    "ready.secret": {
+      "text": "Tinye uru nzuzo {name}.",
+      "reviewed": false
+    },
+    "ready.table": {
+      "text": "Mee tebụl {name}.",
+      "reviewed": false
+    },
+    "ready.variable": {
+      "text": "Dejupụta {name}.",
       "reviewed": false
     },
     "run.status.cancelled": {
@@ -110,6 +266,26 @@
     },
     "sms.reconcile": {
       "text": "Ana-enyocha aririo gi {reference}. Anyi ga-agwa gi.",
+      "reviewed": false
+    },
+    "tg.button_expired": {
+      "text": "Bọtịnụ ahụ agwụla oge. Zipu *approvals* ka ị nweta nnabata gị ndị ka mepere emepe ọzọ.",
+      "reviewed": false
+    },
+    "tg.link_invalid": {
+      "text": "Njikọ ahụ agwụla oge ma ọ bụ ejirila ya mee ihe. Mepụta nke ọhụrụ n'okpuru Telegram na {where}.",
+      "reviewed": false
+    },
+    "tg.link_taken": {
+      "text": "Ejikọọla akaụntụ Telegram a na akaụntụ Taskiem ọzọ. Buru ụzọ wepụ ya n'ebe ahụ.",
+      "reviewed": false
+    },
+    "tg.linked": {
+      "text": "Ejikọọla akaụntụ Telegram a na akaụntụ Taskiem gị ugbu a. Zipu *help* ka ịhụ ihe ị nwere ike ime ebe a.",
+      "reviewed": false
+    },
+    "tg.unbound": {
+      "text": "Akaụntụ Telegram a ejikọbeghị ya na akaụntụ Taskiem ọ bụla. Iji jiri Taskiem ebe a, banye, mepee {where}, ma họrọ Link Telegram: ọ ga-emepe mkparịta ụka a site na njikọ otu oge.",
       "reviewed": false
     },
     "ussd.busy": {
@@ -260,6 +436,10 @@
       "text": "Ọ na-eche nkwado ndị ọzọ.",
       "reviewed": false
     },
+    "wa.approval.sole": {
+      "text": "Ọ bụ naanị gị nwere ike ịkwado nke a.",
+      "reviewed": false
+    },
     "wa.approval.stale": {
       "text": "Bọtịnụ ahụ adịghịzi mma. Ziga *approvals* ka ị hụ ihe na-eche gị.",
       "reviewed": false
@@ -270,6 +450,110 @@
     },
     "wa.approvals.none": {
       "text": "Ọ dịghị ihe na-eche gị.",
+      "reviewed": false
+    },
+    "wa.booking.bad_day": {
+      "text": "Aghọtaghị m ụbọchị ahụ. Nwaa: *off 25 Dec*",
+      "reviewed": false
+    },
+    "wa.booking.bad_time": {
+      "text": "Aghọtaghị m oge ahụ. Nwaa: *move AD-7QX4KD to Sat 11:00*",
+      "reviewed": false
+    },
+    "wa.booking.cancelled": {
+      "text": "A kagburu ndebanye oge {ref}. A ga-agwa onye ahịa.",
+      "reviewed": false
+    },
+    "wa.booking.confirm_cancel": {
+      "text": "Kagbuo ndebanye oge {ref}: {service}, {when}? A ga-agwa onye ahịa site na ozi.",
+      "reviewed": false
+    },
+    "wa.booking.confirm_move": {
+      "text": "Bugharịa ndebanye oge {ref} ({service}) site na {from} gaa {to}? A ga-agwa onye ahịa site na ozi.",
+      "reviewed": false
+    },
+    "wa.booking.confirm_off": {
+      "text": "Zuo ike na {day}? A gaghị enye oge n'ụbọchị ahụ. Ndebanye oge dị na ya: {count}. Ha ga-anọ ruo mgbe ị bugharịrị ma ọ bụ kagbuo ha.",
+      "reviewed": false
+    },
+    "wa.booking.confirm_refund": {
+      "text": "Laghachi {total} nye onye ahịa maka {ref}? Ọ si n'ego Paystack gị, ọ ga-eru ha n'ime ụbọchị ọrụ 5 ruo 10.",
+      "reviewed": false
+    },
+    "wa.booking.confirm_reminder": {
+      "text": "Zaa *yes* iji chekwaa mgbanwe ahụ, ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.booking.denied": {
+      "text": "Ịgbanwe ndebanye oge chọrọ ikike ụlọ ahịa (storefront.manage).",
+      "reviewed": false
+    },
+    "wa.booking.left": {
+      "text": "Ọ dịghị ihe gbanwere.",
+      "reviewed": false
+    },
+    "wa.booking.list_today": {
+      "text": "Ndebanye oge taa:",
+      "reviewed": false
+    },
+    "wa.booking.list_week": {
+      "text": "Ndebanye oge n'ụbọchị 7 na-abịa:",
+      "reviewed": false
+    },
+    "wa.booking.moved": {
+      "text": "A bugharịrị ndebanye oge {ref} gaa {to}. A ga-agwa onye ahịa.",
+      "reviewed": false
+    },
+    "wa.booking.none_today": {
+      "text": "Enweghị ndebanye oge taa.",
+      "reviewed": false
+    },
+    "wa.booking.none_week": {
+      "text": "Enweghị ndebanye oge n'ụbọchị 7 na-abịa.",
+      "reviewed": false
+    },
+    "wa.booking.not_found": {
+      "text": "Enweghị ndebanye oge {ref} a ga-agbanwe.",
+      "reviewed": false
+    },
+    "wa.booking.nothing_to_refund": {
+      "text": "Enweghị ịkwụ ụgwọ a ga-alaghachi maka {ref}.",
+      "reviewed": false
+    },
+    "wa.booking.off_already": {
+      "text": "{day} bụbu ụbọchị izu ike.",
+      "reviewed": false
+    },
+    "wa.booking.off_done": {
+      "text": "{day} bụ ụbọchị izu ike: a gaghị enye oge.",
+      "reviewed": false
+    },
+    "wa.booking.refund_failed": {
+      "text": "Paystack alaghachighị {ref}: {why}. Ego ahụ ka dị; ị nwere ike ịnwa ọzọ, ma ọ bụ laghachi ya na Paystack.",
+      "reviewed": false
+    },
+    "wa.booking.refund_hint": {
+      "text": "A kwụrụ ụgwọ ya: zaa *refund {ref}* iji laghachi ego onye ahịa.",
+      "reviewed": false
+    },
+    "wa.booking.refunded": {
+      "text": "Amalitela ịlaghachi {total} maka {ref}. A ga-agwa onye ahịa.",
+      "reviewed": false
+    },
+    "wa.booking.taken": {
+      "text": "{to} adịghị efu. Họrọ oge ọzọ.",
+      "reviewed": false
+    },
+    "wa.booking.unconfirmed": {
+      "text": "(ekwenyebeghị ya)",
+      "reviewed": false
+    },
+    "wa.build.ask_setting": {
+      "text": "Gịnị ka *{name}* ga-abụ? Zaa ya, ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.build.before_publish": {
+      "text": "Tupu e nwee ike ibipụta ya:",
       "reviewed": false
     },
     "wa.build.budget": {
@@ -332,6 +616,10 @@
       "text": "Achọrọ m nkọwa {count} ọzọ iji mezue ya. Ziga *cancel* ka ịkwụsị.",
       "reviewed": false
     },
+    "wa.build.needs": {
+      "text": "Tupu ya enwee ike ịrụ ọrụ:",
+      "reviewed": false
+    },
     "wa.build.not_saved": {
       "text": "Ọ dị mma, a chekwaghị ihe ọ bụla.",
       "reviewed": false
@@ -340,12 +628,20 @@
       "text": "Edobeghị iwu site na AI na Taskiem a. Ị nwere ike iwu usoro ọrụ na ngwa weebụ.",
       "reviewed": false
     },
+    "wa.build.offer_publish": {
+      "text": "Ka m bipụta *{name}* ugbu a ka ọ malite ọrụ? Zaa *yes* ma ọ bụ *no*.",
+      "reviewed": false
+    },
+    "wa.build.publish_later": {
+      "text": "Mgbe ị dị njikere, ziga *publish {name}*.",
+      "reviewed": false
+    },
     "wa.build.refused": {
       "text": "Enweghị m ike iwu nke ahụ. Nwaa ịkọwa ya n'ụzọ ọzọ.",
       "reviewed": false
     },
     "wa.build.save_question": {
-      "text": "Ka m chekwaa nke a dịka mbido usoro ọrụ? Zaa *yes* ma ọ bụ *no*. (Mbido anaghị arụ ọrụ ruo mgbe ebipụtara ya na Taskiem.)",
+      "text": "Ka m chekwaa nke a dị ka draft? Zaa *yes* ma ọ bụ *no*. (Draft anaghị arụ ọrụ ruo mgbe e bipụtara ya: m ga-ajụ gị ọzọ.)",
       "reviewed": false
     },
     "wa.build.save_reminder": {
@@ -353,11 +649,23 @@
       "reviewed": false
     },
     "wa.build.saved": {
-      "text": "Echekwala *{name}* dịka mbido. Ọ malitebeghị ọrụ: lelee ya, debe njikọ na mgbanwe ọ chọrọ, ma bipụta ya na Taskiem{link}.",
+      "text": "Echekwala m *{name}* dị ka draft{link}.",
+      "reviewed": false
+    },
+    "wa.build.setting_saved": {
+      "text": "Echekwala m {name}.",
       "reviewed": false
     },
     "wa.build.still_drafting": {
       "text": "Ana m ede usoro ọrụ gị; aga m eziga ya mgbe ọ dị njikere. Ziga *cancel* ka ịkwụsị.",
+      "reviewed": false
+    },
+    "wa.build.tables_made": {
+      "text": "Emeela m tebụl ọ na-eji: {tables}.",
+      "reviewed": false
+    },
+    "wa.build.tables_needed": {
+      "text": "Tupu ị bipụta ya, mepụta tebụl ndị ọ chọrọ n'ime ngwa ahụ: {tables} ({link}).",
       "reviewed": false
     },
     "wa.build.too_long": {
@@ -373,7 +681,7 @@
       "reviewed": false
     },
     "wa.build.variables": {
-      "text": "Tupu ọ rụọ ọrụ, debe mgbanwe ndị a na Taskiem: {names}.",
+      "text": "Mgbe echekwara ya, m ga-ajụ gị: {names}.",
       "reviewed": false
     },
     "wa.build.warn_policy": {
@@ -500,6 +808,10 @@
       "text": "• *approvals*: arịrịọ na-eche gị",
       "reviewed": false
     },
+    "wa.help.bookings": {
+      "text": "• *bookings* ma ọ bụ *today*: hụ ndebanye oge; *booking* na nọmba na *cancel*; *move* nọmba *to Sat 11:00*; *off 25 Dec*: zuo ike otu ụbọchị; *refund*",
+      "reviewed": false
+    },
     "wa.help.build": {
       "text": "• *build* na ihe ị chọrọ ka ọ na-eme onwe ya, dịka *build every Friday text my customers who owe me* (a ga-echekwa ya dịka mbido mgbe ị kwadoro)",
       "reviewed": false
@@ -522,6 +834,18 @@
     },
     "wa.help.run": {
       "text": "• *run* na aha usoro ọrụ: malite ya (ị ga-ebu ụzọ kwado)",
+      "reviewed": false
+    },
+    "wa.help.shop": {
+      "text": "• *make my page* ma ọ bụ *my page*: hiwe ma ọ bụ lee peeji gị; *publish*; *qr*: koodu QR ya; *hours mon-sat 8-6*; *add service Haircut 30 2000*; *close shop* ma ọ bụ *open shop*",
+      "reviewed": false
+    },
+    "wa.help.shop_catalogue": {
+      "text": "• *add product Jollof rice 2000*, ma ọ bụ foto nwere ederede ahụ; *price*, *hide*, *show* ma ọ bụ *stock* na aha ngwaahịa",
+      "reviewed": false
+    },
+    "wa.help.shop_orders": {
+      "text": "• *orders*: ọda ndị meghere emeghe; *order* na nọmba ya: otu ọda; na *ready* ma ọ bụ *delivered* n'azụ ya iji gaa n'ihu",
       "reviewed": false
     },
     "wa.help.status": {
@@ -644,6 +968,38 @@
       "text": "{label} adịghị ugbu a.",
       "reviewed": false
     },
+    "wa.publish.ask_someone": {
+      "text": "Echekwala ya dị ka draft. Onye nwere ike ibipụta na nzukọ gị nwere ike ibipụta ya ugbu a.",
+      "reviewed": false
+    },
+    "wa.publish.denied": {
+      "text": "Ị nweghị ike ibipụta ọrụ na {org}; jụọ onye nwe ya.",
+      "reviewed": false
+    },
+    "wa.publish.done": {
+      "text": "E bipụtala *{name}*: ọ ga-arụ ọrụ site ugbu a.",
+      "reviewed": false
+    },
+    "wa.publish.email_address": {
+      "text": "Email e zigara ma ọ bụ e bufere na {address} na-amalite ya. Otu esi ebufe ha site na Gmail ma ọ bụ Outlook: {link}",
+      "reviewed": false
+    },
+    "wa.publish.failed": {
+      "text": "Enweghị ike ibipụta ya: {reason}.",
+      "reviewed": false
+    },
+    "wa.publish.in_app": {
+      "text": "Nzukọ gị na-enyocha mgbanwe na Git, ya mere bipụta ya na app: {link}",
+      "reviewed": false
+    },
+    "wa.publish.not_ready": {
+      "text": "*{name}* adịbeghị njikere ibipụta:",
+      "reviewed": false
+    },
+    "wa.publish.waiting": {
+      "text": "*{name}* na-eche onye ọzọ ka o bipụta ya: ha ga-ekpebi n'Approvals na Taskiem.",
+      "reviewed": false
+    },
     "wa.run.bad_inputs": {
       "text": "Ntinye adabaghị {workflow}: {problems}. Ziga *run* ọzọ.",
       "reviewed": false
@@ -702,6 +1058,466 @@
     },
     "wa.run.which": {
       "text": "Kedu nke?\n{list}\nZiga *run* na aha ya zuru oke.",
+      "reviewed": false
+    },
+    "wa.shop.add_failed": {
+      "text": "Enweghị ike ichekwa nke a ({reason}). Zaa *yes* iji nwaa ọzọ, ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.shop.address": {
+      "text": "Ọ ga-adị na {link}",
+      "reviewed": false
+    },
+    "wa.shop.already_open": {
+      "text": "Ụlọ ahịa gị emeghelarị.",
+      "reviewed": false
+    },
+    "wa.shop.appeal_how": {
+      "text": "Ziga APPEAL na ozi gị, dịka: APPEAL ndị a bụ ekwentị mbụ nwere akwụkwọ ịnata ego.",
+      "reviewed": false
+    },
+    "wa.shop.appeal_none": {
+      "text": "Ọ dịghị ihe ị ga-arịọ: akwụsịtụghị peeji gị ma ọ bụ jụ ya.",
+      "reviewed": false
+    },
+    "wa.shop.appeal_sent": {
+      "text": "Daalụ. Taskiem ga-eleba peeji gị anya ọzọ ma zaa ebe a, na-abụkarị n'ime otu ụbọchị ọrụ.",
+      "reviewed": false
+    },
+    "wa.shop.ask_area": {
+      "text": "3/5. Mpaghara gị ma ọ bụ adreesị gị? Dịka ọmụmaatụ: Yaba, Lagos. Zaa *skip* ịhapụ ya.",
+      "reviewed": false
+    },
+    "wa.shop.ask_hours": {
+      "text": "4/5. Oge ị na-emeghe? Dịka ọmụmaatụ: *mon-sat 8-6*, *daily 9am-9pm* ma ọ bụ *mon-fri 9-5, sat 10-2, closed sunday*. Zaa *skip* ịhapụ ha.",
+      "reviewed": false
+    },
+    "wa.shop.ask_name": {
+      "text": "1/5. Gịnị bụ aha azụmahịa gị?",
+      "reviewed": false
+    },
+    "wa.shop.ask_photo": {
+      "text": "5/5. Zitere foto ma ọ bụ akara gị maka n'elu peeji ahụ, ma ọ bụ zaa *skip*.",
+      "reviewed": false
+    },
+    "wa.shop.ask_tagline": {
+      "text": "2/5. N'otu ahịrị, gịnị ka ị na-ere? Dịka ọmụmaatụ: Jollof esiri n'ụlọ na small chops. Zaa *skip* ịhapụ ya.",
+      "reviewed": false
+    },
+    "wa.shop.bad_answer": {
+      "text": "Nke a adabaghị: {reason}\n\n{prompt}",
+      "reviewed": false
+    },
+    "wa.shop.bookings_on": {
+      "text": "Agbanyekwala ndokwa oge.",
+      "reviewed": false
+    },
+    "wa.shop.cannot_complete": {
+      "text": "Ọda {ref} nọ na {status}, enweghị ike imecha ya ugbu a.",
+      "reviewed": false
+    },
+    "wa.shop.changed": {
+      "text": "Emechaala: emelitere *{name}*.",
+      "reviewed": false
+    },
+    "wa.shop.close_how": {
+      "text": "Ozi mmechi bụ mkpụrụ edemede 200 kacha, na-enweghị njikọ. Dịka ọmụmaatụ: *close shop back on monday*.",
+      "reviewed": false
+    },
+    "wa.shop.closed": {
+      "text": "Emechiela ụlọ ahịa gị: peeji gị na-egosi ozi gị kama ngwaahịa. Zaa *open shop* iji nabata ọda ọzọ.",
+      "reviewed": false
+    },
+    "wa.shop.completed": {
+      "text": "Emechaala ọda {ref}.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_close": {
+      "text": "Mechie ụlọ ahịa gị? Peeji gị ga-ekwu: {message}\nNdị ahịa agaghị enwe ike ịtụ ọda ruo mgbe ị zara *open shop*.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_complete": {
+      "text": "Kaa ọda {ref} dịka ewegara ma ọ bụ anatara? Nke a ga-emecha ya.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_hide": {
+      "text": "Zoo *{name}*? Peeji gị ga-egosi na ọ dịghị ruo mgbe ị *show* ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_hours": {
+      "text": "Tọọ oge mmeghe gị ka ọ bụrụ:\n{hours}",
+      "reviewed": false
+    },
+    "wa.shop.confirm_open": {
+      "text": "Meghee ụlọ ahịa gị ọzọ? Ndị ahịa ga-enwe ike ịtụ ọda.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_price": {
+      "text": "Gbanwee ọnụahịa *{name}* site na {from} gaa na {to}?",
+      "reviewed": false
+    },
+    "wa.shop.confirm_product": {
+      "text": "Tinye ngwaahịa a?\n*{name}* {price}{photo}",
+      "reviewed": false
+    },
+    "wa.shop.confirm_publish": {
+      "text": "Bipụta ya ugbu a? Ọ bụrụ ee, m ga-ezitere gị njikọ, koodu QR na ederede status. Mgbe ahụ tinye ngwaahịa site na *add product Jollof rice 2000*, ma ọ bụ zitere foto nwere aha na ọnụahịa dịka ederede ya.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_publish_again": {
+      "text": "Bipụta *{name}* dịka ọ dị ugbu a?",
+      "reviewed": false
+    },
+    "wa.shop.confirm_ready": {
+      "text": "Gwa onye ahịa na ọda {ref} adịla njikere? Ha ga-enweta ozi ederede.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_reminder": {
+      "text": "Zaa *yes* iji gaa n'ihu, ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_service": {
+      "text": "Tinye ọrụ a?\n*{name}*, nkeji {minutes}, {price}",
+      "reviewed": false
+    },
+    "wa.shop.confirm_show": {
+      "text": "Gosi *{name}* na peeji gị ọzọ?",
+      "reviewed": false
+    },
+    "wa.shop.confirm_stock": {
+      "text": "Tọọ ọnụọgụ *{name}* site na {from} gaa na {to}?",
+      "reviewed": false
+    },
+    "wa.shop.created": {
+      "text": "Echekwala peeji gị dịka ndepụta:\n{details}",
+      "reviewed": false
+    },
+    "wa.shop.denied": {
+      "text": "Ọrụ gị na {org} anaghị agụnye ijikwa ụlọ ahịa (storefront.manage).",
+      "reviewed": false
+    },
+    "wa.shop.denied_table": {
+      "text": "Ịgbanwe ngwaahịa chọkwara table.edit, nke ọrụ gị na {org} anaghị agụnye.",
+      "reviewed": false
+    },
+    "wa.shop.hours_how": {
+      "text": "Enweghị m ike ịgụ oge ndị ahụ ({reason}). Dee ha dịka *mon-sat 8-6*, *daily 9am-9pm* ma ọ bụ *mon-fri 9-5, sat 10-2, closed sunday*.",
+      "reviewed": false
+    },
+    "wa.shop.hours_saved": {
+      "text": "Echekwala oge mmeghe.",
+      "reviewed": false
+    },
+    "wa.shop.how_item": {
+      "text": "Dee aha ngwaahịa ahụ n'azụ iwu ahụ, dịka *hide Jollof rice*.",
+      "reviewed": false
+    },
+    "wa.shop.how_price": {
+      "text": "Dee ya dịka *price Jollof rice 2500*: aha, mgbe ahụ ọnụahịa ọhụrụ.",
+      "reviewed": false
+    },
+    "wa.shop.how_stock": {
+      "text": "Dee ya dịka *stock Jollof rice 20*: aha, mgbe ahụ ole fọdụrụ.",
+      "reviewed": false
+    },
+    "wa.shop.in_review": {
+      "text": "Peeji {name} nọ n'aka Taskiem maka nlele nta tupu ọ malite, na-abụkarị n'ime otu ụbọchị ọrụ. Ị ga-enweta ozi mgbe ọ malitere.",
+      "reviewed": false
+    },
+    "wa.shop.kind.callback": {
+      "text": "arịrịọ ịkpọghachi",
+      "reviewed": false
+    },
+    "wa.shop.kind.enquiry": {
+      "text": "ajụjụ",
+      "reviewed": false
+    },
+    "wa.shop.left": {
+      "text": "Ọ dịghị ihe agbanwere.",
+      "reviewed": false
+    },
+    "wa.shop.no_address": {
+      "text": "Ahụghị adreesị efu maka {name}. Họrọ otu n'okpuru Storefront na ngwa weebụ.",
+      "reviewed": false
+    },
+    "wa.shop.no_catalogue": {
+      "text": "Peeji gị enwebeghị ndepụta ngwaahịa. Tinye ngwaahịa mbụ site na *add product Jollof rice 2000*.",
+      "reviewed": false
+    },
+    "wa.shop.no_column": {
+      "text": "Ndepụta ngwaahịa gị enweghị kọlụm *{what}*. Họrọ otu n'okpuru Storefront na ngwa weebụ.",
+      "reviewed": false
+    },
+    "wa.shop.no_item": {
+      "text": "Ọ dịghị ihe dị na ndepụta ngwaahịa gị aha ya bụ {name}.",
+      "reviewed": false
+    },
+    "wa.shop.no_order": {
+      "text": "Enweghị ọda {ref}.",
+      "reviewed": false
+    },
+    "wa.shop.no_orders": {
+      "text": "Enweghị ọda meghere emeghe.",
+      "reviewed": false
+    },
+    "wa.shop.no_table_edit": {
+      "text": "Peeji gị enweghị ndepụta ngwaahịa: ime otu chọrọ table.edit, nke ọrụ gị anaghị agụnye.",
+      "reviewed": false
+    },
+    "wa.shop.no_tables": {
+      "text": "Enweghị ike idepụta ngwaahịa ugbu a: tebụl data adịghị maka nzukọ gị ({reason}). Echekwala peeji gị na-enweghị ndepụta ngwaahịa.",
+      "reviewed": false
+    },
+    "wa.shop.none_yet": {
+      "text": "{org} enwebeghị peeji. Zaa *make my page* iji hiwe otu.",
+      "reviewed": false
+    },
+    "wa.shop.not_published": {
+      "text": "Ebipụtabeghị peeji gị. Zaa *publish* iji tinye ya n'ịntanetị.",
+      "reviewed": false
+    },
+    "wa.shop.not_ready_now": {
+      "text": "Ọda {ref} nọ na {status}: naanị ọda anabatara ma ọ bụ akwụrụ ụgwọ ka a ga-akara dịka njikere.",
+      "reviewed": false
+    },
+    "wa.shop.not_saved": {
+      "text": "Enweghị ike ichekwa nke a: {reason}",
+      "reviewed": false
+    },
+    "wa.shop.on_page": {
+      "text": "Ọ dị na peeji gị ugbu a.",
+      "reviewed": false
+    },
+    "wa.shop.opened": {
+      "text": "Emeghela ụlọ ahịa gị ọzọ.",
+      "reviewed": false
+    },
+    "wa.shop.order_detail": {
+      "text": "*{ref}*: {status}\n{items}\nNgụkọta: {total}\nOnye ahịa: {customer}\nAnatara {when}",
+      "reviewed": false
+    },
+    "wa.shop.orders_head": {
+      "text": "Ọda ndị meghere emeghe, nke kachasị ọhụrụ na mbụ:",
+      "reviewed": false
+    },
+    "wa.shop.orders_no_paystack": {
+      "text": "Ndị ahịa ga-akwụ ụgwọ mgbe ha natara iwu ha. Iji nara ego n'ịntanetị, jikọọ Paystack: {link}",
+      "reviewed": false
+    },
+    "wa.shop.orders_on": {
+      "text": "Agbanyela iwu: ndị ahịa nwere ike ịzụ site na peeji gị, iwu ọ bụla ga-abịakwute gị ebe a.",
+      "reviewed": false
+    },
+    "wa.shop.orders_tail": {
+      "text": "Zaa *order* na nọmba ya maka otu.",
+      "reviewed": false
+    },
+    "wa.shop.other_edits_live": {
+      "text": "Mgbanwe ndị ọzọ ị chekwara na peeji gị ma ị bipụtaghị apụtala ya na ya.",
+      "reviewed": false
+    },
+    "wa.shop.page_closed": {
+      "text": "*{name}* emechiela ({message}): {link}\nỌda taa: {count}\nZaa *open shop* iji nabata ọda ọzọ.",
+      "reviewed": false
+    },
+    "wa.shop.page_draft": {
+      "text": "*{name}* bụ ndepụta, ebipụtabeghị ya. Zaa *publish* iji tinye ya n'ịntanetị.",
+      "reviewed": false
+    },
+    "wa.shop.page_live": {
+      "text": "Ebipụtala *{name}*: {link}\nỌda taa: {count}",
+      "reviewed": false
+    },
+    "wa.shop.page_suspended": {
+      "text": "Akwụsịtụla peeji {name}: {reason}\nIji kọwaa, ziga APPEAL na ozi gị.",
+      "reviewed": false
+    },
+    "wa.shop.page_turned_down": {
+      "text": "Taskiem enweghị ike ime ka peeji {name} malite: {reason}\nGbanwee ya ma ziga PUBLISH ọzọ, ma ọ bụ ziga APPEAL na ozi gị.",
+      "reviewed": false
+    },
+    "wa.shop.photo_bad": {
+      "text": "Enweghị ike iji foto ahụ ({reason}). Zitere JPEG ma ọ bụ PNG ruru MB 10.",
+      "reviewed": false
+    },
+    "wa.shop.photo_caption": {
+      "text": "Iji tinye ngwaahịa na foto a, zitere ya ọzọ ya na aha na ọnụahịa dịka ederede ya, dịka *Jollof rice 2000*.",
+      "reviewed": false
+    },
+    "wa.shop.photo_failed": {
+      "text": "Enweghị ike ichekwa foto ahụ ugbu a. Nwaa ọzọ n'otu nkeji.",
+      "reviewed": false
+    },
+    "wa.shop.photo_not_now": {
+      "text": "Enweghị m ike ịnara foto ugbu a. Mechaa ihe anyị na-eme, ma ọ bụ zaa *cancel*.",
+      "reviewed": false
+    },
+    "wa.shop.photo_or_skip": {
+      "text": "Zitere foto, ma ọ bụ zaa *skip*.",
+      "reviewed": false
+    },
+    "wa.shop.photo_rejected": {
+      "text": "Anabataghị foto ahụ maka peeji ọha. Ọ dịghị ihe etinyere.",
+      "reviewed": false
+    },
+    "wa.shop.photos_off": {
+      "text": "Enweghị ike ichekwa foto ebe a ugbu a, ya mere ọ dịghị ihe etinyere. Zitere ngwaahịa ahụ na-enweghị foto: *add product Jollof rice 2000*.",
+      "reviewed": false
+    },
+    "wa.shop.pick_again": {
+      "text": "Zaa na nọmba sitere na ndepụta:\n{list}",
+      "reviewed": false
+    },
+    "wa.shop.price_none": {
+      "text": "enweghị ọnụahịa",
+      "reviewed": false
+    },
+    "wa.shop.product_added": {
+      "text": "Etinyela *{name}* na {price}.",
+      "reviewed": false
+    },
+    "wa.shop.product_exists": {
+      "text": "*{name}* dịlarị na ndepụta ngwaahịa gị na {price}. Gbanwee ọnụahịa ya site na *price* na aha ya.",
+      "reviewed": false
+    },
+    "wa.shop.product_how": {
+      "text": "Dee ya dịka *add product Jollof rice 2000*: aha, mgbe ahụ ọnụahịa (2000, ₦2,000 ma ọ bụ 2k).",
+      "reviewed": false
+    },
+    "wa.shop.publish_failed": {
+      "text": "Enweghị ike ibipụta peeji gị: {reason}",
+      "reviewed": false
+    },
+    "wa.shop.publish_hint": {
+      "text": "Zaa *publish* iji tinye peeji gị n'ịntanetị.",
+      "reviewed": false
+    },
+    "wa.shop.published": {
+      "text": "Peeji gị dị n'ịntanetị: {link}\nKoodu QR na ederede status ị ga-amado na-esote. Tinye ngwaahịa site na *add product Jollof rice 2000*, ma ọ bụ zitere foto nwere ederede *Jollof rice 2000*.",
+      "reviewed": false
+    },
+    "wa.shop.qr_caption": {
+      "text": "Nyochaa iji mepee {name}: {link}",
+      "reviewed": false
+    },
+    "wa.shop.qr_print": {
+      "text": "Bipụta kaadị nwere koodu a maka tebụl gị: {url}",
+      "reviewed": false
+    },
+    "wa.shop.ready_failed": {
+      "text": "Enweghị ike ịgwa onye ahịa na ọda {ref} adịla njikere: {reason}",
+      "reviewed": false
+    },
+    "wa.shop.ready_sent": {
+      "text": "A na-agwa onye ahịa na ọda {ref} adịla njikere. Zaa *order {ref} delivered* ozugbo anatara ya.",
+      "reviewed": false
+    },
+    "wa.shop.reopens": {
+      "text": "Ọ ga-emepe onwe ya ọzọ na {time}.",
+      "reviewed": false
+    },
+    "wa.shop.service_added": {
+      "text": "Etinyela ọrụ *{name}*.",
+      "reviewed": false
+    },
+    "wa.shop.service_hint": {
+      "text": "Ndị ahịa nwere ike idokwa ya ozugbo agbanyere ndokwa: zaa *turn on orders*.",
+      "reviewed": false
+    },
+    "wa.shop.service_how": {
+      "text": "Dee ya dịka *add service Haircut 30 2000*: aha, nkeji ọ na-ewe, mgbe ahụ ọnụahịa.",
+      "reviewed": false
+    },
+    "wa.shop.setup_start": {
+      "text": "Ka anyị mee peeji gị. Ajụjụ ise dị mkpirikpi; zaa *cancel* ịkwụsị oge ọ bụla.",
+      "reviewed": false
+    },
+    "wa.shop.status.accepted": {
+      "text": "anabatara",
+      "reviewed": false
+    },
+    "wa.shop.status.awaiting_payment": {
+      "text": "na-eche ịkwụ ụgwọ",
+      "reviewed": false
+    },
+    "wa.shop.status.cancelled": {
+      "text": "akagburu",
+      "reviewed": false
+    },
+    "wa.shop.status.completed": {
+      "text": "emechara",
+      "reviewed": false
+    },
+    "wa.shop.status.declined": {
+      "text": "ajụrụ",
+      "reviewed": false
+    },
+    "wa.shop.status.expired": {
+      "text": "agwụla",
+      "reviewed": false
+    },
+    "wa.shop.status.no_show": {
+      "text": "abịaghị",
+      "reviewed": false
+    },
+    "wa.shop.status.paid": {
+      "text": "akwụrụ ụgwọ",
+      "reviewed": false
+    },
+    "wa.shop.status.price_changed": {
+      "text": "na-eche ka onye ahịa kwenye na ọnụahịa ọhụrụ",
+      "reviewed": false
+    },
+    "wa.shop.status.received": {
+      "text": "na-eche ka ị nabata ya",
+      "reviewed": false
+    },
+    "wa.shop.status.refund_due": {
+      "text": "a ga-akwụghachi ego",
+      "reviewed": false
+    },
+    "wa.shop.status.refunded": {
+      "text": "akwụghachiri ego",
+      "reviewed": false
+    },
+    "wa.shop.status_post": {
+      "text": "Tụọ ọda n'aka {name} ebe a: {link}",
+      "reviewed": false
+    },
+    "wa.shop.stock_untracked": {
+      "text": "agụghị ya",
+      "reviewed": false
+    },
+    "wa.shop.too_many": {
+      "text": "Mgbanwe ndị a dị ọtụtụ n'otu oge. Chere ntakịrị, mgbe ahụ zaa *yes* ọzọ.",
+      "reviewed": false
+    },
+    "wa.shop.turn_on_orders": {
+      "text": "Ka m gbanye iwu ugbu a? Ndị ahịa ga-enwe ike ịzụ site na peeji gị, iwu ọ bụla ga-abịakwute gị ebe a ka ị nabata ma ọ bụ jụ.",
+      "reviewed": false
+    },
+    "wa.shop.which_item": {
+      "text": "Ihe karịrị otu dabara. Kedu nke?\n{list}\nZaa na nọmba ya.",
+      "reviewed": false
+    },
+    "wa.shop.with_logo": {
+      "text": "(ya na foto gị n'elu)",
+      "reviewed": false
+    },
+    "wa.shop.with_photo": {
+      "text": " (ya na foto ahụ)",
+      "reviewed": false
+    },
+    "wa.signin.link": {
+      "text": "Mepee njikọ a ka ị họrọ okwuntughe gị ma banye Taskiem na weebụ. Ọ na-arụ ọrụ otu ugboro, maka otu awa; edobe ya naanị gị:\n{link}",
+      "reviewed": false
+    },
+    "wa.signin.sso": {
+      "text": "Nzukọ gị na-eji akaụntụ ụlọ ọrụ ha abanye: {link}",
+      "reviewed": false
+    },
+    "wa.signin.unavailable": {
+      "text": "Edobeghị ịbanye na weebụ na Taskiem a.",
       "reviewed": false
     },
     "wa.status.denied": {
@@ -833,7 +1649,7 @@
       "reviewed": false
     },
     "wa.table.hint.json": {
-      "text": "Data a haziri dị ka JSON",
+      "text": "Ọtụtụ uru ọnụ, dị ka ndepụta",
       "reviewed": false
     },
     "wa.table.hint.phone": {
@@ -996,6 +1812,26 @@
       "text": "Maka ihe ọ bụla n'ime ndepụta (ọ karịghị {count} n'otu oge):",
       "reviewed": false
     },
+    "wd.form": {
+      "text": "Gwa mmadụ ka o dejupụta “{title}”",
+      "reviewed": false
+    },
+    "wd.form.email": {
+      "text": "Gwa mmadụ, site na adreesị ozi-e ya, ka o dejupụta “{title}”",
+      "reviewed": false
+    },
+    "wd.form.phone": {
+      "text": "Gwa mmadụ, site na nọmba ekwentị ya, ka o dejupụta “{title}”",
+      "reviewed": false
+    },
+    "wd.form.role": {
+      "text": "Gwa ndị otu nwere ọrụ {role} ka ha dejupụta “{title}”",
+      "reviewed": false
+    },
+    "wd.form.timeout": {
+      "text": "{form} (ọ na-echere ruo {duration})",
+      "reviewed": false
+    },
     "wd.http": {
       "text": "Kpọọ ọrụ mpụga",
       "reviewed": false
@@ -1104,6 +1940,18 @@
       "text": "Mgbe {connector} kọrọ {events}",
       "reviewed": false
     },
+    "wd.trigger.form": {
+      "text": "Mgbe mmadụ dejupụtara fọm “{title}”",
+      "reviewed": false
+    },
+    "wd.trigger.form_link": {
+      "text": "Mgbe mmadụ dejupụtara fọm “{title}” (naanị site na njikọ e zigaara ya)",
+      "reviewed": false
+    },
+    "wd.trigger.form_members": {
+      "text": "Mgbe mmadụ dejupụtara fọm “{title}” (naanị ndị otu)",
+      "reviewed": false
+    },
     "wd.trigger.manual": {
       "text": "Mgbe mmadụ malitere ya",
       "reviewed": false
@@ -1114,6 +1962,10 @@
     },
     "wd.trigger.polling": {
       "text": "Kwa {interval}, lelee {connector} ({action}) maka ihe ọhụrụ",
+      "reviewed": false
+    },
+    "wd.trigger.storefront": {
+      "text": "Mgbe mmadụ zitere fọm {form} nke ụlọ ahịa",
       "reviewed": false
     },
     "wd.trigger.subflow": {

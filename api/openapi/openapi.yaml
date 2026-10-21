@@ -52,6 +52,9 @@ tags:
 - name: WhatsApp
   description: Linking people to WhatsApp, the tenant's own number, the outbox and approval hand-offs.
   x-taskiem-guide: whatsapp
+- name: Telegram
+  description: Linking people to the platform's Telegram bot.
+  x-taskiem-guide: telegram
 - name: Account
   description: 'The signed-in person: who they are, their factors, invitations and email confirmation.'
   x-taskiem-guide: governance
@@ -97,6 +100,18 @@ tags:
 - name: Connectors
   description: Connectors, connections, drift and the tenant's own WebAssembly connectors.
   x-taskiem-guide: connector-sdk
+- name: Storefront
+  description: The organisation's one-page public storefront, its catalogue and its photos.
+  x-taskiem-guide: storefronts
+- name: Field agents
+  description: Agents who sign businesses up in person, the owner's consent, and support visits the owner invites.
+  x-taskiem-guide: agents
+- name: Forms
+  description: Hosted forms that start a workflow, form steps that ask someone mid-run, one-time links, submissions and their files.
+  x-taskiem-guide: forms
+- name: Embed sites
+  description: Websites allowed to embed the organisation's storefront and hosted forms, proven by DNS or a file.
+  x-taskiem-guide: embed-sites
 - name: Alerts
   description: Alert channels and rules.
   x-taskiem-guide: alerts
@@ -325,6 +340,1682 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AlertList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront:
+    get:
+      operationId: getStorefront
+      tags:
+      - Storefront
+      summary: The organisation's storefront
+      description: 404 until it has one.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The storefront
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putStorefront
+      tags:
+      - Storefront
+      summary: Save the storefront's draft
+      description: The slug and the catalogue mapping are checked now; the card when it is published.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontRequest'
+      responses:
+        '200':
+          description: The storefront
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/publish:
+    post:
+      operationId: publishStorefront
+      tags:
+      - Storefront
+      summary: Publish the draft
+      description: Refreshes the catalogue copy, then writes the draft as the next published version and claims its preview address.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The storefront
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/close:
+    post:
+      operationId: closeStorefront
+      tags:
+      - Storefront
+      summary: Close the storefront for now
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                message:
+                  type: string
+                  description: Shown instead of the catalogue, up to 200 characters, no links
+      responses:
+        '200':
+          description: The storefront
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/reopen:
+    post:
+      operationId: reopenStorefront
+      tags:
+      - Storefront
+      summary: Reopen a closed storefront
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The storefront
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/catalogue:
+    get:
+      operationId: getStorefrontCatalogue
+      tags:
+      - Storefront
+      summary: The catalogue as pages show it
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The catalogue copy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontCatalogue'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/catalogue/make:
+    post:
+      operationId: makeStorefrontTable
+      tags:
+      - Storefront
+      summary: Make the catalogue's or the services' table
+      description: Makes the products (or services) data table and maps it, as chat does, so nobody builds a table and maps its columns by hand. Needs `table.edit` too. A storefront that already has one is answered with it (`made` false); one with no page yet is 409.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind:
+                  type: string
+                  enum: [products, services]
+      responses:
+        '200':
+          description: It already had one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontTableMade'
+        '201':
+          description: Made and mapped
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontTableMade'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/catalogue/refresh:
+    post:
+      operationId: refreshStorefrontCatalogue
+      tags:
+      - Storefront
+      summary: Refresh the catalogue copy from its table now
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The catalogue copy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontCatalogue'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/catalogue/rows/{row}/photo:
+    post:
+      operationId: setStorefrontItemPhoto
+      tags:
+      - Storefront
+      summary: Store a photo and set it on a catalogue row
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: row
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The row's id
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Stored, and the row updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontMedia'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/media:
+    post:
+      operationId: uploadStorefrontMedia
+      tags:
+      - Storefront
+      summary: Store a logo or photo
+      description: The image is checked, turned upright, stripped of its metadata and stored at 2000, 800 and 320 pixels wide (docs/media.md).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontMedia'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/trust:
+    get:
+      operationId: getStorefrontTrust
+      tags:
+      - Storefront
+      summary: Verification, reviews and suspension
+      description: What the business has proved, what waits for Taskiem, and why the page is held, suspended or has orders paused (docs/moderation.md).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The page's trust
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, verification, reviews]
+                properties:
+                  status:
+                    type: string
+                  verification:
+                    type: object
+                    required: [phone, business, agent_onboarded]
+                    properties:
+                      phone:
+                        type: boolean
+                      business:
+                        type: boolean
+                        description: Checked by Taskiem, or onboarded by a field agent
+                      agent_onboarded:
+                        type: boolean
+                  reviews:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, status, findings, decision_note, created_at, decided_at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        kind:
+                          type: string
+                          enum: [first_publish, edit, catalogue, appeal, business]
+                        status:
+                          type: string
+                          enum: [pending, approved, rejected]
+                        findings:
+                          type: array
+                          items:
+                            type: object
+                        decision_note:
+                          type: [string, 'null']
+                        created_at:
+                          type: string
+                          format: date-time
+                        decided_at:
+                          $ref: '#/components/schemas/NullableTimestamp'
+                  review_note:
+                    type: [string, 'null']
+                  suspended_reason:
+                    type: [string, 'null']
+                  orders_paused:
+                    type: [string, 'null']
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/verification:
+    post:
+      operationId: requestBusinessVerification
+      tags:
+      - Storefront
+      summary: Ask Taskiem to verify the business
+      description: Its legal name and address, and a CAC number if it has one. A person at Taskiem checks it; verified, the page shows a badge and may take payment when customers order.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [legal_name, address]
+              properties:
+                legal_name:
+                  type: string
+                  maxLength: 200
+                address:
+                  type: string
+                  maxLength: 300
+                cac_number:
+                  type: string
+                  maxLength: 20
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '202':
+          description: Waiting for Taskiem
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [pending]
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/appeal:
+    post:
+      operationId: appealStorefront
+      tags:
+      - Storefront
+      summary: Appeal a suspension or a turned-down page
+      description: Taskiem looks at the page again. Owners can also reply APPEAL and their message in chat.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '202':
+          description: Waiting for Taskiem
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [pending]
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/domains:
+    get:
+      operationId: listStorefrontDomains
+      tags:
+      - Storefront
+      summary: List the business's own domains for its storefront
+      description: Each with its state and the DNS records to create; target is where domains point.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontDomainList'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addStorefrontDomain
+      tags:
+      - Storefront
+      summary: Add a domain the business already owns
+      description: 'The answer gives the records to create: a TXT record _taskiem-verify.<domain> proving it, and the records pointing
+        it (and its www. twin) at the public host. Any number of organisations may add a domain; the first to prove it serves it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontDomainRequest'
+        required: true
+      responses:
+        '201':
+          description: Added; not served until verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontDomain'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/domains/{id}/check:
+    post:
+      operationId: checkStorefrontDomain
+      tags:
+      - Storefront
+      summary: Check now
+      description: Looks up each record the owner was asked to create and says, in plain words, which is missing or wrong. Changes nothing; verify serves the domain once the proof is there.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The domain's id
+      responses:
+        '200':
+          description: Each record and what DNS has for it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checks, all_ok, proven]
+                properties:
+                  checks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontDomainRecordCheck'
+                  all_ok:
+                    type: boolean
+                  proven:
+                    type: boolean
+                    description: Whether the proof (the TXT record) is there, so verify will succeed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/domains/{id}/verify:
+    post:
+      operationId: verifyStorefrontDomain
+      tags:
+      - Storefront
+      summary: Check a domain's TXT record now
+      description: 409 while the record does not hold the domain's token, or when another page serves the domain. Once verified the
+        public host serves the storefront on it within 30 seconds, and the storefront's other addresses redirect to the primary domain.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The domain's id
+      responses:
+        '200':
+          description: Verified and served
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontDomain'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/domains/{id}/primary:
+    post:
+      operationId: primaryStorefrontDomain
+      tags:
+      - Storefront
+      summary: Make a verified domain the primary one
+      description: The storefront's other addresses redirect to it. 409 for a domain not verified.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The domain's id
+      responses:
+        '200':
+          description: The primary domain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontDomain'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/domains/{id}:
+    delete:
+      operationId: removeStorefrontDomain
+      tags:
+      - Storefront
+      summary: Stop serving the storefront on a domain
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The domain's id
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/qr:
+    get:
+      operationId: storefrontQR
+      tags:
+      - Storefront
+      summary: The storefront's address as a QR code
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [svg, png]
+          default: svg
+      responses:
+        '200':
+          description: The QR code
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/image:
+    get:
+      operationId: storefrontImage
+      tags:
+      - Storefront
+      summary: One of the storefront's photos, through the API
+      description: For the web app, whose Content-Security-Policy allows images from its own origin only. Only the organisation's own public storefront images are fetched.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: src
+        in: query
+        required: true
+        schema:
+          type: string
+        description: A URL from the storefront's `urls`, `logo_urls` or an item's `photo`
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/actions:
+    get:
+      operationId: listStorefrontActions
+      tags:
+      - Storefront
+      summary: The storefront's forms
+      description: Order, enquiry and call-back, each with its settings and the workflow deployed for it in prod.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [actions]
+                properties:
+                  actions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontAction'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/actions/{kind}:
+    put:
+      operationId: putStorefrontAction
+      tags:
+      - Storefront
+      summary: Set a form's settings
+      description: A form can be enabled only once a workflow with a storefront trigger for it is deployed to prod (409 otherwise). A published storefront is published again so its buttons match.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [order, enquiry, callback, booking]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled:
+                  type: boolean
+                label:
+                  type: string
+                payment:
+                  type: string
+                  enum: [after_accept, at_order, none, '']
+                options:
+                  $ref: '#/components/schemas/StorefrontActionOptions'
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontAction'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders:
+    get:
+      operationId: listStorefrontOrders
+      tags:
+      - Storefront
+      summary: The storefront's orders, enquiries and call-backs
+      description: Newest first, the customer's details masked.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+        description: A status, or open for every order still needing the business
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [order, enquiry, callback, booking]
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}:
+    get:
+      operationId: getStorefrontOrder
+      tags:
+      - Storefront
+      summary: One order
+      description: The customer's details are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, revealed]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/StorefrontOrder'
+                  revealed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}/refund:
+    post:
+      operationId: refundStorefrontOrder
+      tags:
+      - Storefront
+      summary: Refund a paid order or booking that was declined or cancelled
+      description: In full, through the business's Paystack connection, from its balance; the customer is told. Refunding an order already refunded does nothing more. 409 when there is nothing to refund, or Paystack refused (the reason is kept on the order, which stays refund_due).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/bookings:
+    put:
+      operationId: putStorefrontBookings
+      tags:
+      - Storefront
+      summary: Set the services table and when bookings are taken
+      description: The services table's mapping needs a duration column. The services copy is refreshed, and a published storefront is published again so its page lists them.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                services_table:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                services_columns:
+                  $ref: '#/components/schemas/StorefrontColumns'
+                availability:
+                  $ref: '#/components/schemas/StorefrontAvailability'
+      responses:
+        '200':
+          description: The storefront
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listStorefrontBookings
+      tags:
+      - Storefront
+      summary: The bookings holding their time between two dates
+      description: Soonest first, the customer's details masked. Dates are in Lagos; the default is today and the next 30 days, at most 92 days.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bookings]
+                properties:
+                  bookings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/services:
+    get:
+      operationId: getStorefrontServices
+      tags:
+      - Storefront
+      summary: The services as booking pages show them, and the availability in effect
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The services copy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, availability]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontItem'
+                  availability:
+                    $ref: '#/components/schemas/StorefrontAvailability'
+                  synced_at:
+                    $ref: '#/components/schemas/NullableTimestamp'
+                  error:
+                    type:
+                    - string
+                    - 'null'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/bookings/{reference}/cancel:
+    post:
+      operationId: cancelStorefrontBooking
+      tags:
+      - Storefront
+      summary: Cancel a booking for the business
+      description: The time is freed at once; the booking's run is ended and the customer told shortly after. A paid booking is left refund_due. 409 when it cannot be cancelled.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The booking
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/bookings/{reference}/move:
+    post:
+      operationId: moveStorefrontBooking
+      tags:
+      - Storefront
+      summary: Move a booking for the business
+      description: To any free time, even outside the booking hours; 409 when it is not free. The booking's run is ended and a new one started at the new time, which tells the customer.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [starts_at]
+              additionalProperties: false
+              properties:
+                starts_at:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: The booking
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms:
+    get:
+      operationId: listForms
+      tags:
+      - Forms
+      summary: The organisation's forms
+      description: Each workflow with a form trigger has one per environment it is deployed to, with its link, status and counts.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      responses:
+        '200':
+          description: The forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forms]
+                properties:
+                  forms:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Form'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms/{id}:
+    patch:
+      operationId: patchForm
+      tags:
+      - Forms
+      summary: Pause, reopen or close a form, or set when it is open
+      description: A suspended form cannot be changed here. clear names the settings to unset.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.publish
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  enum: [live, paused, closed]
+                opens_at:
+                  type: string
+                  format: date-time
+                closes_at:
+                  type: string
+                  format: date-time
+                max_submissions:
+                  type: integer
+                  minimum: 1
+                closed_message:
+                  type: string
+                  maxLength: 300
+                clear:
+                  type: array
+                  items:
+                    type: string
+                    enum: [opens_at, closes_at, max_submissions, closed_message]
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms/{id}/links:
+    post:
+      operationId: mintFormLinks
+      tags:
+      - Forms
+      summary: Make one-time links to a link form
+      description: A number of open links, or one per person bound to their phone or email (the link then also asks for the code sent there). The links are shown once.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: form.links
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                to:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    properties:
+                      phone:
+                        type: string
+                      email:
+                        type: string
+                expires_in_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        '201':
+          description: The links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links]
+                properties:
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        url:
+                          type: string
+                        to:
+                          type: string
+                        expires_at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms/{id}/view:
+    get:
+      operationId: getMemberForm
+      tags:
+      - Forms
+      summary: A members form, to fill in in the app
+      description: Any member (or, when the form names roles, members with one of them). The member's name and email fill fields marked x-form.from.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The form to render
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  form:
+                    $ref: '#/components/schemas/Form'
+                  title:
+                    type: string
+                  description:
+                    type: string
+                  schema:
+                    type: object
+                  pages:
+                    type:
+                    - array
+                    - 'null'
+                  after:
+                    type: object
+                  member:
+                    type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms/{id}/submissions:
+    post:
+      operationId: submitMemberForm
+      tags:
+      - Forms
+      summary: Send a members form
+      description: Starts its run as the member. 422 when the answers are refused.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                answers:
+                  type: object
+      responses:
+        '201':
+          description: The submission
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submission]
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/FormSubmission'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/form-submissions:
+    get:
+      operationId: listFormSubmissions
+      tags:
+      - Forms
+      summary: Forms' submissions
+      description: Newest first, personal answers masked.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: run.read
+      parameters:
+      - name: form
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: The submissions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submissions]
+                properties:
+                  submissions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FormSubmission'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/form-submissions/{id}:
+    get:
+      operationId: getFormSubmission
+      tags:
+      - Forms
+      summary: One submission and its files
+      description: Personal answers are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: run.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The submission
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submission, revealed]
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/FormSubmission'
+                  revealed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/form-files/{id}:
+    get:
+      operationId: getFormFile
+      tags:
+      - Forms
+      summary: A short-lived download link for a form file
+      description: Audited.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: pii.reveal
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                  expires_at:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+                  size:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/form-requests:
+    get:
+      operationId: listFormRequests
+      tags:
+      - Forms
+      summary: Form steps waiting for members of your roles
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FormRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/form-requests/{id}:
+    get:
+      operationId: getFormRequest
+      tags:
+      - Forms
+      summary: A form step addressed to one of your roles, with its prefill
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/form-requests/{id}/answers:
+    post:
+      operationId: answerFormRequest
+      tags:
+      - Forms
+      summary: Answer a form step addressed to one of your roles
+      description: The waiting run goes on with the answers. 409 when it is no longer waiting.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                answers:
+                  type: object
+      responses:
+        '201':
+          description: The submission
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submission]
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/FormSubmission'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/embed-sites:
+    get:
+      operationId: listEmbedSites
+      tags:
+      - Embed sites
+      summary: List the websites allowed to embed the storefront and forms
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbedSiteList'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addEmbedSite
+      tags:
+      - Embed sites
+      summary: Add a website to prove
+      description: The site may frame the public host's /embed/ pages once proven by a DNS TXT record or a file; the answer says what to publish.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmbedSiteRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbedSite'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/embed-sites/{id}/send-to-designer:
+    post:
+      operationId: sendEmbedSiteToDesigner
+      tags:
+      - Embed sites
+      summary: Send to my web designer
+      description: Emails whoever looks after the website the code that shows the business's page there and how to prove the website is the business's. 409 when this Taskiem sends no email or the page is not published. Audited with the recipient's domain only.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The site's id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, to]
+                properties:
+                  sent:
+                    type: boolean
+                  to:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/embed-sites/{id}/verify:
+    post:
+      operationId: verifyEmbedSite
+      tags:
+      - Embed sites
+      summary: Check a website's proof now
+      description: 409 while the record or file does not hold the site's token yet.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The site's id
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, origin, verified]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  origin:
+                    type: string
+                  verified:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/embed-sites/{id}:
+    delete:
+      operationId: removeEmbedSite
+      tags:
+      - Embed sites
+      summary: Stop a website embedding the storefront and forms
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The site's id
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
         default:
           $ref: '#/components/responses/Error'
   /v1/alerts/channels:
@@ -670,14 +2361,14 @@ paths:
       tags:
       - Governance
       summary: Decide an approval
-      description: Approve or reject a waiting approval step. A policy may ask for step-up (a TOTP code or passkey
-        assertion); without it the answer is 403 with `step_up`.
+      description: Approve or reject a waiting approval step. Needs `approval.decide`, or holding the business role
+        the approval names. A policy may ask for step-up (a TOTP code or passkey assertion); without it the answer
+        is 403 with `step_up`.
       security:
       - sessionCookie: []
         csrfHeader: []
       - sessionToken: []
       - apiKey: []
-      x-taskiem-permission: approval.decide
       parameters:
       - name: run
         in: path
@@ -729,6 +2420,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/approver-roles:
+    get:
+      operationId: listApproverRoles
+      tags:
+      - Governance
+      summary: Roles an approval can name
+      description: The roles an approval or form step can name, for pickers, so nobody types one; and how many active members the business has. Owners count for every role.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roles, members]
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, builtin, holders]
+                      properties:
+                        name:
+                          type: string
+                        builtin:
+                          type: boolean
+                          description: owner or approver; otherwise a business or custom role.
+                        holders:
+                          type: integer
+                          description: Active members who hold it.
+                  members:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/audit:
@@ -2087,6 +3817,53 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/connection-names:
+    get:
+      operationId: listConnectionNames
+      tags:
+      - Connectors
+      summary: The business's connections by name, for pickers
+      description: Service, name, environment, status and live or test only, for wherever a step, template or form names a connection.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      parameters:
+      - name: connector
+        in: query
+        schema:
+          type: string
+        description: Only this service's (`paystack` or `paystack@1`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connections]
+                properties:
+                  connections:
+                    type: array
+                    items:
+                      type: object
+                      required: [connector, name, environment, status, mode]
+                      properties:
+                        connector:
+                          type: string
+                        name:
+                          type: string
+                        environment:
+                          type: string
+                        status:
+                          type: string
+                        mode:
+                          type:
+                          - string
+                          - 'null'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/connections:
     get:
       operationId: listConnections
@@ -2151,6 +3928,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/connections/check:
+    post:
+      operationId: checkConnection
+      tags:
+      - Connectors
+      summary: Check a connection's details without saving them
+      description: The checks saving makes (the fields, the key's start for the chosen mode, and the service's own answer to its test action), as a key is pasted.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: connection.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionRequest'
+      responses:
+        '200':
+          description: The details are accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/connections/oauth/start:
@@ -4529,6 +6338,91 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/telegram:
+    get:
+      operationId: getTelegram
+      tags:
+      - Telegram
+      summary: Get the caller's Telegram link
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLink'
+        '403':
+          description: An API key has no Telegram account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: startTelegramLink
+      tags:
+      - Telegram
+      summary: Make a one-time Telegram link
+      description: Returns a t.me link to the platform bot, valid once for 10 minutes. The Telegram account that opens it and
+        presses Start is linked to the caller.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FactorProof'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLinkMade'
+        '403':
+          description: An API key, or the proof is missing or wrong (`reauth`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Telegram is not set up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many links asked for.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unlinkTelegram
+      tags:
+      - Telegram
+      summary: Unlink Telegram
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/whatsapp:
@@ -7224,6 +9118,34 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/readiness:
+    post:
+      operationId: draftReadiness
+      tags:
+      - Workflows
+      summary: What a definition needs before it can run
+      description: For a definition not saved yet (the AI review, the canvas), what it needs where a publish deploys it, each with a plain message.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/roles:
     get:
       operationId: listRoles
@@ -7779,6 +9701,267 @@ paths:
       responses:
         '204':
           $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/paystack/banks:
+    get:
+      operationId: listPaystackBanks
+      tags:
+      - Connectors
+      summary: The banks Paystack pays into
+      description: By name and code, read with the business's Paystack connection in prod, for choosing who to pay by bank. 409 when Paystack is not connected.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      parameters:
+      - name: connection
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [banks]
+                properties:
+                  banks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        code:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/paystack/resolve:
+    post:
+      operationId: resolvePaystackAccount
+      tags:
+      - Connectors
+      summary: The name on a bank account
+      description: From its 10-digit number and bank, for the person to confirm before paying it.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: run.start
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_number, bank_code]
+              properties:
+                account_number:
+                  type: string
+                bank_code:
+                  type: string
+                connection:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_name, account_number]
+                properties:
+                  account_name:
+                    type: string
+                  account_number:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/paystack/recipients:
+    post:
+      operationId: createPaystackRecipient
+      tags:
+      - Connectors
+      summary: Save someone to pay
+      description: A Paystack transfer recipient from a bank account and the name on it; Paystack answers the same code for an account saved before. Audited with the account's last four digits.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: run.start
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_number, bank_code, name]
+              properties:
+                account_number:
+                  type: string
+                bank_code:
+                  type: string
+                name:
+                  type: string
+                connection:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recipient_code, name]
+                properties:
+                  recipient_code:
+                    type: string
+                  name:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/sheets/resolve:
+    post:
+      operationId: resolveSpreadsheet
+      tags:
+      - Connectors
+      summary: A spreadsheet from its link
+      description: Opens the spreadsheet a pasted Google Sheets link names, with the business's Google Sheets connection in prod (the named one, or the only one), and answers its id, title and tabs, so nobody copies an id. 409 when Google Sheets is not connected.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link]
+              properties:
+                link:
+                  type: string
+                connection:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spreadsheet_id, title, tabs]
+                properties:
+                  spreadsheet_id:
+                    type: string
+                  title:
+                    type: string
+                  tabs:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/whatsapp/templates:
+    get:
+      operationId: listWhatsAppTemplates
+      tags:
+      - Connectors
+      summary: The business's approved WhatsApp templates
+      description: By what they say, with their language, read with the business's WhatsApp connection in prod. 409 when WhatsApp is not connected or the connection has no WhatsApp Business Account ID.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.edit
+      parameters:
+      - name: connection
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        language:
+                          type: string
+                        category:
+                          type: string
+                        body:
+                          type: string
+                        variables:
+                          type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/settings/advanced:
+    get:
+      operationId: getAdvanced
+      tags:
+      - Account
+      summary: Whether the business sees the technical parts
+      description: The Advanced switch. Until an owner or admin sets it, plans above Shop have it on.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdvancedSetting'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putAdvanced
+      tags:
+      - Account
+      summary: Turn the technical parts on or off
+      description: For everyone in the business. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [advanced]
+              properties:
+                advanced:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdvancedSetting'
         default:
           $ref: '#/components/responses/Error'
   /v1/signup:
@@ -8692,6 +10875,13 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: workflow.read
+      parameters:
+      - name: tz
+        in: query
+        schema:
+          type: string
+          default: Africa/Lagos
+        description: An IANA time zone for the days `recent` counts.
       responses:
         '200':
           description: The workflows, by name
@@ -9033,6 +11223,176 @@ paths:
                 $ref: '#/components/schemas/TriggerList'
         default:
           $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/email:
+    get:
+      operationId: getWorkflowEmail
+      tags:
+      - Workflows
+      summary: A workflow's email addresses
+      description: Per environment, the address mail starts the workflow at, the latest messages it got (what came of each, not their content), and the latest forwarding confirmation a mail provider sent to it.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - endpoints
+                - receiving
+                properties:
+                  receiving:
+                    type: boolean
+                    description: Whether this Taskiem takes mail (a mail domain and the public key are set).
+                  endpoints:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EmailEndpoint'
+                additionalProperties: false
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/email/{env}/address:
+    post:
+      operationId: newEmailAddress
+      tags:
+      - Workflows
+      summary: Give a workflow a new email address
+      description: Mail to the old address is refused from then on. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.publish
+      x-taskiem-all-environments: true
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      - name: env
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The new address
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - address
+                properties:
+                  address:
+                    type: string
+                additionalProperties: false
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/email/{env}/test:
+    post:
+      operationId: sendTestEmail
+      tags:
+      - Workflows
+      summary: Run a workflow with a sample email
+      description: Starts the workflow as if a sample message had arrived at its address, so its run shows what an email gives it.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      - name: env
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The run started, or why none was
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - run_id
+                - note
+                properties:
+                  run_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                  note:
+                    type: string
+                additionalProperties: false
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/email-files/{id}:
+    get:
+      operationId: getEmailFile
+      tags:
+      - Workflows
+      summary: A short-lived download link for an email attachment
+      description: Audited.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: pii.reveal
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                  expires_at:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+                  size:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
   /v1/workflows/{wf}/versions:
     post:
       operationId: createVersion
@@ -9191,6 +11551,41 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/versions/{v}/readiness:
+    get:
+      operationId: versionReadiness
+      tags:
+      - Workflows
+      summary: What a version needs before it can run
+      description: What the version needs in the environments a publish deploys to (connections, variables, secrets, tables, approvers). Blocking needs stop a publish.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      - name: v
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Version number
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/workflows/{wf}/versions/{v}/publish:
     post:
       operationId: publish
@@ -9198,7 +11593,8 @@ paths:
       - Workflows
       summary: Publish a version
       description: Makes a valid version the one new runs use. With four-eyes publishing a person's request waits
-        for approval (202). An invalid definition answers 422 with its problems.
+        for approval (202). An invalid definition answers 422 with its problems; a version missing something a run
+        would fail on at once (a connection, a secret, a table) answers 422 with `code` `not_ready` and its `needs`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -10072,7 +12468,7 @@ paths:
       - Data tables
       summary: Import rows from CSV
       description: >-
-        A multipart form with a `file` field holding a CSV whose header row names the table's columns (`created_at` and `updated_at` are ignored). Up to 5,000 rows per call, written in batches of 500: upserted on `id` when the file has an `id` column (an export imported back), inserted otherwise. Each batch carries its own key from the import id and the batch's index, so a retried import writes nothing twice. Audited as `table.import` with counts only.
+        A multipart form with a `file` field holding a CSV whose header row names the table's columns, by name or title in any case or spacing (`created_at` and `updated_at` are ignored), and an optional `mapping` field: a JSON object from each header that matches no column to the column it goes in, or `""` to leave it out. Up to 5,000 rows per call, written in batches of 500: upserted on `id` when the file has an `id` column (an export imported back), inserted otherwise. Each batch carries its own key from the import id and the batch's index; the import id comes from the `Idempotency-Key` header, or without one from the file and the table, so a retried import writes nothing twice (`replayed_batches`). Send a new key to import the same file again on purpose. Audited as `table.import` with counts only.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -10087,6 +12483,12 @@ paths:
           type: string
           format: uuid
         description: The table's id
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+        description: 'Makes the import safe to retry: the same key (or, without one, the same file) writes nothing twice'
       requestBody:
         required: true
         content:
@@ -10100,6 +12502,9 @@ paths:
                   type: string
                   format: binary
                   description: The CSV file (at most 16 MB)
+                mapping:
+                  type: string
+                  description: 'JSON: each header that matches no column, to the column it goes in, or "" to leave it out.'
       responses:
         '200':
           description: Imported
@@ -10160,6 +12565,369 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/agent/me:
+    get:
+      operationId: agentMe
+      tags:
+      - Field agents
+      summary: The signed-in field agent
+      description: The agent's code, name, region and status. Anyone who is not an active agent is refused (403).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The agent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agent]
+                properties:
+                  agent:
+                    $ref: '#/components/schemas/Agent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent/businesses:
+    post:
+      operationId: agentNewBusiness
+      tags:
+      - Field agents
+      summary: Sign a business up for its owner
+      description: Makes the business, with the owner as its owner (their account too, if their WhatsApp number has none), and an onboarding
+        that waits for the owner to send the consent code from that number. The agent shows the code, or the link that opens WhatsApp with
+        it written. It is good for 30 minutes.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, owner_name, owner_phone]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                owner_name:
+                  type: string
+                  maxLength: 100
+                owner_phone:
+                  type: string
+                  description: The owner's WhatsApp number
+      responses:
+        '201':
+          description: The business, waiting for the owner's consent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOnboarding'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent/sessions:
+    get:
+      operationId: agentSessions
+      tags:
+      - Field agents
+      summary: The agent's sessions
+      description: Onboardings and support visits, newest first (at most 100).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentSessionEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent/sessions/{id}:
+    get:
+      operationId: agentSession
+      tags:
+      - Field agents
+      summary: One of the agent's sessions
+      description: Its status, to see when the owner has agreed (pending, then active).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session]
+                properties:
+                  session:
+                    $ref: '#/components/schemas/AgentSession'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent/sessions/{id}/code:
+    post:
+      operationId: agentNewCode
+      tags:
+      - Field agents
+      summary: A new consent code
+      description: For an onboarding still waiting for the owner. The earlier code stops working.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The new code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOnboarding'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent/sessions/{id}/attest:
+    post:
+      operationId: agentAttest
+      tags:
+      - Field agents
+      summary: Record the visit
+      description: A photo of the shop or stall, kept in the business's private storage without its metadata, and where it was taken. The
+        business is then agent onboarded.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: lat
+        in: query
+        required: true
+        schema:
+          type: number
+      - name: lng
+        in: query
+        required: true
+        schema:
+          type: number
+      - name: note
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification]
+                properties:
+                  verification:
+                    type: object
+                    required: [id, level, method]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      level:
+                        type: string
+                        enum: [agent_onboarded]
+                      method:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent/sessions/{id}/end:
+    post:
+      operationId: agentEndSession
+      tags:
+      - Field agents
+      summary: End a session
+      description: The agent leaves the business. Publishing the page ends an onboarding too.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session]
+                properties:
+                  session:
+                    $ref: '#/components/schemas/AgentSession'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent-visits:
+    get:
+      operationId: listAgentVisits
+      tags:
+      - Field agents
+      summary: Agents' sessions on the organisation
+      description: Who came, when, for what, and how each session ended.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      responses:
+        '200':
+          description: The sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [visits]
+                properties:
+                  visits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentVisit'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: inviteAgent
+      tags:
+      - Field agents
+      summary: Invite an agent back
+      description: A support visit of 1 to 8 hours (default 2), by the code on the agent's card. The agent then works on the page and its tables
+        only.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agent_code]
+              properties:
+                agent_code:
+                  type: string
+                  example: AG-7KQ2M
+                hours:
+                  type: integer
+                  minimum: 1
+                  maximum: 8
+      responses:
+        '201':
+          description: The visit
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [visit]
+                properties:
+                  visit:
+                    $ref: '#/components/schemas/AgentVisit'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/agent-visits/{id}/end:
+    post:
+      operationId: endAgentVisit
+      tags:
+      - Field agents
+      summary: End an agent's session
+      description: An onboarding or a support visit; the agent loses access at once.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [ended]
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     sessionCookie:
@@ -10205,6 +12973,210 @@ components:
     NoContent:
       description: Done; no body.
   schemas:
+    Agent:
+      type: object
+      required: [id, code, name, status, region, workspace_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^AG-[A-Z2-9]{5}$'
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended, retired]
+        region:
+          type: string
+        workspace_id:
+          type: string
+          format: uuid
+    AgentSession:
+      type: object
+      required: [id, tenant_id, business, kind, status, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        business:
+          type: string
+        kind:
+          type: string
+          enum: [onboarding, support]
+        status:
+          type: string
+          enum: [pending, active, ended]
+        expires_at:
+          type: string
+          format: date-time
+    AgentSessionEntry:
+      type: object
+      required: [id, tenant_id, business, kind, status, consent_at, expires_at, ended_at, end_reason, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        business:
+          type: string
+        kind:
+          type: string
+          enum: [onboarding, support]
+        status:
+          type: string
+          enum: [pending, active, ended]
+        consent_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+        end_reason:
+          type: [string, 'null']
+          description: published, agent_ended, owner_ended, replaced, expired, agent_suspended or agent_retired
+        created_at:
+          type: string
+          format: date-time
+    AgentOnboarding:
+      type: object
+      required: [session, consent]
+      properties:
+        session:
+          $ref: '#/components/schemas/AgentSession'
+        consent:
+          type: object
+          required: [code, text, expires_at]
+          description: What the owner sends from their WhatsApp number to agree. Shown once.
+          properties:
+            code:
+              type: string
+              pattern: '^[0-9]{6}$'
+            text:
+              type: string
+              example: AGREE 123456
+            whatsapp_number:
+              type: string
+              description: The number to send it to
+            link:
+              type: string
+              format: uri
+              description: Opens WhatsApp with the text written
+            qr:
+              type: string
+              description: The link as a QR code (a PNG data URL), for the owner to scan with their own phone
+            telegram_link:
+              type: string
+              format: uri
+              description: Opens Taskiem's Telegram bot with the code; the bot then asks the owner to share their own number
+            telegram_qr:
+              type: string
+              description: The Telegram link as a QR code (a PNG data URL)
+            expires_at:
+              type: string
+              format: date-time
+    AgentVisit:
+      type: object
+      required: [id, agent_name, agent_code, kind, status, consent_at, expires_at, ended_at, end_reason, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_name:
+          type: string
+        agent_code:
+          type: string
+        kind:
+          type: string
+          enum: [onboarding, support]
+        status:
+          type: string
+          enum: [pending, active, ended]
+        consent_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+        end_reason:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+    StorefrontTableMade:
+      type: object
+      required: [kind, table_id, made]
+      properties:
+        kind:
+          type: string
+        table_id:
+          type: string
+          format: uuid
+        made:
+          type: boolean
+      additionalProperties: false
+    Readiness:
+      type: object
+      required: [ready, needs]
+      properties:
+        ready:
+          type: boolean
+          description: Nothing blocking is missing.
+        needs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadyNeed'
+      additionalProperties: false
+    ReadyNeed:
+      type: object
+      description: One thing a workflow needs before it can run, with what to fix.
+      required: [kind, name, problem, environment, steps, blocking, message]
+      properties:
+        kind:
+          type: string
+          enum: [connection, variable, secret, table, role]
+        name:
+          type: string
+          description: The connection's, variable's, secret's, table's or role's name; empty for a connection a step does not name.
+        connector:
+          type: string
+        service:
+          type: string
+          description: The connector's display name.
+        problem:
+          type: string
+          enum: [missing, expired, disabled, ambiguous, nobody]
+        environment:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+        blocking:
+          type: boolean
+          description: A run would fail at once, so publishing waits for it. A variable can be set later; owners decide for a role nobody holds.
+        message:
+          type: string
+          description: The need in plain words.
+      additionalProperties: false
     Error:
       type: object
       required:
@@ -10229,6 +13201,11 @@ components:
           description: What stops a downgrade.
         problems:
           description: Why a definition or an input is not valid.
+        needs:
+          description: What a workflow needs before it can be published (`not_ready`); see Readiness.
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadyNeed'
         conflicts:
           description: Edits that conflict with a newer version (409 on save).
         step_up:
@@ -10259,6 +13236,17 @@ components:
           description: JSON pointer into the definition, e.g. `/steps/2/needs`.
         message:
           type: string
+        plain:
+          type: string
+          description: The problem in plain words for a business owner, naming the step by its name.
+        fix:
+          type: object
+          description: Where it is put right, as a web app path (`/connections?connect=paystack`), or `#step=<id>` for the step in the editor.
+          properties:
+            label:
+              type: string
+            path:
+              type: string
     Problems:
       type: array
       items:
@@ -10285,6 +13273,8 @@ components:
       - created_at
       - key
       - git_path
+      - trigger
+      - recent
       properties:
         id:
           type: string
@@ -10308,6 +13298,28 @@ components:
           - string
           - 'null'
           description: The file a Git-led repository keeps this workflow in; the workflow is then read-only here.
+        trigger:
+          description: What starts it, from the published version (else the latest draft); null when it has no version.
+          type:
+          - object
+          - 'null'
+          required:
+          - type
+          properties:
+            type:
+              type: string
+              description: manual, webhook, schedule, connector_event, …
+            config:
+              type: object
+              description: The trigger's settings, as in the definition (a schedule's `cron` and `timezone`).
+        recent:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+          minItems: 14
+          maxItems: 14
+          description: Runs started on each of the last 14 days, oldest first, in the `tz` time zone.
     WorkflowList:
       type: object
       required:
@@ -10644,6 +13656,11 @@ components:
             $ref: '#/components/schemas/HistoryEvent'
         revealed:
           type: boolean
+        plain_errors:
+          type: object
+          description: Each failed step's error in plain words, by step instance, naming the step by its name.
+          additionalProperties:
+            type: string
         forks:
           type: object
           required:
@@ -10907,8 +13924,26 @@ components:
         totp:
           type: boolean
           description: Whether an authenticator is enrolled.
+        field_agent:
+          type: boolean
+          description: A Taskiem field agent signed in as themselves; the web app lands them on the agent app.
+        advanced:
+          type: boolean
+          description: Whether the business sees the web app's technical parts (the Advanced switch).
+        tenant_name:
+          type: string
+          description: The business's name, as the web app's sidebar shows it.
         factors:
           description: What the person proves themselves with to change their factors.
+    AdvancedSetting:
+      type: object
+      required: [advanced, chosen]
+      properties:
+        advanced:
+          type: boolean
+        chosen:
+          type: boolean
+          description: Whether someone set it; otherwise it is the plan's default.
     SignupOptions:
       type: object
       required:
@@ -11649,6 +14684,20 @@ components:
       properties:
         definition:
           $ref: '#/components/schemas/Definition'
+        needs:
+          description: What the draft needs before it can run, each with a fix in the review.
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/ReadyNeed'
+        tables:
+          description: New data tables the draft uses, to be made when it is saved (send them, as reviewed, with the save).
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/AIProposedTable'
         summary:
           type: string
         assumptions:
@@ -11682,6 +14731,7 @@ components:
                 - budget
                 - refusal
                 - truncated
+                - table
               rule:
                 type: string
               path:
@@ -11900,7 +14950,35 @@ components:
         name:
           type: string
           description: The new workflow's name; defaults to the definition's. Ignored when the build changes a workflow.
+        tables:
+          type: array
+          description: Data tables to make with the draft (the proposal's, as reviewed), as POST /v1/tables takes them. Needs table.edit; each is reported in the answer, and the draft is saved whatever becomes of them.
+          items:
+            $ref: '#/components/schemas/TableRequest'
       additionalProperties: false
+    AIProposedTable:
+      type: object
+      required: [name, title, columns]
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        columns:
+          type: array
+          items:
+            type: object
+            required: [name, title, type, required]
+            properties:
+              name:
+                type: string
+              title:
+                type: string
+              type:
+                type: string
+                enum: [text, integer, number, boolean, date, datetime, phone, email, json]
+              required:
+                type: boolean
     DraftSaved:
       type: object
       required:
@@ -11923,17 +15001,32 @@ components:
           type: boolean
         problems:
           $ref: '#/components/schemas/Problems'
+        tables:
+          type: array
+          description: What became of the tables sent with an AI draft.
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name:
+                type: string
+              status:
+                type: string
+                enum: [created, exists, skipped, failed]
+              error:
+                type: string
     AlertChannelKind:
       type: string
       enum:
       - email
       - slack
       - whatsapp
+      - telegram
       - webhook
     AlertChannelConfig:
       type: object
-      description: 'What the channel sends to: `to` for email; `url` for a webhook; `members` and `emails` for WhatsApp;
-        nothing for Slack (its webhook URL is kept in the vault).'
+      description: 'What the channel sends to: `to` for email; `url` for a webhook; `members` and `emails` for WhatsApp
+        and Telegram; nothing for Slack (its webhook URL is kept in the vault).'
       properties:
         to:
           type: array
@@ -11975,6 +15068,746 @@ components:
         disabled_at:
           $ref: '#/components/schemas/NullableTimestamp'
       additionalProperties: false
+    StorefrontHours:
+      type: object
+      properties:
+        days:
+          type: array
+          minItems: 7
+          maxItems: 7
+          description: Monday first; a day with no openings is closed
+          items:
+            type:
+            - array
+            - 'null'
+            items:
+              type: object
+              required: [open, close]
+              properties:
+                open:
+                  type: string
+                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                close:
+                  type: string
+                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        note:
+          type: string
+    StorefrontSpan:
+      type: object
+      required: [open, close]
+      properties:
+        open:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        close:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+    StorefrontCard:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        tagline:
+          type: string
+        about:
+          type: string
+        logo:
+          type: string
+          description: A storefront media id
+        area:
+          type: string
+        address:
+          type: string
+        map_query:
+          type: string
+        phone:
+          type: string
+        whatsapp:
+          type: string
+        hours:
+          $ref: '#/components/schemas/StorefrontHours'
+        template:
+          type: string
+          enum: [classic, bold, '']
+        accent:
+          type: string
+        language:
+          type: string
+    StorefrontColumns:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        price:
+          type: string
+        price_unit:
+          type: string
+          enum: [naira, kobo, '']
+        description:
+          type: string
+        photo:
+          type: string
+        available:
+          type: string
+        category:
+          type: string
+        stock:
+          type: string
+          description: An integer column of how many are left; lowered when an order is accepted
+        sort:
+          type: string
+        duration:
+          type: string
+          description: A services table's length in minutes (required there)
+        capacity:
+          type: string
+          description: Customers a service takes at once (default 1)
+        buffer:
+          type: string
+          description: Minutes kept free after each booking (default 0)
+    StorefrontRequest:
+      type: object
+      required: [slug, draft]
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+          description: The address, 3 to 30 of a-z, 0-9 and hyphens
+        draft:
+          $ref: '#/components/schemas/StorefrontCard'
+        catalogue_table:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        catalogue_columns:
+          $ref: '#/components/schemas/StorefrontColumns'
+    Storefront:
+      type: object
+      required: [id, slug, status, draft, catalogue_table, catalogue_columns, published_version, preview_url, templates, accents]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        status:
+          type: string
+          enum: [draft, in_review, published, closed, suspended]
+          description: in_review waits for Taskiem before a first publish goes live; suspended is taken down (docs/moderation.md)
+        draft:
+          $ref: '#/components/schemas/StorefrontCard'
+        catalogue_table:
+          type:
+          - string
+          - 'null'
+        catalogue_columns:
+          $ref: '#/components/schemas/StorefrontColumns'
+        services_table:
+          type:
+          - string
+          - 'null'
+        services_columns:
+          $ref: '#/components/schemas/StorefrontColumns'
+        availability:
+          $ref: '#/components/schemas/StorefrontAvailability'
+        published_version:
+          type: integer
+        published_slug:
+          type:
+          - string
+          - 'null'
+          description: The slug the published version serves at; a slug changed in the draft serves once published
+        logo_urls:
+          $ref: '#/components/schemas/StorefrontImage'
+        published_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        closed_message:
+          type:
+          - string
+          - 'null'
+        catalogue_synced_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        catalogue_error:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type: string
+          format: date-time
+        review_note:
+          type: [string, 'null']
+          description: Why a first publish was turned down
+        suspended_reason:
+          type: [string, 'null']
+        orders_paused:
+          type: [string, 'null']
+          description: Why orders and bookings are paused (the plan's month, or the unverified daily limit), when they are
+        preview_url:
+          type: string
+          description: Where the published version is served on the preview domain; empty before publishing or when the public host has no preview domain
+        url:
+          type: string
+          description: 'The page''s public address for links, QR codes and cards: its own primary domain once verified, else preview_url'
+        domain:
+          type:
+          - string
+          - 'null'
+          description: The primary of the business's own verified domains
+        templates:
+          type: array
+          items:
+            type: string
+        accents:
+          type: object
+          additionalProperties:
+            type: string
+    StorefrontDomainRequest:
+      type: object
+      required: [domain]
+      additionalProperties: false
+      properties:
+        domain:
+          type: string
+          description: The domain, such as adakitchen.ng, www.adakitchen.ng or shop.example.com
+    StorefrontDomainRecord:
+      type: object
+      required: [type, name, value, purpose]
+      properties:
+        type:
+          type: string
+          enum: [TXT, A, AAAA, CNAME, ALIAS]
+        name:
+          type: string
+        value:
+          type: string
+        purpose:
+          type: string
+          enum: [proof, point]
+          description: proof proves the domain and must be kept; point sends visitors to the page
+        note:
+          type: string
+        short:
+          type: string
+          description: The name as registrars ask for it, relative to the registered domain; @ for the domain itself
+    StorefrontDomainRecordCheck:
+      allOf:
+      - $ref: '#/components/schemas/StorefrontDomainRecord'
+      - type: object
+        required: [ok, found, says]
+        properties:
+          ok:
+            type: boolean
+          found:
+            type: array
+            items:
+              type: string
+            description: What DNS answers for the name now
+          says:
+            type: string
+            description: The record's state in plain words, with what to fix
+    StorefrontDomainTarget:
+      type: object
+      properties:
+        cname:
+          type: string
+          description: The name subdomains point at
+        addresses:
+          type: array
+          items:
+            type: string
+          description: The public host's addresses, for a registrable domain's A and AAAA records
+    StorefrontDomain:
+      type: object
+      required: [id, domain, twin, token, primary, verified_at, created_by, created_at, status, records]
+      properties:
+        id:
+          type: string
+          format: uuid
+        domain:
+          type: string
+        twin:
+          type:
+          - string
+          - 'null'
+          description: The www. twin of a registrable domain (or the domain of a www. host), served too and redirecting to the primary
+        token:
+          type: string
+          description: The value the TXT record must hold
+        primary:
+          type: boolean
+          description: The domain the storefront's other addresses redirect to
+        verified_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        checked_at:
+          type: string
+          format: date-time
+        check_failures:
+          type: integer
+        last_check_error:
+          type: string
+        unverified_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, live, unverified]
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontDomainRecord'
+    StorefrontDomainList:
+      type: object
+      required: [domains, max, target]
+      properties:
+        domains:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontDomain'
+        max:
+          type: integer
+          description: How many domains the storefront may have
+        target:
+          $ref: '#/components/schemas/StorefrontDomainTarget'
+    StorefrontImage:
+      type: object
+      description: URLs by width (2000, 800, 320)
+      additionalProperties:
+        type: string
+    StorefrontItem:
+      type: object
+      required: [id, name, available]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        price_kobo:
+          type: integer
+        description:
+          type: string
+        photo:
+          $ref: '#/components/schemas/StorefrontImage'
+        available:
+          type: boolean
+        category:
+          type: string
+        stock:
+          type: integer
+          description: How many are left, when the catalogue tracks stock
+        duration_minutes:
+          type: integer
+        capacity:
+          type: integer
+        buffer_minutes:
+          type: integer
+    StorefrontCatalogue:
+      type: object
+      required: [items, synced_at, error]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontItem'
+        synced_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        error:
+          type:
+          - string
+          - 'null'
+    StorefrontMedia:
+      type: object
+      required: [id, width, height, urls, moderation]
+      properties:
+        id:
+          type: string
+          format: uuid
+        width:
+          type: integer
+        height:
+          type: integer
+        urls:
+          $ref: '#/components/schemas/StorefrontImage'
+        moderation:
+          type: string
+          enum: [unreviewed, approved, rejected]
+    StorefrontActionOptions:
+      type: object
+      additionalProperties: false
+      properties:
+        connection:
+          type: string
+          description: The Paystack connection payments use (default main)
+        pickup:
+          type: boolean
+        delivery:
+          type: boolean
+        delivery_note:
+          type: string
+        deposit_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: What a booking pays online of the price (unset is the full price)
+        cancel_refund:
+          type: string
+          enum: [full, keep_deposit, '']
+          description: What a customer cancelling a paid booking gets back (default full)
+    StorefrontAvailability:
+      type: object
+      additionalProperties: false
+      properties:
+        days:
+          type: array
+          minItems: 7
+          maxItems: 7
+          description: Booking hours, Monday first; every day empty means the opening hours
+          items:
+            type:
+            - array
+            - 'null'
+            items:
+              $ref: '#/components/schemas/StorefrontSpan'
+        "off":
+          type: array
+          items:
+            type: string
+            format: date
+        ahead_days:
+          type: integer
+        soonest_minutes:
+          type: integer
+        cutoff_minutes:
+          type: integer
+        auto_confirm:
+          type: boolean
+    StorefrontAction:
+      type: object
+      required: [kind, enabled, label, payment, options, workflow_id]
+      properties:
+        kind:
+          type: string
+          enum: [order, enquiry, callback, booking]
+        enabled:
+          type: boolean
+        label:
+          type: string
+        payment:
+          type: string
+          enum: [after_accept, at_order, none]
+        options:
+          $ref: '#/components/schemas/StorefrontActionOptions'
+        workflow_id:
+          type:
+          - string
+          - 'null'
+          description: The workflow deployed in prod for this form
+    StorefrontOrderLine:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: integer
+        price_kobo:
+          type: integer
+        line_kobo:
+          type: integer
+    StorefrontOrder:
+      type: object
+      required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        kind:
+          type: string
+          enum: [order, enquiry, callback, booking]
+        status:
+          type: string
+          enum: [received, awaiting_payment, paid, accepted, declined, expired, completed, cancelled, refund_due, no_show, price_changed, refunded]
+        customer:
+          type: object
+          properties:
+            name:
+              type: string
+            phone:
+              type: string
+            email:
+              type: string
+            address:
+              type: string
+            message:
+              type: string
+            best_time:
+              type: string
+        basket:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontOrderLine'
+        total_kobo:
+          type: integer
+        fulfilment:
+          type: string
+        payment:
+          type: string
+          enum: [after_accept, at_order, none]
+        payment_url:
+          type: string
+        paid_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        run_id:
+          type:
+          - string
+          - 'null'
+        note:
+          type: string
+        decided_by:
+          type: string
+        decided_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        expires_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        created_at:
+          type: string
+          format: date-time
+        service_id:
+          type: string
+        service_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: How often the booking was moved
+        deposit_kobo:
+          type: integer
+        price_change:
+          type: object
+          description: The order at the table's prices, while the customer is asked to confirm it (price_changed)
+          properties:
+            basket:
+              type: array
+              items:
+                $ref: '#/components/schemas/StorefrontOrderLine'
+            total_kobo:
+              type: integer
+            deposit_kobo:
+              type: integer
+            gone:
+              type: array
+              items:
+                type: string
+    Form:
+      type: object
+      required: [id, public_id, workflow_id, environment, version, title, access, status, submissions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        public_id:
+          type: string
+        workflow_id:
+          type: string
+          format: uuid
+        workflow:
+          type: string
+        environment:
+          type: string
+        version:
+          type: integer
+        title:
+          type: string
+        access:
+          type: string
+          enum: [public, link, members]
+        status:
+          type: string
+          enum: [live, paused, closed, suspended]
+        opens_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        closes_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        max_submissions:
+          type:
+          - integer
+          - 'null'
+        submissions:
+          type: integer
+        submissions_this_week:
+          type: integer
+        closed_message:
+          type:
+          - string
+          - 'null'
+        url:
+          type: string
+          description: Where people fill it in (the app, for a members form)
+        embed_url:
+          type: string
+    FormSubmission:
+      type: object
+      required: [id, reference, answers, respondent, channel, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        form_id:
+          type:
+          - string
+          - 'null'
+        request_id:
+          type:
+          - string
+          - 'null'
+        answers:
+          type: object
+          description: Personal values masked as {masked, category} unless revealed
+        respondent:
+          type: object
+        channel:
+          type: string
+          enum: [direct, embed, app]
+        run_id:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum: [received, started, answered, refused]
+        message:
+          type:
+          - string
+          - 'null'
+        note:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        files:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              field:
+                type: string
+              name:
+                type: string
+              type:
+                type: string
+              size:
+                type: integer
+    FormRequest:
+      type: object
+      required: [id, run_id, title, schema, status, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        schema:
+          type: object
+        role:
+          type: string
+        status:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        prefill:
+          type: object
+    EmbedSiteRequest:
+      type: object
+      required: [origin]
+      additionalProperties: false
+      properties:
+        origin:
+          type: string
+          description: The site, such as adakitchen.ng or https://www.adakitchen.ng; https only, no path or port
+        method:
+          type: string
+          enum: [dns, file]
+          default: dns
+    EmbedSite:
+      type: object
+      required: [id, origin, method, token, verified_at, created_by, created_at, prove]
+      properties:
+        id:
+          type: string
+          format: uuid
+        origin:
+          type: string
+        method:
+          type: string
+          enum: [dns, file]
+        token:
+          type: string
+          description: The value the record or file must hold
+        verified_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        checked_at:
+          type: string
+          format: date-time
+        check_failures:
+          type: integer
+        last_check_error:
+          type: string
+        unverified_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        prove:
+          type: object
+          description: 'What to publish: record_type, record_name (and record_short, as registrars ask for it) and record_value for dns; file_url and file_contents for file'
+          additionalProperties:
+            type: string
+    EmbedSiteList:
+      type: object
+      required: [sites, max]
+      properties:
+        sites:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmbedSite'
+        max:
+          type: integer
+          description: How many sites the organisation may add
     AlertChannelList:
       type: object
       required:
@@ -11992,6 +15825,9 @@ components:
         whatsapp_configured:
           type: boolean
           description: Whether the deployment has a WhatsApp number.
+        telegram_configured:
+          type: boolean
+          description: Whether the deployment has a Telegram bot.
       additionalProperties: false
     AlertChannelRequest:
       type: object
@@ -12704,6 +16540,16 @@ components:
         max_data_tables:
           type: integer
         max_data_table_columns:
+          type: integer
+        storefront_items:
+          type: integer
+        storefront_orders_monthly:
+          type: integer
+        storefront_bookings_monthly:
+          type: integer
+        sms_monthly:
+          type: integer
+        embed_sites:
           type: integer
       additionalProperties: false
     Usage:
@@ -13886,6 +17732,13 @@ components:
         connector:
           type: string
           description: For a connection parameter, the connector it is for.
+        picker:
+          type: string
+          enum: [sheet, sheet_tab, table, column, role, whatsapp_template, whatsapp_language]
+          description: How the value is chosen instead of typed.
+        from:
+          type: string
+          description: The parameter the picker depends on (a tab's spreadsheet, a column's table, a language's template).
       additionalProperties: false
     TemplateNeed:
       type: object
@@ -13962,6 +17815,9 @@ components:
         available:
           type: boolean
           description: Whether every connector it uses is available here.
+        needs_developer:
+          type: boolean
+          description: It starts from a web address another system calls (a webhook), which takes someone technical to set up.
         definition:
           description: The template's definition, with placeholders (one template only).
       additionalProperties: false
@@ -14040,6 +17896,9 @@ components:
           - schedule
           - connector_event
           - ussd
+          - storefront
+          - form
+          - email
         version:
           type: integer
         path:
@@ -14069,6 +17928,113 @@ components:
           description: Where to send events, relative to the edge host (`/hooks/{tenant}/…?env=`).
         remote:
           $ref: '#/components/schemas/RemoteSubscription'
+        polled:
+          type: boolean
+          description: Taskiem also asks the provider for these events every few minutes (in prod), so setting the address up in its dashboard is optional.
+        service:
+          type: string
+          description: The connector's name, for a connector event.
+        email:
+          type: string
+          description: An email trigger's address, where mail starts the workflow (decision 0038).
+      additionalProperties: false
+    EmailEndpoint:
+      type: object
+      required:
+      - id
+      - environment
+      - address
+      - status
+      - version
+      - confirmation
+      - messages
+      - senders
+      - attachments
+      properties:
+        id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        address:
+          type: string
+          description: Empty when this Taskiem has no mail domain.
+        status:
+          type: string
+          enum:
+          - live
+          - closed
+          - suspended
+        version:
+          type: integer
+        senders:
+          type: array
+          items:
+            type: string
+        attachments:
+          type: string
+          enum:
+          - keep
+          - ignore
+        confirmation:
+          description: The latest forwarding confirmation a mail provider sent to the address.
+          oneOf:
+          - type: 'null'
+          - type: object
+            properties:
+              provider:
+                type: string
+              code:
+                type: string
+              link:
+                type: string
+              for:
+                type: string
+              received_at:
+                type: string
+        messages:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - sender_domain
+            - size
+            - attachments
+            - status
+            - note
+            - run_id
+            - received_at
+            properties:
+              id:
+                type: string
+                format: uuid
+              sender_domain:
+                type:
+                - string
+                - 'null'
+              size:
+                type: integer
+              attachments:
+                type: integer
+              status:
+                type: string
+                enum:
+                - started
+                - refused
+                - confirmation
+              note:
+                type:
+                - string
+                - 'null'
+              run_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              received_at:
+                $ref: '#/components/schemas/Timestamp'
+            additionalProperties: false
       additionalProperties: false
     TriggerList:
       type: object
@@ -14252,6 +18218,11 @@ components:
           - string
           - 'null'
           description: What made the connection when it was not a person, e.g. `taskiem:data_tables` for the data tables project's.
+        mode:
+          type:
+          - string
+          - 'null'
+          description: '`live` or `test`, when the key says which.'
         remote:
           type: object
           description: Its subscriptions at the provider, when it has any.
@@ -14295,12 +18266,18 @@ components:
           description: '`id@major`, e.g. `paystack@1`.'
         name:
           type: string
-          description: Defaults to `default`.
+          description: Defaults to `main`, or `main_2`, `main_3` … when the business already has a `main` for the service there.
         credentials:
           type: object
           additionalProperties:
             type: string
           description: The fields the connector's auth asks for. Stored in the vault; never shown again.
+        mode:
+          type: string
+          description: The choice the person made (`live` or `test`) when the connector's keys say which they are; a key for the other, or a wrong one (a public key), is refused in plain words.
+        check:
+          type: boolean
+          description: Ask the service first (the connector's test action); a key it refuses is not saved.
       additionalProperties: false
     ConnectionCreated:
       type: object
@@ -15150,6 +19127,8 @@ components:
       required:
       - run_id
       - step_id
+      - step_name
+      - sole_approver
       - workflow
       - environment
       - role
@@ -15168,6 +19147,9 @@ components:
           format: uuid
         step_id:
           type: string
+        step_name:
+          type: string
+          description: The step's name in the workflow, or its id when it has none.
         workflow:
           type: string
         environment:
@@ -15176,7 +19158,7 @@ components:
           type:
           - string
           - 'null'
-          description: Who may approve; null is any approver.
+          description: Who may approve (an owner counts for every role); null is any approver.
         required:
           type: integer
           description: Approvals the current level needs.
@@ -15207,6 +19189,9 @@ components:
           - string
           - 'null'
           description: The email of whoever delegated the role, when the caller decides by delegation.
+        sole_approver:
+          type: boolean
+          description: Nobody else can decide it, so the caller may approve it even if they made the run or workflow; the vote is recorded as self-approved. False when a policy sets `allow_sole_approver` to false.
         requested_at:
           $ref: '#/components/schemas/Timestamp'
         timeout_at:
@@ -15269,6 +19254,9 @@ components:
           type: integer
         levels:
           type: integer
+        self_approved:
+          type: boolean
+          description: The caller made the run or workflow and approved it as the only person who can decide it (a one-person business), on the record.
       additionalProperties: false
     Delegation:
       type: object
@@ -17218,6 +21206,44 @@ components:
         flows:
           type: boolean
           description: Whether WhatsApp forms are available.
+      additionalProperties: false
+    TelegramLink:
+      type: object
+      required:
+      - enabled
+      - linked
+      properties:
+        enabled:
+          type: boolean
+          description: Whether the deployment has a Telegram bot.
+        bot_username:
+          type: string
+          description: The bot, without @.
+        linked:
+          type: boolean
+        username:
+          type: string
+          description: The linked account's Telegram username, when it has one.
+        verified_at:
+          type: string
+          format: date-time
+        pending_expires_at:
+          type: string
+          format: date-time
+          description: A link made and not opened yet works until then.
+      additionalProperties: false
+    TelegramLinkMade:
+      type: object
+      required:
+      - url
+      - expires_at
+      properties:
+        url:
+          type: string
+          description: https://t.me/<bot>?start=<code>; works once.
+        expires_at:
+          type: string
+          format: date-time
       additionalProperties: false
     WhatsAppBindRequest:
       type: object

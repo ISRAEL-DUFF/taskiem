@@ -31,11 +31,17 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/embedsites"
+	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/httpsec"
+	"github.com/israel-duff/taskiem/engine/inmail"
 	"github.com/israel-duff/taskiem/engine/lru"
+	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -71,12 +77,37 @@ type Server struct {
 	// hop, which the load balancer in front of the API appends. Leave it off
 	// when clients connect directly, or they could spoof their address.
 	TrustProxy bool
+	// SiteProver checks embed sites' proofs (docs/embed-sites.md); nil
+	// uses DNS and fetches through a default egress guard.
+	SiteProver *embedsites.Prover
+	// PublicHosts are the public host's own domains (the preview domain):
+	// never an embed site. The first is where storefronts are previewed.
+	PublicHosts []string
+	// DomainTarget is where businesses point their own domains
+	// (TASKIEM_PUBLIC_CNAME, TASKIEM_PUBLIC_ADDRESSES; storefront_domains.go).
+	DomainTarget storefront.DomainTarget
+	// Media stores storefront photos in tenants' Xenibase storage
+	// (docs/media.md); nil refuses uploads.
+	Media *media.Service
+	// Moderator checks storefront images before they may be shown (S8);
+	// nil records them as unreviewed.
+	Moderator storefront.Moderator
+	// Orders are the storefront's orders (S3); nil: none are shown.
+	Orders *storefront.Orders
+	// Forms are hosted forms' api side (S7); nil: forms cannot be deployed.
+	Forms *forms.Service
+	// Email is inbound email's api side (N10); MailDomain is where
+	// workflows' addresses are (TASKIEM_MAIL_DOMAIN). Without either,
+	// email triggers publish but have no address yet.
+	Email      *inmail.Service
+	MailDomain string
 	// Static serves the web app; nil omits it.
 	Static http.Handler
 	// EmbedDir holds the embedded builder's bundle (taskiem.js, served at
 	// /embed/v1/taskiem.js; docs/embedding.md); empty serves none.
 	EmbedDir string
-	// Egress guards calls to Git hosts; nil uses a default guard.
+	// Egress guards the server's own outbound calls (Git hosts, key
+	// checks, OAuth); nil uses a default guard.
 	Egress *egress.Guard
 	// Connectors loads tenants' own WebAssembly connectors; nil refuses
 	// uploads.
@@ -115,6 +146,11 @@ type Server struct {
 	WhatsApp *whatsapp.Platform
 	// WhatsAppPublic answers numbers bound to no one; nil sends how to link.
 	WhatsAppPublic WhatsAppPublic
+	// Telegram is the platform bot (decision 0035); nil turns the channel off.
+	Telegram *telegram.Platform
+	// ChatSigner signs approval decision and hand-off tokens when WhatsApp
+	// is off (with WhatsApp on, its signer is used for both channels).
+	ChatSigner whatsapp.Signer
 	// USSD tunes the USSD fast path (ussd.go).
 	USSD USSDSettings
 	// Languages turns languages beyond English on for WhatsApp, USSD and
@@ -185,6 +221,9 @@ func (s *Server) Handler() http.Handler {
 		if s.WhatsApp != nil {
 			r.Mount("/channels/whatsapp", s.WhatsAppHooks())
 		}
+		if s.Telegram != nil {
+			r.Post("/channels/telegram", s.tgReceive)
+		}
 		r.Mount("/channels/ussd", s.USSDHooks())
 	}
 	r.Route("/v1", func(r chi.Router) {
@@ -223,6 +262,10 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/me/email/verify/resend", s.resendVerification)
 			r.Get("/onboarding", s.getOnboarding) // the getting-started checklist (onboarding.go)
 			r.With(s.need(PermWorkflowEdit)).Post("/onboarding/dismiss", s.dismissOnboarding)
+			r.Route("/agent", s.agentRoutes) // field agents' own work (agents.go)
+			r.With(s.need(PermMemberManage)).Get("/agent-visits", s.listAgentVisits)
+			r.With(s.need(PermMemberManage), s.tenantWide).Post("/agent-visits", s.inviteAgent)
+			r.With(s.need(PermMemberManage), s.tenantWide).Post("/agent-visits/{id}/end", s.endAgentVisit)
 			r.Get("/me/invitations", s.myInvitations)
 			r.Post("/me/invitations/{tenant}/accept", s.acceptInvitation)
 			r.Post("/me/invitations/{tenant}/decline", s.declineInvitation)
@@ -237,6 +280,9 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/me/whatsapp", s.unbindWhatsApp)
 			r.Put("/me/whatsapp/pin", s.setWhatsAppPin)
 			r.Delete("/me/whatsapp/pin", s.removeWhatsAppPin)
+			r.Get("/me/telegram", s.getTelegram)
+			r.Post("/me/telegram", s.startTelegramLink)
+			r.Delete("/me/telegram", s.unlinkTelegram)
 			r.With(s.need(PermSecretManage)).Get("/whatsapp/number", s.getWhatsAppNumber)
 			r.With(s.need(PermSecretManage), s.tenantWide).Put("/whatsapp/number", s.putWhatsAppNumber)
 			r.With(s.need(PermSecretManage), s.tenantWide).Delete("/whatsapp/number", s.deleteWhatsAppNumber)
@@ -289,12 +335,64 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowEdit), s.tenantCode).Post("/workflows/{wf}/versions", s.createVersion)
 			r.With(s.need(PermWorkflowEdit)).Put("/workflows/{wf}/versions/{v}/layout", s.putLayout)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide, s.tenantCode).Post("/workflows/{wf}/versions/{v}/publish", s.publish)
+			r.With(s.need(PermWorkflowRead)).Get("/workflows/{wf}/versions/{v}/readiness", s.versionReadiness)
 			r.With(s.need(PermWorkflowRead)).Get("/workflows/{wf}/triggers", s.listTriggers)
 			r.With(s.need(PermSecretManage)).Post("/workflows/{wf}/signing-secret", s.newSigningSecret)
 			r.With(s.need(PermWorkflowPublish), s.tenantCode).Post("/workflows/{wf}/promote", s.promote)
 			r.With(s.need(PermWorkflowPublish)).Delete("/workflows/{wf}/deployments/{env}", s.undeploy)
 			r.With(s.need(PermWorkflowRead)).Get("/environments", s.listEnvironments)
 			r.With(s.need(PermAlertManage)).Get("/alerts", s.listAlerts)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront", s.getStorefront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront", s.putStorefront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/publish", s.publishStorefront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/close", s.closeStorefront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/reopen", s.reopenStorefront)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/catalogue", s.getStorefrontCatalogue)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/catalogue/refresh", s.refreshStorefrontCatalogue)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/catalogue/make", s.makeStorefrontTable)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/catalogue/rows/{row}/photo", s.setStorefrontItemPhoto)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/media", s.uploadStorefrontMedia)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/trust", s.getStorefrontTrust) // trust and safety (trust.go)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/verification", s.requestBusinessVerification)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/appeal", s.appealStorefront)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/qr", s.storefrontQR)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/image", s.storefrontImage)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/actions", s.listStorefrontActions)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/actions/{kind}", s.putStorefrontAction)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/orders", s.listStorefrontOrders)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refund", s.refundStorefrontOrder)
+			r.With(s.need(PermWorkflowRead)).Get("/forms", s.listForms)
+			r.With(s.need(PermWorkflowPublish), s.tenantWide).Patch("/forms/{id}", s.patchForm)
+			r.With(s.need(PermFormLinks), s.tenantWide).Post("/forms/{id}/links", s.mintFormLinks)
+			r.Get("/forms/{id}/view", s.memberForm)
+			r.With(s.tenantWide).Post("/forms/{id}/submissions", s.submitMemberForm)
+			r.With(s.need(PermRunRead)).Get("/form-submissions", s.listFormSubmissions)
+			r.With(s.need(PermRunRead)).Get("/form-submissions/{id}", s.getFormSubmission)
+			r.With(s.need(PermPIIReveal)).Get("/form-files/{id}", s.formFileURL)
+			r.With(s.need(PermWorkflowRead)).Get("/workflows/{wf}/email", s.getWorkflowEmail)
+			r.With(s.need(PermWorkflowPublish), s.tenantWide).Post("/workflows/{wf}/email/{env}/address", s.newEmailAddress)
+			r.With(s.need(PermWorkflowEdit), s.tenantWide).Post("/workflows/{wf}/email/{env}/test", s.sendTestEmail)
+			r.With(s.need(PermPIIReveal)).Get("/email-files/{id}", s.emailFileURL)
+			r.Get("/form-requests", s.listFormRequests)
+			r.Get("/form-requests/{id}", s.getFormRequest)
+			r.With(s.tenantWide).Post("/form-requests/{id}/answers", s.answerFormRequest)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/bookings", s.putStorefrontBookings)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/services", s.getStorefrontServices)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/bookings", s.listStorefrontBookings)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/bookings/{reference}/cancel", s.cancelStorefrontBooking)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/bookings/{reference}/move", s.moveStorefrontBooking)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/domains", s.listStorefrontDomains)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/domains", s.addStorefrontDomain)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/domains/{id}/verify", s.verifyStorefrontDomain)
+			r.With(s.need(PermStorefrontManage)).Post("/storefront/domains/{id}/check", s.checkStorefrontDomain)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/domains/{id}/primary", s.primaryStorefrontDomain)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/storefront/domains/{id}", s.removeStorefrontDomain)
+			r.With(s.need(PermStorefrontManage)).Get("/embed-sites", s.listEmbedSites)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/embed-sites", s.addEmbedSite)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/embed-sites/{id}/verify", s.verifyEmbedSite)
+			r.With(s.need(PermStorefrontManage)).Post("/embed-sites/{id}/send-to-designer", s.sendToDesigner) // web_designer.go
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/embed-sites/{id}", s.removeEmbedSite)
 			r.With(s.need(PermAlertManage)).Get("/alerts/channels", s.listAlertChannels)
 			r.With(s.need(PermAlertManage)).Post("/alerts/channels", s.createAlertChannel)
 			r.With(s.need(PermAlertManage)).Delete("/alerts/channels/{id}", s.deleteAlertChannel)
@@ -306,6 +404,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Post("/environments", s.createEnvironment)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Put("/environments/{env}", s.putEnvironment)
 			r.With(s.need(PermWorkflowEdit), s.tenantCode).Post("/validate", s.validate)
+			r.With(s.need(PermWorkflowRead)).Post("/readiness", s.draftReadiness)
+			r.With(s.need(PermWorkflowRead)).Get("/approver-roles", s.listApproverRoles)
 			r.With(s.feature(billing.FeatureAI, true)).Route("/ai", s.aiRoutes)
 			r.Get("/templates", s.listTemplates) // the SME template library (templates.go)
 			r.With(s.tenantCode).Get("/templates/{id}", s.getTemplate)
@@ -323,10 +423,19 @@ func (s *Server) Handler() http.Handler {
 			r.Group(s.repairRoutes) // self-repair proposals (repair.go)
 
 			r.Get("/approvals", s.listApprovals)
-			r.With(s.need(PermApprovalDecide)).Post("/approvals/{run}/{step}", s.decide)
+			r.Post("/approvals/{run}/{step}", s.decide) // approval.decide, or the business role it names
 
 			r.With(s.need(PermConnectionManage)).Get("/connections", s.listConnections)
 			r.With(s.need(PermConnectionManage)).Post("/connections", s.createConnection)
+			r.With(s.need(PermConnectionManage)).Post("/connections/check", s.checkConnection)
+			r.With(s.need(PermWorkflowRead)).Get("/connection-names", s.listConnectionNames)
+			r.With(s.need(PermWorkflowEdit)).Post("/sheets/resolve", s.resolveSpreadsheet)
+			r.Get("/settings/advanced", s.getAdvanced) // the Advanced switch (advanced.go)
+			r.With(s.need(PermMemberManage)).Put("/settings/advanced", s.putAdvanced)
+			r.With(s.need(PermWorkflowRead)).Get("/paystack/banks", s.listBanks) // pickers (lookups.go)
+			r.With(s.need(PermRunStart)).Post("/paystack/resolve", s.resolveAccount)
+			r.With(s.need(PermRunStart)).Post("/paystack/recipients", s.createRecipient)
+			r.With(s.need(PermWorkflowEdit)).Get("/whatsapp/templates", s.listWhatsAppTemplates)
 			r.With(s.need(PermConnectionManage)).Post("/connections/oauth/start", s.startOAuthConnection) // connect by OAuth (oauthconnections.go)
 			r.With(s.need(PermConnectionManage)).Put("/connections/{id}/credentials", s.mergeConnectionCredentials)
 			r.With(s.need(PermConnectionManage)).Delete("/connections/{id}", s.deleteConnection)
@@ -496,6 +605,10 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 
 // fail maps engine errors to responses without leaking internals.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if fe := (*billing.FeatureError)(nil); errors.As(err, &fe) {
+		s.billingFail(w, r, err) // 402 plan_feature_required
+		return
+	}
 	if le, ok := runtime.IsLimit(err); ok && le.Code == "billing_degraded" {
 		// Unpaid or cancelled: payment, not waiting, lifts it.
 		writeJSON(w, http.StatusPaymentRequired, map[string]string{"error": le.Message, "code": le.Code, "limit": le.Limit})

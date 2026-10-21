@@ -167,8 +167,11 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 
 // chat is one inbound message being handled.
 type chat struct {
-	wa      *whatsapp.Platform // the number it was sent to; replies go from it
-	number  string
+	ch chatChannel // the channel it came in on; replies go out on it
+	// wa is the WhatsApp number it was sent to, for what only WhatsApp has
+	// (Flows, its media API, own numbers); nil on other channels.
+	wa      *whatsapp.Platform
+	addr    string // the sender: a WhatsApp number, or tg:<id> on Telegram
 	in      whatsapp.Inbound
 	p       *Principal // nil until resolved
 	tenant  tenantRef
@@ -208,6 +211,11 @@ type chatData struct {
 	Table uuid.UUID      `json:"table,omitempty"`
 	Row   map[string]any `json:"row,omitempty"`
 	Pick  []uuid.UUID    `json:"pick,omitempty"`
+	// Booking is a booking change being confirmed (whatsapp_bookings.go).
+	Booking *chatBooking `json:"booking,omitempty"`
+	// Shop is the storefront being set up, or a change to it being
+	// confirmed (whatsapp_storefront.go).
+	Shop *chatShop `json:"shop,omitempty"`
 }
 
 // WhatsAppPublic, when set, answers a message to the shared number from a
@@ -233,6 +241,10 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 		}
 		return nil
 	}
+	// An owner agreeing to a field agent, or ending their sessions (agents.go).
+	if done, err := s.waAgentMessage(ctx, wa, number, in); done || err != nil {
+		return err
+	}
 	user, err := s.WhatsApp.UserOf(ctx, number)
 	if err != nil {
 		return err
@@ -240,12 +252,20 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 	if user == uuid.Nil {
 		return s.waUnbound(ctx, wa, number, in)
 	}
-	c := &chat{wa: wa, number: number, in: in}
-	c.lang = s.chooseLang(ctx, wa.Tenant, number, "")
+	return s.converse(ctx, &chat{ch: wa, wa: wa, addr: number, in: in}, user)
+}
+
+// converse handles a message from a bound person on any channel: picks
+// the tenant it speaks to, then the language, then what the message is
+// (a decision, a form, a voice note, a command or a request in words).
+func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
+	var err error
+	ch, number, in := c.ch, c.addr, c.in
+	c.lang = s.chooseLang(ctx, ch.OwnTenant(), number, "")
 	if c.tenants, err = s.tenantsOf(ctx, user); err != nil {
 		return err
 	}
-	if wa.Own() {
+	if wa := c.wa; wa != nil && wa.Own() {
 		// A tenant's own number speaks for that tenant only.
 		i := slices.IndexFunc(c.tenants, func(t tenantRef) bool { return t.ID == wa.Tenant })
 		if i < 0 {
@@ -254,9 +274,9 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 		c.tenant, c.tenants = c.tenants[i], c.tenants[i:i+1]
 	} else {
 		if len(c.tenants) == 0 {
-			return s.waSay(ctx, wa, number, "", c.t("wa.no_org"))
+			return s.waSay(ctx, ch, number, "", c.t("wa.no_org"))
 		}
-		contact, err := wa.Contact(ctx, number)
+		contact, err := ch.Contact(ctx, number)
 		if err != nil {
 			return err
 		}
@@ -267,13 +287,13 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 			}
 		}
 		if contact.Tenant == nil || *contact.Tenant != c.tenant.ID {
-			if err := wa.Touch(ctx, number, false, true, &c.tenant.ID); err != nil {
+			if err := ch.Touch(ctx, number, false, true, &c.tenant.ID); err != nil {
 				return err
 			}
 		}
 	}
 	if c.p, err = s.principalOf(ctx, c.tenant.ID, user); err != nil {
-		return s.waSay(ctx, wa, number, "", c.t("wa.cannot_act", "org", c.tenant.Name))
+		return s.waSay(ctx, ch, number, "", c.t("wa.cannot_act", "org", c.tenant.Name))
 	}
 	// The language of this tenant's conversation: chosen, detected from
 	// what is written, or the tenant's default (languages.go).
@@ -295,6 +315,11 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 	// A completed WhatsApp form carries its flow token.
 	if in.Flow != "" {
 		return s.waFlowCompleted(ctx, c)
+	}
+	// A photo: a product to add, or the logo the set-up asked for
+	// (whatsapp_storefront.go).
+	if in.Image != nil {
+		return s.waPhoto(ctx, c)
 	}
 	// A voice note is transcribed (a beta) and then read as if typed.
 	if in.Media != nil {
@@ -345,8 +370,8 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 
 // waSay replies inside the conversation window from wa, in the tenant's
 // name (on the shared number).
-func (s *Server) waSay(ctx context.Context, wa *whatsapp.Platform, number, tenant, text string, buttons ...whatsapp.Button) error {
-	_, err := wa.Send(ctx, number, whatsapp.Message{Text: wa.Prefix(tenant) + text, Buttons: buttons})
+func (s *Server) waSay(ctx context.Context, ch chatChannel, addr, tenant, text string, buttons ...whatsapp.Button) error {
+	_, err := ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(tenant) + text, Buttons: buttons})
 	return err
 }
 
@@ -354,7 +379,7 @@ func (c *chat) say(ctx context.Context, s *Server, text string, buttons ...whats
 	if c.note != "" {
 		text, c.note = c.note+"\n\n"+text, ""
 	}
-	return s.waSay(ctx, c.wa, c.number, c.tenant.Name, text, buttons...)
+	return s.waSay(ctx, c.ch, c.addr, c.tenant.Name, text, buttons...)
 }
 
 // loadSession reads the number's session in its current tenant; an
@@ -364,7 +389,7 @@ func (s *Server) loadSession(ctx context.Context, c *chat) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var raw []byte
 		err := tx.QueryRow(ctx, `SELECT state, data FROM chat_sessions WHERE tenant_id = $1 AND number = $2 AND user_id = $3 AND expires_at > now()`,
-			c.tenant.ID, c.number, c.p.UserID).Scan(&c.state, &raw)
+			c.tenant.ID, c.addr, c.p.UserID).Scan(&c.state, &raw)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -380,7 +405,7 @@ func (s *Server) saveSession(ctx context.Context, c *chat, state string, data ch
 	c.state, c.data = state, data
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		if state == stateIdle {
-			_, err := tx.Exec(ctx, `DELETE FROM chat_sessions WHERE tenant_id = $1 AND number = $2`, c.tenant.ID, c.number)
+			_, err := tx.Exec(ctx, `DELETE FROM chat_sessions WHERE tenant_id = $1 AND number = $2`, c.tenant.ID, c.addr)
 			return err
 		}
 		raw, _ := json.Marshal(data)
@@ -388,7 +413,7 @@ func (s *Server) saveSession(ctx context.Context, c *chat, state string, data ch
 		ttl = min(ttl, whatsapp.Window)
 		_, err := tx.Exec(ctx, `INSERT INTO chat_sessions (tenant_id, number, user_id, state, data, expires_at) VALUES ($1, $2, $3, $4, $5, now() + $6::interval)
 			ON CONFLICT (tenant_id, number) DO UPDATE SET user_id = EXCLUDED.user_id, state = EXCLUDED.state, data = EXCLUDED.data,
-			  expires_at = EXCLUDED.expires_at, updated_at = now()`, c.tenant.ID, c.number, c.p.UserID, state, raw, ttl.String())
+			  expires_at = EXCLUDED.expires_at, updated_at = now()`, c.tenant.ID, c.addr, c.p.UserID, state, raw, ttl.String())
 		return err
 	})
 }
@@ -429,6 +454,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 	if c.data.Build != nil && c.state != stateIdle {
 		return s.waBuildReply(ctx, c, text, cmd)
 	}
+	if c.data.Shop != nil && c.state != stateIdle {
+		return s.waShopReply(ctx, c, text, cmd)
+	}
 	table := c.data.Table != uuid.Nil || len(c.data.Pick) > 0
 	switch c.state {
 	case stateCollecting:
@@ -437,6 +465,18 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		}
 		return s.waCollect(ctx, c, text)
 	case stateConfirming:
+		if c.data.Booking != nil {
+			switch cmd {
+			case "yes", "y", "confirm":
+				return s.waBookingApply(ctx, c)
+			case "no", "n":
+				if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+					return err
+				}
+				return c.say(ctx, s, c.t("wa.booking.left"))
+			}
+			return c.say(ctx, s, c.t("wa.booking.confirm_reminder"), bookingButtons(c)...)
+		}
 		switch cmd {
 		case "yes", "y", "confirm", "run it", "go":
 			if table {
@@ -456,6 +496,25 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 			return c.say(ctx, s, c.t("wa.table.confirm_reminder", "table", whatsapp.SafeText(c.data.Name)), addButtons(c)...)
 		}
 		return c.say(ctx, s, c.t("wa.confirm_reminder", "workflow", c.data.Name), confirmButtons(c)...)
+	}
+	if c.state == stateIdle {
+		if done, err := s.waBookingCommand(ctx, c, cmd); done || err != nil {
+			return err
+		}
+		if done, err := s.waShopCommand(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+		// A way into the web app for someone with no password (N6).
+		switch cmd {
+		case "sign in", "signin", "log in", "login", "web link", "sign in link", "web app":
+			return s.waSignInLink(ctx, c)
+		}
+		// "publish <workflow>": a draft published from chat (N6).
+		if name, ok := strings.CutPrefix(cmd, "publish "); ok && name != "" {
+			if done, err := s.waPublishWorkflow(ctx, c, name); done || err != nil {
+				return err
+			}
+		}
 	}
 	if matched {
 		if done, err := s.waIntent(ctx, c, m); done || err != nil {
@@ -506,6 +565,22 @@ func (s *Server) waIntent(ctx context.Context, c *chat, m lang.Match) (bool, err
 			return false, nil
 		}
 		return true, s.waStartBuild(ctx, c, arg)
+	case lang.IntentMakePage, lang.IntentMyPage, lang.IntentOrders, lang.IntentOpenShop, lang.IntentCloseShop, lang.IntentQR, lang.IntentReady, lang.IntentDelivered:
+		// The storefront commands in any language: answered as their
+		// English command (N6).
+		if c.state != stateIdle {
+			return false, nil
+		}
+		en := shopCommandOf(m.Intent, arg)
+		if en == "" {
+			return false, nil
+		}
+		return s.waShopCommand(ctx, c, en, normalizeCommand(en))
+	case lang.IntentPublish:
+		if arg == "" || c.state != stateIdle {
+			return false, nil
+		}
+		return s.waPublishWorkflow(ctx, c, arg)
 	case lang.IntentTables:
 		return true, s.waTables(ctx, c)
 	case lang.IntentAdd:
@@ -535,6 +610,15 @@ func (s *Server) waHelp(c *chat) string {
 	}
 	if c.p.Can(PermTableRead) {
 		lines = append(lines, c.t("wa.help.find"))
+	}
+	if c.p.Can(PermStorefrontManage) {
+		lines = append(lines, c.t("wa.help.shop"), c.t("wa.help.shop_catalogue"))
+		if s.Orders != nil {
+			lines = append(lines, c.t("wa.help.shop_orders"))
+		}
+	}
+	if c.p.Can(PermStorefrontManage) && s.Orders != nil {
+		lines = append(lines, c.t("wa.help.bookings"))
 	}
 	if len(c.tenants) > 1 {
 		lines = append(lines, c.t("wa.help.switch"))
@@ -580,7 +664,7 @@ func (s *Server) waSwitch(ctx context.Context, c *chat, name string) error {
 		return err
 	}
 	t := match[0]
-	if err := c.wa.Touch(ctx, c.number, false, true, &t.ID); err != nil {
+	if err := c.ch.Touch(ctx, c.addr, false, true, &t.ID); err != nil {
 		return err
 	}
 	c.tenant = t
@@ -682,9 +766,9 @@ func (s *Server) waStatus(ctx context.Context, c *chat) error {
 func openApprovalsFor(ctx context.Context, tx pgx.Tx, p *Principal) (int, error) {
 	var n int
 	err := tx.QueryRow(ctx, `SELECT count(*) FROM approvals a WHERE a.status = 'open'
-		AND (a.role IS NULL OR a.role = ANY ($1) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
+		AND (a.role IS NULL OR a.role = ANY ($1) OR 'owner' = ANY ($1) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
 		    AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
-		    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role = a.role)))
+		    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
 		AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)`,
 		p.Roles, p.UserID).Scan(&n)
 	return n, err
@@ -914,7 +998,7 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 	if !c.p.Can(PermRunStart) {
 		return c.say(ctx, s, c.t("wa.run.denied_now", "org", c.tenant.Name))
 	}
-	if !s.limiter("wa-run:"+c.number, 20*time.Second, 3).Allow() {
+	if !s.limiter("wa-run:"+c.addr, 20*time.Second, 3).Allow() {
 		return c.say(ctx, s, c.t("wa.run.too_many"))
 	}
 	var input any
@@ -947,7 +1031,7 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 	}
 	ref, created, err := s.Store.StartRun(ctx, runtime.StartRequest{
 		TenantID: c.tenant.ID, WorkflowID: data.Workflow, Version: data.Version, Environment: data.Environment,
-		Trigger:   map[string]any{"type": "manual", "channel": "whatsapp", "body": input},
+		Trigger:   map[string]any{"type": "manual", "channel": c.ch.Name(), "body": input},
 		StartedBy: c.p.Actor(), TriggerID: "whatsapp/" + data.Workflow.String(), DedupKey: data.Nonce,
 	})
 	if le, ok := runtime.IsLimit(err); ok {
@@ -957,11 +1041,11 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 		return err
 	}
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_run_watches (tenant_id, run_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-			c.tenant.ID, ref.ID, c.p.UserID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_run_watches (tenant_id, run_id, user_id, channel) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+			c.tenant.ID, ref.ID, c.p.UserID, c.ch.Name()); err != nil {
 			return err
 		}
-		return waAudit(ctx, tx, c.p, "run.start", ref.ID.String(), map[string]any{"workflow": data.Workflow, "version": data.Version,
+		return waAudit(ctx, tx, c.ch.Name(), c.p, "run.start", ref.ID.String(), map[string]any{"workflow": data.Workflow, "version": data.Version,
 			"environment": data.Environment, "created": created})
 	})
 	if err != nil {
@@ -972,4 +1056,33 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 		msg += "\n" + s.PublicURL + "/runs/" + ref.ID.String()
 	}
 	return c.say(ctx, s, msg)
+}
+
+// shopCommandOf is the English storefront command an intent stands for;
+// "" when it needs an argument it lacks.
+func shopCommandOf(i lang.Intent, arg string) string {
+	switch i {
+	case lang.IntentMakePage:
+		return "make my page"
+	case lang.IntentMyPage:
+		return "my page"
+	case lang.IntentOrders:
+		return "orders"
+	case lang.IntentOpenShop:
+		return "open shop"
+	case lang.IntentQR:
+		return "qr"
+	case lang.IntentCloseShop:
+		return strings.TrimSpace("close shop " + arg)
+	case lang.IntentReady, lang.IntentDelivered:
+		ref := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(arg), "order ")))
+		if ref == "" {
+			return ""
+		}
+		if i == lang.IntentReady {
+			return "order " + ref + " ready"
+		}
+		return "order " + ref + " delivered"
+	}
+	return ""
 }

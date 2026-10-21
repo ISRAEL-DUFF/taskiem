@@ -7,6 +7,13 @@ import { CHECKLIST, formatDuration, sampleInput, starterTemplates } from "../lib
 import { initialValues, toParams, type Template } from "../lib/templates";
 import { Badge, ErrorBox, Field, JsonInput, Skeleton, useAction, useLoad } from "../ui";
 import { ParamField } from "./Templates";
+import { NeedsList } from "./Readiness";
+import { ProblemLine } from "../forms/ProblemLine";
+import { plainValue, resolveSchema } from "../lib/values";
+import { SchemaForm } from "../forms/SchemaForm";
+import { NewConnection, startLink } from "./Connections";
+import { needsConnection } from "../lib/connections";
+import type { ReadyNeed, Readiness } from "../lib/readiness";
 
 // Get started (docs/onboarding.md): the checklist, derived from what the
 // organisation has done, and the guided first workflow: pick a template,
@@ -29,7 +36,7 @@ export function Start() {
           {data.done} of {data.total} done
         </span>
         {!data.dismissed && can("workflow.edit") && (
-          <button onClick={() => void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/workflows")))}>Hide this</button>
+          <button onClick={() => void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/home")))}>Hide this</button>
         )}
       </div>
       <ErrorBox error={act.error} />
@@ -90,7 +97,10 @@ function TemplatePicker() {
           <Link key={t.id} className="card template-card" to={`/start/guide?template=${t.id}`}>
             <strong>{t.title}</strong>
             <span>{t.summary}</span>
-            <span className="hint">{t.connectors.map((c) => c.split("@")[0]).join(" · ")}</span>
+            <span className="hint">
+              {t.connectors.map((c) => c.split("@")[0]).join(" · ")}
+              {t.needs_developer && " · needs a developer"}
+            </span>
           </Link>
         ))}
       </div>
@@ -140,16 +150,20 @@ function GuideSteps({ t }: { t: Template }) {
   const [wf, setWf] = useState<{ id: string; published: boolean; problems: Problem[] } | null>(null);
 
   // Which connection each connector uses: the template's connection
-  // parameter for it, else "main".
-  const needs = t.connectors.map((ref) => {
-    const cid = ref.split("@")[0];
-    const p = t.params.find((x) => x.type === "connection" && x.connector === cid);
-    const name = (p ? values[p.name] : "") || "main";
-    const have = !!conns.data?.connections.some((c) => c.connector === cid && c.name === name && c.environment === ENV);
-    return { ref, cid, name, have, info: connectors.data?.connectors.find((c) => c.ref === ref || c.id === cid) };
-  });
+  // parameter for it, else "main". A connector without auth (notify)
+  // needs none.
+  const needs = t.connectors
+    .map((ref) => {
+      const cid = ref.split("@")[0];
+      const p = t.params.find((x) => x.type === "connection" && x.connector === cid);
+      const name = (p ? values[p.name] : "") || "main";
+      const have = !!conns.data?.connections.some((c) => c.connector === cid && c.name === name && c.environment === ENV);
+      return { ref, cid, name, have, info: connectors.data?.connectors.find((c) => c.ref === ref || c.id === cid) };
+    })
+    .filter((n) => !n.info || needsConnection(n.info));
   const missingVars = t.variables.filter((v) => !vars.data?.variables.some((x) => x.name === v.name && x.environment === ENV));
-  const connected = conns.data !== undefined && needs.every((n) => n.have) && vars.data !== undefined && missingVars.length === 0;
+  const connected =
+    conns.data !== undefined && connectors.data !== undefined && needs.every((n) => n.have) && vars.data !== undefined && missingVars.length === 0;
 
   return (
     <>
@@ -160,11 +174,20 @@ function GuideSteps({ t }: { t: Template }) {
           <h2>Fill in the details</h2>
           {t.params.length === 0 && <p className="hint">Nothing to fill in.</p>}
           {t.params.map((p) => (
-            <ParamField key={p.name} param={p} value={values[p.name] ?? ""} onChange={(v) => setValues({ ...values, [p.name]: v })} />
+            <ParamField
+              key={p.name}
+              param={p}
+              params={t.params}
+              values={values}
+              value={values[p.name] ?? ""}
+              onChange={(v) => setValues((old) => ({ ...old, [p.name]: v }))}
+              onOther={(name, v) => setValues((old) => ({ ...old, [name]: v }))}
+            />
           ))}
         </li>
         <li>
-          <h2>Connect {needs.map((n) => n.info?.name ?? n.cid).join(" and ")}</h2>
+          <h2>{needs.length > 0 ? `Connect ${needs.map((n) => n.info?.name ?? n.cid).join(" and ")}` : "Connect"}</h2>
+          {connectors.data && needs.length === 0 && t.variables.length === 0 && <p className="hint">Nothing to connect.</p>}
           {needs.map((n) =>
             n.have ? (
               <p key={n.ref} data-testid={`connected-${n.cid}`}>
@@ -192,37 +215,18 @@ function GuideSteps({ t }: { t: Template }) {
   );
 }
 
+/** Connects the service a template needs, on the guided screen, with its name fixed. */
 function ConnectForm({ info, name, onDone }: { info: ConnectorInfo; name: string; onDone: () => void }) {
-  const [creds, setCreds] = useState<Record<string, string>>({});
-  const act = useAction();
+  const [open, setOpen] = useState(false);
   return (
-    <form
-      className="card"
-      aria-label={`Connect ${info.name}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void act.run(async () => (await post("/v1/connections", { connector: info.ref, environment: ENV, name, credentials: creds }), onDone()));
-      }}
-    >
-      <strong>
-        {info.name} <span className="hint">(saved as {name})</span>
-      </strong>
-      {info.auth.fields?.map((f) => (
-        <Field key={f.key} label={f.label + (f.required === false ? " (optional)" : "")}>
-          <input
-            type={f.secret ? "password" : "text"}
-            autoComplete="off"
-            value={creds[f.key] ?? ""}
-            required={f.required !== false}
-            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })}
-          />
-        </Field>
-      ))}
-      <ErrorBox error={act.error} />
-      <button type="submit" className="primary" disabled={act.busy}>
-        Save connection
+    <div className="card" aria-label={`Connect ${info.name}`}>
+      <button type="button" className="primary" onClick={() => setOpen(true)}>
+        Connect {info.name}
       </button>
-    </form>
+      {open && (
+        <NewConnection connectors={[info]} preset={{ connector: info.id, environment: ENV, name }} onClose={() => setOpen(false)} onDone={() => (setOpen(false), onDone())} onLink={startLink} />
+      )}
+    </div>
   );
 }
 
@@ -241,7 +245,7 @@ function VariableForm({ name, why, saved, onDone }: { name: string; why: string;
       className="card"
       onSubmit={(e) => {
         e.preventDefault();
-        void act.run(async () => (await put(`/v1/variables/${ENV}/${name}`, { value: value.trim() }), onDone()));
+        void act.run(async () => (await put(`/v1/variables/${ENV}/${name}`, { value: plainValue(value) }), onDone()));
       }}
     >
       <Field label={name} hint={why}>
@@ -269,6 +273,8 @@ function CreateAndPublish({
   onDone: (wf: { id: string; published: boolean; problems: Problem[] }) => void;
 }) {
   const act = useAction();
+  // Made, but not ready to publish: what it needs, fixed here.
+  const [needs, setNeeds] = useState<{ id: string; needs: ReadyNeed[] }>();
   const fieldErrors = act.error instanceof ApiError && Array.isArray(act.error.body.params) ? (act.error.body.params as { param: string; message: string }[]) : [];
   if (wf?.published) {
     return (
@@ -285,7 +291,9 @@ function CreateAndPublish({
           The draft needs changes before it can be published. <Link to={`/workflows/${wf.id}`}>Open it in the editor</Link>
           <ul>
             {wf.problems.map((p, i) => (
-              <li key={i}>{`${p.path}: ${p.message}`}</li>
+              <li key={i}>
+                <ProblemLine p={p} />
+              </li>
             ))}
           </ul>
         </div>
@@ -298,6 +306,12 @@ function CreateAndPublish({
         </ul>
       )}
       <ErrorBox error={fieldErrors.length > 0 ? null : act.error} />
+      {needs && (
+        <NeedsList
+          needs={needs.needs}
+          onChanged={() => void get<Readiness>(`/v1/workflows/${needs.id}/versions/1/readiness`).then((r) => setNeeds({ id: needs.id, needs: r.needs }))}
+        />
+      )}
       <button
         className="primary"
         disabled={!ready || act.busy}
@@ -312,7 +326,18 @@ function CreateAndPublish({
                 return;
               }
             }
-            const p = await post<{ state: string }>(`/v1/workflows/${id}/versions/1/publish`);
+            let p: { state: string };
+            try {
+              p = await post<{ state: string }>(`/v1/workflows/${id}/versions/1/publish`);
+            } catch (e) {
+              if (e instanceof ApiError && e.status === 422 && e.body.code === "not_ready") {
+                setNeeds({ id, needs: (e.body.needs as ReadyNeed[] | undefined) ?? [] });
+                onDone({ id, published: false, problems: [] });
+                return;
+              }
+              throw e;
+            }
+            setNeeds(undefined);
             onDone({ id, published: p.state === "published", problems: [] });
           })
         }
@@ -328,6 +353,8 @@ const terminal = ["completed", "failed", "cancelled", "needs_reconciliation"];
 function TestRun({ workflow, onDone }: { workflow: string; onDone: () => void }) {
   const version = useLoad(() => get<{ definition: { inputs?: { schema?: JSONSchema }; types?: Record<string, JSONSchema> } }>(`/v1/workflows/${workflow}/versions/1`), [workflow]);
   const [input, setInput] = useState<unknown>(undefined);
+  const [advanced, setAdvanced] = useState(false);
+  const schema = resolveSchema(version.data?.definition.inputs?.schema, version.data?.definition.types);
   const [run, setRun] = useState<string | null>(null);
   const act = useAction();
   useEffect(() => {
@@ -341,9 +368,21 @@ function TestRun({ workflow, onDone }: { workflow: string; onDone: () => void })
   }, [st, onDone]);
   return (
     <>
-      <Field label="Test input" hint="What the trigger would send. Change it if you like.">
-        <JsonInput value={input} onChange={setInput} rows={6} />
-      </Field>
+      {schema?.properties && !advanced ? (
+        <>
+          <p className="hint">What the run starts with, filled in with an example. Change it if you like.</p>
+          <SchemaForm schema={schema} value={input as Record<string, unknown> | undefined} onChange={setInput} expressions={false} />
+        </>
+      ) : (
+        <Field label="Test input" hint="What the trigger would send. Change it if you like.">
+          <JsonInput value={input} onChange={setInput} rows={6} />
+        </Field>
+      )}
+      {schema?.properties && (
+        <label className="inline hint" data-technical>
+          <input type="checkbox" checked={advanced} onChange={(e) => setAdvanced(e.target.checked)} /> Advanced: enter JSON
+        </label>
+      )}
       <ErrorBox error={act.error ?? version.error} />
       <div className="toolbar">
         <button

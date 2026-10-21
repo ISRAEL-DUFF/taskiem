@@ -26,6 +26,10 @@ import (
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/connectors/builtin"
+	emailconn "github.com/israel-duff/taskiem/connectors/email"
+	formconn "github.com/israel-duff/taskiem/connectors/form"
+	"github.com/israel-duff/taskiem/connectors/notify"
+	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/audit"
@@ -38,21 +42,29 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/embed"
+	"github.com/israel-duff/taskiem/engine/embedsites"
+	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/ingest"
+	"github.com/israel-duff/taskiem/engine/inmail"
+	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/publicweb"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/status"
+	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
 	"github.com/israel-duff/taskiem/engine/webauthn"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
-var roles = map[string]bool{"api": true, "edge": true, "orchestrator": true, "scheduler": true, "worker": true, "all": true}
+var roles = map[string]bool{"api": true, "edge": true, "orchestrator": true, "scheduler": true, "worker": true, "public": true, "mail": true, "all": true}
 
 // config is read from the environment (twelve-factor); see docs/operations.md.
 type config struct {
@@ -84,10 +96,22 @@ type config struct {
 	SignupPerAddress     int
 	SignupBlockedDomains []string
 	DocsURL              string
+	// Public is the public host for storefronts and forms (public.go).
+	Public publicConfig
+	// Messages are SMS and email to people outside a tenant (messages.go).
+	Messages messagesConfig
+	// Mail is the mail role's SMTP server for email triggers (mail.go).
+	Mail mailConfig
 	// Limits are the platform's default plan limits (TASKIEM_DEFAULT_*).
 	Limits runtime.Limits
 	// WhatsApp is the platform number (TASKIEM_WHATSAPP_*); nil: off.
 	WhatsApp *whatsapp.Config
+	// Telegram is the platform bot (TASKIEM_TELEGRAM_*, decision 0035);
+	// nil: off.
+	Telegram *telegram.Config
+	// ChatTokenKey signs approval tokens when WhatsApp is off
+	// (TASKIEM_CHAT_TOKEN_KEY; with WhatsApp on, its token key is used).
+	ChatTokenKey []byte
 	// AI is the model provider for AI building (TASKIEM_AI_*, docs/ai.md).
 	AI ai.Config
 	// Languages are languages beyond English and voice notes on WhatsApp,
@@ -354,6 +378,16 @@ func loadConfig() (config, error) {
 	if c.WhatsApp, err = whatsapp.ConfigFromEnv(os.LookupEnv); err != nil {
 		return c, err
 	}
+	if c.Telegram, err = telegram.ConfigFromEnv(os.LookupEnv); err != nil {
+		return c, err
+	}
+	if c.Telegram != nil && c.WhatsApp == nil {
+		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv("TASKIEM_CHAT_TOKEN_KEY")))
+		if err != nil || len(key) < 32 {
+			return c, errors.New("TASKIEM_TELEGRAM_BOT_TOKEN is set without WhatsApp: TASKIEM_CHAT_TOKEN_KEY must be at least 32 bytes, base64 (openssl rand -base64 32); it signs approval buttons")
+		}
+		c.ChatTokenKey = key
+	}
 	if c.AI, err = ai.ConfigFromEnv(os.LookupEnv); err != nil {
 		return c, err
 	}
@@ -376,6 +410,15 @@ func loadConfig() (config, error) {
 		return c, err
 	}
 	if c.Cloud, err = cloudConfigFromEnv(); err != nil {
+		return c, err
+	}
+	if c.Public, err = publicConfigFromEnv(); err != nil {
+		return c, err
+	}
+	if c.Mail, err = mailConfigFromEnv(); err != nil {
+		return c, err
+	}
+	if c.Messages, err = messagesConfigFromEnv(); err != nil {
 		return c, err
 	}
 	if c.DSN == "" {
@@ -434,6 +477,13 @@ func afterConnect(dbRole string) func(context.Context, *pgx.Conn) error {
 
 // engine is everything the roles share.
 type engine struct {
+	// orders are the storefront's orders (S3); nil without the public
+	// host's key.
+	orders *storefront.Orders
+	// forms are hosted forms' api side (S7); nil without the public key.
+	forms *forms.Service
+	// email is inbound email's api side (N10); nil without the public key.
+	email    *inmail.Service
 	cfg      config
 	log      *slog.Logger
 	pool     *pgxpool.Pool
@@ -444,12 +494,21 @@ type engine struct {
 	connectors *wasmconn.Source
 	// wa is the platform WhatsApp number, when configured.
 	wa *whatsapp.Platform
+	// tg is the platform Telegram bot, when configured.
+	tg *telegram.Platform
 }
 
 // tables is the data tables service (decision 0033): provisioning in the
 // platform's Xenibase when TASKIEM_XENIBASE_URL, _TOKEN and _ORG are
 // set; otherwise only organisations that brought their own project
 // have tables. The platform token stays in this process.
+// smsAllowance is a tenant's monthly SMS allowance (the plan's
+// sms_monthly; 0: no limit), for the message queues.
+func (e *engine) smsAllowance(ctx context.Context, tenant uuid.UUID) (int64, error) {
+	l, err := e.store.LimitsFor(ctx, tenant)
+	return l.SMSMonthly, err
+}
+
 func (e *engine) tables() *datatables.Service {
 	if !e.cfg.Xenibase.Configured() {
 		e.log.Info("data tables: TASKIEM_XENIBASE_URL, TASKIEM_XENIBASE_TOKEN and TASKIEM_XENIBASE_ORG unset; tables are available only to organisations with their own Xenibase project")
@@ -467,7 +526,18 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		return nil, err
 	}
 	reg := connector.NewRegistry()
-	if err := builtin.Register(reg, cfg.Connectors); err != nil {
+	// The storefront platform connector's actions are bound to the orders
+	// once the vault exists (below).
+	orders := &sfconn.Late{}
+	formOps := &formconn.Late{}
+	emailOps := &emailconn.Late{}
+	tell := &notify.Late{}
+	copts := cfg.Connectors
+	copts.Storefront = orders
+	copts.Forms = formOps
+	copts.Email = emailOps
+	copts.Notify = tell
+	if err := builtin.Register(reg, copts); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -490,6 +560,27 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter}
 	e := &engine{cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On}}
+	if e.orders, err = storefrontOrders(cfg, e, log); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	if e.orders != nil {
+		orders.Set(e.orders)
+	}
+	if e.forms, err = formsService(cfg, e, log); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	if e.forms != nil {
+		formOps.Set(e.forms)
+	}
+	if e.email, err = emailService(cfg, e, log); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	if e.email != nil {
+		emailOps.Set(e.email)
+	}
 	if cfg.WhatsApp != nil {
 		e.wa = whatsapp.New(pool, *cfg.WhatsApp, &egress.Guard{Logger: log}, log)
 		// Tenants' own numbers (credentials in their vaults) and template
@@ -500,6 +591,21 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 			return l.WhatsAppTemplatesMonthly, err
 		}}
 	}
+	if cfg.Telegram != nil {
+		e.tg = telegram.New(pool, *cfg.Telegram, &egress.Guard{Logger: log}, log)
+	}
+	// Tell me: on the chat channels this deployment runs, else by email.
+	n := &notify.Notifier{Pool: pool}
+	if e.wa != nil {
+		n.Chat = append(n.Chat, "whatsapp")
+	}
+	if e.tg != nil {
+		n.Chat = append(n.Chat, "telegram")
+	}
+	if len(cfg.Messages.HashKey) == 32 {
+		n.Messages = &sender.Queue{Vault: vault, HashKey: cfg.Messages.HashKey, Countries: cfg.Messages.Countries, Allowance: e.smsAllowance}
+	}
+	tell.Set(n)
 	return e, nil
 }
 
@@ -552,7 +658,15 @@ func aiSettings(c ai.Config) (*api.AISettings, error) {
 	if err != nil || prov == nil {
 		return nil, err
 	}
-	return &api.AISettings{Provider: prov, Effort: c.Effort, MaxTokens: c.MaxTokens}, nil
+	out := &api.AISettings{Provider: prov, Effort: c.Effort, MaxTokens: c.MaxTokens}
+	if c.ModerationModel != "" && c.ModerationModel != c.Model {
+		m := c
+		m.Model = c.ModerationModel
+		if out.Moderation, err = ai.New(m); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // edgeServer is the edge role's server: git pushes, and WhatsApp and USSD
@@ -560,6 +674,7 @@ func aiSettings(c ai.Config) (*api.AISettings, error) {
 // size and budgets as the api role.
 func edgeServer(e *engine, cfg config, log *slog.Logger) (*api.Server, error) {
 	srv := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Logger: log, WhatsApp: e.wa, PublicURL: cfg.PublicURL, TrustProxy: cfg.TrustProxy}
+	e.chat(srv)
 	var err error
 	if srv.AI, err = aiSettings(cfg.AI); err != nil {
 		return nil, err
@@ -573,14 +688,23 @@ func edgeServer(e *engine, cfg config, log *slog.Logger) (*api.Server, error) {
 // serve runs one role, or all of them in one process, until ctx ends.
 func serve(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	role := fs.String("role", env("TASKIEM_ROLE", "all"), "api, edge, orchestrator, scheduler, worker, or all")
+	role := fs.String("role", env("TASKIEM_ROLE", "all"), "api, edge, orchestrator, scheduler, worker, public, mail, or all")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if !roles[*role] {
 		return fmt.Errorf("serve: unknown role %q", *role)
 	}
-	cfg, err := loadConfig()
+	var cfg config
+	var err error
+	if *role == "public" || *role == "mail" {
+		// The public host and the mail role run on their own database
+		// login and nothing else of the platform's configuration
+		// (public.go, mail.go).
+		cfg, err = loadPublicConfig()
+	} else {
+		cfg, err = loadConfig()
+	}
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
@@ -594,6 +718,14 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = shutdownTracing(context.Background()) }()
+	if *role == "public" {
+		// The public host needs nothing of the engine, and must not hold a
+		// pool as taskiem_app: it connects as taskiem_public alone.
+		return servePublic(ctx, cfg, log)
+	}
+	if *role == "mail" {
+		return serveMail(ctx, cfg, log)
+	}
 	e, err := newEngine(ctx, cfg, log)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
@@ -606,31 +738,8 @@ func serve(ctx context.Context, args []string) error {
 	db.RetryWindow = cfg.Cloud.RetryWindow
 
 	is := func(r string) bool { return *role == r || *role == "all" }
-	// Graceful shutdown (spec 15.4, docs/reliability.md): SIGTERM ends ctx;
-	// readiness flips at once, the process keeps serving for the shutdown
-	// delay so load balancers stop routing to it, and only then does runCtx
-	// end, stopping servers and letting workers drain.
-	var draining atomic.Bool
-	telemetry.Draining.Set(0)
-	runCtx, stopRun := context.WithCancel(context.WithoutCancel(ctx))
+	runCtx, stopRun, draining := drainOnShutdown(ctx, cfg, log)
 	defer stopRun()
-	go func() {
-		select {
-		case <-ctx.Done():
-		case <-runCtx.Done():
-			return
-		}
-		draining.Store(true)
-		telemetry.Draining.Set(1)
-		log.Info("shutting down: not ready; draining", "delay", cfg.Shutdown.Delay.String(), "worker_drain", cfg.Shutdown.WorkerDrain.String())
-		t := time.NewTimer(cfg.Shutdown.Delay)
-		defer t.Stop()
-		select {
-		case <-t.C:
-		case <-runCtx.Done():
-		}
-		stopRun()
-	}()
 	ready := func(w http.ResponseWriter, r *http.Request) {
 		if draining.Load() {
 			http.Error(w, "draining", http.StatusServiceUnavailable)
@@ -665,8 +774,11 @@ func serve(ctx context.Context, args []string) error {
 		tasks = append(tasks, replica.Run)
 	}
 	if is("api") {
+		// Checking a key before it is saved calls the connector as a run
+		// would, so it reaches the same test fakes.
 		srv := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log,
-			AllowSignup: cfg.Signup, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy}
+			AllowSignup: cfg.Signup, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy,
+			Egress: &egress.Guard{Logger: log, Loopback: connectorLoopback(e.registry, log)}}
 		if signer := cfg.anchorSigner(nil); signer != nil {
 			srv.AnchorKey = signer.PublicKey()
 		}
@@ -718,12 +830,32 @@ func serve(ctx context.Context, args []string) error {
 			srv.EmbedDir = cfg.WebDir + "/embed/v1"
 		}
 		srv.WhatsApp = e.wa
+		e.chat(srv)
+		if e.tg != nil {
+			tasks = append(tasks, func(ctx context.Context) error { setTelegramWebhook(ctx, e.tg, cfg.PublicURL, log); return nil })
+		}
 		if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, log); err != nil {
 			return err
 		}
 		srv.Billing = bill
 		srv.Tables = e.tables()
-		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD)
+		srv.PublicHosts = cfg.Public.Domains
+		srv.DomainTarget = storefront.DomainTarget{CNAME: cfg.Public.CNAME, Addresses: cfg.Public.Addresses}
+		// Storefront photos in tenants' Xenibase storage (docs/media.md).
+		srv.Orders = e.orders
+		srv.Forms = e.forms
+		srv.Email = e.email
+		srv.MailDomain = cfg.Mail.Domain
+		if e.email != nil {
+			tasks = append(tasks, func(ctx context.Context) error { e.email.Run(ctx, emailDrainInterval); return nil })
+		}
+		srv.Media = &media.Service{Credentials: srv.Tables.Credentials, Guard: &egress.Guard{Logger: log}, Logger: log}
+		srv.SiteProver = &embedsites.Prover{LookupTXT: api.LookupTXT, Guard: &egress.Guard{Logger: log}}
+		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD, srv.RunStorefronts, srv.RunStorefrontOrders, srv.RunForms)
+		// SMS and email to people outside a tenant (messages.go).
+		if w := cfg.senderWorker(e, alerter.Mailer, log); w != nil {
+			tasks = append(tasks, w.Run)
+		}
 	}
 	if *role == "edge" {
 		mux := http.NewServeMux()
@@ -740,11 +872,33 @@ func serve(ctx context.Context, args []string) error {
 			mux.Handle("/channels/whatsapp", wa)
 			mux.Handle("/channels/whatsapp/", wa)
 		}
+		if e.tg != nil {
+			// The platform bot's webhook (docs/telegram.md).
+			mux.HandleFunc("/channels/telegram", git.TelegramHooks().ServeHTTP)
+		}
 		// USSD aggregators' callbacks: the fast path (docs/ussd.md).
 		mux.Handle("/channels/ussd/", http.StripPrefix("/channels/ussd", git.USSDHooks()))
 		mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 		mux.HandleFunc("/readyz", ready)
 		tasks = append(tasks, httpTask("edge", cfg.EdgeListen, httpsec.Headers(mux), log))
+	}
+	var pub *publicweb.Server
+	if *role == "all" && cfg.Public.Enabled {
+		var task func(context.Context) error
+		var closePool func()
+		if pub, task, closePool, err = publicTask(ctx, cfg, log); err != nil {
+			return fmt.Errorf("serve: %w", err)
+		}
+		defer closePool()
+		tasks = append(tasks, task)
+	}
+	if *role == "all" && cfg.Mail.Enabled {
+		task, closePool, err := mailTask(ctx, cfg, log)
+		if err != nil {
+			return fmt.Errorf("serve: %w", err)
+		}
+		defer closePool()
+		tasks = append(tasks, task)
 	}
 	if is("scheduler") {
 		s := &runtime.Scheduler{Store: e.store, Logger: log}
@@ -762,6 +916,12 @@ func serve(ctx context.Context, args []string) error {
 		// Billing: periods, dunning, payment reconciliation, usage snapshots.
 		// Verified custom domains are re-verified (docs/embedding.md).
 		domains := &embed.DomainChecker{Pool: e.pool, Logger: log}
+		// Websites allowed to embed storefronts and forms, proven again
+		// every few hours (docs/embed-sites.md).
+		sites := &embedsites.Checker{Pool: e.pool, Prover: &embedsites.Prover{Guard: &egress.Guard{Logger: log}}, PublicURL: cfg.PublicURL, Logger: log}
+		// Storefronts' own domains, proven again the same way
+		// (docs/storefronts.md#your-own-domain).
+		sfDomains := &storefront.DomainChecker{Pool: e.pool, Prover: &embedsites.Prover{}, PublicURL: cfg.PublicURL, Logger: log}
 		// Tenant keys: customer key health, re-wrapping after rotations,
 		// and resuming steps parked while a key was unavailable (docs/byok.md).
 		keys := &secrets.KeyJob{Vault: e.vault, Interval: cfg.Keys.CheckInterval, Resume: e.store.ResumeKeyParked, Logger: log,
@@ -774,7 +934,12 @@ func serve(ctx context.Context, args []string) error {
 			}}
 		// Data tables: the data_tables connections' tokens, renewed before
 		// they expire (docs/data-tables.md#token-renewal).
-		tasks = append(tasks, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals)
+		// Connector events without a webhook: Taskiem asks the provider
+		// (Paystack) itself for businesses that never set one up.
+		poller := &ingest.Poller{Store: e.store, Registry: e.registry, Connections: e.vault, Hooks: e.hooks(), Egress: &egress.Guard{Logger: log}, Logger: log}
+		// Pages closed for the day open again the next morning.
+		reopener := &storefront.Reopener{Pool: e.pool, Logger: log}
+		tasks = append(tasks, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run)
 		if cfg.Canary.On() {
 			// The synthetic end-to-end probe (docs/reliability.md).
 			p := cfg.Canary.prober(log)
@@ -834,9 +999,46 @@ func serve(ctx context.Context, args []string) error {
 	metrics.Handle("/metrics", promhttp.Handler())
 	metrics.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	metrics.HandleFunc("/readyz", ready)
+	if pub != nil {
+		metrics.HandleFunc("/tls/ask", pub.TLSAsk) // the proxy's on-demand TLS check (public.go)
+	}
 	profiling(metrics, log) // TASKIEM_PPROF (pprof.go)
 	tasks = append(tasks, httpTask("metrics", cfg.MetricsListen, metrics, log))
 
+	return runTasks(runCtx, stopRun, tasks, log)
+}
+
+// drainOnShutdown is graceful shutdown (spec 15.4, docs/reliability.md):
+// when ctx ends (SIGTERM), draining is set at once so readiness fails, the
+// process keeps serving for the shutdown delay so load balancers stop
+// routing to it, and only then does runCtx end, stopping servers and
+// letting workers drain.
+func drainOnShutdown(ctx context.Context, cfg config, log *slog.Logger) (context.Context, context.CancelFunc, *atomic.Bool) {
+	draining := new(atomic.Bool)
+	telemetry.Draining.Set(0)
+	runCtx, stopRun := context.WithCancel(context.WithoutCancel(ctx))
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-runCtx.Done():
+			return
+		}
+		draining.Store(true)
+		telemetry.Draining.Set(1)
+		log.Info("shutting down: not ready; draining", "delay", cfg.Shutdown.Delay.String(), "worker_drain", cfg.Shutdown.WorkerDrain.String())
+		t := time.NewTimer(cfg.Shutdown.Delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-runCtx.Done():
+		}
+		stopRun()
+	}()
+	return runCtx, stopRun, draining
+}
+
+// runTasks runs every task until runCtx ends; one failing stops them all.
+func runTasks(runCtx context.Context, stopRun context.CancelFunc, tasks []func(context.Context) error, log *slog.Logger) error {
 	log.Info("taskiem starting")
 	var wg sync.WaitGroup
 	errs := make(chan error, len(tasks))
@@ -908,6 +1110,9 @@ func (c config) alerter(e *engine, log *slog.Logger) (*alerts.Alerter, error) {
 	a := &alerts.Alerter{Pool: e.pool, Secrets: e.vault, Egress: &egress.Guard{Logger: log}, PublicURL: c.PublicURL, From: c.AlertFrom, Logger: log}
 	if e.wa != nil {
 		a.WhatsApp = e.wa
+	}
+	if e.tg != nil {
+		a.Telegram = &api.TelegramAlerts{Pool: e.pool, Telegram: e.tg}
 	}
 	if c.SMTPURL != "" {
 		m, err := alerts.NewSMTPMailer(c.SMTPURL)
@@ -981,4 +1186,37 @@ func (c config) relyingParty() (webauthn.Config, error) {
 		return webauthn.Config{}, fmt.Errorf("TASKIEM_PASSKEY_RP_ID %q must be the host of TASKIEM_PUBLIC_URL or a domain above it", rp)
 	}
 	return webauthn.Config{RPID: rp, RPName: "Taskiem", Origins: []string{u.Scheme + "://" + u.Host}}, nil
+}
+
+// chat gives a server the chat channels: the Telegram bot, and the key
+// that signs approval buttons when WhatsApp is off.
+func (e *engine) chat(srv *api.Server) {
+	srv.Telegram = e.tg
+	if e.wa == nil && len(e.cfg.ChatTokenKey) > 0 {
+		srv.ChatSigner = whatsapp.Signer{Key: e.cfg.ChatTokenKey}
+	}
+}
+
+// setTelegramWebhook points the platform bot's updates at this deployment
+// (PUBLIC_URL/channels/telegram, with the webhook secret), retrying until
+// Telegram accepts it: nothing to do by hand. Telegram needs https.
+func setTelegramWebhook(ctx context.Context, tg *telegram.Platform, publicURL string, log *slog.Logger) {
+	if !strings.HasPrefix(publicURL, "https://") {
+		log.Warn("Telegram webhook not set: TASKIEM_PUBLIC_URL must be https for Telegram to deliver updates", "public_url", publicURL)
+		return
+	}
+	url := strings.TrimRight(publicURL, "/") + "/channels/telegram"
+	for wait := 5 * time.Second; ; wait = min(wait*2, 10*time.Minute) {
+		err := tg.Client.SetWebhook(ctx, url, tg.Config.WebhookSecret)
+		if err == nil {
+			log.Info("Telegram webhook set", "url", url)
+			return
+		}
+		log.Warn("Telegram webhook not set yet", "err", err, "retry_in", wait)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
 }

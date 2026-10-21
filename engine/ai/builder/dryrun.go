@@ -16,7 +16,7 @@ import (
 // real orchestrator over an in-memory history, every task step mocked, so
 // nothing is sent anywhere. It runs a generated happy path (every step
 // succeeds with an output sampled from its action's output schema, every
-// approval approved) and the cases the model proposed.
+// approval approved, every form answered) and the cases the model proposed.
 
 // TestResult is one dry-run case's outcome.
 type TestResult struct {
@@ -42,6 +42,7 @@ func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
 		Mocks:     map[string]wdtest.Mocks{},
 		Approvals: map[string]wdtest.ApprovalMock{},
 		Signals:   map[string]wdtest.SignalMock{},
+		Forms:     map[string]wdtest.FormMock{},
 		Expect:    wdtest.Expect{Status: "completed"},
 	}
 	types := map[string]any{}
@@ -57,6 +58,18 @@ func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
 		if body := sample(s, types, nil, 0); body != nil {
 			trig["body"] = body
 		}
+	}
+	if def.Trigger.Type == "email" {
+		// A message as an email trigger delivers it (decision 0038).
+		trig["body"] = map[string]any{
+			"from": map[string]any{"address": "sender@example.com", "name": "A sender"}, "to": []any{}, "cc": []any{}, "reply_to": []any{},
+			"subject": "A sample email", "message_id": "sample@example.com", "date": "2026-01-01T09:00:00Z",
+			"text": "The text of a sample email.", "latest": "The text of a sample email.", "html": "",
+			"attachments": []any{map[string]any{"id": "00000000-0000-7000-8000-000000000000", "name": "sample.pdf", "type": "application/pdf", "size": 1000, "sha256": strings.Repeat("0", 64)}},
+			"skipped":     []any{},
+		}
+		trig["email"] = map[string]any{"address": "sample@in.taskiem.app", "received_at": "2026-01-01T09:00:00Z",
+			"auth": map[string]any{"spf": "pass", "dkim": []any{"example.com"}, "dmarc": "", "aligned": true}}
 	}
 	if def.Trigger.Type == "connector_event" {
 		if evs, ok := def.Trigger.Config["events"].([]any); ok && len(evs) > 0 {
@@ -96,6 +109,16 @@ func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
 				c.Approvals[st.ID] = wdtest.ApprovalMock{Decision: "approved", By: "checker"}
 			case "signal":
 				c.Signals[st.ID] = wdtest.SignalMock{Payload: map[string]any{}}
+			case "form":
+				answers := map[string]any{}
+				if st.Form != nil {
+					// Through JSON, so numbers are float64 as sample reads them.
+					raw, _ := json.Marshal(st.Form.Schema)
+					if a, ok := sample(rawAny(raw), types, nil, 0).(map[string]any); ok {
+						answers = a
+					}
+				}
+				c.Forms[st.ID] = wdtest.FormMock{Answers: answers}
 			}
 			for _, sub := range st.Children() {
 				walk(sub)

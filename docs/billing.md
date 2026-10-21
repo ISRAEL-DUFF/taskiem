@@ -4,7 +4,7 @@ Taskiem sells flat-priced plans (spec 16): a monthly or annual fee per tier, nev
 
 **Billing is off by default.** A self-hosted deployment, and any deployment without `TASKIEM_BILLING=on`, puts every tenant on the internal `self_hosted` plan: the platform's default limits (`TASKIEM_DEFAULT_*`), every feature, no invoices. Nothing on this page applies until billing is turned on.
 
-> The prices in `deploy/plans.yaml` are **placeholders** pending decision B1 ([needs people](needs-people.md#phase-4)). The billing page says so while `placeholder_prices: true`.
+> Prices were decided on 21 October 2026 (B1): three public tiers, Starter Trader, Growing Business and Enterprise & Regulated, as [the website](strategy/website.md) shows them. The storefront plans and Business stay active for tenants on them but are not offered self-serve.
 
 ## For operators
 
@@ -31,11 +31,13 @@ Taskiem sells flat-priced plans (spec 16): a monthly or annual fee per tier, nev
 
 ### The catalogue
 
+The tiers, cheapest first: `shop` (the storefront plans **Shop** and **Shop Plus**, [moderation](moderation.md#plans)), `starter`, `growth`, `business`, `enterprise`.
+
 `deploy/plans.yaml` has the commercial terms and the plans. Amounts are kobo. Limits use the keys of `taskiem tenants limits` ([plan limits](operations.md#plan-limits)); a key left out keeps the platform default, and `0` is no limit.
 
 | Field | Meaning |
 | --- | --- |
-| `placeholder_prices` | `true` until B1 decides the prices |
+| `placeholder_prices` | `false` since B1 decided the prices; `true` makes the CLI warn and the billing page say so |
 | `vat_percent` | VAT shown separately on invoices (7.5) |
 | `invoice_prefix` | Invoice numbers: `TKM-2026-000001`, without gaps per year |
 | `trial_days`, `trial_plan` | Each new tenant's trial |
@@ -44,7 +46,7 @@ Taskiem sells flat-priced plans (spec 16): a monthly or annual fee per tier, nev
 | `due_days` | Invoice payment terms |
 | `whatsapp_template_kobo` | Meta's price per template beyond the allowance, by category (marketing, utility, authentication), passed through at cost |
 | `plans[].limits` | Any `tenant_limits` key, including `max_retention_days` (history kept at most this long after a run ends) |
-| `plans[].features` | `sso`, `scim`, `custom_roles`, `white_label`, `byok`, `git`, `ai`, `embedded` |
+| `plans[].features` | `sso`, `scim`, `custom_roles`, `white_label`, `byok`, `git`, `ai`, `embedded`, `storefront_pay_on_order` (a storefront taking payment when customers order; every plan but Shop) |
 | `plans[].partner` | Embedded tiers: `subtenant_runs_per_day`, `subtenant_runs_per_month` (used when the operator set none with `taskiem tenants partner`), `max_subtenants` (a downgrade below the partner's count is refused) |
 | `plans[].overage.ai_kobo_per_million_tokens` | Bill AI beyond the budget instead of refusing it (0: the budget is a hard cap) |
 | `plans[].public`, `active` | Offered self-serve; retired (subscribers keep it). A plan removed from the file is retired, never deleted |

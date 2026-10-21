@@ -89,6 +89,7 @@ Requests flow top to bottom: clients and providers hit the edge, the edge record
 | Public API | `api` | REST API for UI, CLI, SDKs, partners; auth, RBAC, rate limits |
 | Trigger ingest | `edge` | Verify, deduplicate, and record inbound events; acknowledge fast |
 | Fast path | `edge` | Low-latency USSD menus and chat sessions |
+| Public pages (proposed) | `public` | Storefronts and hosted forms, isolated from `edge` and the app, with their own Postgres role and pool ([storefronts](storefronts.md#83-isolation-from-the-app)) |
 | Orchestrator | `orchestrator` | Sweep runs with undecided events and run `decide()`; most decisions run inline where the event is appended (section 4.2) |
 | Scheduler | `scheduler` | Fire timers and cron, recover expired leases, run retention jobs |
 | Workers | `worker` | Execute steps: connector calls, sandboxed code, AI calls |
@@ -185,6 +186,7 @@ A WD is a directed graph of steps plus metadata. Loops and parallelism are expli
 | `signal` | Pause until an external event arrives (webhook, WhatsApp reply) |
 | `approval` | Human decision under a governance policy |
 | `subflow` | Call another workflow, pinned to a version |
+| `form` (proposed) | Send a person a one-time form link and wait for their answers ([forms](forms.md)) |
 | `transform` | Pure data mapping with expressions, no side effects |
 | `ai` | LLM call with a typed output schema |
 
@@ -657,8 +659,10 @@ A trigger turns an outside event into a `RunStarted` event, and every trigger pa
 | Manual / API | UI button or `POST /v1/workflows/{id}/runs` with `Idempotency-Key` header | Client key |
 | WhatsApp | Inbound message or button reply matched to a workflow (section 11) | Message id |
 | USSD | Session callback from an aggregator, mapped to a menu workflow | Session id plus step |
-| Email | Inbound address per workflow, parsed to structured fields | Message-ID header |
+| Email | Inbound address per workflow, parsed to structured fields ([email triggers](../email.md)) | Message-ID header |
 | Subflow | Called by another workflow | Parent run and step |
+| Form (proposed) | A hosted form submitted: public, by one-time link, or by a signed-in member ([forms](forms.md)) | Submission id |
+| Storefront (proposed) | A hosted form on a business's public storefront submitted ([storefronts](storefronts.md)) | Submission id |
 
 ### 8.2 Ingest pipeline
 
@@ -845,6 +849,10 @@ WhatsApp is a full client of the platform, not just a notification channel: user
 
 Phase 3 adds Nigerian Pidgin, Yoruba, Hausa, and Igbo for intent matching and replies, plus voice-note transcription, since many SME owners prefer voice. Quality for each language must be tested with native speakers before launch.
 
+### 11.7 Storefronts (proposed)
+
+A business without a website gets a one-page public storefront: its details, a catalogue (a data table), and actions such as ordering, each a hosted form whose submission starts a workflow. The owner handles orders from chat with the approvals above. The full specification is [storefronts](storefronts.md), proposed in decision 0036.
+
 ## 12. AI workflow builder and self-repair
 
 The AI proposes and humans dispose: it can draft workflows, diagnose failures, and propose fixes, but it can never publish, approve, read secrets, or execute a write against a real provider. Every AI proposal is validated by the same compiler, policy checker, and test runner as human work before a person sees it.
@@ -996,7 +1004,7 @@ Two audiences need visibility: tenants need to see what their workflows did, and
 
 ### 15.4 Deployment and upgrades
 
-- One Go binary runs any role by flag (`--role=api|orchestrator|worker|scheduler|edge`); a small install runs all roles in one process.
+- One Go binary runs any role by flag (`--role=api|orchestrator|worker|scheduler|edge`, and `public` when storefronts and forms are built); a small install runs all roles in one process.
 - Kubernetes manifests and a Helm chart for the cloud; a single Docker Compose file for self-hosted and dev.
 - Schema migrations are forward-only and backward-compatible for one release, so rolling upgrades never stop running workflows.
 - Workers drain gracefully: finish or release leases before shutdown.

@@ -83,26 +83,76 @@ type workflowSummary struct {
 	// GitPath is the file a Git-led repository keeps this workflow in; the
 	// workflow is then read-only here.
 	GitPath *string `json:"git_path"`
+	// Trigger is what starts it: the published version's trigger, else the
+	// latest draft's (the list says "Every day at 08:00").
+	Trigger json.RawMessage `json:"trigger"`
+	// Recent counts the runs started on each of the last 14 days, oldest
+	// first, in the time zone the list asks for (?tz=, default Africa/Lagos).
+	Recent []int `json:"recent" db:"-"`
 }
+
+// recentDays is how many days a workflow summary's Recent covers.
+const recentDays = 14
 
 const latestKey = `COALESCE((SELECT definition->>'id' FROM workflow_versions WHERE workflow_id = w.id ORDER BY version DESC LIMIT 1), '')`
 
+// liveTrigger selects a summary's Trigger: the published version's, else
+// the latest draft's.
+const liveTrigger = `COALESCE((SELECT definition->'trigger' FROM workflow_versions WHERE workflow_id = w.id ORDER BY version = w.active_version DESC, version DESC LIMIT 1), 'null')`
+
 func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
+	tz := r.URL.Query().Get("tz")
+	if tz == "" {
+		tz = "Africa/Lagos"
+	}
+	if _, err := time.LoadLocation(tz); err != nil {
+		s.fail(w, r, fmt.Errorf("%w: unknown time zone %q", errBadRequest, tz))
+		return
+	}
 	var out []workflowSummary
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path
+		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`
 			FROM workflows w LEFT JOIN workflow_versions v ON v.workflow_id = w.id GROUP BY w.id ORDER BY w.name`)
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[workflowSummary])
-		return err
+		if out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[workflowSummary]); err != nil {
+			return err
+		}
+		return recentRuns(r.Context(), tx, out, tz)
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"workflows": nonNil(out)})
+}
+
+// recentRuns fills each summary's Recent: runs started per day over the
+// last recentDays days in time zone tz, today last.
+func recentRuns(ctx context.Context, tx pgx.Tx, out []workflowSummary, tz string) error {
+	at := make(map[uuid.UUID]int, len(out))
+	for i := range out {
+		out[i].Recent = make([]int, recentDays)
+		at[out[i].ID] = i
+	}
+	rows, err := tx.Query(ctx, `SELECT workflow_id, (now() AT TIME ZONE $1)::date - (started_at AT TIME ZONE $1)::date, count(*)
+		FROM runs WHERE started_at > now() - make_interval(days => $2 + 1) GROUP BY 1, 2`, tz, recentDays)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var wf uuid.UUID
+		var ago, n int
+		if err := rows.Scan(&wf, &ago, &n); err != nil {
+			return err
+		}
+		if i, ok := at[wf]; ok && ago >= 0 && ago < recentDays {
+			out[i].Recent[recentDays-1-ago] = n
+		}
+	}
+	return rows.Err()
 }
 
 type versionReq struct {
@@ -284,10 +334,15 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	var deployments []deployment
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
-		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, w.active_version, COALESCE((SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id), 0), w.created_at, `+latestKey+`, w.git_path
-			FROM workflows w WHERE w.id = $1`, wf).Scan(&sum.ID, &sum.Name, &sum.ActiveVersion, &sum.LatestVersion, &sum.CreatedAt, &sum.Key, &sum.GitPath); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, w.active_version, COALESCE((SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`
+			FROM workflows w WHERE w.id = $1`, wf).Scan(&sum.ID, &sum.Name, &sum.ActiveVersion, &sum.LatestVersion, &sum.CreatedAt, &sum.Key, &sum.GitPath, &sum.Trigger); err != nil {
 			return err
 		}
+		one := []workflowSummary{sum}
+		if err := recentRuns(ctx, tx, one, "Africa/Lagos"); err != nil {
+			return err
+		}
+		sum = one[0]
 		rows, err := tx.Query(ctx, `SELECT version, state, encode(digest, 'hex'), created_by, created_at, published_by, published_at, git_commit, git_pr, ai_build_id
 			FROM workflow_versions WHERE workflow_id = $1 ORDER BY version DESC`, wf)
 		if err != nil {
@@ -386,6 +441,10 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		if err := s.refuseGitManaged(r.Context(), tx, wf); err != nil {
 			return err
 		}
+		// Ready: nothing a run would fail on at once is missing.
+		if err := s.checkReady(r.Context(), tx, p.TenantID, wf, v); err != nil {
+			return err
+		}
 		// Four-eyes: a publish waits for a second person.
 		g, err := governanceTx(r.Context(), tx)
 		if err != nil {
@@ -427,6 +486,11 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errInvalid) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "definition is not valid", "problems": probs})
+		return
+	}
+	var notReady *errNotReady
+	if errors.As(err, &notReady) {
+		writeNotReady(w, notReady.needs)
 		return
 	}
 	if err != nil {
@@ -619,10 +683,17 @@ type triggerInfo struct {
 	NextFireAt  *time.Time `json:"next_fire_at,omitempty"`
 	ServiceCode *string    `json:"service_code,omitempty"` // ussd: the code the edge routes by
 	URL         string     `json:"url,omitempty"`
+	// Email is an email trigger's address.
+	Email string `json:"email,omitempty"`
 	// Remote is the subscription Taskiem keeps at the provider for a
 	// remotely registered trigger (decision 0021); its URL is Taskiem's to
 	// manage.
 	Remote *remote.Status `json:"remote,omitempty"`
+	// Polled: Taskiem also asks the provider every few minutes (in prod),
+	// so setting the address up in its dashboard is optional (N4).
+	Polled bool `json:"polled,omitempty"`
+	// Service is the connector's name (Paystack), for a connector event.
+	Service string `json:"service,omitempty"`
 }
 
 // listTriggers shows where a published workflow listens: webhook and
@@ -636,6 +707,7 @@ func (s *Server) listTriggers(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var out []triggerInfo
 	var subs []remote.Status
+	addrs := map[string]string{}
 	err = s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT id, environment, type, version, path, auth, secret_name, connector, trigger_name, cron, timezone, NULLIF(next_fire_at, 'infinity'), service_code
 			FROM triggers WHERE workflow_id = $1 ORDER BY environment`, wf)
@@ -650,13 +722,28 @@ func (s *Server) listTriggers(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		subs, err = remote.List(r.Context(), tx, `workflow_id = $1`, wf)
-		return err
+		if subs, err = remote.List(r.Context(), tx, `workflow_id = $1`, wf); err != nil {
+			return err
+		}
+		rows, err = tx.Query(r.Context(), `SELECT environment, public_id FROM email_endpoints WHERE workflow_id = $1 AND status = 'live'`, wf)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var env, public string
+			if err := rows.Scan(&env, &public); err != nil {
+				return err
+			}
+			addrs[env] = public
+		}
+		return rows.Err()
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	reg, _ := s.Registry.For(r.Context(), p.TenantID.String())
 	for i, t := range out {
 		for j, sub := range subs {
 			if sub.Desired == "present" && sub.Environment == t.Environment && t.Connector != nil && sub.Connector == *t.Connector {
@@ -664,11 +751,22 @@ func (s *Server) listTriggers(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		base := "/hooks/" + p.TenantID.String()
+		if t.Type == "email" && s.MailDomain != "" && addrs[t.Environment] != "" {
+			out[i].Email = addrs[t.Environment] + "@" + s.MailDomain
+		}
 		switch {
 		case t.Path != nil:
 			out[i].URL = base + *t.Path + "?env=" + t.Environment
 		case t.Connector != nil:
 			out[i].URL = base + "/connectors/" + *t.Connector + "/" + *t.Trigger + "?env=" + t.Environment
+			if reg != nil {
+				if c, ok := reg.Get(*t.Connector); ok {
+					out[i].Service = c.Manifest.Name
+					if spec, ok := c.Manifest.Triggers[*t.Trigger]; ok && spec.Poll != nil && t.Environment == "prod" {
+						out[i].Polled = true
+					}
+				}
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"triggers": nonNil(out), "remote_subscriptions": subs})

@@ -4,6 +4,8 @@
 
 What runs: Taskiem with every role in one process, OpenBao (auto-unsealed) for the key that wraps every secret, and Caddy for HTTPS. Postgres is a managed service, outside the VM. Container steps are off (their only safe runner is Kubernetes).
 
+Taskiem's own staging is set up with this kit step by step in the [staging runbook](runbooks/staging.md).
+
 ## Before you start
 
 | You need | Notes |
@@ -23,7 +25,7 @@ On the VPS:
 curl -fsSL https://raw.githubusercontent.com/ISRAEL-DUFF/taskiem/main/deploy/vm/install.sh | sudo bash
 ```
 
-It asks for the host name, the owner's email, the organisation's name, the database URL, SMTP, the release channel (staging or production), the upgrade window, where to send alerts, and the backup bucket. Then, without further questions, it:
+It asks for the host name, the owner's email, the organisation's name, the database URL, SMTP, a [Telegram](telegram.md) bot token if you want the chat channel (it generates the webhook secret and signing key itself), the release channel (staging or production), the upgrade window, where to send alerts, and the backup bucket. Then, without further questions, it:
 
 1. installs Docker, cosign and the firewall rules (SSH, HTTP and HTTPS in; nothing else);
 2. picks the newest release on the channel and checks its signature: only images signed by this repository's CI are accepted;
@@ -37,7 +39,7 @@ It ends by writing a **recovery sheet** to `/root/taskiem-recovery-<date>.txt`: 
 
 Re-run `sudo taskiem-vps setup` any time to change an answer; it keeps every secret and skips what is done.
 
-**Unattended install.** Every answer can come from the environment instead (`sudo -E`): `TASKIEM_VPS_DOMAIN`, `_OWNER_EMAIL`, `_ORG`, `_DATABASE_URL`, `_SMTP_URL`, `_MAIL_FROM`, `_CHANNEL`, `_WINDOW` (`any` or `01:00-05:00`), `_ALERT_EMAIL`, `_ALERT_WEBHOOK`, `_BACKUP_REPO`, `_BACKUP_KEY_ID`, `_BACKUP_SECRET`, with `TASKIEM_VPS_NONINTERACTIVE=1`.
+**Unattended install.** Every answer can come from the environment instead (`sudo -E`): `TASKIEM_VPS_DOMAIN`, `_OWNER_EMAIL`, `_ORG`, `_DATABASE_URL`, `_SMTP_URL`, `_MAIL_FROM`, `_CHANNEL`, `_WINDOW` (`any` or `01:00-05:00`), `_ALERT_EMAIL`, `_ALERT_WEBHOOK`, `_BACKUP_REPO`, `_BACKUP_KEY_ID`, `_BACKUP_SECRET`, `_TELEGRAM_BOT_TOKEN`, `_TELEGRAM_BOT_USERNAME`, `_PUBLIC`, `_PREVIEW_DOMAIN`, `_MAIL_DOMAIN`, with `TASKIEM_VPS_NONINTERACTIVE=1`.
 
 ## Releases
 
@@ -61,7 +63,7 @@ An upgrade stops Taskiem for about 30 seconds while workers drain, so keep payro
 | `sudo taskiem-vps rollback` | Back to the release before the current one |
 | `sudo taskiem-vps backup` | Back up now |
 | `sudo taskiem-vps check` | Run the health checks |
-| `sudo taskiem-vps logs [service]` | Follow logs (`taskiem`, `openbao`, `caddy`, `openbao-renew`) |
+| `sudo taskiem-vps logs [service]` | Follow logs (`taskiem`, `openbao`, `caddy`, `openbao-renew`; `taskiem-public`, `taskiem-mail` and `clamav` when on) |
 | `sudo taskiem-vps owner-reset` | Email the owner a new set-your-password link |
 
 ## Alerts
@@ -74,7 +76,8 @@ An upgrade stops Taskiem for about 30 seconds while workers drain, so keep payro
 - the certificate expiring within 14 days;
 - no successful backup for 36 hours;
 - a release that failed to upgrade and was rolled back;
-- the recovery sheet still on the server.
+- the recovery sheet still on the server;
+- the public host or the mail server unhealthy, when they are on.
 
 Each upgrade, successful or rolled back, is reported too.
 
@@ -90,10 +93,62 @@ curl -fsSL https://raw.githubusercontent.com/ISRAEL-DUFF/taskiem/main/deploy/vm/
 
 It asks for the bucket and its key, and from the recovery sheet the backup password and the unseal key; restores the newest backup; starts the release that was running; and turns the timers back on. Point the DNS name at the new VPS. CI rehearses this on every change.
 
+## Public pages: storefronts and forms
+
+The [public host](public-host.md) serves storefronts and hosted forms (Phase 5). It is off until they ship. To turn it on, answer **yes** to "Public pages" in `taskiem-vps setup` and give a **preview domain** such as `shops.example.com`.
+
+**What setup does:**
+- It creates a second database login, `<database>_public`, a member of `taskiem_public` only, which can read no table.
+- It writes `/opt/taskiem/public.env` holding that login alone: no OpenBao token and no other secret.
+- It starts `taskiem-public` (`--role public`; metrics on `127.0.0.1:9091`) and puts `public.caddy` in `/opt/taskiem/caddy.d/` so Caddy routes it.
+- It starts `clamav`, the malware scanner for files sent in [forms](forms.md#files), and points Taskiem at it (`TASKIEM_CLAMD_ADDR=clamav:3310`). It is reachable only on the Compose network, keeps its signatures on the `clamav_db` volume and updates them itself from the ClamAV mirrors. It needs about **1.5 GB of memory**: on a 4 GB server, public pages and forms with files fit beside Taskiem. Its first start downloads the signatures (a few minutes); until then, form files wait and are tried again.
+
+Answering **no** later stops the service, removes the route and disables the login.
+
+**DNS:** point `*.shops.example.com` (a wildcard A or AAAA record) at the server. Businesses' own domains are pointed at it too, by the domain platform or by the business (S6).
+
+**Certificates, on demand:**
+- Every host that is not the app's goes to the public host, and Caddy gets its certificate from Let's Encrypt the first time it is visited.
+- Before asking, Caddy checks with the public host (`http://taskiem-public:9090/tls/ask`, on the Compose network only): a certificate is requested only for a host Taskiem serves.
+- Any other name fails the TLS handshake, so nobody can make the server request certificates for names it does not serve, or run it into Let's Encrypt's limits.
+
+**Let's Encrypt's limits apply to preview addresses:** at most 50 new certificates a week for one registered domain, and each `<slug>.shops.example.com` takes one. Beyond about 50 new storefronts a week:
+- use a wildcard certificate for `*.shops.example.com`, which needs a DNS challenge, so a Caddy build with the DNS provider's module; or
+- move to Kubernetes, where the [Helm chart's](kubernetes.md) public component sits behind the cluster's ingress (decision 0032's trigger).
+
+Businesses' own domains each count against their own registered domain, not the preview domain's.
+
+`taskiem-vps check` alerts when the public host is unhealthy: existing pages may still be served from Caddy's certificates, but new hosts get none.
+
+## Email triggers
+
+[Email triggers](email.md) start a workflow when mail arrives at its own address, `<id>@<mail domain>`. The server receives that mail itself on port 25. Without a mail domain, email triggers cannot be published, and everything else works as before.
+
+**To turn it on**, at install or at any time later:
+
+1. Pick a mail domain under one you own, such as `in.example.com`. It must differ from the app's host name.
+2. At its DNS provider, add an **MX record** for it pointing at the server's host name (the A record the app already has): `in.example.com. MX 10 app.example.com.`
+3. Open **inbound TCP 25** in the hosting provider's firewall. Some providers block port 25 until asked, usually only outbound, which this does not need. The server itself needs nothing: Docker publishes the port.
+4. Answer "Mail domain for email triggers" in `sudo taskiem-vps setup` with it. On a running server, re-run setup and press Enter to keep every other answer.
+
+**What setup does:**
+- It writes `/opt/taskiem/mail.env`: the public host's database login (`<database>_public`, a member of `taskiem_public` only), the public key and the mail domain, and nothing else of the platform's.
+- It starts `taskiem-mail` (`--role mail`) on port 25, with metrics on `127.0.0.1:9092`. It greets as the server's host name and offers STARTTLS with a certificate of its own.
+- It sets `TASKIEM_MAIL_DOMAIN` in `taskiem.env`, so the app shows addresses and takes the mail the mail server leaves.
+- It starts `clamav`, if public pages have not already, so workflows can keep attachments. It needs about 1.5 GB of memory, as for forms.
+
+Emptying the answer later stops `taskiem-mail`. Published email triggers then refuse mail, and senders retry for a few days.
+
+`taskiem-vps check` alerts when the mail server is unhealthy. Senders retry for days, so mail is delayed, not lost, while it is down.
+
+**Upgrading a server from before email triggers:** the upgrade itself (automatic, or `taskiem-vps update --now`) adds the database tables and the `taskiem-mail` service but turns nothing on. Do the four steps above when you want it.
+
 ## Security notes
 
 - Auto-unseal keeps OpenBao's unseal key on the VPS, in a root-only file outside the backups. Someone with root on the VPS can read every secret, as they could anyway through Taskiem's own token; a stolen backup alone cannot.
-- Ports 8200 (OpenBao) and 9090 (metrics, on `127.0.0.1`) are never public. Docker publishes only 80 and 443.
+- Ports 8200 (OpenBao) and 9090 (metrics, on `127.0.0.1`) are never public. Docker publishes only 80 and 443, and 25 when email triggers are on.
+- The mail server takes mail only for addresses of live email triggers, refusing everything else before the message is sent: it is not a relay, and it sends nothing.
+- The public host and the mail server sign in as a separate user, a member of `taskiem_public` only, which reads no table; their env files hold nothing else.
 - The database user Taskiem signs in as is a member of `taskiem_app` only; row-level security applies to it ([operations](operations.md#database-roles)). The owner's URL is used for migrations only.
 - Images are accepted only with a cosign signature from this repository's CI workflow on main or a version tag.
 
@@ -103,7 +158,7 @@ It asks for the bucket and its key, and from the recovery sheet the backup passw
 | --- | --- |
 | `install.sh` | The one-line installer |
 | `taskiem-vps` | Setup, update, rollback, backup, restore, checks (installed to `/usr/local/bin`) |
-| `docker-compose.yml`, `Caddyfile`, `openbao.hcl`, `openbao-taskiem-policy.hcl` | The stack, installed to `/opt/taskiem` and replaced on each upgrade with the release's own copy |
+| `docker-compose.yml`, `Caddyfile`, `public.caddy`, `openbao.hcl`, `openbao-taskiem-policy.hcl` | The stack, installed to `/opt/taskiem` and replaced on each upgrade with the release's own copy (`public.caddy` is used only with public pages on) |
 | `systemd/` | The update, check and backup timers |
 
 The server's settings are in `/opt/taskiem/*.env` and `/etc/taskiem` (root only); its state (current and previous release, last backup) is in `/var/lib/taskiem-vps`.

@@ -209,6 +209,17 @@ export const dojah = {
   lookup_nin: (input: DojahLookupNinInput, extra?: ConnectorExtra): StepSpec => connector("dojah@1", "lookup_nin", input, extra),
 };
 
+// Email received (email@1)
+export interface EmailFileUrlInput {
+  /** The attachment's id (trigger.body.attachments[0].id) */
+  file: Val<string>;
+  ttl_minutes?: Val<number>;
+}
+export const email = {
+  /** Get a link to an attachment (read) */
+  file_url: (input: EmailFileUrlInput, extra?: ConnectorExtra): StepSpec => connector("email@1", "file_url", input, extra),
+};
+
 // Flutterwave (flutterwave@1)
 export interface FlutterwaveGetBalanceInput {
   currency?: Val<string>;
@@ -262,6 +273,23 @@ export const flutterwave = {
   transfer: (input: FlutterwaveTransferInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "transfer", input, extra),
   /** Verify a payment (read) */
   verify_payment: (input?: FlutterwaveVerifyPaymentInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "verify_payment", input, extra),
+};
+
+// Forms (form@1)
+export interface FormFileUrlInput {
+  /** The file's id (steps.<id>.output.<field>.id or trigger.body.<field>.id) */
+  file: Val<string>;
+  ttl_minutes?: Val<number>;
+}
+export interface FormRespondInput {
+  /** Plain text, such as: Your application is with our credit team */
+  message: Val<string>;
+}
+export const form = {
+  /** Get a link to a file from a form (read) */
+  file_url: (input: FormFileUrlInput, extra?: ConnectorExtra): StepSpec => connector("form@1", "file_url", input, extra),
+  /** Tell the respondent (idempotent_write) */
+  respond: (input: FormRespondInput, extra?: ConnectorExtra): StepSpec => connector("form@1", "respond", input, extra),
 };
 
 // Gmail (gmail@1)
@@ -1104,6 +1132,32 @@ export const mysql = {
   query: (input: MysqlQueryInput, extra?: ConnectorExtra): StepSpec => connector("mysql@1", "query", input, extra),
 };
 
+// Tell me (notify@1)
+export interface NotifyTellInput {
+  /** With to: members, their sign-in emails */
+  members?: Value;
+  /** The message */
+  message: Val<string>;
+  /** With to: role, the role */
+  role?: Val<string>;
+  /** A first line, and an email's subject */
+  title?: Val<string>;
+  /** Who hears it: the owners (the default), the members with a role, or named members */
+  to?: Val<"owner" | "role" | "members">;
+}
+export interface NotifyTextInput {
+  /** The text; it starts with the business's name and is at most three SMS parts */
+  message: Val<string>;
+  /** The phone number, in any form (0803 123 4567, +234…) */
+  to: Val<string>;
+}
+export const notify = {
+  /** Tell the owner or the team (idempotent_write) */
+  tell: (input: NotifyTellInput, extra?: ConnectorExtra): StepSpec => connector("notify@1", "tell", input, extra),
+  /** Text a customer (idempotent_write) */
+  text: (input: NotifyTextInput, extra?: ConnectorExtra): StepSpec => connector("notify@1", "text", input, extra),
+};
+
 // OPay (opay@1)
 export interface OpayClosePaymentInput {
   order_no?: Val<string>;
@@ -1195,6 +1249,51 @@ export const opay = {
 export interface PaystackCheckBalanceInput {
   [key: string]: Value;
 }
+export interface PaystackCreateRecipientInput {
+  account_number: Val<string>;
+  /** The bank's name as people write it (GTBank, First Bank, Opay), when there is no code */
+  bank?: Val<string>;
+  /** The bank's code (list_banks); or give bank */
+  bank_code?: Val<string>;
+  /** The account's name as the bank has it */
+  name: Val<string>;
+}
+export interface PaystackInitializeTransactionInput {
+  /** Amount in kobo */
+  amount: Val<number>;
+  /** Where Paystack sends the customer after paying */
+  callback_url?: Val<string>;
+  currency?: Val<string>;
+  /** The customer's email; Paystack requires one */
+  email: Val<string>;
+  metadata?: Value;
+}
+export interface PaystackListBanksInput {
+  [key: string]: Value;
+}
+export interface PaystackListTransactionsInput {
+  /** Since when */
+  from: Val<string>;
+}
+export interface PaystackListTransfersInput {
+  /** Since when */
+  from: Val<string>;
+}
+export interface PaystackRefundStatusInput {
+  reference: Val<string>;
+}
+export interface PaystackRefundTransactionInput {
+  customer_note?: Val<string>;
+  merchant_note?: Val<string>;
+  /** The payment's reference */
+  reference: Val<string>;
+}
+export interface PaystackResolveAccountInput {
+  /** The 10-digit account number */
+  account_number: Val<string>;
+  /** The bank's code (list_banks) */
+  bank_code: Val<string>;
+}
 export interface PaystackTransferInput {
   /** Amount in kobo */
   amount: Val<number>;
@@ -1212,6 +1311,22 @@ export interface PaystackVerifyTransferInput {
 export const paystack = {
   /** Check balance (read) */
   check_balance: (input?: PaystackCheckBalanceInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "check_balance", input, extra),
+  /** Save a person or business to pay (idempotent_write) */
+  create_recipient: (input: PaystackCreateRecipientInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "create_recipient", input, extra),
+  /** Create a payment page (idempotent_write) */
+  initialize_transaction: (input: PaystackInitializeTransactionInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "initialize_transaction", input, extra),
+  /** List Nigerian banks (read) */
+  list_banks: (input?: PaystackListBanksInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_banks", input, extra),
+  /** List successful payments (read) */
+  list_transactions: (input: PaystackListTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_transactions", input, extra),
+  /** List transfers (read) */
+  list_transfers: (input: PaystackListTransfersInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_transfers", input, extra),
+  /** Check whether a payment was refunded (read) */
+  refund_status: (input: PaystackRefundStatusInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "refund_status", input, extra),
+  /** Refund a payment (reconcilable_write) */
+  refund_transaction: (input: PaystackRefundTransactionInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "refund_transaction", input, extra),
+  /** Find an account's name (read) */
+  resolve_account: (input: PaystackResolveAccountInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "resolve_account", input, extra),
   /** Send transfer (idempotent_write) */
   transfer: (input: PaystackTransferInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "transfer", input, extra),
   /** Verify charge (read) */
@@ -1705,6 +1820,47 @@ export const slack = {
   upload_file: (input: SlackUploadFileInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "upload_file", input, extra),
 };
 
+// Storefront (storefront@1)
+export interface StorefrontDecideInput {
+  decision: Val<"accept" | "decline" | "complete" | "cancel" | "no_show">;
+  /** Why */
+  note?: Val<string>;
+  /** The order's reference (trigger.body.reference) */
+  reference: Val<string>;
+}
+export interface StorefrontGetBookingInput {
+  reference: Val<string>;
+}
+export interface StorefrontNotifyCustomerInput {
+  reference: Val<string>;
+  /** Instead of text: one of Taskiem's customer messages (order_confirmed_pickup, booking_confirmed…), in the business's own language */
+  say?: Val<string>;
+  /** The email's subject */
+  subject?: Val<string>;
+  /** The message; an SMS starts with the business's name and is at most three parts. {link} becomes the customer's status link, where a booking is moved or cancelled */
+  text?: Val<string>;
+  /** With say: the message's values (reference, total, url, service, when) */
+  vars?: Value;
+}
+export interface StorefrontPaymentLinkInput {
+  reference: Val<string>;
+}
+export interface StorefrontRefundInput {
+  reference: Val<string>;
+}
+export const storefront = {
+  /** Accept, decline or complete an order or booking (idempotent_write) */
+  decide: (input: StorefrontDecideInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "decide", input, extra),
+  /** Read a booking (read) */
+  get_booking: (input: StorefrontGetBookingInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "get_booking", input, extra),
+  /** Message the customer (idempotent_write) */
+  notify_customer: (input: StorefrontNotifyCustomerInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "notify_customer", input, extra),
+  /** Make the order's payment link (idempotent_write) */
+  payment_link: (input: StorefrontPaymentLinkInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "payment_link", input, extra),
+  /** Refund the customer (idempotent_write) */
+  refund: (input: StorefrontRefundInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "refund", input, extra),
+};
+
 // Telegram (telegram@1)
 export interface TelegramAnswerCallbackQueryInput {
   cache_time?: Val<number>;
@@ -1833,6 +1989,9 @@ export const termii = {
 export interface WhatsappGetPhoneNumberInput {
   [key: string]: Value;
 }
+export interface WhatsappListTemplatesInput {
+  [key: string]: Value;
+}
 export interface WhatsappMarkAsReadInput {
   /** The wamid from an inbound message event */
   message_id: Val<string>;
@@ -1880,6 +2039,8 @@ export interface WhatsappSendTextInput {
 export const whatsapp = {
   /** Get the business phone number (read) */
   get_phone_number: (input?: WhatsappGetPhoneNumberInput, extra?: ConnectorExtra): StepSpec => connector("whatsapp@1", "get_phone_number", input, extra),
+  /** List approved message templates (read) */
+  list_templates: (input?: WhatsappListTemplatesInput, extra?: ConnectorExtra): StepSpec => connector("whatsapp@1", "list_templates", input, extra),
   /** Mark a message as read (idempotent_write) */
   mark_as_read: (input: WhatsappMarkAsReadInput, extra?: ConnectorExtra): StepSpec => connector("whatsapp@1", "mark_as_read", input, extra),
   /** Send an interactive message (buttons or list) (unsafe_write) */
@@ -2137,7 +2298,9 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "anchor@1": "anchor",
   "breet@1": "breet",
   "dojah@1": "dojah",
+  "email@1": "email",
   "flutterwave@1": "flutterwave",
+  "form@1": "form",
   "gmail@1": "gmail",
   "googlesheets@1": "googlesheets",
   "interswitch@1": "interswitch",
@@ -2148,6 +2311,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "mpesa@1": "mpesa",
   "mtnmomo@1": "mtnmomo",
   "mysql@1": "mysql",
+  "notify@1": "notify",
   "opay@1": "opay",
   "paystack@1": "paystack",
   "postgres@1": "postgres",
@@ -2156,6 +2320,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "s3@1": "s3",
   "sftp@1": "sftp",
   "slack@1": "slack",
+  "storefront@1": "storefront",
   "telegram@1": "telegram",
   "termii@1": "termii",
   "whatsapp@1": "whatsapp",
@@ -2169,7 +2334,9 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "anchor@1": ["book_transfer", "get_balance", "get_transfer", "get_transfer_by_reference", "list_banks", "transfer", "verify_account"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "dojah@1": ["check_balance", "lookup_bvn", "lookup_nin"],
+  "email@1": ["file_url"],
   "flutterwave@1": ["get_balance", "get_transfer", "get_transfer_by_reference", "get_transfer_fee", "list_banks", "resolve_account", "transfer", "verify_payment"],
+  "form@1": ["file_url", "respond"],
   "gmail@1": ["create_draft", "get_message", "get_profile", "list_labels", "list_messages", "modify_labels", "send_message"],
   "googlesheets@1": ["add_sheet", "append_rows", "batch_get_values", "clear_values", "create_spreadsheet", "get_spreadsheet", "get_values", "update_values"],
   "interswitch@1": ["get_payment", "get_transfer", "list_banks", "resolve_account", "transfer"],
@@ -2180,17 +2347,19 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "mpesa@1": ["account_balance", "b2c_payment", "check_credentials", "register_c2b_urls", "reversal", "stk_push", "stk_query", "transaction_status"],
   "mtnmomo@1": ["get_account_holder_name", "get_balance", "get_payment", "get_transfer", "request_to_pay", "transfer", "validate_account_holder"],
   "mysql@1": ["execute", "query"],
+  "notify@1": ["tell", "text"],
   "opay@1": ["close_payment", "create_bank_transfer_payment", "create_cashier_payment", "get_payment", "get_refund", "refund_payment", "verify_callback"],
-  "paystack@1": ["check_balance", "transfer", "verify_charge", "verify_transfer"],
+  "paystack@1": ["check_balance", "create_recipient", "initialize_transaction", "list_banks", "list_transactions", "list_transfers", "refund_status", "refund_transaction", "resolve_account", "transfer", "verify_charge", "verify_transfer"],
   "postgres@1": ["execute", "query"],
   "prembly@1": ["check_liveness", "compare_faces", "get_wallet_balance", "lookup_bvn", "lookup_bvn_basic", "lookup_bvn_by_phone", "lookup_cac", "lookup_nin", "lookup_nin_basic", "lookup_phone", "lookup_phone_basic", "resolve_bank_account", "verify_bvn_with_face", "verify_drivers_license", "verify_nin_with_face", "verify_passport", "verify_voters_card"],
   "remita@1": ["bulk_transfer", "cancel_invoice", "generate_invoice", "get_bulk_transfer", "get_invoice", "get_transfer", "list_banks", "resolve_account", "transfer"],
   "s3@1": ["copy_object", "delete_object", "get_object", "head_object", "list_objects", "presign_url", "put_object"],
   "sftp@1": ["delete", "download_file", "list_directory", "mkdir", "rename", "stat", "upload_file"],
   "slack@1": ["add_reaction", "auth_test", "get_conversation", "list_conversations", "lookup_user_by_email", "post_ephemeral", "post_message", "update_message", "upload_file"],
+  "storefront@1": ["decide", "get_booking", "notify_customer", "payment_link", "refund"],
   "telegram@1": ["answer_callback_query", "delete_webhook", "edit_message_text", "get_chat", "get_me", "get_webhook_info", "send_document", "send_message", "send_photo", "set_webhook"],
   "termii@1": ["check_balance", "send_sms"],
-  "whatsapp@1": ["get_phone_number", "mark_as_read", "send_interactive", "send_media", "send_template", "send_text"],
+  "whatsapp@1": ["get_phone_number", "list_templates", "mark_as_read", "send_interactive", "send_media", "send_template", "send_text"],
   "xenibase@1": ["call_function", "delete_rows", "get_row", "insert_rows", "query_rows", "read_rows", "test_connection", "update_rows", "upsert_rows"],
   "youverify@1": ["compare_faces", "create_address_candidate", "get_address_verification", "get_aml_check", "get_business_details", "request_address_verification", "resolve_bank_account", "screen_aml", "search_businesses", "search_phone", "verify_business", "verify_bvn", "verify_drivers_license", "verify_nin", "verify_phone"],
 };

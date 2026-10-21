@@ -1,9 +1,17 @@
 // Thin client for the Taskiem REST API (api/server.go). The session is an
 // HttpOnly cookie; every request carries the CSRF header the API requires.
+// A field agent working in a business adds its session's header (below).
+
+import { parseSession, sessionEnded, withAgentHeader, type AgentSession } from "./lib/agent";
+import type { Trigger } from "@sdk/wd";
 
 export interface Problem {
   path: string;
   message: string;
+  /** In plain words, naming the step by its name (no-technical-steps N5). */
+  plain?: string;
+  /** Where it is put right: a web app path, or #step=<id> in the editor. */
+  fix?: { label: string; path: string };
 }
 
 export class ApiError extends Error {
@@ -17,6 +25,57 @@ export class ApiError extends Error {
   }
 }
 
+// --- a field agent's session in a business (docs/agents.md) ---
+//
+// While an agent works in a business, every request but their own
+// (/v1/agent/*, sign-in, /v1/me) carries X-Taskiem-Agent-Session, so the
+// storefront and table pages work unchanged inside the session. The
+// session is kept for the tab (sessionStorage) so a reload stays in it.
+
+const AGENT_KEY = "taskiem.agent-session";
+let agentSession: AgentSession | null = null;
+const agentListeners = new Set<() => void>();
+try {
+  agentSession = parseSession(globalThis.sessionStorage?.getItem(AGENT_KEY) ?? null);
+} catch {
+  // storage blocked: no session survives a reload
+}
+
+/** The business session the agent is working in, if any. */
+export function currentAgentSession(): AgentSession | null {
+  return agentSession;
+}
+
+/** Starts (or, with null, leaves) working in a business. */
+export function setAgentSession(s: AgentSession | null) {
+  agentSession = s;
+  try {
+    if (s) globalThis.sessionStorage?.setItem(AGENT_KEY, JSON.stringify(s));
+    else globalThis.sessionStorage?.removeItem(AGENT_KEY);
+  } catch {
+    // storage blocked: kept in memory only
+  }
+  for (const fn of agentListeners) fn();
+}
+
+/** For useSyncExternalStore. */
+export function subscribeAgentSession(fn: () => void): () => void {
+  agentListeners.add(fn);
+  return () => agentListeners.delete(fn);
+}
+
+function headersFor(path: string, headers: Record<string, string>): Record<string, string> {
+  return withAgentHeader(path, { ...headers, "X-Taskiem-Request": "1" }, agentSession?.id);
+}
+
+/** A refusal saying the session ended: leave it, and tell the agent app. */
+function noteEnded(status: number, body: Record<string, unknown>) {
+  if (!agentSession || !sessionEnded(status, body)) return;
+  const was = agentSession;
+  setAgentSession(null);
+  window.dispatchEvent(new CustomEvent("taskiem:agent-session-ended", { detail: was }));
+}
+
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   return request<T>(method, path, body === undefined ? undefined : JSON.stringify(body), { "Content-Type": "application/json" });
 }
@@ -26,11 +85,35 @@ export function upload<T = unknown>(path: string, form: FormData): Promise<T> {
   return request<T>("POST", path, form, {});
 }
 
+/** POSTs a file as the raw request body, with its own Content-Type (storefront photos). */
+export function uploadFile<T = unknown>(path: string, file: Blob): Promise<T> {
+  return request<T>("POST", path, file, { "Content-Type": file.type || "application/octet-stream" });
+}
+
+/** GETs a binary response (an image) with the session, as a Blob. */
+export async function getBlob(path: string): Promise<Blob> {
+  const res = await fetch(path, { credentials: "same-origin", headers: headersFor(path, {}) });
+  if (!res.ok) {
+    const text = await res.text();
+    let msg = text || res.statusText;
+    try {
+      const body = JSON.parse(text) as { error?: string };
+      msg = body.error || msg;
+      noteEnded(res.status, body);
+    } catch {
+      // not JSON: the text itself
+    }
+    if (res.status === 401) window.dispatchEvent(new Event("taskiem:unauthorised"));
+    throw new ApiError(res.status, msg);
+  }
+  return res.blob();
+}
+
 async function request<T>(method: string, path: string, body: BodyInit | undefined, headers: Record<string, string>): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: { ...headers, "X-Taskiem-Request": "1" },
+    headers: headersFor(path, headers),
     body,
   });
   if (res.status === 204) return undefined as T;
@@ -43,7 +126,12 @@ async function request<T>(method: string, path: string, body: BodyInit | undefin
   }
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/v1/auth/")) window.dispatchEvent(new Event("taskiem:unauthorised"));
+    noteEnded(res.status, data);
     throw new ApiError(res.status, (data.error as string) ?? res.statusText, (data.problems as Problem[]) ?? [], data);
+  }
+  // Publishing ends an onboarding on the server: the agent app checks.
+  if (agentSession && method === "POST" && path === "/v1/storefront/publish") {
+    window.dispatchEvent(new CustomEvent("taskiem:agent-published", { detail: agentSession }));
   }
   return data as T;
 }
@@ -112,6 +200,12 @@ export interface Me {
    * authenticator: a passkey or authenticator if they have one, else their
    * password. */
   factors?: { passkey: boolean; totp: boolean; password: boolean };
+  /** A Taskiem field agent signed in as themselves: they land on the agent app. */
+  field_agent?: boolean;
+  /** Whether the business sees the technical parts (the Advanced switch, N0-5). */
+  advanced?: boolean;
+  /** The business's name, for the sidebar. */
+  tenant_name?: string;
 }
 
 /** A tenant inviting the signed-in person (GET /v1/me/invitations). */
@@ -131,6 +225,10 @@ export interface WorkflowSummary {
   key: string;
   /** Set when a Git-led repository holds this workflow: it is read-only here. */
   git_path: string | null;
+  /** What starts it: the published version's trigger, else the latest draft's. */
+  trigger?: Trigger | null;
+  /** Runs started on each of the last 14 days, oldest first. */
+  recent?: number[];
 }
 
 export interface VersionInfo {
@@ -195,6 +293,24 @@ export interface RunEvent {
   origin: string;
 }
 
+/** One credential a connection takes, with what guides the person pasting it. */
+export interface AuthField {
+  key: string;
+  label: string;
+  secret?: boolean;
+  required?: boolean;
+  /** One line of plain help. */
+  help?: string;
+  /** Where it is in the provider's dashboard. */
+  where?: string;
+  /** The provider's page that shows it. */
+  link?: string;
+  /** What a right value starts with, per mode (live, test). */
+  prefixes?: { prefix: string; mode?: string; label?: string }[];
+  /** Wrong values, with what to tell the person. */
+  refuse?: { prefix: string; message: string }[];
+}
+
 export interface ConnectorInfo {
   ref: string;
   id: string;
@@ -202,9 +318,17 @@ export interface ConnectorInfo {
   name: string;
   auth: {
     type: string;
-    fields: { key: string; label: string; secret?: boolean; required?: boolean }[] | null;
+    fields: AuthField[] | null;
     /** Declared by a connector that connects by OAuth (docs/connector-sdk.md). */
-    oauth2?: { authorize_url: string; token_url: string; revoke_url?: string; scopes: string[]; pkce: boolean; fields_from_token?: Record<string, string> };
+    oauth2?: {
+      authorize_url: string;
+      token_url: string;
+      revoke_url?: string;
+      scopes: string[];
+      pkce: boolean;
+      fields_from_token?: Record<string, string>;
+      platform_client_fields?: Record<string, string>;
+    };
   };
   /** For a connector with `auth.oauth2`: whether it can be connected by OAuth on this platform. */
   oauth_linkable?: boolean;
@@ -227,6 +351,10 @@ export interface Approval {
   policy: string | null;
   /** Set when a delegated role makes this approval the caller's. */
   on_behalf_of?: string;
+  /** The step's name (its id when it has none). */
+  step_name: string;
+  /** Nobody else can decide it, so the caller may approve even what they made. */
+  sole_approver: boolean;
   requested_at: string;
   timeout_at: string | null;
   subject: unknown;
@@ -282,6 +410,46 @@ export interface TriggerInfo {
   url?: string;
   /** A remotely registered trigger: the subscription Taskiem keeps at the provider (decision 0021). */
   remote?: RemoteSubscription;
+  /** Taskiem also asks the provider every few minutes, so setting the address up there is optional. */
+  polled?: boolean;
+  /** The connector's name, for a connector event. */
+  service?: string;
+  /** An email trigger's address (decision 0038). */
+  email?: string;
+}
+
+/** A mail provider's request to confirm forwarding to a workflow's address. */
+export interface EmailConfirmation {
+  provider: string;
+  code?: string;
+  link?: string;
+  for?: string;
+  received_at: string;
+}
+
+/** A message that arrived at a workflow's address: what came of it, not its content. */
+export interface EmailMessage {
+  id: string;
+  sender_domain: string | null;
+  size: number;
+  attachments: number;
+  status: "started" | "refused" | "confirmation";
+  note: string | null;
+  run_id: string | null;
+  received_at: string;
+}
+
+/** A workflow's email address in one environment. */
+export interface EmailEndpoint {
+  id: string;
+  environment: string;
+  address: string;
+  status: "live" | "closed" | "suspended";
+  version: number;
+  senders: string[];
+  attachments: "keep" | "ignore";
+  confirmation: EmailConfirmation | null;
+  messages: EmailMessage[];
 }
 
 /** A provider subscription Taskiem created for a trigger (a Xenibase webhook). */

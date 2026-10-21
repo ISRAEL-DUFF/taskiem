@@ -45,12 +45,21 @@ type waBuild struct {
 	Missing  []string       `json:"missing,omitempty"`
 	// Asking is how many parameters were missing when the draft came.
 	Asking int `json:"asking,omitempty"`
+	// Once saved (N6): the draft, the settings still to ask, one at a
+	// time, and its name.
+	Workflow uuid.UUID `json:"workflow,omitempty"`
+	Version  int       `json:"version,omitempty"`
+	Name     string    `json:"name,omitempty"`
+	Settings []string  `json:"settings,omitempty"`
 }
 
 const (
 	buildBuilding = "building"
 	buildParams   = "params"
 	buildConfirm  = "confirm"
+	// After saving (N6): asking its settings, then offering to publish.
+	buildSettings = "settings"
+	buildPublish  = "publish"
 )
 
 // waBuildPhrase recognises a goal written without "build": a schedule or
@@ -102,11 +111,11 @@ func (s *Server) waStartBuild(ctx context.Context, c *chat, goal string) error {
 	}
 	// Per number and per tenant (shared with the web app): a phone cannot
 	// spend the tenant's budget in a burst.
-	if !s.limiter("wa-build:"+c.number, 20*time.Second, 3).Allow() || !s.limiter("ai-build:"+c.tenant.ID.String(), 20*time.Second, 5).Allow() {
+	if !s.limiter("wa-build:"+c.addr, 20*time.Second, 3).Allow() || !s.limiter("ai-build:"+c.tenant.ID.String(), 20*time.Second, 5).Allow() {
 		return c.say(ctx, s, c.t("wa.build.too_many"))
 	}
-	who := aiActor{tenant: c.tenant.ID, actor: c.p.Actor(), actorType: c.p.ActorType(), ip: "whatsapp"}
-	wa, number, tenant, user := c.wa, c.number, c.tenant, c.p.UserID
+	who := aiActor{tenant: c.tenant.ID, actor: c.p.Actor(), actorType: c.p.ActorType(), ip: c.ch.Name()}
+	ch, wa, addr, tenant, user := c.ch, c.wa, c.addr, c.tenant, c.p.UserID
 	ready := make(chan struct{})
 	req := aiBuildReq{Goal: goal}
 	if c.lang.Tag != lang.EN {
@@ -114,9 +123,9 @@ func (s *Server) waStartBuild(ctx context.Context, c *chat, goal string) error {
 		info, _ := lang.Lookup(c.lang.Tag)
 		req.language = info.English
 	}
-	id, err := s.startAIBuild(ctx, who, req, "whatsapp", func(id uuid.UUID, prop *builder.Proposal, err error) {
+	id, err := s.startAIBuild(ctx, who, req, ch.Name(), func(id uuid.UUID, prop *builder.Proposal, err error) {
 		<-ready
-		s.waBuildDone(wa, number, tenant, user, id, prop, err)
+		s.waBuildDone(ch, wa, addr, tenant, user, id, prop, err)
 	})
 	if err != nil {
 		return err
@@ -130,15 +139,15 @@ func (s *Server) waStartBuild(ctx context.Context, c *chat, goal string) error {
 
 // waBuildDone answers when a build finishes, if the person is still
 // waiting for it.
-func (s *Server) waBuildDone(wa *whatsapp.Platform, number string, tenant tenantRef, user, id uuid.UUID, prop *builder.Proposal, buildErr error) {
+func (s *Server) waBuildDone(ch chatChannel, wa *whatsapp.Platform, addr string, tenant tenantRef, user, id uuid.UUID, prop *builder.Proposal, buildErr error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	c := &chat{wa: wa, number: number, tenant: tenant}
+	c := &chat{ch: ch, wa: wa, addr: addr, tenant: tenant}
 	var err error
 	if c.p, err = s.principalOf(ctx, tenant.ID, user); err != nil {
 		return // no longer a member: nothing to tell
 	}
-	c.lang = s.chooseLang(ctx, tenant.ID, number, "")
+	c.lang = s.chooseLang(ctx, tenant.ID, addr, "")
 	if err := s.loadSession(ctx, c); err != nil {
 		s.Logger.Error("whatsapp build: loading the session", "err", err)
 		return
@@ -267,6 +276,14 @@ func buildNotes(c *chat, prop *builder.Proposal) string {
 	if len(notes) > 4 {
 		notes = notes[:4]
 	}
+	// What it needs before it can run, in the chat's language.
+	var needs []string
+	for _, n := range prop.Needs {
+		needs = append(needs, "• "+needMessage(c.lang.Tag, n.Kind, n.Problem, n.Service, n.Name))
+	}
+	if len(needs) > 0 {
+		notes = append(notes, c.t("wa.build.needs")+"\n"+strings.Join(dedupe(needs), "\n"))
+	}
 	return strings.Join(dedupe(notes), "\n")
 }
 
@@ -326,6 +343,10 @@ func (s *Server) waBuildReply(ctx context.Context, c *chat, text, cmd string) er
 			return c.say(ctx, s, c.t("wa.build.not_saved"))
 		}
 		return c.say(ctx, s, c.t("wa.build.save_reminder"), confirmSaveButtons(c)...)
+	case buildSettings:
+		return s.waBuildSetting(ctx, c, text)
+	case buildPublish:
+		return s.waBuildPublishAnswer(ctx, c, cmd)
 	}
 	return s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 }
@@ -374,7 +395,7 @@ func (s *Server) waBuildParam(ctx context.Context, c *chat, text string) error {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
 		}
-		return c.say(ctx, s, c.t("wa.build.details_invalid", "problem", whatsapp.SafeText(probs[0].Message), "link", s.waLink(c, "/workflows")))
+		return c.say(ctx, s, c.t("wa.build.details_invalid", "problem", whatsapp.SafeText(problemText(probs[0])), "link", s.waLink(c, "/workflows")))
 	}
 	params, _ := json.Marshal(b.Params)
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
@@ -416,12 +437,14 @@ func (s *Server) waBuildSave(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.build.denied_save", "org", c.tenant.Name))
 	}
 	var wf uuid.UUID
+	var version int
 	var name string
+	var specs []builder.TableSpec
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		var doc []byte
-		wf, _, doc, err = s.saveAIBuildTx(ctx, tx, c.p, b.ID, "", func(action, target string, detail map[string]any) error {
-			return waAudit(ctx, tx, c.p, action, target, detail)
+		wf, version, doc, err = s.saveAIBuildTx(ctx, tx, c.p, b.ID, "", func(action, target string, detail map[string]any) error {
+			return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 		})
 		if err == nil {
 			var d struct {
@@ -429,6 +452,11 @@ func (s *Server) waBuildSave(ctx context.Context, c *chat) error {
 			}
 			_ = json.Unmarshal(doc, &d)
 			name = d.Name
+			// New tables the draft needs, made next (N6).
+			var raw []byte
+			if err = tx.QueryRow(ctx, `SELECT COALESCE(proposal->'tables', '[]') FROM ai_builds WHERE id = $1`, b.ID).Scan(&raw); err == nil {
+				err = json.Unmarshal(raw, &specs)
+			}
 		}
 		return err
 	})
@@ -441,5 +469,20 @@ func (s *Server) waBuildSave(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
-	return c.say(ctx, s, c.t("wa.build.saved", "name", whatsapp.SafeText(name), "link", s.waLink(c, "/workflows/"+wf.String())))
+	msg := c.t("wa.build.saved", "name", whatsapp.SafeText(name), "link", s.waLink(c, "/workflows/"+wf.String()))
+	// Then chat goes on: its tables, its settings, publishing.
+	next, err := s.waBuildFinish(ctx, c, &waBuild{ID: b.ID, Workflow: wf, Version: version, Name: name}, specs)
+	if err != nil {
+		return err
+	}
+	return c.say(ctx, s, msg+"\n\n"+next)
+}
+
+// problemText is a check's problem as a person reads it: its plain words,
+// else its message (N5).
+func problemText(p problem) string {
+	if p.Plain != "" {
+		return p.Plain
+	}
+	return p.Message
 }

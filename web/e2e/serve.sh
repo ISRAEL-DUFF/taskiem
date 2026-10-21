@@ -17,6 +17,8 @@ TASKIEM_BOOTSTRAP_PASSWORD='correct horse battery' bin/taskiem bootstrap --tenan
 # The E2E tenant is also a partner (embed.spec.ts embeds the builder).
 tenant=$(psql "$dsn" -tAc "SELECT id FROM tenants WHERE name = 'E2E'")
 bin/taskiem tenants partner "$tenant" --capabilities white_label,custom_domains >/dev/null
+# It builds by hand: the technical parts are shown (no-technical-steps N0-5).
+psql "$dsn" -qc "UPDATE tenants SET advanced = true WHERE id = '$tenant'"
 # It also publishes a connector in the public catalogue (catalogue.spec.ts).
 bash "$root/web/e2e/seed-catalogue.sh" "$dsn" "$tenant"
 # An operator for ops.spec.ts: on the reviewer list, with a one-time link
@@ -38,4 +40,9 @@ export TASKIEM_LOGIN_BURST=100
 # Self-serve signup, and Termii pointed at the fake onboarding.spec.ts runs
 # (loopback is allowed only because the URL names it).
 export TASKIEM_ALLOW_SIGNUP=true TASKIEM_TERMII_URL=http://127.0.0.1:12727
+# Storefront orders (storefront.spec.ts): the public host's key turns on the inbox.
+export TASKIEM_PUBLIC_KEY=ZTJlLXB1YmxpYy1rZXktMzItYnl0ZXMtbG9uZy0hISE=
+# Email triggers (email.spec.ts): the mail role takes mail for in.e2e.test
+# on a local port instead of 25.
+export TASKIEM_MAIL_ENABLED=true TASKIEM_MAIL_DOMAIN=in.e2e.test TASKIEM_MAIL_LISTEN=127.0.0.1:12825
 exec bin/taskiem serve --role all

@@ -4,6 +4,61 @@
   "status": "Source. Every message Taskiem sends people over WhatsApp, USSD and SMS; context says where.",
   "reviewers": [],
   "messages": {
+    "agent.consent_locked": {
+      "text": "Too many wrong codes. Ask the agent for a new code.",
+      "reviewed": true,
+      "context": "Five wrong consent codes: the onboarding is locked until the agent makes a new code"
+    },
+    "agent.consent_none": {
+      "text": "No business is waiting for your agreement. Ask the agent to start again.",
+      "reviewed": true,
+      "context": "AGREE and a code arrived, but no onboarding is waiting for this number"
+    },
+    "agent.consent_ok": {
+      "text": "Thank you. {agent} ({code}), a Taskiem field agent, can now set up the page of {business} for the next 24 hours. Send STOP AGENT here to end it at any time.",
+      "reviewed": true,
+      "context": "The owner agreed (sent AGREE and the code) to a field agent setting up their business"
+    },
+    "agent.consent_taken": {
+      "text": "This number is linked to another Taskiem account, so it cannot agree for this business.",
+      "reviewed": true,
+      "context": "The owner's number belongs to someone else's account"
+    },
+    "agent.consent_wrong": {
+      "text": "That code is not right. Check the code on the agent's screen and send AGREE and the code again.",
+      "reviewed": true,
+      "context": "A consent code sent from WhatsApp did not match"
+    },
+    "agent.none_to_stop": {
+      "text": "No agent is working on your business now.",
+      "reviewed": true,
+      "context": "The owner sent STOP AGENT with no agent session open"
+    },
+    "agent.page_live": {
+      "text": "The page of {business} is live: {link}\nSend MY PAGE here at any time to change prices, add products or see orders.",
+      "reviewed": true,
+      "context": "Sent to the owner when the agent publishes the page they set up together"
+    },
+    "agent.share_button": {
+      "text": "Share my number",
+      "reviewed": true,
+      "context": "The button that shares the owner's own Telegram number (keep it short)"
+    },
+    "agent.share_number": {
+      "text": "To agree, tap Share my number below. Telegram sends Taskiem the number on your account, so Taskiem knows it is yours.",
+      "reviewed": true,
+      "context": "The owner sent AGREE and a code on Telegram; next they share their own number"
+    },
+    "agent.share_own": {
+      "text": "Share your own number with the button, not someone else's. Send AGREE and the code again to start over.",
+      "reviewed": true,
+      "context": "A contact shared on Telegram that is not the sender's own"
+    },
+    "agent.stopped": {
+      "text": "Done. {agents} can no longer work on your business.",
+      "reviewed": true,
+      "context": "The owner sent STOP AGENT; {agents} names the agents whose sessions ended"
+    },
     "approval.status.approved": {
       "text": "approved",
       "reviewed": true,
@@ -59,10 +114,20 @@
       "reviewed": true,
       "context": "Reply button, at most 20 characters"
     },
+    "button.yes": {
+      "text": "Yes",
+      "reviewed": true,
+      "context": "Reply button confirming a storefront change (20 characters at most)"
+    },
     "button.yes_add": {
       "text": "Yes, add it",
       "reviewed": true,
       "context": "Reply button, at most 20 characters"
+    },
+    "button.yes_publish": {
+      "text": "Yes, publish",
+      "reviewed": true,
+      "context": "Reply button publishing the storefront (20 characters at most)"
     },
     "button.yes_run": {
       "text": "Yes, run it",
@@ -73,6 +138,96 @@
       "text": "Yes, save draft",
       "reviewed": true,
       "context": "Reply button, at most 20 characters"
+    },
+    "customer.booking_confirmed": {
+      "text": "Booked: {service}, {when}. To change or cancel: {link}",
+      "reviewed": true,
+      "context": "SMS to a customer: a booking confirmed; {link} is their status page"
+    },
+    "customer.booking_declined": {
+      "text": "Sorry, we cannot take your booking {reference} ({service}, {when}). Please choose another time: you are welcome to book again.",
+      "reviewed": true,
+      "context": "SMS to a customer: a booking was declined"
+    },
+    "customer.booking_declined_refund": {
+      "text": "Sorry, we cannot take your booking {reference} ({service}, {when}). Your payment will be refunded.",
+      "reviewed": true,
+      "context": "SMS to a customer: a paid booking was declined"
+    },
+    "customer.booking_moved": {
+      "text": "Your booking {reference} is moved to {when}. To change or cancel: {link}",
+      "reviewed": true,
+      "context": "SMS to a customer: a booking was moved"
+    },
+    "customer.booking_pay": {
+      "text": "To keep your booking {reference}, pay {total} within a day: {url}",
+      "reviewed": true,
+      "context": "SMS to a customer: the booking's payment link"
+    },
+    "customer.booking_reminder_day": {
+      "text": "Reminder: {service} tomorrow, {when} ({reference}). To change or cancel: {link}",
+      "reviewed": true,
+      "context": "SMS to a customer the day before a booking"
+    },
+    "customer.booking_reminder_hours": {
+      "text": "See you soon: {service} at {when} ({reference}).",
+      "reviewed": true,
+      "context": "SMS to a customer a few hours before a booking"
+    },
+    "customer.callback_thanks": {
+      "text": "Thank you. We will call you back soon ({reference}).",
+      "reviewed": true,
+      "context": "SMS to a customer who asked to be called back"
+    },
+    "customer.enquiry_thanks": {
+      "text": "We have your question ({reference}) and will reply soon.",
+      "reviewed": true,
+      "context": "SMS to a customer who sent a question"
+    },
+    "customer.order_confirmed_delivery": {
+      "text": "Your order {reference} is confirmed. We will deliver it soon.",
+      "reviewed": true,
+      "context": "SMS to a customer: order accepted, for delivery"
+    },
+    "customer.order_confirmed_pickup": {
+      "text": "Your order {reference} is confirmed. We will text you when it is ready to collect.",
+      "reviewed": true,
+      "context": "SMS to a customer: order accepted, for collection"
+    },
+    "customer.order_declined": {
+      "text": "Sorry, we cannot take your order {reference}.",
+      "reviewed": true,
+      "context": "SMS to a storefront customer: the order was declined"
+    },
+    "customer.order_declined_refund": {
+      "text": "Sorry, we cannot take your order {reference}. Your payment of {total} will be refunded.",
+      "reviewed": true,
+      "context": "SMS to a customer: a paid order was declined"
+    },
+    "customer.order_link_expired": {
+      "text": "The payment link for {reference} has expired, so the order is cancelled. You are welcome to order again.",
+      "reviewed": true,
+      "context": "SMS to a customer: the payment link expired"
+    },
+    "customer.order_paid_delivery": {
+      "text": "Payment received for {reference}. We will deliver it soon.",
+      "reviewed": true,
+      "context": "SMS to a customer: paid, for delivery"
+    },
+    "customer.order_paid_pickup": {
+      "text": "Payment received for {reference}. We will text you when it is ready to collect.",
+      "reviewed": true,
+      "context": "SMS to a customer: paid, for collection"
+    },
+    "customer.order_pay": {
+      "text": "Your order {reference} is accepted. Pay {total} here within a day: {url}",
+      "reviewed": true,
+      "context": "SMS to a customer: the payment link"
+    },
+    "customer.order_ready": {
+      "text": "{name}: your order {reference} is ready.",
+      "reviewed": true,
+      "context": "SMS to a customer: the owner said the order is ready"
     },
     "lang.current": {
       "text": "I write to you in {language}. Languages here: {languages}. Send *language* and a name to change.",
@@ -98,6 +253,46 @@
       "text": "{name} is not available here. Languages here: {languages}.",
       "reviewed": true,
       "context": "A language that is not on"
+    },
+    "ready.connection_ambiguous": {
+      "text": "You have more than one {service} connection; choose which one to use.",
+      "reviewed": true,
+      "context": "Readiness: several connections and the step names none"
+    },
+    "ready.connection_disabled": {
+      "text": "Your {service} connection is switched off; switch it on or connect it again.",
+      "reviewed": true,
+      "context": "Readiness: the connection is disabled"
+    },
+    "ready.connection_expired": {
+      "text": "Your {service} connection has expired; connect it again.",
+      "reviewed": true,
+      "context": "Readiness: the connection's sign-in expired"
+    },
+    "ready.connection_missing": {
+      "text": "Connect {service}.",
+      "reviewed": true,
+      "context": "Readiness: a step needs a service the business has not connected"
+    },
+    "ready.role": {
+      "text": "Nobody has the role {role} yet, so owners will be asked; give it to someone if they should decide.",
+      "reviewed": true,
+      "context": "Readiness: an approval or form names a role no member holds"
+    },
+    "ready.secret": {
+      "text": "Add the private value {name}.",
+      "reviewed": true,
+      "context": "Readiness: a secret the workflow reads is not stored"
+    },
+    "ready.table": {
+      "text": "Make the table {name}.",
+      "reviewed": true,
+      "context": "Readiness: a data table the workflow uses does not exist"
+    },
+    "ready.variable": {
+      "text": "Fill in {name}.",
+      "reviewed": true,
+      "context": "Readiness: a setting (variable) the workflow reads is not set"
     },
     "run.status.cancelled": {
       "text": "cancelled",
@@ -138,6 +333,31 @@
       "text": "Your request {reference} is being checked. We will let you know.",
       "reviewed": true,
       "context": "SMS after a USSD run that needs reconciliation (ASCII)"
+    },
+    "tg.button_expired": {
+      "text": "That button has expired. Send *approvals* to get your open approvals again.",
+      "reviewed": true,
+      "context": "A Telegram button that is unknown, expired or not for this account was tapped"
+    },
+    "tg.link_invalid": {
+      "text": "That link has expired or was already used. Make a new one under Telegram on {where}.",
+      "reviewed": true,
+      "context": "A one-time Telegram link that is unknown, expired or spent; {where} is the account page"
+    },
+    "tg.link_taken": {
+      "text": "This Telegram account is linked to another Taskiem account. Unlink it there first.",
+      "reviewed": true,
+      "context": "The Telegram account opening a link is already linked to someone else"
+    },
+    "tg.linked": {
+      "text": "This Telegram account is now linked to your Taskiem account. Send *help* to see what you can do here.",
+      "reviewed": true,
+      "context": "A Telegram account was linked by opening its one-time link"
+    },
+    "tg.unbound": {
+      "text": "This Telegram account is not linked to a Taskiem account. To use Taskiem here, sign in, open {where}, and choose Link Telegram: it opens this chat with a one-time link.",
+      "reviewed": true,
+      "context": "A Telegram account linked to no one wrote; {where} is the account page"
     },
     "ussd.busy": {
       "text": "This service is busy. Please try again shortly.",
@@ -324,6 +544,11 @@
       "reviewed": true,
       "context": "After a recorded decision"
     },
+    "wa.approval.sole": {
+      "text": "You are the only person who can approve this.",
+      "reviewed": true,
+      "context": "On an approval request: nobody else in the business can decide it, so its maker may"
+    },
     "wa.approval.stale": {
       "text": "That button is not valid any more. Send *approvals* for what is waiting for you.",
       "reviewed": true,
@@ -338,6 +563,136 @@
       "text": "Nothing is waiting for you.",
       "reviewed": true,
       "context": "approvals: nothing waiting"
+    },
+    "wa.booking.bad_day": {
+      "text": "I could not read that day. Try: *off 25 Dec*",
+      "reviewed": true,
+      "context": "The day off was not understood; keep the example command in English"
+    },
+    "wa.booking.bad_time": {
+      "text": "I could not read that time. Try: *move AD-7QX4KD to Sat 11:00*",
+      "reviewed": true,
+      "context": "The new time of a move was not understood; keep the example command in English"
+    },
+    "wa.booking.cancelled": {
+      "text": "Booking {ref} is cancelled. The customer will be told.",
+      "reviewed": true,
+      "context": "Done: a booking was cancelled"
+    },
+    "wa.booking.confirm_cancel": {
+      "text": "Cancel booking {ref}: {service}, {when}? The customer will be told by text.",
+      "reviewed": true,
+      "context": "Asks to confirm cancelling a booking"
+    },
+    "wa.booking.confirm_move": {
+      "text": "Move booking {ref} ({service}) from {from} to {to}? The customer will be told by text.",
+      "reviewed": true,
+      "context": "Asks to confirm moving a booking"
+    },
+    "wa.booking.confirm_off": {
+      "text": "Take {day} off? No times will be offered that day. Bookings already on it: {count}. They stay until you move or cancel them.",
+      "reviewed": true,
+      "context": "Asks to confirm a day off; {count} is a number"
+    },
+    "wa.booking.confirm_refund": {
+      "text": "Refund {total} to the customer for {ref}? It comes from your Paystack balance, and reaches them in about 5 to 10 working days.",
+      "reviewed": true,
+      "context": "Asks to confirm a refund"
+    },
+    "wa.booking.confirm_reminder": {
+      "text": "Reply *yes* to save the change, or *cancel*.",
+      "reviewed": true,
+      "context": "Reminder while a booking change waits for yes"
+    },
+    "wa.booking.denied": {
+      "text": "Changing bookings needs the storefront permission (storefront.manage).",
+      "reviewed": true,
+      "context": "Refusal: the person may not see or change storefront bookings"
+    },
+    "wa.booking.left": {
+      "text": "Nothing was changed.",
+      "reviewed": true,
+      "context": "The person said no to a booking change"
+    },
+    "wa.booking.list_today": {
+      "text": "Today's bookings:",
+      "reviewed": true,
+      "context": "Heading of the list of today's bookings"
+    },
+    "wa.booking.list_week": {
+      "text": "Bookings in the next 7 days:",
+      "reviewed": true,
+      "context": "Heading of the list of the week's bookings"
+    },
+    "wa.booking.moved": {
+      "text": "Booking {ref} is moved to {to}. The customer will be told.",
+      "reviewed": true,
+      "context": "Done: a booking was moved"
+    },
+    "wa.booking.none_today": {
+      "text": "No bookings today.",
+      "reviewed": true,
+      "context": "Nothing booked today"
+    },
+    "wa.booking.none_week": {
+      "text": "No bookings in the next 7 days.",
+      "reviewed": true,
+      "context": "Nothing booked this week"
+    },
+    "wa.booking.not_found": {
+      "text": "There is no booking {ref} that can be changed.",
+      "reviewed": true,
+      "context": "No such booking, or it is cancelled or past; {ref} is its reference"
+    },
+    "wa.booking.nothing_to_refund": {
+      "text": "There is no payment to refund for {ref}.",
+      "reviewed": true,
+      "context": "The order or booking has no refund due"
+    },
+    "wa.booking.off_already": {
+      "text": "{day} is already off.",
+      "reviewed": true,
+      "context": "The day was already a day off"
+    },
+    "wa.booking.off_done": {
+      "text": "{day} is off: no times will be offered.",
+      "reviewed": true,
+      "context": "Done: a day off was added"
+    },
+    "wa.booking.refund_failed": {
+      "text": "Paystack did not refund {ref}: {why}. The refund is still due; you can try again, or refund it in Paystack.",
+      "reviewed": true,
+      "context": "A refund was refused; {why} is Paystack's reason"
+    },
+    "wa.booking.refund_hint": {
+      "text": "It was paid: reply *refund {ref}* to refund the customer.",
+      "reviewed": true,
+      "context": "Added after cancelling a paid booking"
+    },
+    "wa.booking.refunded": {
+      "text": "The refund of {total} for {ref} has been started. The customer will be told.",
+      "reviewed": true,
+      "context": "Done: a refund was made"
+    },
+    "wa.booking.taken": {
+      "text": "{to} is not free. Choose another time.",
+      "reviewed": true,
+      "context": "The new time of a move is taken"
+    },
+    "wa.booking.unconfirmed": {
+      "text": "(not confirmed yet)",
+      "reviewed": true,
+      "context": "After a booking the owner has not accepted"
+    },
+    "wa.build.ask_setting": {
+      "text": "What should *{name}* be? Reply with it, or *cancel*.",
+      "reviewed": true,
+      "context": "A setting (variable) a saved draft reads, asked in chat"
+    },
+    "wa.build.before_publish": {
+      "text": "Before it can be published:",
+      "reviewed": true,
+      "context": "Blocking readiness needs follow"
     },
     "wa.build.budget": {
       "text": "This month's AI budget for {org} is used up, so I cannot build this now. You can still build workflows in the web app.",
@@ -414,6 +769,11 @@
       "reviewed": true,
       "context": "A template needs details"
     },
+    "wa.build.needs": {
+      "text": "Before it can run:",
+      "reviewed": true,
+      "context": "AI build in chat: a list of what the draft still needs follows"
+    },
     "wa.build.not_saved": {
       "text": "OK, nothing was saved.",
       "reviewed": true,
@@ -424,15 +784,25 @@
       "reviewed": true,
       "context": "No model configured"
     },
+    "wa.build.offer_publish": {
+      "text": "Publish *{name}* now, so it starts working? Reply *yes* or *no*.",
+      "reviewed": true,
+      "context": "Offering to publish a saved draft"
+    },
+    "wa.build.publish_later": {
+      "text": "When you are ready, send *publish {name}*.",
+      "reviewed": true,
+      "context": "How to publish a saved draft later from chat"
+    },
     "wa.build.refused": {
       "text": "I cannot build that. Try describing it differently.",
       "reviewed": true,
       "context": "The model declined"
     },
     "wa.build.save_question": {
-      "text": "Save this as a draft workflow? Reply *yes* or *no*. (A draft does not run until it is published in Taskiem.)",
+      "text": "Save this as a draft workflow? Reply *yes* or *no*. (A draft does not run until it is published: I will offer that next.)",
       "reviewed": true,
-      "context": "The question before saving a draft"
+      "context": "Confirming an AI draft in chat"
     },
     "wa.build.save_reminder": {
       "text": "Reply *yes* to save the draft, or *no*.",
@@ -440,14 +810,29 @@
       "context": "Waiting for yes or no to save"
     },
     "wa.build.saved": {
-      "text": "Saved *{name}* as a draft. It is not live yet: review it, set any connections and variables it needs, and publish it in Taskiem{link}.",
+      "text": "Saved *{name}* as a draft{link}.",
       "reviewed": true,
-      "context": "The draft was saved"
+      "context": "An AI draft saved from chat; what it needs and publishing follow"
+    },
+    "wa.build.setting_saved": {
+      "text": "Saved {name}.",
+      "reviewed": true,
+      "context": "A setting typed in chat was saved"
     },
     "wa.build.still_drafting": {
       "text": "I am still drafting your workflow; I will send it when it is ready. Send *cancel* to stop.",
       "reviewed": true,
       "context": "A message while the model drafts"
+    },
+    "wa.build.tables_made": {
+      "text": "I made the table it uses: {tables}.",
+      "reviewed": true,
+      "context": "Tables a chat draft proposed, made after saving"
+    },
+    "wa.build.tables_needed": {
+      "text": "Before publishing it, create the tables it needs in the app: {tables} ({link}).",
+      "reviewed": true,
+      "context": "After an AI draft is saved from chat: the new data tables it uses, to create in the web app"
     },
     "wa.build.too_long": {
       "text": "That is too long for me; describe it in under {max} characters.",
@@ -465,9 +850,9 @@
       "context": "The draft could not be described"
     },
     "wa.build.variables": {
-      "text": "Before it runs, set these variables in Taskiem: {names}.",
+      "text": "Once it is saved, I will ask you for: {names}.",
       "reviewed": true,
-      "context": "Variables a template reads"
+      "context": "The settings a template reads, asked after saving"
     },
     "wa.build.warn_policy": {
       "text": "Warning: a step moves money without an approval before it.",
@@ -624,6 +1009,11 @@
       "reviewed": true,
       "context": "Help line"
     },
+    "wa.help.bookings": {
+      "text": "• *bookings* or *today*: see bookings; *booking* and a reference and *cancel*; *move* a reference *to Sat 11:00*; *off 25 Dec*: take a day off; *refund* and a reference: refund a paid order or booking",
+      "reviewed": true,
+      "context": "Help line; keep the command words in English"
+    },
     "wa.help.build": {
       "text": "• *build* and what to automate, e.g. *build every Friday text my customers who owe me* (saved as a draft after you confirm)",
       "reviewed": true,
@@ -653,6 +1043,21 @@
       "text": "• *run* and a workflow's name: start it (you confirm first)",
       "reviewed": true,
       "context": "Help line"
+    },
+    "wa.help.shop": {
+      "text": "• *make my page* or *my page*: set up or see your page; *publish*; *qr*: its QR code; *hours mon-sat 8-6*; *add service Haircut 30 2000*; *close shop* or *open shop*",
+      "reviewed": true,
+      "context": "Help line, with storefront.manage; keep the command words in English"
+    },
+    "wa.help.shop_catalogue": {
+      "text": "• *add product Jollof rice 2000*, or a photo with that caption; *price*, *hide*, *show* or *stock* and a product's name",
+      "reviewed": true,
+      "context": "Help line, with storefront.manage; keep the command words in English"
+    },
+    "wa.help.shop_orders": {
+      "text": "• *orders*: open orders; *order* and a reference: one order; and *ready* or *delivered* after it to move it on",
+      "reviewed": true,
+      "context": "Help line, with storefront.manage; keep the command words in English"
     },
     "wa.help.status": {
       "text": "• *status*: what ran and what failed today",
@@ -804,6 +1209,46 @@
       "reviewed": true,
       "context": "Public menu: item not deployed"
     },
+    "wa.publish.ask_someone": {
+      "text": "It is saved as a draft. Someone who can publish in your organisation can now publish it.",
+      "reviewed": true,
+      "context": "Saved, and the person cannot publish"
+    },
+    "wa.publish.denied": {
+      "text": "You cannot publish workflows in {org}; ask the owner.",
+      "reviewed": true,
+      "context": "No workflow.publish"
+    },
+    "wa.publish.done": {
+      "text": "*{name}* is published: it works from now on.",
+      "reviewed": true,
+      "context": "A workflow published from chat"
+    },
+    "wa.publish.email_address": {
+      "text": "Emails sent or forwarded to {address} start it. How to forward them from Gmail or Outlook: {link}",
+      "reviewed": true,
+      "context": "After publishing from chat a workflow that starts from email: its address"
+    },
+    "wa.publish.failed": {
+      "text": "It could not be published: {reason}.",
+      "reviewed": true,
+      "context": "Publishing from chat failed"
+    },
+    "wa.publish.in_app": {
+      "text": "Your organisation reviews changes in Git, so publish it in the app: {link}",
+      "reviewed": true,
+      "context": "Chat cannot publish for a Git-reviewed organisation"
+    },
+    "wa.publish.not_ready": {
+      "text": "*{name}* is not ready to publish yet:",
+      "reviewed": true,
+      "context": "Readiness: what is missing follows"
+    },
+    "wa.publish.waiting": {
+      "text": "*{name}* waits for a second person to publish it: they decide under Approvals in Taskiem.",
+      "reviewed": true,
+      "context": "Four-eyes publishing: a request was made"
+    },
     "wa.run.bad_inputs": {
       "text": "The inputs do not fit {workflow}: {problems}. Send *run* again.",
       "reviewed": true,
@@ -878,6 +1323,581 @@
       "text": "Which one?\n{list}\nSend *run* and the full name.",
       "reviewed": true,
       "context": "run: several workflows match"
+    },
+    "wa.shop.add_failed": {
+      "text": "That could not be saved ({reason}). Reply *yes* to try again, or *cancel*.",
+      "reviewed": true,
+      "context": "A catalogue row was refused by Xenibase; the change waits"
+    },
+    "wa.shop.address": {
+      "text": "It will be at {link}",
+      "reviewed": true,
+      "context": "After the set-up: the page's address once published"
+    },
+    "wa.shop.already_open": {
+      "text": "Your shop is already open.",
+      "reviewed": true,
+      "context": "open shop, when it is not closed"
+    },
+    "wa.shop.appeal_how": {
+      "text": "Send APPEAL and your message, for example: APPEAL these are original phones with receipts.",
+      "reviewed": true,
+      "context": "How to appeal"
+    },
+    "wa.shop.appeal_none": {
+      "text": "There is nothing to appeal: your page is not suspended or turned down.",
+      "reviewed": true,
+      "context": "APPEAL with nothing to appeal"
+    },
+    "wa.shop.appeal_sent": {
+      "text": "Thank you. Taskiem will look at your page again and reply here, usually within a working day.",
+      "reviewed": true,
+      "context": "The appeal was sent to Taskiem's review queue"
+    },
+    "wa.shop.ask_area": {
+      "text": "3/5. Your area or address? For example: Yaba, Lagos. Reply *skip* to leave it out.",
+      "reviewed": true,
+      "context": "Set-up question 3"
+    },
+    "wa.shop.ask_hours": {
+      "text": "4/5. Your opening hours? For example: *mon-sat 8-6*, *daily 9am-9pm* or *mon-fri 9-5, sat 10-2, closed sunday*. Reply *skip* to leave them out.",
+      "reviewed": true,
+      "context": "Set-up question 4; keep the examples in English"
+    },
+    "wa.shop.ask_name": {
+      "text": "1/5. What is your business called?",
+      "reviewed": true,
+      "context": "Set-up question 1"
+    },
+    "wa.shop.ask_photo": {
+      "text": "5/5. Send a photo or your logo for the top of the page, or reply *skip*.",
+      "reviewed": true,
+      "context": "Set-up question 5"
+    },
+    "wa.shop.ask_tagline": {
+      "text": "2/5. In one line, what do you sell? For example: Home-cooked jollof and small chops. Reply *skip* to leave it out.",
+      "reviewed": true,
+      "context": "Set-up question 2"
+    },
+    "wa.shop.bad_answer": {
+      "text": "That does not fit: {reason}\n\n{prompt}",
+      "reviewed": true,
+      "context": "A set-up answer was refused; the question again"
+    },
+    "wa.shop.bookings_on": {
+      "text": "Bookings are on too.",
+      "reviewed": true,
+      "context": "Bookings turned on with orders"
+    },
+    "wa.shop.cannot_complete": {
+      "text": "Order {ref} is {status} and cannot be completed now.",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused"
+    },
+    "wa.shop.changed": {
+      "text": "Done: *{name}* is updated.",
+      "reviewed": true,
+      "context": "A catalogue item was changed"
+    },
+    "wa.shop.close_how": {
+      "text": "A closed message is up to 200 characters, with no links. For example: *close shop back on monday*.",
+      "reviewed": true,
+      "context": "close shop with a message that is refused; keep the example in English"
+    },
+    "wa.shop.closed": {
+      "text": "Your shop is closed: your page shows your message instead of the catalogue. Reply *open shop* to take orders again.",
+      "reviewed": true,
+      "context": "Done: the storefront was closed"
+    },
+    "wa.shop.completed": {
+      "text": "Order {ref} is completed.",
+      "reviewed": true,
+      "context": "Done: an order was marked delivered or collected"
+    },
+    "wa.shop.confirm_close": {
+      "text": "Close your shop? Your page will say: {message}\nCustomers cannot order until you reply *open shop*.",
+      "reviewed": true,
+      "context": "Confirming close shop"
+    },
+    "wa.shop.confirm_complete": {
+      "text": "Mark order {ref} as delivered or collected? This completes it.",
+      "reviewed": true,
+      "context": "Confirming order <ref> delivered"
+    },
+    "wa.shop.confirm_hide": {
+      "text": "Hide *{name}*? Your page will show it as unavailable until you *show* it again.",
+      "reviewed": true,
+      "context": "Confirming hide <item>"
+    },
+    "wa.shop.confirm_hours": {
+      "text": "Set your opening hours to:\n{hours}",
+      "reviewed": true,
+      "context": "Confirming hours <...>"
+    },
+    "wa.shop.confirm_open": {
+      "text": "Open your shop again? Customers will be able to order.",
+      "reviewed": true,
+      "context": "Confirming open shop"
+    },
+    "wa.shop.confirm_price": {
+      "text": "Change the price of *{name}* from {from} to {to}?",
+      "reviewed": true,
+      "context": "Confirming price <item> <price>"
+    },
+    "wa.shop.confirm_product": {
+      "text": "Add this product?\n*{name}* {price}{photo}",
+      "reviewed": true,
+      "context": "Confirming add product, or a photo with a caption"
+    },
+    "wa.shop.confirm_publish": {
+      "text": "Publish it now? On yes I will send you the link, a QR code and a status text. Then add products with *add product Jollof rice 2000*, or send a photo with the name and price as its caption.",
+      "reviewed": true,
+      "context": "After the set-up; keep the command words in English"
+    },
+    "wa.shop.confirm_publish_again": {
+      "text": "Publish *{name}* as it is now?",
+      "reviewed": true,
+      "context": "publish, asked"
+    },
+    "wa.shop.confirm_ready": {
+      "text": "Tell the customer that order {ref} is ready? They get a text message.",
+      "reviewed": true,
+      "context": "Confirming order <ref> ready"
+    },
+    "wa.shop.confirm_reminder": {
+      "text": "Reply *yes* to go ahead, or *cancel*.",
+      "reviewed": true,
+      "context": "Waiting for yes on a storefront change"
+    },
+    "wa.shop.confirm_service": {
+      "text": "Add this service?\n*{name}*, {minutes} minutes, {price}",
+      "reviewed": true,
+      "context": "Confirming add service"
+    },
+    "wa.shop.confirm_show": {
+      "text": "Show *{name}* on your page again?",
+      "reviewed": true,
+      "context": "Confirming show <item>"
+    },
+    "wa.shop.confirm_stock": {
+      "text": "Set the stock of *{name}* from {from} to {to}?",
+      "reviewed": true,
+      "context": "Confirming stock <item> <n>"
+    },
+    "wa.shop.created": {
+      "text": "Your page is saved as a draft:\n{details}",
+      "reviewed": true,
+      "context": "After the set-up's last answer"
+    },
+    "wa.shop.denied": {
+      "text": "Your role in {org} does not include managing the storefront (storefront.manage).",
+      "reviewed": true,
+      "context": "A storefront command without storefront.manage"
+    },
+    "wa.shop.denied_table": {
+      "text": "Changing the catalogue also needs table.edit, which your role in {org} does not include.",
+      "reviewed": true,
+      "context": "A catalogue change without table.edit"
+    },
+    "wa.shop.hours_how": {
+      "text": "I could not read those hours ({reason}). Write them like *mon-sat 8-6*, *daily 9am-9pm* or *mon-fri 9-5, sat 10-2, closed sunday*.",
+      "reviewed": true,
+      "context": "Opening hours not understood; keep the examples in English"
+    },
+    "wa.shop.hours_saved": {
+      "text": "Opening hours saved.",
+      "reviewed": true,
+      "context": "Done: opening hours were changed"
+    },
+    "wa.shop.how_item": {
+      "text": "Write the product's name after the command, like *hide Jollof rice*.",
+      "reviewed": true,
+      "context": "hide, show, price or stock without a name; keep the example in English"
+    },
+    "wa.shop.how_price": {
+      "text": "Write it like *price Jollof rice 2500*: the name, then the new price.",
+      "reviewed": true,
+      "context": "price without a readable price; keep the example in English"
+    },
+    "wa.shop.how_stock": {
+      "text": "Write it like *stock Jollof rice 20*: the name, then how many are left.",
+      "reviewed": true,
+      "context": "stock without a readable count; keep the example in English"
+    },
+    "wa.shop.in_review": {
+      "text": "The page of {name} is with Taskiem for a quick check before it goes live, usually within a working day. You will get a message when it is live.",
+      "reviewed": true,
+      "context": "A first publish waits for a person at Taskiem (business not yet verified, or something flagged)"
+    },
+    "wa.shop.kind.callback": {
+      "text": "call-back request",
+      "reviewed": true,
+      "context": "What an order is, in a list: a call-back request"
+    },
+    "wa.shop.kind.enquiry": {
+      "text": "question",
+      "reviewed": true,
+      "context": "What an order is, in a list: a customer's question"
+    },
+    "wa.shop.left": {
+      "text": "Nothing was changed.",
+      "reviewed": true,
+      "context": "No to a storefront change"
+    },
+    "wa.shop.no_address": {
+      "text": "No free address was found for {name}. Choose one under Storefront in the web app.",
+      "reviewed": true,
+      "context": "The set-up found no free slug"
+    },
+    "wa.shop.no_catalogue": {
+      "text": "Your page has no product list yet. Add the first product with *add product Jollof rice 2000*.",
+      "reviewed": true,
+      "context": "A catalogue change with no catalogue table"
+    },
+    "wa.shop.no_column": {
+      "text": "Your catalogue has no *{what}* column. Choose one under Storefront in the web app.",
+      "reviewed": true,
+      "context": "The mapped catalogue table lacks a column for the change; {what} is a column's role in English"
+    },
+    "wa.shop.no_item": {
+      "text": "Nothing in your catalogue is called {name}.",
+      "reviewed": true,
+      "context": "No item matches the name"
+    },
+    "wa.shop.no_order": {
+      "text": "There is no order {ref}.",
+      "reviewed": true,
+      "context": "order <ref> not found"
+    },
+    "wa.shop.no_orders": {
+      "text": "No open orders.",
+      "reviewed": true,
+      "context": "orders, none open"
+    },
+    "wa.shop.no_table_edit": {
+      "text": "Your page has no product list: making one needs table.edit, which your role does not include.",
+      "reviewed": true,
+      "context": "The set-up could not make the catalogue table for lack of table.edit"
+    },
+    "wa.shop.no_tables": {
+      "text": "Products cannot be listed yet: data tables are not available for your organisation ({reason}). Your page is saved without a product list.",
+      "reviewed": true,
+      "context": "The catalogue table could not be made"
+    },
+    "wa.shop.none_yet": {
+      "text": "{org} has no page yet. Reply *make my page* to set one up.",
+      "reviewed": true,
+      "context": "A storefront command with no storefront"
+    },
+    "wa.shop.not_published": {
+      "text": "Your page is not published yet. Reply *publish* to put it online.",
+      "reviewed": true,
+      "context": "A command that needs a published storefront"
+    },
+    "wa.shop.not_ready_now": {
+      "text": "Order {ref} is {status}: only an accepted or paid order can be marked ready.",
+      "reviewed": true,
+      "context": "order <ref> ready, refused"
+    },
+    "wa.shop.not_saved": {
+      "text": "That could not be saved: {reason}",
+      "reviewed": true,
+      "context": "A catalogue row was refused by the table's checks"
+    },
+    "wa.shop.on_page": {
+      "text": "It is on your page now.",
+      "reviewed": true,
+      "context": "After a catalogue change on a published storefront"
+    },
+    "wa.shop.opened": {
+      "text": "Your shop is open again.",
+      "reviewed": true,
+      "context": "Done: the storefront was reopened"
+    },
+    "wa.shop.order_detail": {
+      "text": "*{ref}*: {status}\n{items}\nTotal: {total}\nCustomer: {customer}\nReceived {when}",
+      "reviewed": true,
+      "context": "order <ref>: one order, the customer masked"
+    },
+    "wa.shop.orders_head": {
+      "text": "Open orders, newest first:",
+      "reviewed": true,
+      "context": "orders, the list's heading"
+    },
+    "wa.shop.orders_no_paystack": {
+      "text": "Customers pay when they collect or receive their order. To take payment online, connect Paystack: {link}",
+      "reviewed": true,
+      "context": "Orders on without Paystack"
+    },
+    "wa.shop.orders_on": {
+      "text": "Orders are on: customers can order from your page, and each order comes to you here.",
+      "reviewed": true,
+      "context": "Orders turned on from chat"
+    },
+    "wa.shop.orders_tail": {
+      "text": "Reply *order* and a reference for one.",
+      "reviewed": true,
+      "context": "orders, after the list"
+    },
+    "wa.shop.other_edits_live": {
+      "text": "Other changes you saved to your page and had not published went live with it.",
+      "reviewed": true,
+      "context": "A chat change republished other unpublished draft edits"
+    },
+    "wa.shop.page_closed": {
+      "text": "*{name}* is closed ({message}): {link}\nOrders today: {count}\nReply *open shop* to take orders again.",
+      "reviewed": true,
+      "context": "my page, a closed storefront"
+    },
+    "wa.shop.page_draft": {
+      "text": "*{name}* is a draft, not published yet. Reply *publish* to put it online.",
+      "reviewed": true,
+      "context": "my page, a draft storefront"
+    },
+    "wa.shop.page_live": {
+      "text": "*{name}* is published: {link}\nOrders today: {count}",
+      "reviewed": true,
+      "context": "my page, a published storefront"
+    },
+    "wa.shop.page_suspended": {
+      "text": "The page of {name} is suspended: {reason}\nTo explain, send APPEAL and your message.",
+      "reviewed": true,
+      "context": "My page, while the page is suspended"
+    },
+    "wa.shop.page_turned_down": {
+      "text": "Taskiem could not put the page of {name} live: {reason}\nChange it and send PUBLISH again, or send APPEAL and your message.",
+      "reviewed": true,
+      "context": "My page, after a first publish was turned down"
+    },
+    "wa.shop.photo_bad": {
+      "text": "That photo could not be used ({reason}). Send a JPEG or PNG of up to 10 MB.",
+      "reviewed": true,
+      "context": "A photo was not a usable image"
+    },
+    "wa.shop.photo_caption": {
+      "text": "To add a product with this photo, send it again with the name and price as its caption, like *Jollof rice 2000*.",
+      "reviewed": true,
+      "context": "A photo without a usable caption; keep the example in English"
+    },
+    "wa.shop.photo_failed": {
+      "text": "That photo could not be stored just now. Try again in a minute.",
+      "reviewed": true,
+      "context": "A photo could not be fetched or stored"
+    },
+    "wa.shop.photo_not_now": {
+      "text": "I cannot take a photo now. Finish what we were doing, or reply *cancel*.",
+      "reviewed": true,
+      "context": "A photo while something else is being answered"
+    },
+    "wa.shop.photo_or_skip": {
+      "text": "Send a photo, or reply *skip*.",
+      "reviewed": true,
+      "context": "Set-up's photo step, answered with words"
+    },
+    "wa.shop.photo_rejected": {
+      "text": "That photo was not accepted for a public page. Nothing was added.",
+      "reviewed": true,
+      "context": "The moderator refused a photo"
+    },
+    "wa.shop.photos_off": {
+      "text": "Photos cannot be stored here yet, so nothing was added. Send the product without a photo: *add product Jollof rice 2000*.",
+      "reviewed": true,
+      "context": "No photo storage on this deployment"
+    },
+    "wa.shop.pick_again": {
+      "text": "Reply with a number from the list:\n{list}",
+      "reviewed": true,
+      "context": "A numbered pick, answered with something else"
+    },
+    "wa.shop.price_none": {
+      "text": "no price",
+      "reviewed": true,
+      "context": "An item without a price"
+    },
+    "wa.shop.product_added": {
+      "text": "Added *{name}* at {price}.",
+      "reviewed": true,
+      "context": "Done: a product was added"
+    },
+    "wa.shop.product_exists": {
+      "text": "*{name}* is already in your catalogue at {price}. Change its price with *price* and its name.",
+      "reviewed": true,
+      "context": "add product with a name already there"
+    },
+    "wa.shop.product_how": {
+      "text": "Write it like *add product Jollof rice 2000*: the name, then the price (2000, ₦2,000 or 2k).",
+      "reviewed": true,
+      "context": "add product without a readable price; keep the example in English"
+    },
+    "wa.shop.publish_failed": {
+      "text": "Your page could not be published: {reason}",
+      "reviewed": true,
+      "context": "Publishing refused"
+    },
+    "wa.shop.publish_hint": {
+      "text": "Reply *publish* to put your page online.",
+      "reviewed": true,
+      "context": "After a change to a draft storefront"
+    },
+    "wa.shop.published": {
+      "text": "Your page is live: {link}\nThe QR code and a status text to paste follow. Add products with *add product Jollof rice 2000*, or send a photo captioned *Jollof rice 2000*.",
+      "reviewed": true,
+      "context": "Done: the storefront was published; keep the command words in English"
+    },
+    "wa.shop.qr_caption": {
+      "text": "Scan to open {name}: {link}",
+      "reviewed": true,
+      "context": "The QR code image's caption"
+    },
+    "wa.shop.qr_print": {
+      "text": "Print a card with this code for your counter: {url}",
+      "reviewed": true,
+      "context": "Under the QR code: where the printable card is"
+    },
+    "wa.shop.ready_failed": {
+      "text": "The customer could not be told that order {ref} is ready: {reason}",
+      "reviewed": true,
+      "context": "order <ref> ready, the message could not be queued"
+    },
+    "wa.shop.ready_sent": {
+      "text": "The customer is being told that order {ref} is ready. Reply *order {ref} delivered* once it is collected.",
+      "reviewed": true,
+      "context": "Done: the customer is told an order is ready; keep the command words in English"
+    },
+    "wa.shop.reopens": {
+      "text": "It opens again by itself on {time}.",
+      "reviewed": true,
+      "context": "After close shop today: when the page reopens, Lagos time"
+    },
+    "wa.shop.service_added": {
+      "text": "Added the service *{name}*.",
+      "reviewed": true,
+      "context": "Done: a service was added"
+    },
+    "wa.shop.service_hint": {
+      "text": "Customers can book it once bookings are on: reply *turn on orders*.",
+      "reviewed": true,
+      "context": "After adding a service in chat"
+    },
+    "wa.shop.service_how": {
+      "text": "Write it like *add service Haircut 30 2000*: the name, the minutes it takes, then the price.",
+      "reviewed": true,
+      "context": "add service not understood; keep the example in English"
+    },
+    "wa.shop.setup_start": {
+      "text": "Let's make your page. Five short questions; reply *cancel* to stop at any time.",
+      "reviewed": true,
+      "context": "make my page, starting the set-up"
+    },
+    "wa.shop.status.accepted": {
+      "text": "accepted",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.awaiting_payment": {
+      "text": "waiting for payment",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.cancelled": {
+      "text": "cancelled",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.completed": {
+      "text": "completed",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.declined": {
+      "text": "declined",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.expired": {
+      "text": "expired",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.no_show": {
+      "text": "did not come",
+      "reviewed": true,
+      "context": "A booking's status: the customer did not come"
+    },
+    "wa.shop.status.paid": {
+      "text": "paid",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.price_changed": {
+      "text": "waiting for the customer to agree new prices",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.received": {
+      "text": "waiting for you to accept",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.refund_due": {
+      "text": "refund due",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status.refunded": {
+      "text": "refunded",
+      "reviewed": true,
+      "context": "An order's status"
+    },
+    "wa.shop.status_post": {
+      "text": "Order from {name} here: {link}",
+      "reviewed": true,
+      "context": "A status text the owner pastes in their WhatsApp status; short"
+    },
+    "wa.shop.stock_untracked": {
+      "text": "not counted",
+      "reviewed": true,
+      "context": "An item whose stock is not tracked"
+    },
+    "wa.shop.too_many": {
+      "text": "That is a lot of changes at once. Wait a moment, then reply *yes* again.",
+      "reviewed": true,
+      "context": "Rate limit on storefront changes from chat"
+    },
+    "wa.shop.turn_on_orders": {
+      "text": "Turn on orders now? Customers can then order from your page, and each order comes to you here to accept or decline.",
+      "reviewed": true,
+      "context": "Offered after the page is published from chat"
+    },
+    "wa.shop.which_item": {
+      "text": "More than one matches. Which one?\n{list}\nReply with its number.",
+      "reviewed": true,
+      "context": "A name matched several items"
+    },
+    "wa.shop.with_logo": {
+      "text": "(with your photo at the top)",
+      "reviewed": true,
+      "context": "After the set-up: a logo was sent"
+    },
+    "wa.shop.with_photo": {
+      "text": " (with the photo)",
+      "reviewed": true,
+      "context": "Confirming a product sent as a photo; starts with a space"
+    },
+    "wa.signin.link": {
+      "text": "Open this link to choose your password and sign in to Taskiem on the web. It works once, for an hour; keep it to yourself:\n{link}",
+      "reviewed": true,
+      "context": "A one-time sign-in link sent in chat"
+    },
+    "wa.signin.sso": {
+      "text": "Your organisation signs in with its own company account: {link}",
+      "reviewed": true,
+      "context": "Single sign-on is enforced: no password link"
+    },
+    "wa.signin.unavailable": {
+      "text": "Signing in on the web is not set up on this Taskiem.",
+      "reviewed": true,
+      "context": "No public URL for links"
     },
     "wa.status.denied": {
       "text": "You cannot see runs in {org} (it takes run.read).",
@@ -1040,9 +2060,9 @@
       "context": "Under an email column's question"
     },
     "wa.table.hint.json": {
-      "text": "Structured data as JSON",
+      "text": "Several values together, such as a list",
       "reviewed": true,
-      "context": "Under a json column's question"
+      "context": "Hint for a table column holding structured data"
     },
     "wa.table.hint.phone": {
       "text": "A phone number with the country code, like 2348012345678",
@@ -1244,6 +2264,31 @@
       "reviewed": true,
       "context": "Read-back: steps repeated for each item, {count} at a time at most"
     },
+    "wd.form": {
+      "text": "Ask someone to fill in “{title}”",
+      "reviewed": true,
+      "context": "Read-back: a form step that sends someone a form and waits for the answers; {title} is the tenant's"
+    },
+    "wd.form.email": {
+      "text": "Ask someone, by their email address, to fill in “{title}”",
+      "reviewed": true,
+      "context": "Read-back: a form step whose link goes to an email address from the run; {title} is the tenant's"
+    },
+    "wd.form.phone": {
+      "text": "Ask someone, by their phone number, to fill in “{title}”",
+      "reviewed": true,
+      "context": "Read-back: a form step whose link goes to a phone number from the run; {title} is the tenant's"
+    },
+    "wd.form.role": {
+      "text": "Ask members with the {role} role to fill in “{title}”",
+      "reviewed": true,
+      "context": "Read-back: a form step for members with a role; {role} and {title} are the tenant's"
+    },
+    "wd.form.timeout": {
+      "text": "{form} (waits up to {duration})",
+      "reviewed": true,
+      "context": "Read-back: how long a form step waits for the answers; {form} is the form step's line"
+    },
     "wd.http": {
       "text": "Call an external service",
       "reviewed": true,
@@ -1379,6 +2424,21 @@
       "reviewed": true,
       "context": "Read-back: started by a connector's events; {connector} and {events} are names"
     },
+    "wd.trigger.form": {
+      "text": "When someone fills in the form “{title}”",
+      "reviewed": true,
+      "context": "Read-back: started by a hosted form anyone with its link can fill in; {title} is the tenant's"
+    },
+    "wd.trigger.form_link": {
+      "text": "When someone fills in the form “{title}” (only with a link sent to them)",
+      "reviewed": true,
+      "context": "Read-back: started by a hosted form opened by one-time links; {title} is the tenant's"
+    },
+    "wd.trigger.form_members": {
+      "text": "When someone fills in the form “{title}” (members only)",
+      "reviewed": true,
+      "context": "Read-back: started by a hosted form only signed-in members can fill in; {title} is the tenant's"
+    },
     "wd.trigger.manual": {
       "text": "When someone starts it",
       "reviewed": true,
@@ -1393,6 +2453,11 @@
       "text": "Every {interval}, check {connector} ({action}) for new items",
       "reviewed": true,
       "context": "Read-back: checks a connector for new items every {interval}"
+    },
+    "wd.trigger.storefront": {
+      "text": "When someone sends the storefront's {form} form",
+      "reviewed": true,
+      "context": "Read-back: started by a form on the business's public storefront; {form} is order, enquiry or callback"
     },
     "wd.trigger.subflow": {
       "text": "When another workflow calls it",

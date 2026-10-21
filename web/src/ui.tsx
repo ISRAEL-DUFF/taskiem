@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 import { ApiError } from "./api";
 import { Icon } from "./icons";
 import { redact } from "./lib/timeline";
+import { whenWords } from "./lib/time";
 
 /** Loads data, reloads on demand, and optionally polls while `poll` is true. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[], poll = false): { data: T | undefined; error: unknown; reload: () => void } {
@@ -60,7 +61,9 @@ export function Json({ value }: { value: unknown }) {
   return <pre>{JSON.stringify(redact(value), null, 2)}</pre>;
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+/** A labelled field. data-technical marks one an owner meets only under
+ * Advanced (no-technical-steps N5: the gate's word test leaves it out). */
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode; "data-technical"?: boolean }) {
   return (
     <label className="field">
       <span>{label}</span>
@@ -223,6 +226,21 @@ export function Skeleton({ rows = 4, label = "Loading…" }: { rows?: number; la
   );
 }
 
+/** Reloads every 30 seconds while the page is visible, and when the window gets focus again. */
+export function useLiveRefresh(reload: () => void) {
+  useEffect(() => {
+    const every = setInterval(() => document.visibilityState === "visible" && reload(), 30_000);
+    const back = () => document.visibilityState === "visible" && reload();
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(every);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [reload]);
+}
+
 /** Runs an async action with a busy flag and an error. */
 export function useAction(): { busy: boolean; error: unknown; run: (fn: () => Promise<unknown>) => Promise<boolean>; clear: () => void } {
   const [busy, setBusy] = useState(false);
@@ -285,4 +303,32 @@ export function JsonInput({ value, onChange, rows = 6 }: { value: unknown; onCha
   );
 }
 
-export const fmtTime = (s: string | null | undefined) => (s ? new Date(s).toLocaleString() : "—");
+export const fmtTime = (s: string | null | undefined) => (s ? whenWords(new Date(s)) : "—");
+
+/** A number that counts up to `to` when it first shows, then follows it;
+ * no counting for people who ask for less motion. */
+const stillMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function useCountUp(to: number, ms = 700): number {
+  const [shown, setShown] = useState(() => (stillMotion() ? to : 0));
+  const from = useRef<number | null>(null);
+  useEffect(() => {
+    const still = stillMotion();
+    const start = from.current ?? 0;
+    from.current = to;
+    if (still || start === to) {
+      setShown(to);
+      return;
+    }
+    let frame = 0;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      setShown(Math.round(start + (to - start) * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [to, ms]);
+  return shown;
+}

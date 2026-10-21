@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/builder"
+	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -38,6 +41,9 @@ type AISettings struct {
 	Provider  ai.Provider
 	Effort    string // default high
 	MaxTokens int    // default ai.DefaultMaxTokens
+	// Moderation is the model storefront moderation uses, when it is not
+	// Provider (TASKIEM_AI_MODERATION_MODEL).
+	Moderation ai.Provider
 }
 
 // aiRoutes is every route under /v1/ai, with the one permission each
@@ -218,6 +224,17 @@ func (s *Server) runBuild(id uuid.UUID, who aiActor, req builder.Request) (*buil
 	b := &builder.Builder{
 		Provider:   s.AI.Provider,
 		Connectors: reg,
+		// A table the draft proposes is checked as the Tables page checks one.
+		CheckTable: func(t builder.TableSpec) error {
+			lim, err := s.Store.LimitsFor(ctx, who.tenant)
+			if err != nil {
+				return err
+			}
+			if err := datatables.CheckName("table", t.Name); err != nil {
+				return err
+			}
+			return datatables.CheckColumns(tableReqOf(t).columns(), lim.MaxDataTableColumns)
+		},
 		Validate: func(doc []byte) []builder.Problem {
 			var out []builder.Problem
 			for _, p := range s.check(ctx, who.tenant, doc) {
@@ -238,6 +255,22 @@ func (s *Server) runBuild(id uuid.UUID, who aiActor, req builder.Request) (*buil
 		},
 	}
 	prop, err := b.Build(ctx, req)
+	// What the draft needs before it can run, for the review to fix.
+	if err == nil && prop != nil && len(prop.Definition) > 0 {
+		if rerr := inTx(func(tx pgx.Tx) error {
+			envs, blocking, err := readyEnvs(ctx, tx)
+			if err != nil {
+				return err
+			}
+			needs, err := s.readiness(ctx, tx, who.tenant, prop.Definition, envs, blocking, lang.EN)
+			if needs != nil {
+				prop.Needs = needs
+			}
+			return err
+		}); rerr != nil {
+			s.Logger.Warn("ai build: readiness", "build", id, "err", rerr)
+		}
+	}
 	s.finishBuild(ctx, id, who, prop, err)
 	return prop, err
 }
@@ -395,6 +428,22 @@ func aiContext(ctx context.Context, tx pgx.Tx, env string, skip *uuid.UUID) (bui
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
+		return c, err
+	}
+	// Roles by how many hold them, never who.
+	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT m.user_id) FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.status = 'active'`).Scan(&c.Members); err != nil {
+		return c, err
+	}
+	rows, err = tx.Query(ctx, `SELECT m.role, count(DISTINCT m.user_id)::int FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE u.status = 'active' GROUP BY m.role ORDER BY m.role LIMIT 100`)
+	if err != nil {
+		return c, err
+	}
+	c.Roles, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (builder.Role, error) {
+		var x builder.Role
+		return x, r.Scan(&x.Name, &x.Holders)
+	})
+	if err != nil {
 		return c, err
 	}
 	rows, err = tx.Query(ctx, `SELECT environment, name FROM variables WHERE ($1 = '' OR environment = $1) ORDER BY environment, name LIMIT 500`, env)
@@ -569,6 +618,9 @@ func (s *Server) aiSave(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Name string `json:"name,omitempty"`
+		// Tables are the new data tables to make with the draft: the
+		// proposal's, as the person reviewed them (changed or left out).
+		Tables []tableReq `json:"tables,omitempty"`
 	}
 	if r.ContentLength != 0 {
 		if err := decodeBody(r, &req); err != nil {
@@ -591,9 +643,65 @@ func (s *Server) aiSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// The tables, after the draft: making one may provision the data
+	// project, which no transaction can hold. One that fails is reported,
+	// and the draft is saved either way.
+	tables := make([]aiTableResult, 0, len(req.Tables))
+	for _, t := range req.Tables {
+		res := aiTableResult{Name: t.Name, Status: "created"}
+		if !p.Can(PermTableEdit) {
+			res.Status, res.Error = "skipped", "making tables needs table.edit: ask an owner or admin to create it on the Tables page"
+		} else if _, err := s.newDataTable(r, p, t); err != nil {
+			res.Status, res.Error = "failed", errorText(s, r, err)
+			if errors.Is(err, errConflict) && strings.Contains(err.Error(), "already exists") {
+				res.Status = "exists"
+			}
+		}
+		tables = append(tables, res)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": wf, "version": version, "state": "draft", "ai_assisted": true,
-		"problems": nonNil(s.checkFor(r, doc))})
+		"problems": nonNil(s.checkFor(r, doc)), "tables": tables})
 }
+
+// aiTableResult is what became of a table saved with an AI draft.
+type aiTableResult struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // created, exists, skipped or failed
+	Error  string `json:"error,omitempty"`
+}
+
+// tableReqOf is a proposed table as the Tables page would send it.
+func tableReqOf(t builder.TableSpec) tableReq {
+	out := tableReq{Name: t.Name, Title: t.Title}
+	for _, c := range t.Columns {
+		out.Columns = append(out.Columns, columnReq{Name: c.Name, Title: c.Title, Type: c.Type, Required: c.Required})
+	}
+	return out
+}
+
+// errorText is the message the API would answer err with: the tables
+// service's, or the general one.
+func errorText(s *Server, r *http.Request, err error) string {
+	rec := &bodyRecorder{header: http.Header{}}
+	s.failTables(rec, r, err)
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(rec.body.Bytes(), &body) == nil && body.Error != "" {
+		return body.Error
+	}
+	return "the table could not be made"
+}
+
+// bodyRecorder keeps an answer written for errorText.
+type bodyRecorder struct {
+	header http.Header
+	body   bytes.Buffer
+}
+
+func (b *bodyRecorder) Header() http.Header         { return b.header }
+func (b *bodyRecorder) Write(p []byte) (int, error) { return b.body.Write(p) }
+func (b *bodyRecorder) WriteHeader(int)             {}
 
 // saveAIBuildTx saves build id's proposal as a draft version by p: a new
 // workflow (named name, or the definition's name), or the next version of

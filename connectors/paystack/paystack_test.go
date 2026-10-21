@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/israel-duff/taskiem/connectors/internal/fixture"
@@ -116,5 +117,78 @@ func TestWebhookSignature(t *testing.T) {
 	}
 	if err := connector.VerifyWebhook(spec, "sk_test_xyz", h, append(body, ' ')); !errors.Is(err, connector.ErrBadSignature) {
 		t.Error("tampered body accepted")
+	}
+}
+
+func TestInitializeTransaction(t *testing.T) {
+	r, err := call(t, "initialize_transaction", map[string]any{"reference": ref, "amount": 300000, "email": "bola@example.com",
+		"callback_url": "https://ada-kitchen.shops.test/o/AK-7QX4KD"}, "initialize_transaction")
+	out, _ := r.Output.(map[string]any)
+	if err != nil || out["authorization_url"] != "https://checkout.paystack.com/0peioxfhpn" || out["reference"] != ref {
+		t.Fatalf("%v %v", out, err)
+	}
+	if _, err := call(t, "initialize_transaction", map[string]any{"amount": 300000, "email": "bola@example.com"}); err == nil {
+		t.Fatal("a payment page without a reference")
+	}
+}
+
+// A refund is made once: Paystack refusing a second refund of the same
+// payment is reported as the first; its other refusals are final.
+func TestRefund(t *testing.T) {
+	r, err := call(t, "refund_transaction", map[string]any{"reference": ref, "customer_note": "Order declined"}, "refund_created")
+	out, _ := r.Output.(map[string]any)
+	if err != nil || out["status"] != "pending" || out["reference"] != ref || out["refund_id"] == nil {
+		t.Fatalf("created: %v %v", out, err)
+	}
+	r, err = call(t, "refund_transaction", map[string]any{"reference": ref}, "refund_already")
+	if out, _ := r.Output.(map[string]any); err != nil || out["status"] != "already" {
+		t.Fatalf("again: %v %v", out, err)
+	}
+	if _, err := call(t, "refund_transaction", map[string]any{"reference": ref}, "refund_insufficient"); !errors.Is(err, effects.ErrFatal) ||
+		!strings.Contains(err.Error(), "Insufficient balance") {
+		t.Fatalf("no balance: %v", err)
+	}
+	if _, err := call(t, "refund_transaction", map[string]any{}); !errors.Is(err, effects.ErrFatal) {
+		t.Fatalf("no reference: %v", err)
+	}
+	if r, err := call(t, "refund_status", map[string]any{"reference": ref}, "refund_status_reversed"); err != nil || r.Output.(map[string]any)["status"] != "reversed" {
+		t.Fatalf("reversed: %v %v", r.Output, err)
+	}
+	if _, err := call(t, "refund_status", map[string]any{"reference": ref}, "refund_status_paid"); !errors.Is(err, connector.ErrNotFound) {
+		t.Fatalf("not refunded: %v", err)
+	}
+}
+
+// Paying people by bank and account number (no-technical-steps N8): the
+// banks by name, the account's name to confirm, and a recipient made from
+// the bank's name as a sheet has it.
+func TestRecipientsFromBankAndAccount(t *testing.T) {
+	r, err := call(t, "list_banks", nil, "list_banks")
+	if err != nil || len(r.Output.(map[string]any)["banks"].([]any)) != 8 {
+		t.Fatalf("banks: %v %v", r.Output, err)
+	}
+	r, err = call(t, "resolve_account", map[string]any{"account_number": "0123456789", "bank_code": "058"}, "resolve_account")
+	if err != nil || r.Output.(map[string]any)["account_name"] != "BOLA ADE" {
+		t.Fatalf("resolve: %v %v", r.Output, err)
+	}
+	if _, err := call(t, "resolve_account", map[string]any{"account_number": "12345", "bank_code": "058"}); effects.Classify(err) != effects.KindFatal {
+		t.Errorf("a short account number: %v", err)
+	}
+	r, err = call(t, "create_recipient", map[string]any{"account_number": "0123456789", "bank": "GTBank", "name": "Bola Ade"}, "list_banks", "create_recipient")
+	if err != nil || r.Output.(map[string]any)["recipient_code"] != "RCP_2x5j67tnnw1t98k" {
+		t.Fatalf("recipient: %v %v", r.Output, err)
+	}
+	if _, err := call(t, "create_recipient", map[string]any{"account_number": "0123456789", "bank": "Bank of Nowhere", "name": "Bola Ade"}, "list_banks"); err == nil || !strings.Contains(err.Error(), "no single bank") {
+		t.Errorf("an unknown bank: %v", err)
+	}
+}
+
+func TestBankKey(t *testing.T) {
+	for in, want := range map[string]string{"GTBank": "guaranty trust", "Guaranty Trust Bank": "guaranty trust", "gtb": "guaranty trust", "First Bank": "first",
+		"First Bank of Nigeria": "first", "UBA": "united for africa", "United Bank For Africa": "united for africa", "Zenith Bank PLC": "zenith",
+		"Access": "access", "Access Bank (Diamond)": "access diamond", "OPay": "opay"} {
+		if got := BankKey(in); got != want {
+			t.Errorf("BankKey(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

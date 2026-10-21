@@ -125,10 +125,11 @@ func ruleWebhookAuth(def *wd.Definition, _ connector.Lookup) (bool, string) {
 }
 
 // The same event delivered twice starts one run: a webhook dedup
-// expression, or a connector event (deduplicated by its connector).
+// expression, a connector event (deduplicated by its connector), a form
+// submission (on its submission id) or an email (on its Message-ID).
 func ruleDedup(def *wd.Definition, _ connector.Lookup) (bool, string) {
 	switch def.Trigger.Type {
-	case "connector_event":
+	case "connector_event", "form", "email":
 		return true, ""
 	case "webhook":
 		if d, _ := def.Trigger.Config["dedup"].(string); d != "" {

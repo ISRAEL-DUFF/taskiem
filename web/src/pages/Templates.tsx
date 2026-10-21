@@ -1,10 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { Help } from "../onboarding";
 import { byCategory, initialValues, inputKind, lineLabel, toParams, WEEKDAYS, type Template, type TemplateParam } from "../lib/templates";
-import { Badge, ErrorBox, Field, useAction, useLoad } from "../ui";
+import { Badge, ErrorBox, Field, PageHeader, useAction, useLoad } from "../ui";
+import { Icon } from "../icons";
+import { RolePicker } from "../forms/RolePicker";
+import { ConnectionPicker } from "../forms/ConnectionPicker";
+import { SheetChooser } from "../forms/SheetChooser";
+import { ColumnPicker, LanguagePicker, TabPicker, TablePicker, WhatsAppTemplatePicker } from "../forms/Pickers";
 
 // The SME template library (docs/templates.md): browse ready workflows,
 // read their steps in plain words, and create a draft from one by filling
@@ -21,34 +26,32 @@ export function Templates() {
   const current = data?.templates.find((t) => t.id === selected);
   return (
     <>
-      <div className="toolbar">
-        <h1 className="grow" style={{ margin: 0 }}>
-          Templates
-        </h1>
-        <form
-          className="toolbar"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setParams(q.trim() ? { q: q.trim() } : {});
-          }}
-        >
-          <input aria-label="Search templates" placeholder="e.g. every Friday text my customers who owe me" value={q} onChange={(e) => setQ(e.target.value)} />
-          <button type="submit">Search</button>
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQ("");
-                setParams({});
-              }}
-            >
-              Show all
-            </button>
-          )}
-        </form>
-      </div>
-      <p className="hint">Ready workflows for small businesses. Pick one, fill in the details, and it becomes a draft you can review and publish.</p>
+      <PageHeader title="Templates" description="Ready workflows for small businesses. Pick one, fill in the details, and it becomes a draft you can review and publish." />
+      <form
+        className="describe-bar"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setParams(q.trim() ? { q: q.trim() } : {});
+        }}
+      >
+        <Icon name="search" />
+        <input aria-label="Search templates" placeholder="What should it do? e.g. every Friday text my customers who owe me" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="submit" className="primary">
+          Search
+        </button>
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQ("");
+              setParams({});
+            }}
+          >
+            Show all
+          </button>
+        )}
+      </form>
       <Help topic="templates" />
       <ErrorBox error={error} />
       {data && data.templates.length === 0 && <div className="empty card">No template matches. Try other words, or build it with AI from the Workflows page.</div>}
@@ -71,6 +74,7 @@ export function Templates() {
                   <span className="hint">
                     {t.connectors.map((c) => c.split("@")[0]).join(" · ")}
                     {!t.available && " · needs a connector not available here"}
+                    {t.needs_developer && " · needs a developer"}
                   </span>
                 </button>
               ))}
@@ -136,6 +140,12 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
         </div>
       )}
       {!t.available && <div className="notice">This template uses a connector that is not available in this organisation yet.</div>}
+      {t.needs_developer && (
+        <div className="notice">
+          <strong>Needs a developer.</strong> It starts when another system (your website or shop) calls a web address Taskiem gives you, so someone technical
+          has to set that up. Templates that start on a schedule or from a form need nobody.
+        </div>
+      )}
       {canCreate ? (
         <form
           onSubmit={(e) => {
@@ -145,7 +155,16 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
         >
           <h3>Details</h3>
           {t.params.map((p) => (
-            <ParamField key={p.name} param={p} value={values[p.name] ?? ""} error={fieldErrors[p.name]} onChange={(v) => setValues({ ...values, [p.name]: v })} />
+            <ParamField
+              key={p.name}
+              param={p}
+              params={t.params}
+              values={values}
+              value={values[p.name] ?? ""}
+              error={fieldErrors[p.name]}
+              onChange={(v) => setValues((old) => ({ ...old, [p.name]: v }))}
+              onOther={(name, v) => setValues((old) => ({ ...old, [name]: v }))}
+            />
           ))}
           <Field label="Workflow name" hint="Leave empty to use the template's name.">
             <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
@@ -165,7 +184,24 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
   );
 }
 
-export function ParamField({ param: p, value, error, onChange }: { param: TemplateParam; value: string; error?: string; onChange: (v: string) => void }) {
+export function ParamField({
+  param: p,
+  value,
+  error,
+  onChange,
+  params = [],
+  values = {},
+  onOther,
+}: {
+  param: TemplateParam;
+  value: string;
+  error?: string;
+  onChange: (v: string) => void;
+  /** The template's other parameters and their values, for pickers that depend on one. */
+  params?: TemplateParam[];
+  values?: Record<string, string>;
+  onOther?: (name: string, v: string) => void;
+}) {
   const kind = inputKind(p);
   const label = p.required ? p.title : `${p.title} (optional)`;
   const hint = (
@@ -181,6 +217,61 @@ export function ParamField({ param: p, value, error, onChange }: { param: Templa
     </>
   );
   let input;
+  // A connection is picked from the business's own, with Connect in place.
+  if (p.type === "connection") {
+    return (
+      <Field label={label} hint={hint}>
+        <ConnectionPicker label={label} connector={p.connector ?? ""} value={value} onChange={onChange} />
+      </Field>
+    );
+  }
+  const from = p.from ? (values[p.from] ?? "") : "";
+  const picked = (input: ReactNode) => (
+    <Field label={label} hint={hint}>
+      {input}
+    </Field>
+  );
+  switch (p.picker) {
+    case "sheet_tab":
+      return picked(<TabPicker label={label} sheet={from} value={value} onChange={onChange} />);
+    case "table":
+      return picked(<TablePicker label={label} value={value} onChange={onChange} />);
+    case "column":
+      return picked(<ColumnPicker label={label} table={from} value={value} onChange={onChange} />);
+    case "whatsapp_template": {
+      // Choosing the template fills in its language too.
+      const lang = params.find((x) => x.picker === "whatsapp_language" && x.from === p.name);
+      return picked(
+        <WhatsAppTemplatePicker
+          label={label}
+          value={value}
+          language={lang ? values[lang.name] : undefined}
+          onChange={(name, language) => {
+            onChange(name);
+            if (lang && language) onOther?.(lang.name, language);
+          }}
+        />,
+      );
+    }
+    case "whatsapp_language":
+      return picked(<LanguagePicker label={label} value={value} onChange={onChange} />);
+  }
+  // A spreadsheet is chosen by its link, never an id.
+  if (p.picker === "sheet" || p.name === "spreadsheet_id" || p.name.endsWith("_spreadsheet_id")) {
+    return (
+      <Field label={label} hint={hint}>
+        <SheetChooser value={value} onChange={onChange} />
+      </Field>
+    );
+  }
+  // A role a template's approval names is picked, never typed.
+  if (/(^|_)role$/.test(p.name) && p.type === "string") {
+    return (
+      <Field label={label} hint={hint}>
+        <RolePicker label={label} value={value} onChange={onChange} />
+      </Field>
+    );
+  }
   switch (kind) {
     case "textarea":
       input = <textarea rows={3} value={value} maxLength={p.max_length ?? 900} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} />;

@@ -18,8 +18,10 @@ publicURL: ""
 # A Secret you create (kubectl create secret generic ...) whose keys are
 # environment variables: TASKIEM_DATABASE_URL is required; also, as you use
 # them, TASKIEM_LOCAL_KMS_KEY or TASKIEM_OPENBAO_TOKEN, TASKIEM_ANCHOR_KEY,
-# TASKIEM_SMTP_URL, and for the platform WhatsApp number TASKIEM_WHATSAPP_*
-# (docs/whatsapp.md). Nothing secret is ever put in values.
+# TASKIEM_SMTP_URL, for the platform WhatsApp number TASKIEM_WHATSAPP_*
+# (docs/whatsapp.md), and for the Telegram bot TASKIEM_TELEGRAM_* and, without
+# WhatsApp, TASKIEM_CHAT_TOKEN_KEY (docs/telegram.md). Nothing secret is ever
+# put in values.
 existingSecret: taskiem
 # For a highly available Postgres (docs/cloud.md#high-availability-postgres),
 # put every host in TASKIEM_DATABASE_URL with target_session_attrs=read-write;
@@ -131,6 +133,58 @@ migrations:
     requests: { cpu: 100m, memory: 128Mi }
     limits: { memory: 256Mi }
 
+# The public host: storefronts and hosted forms (docs/public-host.md),
+# off until Phase 5 ships. Its pods get no platform secret: only
+# public.existingSecret, which must hold TASKIEM_PUBLIC_DATABASE_URL, a
+# login that is a member of taskiem_public and of nothing else, and
+# TASKIEM_PUBLIC_KEY, which the main Secret must hold too (the api role
+# reads the orders the public host's forms send).
+public:
+  enabled: false
+  existingSecret: taskiem-public
+  replicas: 2
+  databasePool: 5
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+# The mail role: email triggers' SMTP server (docs/email.md). Its pods get
+# no platform secret: only mail.existingSecret, which holds
+# TASKIEM_PUBLIC_DATABASE_URL (the public host's login, a member of
+# taskiem_public only) and TASKIEM_PUBLIC_KEY. Set
+# config.TASKIEM_MAIL_DOMAIN to the same domain, so the api role shows
+# addresses and takes the mail, and turn clamav on to keep attachments.
+mail:
+  enabled: false
+  domain: ""            # in.example.com: its MX record points at the Service's address
+  hostname: ""          # the name it greets with; default mx.<domain>
+  existingSecret: taskiem-mail
+  replicas: 2
+  databasePool: 5
+  service:
+    type: LoadBalancer
+    annotations: {}
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+# The malware scanner for files sent in forms (docs/forms.md#files). Off,
+# forms that ask for files cannot be deployed. It needs about 1.5 GB of
+# memory for its signatures, which it downloads from the ClamAV mirrors.
+clamav:
+  enabled: false
+  image: clamav/clamav
+  tag: "1.4"
+  replicas: 1
+  resources:
+    requests: { cpu: 200m, memory: 1536Mi }
+    limits: { memory: 2560Mi }
+
 service:
   type: ClusterIP
 
@@ -205,6 +259,9 @@ containerSteps:
 networkPolicy:
   enabled: false
   monitoringNamespace: monitoring
+  # The namespace of the proxy that issues the public host's certificates
+  # on demand, which calls /tls/ask on its metrics port (docs/public-host.md).
+  tlsProxyNamespace: ""
 
 serviceMonitor:
   # Needs the Prometheus Operator CRDs.

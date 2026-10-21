@@ -14,8 +14,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/connectors/notify"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/plain"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -36,7 +38,7 @@ const waDecisionTTL = 24 * time.Hour
 // RunWhatsApp sends approval requests and run outcomes until ctx ends
 // (role api, with the platform number configured).
 func (s *Server) RunWhatsApp(ctx context.Context) error {
-	if s.WhatsApp == nil {
+	if len(s.chatChannelsOn()) == 0 {
 		return nil
 	}
 	for {
@@ -55,7 +57,7 @@ func (s *Server) RunWhatsApp(ctx context.Context) error {
 // bound number who have not had them, and how runs started from WhatsApp
 // ended.
 func (s *Server) WhatsAppTick(ctx context.Context) error {
-	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_tenants()`)
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_tenants() UNION SELECT tenant_id FROM taskiem_tg_tenants()`)
 	if err != nil {
 		return err
 	}
@@ -84,11 +86,15 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 }
 
 type approvalTarget struct {
-	run    uuid.UUID
-	step   string
-	level  int
-	user   uuid.UUID
-	number string
+	run   uuid.UUID
+	step  string
+	level int
+	user  uuid.UUID
+	role  *string
+	// channel is where the request goes ("whatsapp" or "telegram"), addr
+	// the person's number or account there.
+	channel string
+	addr    string
 }
 
 // waNotifyApprovals finds open approvals (requested in the last week) and
@@ -96,6 +102,18 @@ type approvalTarget struct {
 // those it is delegated to, who have not voted, are not its makers, hold
 // approval.decide and have a bound number.
 func (s *Server) waNotifyApprovals(ctx context.Context, tenant uuid.UUID) error {
+	var errs []error
+	for _, channel := range s.chatChannelsOn() {
+		if err := s.notifyApprovalsOn(ctx, tenant, channel); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", channel, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// notifyApprovalsOn queues requests to the approvers linked on one channel
+// who have not had them there.
+func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channel string) error {
 	var targets []approvalTarget
 	var name string
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -106,28 +124,32 @@ func (s *Server) waNotifyApprovals(ctx context.Context, tenant uuid.UUID) error 
 		rows, err := tx.Query(ctx, `WITH open AS (
 			  SELECT a.run_id, a.step_id, a.level, a.role,
 			         COALESCE((a.constraints->>'forbid_self_approval')::boolean, true) AS forbid_self,
-			         COALESCE((a.constraints->>'distinct_approvers')::boolean, true) AS distinct_ap
+			         COALESCE((a.constraints->>'distinct_approvers')::boolean, true) AS distinct_ap,
+			         COALESCE((a.constraints->>'forbid_sole_approver')::boolean, false) AS forbid_sole
 			    FROM approvals a WHERE a.status = 'open' AND a.requested_at > now() - interval '7 days'),
 			cand AS (
-			  SELECT o.run_id, o.step_id, o.level, o.forbid_self, o.distinct_ap, m.user_id FROM open o JOIN memberships m ON o.role IS NULL OR m.role = o.role
+			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, m.user_id FROM open o
+			    JOIN memberships m ON o.role IS NULL OR m.role IN (o.role, 'owner')
 			  UNION
-			  SELECT o.run_id, o.step_id, o.level, o.forbid_self, o.distinct_ap, g.to_user FROM open o JOIN delegations g ON o.role = ANY (g.roles)
+			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, g.to_user FROM open o JOIN delegations g ON o.role = ANY (g.roles)
 			     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
-			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role = o.role))
-			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id FROM cand c
+			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (o.role, 'owner')))
+			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role FROM cand c
 			  JOIN runs r ON r.id = c.run_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
-			 WHERE NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id)
+			 WHERE NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id
+			                     AND n.channel = $1)
 			   AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = c.run_id AND d.step_id = c.step_id
 			                     AND (d.level = c.level OR c.distinct_ap) AND (d.user_id = c.user_id OR d.on_behalf_of = c.user_id))
 			   AND NOT (c.forbid_self AND c.user_id::text IN (COALESCE(taskiem_actor_human(r.started_by), ''),
-			                COALESCE(taskiem_actor_human(wv.created_by), ''), COALESCE(taskiem_actor_human(wv.published_by::text), '')))
-			 LIMIT 200`)
+			                COALESCE(taskiem_actor_human(wv.created_by), ''), COALESCE(taskiem_actor_human(wv.published_by::text), ''))
+			            AND (c.forbid_sole OR NOT taskiem_sole_approver(c.role, c.user_id)))
+			 LIMIT 200`, channel)
 		if err != nil {
 			return err
 		}
 		targets, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (approvalTarget, error) {
 			var t approvalTarget
-			return t, r.Scan(&t.run, &t.step, &t.level, &t.user)
+			return t, r.Scan(&t.run, &t.step, &t.level, &t.user, &t.role)
 		})
 		if err != nil || len(targets) == 0 {
 			return err
@@ -136,30 +158,19 @@ func (s *Server) waNotifyApprovals(ctx context.Context, tenant uuid.UUID) error 
 		for _, t := range targets {
 			users = append(users, t.user)
 		}
-		rows, err = tx.Query(ctx, `SELECT user_id, number FROM taskiem_wa_numbers($1)`, users)
+		addrs, err := chatAddrsTx(ctx, tx, channel, users)
 		if err != nil {
 			return err
 		}
-		numbers := map[uuid.UUID]string{}
-		for rows.Next() {
-			var u uuid.UUID
-			var n string
-			if err := rows.Scan(&u, &n); err != nil {
-				rows.Close()
-				return err
-			}
-			numbers[u] = n
-		}
-		rows.Close()
 		kept := targets[:0]
 		for _, t := range targets {
-			if n, ok := numbers[t.user]; ok {
-				t.number = n
+			if a, ok := addrs[t.user]; ok {
+				t.channel, t.addr = channel, a
 				kept = append(kept, t)
 			}
 		}
 		targets = kept
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		return err
@@ -170,12 +181,9 @@ func (s *Server) waNotifyApprovals(ctx context.Context, tenant uuid.UUID) error 
 		p, seen := allowed[t.user]
 		if !seen {
 			p, _ = s.principalOf(ctx, tenant, t.user)
-			if p != nil && !p.Can(PermApprovalDecide) {
-				p = nil
-			}
 			allowed[t.user] = p
 		}
-		if p == nil {
+		if p == nil || !p.mayDecide(t.role) {
 			continue
 		}
 		if err := s.waQueueApproval(ctx, tenant, t); err != nil {
@@ -189,14 +197,14 @@ func (s *Server) waNotifyApprovals(ctx context.Context, tenant uuid.UUID) error 
 // outbox sends it, and retries it if sending fails.
 func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approvalTarget) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-			tenant, t.run, t.step, t.level, t.user)
+		tag, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id, channel) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+			tenant, t.run, t.step, t.level, t.user, t.channel)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // another notifier has it
 		}
 		run, step, level := t.run, t.step, t.level
-		_, err = whatsapp.Enqueue(ctx, tx, whatsapp.OutboxItem{Tenant: tenant, Kind: whatsapp.OutboxApproval, User: t.user, Run: &run, Step: &step, Level: &level},
-			fmt.Sprintf("approval:%s:%s:%d:%s", t.run, t.step, t.level, t.user))
+		_, err = whatsapp.Enqueue(ctx, tx, whatsapp.OutboxItem{Tenant: tenant, Channel: t.channel, Kind: whatsapp.OutboxApproval, User: t.user, Run: &run, Step: &step, Level: &level},
+			outboxKey(t.channel, fmt.Sprintf("approval:%s:%s:%d:%s", t.run, t.step, t.level, t.user)))
 		return err
 	})
 }
@@ -219,7 +227,9 @@ func (s *Server) waDrainOutbox(ctx context.Context, tenant uuid.UUID) error {
 		case whatsapp.OutboxRunOutcome:
 			sendErr = s.waSendRunOutcome(ctx, it)
 		case whatsapp.OutboxAlert:
-			sendErr = s.WhatsApp.SendAlertItem(ctx, it)
+			sendErr = s.sendAlertItem(ctx, it)
+		case notify.OutboxNotice:
+			sendErr = s.sendNoticeItem(ctx, it)
 		default:
 			sendErr = fmt.Errorf("%w: unknown kind %q", whatsapp.ErrNothingToSend, it.Kind)
 		}
@@ -245,14 +255,22 @@ func (s *Server) waSendApprovalItem(ctx context.Context, it whatsapp.OutboxItem)
 	}); err != nil {
 		return err
 	}
-	if p, _ := s.principalOf(ctx, it.Tenant, it.User); p == nil || !p.Can(PermApprovalDecide) {
+	var role *string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
+		var err error
+		role, err = currentApprovalRole(ctx, tx, *it.Run, *it.Step)
+		return err
+	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if p, _ := s.principalOf(ctx, it.Tenant, it.User); p == nil || !p.mayDecide(role) {
 		return fmt.Errorf("%w: the person no longer decides approvals", whatsapp.ErrNothingToSend)
 	}
-	number, err := s.WhatsApp.NumberOf(ctx, it.Tenant, it.User)
+	_, addr, err := s.chatAddrOf(ctx, it.Channel, it.Tenant, it.User)
 	if err != nil {
 		return err
 	}
-	t := approvalTarget{run: *it.Run, step: *it.Step, level: *it.Level, user: it.User, number: number}
+	t := approvalTarget{run: *it.Run, step: *it.Step, level: *it.Level, user: it.User, channel: it.Channel, addr: addr}
 	return s.waSendApproval(ctx, tenantRef{it.Tenant, name}, t, false)
 }
 
@@ -275,7 +293,7 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 	if err != nil {
 		return err
 	}
-	number, err := s.WhatsApp.NumberOf(ctx, it.Tenant, it.User)
+	ch, number, err := s.chatAddrOf(ctx, it.Channel, it.Tenant, it.User)
 	if err != nil {
 		return err
 	}
@@ -296,16 +314,19 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 		kind, outcome = "run_cancelled", "wa.outcome.cancelled"
 	}
 	title := tr(l, outcome, "workflow", wf, "env", env)
-	m := whatsapp.AlertMessage(name, kind, title, tr(l, "wa.outcome.body"), link, map[string]any{"workflow": wf, "environment": env})
-	m.Tenant = it.Tenant
-	wa, err := s.WhatsApp.ForTenant(ctx, it.Tenant)
-	if err != nil {
-		return err
+	body := tr(l, "wa.outcome.body")
+	// Why, in plain words: the step that failed (N5).
+	if status == "failed" {
+		if why := s.runFailureText(ctx, it.Tenant, *it.Run); why != "" {
+			body = why + "\n" + body
+		}
 	}
-	if wa.Own() {
+	m := whatsapp.AlertMessage(name, kind, title, body, link, map[string]any{"workflow": wf, "environment": env})
+	m.Tenant = it.Tenant
+	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+name+"] ")
 	}
-	if _, err := wa.Send(ctx, number, m); err != nil {
+	if _, err := ch.Send(ctx, number, m); err != nil {
 		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(number), err)
 	}
 	return nil
@@ -316,28 +337,31 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approvalTarget, resend bool) error {
 	var msg whatsapp.Message
 	sent := false
-	// From the tenant's own number when it has one.
-	wa, err := s.WhatsApp.ForTenant(ctx, tenant.ID)
+	// On WhatsApp, from the tenant's own number when it has one.
+	wa, err := s.chatChannelFor(ctx, t.channel, tenant.ID)
 	if err != nil {
 		return err
 	}
-	l := s.chooseLang(ctx, tenant.ID, t.number, "").Tag
+	l := s.chooseLang(ctx, tenant.ID, t.addr, "").Tag
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		// The queued path recorded the notice when it queued the request;
 		// a resend (the approver asked) records it now.
 		if resend {
-			if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id) VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (run_id, step_id, level, user_id) DO UPDATE SET sent_at = now(), error = NULL`, tenant.ID, t.run, t.step, t.level, t.user); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id, channel) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (run_id, step_id, level, user_id, channel) DO UPDATE SET sent_at = now(), error = NULL`, tenant.ID, t.run, t.step, t.level, t.user, t.channel); err != nil {
 				return err
 			}
 		}
-		var wf, env string
+		var wf, env, stepName string
 		var levels int
 		var subject []byte
 		var timeout *time.Time
-		err = tx.QueryRow(ctx, `SELECT w.name, r.environment, COALESCE(jsonb_array_length(a.levels), 1), a.subject, a.timeout_at
+		var sole bool
+		err = tx.QueryRow(ctx, `SELECT w.name, r.environment, COALESCE(jsonb_array_length(a.levels), 1), a.subject, a.timeout_at, taskiem_step_name(wv.definition, a.step_id),
+				COALESCE((a.constraints->>'forbid_sole_approver')::boolean, false) = false AND taskiem_sole_approver(a.role, $4)
 			FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id
-			WHERE a.run_id = $1 AND a.step_id = $2 AND a.status = 'open' AND a.level = $3`, t.run, t.step, t.level).Scan(&wf, &env, &levels, &subject, &timeout)
+			JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
+			WHERE a.run_id = $1 AND a.step_id = $2 AND a.status = 'open' AND a.level = $3`, t.run, t.step, t.level, t.user).Scan(&wf, &env, &levels, &subject, &timeout, &stepName, &sole)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errApprovalClosed // decided meanwhile
 		}
@@ -364,13 +388,13 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 		for _, d := range []string{"approved", "rejected"} {
 			c := whatsapp.Claims{Tenant: tenant.ID, Nonce: whatsapp.NewNonce(), Purpose: whatsapp.PurposeDecide, Decision: d, Expires: exp,
 				Run: t.run, Step: t.step, Level: t.level, User: t.user}
-			if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_tokens (nonce, tenant_id, purpose, run_id, step_id, level, user_id, decision, notice, expires_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, c.Nonce[:], tenant.ID, c.Purpose, t.run, t.step, t.level, t.user, d, notice, exp); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_tokens (nonce, tenant_id, purpose, run_id, step_id, level, user_id, decision, notice, expires_at, channel)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, c.Nonce[:], tenant.ID, c.Purpose, t.run, t.step, t.level, t.user, d, notice, exp, t.channel); err != nil {
 				return err
 			}
-			tokens[d] = s.WhatsApp.Signer.Sign(c)
+			tokens[d] = s.chatSigner().Sign(c)
 		}
-		title := whatsapp.SafeText(wf) + " · " + t.step
+		title := whatsapp.SafeText(wf) + " · " + whatsapp.SafeText(stepName)
 		where := env
 		if levels > 1 {
 			where = fmt.Sprintf("%s, level %d of %d", env, t.level+1, levels)
@@ -383,10 +407,16 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 		if len(lines) > 0 {
 			text += "\n\n" + strings.Join(lines, "\n")
 		}
+		if sole {
+			text += "\n\n" + tr(l, "wa.approval.sole")
+		}
 		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.UTC().Format("2 Jan 15:04"))
 		summary := strings.Join(lines, "; ")
 		if summary == "" {
 			summary = "No details."
+		}
+		if sole {
+			summary = tr(l, "wa.approval.sole") + " " + summary
 		}
 		tpl := whatsapp.TplApprovalRequest
 		msg = whatsapp.Message{Text: text, Buttons: []whatsapp.Button{{ID: tokens["approved"], Title: tr(l, "button.approve")}, {ID: tokens["rejected"], Title: tr(l, "button.reject")}},
@@ -404,19 +434,28 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 	if err != nil || !sent {
 		return err
 	}
-	_, sendErr := wa.Send(ctx, t.number, msg)
+	_, sendErr := wa.Send(ctx, t.addr, msg)
 	if sendErr != nil {
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `UPDATE whatsapp_notices SET error = $5 WHERE run_id = $1 AND step_id = $2 AND level = $3 AND user_id = $4`,
-				t.run, t.step, t.level, t.user, truncateErr(sendErr))
+			_, err := tx.Exec(ctx, `UPDATE whatsapp_notices SET error = $5 WHERE run_id = $1 AND step_id = $2 AND level = $3 AND user_id = $4 AND channel = $6`,
+				t.run, t.step, t.level, t.user, truncateErr(sendErr), t.channel)
 			return err
 		})
-		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(t.number), sendErr)
+		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(t.addr), sendErr)
 	}
 	return nil
 }
 
 var errApprovalClosed = errors.New("the approval was decided or has expired")
+
+// voteDetail is a vote's audit detail, marking a maker's approval allowed
+// as the only person who could decide it.
+func voteDetail(d map[string]any, res runtime.VoteResult) map[string]any {
+	if res.SelfApproved {
+		d["self_approved"] = true
+	}
+	return d
+}
 
 func truncateErr(err error) string {
 	s := err.Error()
@@ -429,22 +468,23 @@ func truncateErr(err error) string {
 // waResendApprovals answers "approvals": what is waiting for the person,
 // sent again with fresh buttons (at most three).
 func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
-	if !c.p.Can(PermApprovalDecide) {
+	if !c.p.mayDecideAny() {
 		return c.say(ctx, s, c.t("wa.approvals.denied", "org", c.tenant.Name))
 	}
 	var targets []approvalTarget
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, a.level FROM approvals a WHERE a.status = 'open'
-			AND (a.role IS NULL OR a.role = ANY ($1) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
+			AND ($3 OR a.role = ANY ($1))
+			AND (a.role IS NULL OR a.role = ANY ($1) OR 'owner' = ANY ($1) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
 			    AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
-			    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role = a.role)))
+			    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
 			AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)
-			ORDER BY a.requested_at LIMIT 3`, c.p.Roles, c.p.UserID)
+			ORDER BY a.requested_at LIMIT 3`, c.p.Roles, c.p.UserID, c.p.Can(PermApprovalDecide))
 		if err != nil {
 			return err
 		}
 		targets, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (approvalTarget, error) {
-			t := approvalTarget{user: c.p.UserID, number: c.number}
+			t := approvalTarget{user: c.p.UserID, channel: c.ch.Name(), addr: c.addr}
 			return t, r.Scan(&t.run, &t.step, &t.level)
 		})
 		return err
@@ -465,9 +505,10 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 
 // tokenRow is a decision token's stored claims.
 type tokenRow struct {
-	claims whatsapp.Claims
-	notice uuid.UUID
-	used   bool
+	claims  whatsapp.Claims
+	notice  uuid.UUID
+	used    bool
+	channel string // the chat channel it was sent on
 }
 
 var errTokenRefused = errors.New("this button or link is not valid any more")
@@ -481,15 +522,15 @@ func (s *Server) loadToken(ctx context.Context, tx pgx.Tx, tok string, purpose s
 		return row, errTokenRefused
 	}
 	var p string
-	err = tx.QueryRow(ctx, `SELECT purpose, run_id, step_id, level, user_id, notice, used_at IS NOT NULL FROM whatsapp_tokens WHERE nonce = $1 AND tenant_id = $2`,
-		c.Nonce[:], c.Tenant).Scan(&p, &c.Run, &c.Step, &c.Level, &c.User, &row.notice, &row.used)
+	err = tx.QueryRow(ctx, `SELECT purpose, run_id, step_id, level, user_id, notice, used_at IS NOT NULL, channel FROM whatsapp_tokens WHERE nonce = $1 AND tenant_id = $2`,
+		c.Nonce[:], c.Tenant).Scan(&p, &c.Run, &c.Step, &c.Level, &c.User, &row.notice, &row.used, &row.channel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, errTokenRefused
 	}
 	if err != nil {
 		return row, err
 	}
-	if p != c.Purpose || p != purpose || s.WhatsApp.Signer.Verify(c, mac, time.Now()) != nil {
+	if p != c.Purpose || p != purpose || s.chatSigner().Verify(c, mac, time.Now()) != nil {
 		return row, errTokenRefused
 	}
 	row.claims = c
@@ -518,14 +559,15 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 		}
 		tenant = c.tenants[i]
 		if p, err = s.principalOf(ctx, tenant.ID, c.p.UserID); err != nil {
-			return s.waSay(ctx, c.wa, c.number, tenant.Name, c.t("wa.cannot_act", "org", tenant.Name))
+			return s.waSay(ctx, c.ch, c.addr, tenant.Name, c.t("wa.cannot_act", "org", tenant.Name))
 		}
 	}
-	say := func(text string) error { return s.waSay(ctx, c.wa, c.number, tenant.Name, text) }
+	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
 	var row tokenRow
 	refusal := ""
 	var level int
 	var status string
+	var role *string
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		row, err = s.loadToken(ctx, tx, tok, whatsapp.PurposeDecide)
@@ -543,7 +585,7 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 			refusal = "used"
 			return nil
 		}
-		if err := tx.QueryRow(ctx, `SELECT status, level FROM approvals WHERE run_id = $1 AND step_id = $2 FOR UPDATE`, row.claims.Run, row.claims.Step).Scan(&status, &level); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT status, level, role FROM approvals WHERE run_id = $1 AND step_id = $2 FOR UPDATE`, row.claims.Run, row.claims.Step).Scan(&status, &level, &role); err != nil {
 			return err
 		}
 		// Single use: spending one button spends its pair.
@@ -556,7 +598,7 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 	if refusal != "" {
 		if refusal != "invalid" {
 			_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
-				return waAudit(ctx, tx, p, "approval.token.refused", row.claims.Run.String()+"/"+row.claims.Step, map[string]any{"reason": refusal})
+				return waAudit(ctx, tx, c.ch.Name(), p, "approval.token.refused", row.claims.Run.String()+"/"+row.claims.Step, map[string]any{"reason": refusal})
 			})
 		}
 		switch refusal {
@@ -572,7 +614,7 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 		return say(c.t("wa.approval.already", "status", c.t("approval.status."+status)))
 	case level != row.claims.Level:
 		return say(c.t("wa.approval.next_level"))
-	case !p.Can(PermApprovalDecide):
+	case !p.mayDecide(role):
 		return say(c.t("wa.approval.denied", "org", tenant.Name))
 	}
 	return s.waVote(ctx, c, tenant, p, row.claims, "", "button")
@@ -581,9 +623,9 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 // waVote records a decision made over WhatsApp, or hands it off for
 // step-up.
 func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Principal, cl whatsapp.Claims, stepUp, via string) error {
-	say := func(text string) error { return s.waSay(ctx, c.wa, c.number, tenant.Name, text) }
+	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
 	ref := runtime.RunRef{ID: cl.Run, TenantID: tenant.ID}
-	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: "whatsapp", StepUp: stepUp})
+	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: c.ch.Name(), StepUp: stepUp})
 	var su *runtime.StepUpError
 	switch {
 	case errors.As(err, &su):
@@ -597,7 +639,7 @@ func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Princ
 		return s.waHandoff(ctx, c, tenant, cl)
 	case errors.Is(err, runtime.ErrNotAllowed):
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
-			return waAudit(ctx, tx, p, "approval.decide.refused", cl.Run.String()+"/"+cl.Step, map[string]any{"decision": cl.Decision, "reason": err.Error(), "via": via})
+			return waAudit(ctx, tx, c.ch.Name(), p, "approval.decide.refused", cl.Run.String()+"/"+cl.Step, map[string]any{"decision": cl.Decision, "reason": err.Error(), "via": via})
 		})
 		reason := err.Error()
 		if i := strings.LastIndex(reason, ": not allowed"); i > 0 {
@@ -612,14 +654,19 @@ func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Princ
 		return err
 	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
-		return waAudit(ctx, tx, p, "approval.decide", cl.Run.String()+"/"+cl.Step, map[string]any{"decision": cl.Decision, "result": res.Status,
-			"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "via": via})
+		return waAudit(ctx, tx, c.ch.Name(), p, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
+			"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "via": via}, res))
 	}); err != nil {
 		return err
 	}
-	msg := c.t("wa.approval.recorded_approved", "step", cl.Step)
+	step := cl.Step
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT taskiem_step_name(wv.definition, $2) FROM runs r
+			JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version WHERE r.id = $1`, cl.Run, cl.Step).Scan(&step)
+	})
+	msg := c.t("wa.approval.recorded_approved", "step", step)
 	if cl.Decision == "rejected" {
-		msg = c.t("wa.approval.recorded_rejected", "step", cl.Step)
+		msg = c.t("wa.approval.recorded_rejected", "step", step)
 	}
 	switch res.Status {
 	case "approved":
@@ -636,14 +683,14 @@ func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Princ
 // app with a passkey or authenticator code (step-up; spec 11.2).
 func (s *Server) waHandoff(ctx context.Context, c *chat, tenant tenantRef, cl whatsapp.Claims) error {
 	if s.PublicURL == "" {
-		return s.waSay(ctx, c.wa, c.number, tenant.Name, c.t("wa.handoff.no_link"))
+		return s.waSay(ctx, c.ch, c.addr, tenant.Name, c.t("wa.handoff.no_link"))
 	}
 	h := cl
 	h.Purpose, h.Nonce = whatsapp.PurposeHandoff, whatsapp.NewNonce()
 	h.Expires = time.Unix(time.Now().Add(waHandoffTTL).Unix(), 0)
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO whatsapp_tokens (nonce, tenant_id, purpose, run_id, step_id, level, user_id, decision, notice, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, h.Nonce[:], tenant.ID, h.Purpose, h.Run, h.Step, h.Level, h.User, h.Decision, uuid.New(), h.Expires)
+		_, err := tx.Exec(ctx, `INSERT INTO whatsapp_tokens (nonce, tenant_id, purpose, run_id, step_id, level, user_id, decision, notice, expires_at, channel)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, h.Nonce[:], tenant.ID, h.Purpose, h.Run, h.Step, h.Level, h.User, h.Decision, uuid.New(), h.Expires, c.ch.Name())
 		return err
 	})
 	if err != nil {
@@ -656,15 +703,15 @@ func (s *Server) waHandoff(ctx context.Context, c *chat, tenant tenantRef, cl wh
 	}
 	// The token travels in the fragment: browsers do not send it to
 	// servers, so it stays out of access logs and Referer headers.
-	link := s.PublicURL + "/handoff#" + s.WhatsApp.Signer.Sign(h)
+	link := s.PublicURL + "/handoff#" + s.chatSigner().Sign(h)
 	verb := "approve"
 	if h.Decision == "rejected" {
 		verb = "reject"
 	}
 	what := verb + " " + h.Step
 	tpl := whatsapp.TplStepUpLink
-	_, err = c.wa.Send(ctx, c.number, whatsapp.Message{
-		Text:     c.wa.Prefix(tenant.Name) + c.t("wa.handoff."+verb, "step", h.Step, "link", link),
+	_, err = c.ch.Send(ctx, c.addr, whatsapp.Message{
+		Text:     c.ch.Prefix(tenant.Name) + c.t("wa.handoff."+verb, "step", h.Step, "link", link),
 		Template: &tpl, Vars: map[string]string{"tenant": tenant.Name, "what": what, "link": link}, Tenant: tenant.ID})
 	return err
 }
@@ -675,7 +722,7 @@ func (s *Server) waHandoff(ctx context.Context, c *chat, tenant tenantRef, cl wh
 func (s *Server) handoffFor(r *http.Request) (tokenRow, error) {
 	p := principalFrom(r.Context())
 	var row tokenRow
-	if s.WhatsApp == nil {
+	if len(s.chatChannelsOn()) == 0 {
 		return row, errWhatsAppOff
 	}
 	if p.UserID == uuid.Nil {
@@ -776,7 +823,7 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Store.VoteApproval(r.Context(), runtime.RunRef{ID: cl.Run, TenantID: p.TenantID}, cl.Step,
-		runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: "whatsapp", IP: clientIP(r), StepUp: stepUp})
+		runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: row.channel, IP: clientIP(r), StepUp: stepUp})
 	var su *runtime.StepUpError
 	switch {
 	case errors.As(err, &su):
@@ -792,7 +839,7 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var number *string
+	var addr string
 	err = s.tx(r, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `UPDATE whatsapp_tokens SET used_at = now() WHERE nonce = $1`, cl.Nonce[:]); err != nil {
 			return err
@@ -800,25 +847,28 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `DELETE FROM chat_sessions WHERE tenant_id = $1 AND user_id = $2 AND state = $3`, p.TenantID, p.UserID, stateStepUp); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(r.Context(), `SELECT number FROM taskiem_wa_numbers($1)`, []uuid.UUID{p.UserID}).Scan(&number); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		addrs, err := chatAddrsTx(r.Context(), tx, row.channel, []uuid.UUID{p.UserID})
+		if err != nil {
 			return err
 		}
-		return auditTx(r, tx, "approval.decide", cl.Run.String()+"/"+cl.Step, map[string]any{"decision": cl.Decision, "result": res.Status,
-			"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "channel": "whatsapp", "via": "handoff"})
+		addr = addrs[p.UserID]
+		return auditTx(r, tx, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
+			"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "channel": row.channel, "via": "handoff"}, res))
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if number != nil {
+	if addr != "" {
 		var name string
 		_ = s.tx(r, func(tx pgx.Tx) error {
 			return tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&name)
 		})
-		// Inside the window only: a confirmation is not worth a template.
-		if wa, err := s.WhatsApp.ForTenant(r.Context(), p.TenantID); err == nil {
-			l := s.chooseLang(r.Context(), p.TenantID, *number, "").Tag
-			_, _ = wa.Send(r.Context(), *number, whatsapp.Message{Text: wa.Prefix(name) + tr(l, "wa.handoff.recorded", "step", cl.Step, "status", tr(l, "approval.status."+res.Status))})
+		// On WhatsApp inside the window only: a confirmation is not worth a
+		// template.
+		if ch, err := s.chatChannelFor(r.Context(), row.channel, p.TenantID); err == nil {
+			l := s.chooseLang(r.Context(), p.TenantID, addr, "").Tag
+			_, _ = ch.Send(r.Context(), addr, whatsapp.Message{Text: ch.Prefix(name) + tr(l, "wa.handoff.recorded", "step", cl.Step, "status", tr(l, "approval.status."+res.Status))})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": cl.Run, "step_id": cl.Step, "decision": cl.Decision, "status": res.Status, "level": res.Level + 1, "levels": res.Levels})
@@ -832,25 +882,58 @@ func (s *Server) waNotifyRuns(ctx context.Context, tenant uuid.UUID) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `UPDATE whatsapp_run_watches w SET notified_at = now() FROM runs r
 			WHERE r.id = w.run_id AND w.notified_at IS NULL AND r.status IN ('completed', 'failed', 'cancelled', 'needs_reconciliation')
-			RETURNING w.run_id, w.user_id`)
+			RETURNING w.run_id, w.user_id, w.channel`)
 		if err != nil {
 			return err
 		}
-		type ended struct{ run, user uuid.UUID }
+		type ended struct {
+			run, user uuid.UUID
+			channel   string
+		}
 		done, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ended, error) {
 			var e ended
-			return e, r.Scan(&e.run, &e.user)
+			return e, r.Scan(&e.run, &e.user, &e.channel)
 		})
 		if err != nil {
 			return err
 		}
 		for _, e := range done {
 			run := e.run
-			if _, err := whatsapp.Enqueue(ctx, tx, whatsapp.OutboxItem{Tenant: tenant, Kind: whatsapp.OutboxRunOutcome, User: e.user, Run: &run},
-				"run:"+e.run.String()+":"+e.user.String()); err != nil {
+			if _, err := whatsapp.Enqueue(ctx, tx, whatsapp.OutboxItem{Tenant: tenant, Channel: e.channel, Kind: whatsapp.OutboxRunOutcome, User: e.user, Run: &run},
+				outboxKey(e.channel, "run:"+e.run.String()+":"+e.user.String())); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// runFailureText is why a run failed, in plain words: its last failed
+// step's error, naming the step by its name ("" when there is none).
+func (s *Server) runFailureText(ctx context.Context, tenant, run uuid.UUID) string {
+	var step string
+	var payload, def []byte
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT step_id, payload FROM run_events WHERE run_id = $1 AND type = 'StepFailed' ORDER BY seq DESC LIMIT 1`, run).Scan(&step, &payload); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT wv.definition FROM runs r JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version WHERE r.id = $1`, run).Scan(&def)
+	})
+	if err != nil {
+		return ""
+	}
+	var p struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(payload, &p) != nil || p.Error.Message == "" {
+		return ""
+	}
+	base, _, _ := strings.Cut(step, "[")
+	name := plain.StepsOf(def).Name(base)
+	if name == "" {
+		name = strings.ReplaceAll(base, "_", " ")
+	}
+	return plain.RunError(name, p.Error.Message)
 }

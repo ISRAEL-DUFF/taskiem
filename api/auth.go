@@ -49,18 +49,23 @@ const (
 	// and changing tables and rows.
 	PermTableRead = "table.read"
 	PermTableEdit = "table.edit"
+	// Storefronts and hosted forms (decisions 0036, 0037): the public
+	// pages and the websites allowed to embed them.
+	PermStorefrontManage = "storefront.manage"
+	// PermFormLinks mints one-time links to a link form (forms 8.4).
+	PermFormLinks = "form.links"
 )
 
 var allPermissions = []string{PermWorkflowRead, PermWorkflowEdit, PermWorkflowPublish, PermRunRead, PermRunStart, PermRunCancel,
 	PermRunResolve, PermApprovalDecide, PermPIIReveal, PermPIIErase, PermSecretManage, PermConnectionManage, PermMemberManage, PermAuditRead, PermGitManage, PermPolicyManage, PermConnectorManage, PermRoleManage, PermSCIM, PermAlertManage,
-	PermTableRead, PermTableEdit}
+	PermTableRead, PermTableEdit, PermStorefrontManage, PermFormLinks}
 
 // rolePermissions are the built-in roles (spec 13.3). Any other membership
 // role (e.g. "credit_officer") is a business role that only qualifies the
 // member for approval steps naming it, on top of approval.decide.
 var rolePermissions = map[string][]string{
 	"owner":    allPermissions,
-	"admin":    {PermWorkflowRead, PermWorkflowEdit, PermWorkflowPublish, PermRunRead, PermRunStart, PermRunCancel, PermRunResolve, PermSecretManage, PermConnectionManage, PermMemberManage, PermAuditRead, PermGitManage, PermPolicyManage, PermConnectorManage, PermRoleManage, PermSCIM, PermAlertManage, PermTableRead, PermTableEdit},
+	"admin":    {PermWorkflowRead, PermWorkflowEdit, PermWorkflowPublish, PermRunRead, PermRunStart, PermRunCancel, PermRunResolve, PermSecretManage, PermConnectionManage, PermMemberManage, PermAuditRead, PermGitManage, PermPolicyManage, PermConnectorManage, PermRoleManage, PermSCIM, PermAlertManage, PermTableRead, PermTableEdit, PermStorefrontManage, PermFormLinks},
 	"builder":  {PermWorkflowRead, PermWorkflowEdit, PermRunRead, PermRunStart, PermTableRead, PermTableEdit},
 	"operator": {PermWorkflowRead, PermRunRead, PermRunStart, PermRunCancel, PermRunResolve, PermTableRead},
 	"approver": {PermWorkflowRead, PermRunRead, PermApprovalDecide},
@@ -92,11 +97,58 @@ type Principal struct {
 	Invitee                   bool
 	inviteeEmail, inviteeName string
 	viaCookie                 bool
+	// Agent is set when a field agent acts in a business through a session
+	// (agents.go): TenantID is the business, UserID the agent's user, who
+	// is not a member; the permissions are agentPermissions.
+	Agent *AgentAccess
 }
 
 func (p *Principal) Can(perm string) bool { return p.Permissions[perm] }
 
+// businessRoles are the principal's roles that are not built in (a
+// "credit_officer"): each lets its holder decide approvals naming it.
+func (p *Principal) businessRoles() []string {
+	var out []string
+	for _, r := range p.Roles {
+		if _, builtin := rolePermissions[r]; !builtin {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// mayDecide reports whether the principal may decide an approval for role
+// (nil: any approver): with approval.decide, or by holding the business
+// role it names (no-technical-steps N3).
+func (p *Principal) mayDecide(role *string) bool {
+	if p.Can(PermApprovalDecide) {
+		return true
+	}
+	return role != nil && slices.Contains(p.businessRoles(), *role)
+}
+
+// mayDecideAny reports whether the principal may decide some approvals.
+func (p *Principal) mayDecideAny() bool {
+	return p.Can(PermApprovalDecide) || len(p.businessRoles()) > 0
+}
+
+// currentApprovalRole is an approval's current role.
+func currentApprovalRole(ctx context.Context, tx pgx.Tx, run uuid.UUID, step string) (*string, error) {
+	var role *string
+	err := tx.QueryRow(ctx, `SELECT role FROM approvals WHERE run_id = $1 AND step_id = $2`, run, step).Scan(&role)
+	return role, err
+}
+
+// HasRole reports whether the principal holds a membership role (an
+// owner counts for every role, as for approvals).
+func (p *Principal) HasRole(role string) bool {
+	return slices.Contains(p.Roles, role) || slices.Contains(p.Roles, "owner")
+}
+
 func (p *Principal) Actor() string {
+	if p.Agent != nil {
+		return "agent:" + p.Agent.Code
+	}
 	if p.EndUser != nil {
 		return p.EndUser.Actor()
 	}
@@ -118,6 +170,9 @@ func (p *Principal) Human() uuid.UUID {
 }
 
 func (p *Principal) ActorType() string {
+	if p.Agent != nil {
+		return "agent"
+	}
 	if p.EndUser != nil {
 		return "end_user"
 	}
@@ -196,6 +251,10 @@ var dummyHash = hashPassword(newToken())
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.resolve(r)
+		if errors.Is(err, errAgentSession) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "agent_session_ended": true})
+			return
+		}
 		if err != nil || p == nil {
 			writeErr(w, http.StatusUnauthorized, "authentication required")
 			return
@@ -204,7 +263,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you belong to no organisation yet: accept an invitation first", "invitations_only": true})
 			return
 		}
-		if p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
+		if p.Agent != nil && !agentAllowed(r.Method, r.URL.Path) {
+			writeErr(w, http.StatusForbidden, "in a business, a field agent works on its page and the tables behind it only")
+			return
+		}
+		if p.Agent == nil && p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "administrators sign in with a passkey: add one to continue", "enrol_passkey": true})
 			return
 		}
@@ -282,6 +345,10 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 		return nil, errors.New("no membership")
 	}
 	p.EnrolOnly = s.RequireAdminPasskeys && p.AuthMethod == "password" && isAdmin(p.Permissions)
+	if h := r.Header.Get(agentSessionHeader); h != "" {
+		// A field agent acting in a business (agents.go).
+		return s.agentPrincipal(ctx, &p, h)
+	}
 	return &p, nil
 }
 
@@ -471,6 +538,27 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		// What the member proves themselves with to change their factors.
 		if f, _, err := s.factorsOf(r.Context(), p.TenantID, p.UserID); err == nil {
 			out["factors"] = f
+		}
+	}
+	// What the web app shows: the technical parts only with Advanced on,
+	// and the business's name in its sidebar.
+	_ = s.tx(r, func(tx pgx.Tx) error {
+		on, _, err := s.advancedOf(r.Context(), tx, p.TenantID)
+		out["advanced"] = on
+		if err != nil {
+			return err
+		}
+		var business string
+		if err := tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err == nil {
+			out["tenant_name"] = business
+		}
+		return nil
+	})
+	// A field agent signed in as themselves lands on the agent app (N6).
+	if p.UserID != uuid.Nil && p.Agent == nil && p.KeyID == uuid.Nil {
+		var active bool
+		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM taskiem_agent_of($1) WHERE status = 'active')`, p.UserID).Scan(&active); err == nil && active {
+			out["field_agent"] = true
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

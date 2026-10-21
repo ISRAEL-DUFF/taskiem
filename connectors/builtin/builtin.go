@@ -7,7 +7,9 @@ import (
 	"github.com/israel-duff/taskiem/connectors/anchor"
 	"github.com/israel-duff/taskiem/connectors/breet"
 	"github.com/israel-duff/taskiem/connectors/dojah"
+	"github.com/israel-duff/taskiem/connectors/email"
 	"github.com/israel-duff/taskiem/connectors/flutterwave"
+	"github.com/israel-duff/taskiem/connectors/form"
 	"github.com/israel-duff/taskiem/connectors/gmail"
 	"github.com/israel-duff/taskiem/connectors/googlesheets"
 	"github.com/israel-duff/taskiem/connectors/interswitch"
@@ -18,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/mpesa"
 	"github.com/israel-duff/taskiem/connectors/mtnmomo"
 	"github.com/israel-duff/taskiem/connectors/mysql"
+	"github.com/israel-duff/taskiem/connectors/notify"
 	"github.com/israel-duff/taskiem/connectors/opay"
 	"github.com/israel-duff/taskiem/connectors/paystack"
 	"github.com/israel-duff/taskiem/connectors/postgres"
@@ -26,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/s3"
 	"github.com/israel-duff/taskiem/connectors/sftp"
 	"github.com/israel-duff/taskiem/connectors/slack"
+	"github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/connectors/telegram"
 	"github.com/israel-duff/taskiem/connectors/termii"
 	"github.com/israel-duff/taskiem/connectors/whatsapp"
@@ -50,6 +54,18 @@ type Options struct {
 	XenibaseURL string
 	// GoogleTokenURL overrides Google's OAuth token endpoint (tests).
 	GoogleTokenURL string
+	// Storefront binds the storefront platform connector's actions to the
+	// deployment's orders (docs/storefronts.md); nil: they fail plainly.
+	Storefront storefront.Ops
+	// Forms binds the forms platform connector (docs/forms.md); nil: its
+	// actions fail plainly.
+	Forms form.Ops
+	// Email binds the inbound email platform connector (docs/email.md);
+	// nil: its actions fail plainly.
+	Email email.Ops
+	// Notify delivers Tell me messages (notify@1) to the business's own
+	// people; nil: they fail plainly.
+	Notify notify.Teller
 }
 
 // Register adds every built-in connector to r.
@@ -83,6 +99,10 @@ func Register(r *connector.Registry, o Options) error {
 		mysql.New(),
 		s3.New(s3.Options{BaseURL: o.S3URL}),
 		sftp.New(),
+		storefront.New(o.Storefront),
+		form.New(o.Forms),
+		email.New(o.Email),
+		notify.New(o.Notify),
 	} {
 		if err := r.Register(c); err != nil {
 			return err

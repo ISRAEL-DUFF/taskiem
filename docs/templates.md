@@ -6,26 +6,30 @@ Ready workflows for small businesses (spec 11.1, SME tier): pick one, fill in a 
 
 | Id | What it does | Connectors |
 | --- | --- | --- |
-| `debtor-reminder-sms` | Every week, text each customer on the debtors sheet how much they still owe | Google Sheets, Termii |
+| `daily-reminder` | Every day at the time you choose, remind the owner of what they asked: nothing to connect, the first starter | Tell me |
+| `debtor-reminder-sms` | Every week, text each customer on the debtors sheet how much they still owe | Google Sheets, Tell me |
 | `debtor-reminder-whatsapp` | The same by an approved WhatsApp template | Google Sheets, WhatsApp |
-| `debtor-reminder-table` | Every week, text each customer in the debtors [data table](data-tables.md) who still has a balance; no spreadsheet | Xenibase (the `data_tables` connection), Termii |
-| `invoice-follow-up` | After an invoice, wait a few days, check with Paystack, remind the customer if unpaid | Paystack, Termii |
-| `transfer-received-notify` | Text the owner about each transfer into the Moniepoint (Monnify) account and log it in a sheet | Moniepoint, Termii, Google Sheets |
-| `daily-sales-summary` | Every evening, add up today's sales from the sales sheet and text the owner | Google Sheets, Termii |
+| `debtor-reminder-table` | Every week, text each customer in the debtors [data table](data-tables.md) who still has a balance; no spreadsheet | Xenibase (the `data_tables` connection), Tell me |
+| `invoice-follow-up` | After an invoice, wait a few days, check with Paystack, remind the customer if unpaid | Paystack, Tell me |
+| `transfer-received-notify` | Tell the owner about each transfer into the Moniepoint (Monnify) account and log it in a sheet | Moniepoint, Tell me, Google Sheets |
+| `daily-sales-summary` | Every evening, add up today's sales from the sales sheet and tell the owner | Google Sheets, Tell me |
 | `sales-ledger-sheet` | Record every Paystack payment in a ledger sheet | Paystack, Google Sheets |
 | `weekly-balance-email` | Every week, email the owner the Paystack and Moniepoint balances | Paystack, Moniepoint, Gmail |
-| `payment-thank-you-sms` | Thank customers by SMS when Paystack confirms their payment | Paystack, Termii |
+| `payment-thank-you-sms` | Thank customers by SMS when Paystack confirms their payment | Paystack, Tell me |
 | `payment-receipt-whatsapp` | Send customers an approved WhatsApp receipt when they pay | Paystack, WhatsApp |
-| `new-customer-welcome` | Welcome new sign-ups by SMS and add them to the customer sheet | Termii, Google Sheets |
-| `new-order-alert-sms` | Text the owner each new order from the online shop | Termii |
-| `low-balance-alert` | Text the owner when the Paystack balance drops below a level | Paystack, Termii |
-| `failed-transfer-alert` | Text the owner and email the accountant when a transfer fails or is reversed | Paystack, Termii, Gmail |
-| `stock-reorder-alert` | Every morning, text the owner the items at or below their reorder level | Google Sheets, Termii |
-| `payroll-reminder` | Before payday, remind the owner by SMS and the accountant by email | Termii, Gmail |
-| `salary-payout-approval` | On payday, pay each person on the staff sheet by Paystack transfer after the owner approves, and text them | Google Sheets, Paystack, Termii |
-| `supplier-payment-approval` | Pay a supplier invoice by Paystack transfer after approval and text the owner the outcome | Paystack, Termii |
-| `kyc-bvn-check` | Check an applicant's BVN with Dojah; welcome them if the name matches, flag it otherwise | Dojah, Termii, Gmail |
+| `new-customer-welcome` | Welcome new sign-ups by SMS and add them to the customer sheet | Tell me, Google Sheets |
+| `new-order-alert-sms` | Tell the owner each new order from the online shop (needs a developer: it starts from a web address the shop calls) | Tell me |
+| `low-balance-alert` | Tell the owner when the Paystack balance drops below a level | Paystack, Tell me |
+| `failed-transfer-alert` | Tell the owner and email the accountant when a transfer fails or is reversed | Paystack, Tell me, Gmail |
+| `stock-reorder-alert` | Every morning, tell the owner the items at or below their reorder level | Google Sheets, Tell me |
+| `payroll-reminder` | Before payday, remind the owner on WhatsApp or Telegram and the accountant by email | Tell me, Gmail |
+| `salary-payout-approval` | On payday, pay each person on the staff sheet by Paystack transfer after the owner approves, and text them | Google Sheets, Paystack, Tell me |
+| `supplier-payment-approval` | Pay a supplier invoice by Paystack transfer after approval and tell the owner the outcome | Paystack, Tell me |
+| `kyc-bvn-check` | Check an applicant's BVN with Dojah; welcome them if the name matches, flag it otherwise | Dojah, Tell me, Gmail |
 | `xenibase-new-row-whatsapp` | When a row is inserted into a Xenibase table, send the number in it an approved WhatsApp template (Taskiem creates and removes the Xenibase webhook itself) | Xenibase, WhatsApp |
+
+
+**Tell me** is `notify@1`, built in: no connection or account elsewhere ([Tell me](integrations/notify.md)). Messages to the owner and staff go to the WhatsApp or Telegram they linked to Taskiem, or by email; texts to customers go by Taskiem's own SMS and count in the plan's `sms_monthly`. Termii stays available for a business texting its own customers in bulk from its own account. Templates that start from a web address another system calls (a webhook) are marked **needs a developer** (`needs_developer` in `GET /v1/templates`) and offered after the others; the first starters need no developer.
 
 Every template that moves money does so after an approval step and with an idempotency key, so a retry never pays twice. Every one is a valid wd/v1 definition: `templates_test.go` fills each with its example values and checks that it passes the publishing checks, uses exactly the connectors it declares, has no policy finding, runs its generated dry-run happy path, reads aloud as plain steps without an expression, and round-trips through flow code (spec 10.2) unchanged.
 
@@ -41,6 +45,18 @@ Each template has named, typed and described parameters:
 | `time` | A time of day: "09:30", "9am", "5:30 pm" |
 | `weekday` | A day: "Friday", "fri", "Fridays" |
 | `connection` | The name of the tenant's connection for the template's connector (default `main`) |
+
+**Pickers** (no-technical-steps N8). A parameter's `picker` says how the web app has a person choose it instead of typing an id, and `from` names the parameter it depends on:
+
+| `picker` | Chosen as | `from` |
+| --- | --- | --- |
+| `sheet` | A pasted Google Sheets link, opened to show the sheet's name (`POST /v1/sheets/resolve`). The value may also be the link: its id is taken | |
+| `sheet_tab` | A tab of that sheet, by name. A bare name is the whole tab; a name with spaces is quoted (`'Staff list'`) | the `sheet` parameter |
+| `table`, `column` | One of the business's tables, and a column of it | `column`: the `table` parameter |
+| `role` | One of the business's roles (`GET /v1/approver-roles`) | |
+| `whatsapp_template`, `whatsapp_language` | An approved WhatsApp template by what it says; its language is filled in (`GET /v1/whatsapp/templates`) | the language: the template parameter |
+
+A run form's field with `"format": "paystack-recipient"` asks for a bank and a 10-digit account number, shows the name on the account (`POST /v1/paystack/resolve`) and, once the person confirms it, saves the recipient (`POST /v1/paystack/recipients`); the field's value is Paystack's recipient code, never shown. Amounts are in naira; phone numbers are taken in any form. `TestEveryDetailIsOwnerShaped` keeps every template that does not need a developer free of ids, ranges, kobo and patterns to type.
 
 Required parameters without a default must be given; optional ones take their default. A value that does not fit is refused by name (`400 invalid_params`, with `params: [{param, message}]`), as is a parameter the template does not have. **No value may start with `=`** or contain `{{`: a parameter is data, never an expression.
 

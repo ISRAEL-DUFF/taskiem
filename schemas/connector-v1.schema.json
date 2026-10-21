@@ -76,7 +76,34 @@
               "key": { "$ref": "#/$defs/name" },
               "label": { "type": "string" },
               "secret": { "type": "boolean", "default": false },
-              "required": { "type": "boolean", "default": true }
+              "required": { "type": "boolean", "default": true },
+              "help": { "type": "string", "description": "One line, in plain words, for the person connecting." },
+              "where": { "type": "string", "description": "Where the value is in the provider's dashboard, e.g. Paystack → Settings → API Keys & Webhooks." },
+              "link": { "type": "string", "pattern": "^https://", "description": "The provider's page that shows the value." },
+              "prefixes": {
+                "description": "What a right value starts with; mode names a choice offered to the person (live or test), shown with its label.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["prefix"],
+                  "properties": {
+                    "prefix": { "type": "string", "minLength": 1 },
+                    "mode": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+                    "label": { "type": "string" }
+                  }
+                }
+              },
+              "refuse": {
+                "description": "Values that are the wrong one (a public key), refused with a plain message.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["prefix", "message"],
+                  "properties": { "prefix": { "type": "string", "minLength": 1 }, "message": { "type": "string", "minLength": 1 } }
+                }
+              }
             }
           }
         },
@@ -91,6 +118,17 @@
             "revoke_url": { "type": "string", "pattern": "^(https://|\\$\\{server\\}/)" },
             "scopes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
             "pkce": { "const": true },
+            "authorize_params": {
+              "description": "Extra query parameters on the consent URL (Google: access_type offline, prompt consent, for a refresh token).",
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            },
+            "platform_client_fields": {
+              "description": "Auth fields filled from Taskiem's own registration with the provider, for connectors that refresh tokens themselves: id and secret.",
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/name" },
+              "additionalProperties": { "enum": ["id", "secret"] }
+            },
             "fields_from_token": {
               "description": "Auth fields filled from the token answer: a field of the answer, one element of a list field (project_ids[0]), or ${server}.",
               "type": "object",
@@ -235,6 +273,19 @@
         "registration": { "enum": ["manual", "remote"], "description": "manual (default): the provider is pointed at Taskiem's ingest URL by hand. remote: Taskiem creates, updates and deletes the provider's subscription as workflows using the trigger are deployed and removed, and verifies deliveries with the secret the provider returned (decision 0021); the connector supplies a registrar." },
         "options": { "$ref": "#/$defs/jsonSchema", "description": "JSON Schema of the workflow trigger's options (trigger.config.options in wd/v1): what to subscribe to at the provider, and how to complete events." },
         "test_event": { "$ref": "#/$defs/expr", "description": "Marks a delivery the provider sends to test the endpoint: it is verified and acknowledged, and starts only workflows that list its event by name." },
+        "poll": {
+          "description": "Taskiem also asks the provider itself, for businesses that have not set the webhook up: a read action listing records since a time, each delivered as {event, data} signed with the connection's secret, so it takes the webhook's own checks and is taken once either way.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "since", "items", "event"],
+          "properties": {
+            "action": { "$ref": "#/$defs/name" },
+            "since": { "$ref": "#/$defs/name" },
+            "items": { "$ref": "#/$defs/expr" },
+            "event": { "$ref": "#/$defs/expr" },
+            "every": { "type": "string", "pattern": "^[0-9]+(m|h)$" }
+          }
+        },
         "route": {
           "type": "object",
           "additionalProperties": false,
