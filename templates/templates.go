@@ -29,6 +29,7 @@ package templates
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,7 @@ import (
 	"math"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,15 +66,21 @@ type Param struct {
 	Maximum     *float64 `json:"maximum,omitempty"`
 	MaxLength   int      `json:"max_length,omitempty"`
 	// Connector, for a connection parameter: the connector it names a
-	// connection of.
-	Connector string `json:"connector,omitempty"`
+	// connection of. Capability, instead: the capabilities its rail must
+	// declare (decision 0044), for a connection a capability step uses;
+	// any rail that can do them is offered.
+	Connector  string   `json:"connector,omitempty"`
+	Capability []string `json:"capability,omitempty"`
 	// Picker is how a person chooses the value instead of typing an id
 	// (no-technical-steps N8): sheet, sheet_tab, table, column, role,
-	// whatsapp_template or whatsapp_language. From names the parameter it
-	// depends on: a tab's spreadsheet, a column's table, a language's
-	// template.
-	Picker string `json:"picker,omitempty"`
-	From   string `json:"from,omitempty"`
+	// whatsapp_template, whatsapp_language, slack_channel, or choice: one
+	// of a connector's pickers, named by Choices ("mailchimp:audiences").
+	// From names the parameter it depends on: a tab's spreadsheet, a
+	// column's table, a language's template, a channel's Slack connection,
+	// a choice's connection.
+	Picker  string `json:"picker,omitempty"`
+	From    string `json:"from,omitempty"`
+	Choices string `json:"choices,omitempty"`
 
 	re *regexp.Regexp
 }
@@ -83,6 +91,39 @@ type Need struct {
 	Connector string `json:"connector,omitempty"`
 	Why       string `json:"why"`
 }
+
+// Table is a data table a template works on. When the template is used,
+// Taskiem makes the table for the business if it does not exist yet
+// (docs/templates.md, "Tables a template makes"). Its name is a plain
+// table name, or a marker naming a string parameter with the table picker
+// ({{table}}), so the person may point the template at a table of their
+// own instead.
+type Table struct {
+	Name        string   `json:"name"`
+	Title       string   `json:"title,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Columns     []Column `json:"columns"`
+}
+
+// Column is a column of a template's table, as the Tables page takes one.
+type Column struct {
+	Name     string `json:"name"`
+	Title    string `json:"title,omitempty"`
+	Type     string `json:"type"`
+	Required bool   `json:"required,omitempty"`
+	// Personal marks a column as personal data; left out, phone and email
+	// columns are personal and the rest are not.
+	Personal *bool `json:"personal,omitempty"`
+}
+
+// ColumnTypes are the data tables' column types (engine/datatables.Types;
+// the API's test keeps them the same).
+var ColumnTypes = []string{"text", "integer", "number", "boolean", "date", "datetime", "phone", "email", "json"}
+
+var tableName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// reservedColumns are the columns every table already has.
+var reservedColumns = map[string]bool{"id": true, "created_at": true, "updated_at": true}
 
 // Template is one library entry.
 type Template struct {
@@ -97,10 +138,38 @@ type Template struct {
 	Connectors []string `json:"connectors"`
 	// Variables are tenant variables the workflow reads (personal data
 	// such as an owner's phone number lives there, not in parameters).
-	Variables  []Need          `json:"variables,omitempty"`
-	Params     []Param         `json:"params"`
+	Variables []Need  `json:"variables,omitempty"`
+	Params    []Param `json:"params"`
+	// Tables are the data tables the workflow reads and writes, made for
+	// the business when the template is used if they do not exist.
+	Tables     []Table         `json:"tables,omitempty"`
 	Definition json.RawMessage `json:"definition"`
+	// SupersededBy names the template that replaces this one: it is no
+	// longer offered, but workflows made from it keep working and are
+	// offered the upgrade.
+	SupersededBy string `json:"superseded_by,omitempty"`
+	// Product is the product the template works around (payrolla:
+	// decision 0044). Retrieval offers the template only for a goal that
+	// names the product, and then above the rest, so "salaries calculated
+	// in Payrolla" meets Payrolla's templates, never one that pays the
+	// staff itself.
+	Product string `json:"product,omitempty"`
+	// Requires are words a goal must name one of for retrieval to offer
+	// the template, and which then add requiredBonus: the invoice
+	// templates need "invoice" (or "bill"), so loans overdue in a
+	// database never meet chase-overdue-invoices, and "send an invoice"
+	// meets send-invoice although invoices are named in several
+	// templates' titles.
+	Requires []string `json:"requires,omitempty"`
+	// Callable marks a template another workflow may use as a step
+	// (decision 0047), with its run inputs and Outputs as its interface.
+	Callable bool     `json:"callable,omitempty"`
+	Outputs  []Output `json:"outputs,omitempty"`
 }
+
+// CapabilityPrefix marks a capability among a template's connectors:
+// capability:pay_bank is any rail that can pay bank accounts.
+const CapabilityPrefix = "capability:"
 
 // Library is the set of templates.
 type Library struct {
@@ -137,7 +206,11 @@ var paramName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 // pickers are the choosers a parameter may name, with whether it needs
 // From.
-var pickers = map[string]bool{"sheet": false, "sheet_tab": true, "table": false, "column": true, "role": false, "whatsapp_template": false, "whatsapp_language": true}
+var pickers = map[string]bool{"sheet": false, "sheet_tab": true, "table": false, "column": true, "role": false, "whatsapp_template": false, "whatsapp_language": true,
+	"slack_channel": true, "choice": true}
+
+// choicesRe is a choice picker's connector and picker ("mailchimp:audiences").
+var choicesRe = regexp.MustCompile(`^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$`)
 
 var paramTypes = map[string]bool{"string": true, "text": true, "integer": true, "number": true, "boolean": true, "time": true, "weekday": true, "connection": true}
 
@@ -154,13 +227,8 @@ func Load(fsys fs.FS) (*Library, error) {
 		if err != nil {
 			return nil, err
 		}
-		var t Template
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&t); err != nil {
-			return nil, fmt.Errorf("%s: %w", n, err)
-		}
-		if err := t.check(); err != nil {
+		t, err := Parse(raw)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", n, err)
 		}
 		if want := strings.TrimSuffix(path.Base(n), ".json"); t.ID != want {
@@ -169,10 +237,53 @@ func Load(fsys fs.FS) (*Library, error) {
 		if lib.byID[t.ID] != nil {
 			return nil, fmt.Errorf("%s: duplicate id %q", n, t.ID)
 		}
-		lib.byID[t.ID] = &t
-		lib.list = append(lib.list, &t)
+		lib.byID[t.ID] = t
+		lib.list = append(lib.list, t)
+	}
+	for _, t := range lib.list {
+		if s := t.SupersededBy; s != "" && (lib.byID[s] == nil || lib.byID[s].SupersededBy != "") {
+			return nil, fmt.Errorf("%s: superseded_by %q is not a template that is offered", t.ID, s)
+		}
+		for _, req := range t.Requires {
+			if len(Words(req)) == 0 {
+				return nil, fmt.Errorf("%s: requires %q has no word retrieval compares", t.ID, req)
+			}
+		}
 	}
 	return lib, nil
+}
+
+// Parse reads one template, as a library file or a pinned copy holds it,
+// and checks it.
+func Parse(raw []byte) (*Template, error) {
+	var t Template
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&t); err != nil {
+		return nil, err
+	}
+	if err := t.check(); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// Pinned is a template as a version pins it (its JSON, which Parse reads
+// back, with its keys sorted) and that JSON's SHA-256, which tells a
+// pinned copy from the library's however the copy was stored.
+func (t *Template) Pinned() (raw, digest []byte, err error) {
+	if raw, err = json.Marshal(t); err != nil {
+		return nil, nil, err
+	}
+	var v any
+	if err = json.Unmarshal(raw, &v); err != nil {
+		return nil, nil, err
+	}
+	if raw, err = json.Marshal(v); err != nil {
+		return nil, nil, err
+	}
+	sum := sha256.Sum256(raw)
+	return raw, sum[:], nil
 }
 
 var marker = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)(?::([a-z]+))?\s*\}\}`)
@@ -197,8 +308,17 @@ func (t *Template) check() error {
 		if p.Title == "" || p.Description == "" {
 			return fmt.Errorf("parameter %q: title and description are required", p.Name)
 		}
+		if p.Type == "connection" && (p.Connector == "") == (len(p.Capability) == 0) {
+			return fmt.Errorf("parameter %q: a connection names a connector or the capabilities its rail needs, not both", p.Name)
+		}
+		if p.Type != "connection" && (p.Connector != "" || len(p.Capability) > 0) {
+			return fmt.Errorf("parameter %q: only a connection names a connector or capabilities", p.Name)
+		}
 		if needsFrom, ok := pickers[p.Picker]; p.Picker != "" && (!ok || needsFrom != (p.From != "")) {
 			return fmt.Errorf("parameter %q: picker %q (from %q) is not one Taskiem has", p.Name, p.Picker, p.From)
+		}
+		if (p.Picker == "choice") != (p.Choices != "") || p.Choices != "" && !choicesRe.MatchString(p.Choices) {
+			return fmt.Errorf("parameter %q: a choice picker names its connector's picker in choices (mailchimp:audiences), and only it does", p.Name)
 		}
 		if p.Pattern != "" {
 			re, err := regexp.Compile(p.Pattern)
@@ -231,16 +351,94 @@ func (t *Template) check() error {
 		}
 		used[m[1]] = true
 	}
+	for _, tb := range t.Tables {
+		if m := marker.FindStringSubmatch(tb.Name); m != nil && m[0] == tb.Name && seen[m[1]] {
+			used[m[1]] = true // a table the person chooses
+		}
+	}
 	for _, p := range t.Params {
 		if !used[p.Name] {
 			return fmt.Errorf("parameter %q is not used by the definition", p.Name)
 		}
 	}
-	return nil
+	tables := map[string]bool{}
+	for _, tb := range t.Tables {
+		if m := marker.FindStringSubmatch(tb.Name); m != nil && m[0] == tb.Name {
+			p, ok := t.Param(m[1])
+			if !ok || p.Picker != "table" || m[2] != "" {
+				return fmt.Errorf("table %q: the marker must name a parameter with the table picker", tb.Name)
+			}
+		} else if !tableName.MatchString(tb.Name) || strings.HasPrefix(tb.Name, "xb_") || strings.HasPrefix(tb.Name, "pg_") {
+			return fmt.Errorf("table %q: the name must be lower-case letters, digits and underscores, starting with a letter", tb.Name)
+		}
+		if tables[tb.Name] {
+			return fmt.Errorf("table %q is declared twice", tb.Name)
+		}
+		tables[tb.Name] = true
+		if len(tb.Columns) == 0 {
+			return fmt.Errorf("table %q has no columns", tb.Name)
+		}
+		cols := map[string]bool{}
+		for _, c := range tb.Columns {
+			switch {
+			case !tableName.MatchString(c.Name) || reservedColumns[c.Name]:
+				return fmt.Errorf("table %q: the column name %q is not allowed", tb.Name, c.Name)
+			case cols[c.Name]:
+				return fmt.Errorf("table %q has the column %q twice", tb.Name, c.Name)
+			case !slices.Contains(ColumnTypes, c.Type):
+				return fmt.Errorf("table %q: the column %q has the unknown type %q", tb.Name, c.Name, c.Type)
+			}
+			cols[c.Name] = true
+		}
+	}
+	return t.checkCallable()
 }
 
-// List returns every template, in id order.
+// TablesFor returns the template's tables with their names resolved from
+// the parameter values (a {{table}} marker takes the chosen table's name),
+// as Instantiate would see them: values that do not fit are ignored, since
+// Instantiate refuses them first.
+func (t *Template) TablesFor(values map[string]any) []Table {
+	vals, _, err := t.Resolve(values)
+	if err != nil {
+		vals = map[string]any{}
+	}
+	out := make([]Table, 0, len(t.Tables))
+	for _, tb := range t.Tables {
+		if m := marker.FindStringSubmatch(tb.Name); m != nil && m[0] == tb.Name {
+			name := ""
+			if v, ok := vals[m[1]]; ok {
+				name, _ = v.(string)
+			} else if p, ok := t.Param(m[1]); ok {
+				if v, err := p.Coerce(p.Example); err == nil {
+					name, _ = v.(string)
+				}
+			}
+			if !tableName.MatchString(name) {
+				continue
+			}
+			tb.Name = name
+		}
+		out = append(out, tb)
+	}
+	return out
+}
+
+// List returns every template, in id order, superseded ones included
+// (workflows made from them still load them).
 func (l *Library) List() []*Template { return l.list }
+
+// Offered returns the templates offered to people: every one not
+// superseded, in id order.
+func (l *Library) Offered() []*Template {
+	var out []*Template
+	for _, t := range l.list {
+		if t.SupersededBy == "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
 // Get returns a template by id.
 func (l *Library) Get(id string) (*Template, bool) {
@@ -312,6 +510,9 @@ func (p *Param) Coerce(v any) (any, error) {
 			return nil, errors.New("must be text")
 		}
 		if s == "" {
+			if d, ok := p.Default.(string); ok && d == "" {
+				return "", nil // optional, and left blank on purpose
+			}
 			return nil, errors.New("must not be empty")
 		}
 		limit := p.MaxLength
@@ -344,6 +545,9 @@ func (p *Param) Coerce(v any) (any, error) {
 		return s, nil
 	case "connection":
 		s, ok := v.(string)
+		if ok && s == "" && len(p.Capability) > 0 {
+			return "", nil // the only connection whose rail can do it
+		}
 		if !ok || !connName.MatchString(s) {
 			return nil, errors.New("must be a connection name (letters, digits, '.', '_' or '-')")
 		}

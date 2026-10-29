@@ -25,7 +25,8 @@ Taskiem can talk to people on [WhatsApp](whatsapp.md), [USSD](ussd.md) and SMS i
 - *phrases*: whole messages that mean a command (`wetin fail today` is `status`);
 - *prefixes*: words that start one, followed by what it is about (`abeg run payroll`, `bẹ̀rẹ̀ payroll`);
 - *fillers*: polite words a command may start with (`abeg`, `biko`, `don allah`);
-- *markers*: words typical of the language, used to recognise it.
+- *markers*: words typical of the language, used to recognise it;
+- *for_words*: the word for "for" in an invoice or an expense (`fún`, `don`, `maka`), besides English's `for` ([invoices and money](whatsapp.md#invoices-and-money-in-other-languages)).
 
 Messages are compared without case, accents or tone marks, so `bẹ́ẹ̀ni` and `beeni` match. English commands always work, whatever the language. Yes, no and cancel come only from these lists.
 
@@ -38,7 +39,7 @@ Messages are compared without case, accents or tone marks, so `bẹ́ẹ̀ni` an
 
 A number's language is the person's, not the tenant's (`channel_languages`, reached only through two functions). It applies in every organisation where that language is on.
 
-**When the word lists do not match.** In a language other than English, the message goes to the [model layer](ai.md) with its language named (`engine/ai/intent`). The model may only route: help, status, approvals, switch, run, build or language, with a short argument. It can never confirm, cancel or answer yes. What it returns is then handled exactly as the typed command, with the person's permissions, so `run` still ends in a summary and an explicit **yes**. The call is redacted, counts against the tenant's AI budget, is limited per number and is recorded in `ai_interactions` with kind `intent`. Without a model, or over budget, the message is simply not understood. A build goal in another language goes to the builder with its language named.
+**When the word lists do not match.** In a language other than English, the message goes to the [model layer](ai.md) with its language named (`engine/ai/intent`). The model may only route: help, status, approvals, switch, run, build or language, with a short argument. It can never confirm, cancel or answer yes. What it returns is then handled exactly as the typed command, with the person's permissions, so `run` still ends in a summary and an explicit **yes**. The call is redacted, counts against the tenant's AI budget, is limited per number and is recorded in `ai_interactions` with kind `intent`. Without a model, on a plan without the `ai` feature, or over budget, the message is simply not understood. A build goal in another language goes to the builder with its language named.
 
 **USSD and SMS.** USSD answers within two seconds and its input is digits. When more than one language is on for the tenant and its menu starts with a menu screen, the session's opening screen ends with `0. Language` (0 is never an option there). It lists the languages on by their own names; the caller picks one by number, or `0` to go back. The choice is recorded for the number like `language <name>` on WhatsApp, the opening screen comes back with a line naming it (marked draft until reviewed), and the menu goes on from there: `0*2*1` is the language list, the second language, then option 1. A line is added only while the screen stays within the menu's size, and a menu that starts by asking for input gets no entry. Taskiem's own USSD screens and SMS use the caller's language when one is recorded, else the tenant's default. The tenant's menu is its own words and does not change. Both are folded to plain ASCII (accents and tone marks dropped, `ɗ` written `d`), because USSD screens and SMS carry the GSM 7-bit alphabet. A test keeps these texts within 160 characters.
 
@@ -86,7 +87,7 @@ A native speaker of the language, ideally two who check each other, reviews it.
 
 1. Open `engine/lang/messages/<language>.json` beside `en.json`. For each entry, read the English `context` (where it is sent) and the draft. Fix the text. Keep every `{placeholder}` and every `*command*` word exactly as in English: commands are matched in English as well. Keep it short: buttons hold 20 characters, and USSD and SMS texts are folded to ASCII and must fit 160 characters (the tests check both).
 2. Set `"reviewed": true` on each entry you checked.
-3. Do the same for `engine/lang/intents/<language>.json`: the phrases and prefixes people would really type, and fillers and markers that are common in the language but not in English or the other three. A word must not mean a different command in English (a test checks).
+3. Do the same for `engine/lang/intents/<language>.json`: the phrases and prefixes people would really type, and fillers and markers that are common in the language but not in English or the other three, the invoice, expense and cash words (`invoice`, `expense`, `cash_in`, `cash_out`) and `for_words`. A word must not mean a different command in English (a test checks).
 4. Add yourself to `"reviewers"` with the date (`"Ada Obi, 2026-11-02"`). When every entry is reviewed, set the file's `"reviewed": true` and change `"status"` from DRAFT to a line saying who reviewed it and when. A test refuses entries marked reviewed with no reviewer named.
 5. Run `go test ./engine/lang/` and open a pull request. The tester then uses the language on a test number, including voice notes, and records what failed.
 

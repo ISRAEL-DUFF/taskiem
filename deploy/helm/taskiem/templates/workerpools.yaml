@@ -16,7 +16,7 @@ roles.worker. */ -}}
 {{- fail (printf "workerPools: %q is listed twice" $p.name) }}
 {{- end }}
 {{- $_ := set $seen $p.name true }}
-{{- $queues := default "connector,sandbox" $p.queues }}
+{{- $queues := default "connector,sandbox,ai" $p.queues }}
 {{- if has "container" (splitList "," $queues) }}
 {{- fail (printf "workerPools: %q: the container queue runs only in the shared container worker pool (containerSteps)" $p.name) }}
 {{- end }}
@@ -64,8 +64,9 @@ spec:
       {{- end }}
       securityContext:
         {{- include "taskiem.podSecurityContext" $root | nindent 8 }}
-      # Runs finish their current step on SIGTERM; give them time.
-      terminationGracePeriodSeconds: 60
+      # SIGTERM: not ready at once, serve for shutdown.delaySeconds, then
+      # finish in-flight steps (docs/reliability.md#graceful-shutdown).
+      terminationGracePeriodSeconds: {{ include "taskiem.gracePeriod" $root }}
       containers:
         - name: taskiem
           image: {{ include "taskiem.image" $root }}
@@ -81,6 +82,7 @@ spec:
           env:
             - name: TASKIEM_DATABASE_POOL
               value: {{ default 10 $p.databasePool | quote }}
+            {{- include "taskiem.shutdownEnv" $root | nindent 12 }}
             - name: TASKIEM_WORKER_QUEUES
               value: {{ $queues | quote }}
             - name: TASKIEM_WORKER_POOL

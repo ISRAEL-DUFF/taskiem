@@ -8,6 +8,10 @@
 #   docker compose -f deploy/docker-compose.yml run --rm -e TASKIEM_BOOTSTRAP_PASSWORD='change me please' \
 #       taskiem bootstrap --tenant "My company" --email me@example.com
 #   open http://localhost:8080
+#
+# Postgres (password postgres), metrics and object storage are published on
+# 127.0.0.1 only: Docker's published ports bypass a host firewall such as
+# ufw.
 name: taskiem
 
 x-taskiem-env: &taskiem-env
@@ -24,6 +28,14 @@ x-taskiem-env: &taskiem-env
   TASKIEM_WEB_DIR: /web
   # Plain HTTP on localhost; set true behind TLS.
   TASKIEM_SECURE_COOKIES: "false"
+  # Provider endpoints (docs/operations.md); empty uses the connector's
+  # default. iswallet and Payrolla connections are live or test, chosen
+  # when made: the *_URL is live's (each provider's production by
+  # default), *_TEST_URL test's (each provider's sandbox by default).
+  TASKIEM_ISWALLET_URL: ${TASKIEM_ISWALLET_URL:-}
+  TASKIEM_ISWALLET_TEST_URL: ${TASKIEM_ISWALLET_TEST_URL:-}
+  TASKIEM_PAYROLLA_URL: ${TASKIEM_PAYROLLA_URL:-}
+  TASKIEM_PAYROLLA_TEST_URL: ${TASKIEM_PAYROLLA_TEST_URL:-}
 
 services:
   postgres:
@@ -31,7 +43,7 @@ services:
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: taskiem
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -70,7 +82,10 @@ services:
     build: { context: .., args: { VERSION: dev } }
     command: ["serve", "--role", "all"]
     environment: *taskiem-env
-    ports: ["8080:8080", "9090:9090"]
+    ports: ["8080:8080", "127.0.0.1:9090:9090"]
+    # Workers let in-flight steps finish for TASKIEM_WORKER_DRAIN (30s)
+    # before releasing them; Docker's default is SIGKILL after 10s.
+    stop_grace_period: 45s
     volumes: [archive:/var/lib/taskiem/archive, anchors:/var/lib/taskiem/anchors]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -84,7 +99,7 @@ services:
   seaweedfs:
     image: chrislusf/seaweedfs:latest
     command: ["server", "-s3", "-dir=/data"]
-    ports: ["8333:8333"]
+    ports: ["127.0.0.1:8333:8333"]
     volumes: [seaweed:/data]
     profiles: [storage]
 

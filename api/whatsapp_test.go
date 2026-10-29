@@ -59,7 +59,7 @@ func newWAWorld(t *testing.T) *waWorld {
 	e := rt.New(t)
 	g := whatsapptest.New(t, waPNID, waToken)
 	wa := whatsapp.New(e.Store.Pool, whatsapp.Config{PhoneNumberID: waPNID, AccessToken: waToken, AppSecret: waSecret, VerifyToken: waVerify,
-		TokenKey: waKey, GraphURL: g.URL, DisplayNumber: "+15550001111"}, e.Egress, slog.New(slog.DiscardHandler))
+		TokenKey: waKey, GraphURL: g.URL, DisplayNumber: "+15550001111", Hosts: whatsapp.Hosts{App: waPublicURL, Forms: "https://" + reachFormHost}}, e.Egress, slog.New(slog.DiscardHandler))
 	wa.Secrets = e.Vault
 	wa.Meter = &whatsapp.UsageMeter{Pool: e.Store.Pool, Allowance: func(ctx context.Context, t uuid.UUID) (int64, error) {
 		l, err := e.Store.LimitsFor(ctx, t)
@@ -529,7 +529,7 @@ func TestWhatsAppStepUpHandoff(t *testing.T) {
 	if st != 403 || body["step_up"] == nil {
 		t.Errorf("without step-up: %d %v", st, body)
 	}
-	alice.must(403, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": "000000"})
+	alice.must(403, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": wrongCode(secret)})
 	res := alice.must(200, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": codeAfter(secret, 1)})
 	if res["status"] != "approved" {
 		t.Fatalf("decided: %v", res)

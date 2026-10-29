@@ -5,6 +5,7 @@
 // function only when that compiles to the same CEL text, and kept as a CEL
 // string otherwise.
 
+import { CAPABILITY_HELPERS } from "./connectors.gen.js";
 import { celToFunction } from "./expr.js";
 import type { Step, WorkflowDefinition } from "./wd.js";
 
@@ -29,11 +30,11 @@ export function generate(def: WorkflowDefinition, opts: CodegenOptions = {}): st
   header.name = def.name;
   if (def.description !== undefined) header.description = def.description;
   header.trigger = new Raw(g.trigger(def.trigger, "  "));
-  for (const k of ["inputs", "types", "settings"] as const) {
+  for (const k of ["inputs", "types", "settings", "outputs"] as const) {
     if (def[k] !== undefined) header[k] = def[k];
   }
   for (const k of Object.keys(def)) {
-    if (!["schema", "id", "version", "name", "description", "trigger", "inputs", "steps", "types", "settings"].includes(k)) {
+    if (!["schema", "id", "version", "name", "description", "trigger", "inputs", "steps", "types", "settings", "outputs"].includes(k)) {
       throw new Error(`codegen: unknown top-level field "${k}"`);
     }
   }
@@ -75,7 +76,7 @@ class Gen {
   }
 
   trigger(t: WorkflowDefinition["trigger"], indent: string): string {
-    const helper = { webhook: "webhook", schedule: "schedule", connector_event: "connectorEvent", manual: "manual", ussd: "ussd", form: "formTrigger" }[t.type as string];
+    const helper = { webhook: "webhook", schedule: "schedule", connector_event: "connectorEvent", manual: "manual", ussd: "ussd", form: "formTrigger", invoice: "invoiceTrigger" }[t.type as string];
     if (helper !== undefined && (t.config !== undefined || helper === "manual")) {
       this.use(helper);
       return `${helper}(${t.config === undefined ? "" : this.value(t.config, indent)})`;
@@ -150,6 +151,28 @@ class Gen {
         this.use("connector");
         return `connector(${JSON.stringify(ref)}, ${JSON.stringify(action)}${s.input !== undefined || extraArg ? ", " + (s.input === undefined ? "undefined" : this.value(s.input, indent)) : ""}${extraArg ? ", " + this.value(extraArg, indent) : ""})`;
       }
+      case "capability": {
+        take("uses", "input", "connection", "effect");
+        const extra: Record<string, unknown> = {};
+        for (const k of ["connection", "effect"]) if (s[k] !== undefined) extra[k] = s[k];
+        const extraArg = Object.keys(extra).length > 0 ? extra : undefined;
+        const uses = s.uses as string;
+        const helper = Object.hasOwn(CAPABILITY_HELPERS, uses) ? CAPABILITY_HELPERS[uses] : undefined;
+        if (helper !== undefined) {
+          this.conns.add(helper.split(".")[0] as string);
+          return call(helper, optional(s.input), extraArg);
+        }
+        this.use("capability");
+        return call("capability", uses, optional(s.input), extraArg);
+      }
+      case "template":
+        take("template", "workflow", "params", "input");
+        if (s.workflow !== undefined && s.template === undefined) {
+          this.use("callWorkflow");
+          return call("callWorkflow", s.workflow, optional(s.input));
+        }
+        this.use("template");
+        return call("template", s.template, optional(s.params), optional(s.input));
       case "http":
         take("config", "effect");
         this.use("http");
@@ -174,9 +197,14 @@ class Gen {
       case "signal":
       case "approval":
       case "form":
+      case "respond":
         take("config");
         this.use(s.type);
         return call(s.type, cfg);
+      case "callback":
+        take("config");
+        this.use("callback");
+        return call("callback", optional(cfg));
       case "subflow":
       case "ai":
         take("config", "input");

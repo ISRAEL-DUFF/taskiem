@@ -24,6 +24,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdtest"
 	"github.com/israel-duff/taskiem/templates"
@@ -111,6 +112,9 @@ type Builder struct {
 	// (retrieval context: templates first, then free drafting). Nil offers
 	// none.
 	Templates *templates.Library
+	// Find finds a template step's template beyond the library: the
+	// business's callable workflows (decision 0048). Nil is the library.
+	Find expansion.Templates
 }
 
 // TemplateUse is the template a draft started from.
@@ -162,7 +166,8 @@ type Proposal struct {
 // Need is one thing a workflow needs before it can run where it is
 // published (no-technical-steps N3).
 type Need struct {
-	// Kind is connection, variable, secret, table or role.
+	// Kind is connection, variable, secret, table, role, or field (a form
+	// field asking for a chat id: problem chat_id).
 	Kind string `json:"kind"`
 	// Name is the connection's, variable's, secret's, table's or role's
 	// name; "" for a connection a step does not name (the only one of its
@@ -181,6 +186,14 @@ type Need struct {
 	Blocking bool `json:"blocking"`
 	// Message says it in plain words.
 	Message string `json:"message"`
+	// Table is a missing table as the workflow uses it, for making it in
+	// one tap (TableFor); absent when its columns cannot be told.
+	Table *TableSpec `json:"table,omitempty"`
+	// Capability, for a connection a capability step needs (decision
+	// 0044): what its rail must do, and Rails the connector ids that can.
+	// Problem may then also be cannot (the connection's rail cannot).
+	Capability string   `json:"capability,omitempty"`
+	Rails      []string `json:"rails,omitempty"`
 }
 
 // NeedStep is a step that has a need, by id and name.
@@ -335,7 +348,7 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Proposal, error) {
 			findings = nil
 			if len(problems) == 0 {
 				if def, err := wd.Load(doc); err == nil {
-					findings = PolicyFindings(def, reg)
+					findings = PolicyFindingsWith(def, reg, b.Find)
 				}
 			}
 		}
@@ -407,7 +420,7 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Proposal, error) {
 		for _, pol := range req.Context.Policies {
 			policies[pol.Name] = pol.Document
 		}
-		file, results, err := DryRun(doc, reg, policies, proposed)
+		file, results, err := DryRunWith(doc, reg, policies, proposed, b.Find)
 		if err == nil {
 			p.Tests, p.Results = &file, results
 			for _, r := range results {
@@ -560,6 +573,25 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 			refs = append(refs, r.Ref)
 		}
 	}
+	offered := []string{}
+	var tpls []map[string]any
+	if b.Templates != nil && len(req.Base) == 0 {
+		for i, m := range b.Templates.Match(req.Goal, 2) {
+			tc := TemplateContext(m.Template)
+			tc["match"] = map[string]any{"score": m.Score, "matched_words": m.Matched}
+			tpls = append(tpls, tc)
+			offered = append(offered, m.Template.ID)
+			// The best template brings its connectors' schemas, after the
+			// ranked ones: "bill a customer" names no connector, but
+			// send-invoice is written with invoices@1.
+			for _, ref := range m.Template.Connectors {
+				if _, ok := reg.Get(ref); ok && i == 0 && !seen[ref] {
+					seen[ref] = true
+					refs = append(refs, ref)
+				}
+			}
+		}
+	}
 	var details []map[string]any
 	for _, ref := range refs {
 		if c, ok := reg.Get(ref); ok {
@@ -582,16 +614,17 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 	if refs == nil {
 		refs = []string{}
 	}
-	offered := []string{}
 	if b.Templates != nil && len(req.Base) == 0 {
-		var tpls []map[string]any
-		for _, m := range b.Templates.Match(req.Goal, 2) {
-			tc := TemplateContext(m.Template)
-			tc["match"] = map[string]any{"score": m.Score, "matched_words": m.Matched}
-			tpls = append(tpls, tc)
-			offered = append(offered, m.Template.ID)
-		}
 		doc["starting_templates"] = nonNil(tpls)
+	}
+	if len(req.Context.CallableWorkflows) > 0 {
+		doc["callable_workflows"] = req.Context.CallableWorkflows
+	}
+	if len(req.Context.Startable) > 0 {
+		doc["startable_workflows"] = req.Context.Startable
+	}
+	if req.Context.AISteps {
+		doc["ai_steps"] = true
 	}
 	return doc, refs, offered
 }
@@ -615,8 +648,18 @@ func TemplateContext(t *templates.Template) map[string]any {
 	for _, v := range t.Variables {
 		vars = append(vars, v.Name)
 	}
-	return map[string]any{"id": t.ID, "title": t.Title, "description": t.Description, "connectors": t.Connectors,
+	out := map[string]any{"id": t.ID, "title": t.Title, "description": t.Description, "connectors": t.Connectors,
 		"variables": vars, "params": params, "definition": t.Definition}
+	if t.Callable {
+		// It can also be a template step (rule 18): what that step gives
+		// back.
+		outs := make([]map[string]any, 0, len(t.Outputs))
+		for _, o := range t.Outputs {
+			outs = append(outs, map[string]any{"name": o.Name, "type": o.Type, "description": o.Description})
+		}
+		out["callable"] = map[string]any{"outputs": outs}
+	}
+	return out
 }
 
 func nonNil[T any](s []T) []T {

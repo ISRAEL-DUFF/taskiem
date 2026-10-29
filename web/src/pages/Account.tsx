@@ -2,7 +2,7 @@ import { useState } from "react";
 import { del, get, post, put, type Invitation } from "../api";
 import { useAuth } from "../auth";
 import { addPasskey, passkeysSupported, proof } from "../passkeys";
-import { ErrorBox, Field, PageHeader, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, Field, Items, PageHeader, Row, fmtTime, useAction, useLoad } from "../ui";
 import { ChangePassword } from "./Password";
 import { savedTheme, setTheme, type Theme } from "../theme";
 
@@ -49,38 +49,32 @@ export function Passkeys({ onAdded }: { onAdded?: () => void }) {
       <p className="hint">A passkey signs you in with your device's fingerprint, face or PIN, and cannot be phished. It also answers step-up on approvals.</p>
       <ErrorBox error={list.error ?? act.error} />
       {list.data && list.data.passkeys.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Added</th>
-              <th>Last used</th>
-              <th><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.passkeys.map((k) => (
-              <tr key={k.id}>
-                <td>
-                  {k.name} {k.synced && <span className="hint">synced</span>}
-                </td>
-                <td>{fmtTime(k.created_at)}</td>
-                <td>{fmtTime(k.last_used_at)}</td>
-                <td>
-                  <button
-                    className="danger"
-                    onClick={() =>
-                      confirm(`Remove ${k.name}?`) &&
-                      void act.run(async () => (await del(`/v1/me/passkeys/${k.id}`, await proof(me?.factors, typed, `passkey.remove/${k.id}`)), setTyped(""), list.reload(), await refresh()))
-                    }
-                  >
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Items label="Passkeys">
+          {list.data.passkeys.map((k) => (
+            <Row
+              key={k.id}
+              icon="lock"
+              title={k.name}
+              side={k.synced ? <span className="hint">synced</span> : undefined}
+              sub={
+                <span className="sub">
+                  Added {fmtTime(k.created_at)} · last used {fmtTime(k.last_used_at)}
+                </span>
+              }
+              testid="passkey"
+            >
+              <button
+                className="danger"
+                onClick={() =>
+                  confirm(`Remove ${k.name}?`) &&
+                  void act.run(async () => (await del(`/v1/me/passkeys/${k.id}`, await proof(me?.factors, typed, `passkey.remove/${k.id}`)), setTyped(""), list.reload(), await refresh()), "Passkey removed")
+                }
+              >
+                Remove
+              </button>
+            </Row>
+          ))}
+        </Items>
       )}
       {passkeysSupported() ? (
         <div className="row" style={{ alignItems: "flex-end" }}>
@@ -92,7 +86,7 @@ export function Passkeys({ onAdded }: { onAdded?: () => void }) {
             className="primary"
             disabled={act.busy}
             onClick={() =>
-              void act.run(async () => (await addPasskey(name || "Passkey", await proof(me?.factors, typed, "passkey.add")), setName(""), setTyped(""), list.reload(), await refresh(), onAdded?.()))
+              void act.run(async () => (await addPasskey(name || "Passkey", await proof(me?.factors, typed, "passkey.add")), setName(""), setTyped(""), list.reload(), await refresh(), onAdded?.()), "Passkey added")
             }
           >
             Add a passkey
@@ -137,7 +131,7 @@ function WhatsAppPin({ pin, onChange }: { pin: NonNullable<WhatsAppBinding["pin"
             PIN set {pin.set_at && <span className="hint">{fmtTime(pin.set_at)}</span>}
             {pin.locked_until && <strong> · locked until {fmtTime(pin.locked_until)}</strong>}
           </p>
-          <button className="danger" disabled={act.busy} onClick={() => confirm("Remove your WhatsApp PIN?") && void act.run(async () => (await del("/v1/me/whatsapp/pin"), onChange()))}>
+          <button className="danger" disabled={act.busy} onClick={() => confirm("Remove your WhatsApp PIN?") && void act.run(async () => (await del("/v1/me/whatsapp/pin"), onChange()), "PIN removed")}>
             Remove
           </button>
         </div>
@@ -148,7 +142,7 @@ function WhatsAppPin({ pin, onChange }: { pin: NonNullable<WhatsAppBinding["pin"
           style={{ alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
-            void act.run(async () => (await put("/v1/me/whatsapp/pin", { pin: value, ...(await proof(me?.factors, typed, "whatsapp.pin")) }), setValue(""), setTyped(""), onChange()));
+            void act.run(async () => (await put("/v1/me/whatsapp/pin", { pin: value, ...(await proof(me?.factors, typed, "whatsapp.pin")) }), setValue(""), setTyped(""), onChange()), "PIN saved");
           }}
         >
           <Field label={pin.set ? "New PIN" : "PIN"} hint="Not one digit repeated, nor a run like 123456">
@@ -207,7 +201,7 @@ function Telegram() {
             Linked: <strong data-testid="telegram-account">{b.data.username ? "@" + b.data.username : "your Telegram account"}</strong>{" "}
             {b.data.verified_at && <span className="hint">since {fmtTime(b.data.verified_at)}</span>}
           </p>
-          <button className="danger" disabled={act.busy} onClick={() => confirm("Unlink Telegram?") && void act.run(async () => (await del("/v1/me/telegram"), setLink(null), b.reload()))}>
+          <button className="danger" disabled={act.busy} onClick={() => confirm("Unlink Telegram?") && void act.run(async () => (await del("/v1/me/telegram"), setLink(null), b.reload()), "Telegram unlinked")}>
             Unlink
           </button>
         </div>
@@ -221,7 +215,7 @@ function Telegram() {
             const r = await post<{ url: string }>("/v1/me/telegram", { ...(await proof(me?.factors, typed, "telegram.link")) });
             setTyped("");
             setLink(r.url);
-          });
+          }, false);
         }}
       >
         <ProofField to="link Telegram" value={typed} onChange={setTyped} />
@@ -237,10 +231,76 @@ function Telegram() {
           <a className="button primary" href={link} target="_blank" rel="noopener noreferrer" data-testid="telegram-link">
             Open Telegram
           </a>
-          <button disabled={act.busy} onClick={() => void act.run(async () => (setLink(null), b.reload()))}>
+          <button disabled={act.busy} onClick={() => void act.run(async () => (setLink(null), b.reload()), false)}>
             Done
           </button>
         </div>
+      )}
+    </section>
+  );
+}
+
+interface SlackLink {
+  enabled: boolean;
+  linked: boolean;
+  pending: boolean;
+  workspace?: string;
+  verified_at?: string;
+}
+
+/** Linking Slack in this business: Taskiem finds the member in its
+ * workspace by email and sends a Confirm button there
+ * (docs/integrations/slack.md#approvals-in-slack). */
+function Slack() {
+  const { me } = useAuth();
+  const b = useLoad(() => get<SlackLink>("/v1/me/slack"), []);
+  const [typed, setTyped] = useState("");
+  const act = useAction();
+  if (!b.data?.enabled) return b.error ? <ErrorBox error={b.error} /> : null;
+  return (
+    <section className="card" data-testid="slack">
+      <h2 style={{ marginTop: 0 }}>Slack</h2>
+      <p className="hint">
+        Get the approvals you decide in this business in Slack, as a direct message from your business's Slack app with Approve and Reject buttons. Your
+        roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.
+      </p>
+      <ErrorBox error={act.error} />
+      {b.data.linked && (
+        <div className="row">
+          <p className="grow">
+            Linked in your workspace {b.data.verified_at && <span className="hint">since {fmtTime(b.data.verified_at)}</span>}
+          </p>
+          <button className="danger" disabled={act.busy} onClick={() => confirm("Unlink Slack?") && void act.run(async () => (await del("/v1/me/slack"), b.reload()), "Slack unlinked")}>
+            Unlink
+          </button>
+        </div>
+      )}
+      {b.data.pending && (
+        <p className="hint" role="status">
+          Open Slack and press <strong>Confirm</strong> in the message from your business's app. Then come back here.{" "}
+          <button className="link" onClick={() => b.reload()}>
+            I pressed it
+          </button>
+        </p>
+      )}
+      {!b.data.linked && (
+        <form
+          className="row"
+          style={{ alignItems: "flex-end" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              await post("/v1/me/slack", { ...(await proof(me?.factors, typed, "slack.link")) });
+              setTyped("");
+              b.reload();
+            }, false);
+          }}
+        >
+          <ProofField to="link Slack" value={typed} onChange={setTyped} />
+          <button type="submit" disabled={act.busy}>
+            {b.data.pending ? "Send the Confirm again" : "Link Slack"}
+          </button>
+        </form>
       )}
     </section>
   );
@@ -275,7 +335,7 @@ function WhatsApp() {
           <p className="grow">
             Linked: <strong data-testid="whatsapp-number">{b.data.number}</strong> {b.data.verified_at && <span className="hint">since {fmtTime(b.data.verified_at)}</span>}
           </p>
-          <button className="danger" disabled={act.busy} onClick={() => confirm("Unlink this number?") && void act.run(async () => (await del("/v1/me/whatsapp"), b.reload()))}>
+          <button className="danger" disabled={act.busy} onClick={() => confirm("Unlink this number?") && void act.run(async () => (await del("/v1/me/whatsapp"), b.reload()), "WhatsApp unlinked")}>
             Unlink
           </button>
         </div>
@@ -285,7 +345,7 @@ function WhatsApp() {
         style={{ alignItems: "flex-end" }}
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => (await post("/v1/me/whatsapp", { number, ...(await proof(me?.factors, typed, "whatsapp.link")) }), setTyped(""), setSent(true), b.reload()));
+          void act.run(async () => (await post("/v1/me/whatsapp", { number, ...(await proof(me?.factors, typed, "whatsapp.link")) }), setTyped(""), setSent(true), b.reload()), "Code sent");
         }}
       >
         <Field label={b.data.number ? "Link another number instead" : "Your WhatsApp number"} hint="With the country code, e.g. +2348012345678">
@@ -302,7 +362,7 @@ function WhatsApp() {
           style={{ alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
-            void act.run(async () => (await post("/v1/me/whatsapp/verify", { code }), setCode(""), setNumber(""), setSent(false), b.reload()));
+            void act.run(async () => (await post("/v1/me/whatsapp/verify", { code }), setCode(""), setNumber(""), setSent(false), b.reload()), "WhatsApp linked");
           }}
         >
           <Field label={`Code sent to ${pending?.number ?? "your number"}`} hint="Or send the code back to Taskiem in WhatsApp. It works for 10 minutes.">
@@ -337,32 +397,25 @@ export function Invitations({ always = false, onJoined }: { always?: boolean; on
     <section className="card" data-testid="my-invitations">
       <h2 style={{ marginTop: 0 }}>Invitations</h2>
       <ErrorBox error={act.error} />
-      <table>
-        <tbody>
-          {(list.data?.invitations ?? []).map((i) => (
-            <tr key={i.tenant_id}>
-              <td>{i.tenant}</td>
-              <td>{i.roles.join(", ")}</td>
-              <td>{fmtTime(i.invited_at)}</td>
-              <td>
-                <button
-                  className="primary"
-                  disabled={act.busy}
-                  onClick={() => void act.run(async () => (await post(`/v1/me/invitations/${i.tenant_id}/accept`), onJoined ? onJoined() : list.reload()))}
-                >
-                  Accept
-                </button>{" "}
-                <button
-                  disabled={act.busy}
-                  onClick={() => confirm(`Decline the invitation from ${i.tenant}?`) && void act.run(async () => (await post(`/v1/me/invitations/${i.tenant_id}/decline`), list.reload()))}
-                >
-                  Decline
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <Items label="Invitations">
+        {(list.data?.invitations ?? []).map((i) => (
+          <Row key={i.tenant_id} letter={i.tenant} title={i.tenant} sub={<span className="sub">{i.roles.join(", ")} · invited {fmtTime(i.invited_at)}</span>} testid="my-invitation">
+            <button
+              className="primary"
+              disabled={act.busy}
+              onClick={() => void act.run(async () => (await post(`/v1/me/invitations/${i.tenant_id}/accept`), onJoined ? onJoined() : list.reload()), "Joined")}
+            >
+              Accept
+            </button>
+            <button
+              disabled={act.busy}
+              onClick={() => confirm(`Decline the invitation from ${i.tenant}?`) && void act.run(async () => (await post(`/v1/me/invitations/${i.tenant_id}/decline`), list.reload()), "Invitation declined")}
+            >
+              Decline
+            </button>
+          </Row>
+        ))}
+      </Items>
       <p className="hint">Once accepted, choose the organisation when you sign in.</p>
     </section>
   );
@@ -378,13 +431,14 @@ export function Account() {
   const act = useAction();
   return (
     <>
-      <PageHeader title="Account" description="Your sign-in methods, invitations, and linked WhatsApp number and Telegram account." />
+      <PageHeader title="Account" description="Your sign-in methods, invitations, and linked WhatsApp number, Telegram account and Slack." />
       <Appearance />
       <Invitations />
       <ChangePassword />
       <Passkeys />
       <WhatsApp />
       <Telegram />
+      <Slack />
       <section className="card">
         <h2 style={{ marginTop: 0 }}>Authenticator app</h2>
         <p className="hint">
@@ -398,7 +452,7 @@ export function Account() {
               <Field label="Current code, to remove it">
                 <input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
               </Field>
-              <button className="danger" disabled={act.busy || code.length !== 6} onClick={() => void act.run(async () => (await del("/v1/me/totp", { code }), setCode(""), await refresh()))}>
+              <button className="danger" disabled={act.busy || code.length !== 6} onClick={() => void act.run(async () => (await del("/v1/me/totp", { code }), setCode(""), await refresh()), "Authenticator removed")}>
                 Remove
               </button>
             </div>
@@ -410,7 +464,7 @@ export function Account() {
             <button
               className="primary"
               disabled={act.busy}
-              onClick={() => void act.run(async () => (setPending(await post<{ secret: string; uri: string }>("/v1/me/totp", await proof(me?.factors, typed, "totp.setup"))), setTyped("")))}
+              onClick={() => void act.run(async () => (setPending(await post<{ secret: string; uri: string }>("/v1/me/totp", await proof(me?.factors, typed, "totp.setup"))), setTyped("")), false)}
             >
               Set up an authenticator
             </button>
@@ -433,7 +487,7 @@ export function Account() {
               <button
                 className="primary"
                 disabled={act.busy || code.length !== 6}
-                onClick={() => void act.run(async () => (await post("/v1/me/totp/confirm", { code }), setPending(undefined), setCode(""), await refresh()))}
+                onClick={() => void act.run(async () => (await post("/v1/me/totp/confirm", { code }), setPending(undefined), setCode(""), await refresh()), "Authenticator added")}
               >
                 Confirm
               </button>

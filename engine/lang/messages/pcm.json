@@ -84,8 +84,28 @@
       "text": "Fill am",
       "reviewed": false
     },
+    "button.match_no": {
+      "text": "No",
+      "reviewed": false
+    },
+    "button.match_yes": {
+      "text": "Yes, match am",
+      "reviewed": false
+    },
+    "button.new_account": {
+      "text": "New account number",
+      "reviewed": false
+    },
     "button.no": {
       "text": "No",
+      "reviewed": false
+    },
+    "button.open_invoice": {
+      "text": "Open invoice",
+      "reviewed": false
+    },
+    "button.pay_transfer": {
+      "text": "Pay with transfer",
       "reviewed": false
     },
     "button.reject": {
@@ -144,6 +164,30 @@
       "text": "Thank you. We go call you back soon ({reference}).",
       "reviewed": false
     },
+    "customer.delivery_arrived": {
+      "text": "Your rider don reach your door with {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_done": {
+      "text": "{reference} don deliver. Thank you.",
+      "reviewed": false
+    },
+    "customer.delivery_done_rate": {
+      "text": "{reference} don deliver. How the delivery be? Rate am here: {link}",
+      "reviewed": false
+    },
+    "customer.delivery_on_way": {
+      "text": "Your order {reference} dey come with {rider} ({phone}).",
+      "reviewed": false
+    },
+    "customer.delivery_paid": {
+      "text": "We don receive your payment, thank you: {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_pay_at_door": {
+      "text": "Your rider don reach with {reference}. Pay {total} by transfer to {account}, {bank}, {name}, before {until}.",
+      "reviewed": false
+    },
     "customer.enquiry_thanks": {
       "text": "We don get your question ({reference}) and we go reply soon.",
       "reviewed": false
@@ -184,6 +228,54 @@
       "text": "{name}: your order {reference} don ready.",
       "reviewed": false
     },
+    "invoice.chat.account": {
+      "text": "Pay {amount} for invoice {number} with bank transfer to:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nE go work reach {until}. Use am for dis payment only.",
+      "reviewed": false
+    },
+    "invoice.chat.account_open": {
+      "text": "Pay {amount} for invoice {number} with bank transfer to:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}",
+      "reviewed": false
+    },
+    "invoice.chat.button_invalid": {
+      "text": "Dis button no dey work again.",
+      "reviewed": false
+    },
+    "invoice.chat.closed": {
+      "text": "You no fit pay invoice {number} again. Ask {business} if you think say e no correct.",
+      "reviewed": false
+    },
+    "invoice.chat.failed": {
+      "text": "We no fit get account number for invoice {number} now. Try again small time, or pay for the invoice page:",
+      "reviewed": false
+    },
+    "invoice.chat.limit": {
+      "text": "Dem don give too many account number for invoice {number} for the last one hour. Use the last one, or try again later for the invoice page:",
+      "reviewed": false
+    },
+    "invoice.chat.link": {
+      "text": "Invoice {number}: {link}",
+      "reviewed": false
+    },
+    "invoice.chat.own_account": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to your own account number:\nAccount number: {account}\nBank: {bank}\nIt is yours to keep: money paid into it is counted to your invoices.",
+      "reviewed": false
+    },
+    "invoice.chat.paid": {
+      "text": "Invoice {number} don pay finish. Thank you!",
+      "reviewed": false
+    },
+    "invoice.chat.sent": {
+      "text": "Invoice {number} from {business}: {amount} to pay. Tap Pay with transfer make you get account number to pay enter, or Open invoice make you see am.",
+      "reviewed": false
+    },
+    "invoice.chat.wait": {
+      "text": "Your account number for invoice {number} dey come. If e no come for one minute, tap New account number.",
+      "reviewed": false
+    },
+    "invoice.receipt.fee_line": {
+      "text": "You send {sent}; {received} reach {business} after bank fee of {fee}.",
+      "reviewed": false
+    },
     "lang.current": {
       "text": "I dey write you for {language}. Languages wey dey here: {languages}. Send *language* and the name to change.",
       "reviewed": false
@@ -204,6 +296,130 @@
       "text": "{name} no dey here. Languages wey dey here: {languages}.",
       "reviewed": false
     },
+    "money.channel.cash": {
+      "text": "cash",
+      "reviewed": false
+    },
+    "money.channel.upload": {
+      "text": "bank statement",
+      "reviewed": false
+    },
+    "money.daily": {
+      "text": "Yesterday: {in}; {out} comot; {invoices}; {leaks}.",
+      "reviewed": false
+    },
+    "money.daily.in": {
+      "text": "{amount} enter",
+      "reviewed": false
+    },
+    "money.daily.in_pending": {
+      "text": "{amount} enter ({pending} still dey wait)",
+      "reviewed": false
+    },
+    "money.daily.invoices": {
+      "text": "{n} invoices don pay ({amount})",
+      "reviewed": false
+    },
+    "money.daily.invoices_none": {
+      "text": "no invoice pay",
+      "reviewed": false
+    },
+    "money.daily.invoices_one": {
+      "text": "1 invoice don pay ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks": {
+      "text": "{n} new money leak ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks_none": {
+      "text": "no new money leak",
+      "reviewed": false
+    },
+    "money.daily.leaks_one": {
+      "text": "1 new money leak ({amount})",
+      "reviewed": false
+    },
+    "money.daily.link": {
+      "text": "Money page: {link}",
+      "reviewed": false
+    },
+    "money.daily.riders": {
+      "text": "Riders yesterday:",
+      "reviewed": false
+    },
+    "money.rider.delivered": {
+      "text": "{count} delivered",
+      "reviewed": false
+    },
+    "money.rider.door": {
+      "text": "{amount} pay for door",
+      "reviewed": false
+    },
+    "money.rider.cash": {
+      "text": "{amount} cash",
+      "reviewed": false
+    },
+    "money.rider.remitted": {
+      "text": "{amount} don hand over",
+      "reviewed": false
+    },
+    "money.rider.owes": {
+      "text": "still owe {amount}",
+      "reviewed": false
+    },
+    "money.rider.rated": {
+      "text": "rating {rating} of 5",
+      "reviewed": false
+    },
+    "money.daily.school": {
+      "text": "School fees ({term}): {collected} don enter, {outstanding} still dey remain, {cleared}% of students don clear.",
+      "reviewed": false
+    },
+    "reach.about": {
+      "text": "Dis chat dey send you update from {businesses}. Send STOP make the last one stop.",
+      "reviewed": false
+    },
+    "reach.code_invalid": {
+      "text": "Dis link don expire or dem don use am before. Open the business link again make you get new one.",
+      "reviewed": false
+    },
+    "reach.linked": {
+      "text": "You go dey get update from {business} for here. Send STOP make e stop.",
+      "reviewed": false
+    },
+    "reach.number_unreachable": {
+      "text": "Sorry, {business} no fit send update to dis number for here.",
+      "reviewed": false
+    },
+    "reach.resumed": {
+      "text": "You go dey get update from {business} for here again. Send STOP make e stop.",
+      "reviewed": false
+    },
+    "reach.share_number": {
+      "text": "To get update from {business} for here, tap Share my number for down. Telegram go send the number wey dey your account, so {business} go know say na your own.",
+      "reviewed": false
+    },
+    "reach.share_number_request": {
+      "text": "You go dey get update from {business} about your request for here. To get all their update for here, tap Share my number for down: Telegram go send the number wey dey your account, so {business} go know say na your own.",
+      "reviewed": false
+    },
+    "reach.share_own": {
+      "text": "Abeg share your own number, with the Share my number button for down.",
+      "reviewed": false
+    },
+    "reach.stopped": {
+      "text": "You no go dey get update from {business} for here again. Send START make e start again.",
+      "reviewed": false
+    },
+    "reach.stopped_none": {
+      "text": "Nobody dey send you update for here.",
+      "reviewed": false
+    },
+    "ready.chat_id": {
+      "text": "The form dey ask for {field}, wey people no know. Ask for their phone number instead and send dem message with Message a person: dem go get am for WhatsApp or Telegram with one tap, or by text.",
+      "reviewed": false
+    },
     "ready.connection_ambiguous": {
       "text": "You get pass one {service} connection; choose the one wey you go use.",
       "reviewed": false
@@ -220,6 +436,10 @@
       "text": "Connect {service}.",
       "reviewed": false
     },
+    "ready.paystack_transfer": {
+      "text": "Paystack must on Pay with Transfer for this business: ask Paystack support. Until then customers no fit pay by transfer into the account numbers wey e open.",
+      "reviewed": false
+    },
     "ready.role": {
       "text": "Nobody get the role {role} yet, so na owners we go ask; give am to person if na dem suppose decide.",
       "reviewed": false
@@ -234,6 +454,166 @@
     },
     "ready.variable": {
       "text": "Fill {name}.",
+      "reviewed": false
+    },
+    "rider.arrived": {
+      "text": "You don reach with {reference}: give dem and tap Delivered.",
+      "reviewed": false
+    },
+    "rider.btn.accept": {
+      "text": "Accept",
+      "reviewed": false
+    },
+    "rider.btn.arrived": {
+      "text": "I don reach",
+      "reviewed": false
+    },
+    "rider.btn.cant": {
+      "text": "I no fit",
+      "reviewed": false
+    },
+    "rider.btn.cash": {
+      "text": "Dem pay cash",
+      "reviewed": false
+    },
+    "rider.btn.delivered": {
+      "text": "I don deliver",
+      "reviewed": false
+    },
+    "rider.btn.new_number": {
+      "text": "New number",
+      "reviewed": false
+    },
+    "rider.btn.picked_up": {
+      "text": "I don carry am",
+      "reviewed": false
+    },
+    "rider.busy": {
+      "text": "You dey busy until {time}. Send FREE when you fit carry delivery again.",
+      "reviewed": false
+    },
+    "rider.button_invalid": {
+      "text": "That button no dey work again.",
+      "reviewed": false
+    },
+    "rider.cant": {
+      "text": "OK: {reference} go go another rider.",
+      "reviewed": false
+    },
+    "rider.collect": {
+      "text": "Customer go pay {total} for door.",
+      "reviewed": false
+    },
+    "rider.collect_door": {
+      "text": "Customer go pay {total} for door: tap Arrived and Taskiem go give dem account number to pay into.",
+      "reviewed": false
+    },
+    "rider.customer": {
+      "text": "Customer: {customer}, {phone}",
+      "reviewed": false
+    },
+    "rider.done": {
+      "text": "Thank you: {reference} don deliver.",
+      "reviewed": false
+    },
+    "rider.done_proof": {
+      "text": "Thank you: {reference} don deliver. Send photo of am for the door as proof.",
+      "reviewed": false
+    },
+    "rider.door": {
+      "text": "Tell the customer make dem transfer {total} to {account}, {bank}, {name}. E dey work till {time}. I go tell you when e land.",
+      "reviewed": false
+    },
+    "rider.drop": {
+      "text": "Drop am: {drop}",
+      "reviewed": false
+    },
+    "rider.fee": {
+      "text": "Your money: {fee}",
+      "reviewed": false
+    },
+    "rider.held": {
+      "text": "{reference} na your own now.",
+      "reviewed": false
+    },
+    "rider.held_tail": {
+      "text": "Tap Picked up when e don dey your hand.",
+      "reviewed": false
+    },
+    "rider.items": {
+      "text": "Wetin dey inside: {items}",
+      "reviewed": false
+    },
+    "rider.landmark": {
+      "text": "Landmark: {landmark}",
+      "reviewed": false
+    },
+    "rider.linked": {
+      "text": "You don join as rider for {business}. Their delivery go dey come here. Send OFF when you no dey work, and ON when you dey.",
+      "reviewed": false
+    },
+    "rider.location_kept": {
+      "text": "I don collect your location: e dey with the delivery.",
+      "reviewed": false
+    },
+    "rider.no_delivery": {
+      "text": "You no get delivery wey fit that one now.",
+      "reviewed": false
+    },
+    "rider.off": {
+      "text": "You don off. No business go give you delivery until you send ON.",
+      "reviewed": false
+    },
+    "rider.offer": {
+      "text": "Delivery for you: {reference}.",
+      "reviewed": false
+    },
+    "rider.offer_tail": {
+      "text": "Answer before {time}.",
+      "reviewed": false
+    },
+    "rider.on": {
+      "text": "You don on. The business wey you dey ride for fit give you delivery.",
+      "reviewed": false
+    },
+    "rider.on_way": {
+      "text": "You dey road with {reference}. Tap Arrived when you reach the door.",
+      "reviewed": false
+    },
+    "rider.paid": {
+      "text": "Dem don pay. Give dem {reference} and tap Delivered.",
+      "reviewed": false
+    },
+    "rider.photo_failed": {
+      "text": "Sorry, that photo no fit save. Try again small time.",
+      "reviewed": false
+    },
+    "rider.photo_kept": {
+      "text": "Photo don save as proof of delivery. Thank you.",
+      "reviewed": false
+    },
+    "rider.pickup": {
+      "text": "Pick am up: {pickup}",
+      "reviewed": false
+    },
+    "rider.pin": {
+      "text": "Map: {pin}",
+      "reviewed": false
+    },
+    "rider.refused": {
+      "text": "No be now: {reason}",
+      "reviewed": false
+    },
+    "rider.released": {
+      "text": "{business} don collect {reference} back: you no need deliver am again.",
+      "reviewed": false
+    },
+    "rider.unpaid": {
+      "text": "{reference} never pay: {total}. Tell the customer make dem pay, or collect cash and tap Cash received.",
+      "reviewed": false
+    },
+    "rider.withdrawn": {
+      "text": "The offer for {reference} don pass.",
       "reviewed": false
     },
     "run.status.cancelled": {
@@ -262,6 +642,26 @@
     },
     "run.status.waiting": {
       "text": "dey wait",
+      "reviewed": false
+    },
+    "slack.link.button": {
+      "text": "Confirm",
+      "reviewed": false
+    },
+    "slack.link.confirm": {
+      "text": "Na your Slack account be dis? Press Confirm make di approvals wey you dey decide for Taskiem dey come here, for Slack. If no be you ask for am, just ignore am.",
+      "reviewed": false
+    },
+    "slack.link.done": {
+      "text": "E don link. Approvals wey dey wait for you go dey come here.",
+      "reviewed": false
+    },
+    "slack.link.stale": {
+      "text": "Dis link no dey work again. Ask for new one for your Taskiem profile.",
+      "reviewed": false
+    },
+    "slack.not_linked": {
+      "text": "Dis Slack account never link to you for Taskiem, so e no fit decide dis one. Link am from your Taskiem profile.",
       "reviewed": false
     },
     "sms.reconcile": {
@@ -480,6 +880,10 @@
       "text": "Refund {total} give di customer for {ref}? E go comot from your Paystack balance, and e go reach dem for like 5 to 10 working days.",
       "reviewed": false
     },
+    "wa.booking.confirm_refunded": {
+      "text": "Mark {ref} as refunded? Only when you don send {total} back give the customer. We go tell dem.",
+      "reviewed": false
+    },
     "wa.booking.confirm_reminder": {
       "text": "Reply *yes* make we save di change, or *cancel*.",
       "reviewed": false
@@ -498,6 +902,10 @@
     },
     "wa.booking.list_week": {
       "text": "Bookings for di next 7 days:",
+      "reviewed": false
+    },
+    "wa.booking.marked_refunded": {
+      "text": "{ref} don mark as refunded ({total}). We don tell the customer.",
       "reviewed": false
     },
     "wa.booking.moved": {
@@ -526,6 +934,10 @@
     },
     "wa.booking.off_done": {
       "text": "{day} na off day: we no go show any time.",
+      "reviewed": false
+    },
+    "wa.booking.refund_by_hand": {
+      "text": "{ref} pay by bank transfer, so Taskiem no fit send am back. Send {total} give the customer from your bank, then reply *refunded {ref}*.",
       "reviewed": false
     },
     "wa.booking.refund_failed": {
@@ -562,6 +974,10 @@
     },
     "wa.build.budget_ran_out": {
       "text": "The AI budget for this month finish before the draft ready. You still fit build workflows for the web app.",
+      "reviewed": false
+    },
+    "wa.build.changed": {
+      "text": "Somebody don change this workflow since I start the build (version {version}), for the same places, so I no save am. Make the change for the web app{link}.",
       "reviewed": false
     },
     "wa.build.denied": {
@@ -630,6 +1046,10 @@
     },
     "wa.build.offer_publish": {
       "text": "Make I publish *{name}* now so e start work? Reply *yes* or *no*.",
+      "reviewed": false
+    },
+    "wa.build.plan": {
+      "text": "The plan wey {org} dey use no get building with AI, so I no fit build am here. You fit still build workflows for the web app, or change plan for Billing.",
       "reviewed": false
     },
     "wa.build.publish_later": {
@@ -728,6 +1148,78 @@
       "text": "Reply *yes* make {workflow} start, or *cancel*.",
       "reviewed": false
     },
+    "wa.dispatch.held": {
+      "text": "{rider} don get {ref} already.",
+      "reviewed": false
+    },
+    "wa.dispatch.late_arrival": {
+      "text": "e don late to reach",
+      "reviewed": false
+    },
+    "wa.dispatch.late_pickup": {
+      "text": "e don late to pick",
+      "reviewed": false
+    },
+    "wa.dispatch.no_rider": {
+      "text": "No rider dey free to carry {ref} now. Add riders, or name one: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.no_such_rider": {
+      "text": "You no get rider wey dem call {name}. Send *riders* to see dem.",
+      "reviewed": false
+    },
+    "wa.dispatch.none_today": {
+      "text": "No delivery today yet.",
+      "reviewed": false
+    },
+    "wa.dispatch.nothing_to_release": {
+      "text": "No rider get {ref}.",
+      "reviewed": false
+    },
+    "wa.dispatch.offered": {
+      "text": "{ref} don go {rider}. I go tell you if dem no fit carry am.",
+      "reviewed": false
+    },
+    "wa.dispatch.refused": {
+      "text": "No be now: {reason}",
+      "reviewed": false
+    },
+    "wa.dispatch.released": {
+      "text": "{ref} don comot from {rider} hand. Give am again: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.state.accepted": {
+      "text": "e don take am, never carry",
+      "reviewed": false
+    },
+    "wa.dispatch.state.arrived": {
+      "text": "e don reach door",
+      "reviewed": false
+    },
+    "wa.dispatch.state.delivered": {
+      "text": "delivered",
+      "reviewed": false
+    },
+    "wa.dispatch.state.offered": {
+      "text": "offered",
+      "reviewed": false
+    },
+    "wa.dispatch.state.picked_up": {
+      "text": "e dey road",
+      "reviewed": false
+    },
+    "wa.dispatch.state.released": {
+      "text": "dem collect am back",
+      "reviewed": false
+    },
+    "wa.dispatch.today": {
+      "text": "Today delivery:",
+      "reviewed": false
+    },
+    "wa.dispatch.which_rider": {
+      "text": "Which one: {names}?",
+      "reviewed": false
+    },
     "wa.field.enter": {
       "text": "Put {label}",
       "reviewed": false
@@ -820,6 +1312,10 @@
       "text": "• *cancel*: drop wetin dey go on",
       "reviewed": false
     },
+    "wa.help.dispatch": {
+      "text": "• *order* and reference *to Musa*: give am to rider; *release* and reference: collect am back; *deliveries*: today own; *turn on deliveries*: send every confirmed order to your riders",
+      "reviewed": false
+    },
     "wa.help.find": {
       "text": "• *find*, the table name and one word: look for rows",
       "reviewed": false
@@ -828,8 +1324,20 @@
       "text": "You fit send:",
       "reviewed": false
     },
+    "wa.help.invoice": {
+      "text": "• *invoice* (or *send invoice give*) wit name, amount and wetin e be for (*invoice Ada 25,000 for 5 bags of rice*): e go send invoice give your customer",
+      "reviewed": false
+    },
     "wa.help.language": {
       "text": "• *language* and the language name: make I reply you for {languages}",
+      "reviewed": false
+    },
+    "wa.help.money": {
+      "text": "• *spent* (or *I spend*) plus how much and wetin e be for (*spent 12,000 on diesel at Total*), or *cash in* (*cash enter*) or *cash out* (*cash comot*) plus how much (*cash in 20,000 till*): I go write am for your money log",
+      "reviewed": false
+    },
+    "wa.help.riders": {
+      "text": "• *riders*: your riders and who dey free; *add rider* with name, phone and area: add one",
       "reviewed": false
     },
     "wa.help.run": {
@@ -864,12 +1372,184 @@
       "text": "• voice note: I go try write wetin you talk (beta)",
       "reviewed": false
     },
+    "wa.invoice.amount_due": {
+      "text": "Money wey you owe",
+      "reviewed": false
+    },
+    "wa.invoice.confirm": {
+      "text": "Make I send {name} ({to}) invoice of {amount}: {for}?",
+      "reviewed": false
+    },
+    "wa.invoice.confirm_reminder": {
+      "text": "Reply *yes* make I send the invoice or *no* make we leave am.",
+      "reviewed": false
+    },
+    "wa.invoice.contact": {
+      "text": "Wetin be {name} phone number or email? Na there the invoice go go.",
+      "reviewed": false
+    },
+    "wa.invoice.contact_again": {
+      "text": "That one no be phone number or email. Wetin be {name} phone number or email?",
+      "reviewed": false
+    },
+    "wa.invoice.denied": {
+      "text": "You no fit make invoice for {org}.",
+      "reviewed": false
+    },
+    "wa.invoice.how": {
+      "text": "Talk who, how much and wetin e be for, like this: *invoice Ada 25,000 for 5 bags of rice*",
+      "reviewed": false
+    },
+    "wa.invoice.not_sent": {
+      "text": "I no send am. Nothing dey saved.",
+      "reviewed": false
+    },
+    "wa.invoice.refused": {
+      "text": "I no fit make that invoice: {reason}",
+      "reviewed": false
+    },
+    "wa.invoice.saved_not_sent": {
+      "text": "{number} don save but I no fit send am: messages to customers never set. Send am from Invoices for the web app.",
+      "reviewed": false
+    },
+    "wa.invoice.sent": {
+      "text": "I don send {number} give {name} for {amount}. You fit see am for Invoices for the web app.",
+      "reviewed": false
+    },
     "wa.link_at": {
       "text": " for {url}",
       "reviewed": false
     },
     "wa.linked": {
       "text": "This number don join your Taskiem account. Send *help* make you see wetin you fit do here.",
+      "reviewed": false
+    },
+    "wa.match.already_decided": {
+      "text": "Dem don already decide dis one for the web app.",
+      "reviewed": false
+    },
+    "wa.match.already_matched": {
+      "text": "E don already match {number}.",
+      "reviewed": false
+    },
+    "wa.match.already_rejected": {
+      "text": "Dem don already reject am.",
+      "reviewed": false
+    },
+    "wa.match.ask": {
+      "text": "{amount} enter for {when} through {channel}.\n\nNa for {number} be dis, {due} wey the customer owe? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_order": {
+      "text": "{amount} enter for {when} through {channel}.\n\nNa for shop order {number} be dis, {due} to pay? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_split": {
+      "text": "{amount} enter for {when} through {channel}.\n\nNa from the customer wey get {number} be dis, {due} wey dem owe? E pass am, so e go share am for the customer open invoice dem, the old one first: {parts}. {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.channel.cash": {
+      "text": "cash",
+      "reviewed": false
+    },
+    "wa.match.channel.upload": {
+      "text": "statement wey dem upload",
+      "reviewed": false
+    },
+    "wa.match.denied": {
+      "text": "You no fit match payment for {org}.",
+      "reviewed": false
+    },
+    "wa.match.matched_order": {
+      "text": "E don match order {number}. Dem don pay am now.",
+      "reviewed": false
+    },
+    "wa.match.matched_paid": {
+      "text": "E don match {number}. Dem don pay am finish.",
+      "reviewed": false
+    },
+    "wa.match.matched_part": {
+      "text": "E don match {number}. Dem don pay part ({due} still remain).",
+      "reviewed": false
+    },
+    "wa.match.matched_split": {
+      "text": "E don match am in parts: {parts}.",
+      "reviewed": false
+    },
+    "wa.match.more": {
+      "text": "If no be am, No go show the next invoice wey fit be.",
+      "reviewed": false
+    },
+    "wa.match.needs_approval": {
+      "text": "E never match yet: na hand dem take enter this money and e reach the school cash limit, so another person go approve the match for Schools, Approvals.",
+      "reviewed": false
+    },
+    "wa.match.other_person": {
+      "text": "Na another person dem send dis button give.",
+      "reviewed": false
+    },
+    "wa.match.refused": {
+      "text": "E no match: {reason}",
+      "reviewed": false
+    },
+    "wa.match.rejected_left": {
+      "text": "Okay, no be am. The payment dey wait make you match am for the web app, under Invoices.",
+      "reviewed": false
+    },
+    "wa.match.rejected_left_link": {
+      "text": "Okay, no be am. The payment dey wait make you match am for the web app: {link}",
+      "reviewed": false
+    },
+    "wa.match.rejected_next": {
+      "text": "Okay, no be am. We no go suggest am again.",
+      "reviewed": false
+    },
+    "wa.match.split_credit": {
+      "text": "{credit} go remain as the customer credit",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in": {
+      "text": "Make I write {amount} cash wey enter: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_out": {
+      "text": "Make I write {amount} cash wey comot: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense": {
+      "text": "Make I write say you spend {amount} for {what} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense_at": {
+      "text": "Make I write say you spend {amount} for {what} for {vendor} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_reminder": {
+      "text": "Reply *yes* make I write am or *no* make I leave am.",
+      "reviewed": false
+    },
+    "wa.money.denied": {
+      "text": "You no fit write money for {org}.",
+      "reviewed": false
+    },
+    "wa.money.how": {
+      "text": "Talk how much and wetin e be for, like this: *spent 12,000 on diesel at Total*, or *cash in 20,000 till*",
+      "reviewed": false
+    },
+    "wa.money.not_recorded": {
+      "text": "I no write am.",
+      "reviewed": false
+    },
+    "wa.money.recorded_in": {
+      "text": "I don write am. {amount} enter, {category}.",
+      "reviewed": false
+    },
+    "wa.money.recorded_out": {
+      "text": "I don write am. {amount} comot, {category}.",
+      "reviewed": false
+    },
+    "wa.money.refused": {
+      "text": "I no fit write am: {reason}",
       "reviewed": false
     },
     "wa.no_org": {
@@ -1000,6 +1680,82 @@
       "text": "*{name}* dey wait make another person publish am: dem go decide for Approvals inside Taskiem.",
       "reviewed": false
     },
+    "wa.receive.account": {
+      "text": "Your account number with Taskiem:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can pay you into it at any time; each payment shows under Money, To match.",
+      "reviewed": false
+    },
+    "wa.receive.balance": {
+      "text": "Your Taskiem wallet holds {amount} now.",
+      "reviewed": false
+    },
+    "wa.receive.balance_unknown": {
+      "text": "We could not get your balance just now. Please try again in a few minutes.",
+      "reviewed": false
+    },
+    "wa.receive.no_number": {
+      "text": "Your account number is not ready yet. Open Settings, Payments to see why: {link}",
+      "reviewed": false
+    },
+    "wa.receive.off": {
+      "text": "You don't receive money with Taskiem yet. Turn it on in Settings, Payments: {link}",
+      "reviewed": false
+    },
+    "wa.riders.add_how": {
+      "text": "Talk am like this: *add rider Musa 0803 123 4567 Lekki Ajah* (the area no compulsory).",
+      "reviewed": false
+    },
+    "wa.riders.added": {
+      "text": "{name} don be your rider. I don send dem link by SMS make dem dey get your delivery for WhatsApp.",
+      "reviewed": false
+    },
+    "wa.riders.added_reached": {
+      "text": "{name} don be your rider, we go reach dem for {app}.",
+      "reviewed": false
+    },
+    "wa.riders.away": {
+      "text": "on leave",
+      "reviewed": false
+    },
+    "wa.riders.busy": {
+      "text": "busy till {time}",
+      "reviewed": false
+    },
+    "wa.riders.by_sms": {
+      "text": "by SMS until dem tap the link",
+      "reviewed": false
+    },
+    "wa.riders.exists": {
+      "text": "{name} don already dey ride for you.",
+      "reviewed": false
+    },
+    "wa.riders.free": {
+      "text": "free",
+      "reviewed": false
+    },
+    "wa.riders.head": {
+      "text": "Your riders:",
+      "reviewed": false
+    },
+    "wa.riders.none": {
+      "text": "You never get rider. Add one like this: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
+    "wa.riders.off": {
+      "text": "off",
+      "reviewed": false
+    },
+    "wa.riders.on_app": {
+      "text": "on {app}",
+      "reviewed": false
+    },
+    "wa.riders.refused": {
+      "text": "I no fit add that rider: {reason}",
+      "reviewed": false
+    },
+    "wa.riders.tail": {
+      "text": "Add one: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
     "wa.run.bad_inputs": {
       "text": "The inputs no fit {workflow}: {problems}. Send *run* again.",
       "reviewed": false
@@ -1058,6 +1814,62 @@
     },
     "wa.run.which": {
       "text": "Which one?\n{list}\nSend *run* and the full name.",
+      "reviewed": false
+    },
+    "wa.school.cash_match": {
+      "text": "{amount} wey dem enter with hand, {by} match am to invoice {number}.",
+      "reviewed": false
+    },
+    "wa.school.cash_posting": {
+      "text": "{amount} wey dem pay {how} for {student} ({class}), na {by} post am.",
+      "reviewed": false
+    },
+    "wa.school.discount": {
+      "text": "{kind} discount of {amount} for {student} ({class}): {reason}. Na {by} ask.",
+      "reviewed": false
+    },
+    "wa.school.discount_amendment": {
+      "text": "Discount of {amount} on top invoice {number}: {reason}. Na {by} ask.",
+      "reviewed": false
+    },
+    "wa.school.how.cash": {
+      "text": "with cash",
+      "reviewed": false
+    },
+    "wa.school.how.other": {
+      "text": "another way",
+      "reviewed": false
+    },
+    "wa.school.how.pos": {
+      "text": "by POS",
+      "reviewed": false
+    },
+    "wa.school.how.transfer": {
+      "text": "by transfer to the school account",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_match": {
+      "text": "match of money wey dem enter with hand",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_posting": {
+      "text": "cash wey dem post for desk",
+      "reviewed": false
+    },
+    "wa.school.kind.discount": {
+      "text": "discount",
+      "reviewed": false
+    },
+    "wa.school.kind.discount_amendment": {
+      "text": "discount on top invoice",
+      "reviewed": false
+    },
+    "wa.school.kind.term_invoice": {
+      "text": "term invoice wey get discount",
+      "reviewed": false
+    },
+    "wa.school.term_invoice": {
+      "text": "Term invoice for {student} ({class}), {amount}, get discount wey reach the school limit. Na {by} ask.",
       "reviewed": false
     },
     "wa.shop.add_failed": {
@@ -1436,6 +2248,10 @@
       "text": "accepted",
       "reviewed": false
     },
+    "wa.shop.status.arrived": {
+      "text": "e don reach customer door",
+      "reviewed": false
+    },
     "wa.shop.status.awaiting_payment": {
       "text": "dey wait for payment",
       "reviewed": false
@@ -1452,12 +2268,20 @@
       "text": "declined",
       "reviewed": false
     },
+    "wa.shop.status.dispatched": {
+      "text": "e dey with rider",
+      "reviewed": false
+    },
     "wa.shop.status.expired": {
       "text": "expired",
       "reviewed": false
     },
     "wa.shop.status.no_show": {
       "text": "no come",
+      "reviewed": false
+    },
+    "wa.shop.status.on_the_way": {
+      "text": "e dey road",
       "reviewed": false
     },
     "wa.shop.status.paid": {
@@ -1494,6 +2318,18 @@
     },
     "wa.shop.turn_on_orders": {
       "text": "Make I on orders now? Customers go fit order from your page, and each order go come meet you here make you accept or decline.",
+      "reviewed": false
+    },
+    "wa.shop.turn_on_deliveries": {
+      "text": "Make we on deliveries now? Every order wey you confirm for delivery go reach your riders one by one, and when dem tap Delivered e go complete. Your order form go remain as e be.",
+      "reviewed": false
+    },
+    "wa.dispatch.on": {
+      "text": "Deliveries don on. Orders wey you confirm for delivery go reach your riders now; reply *deliveries* to see today own.",
+      "reviewed": false
+    },
+    "wa.dispatch.on_failed": {
+      "text": "Deliveries never on: {reason}.",
       "reviewed": false
     },
     "wa.shop.which_item": {
@@ -1656,6 +2492,10 @@
       "text": "One phone number with the country code, like 2348012345678",
       "reviewed": false
     },
+    "wa.table.kept": {
+      "text": "Na Taskiem dey keep {table}: na only Taskiem dey add rows, you no fit change or delete dem for here. Correction na new row.",
+      "reviewed": false
+    },
     "wa.table.list_head": {
       "text": "Data tables for {org}:",
       "reviewed": false
@@ -1724,6 +2564,14 @@
       "text": "This number never join any Taskiem account. To use Taskiem here, sign in, open {where}, add this number under WhatsApp, then type or send back the code wey we go send you.",
       "reviewed": false
     },
+    "wd.ai": {
+      "text": "Ask the AI model, but hide people private info from am",
+      "reviewed": false
+    },
+    "wd.ai.through": {
+      "text": "Ask the AI model; e go see {fields} as dem be, but other private info go hide from am",
+      "reviewed": false
+    },
     "wd.alongside": {
       "text": "Same time: {name}",
       "reviewed": false
@@ -1754,6 +2602,22 @@
     },
     "wd.branch": {
       "text": "Decide wetin to do:",
+      "reviewed": false
+    },
+    "wd.callback": {
+      "text": "Wait make the other system call back",
+      "reviewed": false
+    },
+    "wd.callback_for": {
+      "text": "Wait up to {duration} make the other system call back",
+      "reviewed": false
+    },
+    "wd.capability": {
+      "text": "{what} with any payments account wey dey connected",
+      "reviewed": false
+    },
+    "wd.capability.via": {
+      "text": "{what} with the {connection} connection",
       "reviewed": false
     },
     "wd.code": {
@@ -1802,6 +2666,30 @@
     },
     "wd.day.wednesday": {
       "text": "Wednesday",
+      "reviewed": false
+    },
+    "wd.effect.and": {
+      "text": "and",
+      "reviewed": false
+    },
+    "wd.effect.event": {
+      "text": "dey wait make something happen",
+      "reviewed": false
+    },
+    "wd.effect.moves_money": {
+      "text": "dey move money",
+      "reviewed": false
+    },
+    "wd.effect.person": {
+      "text": "dey wait make person approve or answer",
+      "reviewed": false
+    },
+    "wd.effect.read": {
+      "text": "only dey read",
+      "reviewed": false
+    },
+    "wd.effect.write": {
+      "text": "dey change things for your services",
       "reviewed": false
     },
     "wd.foreach": {
@@ -1868,6 +2756,10 @@
       "text": "Do all these same time:",
       "reviewed": false
     },
+    "wd.respond": {
+      "text": "Answer the request wey start this one",
+      "reviewed": false
+    },
     "wd.schedule.daily": {
       "text": "Every day by {time} ({tz} time)",
       "reviewed": false
@@ -1920,8 +2812,28 @@
       "text": "Wait for {event}",
       "reviewed": false
     },
+    "wd.subflow": {
+      "text": "Run your own workflow: {workflow}, and wait make e finish",
+      "reviewed": false
+    },
+    "wd.subflow.nowait": {
+      "text": "Start your own workflow: {workflow}, and continue",
+      "reviewed": false
+    },
+    "wd.template": {
+      "text": "Use the template: {template}",
+      "reviewed": false
+    },
+    "wd.template.does": {
+      "text": "Use the template: {template}, wey {does}",
+      "reviewed": false
+    },
     "wd.transform": {
       "text": "Arrange the data for the next steps",
+      "reviewed": false
+    },
+    "wd.trigger.capability_event": {
+      "text": "When your payment account report: {events}",
       "reviewed": false
     },
     "wd.trigger.database_change": {
@@ -1950,6 +2862,14 @@
     },
     "wd.trigger.form_members": {
       "text": "When person fill the form “{title}” (na only members)",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_paid": {
+      "text": "When person pay one of your invoice finish",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_payment": {
+      "text": "When dem count one payment for one of your invoice",
       "reviewed": false
     },
     "wd.trigger.manual": {
@@ -2030,6 +2950,14 @@
     },
     "wd.wait_until": {
       "text": "Wait reach the time wey dem set",
+      "reviewed": false
+    },
+    "wd.workflow": {
+      "text": "Use your own workflow: {template}",
+      "reviewed": false
+    },
+    "wd.workflow.does": {
+      "text": "Use your own workflow: {template}, wey {does}",
       "reviewed": false
     }
   }

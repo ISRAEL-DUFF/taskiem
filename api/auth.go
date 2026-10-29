@@ -20,58 +20,52 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/argon2"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
 )
 
-// Permissions (spec 13.3).
+// Permissions (spec 13.3): engine/access holds them and the built-in
+// roles, for the API and the engine packages that decide who gets what.
 const (
-	PermWorkflowRead     = "workflow.read"
-	PermWorkflowEdit     = "workflow.edit"
-	PermWorkflowPublish  = "workflow.publish"
-	PermRunRead          = "run.read"
-	PermRunStart         = "run.start"
-	PermRunCancel        = "run.cancel"
-	PermRunResolve       = "run.resolve"
-	PermApprovalDecide   = "approval.decide"
-	PermPIIReveal        = "pii.reveal"
-	PermPIIErase         = "pii.erase"
-	PermSecretManage     = "secret.manage"
-	PermConnectionManage = "connection.manage"
-	PermMemberManage     = "member.manage"
-	PermAuditRead        = "audit.read"
-	PermGitManage        = "git.manage"
-	PermPolicyManage     = "policy.manage"
-	PermConnectorManage  = "connector.manage"
-	PermRoleManage       = "role.manage"
-	PermSCIM             = "scim.provision" // an identity provider's key
-	PermAlertManage      = "alert.manage"
+	PermWorkflowRead     = access.WorkflowRead
+	PermWorkflowEdit     = access.WorkflowEdit
+	PermWorkflowPublish  = access.WorkflowPublish
+	PermRunRead          = access.RunRead
+	PermRunStart         = access.RunStart
+	PermRunCancel        = access.RunCancel
+	PermRunResolve       = access.RunResolve
+	PermApprovalDecide   = access.ApprovalDecide
+	PermPIIReveal        = access.PIIReveal
+	PermPIIErase         = access.PIIErase
+	PermSecretManage     = access.SecretManage
+	PermConnectionManage = access.ConnectionManage
+	PermMemberManage     = access.MemberManage
+	PermAuditRead        = access.AuditRead
+	PermGitManage        = access.GitManage
+	PermPolicyManage     = access.PolicyManage
+	PermConnectorManage  = access.ConnectorManage
+	PermRoleManage       = access.RoleManage
+	PermSCIM             = access.SCIM // an identity provider's key
+	PermAlertManage      = access.AlertManage
 	// Data tables (decision 0033): reading a table's rows, and creating
 	// and changing tables and rows.
-	PermTableRead = "table.read"
-	PermTableEdit = "table.edit"
+	PermTableRead = access.TableRead
+	PermTableEdit = access.TableEdit
 	// Storefronts and hosted forms (decisions 0036, 0037): the public
 	// pages and the websites allowed to embed them.
-	PermStorefrontManage = "storefront.manage"
+	PermStorefrontManage = access.StorefrontManage
 	// PermFormLinks mints one-time links to a link form (forms 8.4).
-	PermFormLinks = "form.links"
+	PermFormLinks = access.FormLinks
 )
 
-var allPermissions = []string{PermWorkflowRead, PermWorkflowEdit, PermWorkflowPublish, PermRunRead, PermRunStart, PermRunCancel,
-	PermRunResolve, PermApprovalDecide, PermPIIReveal, PermPIIErase, PermSecretManage, PermConnectionManage, PermMemberManage, PermAuditRead, PermGitManage, PermPolicyManage, PermConnectorManage, PermRoleManage, PermSCIM, PermAlertManage,
-	PermTableRead, PermTableEdit, PermStorefrontManage, PermFormLinks}
+// allPermissions are every permission, in the role editor's order.
+var allPermissions = access.All
 
-// rolePermissions are the built-in roles (spec 13.3). Any other membership
-// role (e.g. "credit_officer") is a business role that only qualifies the
-// member for approval steps naming it, on top of approval.decide.
-var rolePermissions = map[string][]string{
-	"owner":    allPermissions,
-	"admin":    {PermWorkflowRead, PermWorkflowEdit, PermWorkflowPublish, PermRunRead, PermRunStart, PermRunCancel, PermRunResolve, PermSecretManage, PermConnectionManage, PermMemberManage, PermAuditRead, PermGitManage, PermPolicyManage, PermConnectorManage, PermRoleManage, PermSCIM, PermAlertManage, PermTableRead, PermTableEdit, PermStorefrontManage, PermFormLinks},
-	"builder":  {PermWorkflowRead, PermWorkflowEdit, PermRunRead, PermRunStart, PermTableRead, PermTableEdit},
-	"operator": {PermWorkflowRead, PermRunRead, PermRunStart, PermRunCancel, PermRunResolve, PermTableRead},
-	"approver": {PermWorkflowRead, PermRunRead, PermApprovalDecide},
-	"auditor":  {PermWorkflowRead, PermRunRead, PermAuditRead, PermTableRead},
-	"viewer":   {PermWorkflowRead, PermRunRead, PermTableRead},
-}
+// rolePermissions are the built-in roles (spec 13.3, engine/access). Any
+// other membership role (e.g. "credit_officer") is a custom role or a
+// business role that only qualifies the member for approval steps naming
+// it, on top of approval.decide.
+var rolePermissions = access.Roles
 
 // Principal is who is calling.
 type Principal struct {
@@ -86,6 +80,8 @@ type Principal struct {
 	KeyOwner uuid.UUID
 	// AuthMethod is how the session signed in: password, passkey or sso.
 	AuthMethod string
+	// SignedInAt is when the session signed in (sessions only).
+	SignedInAt time.Time
 	// EnrolOnly marks a password session of an administrator held to
 	// passkeys: it may only enrol one.
 	EnrolOnly bool
@@ -267,6 +263,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeErr(w, http.StatusForbidden, "in a business, a field agent works on its page and the tables behind it only")
 			return
 		}
+		if p.Agent == nil && access.GateOnly(p.Permissions) && !gateAllowed(r.Method, r.URL.Path) {
+			// The gate role: one screen, every other route refused (schools.go).
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "the gate role sees the gate screen only", "gate_only": true})
+			return
+		}
 		if p.Agent == nil && p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "administrators sign in with a passkey: add one to continue", "enrol_passkey": true})
 			return
@@ -331,7 +332,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 		return &p, nil
 	}
 	p := Principal{viaCookie: viaCookie, Permissions: map[string]bool{}}
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT user_id, tenant_id, auth_method FROM taskiem_auth_session($1)`, hashToken(tok)).Scan(&p.UserID, &p.TenantID, &p.AuthMethod); err != nil {
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT user_id, tenant_id, auth_method, signed_in_at FROM taskiem_auth_session($1)`, hashToken(tok)).Scan(&p.UserID, &p.TenantID, &p.AuthMethod, &p.SignedInAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Perhaps someone with no membership answering invitations.
 			return s.resolveInvitee(r, tok, viaCookie)
@@ -345,6 +346,16 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 		return nil, errors.New("no membership")
 	}
 	p.EnrolOnly = s.RequireAdminPasskeys && p.AuthMethod == "password" && isAdmin(p.Permissions)
+	if s.RequireAdminPasskeys && p.AuthMethod == "sso" && isAdmin(p.Permissions) {
+		// Held to passkeys after SSO too (decision 0026): an administrator
+		// who signed in through their identity provider and has no passkey
+		// enrols one before anything else.
+		var has bool
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_has_passkey($1)`, p.UserID).Scan(&has); err != nil {
+			return nil, err
+		}
+		p.EnrolOnly = !has
+	}
 	if h := r.Header.Get(agentSessionHeader); h != "" {
 		// A field agent acting in a business (agents.go).
 		return s.agentPrincipal(ctx, &p, h)
@@ -552,6 +563,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err == nil {
 			out["tenant_name"] = business
 		}
+		// The Schools area, when the business turned it on (schools.go).
+		out["schools"] = s.schoolsOn(r.Context(), tx, p.TenantID)
+		out["gate_only"] = access.GateOnly(p.Permissions)
 		return nil
 	})
 	// A field agent signed in as themselves lands on the agent app (N6).
@@ -613,6 +627,38 @@ func createTenant(ctx context.Context, pool *pgxpool.Pool, name, email, userName
 		err = fmt.Errorf("%w: email already registered", errConflict) // the same email signing up twice at once
 	}
 	return tenant, user, err
+}
+
+// CreateMember creates a person with a password, their email taken as
+// verified, and gives them roles in a tenant, for operators' tools (the
+// demo school): the roles must be built-in or exist in the tenant. An
+// email registered already is a conflict.
+func CreateMember(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, email, name, password string, roles []string) (uuid.UUID, error) {
+	if !strings.Contains(email, "@") || len(password) < 12 || len(roles) == 0 {
+		return uuid.Nil, fmt.Errorf("%w: a valid email, a password of at least 12 characters and a role are required", errBadRequest)
+	}
+	user := uuid.Must(uuid.NewV7())
+	hash := hashPassword(password)
+	err := db.InTenantTx(ctx, pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var exists bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM taskiem_auth_find_user($1))`, email).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return fmt.Errorf("%w: email already registered", errConflict)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES ($1, $2, $3, $4, now())`, user, email, name, hash); err != nil {
+			return err
+		}
+		for _, role := range roles {
+			if _, err := tx.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)`, tenant, user, role); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'system', 'cli', 'member.grant', $2, $3)`, tenant, user.String(), `{"roles": ["`+strings.Join(roles, `", "`)+`"]}`)
+		return err
+	})
+	return user, err
 }
 
 // --- members and API keys ---

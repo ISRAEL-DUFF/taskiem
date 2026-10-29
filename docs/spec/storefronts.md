@@ -125,7 +125,7 @@ This is the ready-made default workflow ([6.5](#65-default-workflows)). Owners a
 | Part | Detail |
 | --- | --- |
 | Business card | Name, a one-line description, a logo or photo, address or area served, a map link (no embedded map), opening hours (with "open now" or "closed"), a phone call button, and a **chat on WhatsApp** button (`wa.me` link, the owner's number) |
-| Template | One of 2–3 fixed, mobile-first templates (v1: *Simple* and *Grid*), with an accent colour chosen from a palette. Nothing else is styled by the owner |
+| Template | One of 2–3 fixed, mobile-first templates (v1: *Simple* and *Grid*), with an accent colour chosen from a palette. Nothing else is styled by the owner. *Superseded by [0042](../decisions/0042-public-page-themes.md): three themes with their own markup, any colour, a logo and a cover photo, set for the business* |
 | Language | Page text is in English, Pidgin, Yoruba, Hausa or Igbo (the catalogues in `engine/lang`, drafts until reviewed); the owner writes their own content |
 | Status | `draft` → `published`. Taken down by Taskiem is `suspended`; switched off by the owner is `closed`. A closed page shows the card and "not taking orders now" |
 | "Closed today" | One command (`close shop today`) or one toggle stops new orders until a time, without unpublishing |
@@ -204,7 +204,7 @@ Making an action installs a ready-made workflow from a template (the template li
    - with pay after acceptance, create a payment link (Paystack `transaction.initialize`, or Moniepoint/OPay equivalents) and send it. The order becomes `paid` on the provider's webhook (a connector event trigger the template wires).
 3. **On Decline or timeout:** message the customer, and set the order `declined`. A paid order is refunded ([6.4](#64-submissions-and-orders)).
 
-With pay when ordering, the workflow starts with the payment: it waits for the provider's confirmation (a signal step, as the Payrolla workflow waits for a payout's outcome) before the owner is asked.
+With pay when ordering, the workflow starts with the payment: it waits for the provider's confirmation (a signal step, as Run payroll waits for a payout's outcome) before the owner is asked.
 
 **Messages to customers** go by **SMS** (Termii, the business's registered sender ID where it has one, else the platform's), and also by **email** when the customer gave an address (through the platform's mail sender, from a no-reply address with the business's name and its reply-to). WhatsApp messages to customers are a later phase. In every case the customer can reach the business through the **chat on WhatsApp** button.
 
@@ -331,7 +331,7 @@ Some businesses already have a website (often a one-page site a nephew built, or
 **How it works:**
 - **A frame, always.** The embedded parts are the storefront's own pages, served from its domain in a frame, never HTML written into the host site. The host site's scripts cannot read what a customer types, and the storefront's CSP, rate limits and moderation apply unchanged.
 - **Which sites may frame it:** only the `/embed/` pages can be framed, and only by the **websites the owner has added and verified** (a DNS TXT record or a file at `/.well-known/taskiem-site.txt`, shared with hosted forms; a field agent can add it during setup; [embed sites](../embed-sites.md)). Those pages are served with `frame-ancestors` naming the verified sites, as the [embedded builder's frame page](../embedding.md#8-iframe-mode) is. Every other page keeps `frame-ancestors 'none'`. Verifying stops a scam site from framing a real business to look trustworthy, or putting an invisible frame under its own buttons.
-- **Look:** the frame uses the storefront's template and accent. The element may set `accent` and `theme` (`light` or `dark`) to match the site, from the same fixed choices. No CSS from the host site reaches it.
+- **Look:** the frame uses the business's look ([0042](../decisions/0042-public-page-themes.md); before it, the storefront's template and accent). The element may set `accent` and `theme` (`light` or `dark`) to match the site, from the same fixed choices. No CSS from the host site reaches it.
 - **Cookies:** none, so browsers that block third-party cookies change nothing. The form's one-time token is in the form.
 - **Payment:** a provider's payment page does not work reliably inside a frame. When paying at order time, the frame opens the payment page in a new tab, waits, and shows the confirmation when the provider confirms (the frame asks by its own one-time reference, which shows only that submission's status).
 - **Messages to the host site** (`postMessage`, only to the verified site's origin): `storefront:height` for sizing, and `storefront:submitted` with the action and reference, so the site can show its own thank-you or count orders in its analytics. Never a name, phone number or any other personal field.

@@ -7,6 +7,7 @@ version: 1.0.0
 name: Anchor
 description: NIP and book transfers, balances, name enquiry and transfer events on Anchor deposit accounts.
 category: payments
+kind: rail
 regions: [NG]
 auth:
   type: api_key
@@ -152,6 +153,8 @@ actions:
 triggers:
   transfer_event:
     type: webhook
+    title: Transfers you send
+    where: "An Anchor webhook (AtLeastOnce delivery) for the transfer events, with a token you also add to this connection"
     verify: { scheme: hmac_sha1, header: x-anchor-signature, encoding: base64_of_hex, secret_field: webhook_token }
     events: [nip.transfer.initiated, nip.transfer.successful, nip.transfer.failed, nip.transfer.reversed, book.transfer.initiated, book.transfer.successful, book.transfer.failed]
     event_type: '=has(body.data) ? body.data.type : body.type'
@@ -164,3 +167,66 @@ triggers:
     event_type: '=has(body.data) ? body.data.type : body.type'
     dedup: '=has(body.data) ? body.data.id : body.id'
     correlation: '=has(body.data) ? body.data.relationships.account.data.id : body.relationships.account.data.id'
+# What Anchor can do in Taskiem's words (rule 16, schemas/capabilities-v1.json).
+capabilities:
+  balance:
+    action: get_balance
+    input: { account_id: "=input.?account" }
+    output: { available_kobo: "=output.available_balance", currency: NGN }
+    fixed: { currency: NGN }
+  resolve_account:
+    action: verify_account
+    input: { account_number: "=input.account_number", bank_code: "=input.bank_code" }
+    output: { account_name: "=output.account_name" }
+  list_banks:
+    action: list_banks
+    input: {}
+    output: { banks: "=output.banks.map(b, {'code': b.nip_code, 'name': b.name})" }
+  pay_bank:
+    # Anchor refuses to pay when the bank's name for the account is not account_name.
+    action: transfer
+    input:
+      amount: "=input.amount_kobo"
+      account_number: "=input.account_number"
+      bank_code: "=input.bank_code"
+      account_name: "=input.account_name"
+      reason: "=input.narration"
+      account_id: "=input.?source"
+    output:
+      payout_id: "=output.transfer_id"
+      status: "=output.status == 'COMPLETED' ? 'settled' : output.status in ['FAILED', 'REVERSED'] ? 'failed' : 'pending'"
+      reason: "=output.?failure_reason"
+    fixed: { currency: NGN }
+    settles_by: { trigger: transfer_event, lookup: get_payout }
+  pay_wallet:
+    action: book_transfer
+    input:
+      amount: "=input.amount_kobo"
+      destination_account_id: "=input.wallet_id"
+      reason: "=input.narration"
+      account_id: "=input.?source"
+    output:
+      payout_id: "=output.transfer_id"
+      status: "=output.status == 'COMPLETED' ? 'settled' : output.status in ['FAILED', 'REVERSED'] ? 'failed' : 'pending'"
+      reason: "=output.?failure_reason"
+    fixed: { currency: NGN }
+    settles_by: { trigger: transfer_event, lookup: get_payout }
+  get_payout:
+    action: get_transfer
+    input: { transfer_id: "=input.payout_id" }
+    output:
+      status: "=output.status == 'COMPLETED' ? 'settled' : output.status == 'REVERSED' ? 'reversed' : output.status == 'FAILED' ? 'failed' : 'pending'"
+      reason: "=output.?failure_reason"
+events:
+  payout.settled:
+    trigger: transfer_event
+    when: "=(has(body.data) ? body.data.type : body.type) in ['nip.transfer.successful', 'book.transfer.successful']"
+    fields: { payout_id: "=has(body.data) ? body.data.relationships.transfer.data.id : body.relationships.transfer.data.id" }
+  payout.failed:
+    trigger: transfer_event
+    when: "=(has(body.data) ? body.data.type : body.type) in ['nip.transfer.failed', 'book.transfer.failed']"
+    fields: { payout_id: "=has(body.data) ? body.data.relationships.transfer.data.id : body.relationships.transfer.data.id" }
+  payout.reversed:
+    trigger: transfer_event
+    when: "=(has(body.data) ? body.data.type : body.type) == 'nip.transfer.reversed'"
+    fields: { payout_id: "=has(body.data) ? body.data.relationships.transfer.data.id : body.relationships.transfer.data.id" }

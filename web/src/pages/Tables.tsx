@@ -3,17 +3,20 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { currentAgentSession, del, get, patch, post, put, upload } from "../api";
 import { useAuth } from "../auth";
 import { Help } from "../onboarding";
-import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Item, Items } from "../ui";
 import { Icon } from "../icons";
 import {
   COLUMN_TYPES,
-  TABLE_ACTIONS,
   TYPE_HELP,
   cellText,
   cellValue,
   columnErrors,
   exampleStep,
   importError,
+  isKept,
+  keptNotice,
+  tableActions,
+  tableControls,
   matchHeaders,
   tableFromCSV,
   nameError,
@@ -84,31 +87,27 @@ export function Tables() {
         </EmptyState>
       )}
       {list.data && list.data.tables.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Table</th>
-              <th>Columns</th>
-              <th>Rows</th>
-              <th>Changed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.tables.map((t) => (
-              <tr key={t.id}>
-                <td>
-                  <Link to={`/tables/${t.id}`}>{t.title || t.name}</Link>
-                  <div className="hint">
-                    <code>{t.name}</code>
-                  </div>
-                </td>
-                <td>{t.columns.map((c) => c.name).join(", ")}</td>
-                <td>{t.row_count === undefined ? <span className="hint">—</span> : t.row_count.toLocaleString()}</td>
-                <td>{fmtTime(t.updated_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Items label="Tables">
+          {list.data.tables.map((t) => (
+            <Item
+              key={t.id}
+              testid="data-table"
+              to={`/tables/${t.id}`}
+              icon="tables"
+              tone={isKept(t) ? "muted" : undefined}
+              title={t.title || t.name}
+              side={t.row_count === undefined ? undefined : t.row_count === 1 ? "1 row" : `${t.row_count.toLocaleString()} rows`}
+              sub={t.columns.map((c) => c.name).join(", ")}
+              sideSub={
+                <>
+                  <code>{t.name}</code>
+                  {isKept(t) && <span>kept by Taskiem</span>}
+                  <span>changed {fmtTime(t.updated_at)}</span>
+                </>
+              }
+            />
+          ))}
+        </Items>
       )}
       {adding && <NewTable onClose={() => setAdding(false)} onDone={() => (setAdding(false), list.reload(), status.reload())} />}
       {can("connection.manage") && status.data && <ProjectSettings status={status.data} tables={list.data?.tables.length ?? 0} onChange={() => (status.reload(), list.reload())} />}
@@ -177,7 +176,7 @@ function NewTable({ onClose, onDone }: { onClose: () => void; onDone: () => void
         onSubmit={(e) => {
           e.preventDefault();
           if (!ok) return;
-          void act.run(async () => (await post("/v1/tables", { name, title, description, columns }), onDone()));
+          void act.run(async () => (await post("/v1/tables", { name, title, description, columns }), onDone()), "Table made");
         }}
       >
         <p className="hint">The first table makes your organisation's data project, which takes a minute or two. Every table gets an id, created_at and updated_at.</p>
@@ -260,7 +259,7 @@ function ProjectSettings({ status, tables, onChange }: { status: TablesStatus; t
           onSubmit={(e) => {
             e.preventDefault();
             if (!chosen) return;
-            void act.run(async () => (await put("/v1/tables/project", { connection_id: chosen }), onChange()));
+            void act.run(async () => (await put("/v1/tables/project", { connection_id: chosen }), onChange()), "Saved");
           }}
         >
           <Field label="Use my own Xenibase project" hint="A xenibase connection in prod with the project's secret key and data API URL; it is tested first.">
@@ -290,12 +289,16 @@ export function TablePage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const table = useLoad(() => get<Table>(`/v1/tables/${id}`), [id]);
+  const status = useLoad(() => get<TablesStatus>("/v1/tables/status"), []);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const edit = can("table.edit");
   if (table.error) return <ErrorBox error={table.error} />;
   if (!table.data) return <Skeleton />;
   const t = table.data;
+  // A kept table is read-only here, whoever looks (docs/data-tables.md#kept-tables).
+  const controls = tableControls(t, can("table.edit"));
+  const edit = controls.columns;
+  const notice = keptNotice(t, status.data);
   return (
     <>
       <PageHeader
@@ -310,13 +313,13 @@ export function TablePage() {
         actions={
           <>
             <Link to="/tables">All tables</Link>
-            {edit && (
+            {controls.columns && (
               <button onClick={() => setAdding(true)}>
                 <Icon name="plus" />
                 Add a column
               </button>
             )}
-            {edit && (
+            {controls.deleteTable && (
               <button onClick={() => setDeleting(true)} className="danger">
                 Delete table
               </button>
@@ -324,7 +327,14 @@ export function TablePage() {
           </>
         }
       />
-      <Rows table={t} edit={edit} onChanged={table.reload} />
+      {notice && (
+        <div className="notice" role="note">
+          {notice.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
+      <Rows table={t} edit={controls.editRows} onChanged={table.reload} />
       <section className="card" style={{ marginTop: 24 }}>
         <h2>Columns</h2>
         <table>
@@ -396,7 +406,7 @@ function AddColumn({ table, onClose, onDone }: { table: Table; onClose: () => vo
         onSubmit={(e) => {
           e.preventDefault();
           if (bad || !column.name) return;
-          void act.run(async () => (await post(`/v1/tables/${table.id}/columns`, column), onDone()));
+          void act.run(async () => (await post(`/v1/tables/${table.id}/columns`, column), onDone()), "Column added");
         }}
       >
         <p className="hint">A required column cannot be added once the table has rows.</p>
@@ -428,7 +438,7 @@ function ConfirmDelete({ what, name, onClose, run }: { what: string; name: strin
         onSubmit={(e) => {
           e.preventDefault();
           if (typed !== name) return;
-          void act.run(run);
+          void act.run(run, "Deleted");
         }}
       >
         <Field label="Name">
@@ -521,7 +531,7 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
                 (e.target as HTMLFormElement).reset();
                 reload();
                 return out;
-              });
+              }, "Imported");
             }}
           >
             <Field label="Import CSV" hint={fileError ?? "A header row naming the columns, in any case; up to 5,000 rows"}>
@@ -572,7 +582,7 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
                       disabled={act.busy}
                       onClick={() => {
                         if (!window.confirm(`Delete row ${String(r.id)}?`)) return;
-                        void act.run(async () => (await del(`/v1/tables/${table.id}/rows/${String(r.id)}`), reload()));
+                        void act.run(async () => (await del(`/v1/tables/${table.id}/rows/${String(r.id)}`), reload()), "Row deleted");
                       }}
                     >
                       Delete
@@ -620,7 +630,7 @@ function RowForm({ table, row, onClose, onDone }: { table: Table; row: Row | nul
             if (row) await patch(`/v1/tables/${table.id}/rows/${String(row.id)}`, { set: body });
             else await post(`/v1/tables/${table.id}/rows`, { row: body });
             onDone();
-          });
+          }, "Saved");
         }}
       >
         {table.columns.map((c) => (
@@ -662,9 +672,10 @@ function UseInWorkflow({ table }: { table: Table }) {
       <h2>Use in a workflow</h2>
       <p className="hint">
         Workflows reach this table like any Xenibase table: connector <code>xenibase@1</code>, connection <code>{table.connection}</code>, table <code>{table.name}</code>. The AI builder knows its columns.
+        {isKept(table) && " Taskiem keeps it, so workflows only read it: a step that adds, changes or deletes its rows fails."}
       </p>
       <dl className="kv">
-        {TABLE_ACTIONS.map((a) => (
+        {tableActions(table).map((a) => (
           <div key={a.action}>
             <dt>
               <code>{a.action}</code>
@@ -705,7 +716,7 @@ function TableFromFile({ disabled, onDone }: { disabled: boolean; onDone: () => 
             await upload(`/v1/tables/${made.id}/import`, form);
             onDone();
             void nav(`/tables/${made.id}`);
-          });
+          }, "Table made");
         }}
       />
       {act.error ? <ErrorBox error={act.error} /> : null}

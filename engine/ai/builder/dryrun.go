@@ -7,9 +7,12 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdtest"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // The dry run (spec 12.1 step 6) runs a draft through engine/wdtest: the
@@ -37,6 +40,15 @@ type TestFile struct {
 
 // HappyPath generates the case where everything succeeds.
 func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
+	return HappyPathWith(def, reg, nil)
+}
+
+// HappyPathWith is HappyPath with the templates a template step may name
+// (nil: the library).
+func HappyPathWith(def *wd.Definition, reg connector.Lookup, find expansion.Templates) wdtest.Case {
+	if find == nil {
+		find = expansion.Library(templates.Default())
+	}
 	c := wdtest.Case{
 		Name:      "happy path (generated)",
 		Mocks:     map[string]wdtest.Mocks{},
@@ -71,12 +83,61 @@ func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
 		trig["email"] = map[string]any{"address": "sample@in.taskiem.app", "received_at": "2026-01-01T09:00:00Z",
 			"auth": map[string]any{"spf": "pass", "dkim": []any{"example.com"}, "dmarc": "", "aligned": true}}
 	}
+	if def.Trigger.Type == "invoice" {
+		// An invoice paid in full, as engine/invoicing.PaidTrigger gives it.
+		trig["event"] = "paid"
+		trig["body"] = map[string]any{"event": "paid", "id": "00000000-0000-7000-8000-000000000000", "number": "INV-0001", "status": "paid",
+			"amount_kobo": 2500000, "amount": "₦25,000", "paid_kobo": 2500000, "currency": "NGN",
+			"customer": map[string]any{"name": "A customer", "phone": "+2348030000000", "email": "customer@example.com"},
+			"paid_at":  "2026-01-01T09:00:00Z", "link": "https://forms.example/i/sample"}
+		if ev, _ := def.Trigger.Config["event"].(string); ev == "payment" {
+			// Every payment counted: the invoice with the part counted.
+			body := trig["body"].(map[string]any)
+			trig["event"], body["event"], body["due_kobo"] = "payment", "payment", 0
+			body["payment"] = map[string]any{"id": "00000000-0000-7000-8000-000000000001", "amount_kobo": 2500000, "amount": "₦25,000", "how": "exact", "paid_at": "2026-01-01T09:00:00Z"}
+		}
+	}
+	if def.Trigger.Type == "form" {
+		// What a submission carries beside the answers (forms 8.2).
+		trig["form"] = map[string]any{"submission_id": "00000000-0000-7000-8000-000000000000", "reference": "F-SAMPLE23", "submitted_at": "2026-01-01T09:00:00Z",
+			"respondent": map[string]any{"kind": "verified", "phone": "+2348030000000"}, "channel": "direct", "consents": []any{}}
+	}
+	if def.Trigger.Type == "capability_event" {
+		// A normalised payment event: its name and sample fields.
+		if evs, ok := def.Trigger.Config["events"].([]any); ok && len(evs) > 0 {
+			name, _ := evs[0].(string)
+			trig["event"] = name
+			if spec, ok := capability.GetEvent(name); ok {
+				trig["fields"] = sample(rawAny(spec.Fields), nil, nil, 0)
+			}
+		}
+	}
 	if def.Trigger.Type == "connector_event" {
 		if evs, ok := def.Trigger.Config["events"].([]any); ok && len(evs) > 0 {
 			trig["event"] = evs[0]
 		}
+		// The trigger's own example delivery, where its manifest gives one.
+		ref, _ := def.Trigger.Config["connector"].(string)
+		name, _ := def.Trigger.Config["trigger"].(string)
+		if conn, ok := reg.Get(ref); ok {
+			if ex := conn.Manifest.Triggers[name].Example; ex != nil {
+				if ex.Body != nil {
+					trig["body"] = ex.Body
+				}
+				if ex.Item != nil {
+					trig["item"] = ex.Item
+				}
+			}
+		}
 	}
 	c.Trigger = trig
+	// A template step's steps are mocked as the workflow's own, by their
+	// expanded ids (decision 0047).
+	if def.HasTemplates() {
+		if exp, err := expansion.ExpandDefinition(def, find); err == nil {
+			def = exp
+		}
+	}
 	// Tenant variables the definition reads get a placeholder value: the
 	// dry run checks the workflow's shape, not the tenant's settings.
 	if raw, err := json.Marshal(def.Steps); err == nil {
@@ -101,6 +162,26 @@ func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
 					}
 				}
 				c.Mocks[st.ID] = wdtest.Mocks{{Output: out}}
+			case "capability":
+				// The capability's output, the same on every rail
+				// (schemas/capabilities-v1.json): a template is checked
+				// without choosing one.
+				var out any = map[string]any{}
+				switch st.Uses {
+				case "await_settlement":
+					out = map[string]any{"status": "settled"}
+				case "await_reversal":
+					out = map[string]any{"status": "none"}
+				case "await_payment":
+					out = map[string]any{"status": "paid", "amount_kobo": int64(100000)}
+				default:
+					if spec, ok := capability.Get(st.Uses); ok {
+						if o := sample(rawAny(spec.Output), nil, nil, 0); o != nil {
+							out = o
+						}
+					}
+				}
+				c.Mocks[st.ID] = wdtest.Mocks{{Output: out}}
 			case "http":
 				c.Mocks[st.ID] = wdtest.Mocks{{Output: map[string]any{"status": 200, "body": map[string]any{}}}}
 			case "code", "container":
@@ -109,6 +190,8 @@ func HappyPath(def *wd.Definition, reg connector.Lookup) wdtest.Case {
 				c.Approvals[st.ID] = wdtest.ApprovalMock{Decision: "approved", By: "checker"}
 			case "signal":
 				c.Signals[st.ID] = wdtest.SignalMock{Payload: map[string]any{}}
+			case "callback":
+				c.Signals[st.ID] = wdtest.SignalMock{Payload: map[string]any{"body": map[string]any{}, "query": map[string]any{}, "received_at": "2026-01-01T09:00:00Z"}}
 			case "form":
 				answers := map[string]any{}
 				if st.Form != nil {
@@ -239,10 +322,10 @@ func sample(s any, types map[string]any, m *connector.Manifest, depth int) any {
 		}
 		// A pattern the plain sample misses: try the shapes patterns most
 		// often ask for (digits of common lengths: phone numbers, BVNs,
-		// account numbers).
+		// account numbers, a month).
 		if p, ok := sm["pattern"].(string); ok {
 			if re, err := regexp.Compile(p); err == nil && !re.MatchString(s) {
-				for _, c := range []string{"00000000000", "0000000000", "2348000000000", "000000", "0000", "sample_1", "Sample1"} {
+				for _, c := range []string{"00000000000", "0000000000", "2348000000000", "000000", "0000", "2026-01", "sample_1", "Sample1"} {
 					if re.MatchString(c) {
 						return c
 					}
@@ -258,6 +341,12 @@ func sample(s any, types map[string]any, m *connector.Manifest, depth int) any {
 
 // DryRun runs the generated happy path and the proposed cases.
 func DryRun(doc []byte, reg connector.Lookup, policies map[string]json.RawMessage, proposed []wdtest.Case) (TestFile, []TestResult, error) {
+	return DryRunWith(doc, reg, policies, proposed, nil)
+}
+
+// DryRunWith is DryRun with the templates a template step may name (nil:
+// the library).
+func DryRunWith(doc []byte, reg connector.Lookup, policies map[string]json.RawMessage, proposed []wdtest.Case, find expansion.Templates) (TestFile, []TestResult, error) {
 	def, err := wd.Load(doc)
 	if err != nil {
 		return TestFile{}, nil, err
@@ -265,7 +354,7 @@ func DryRun(doc []byte, reg connector.Lookup, policies map[string]json.RawMessag
 	reg = ManifestOnly(reg)
 	used := usedPolicies(def, policies)
 	file := TestFile{Schema: wdtest.Schema, Policies: used}
-	cases := append([]wdtest.Case{HappyPath(def, reg)}, proposed...)
+	cases := append([]wdtest.Case{HappyPathWith(def, reg, find)}, proposed...)
 	var results []TestResult
 	names := map[string]bool{}
 	for i, c := range cases {
@@ -277,7 +366,7 @@ func DryRun(doc []byte, reg connector.Lookup, policies map[string]json.RawMessag
 			c.Name = fmt.Sprintf("case %d", i+1)
 		}
 		names[c.Name] = true
-		res := runCase(def, reg, used, c)
+		res := runCase(def, reg, used, find, c)
 		results = append(results, TestResult{Name: c.Name, Source: source, Passed: res.Passed(), Status: res.Status, Failures: res.Failures})
 		file.Cases = append(file.Cases, c)
 	}
@@ -286,13 +375,13 @@ func DryRun(doc []byte, reg connector.Lookup, policies map[string]json.RawMessag
 
 // runCase runs one case, turning a panic in a malformed case into a
 // failure: a proposal's tests are data from a model.
-func runCase(def *wd.Definition, reg connector.Lookup, policies map[string]json.RawMessage, c wdtest.Case) (res wdtest.Result) {
+func runCase(def *wd.Definition, reg connector.Lookup, policies map[string]json.RawMessage, find expansion.Templates, c wdtest.Case) (res wdtest.Result) {
 	defer func() {
 		if v := recover(); v != nil {
 			res = wdtest.Result{Case: c.Name, Status: "error", Failures: []string{fmt.Sprintf("the case could not run: %v", v)}}
 		}
 	}()
-	return wdtest.RunCaseWithPolicies(def, reg, nil, policies, c)
+	return wdtest.RunCaseWith(def, reg, nil, policies, find, c)
 }
 
 // usedPolicies returns the policies def's approval steps name.
@@ -334,3 +423,30 @@ func parseCase(name, raw string) (wdtest.Case, error) {
 // Sample builds a value satisfying a JSON Schema (decoded), as the
 // generated happy path does: for fixtures and the evaluation's fake model.
 func Sample(schema any) any { return sample(schema, nil, nil, 0) }
+
+// TryDraft runs a draft once with sample data, for the workflow builder's
+// Test: the generated happy path (every service step answered with a
+// sample of its output, every approval approved, every form answered), so
+// nothing is sent anywhere. trigger, when given, is what starts it instead
+// of the sample; kept are outputs the builder kept for steps, which answer
+// those steps instead of the samples. The case is returned with the result
+// so the builder can show what each step was given.
+func TryDraft(doc []byte, reg connector.Lookup, policies map[string]json.RawMessage, find expansion.Templates, trigger any, kept map[string]any) (wdtest.Case, wdtest.Result, error) {
+	def, err := wd.Load(doc)
+	if err != nil {
+		return wdtest.Case{}, wdtest.Result{}, err
+	}
+	reg = ManifestOnly(reg)
+	c := HappyPathWith(def, reg, find)
+	c.Name = "test with sample data"
+	c.Expect = wdtest.Expect{}
+	if trigger != nil {
+		c.Trigger = trigger
+	}
+	for id, out := range kept {
+		if _, ok := c.Mocks[id]; ok {
+			c.Mocks[id] = wdtest.Mocks{{Output: out}}
+		}
+	}
+	return c, runCase(def, reg, usedPolicies(def, policies), find, c), nil
+}

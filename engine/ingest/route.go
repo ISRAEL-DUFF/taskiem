@@ -8,14 +8,17 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -94,9 +97,16 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		}
 		out["signalled"], out["duplicate"] = len(woke), !fresh
 	}
-	runs := []uuid.UUID{}
+	n, started, ok := h.deliverNormalised(ctx, w, r, t, ev)
+	if !ok {
+		return nil, false
+	}
+	if n > 0 {
+		out["normalised"] = n
+	}
+	runs := append([]uuid.UUID{}, started...)
 	for _, s := range t.subs {
-		if (len(s.events) > 0 || ev.test) && !slices.Contains(s.events, ev.event) {
+		if capabilitySub(s) || (len(s.events) > 0 || ev.test) && !slices.Contains(s.events, ev.event) {
 			continue
 		}
 		if s.connection != nil && *s.connection != t.connection {
@@ -118,7 +128,7 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
 			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
 			Trigger: runTrig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup,
-			Throttled: t.throttled,
+			Throttled: t.throttled, TriggerPII: triggerPII(ev),
 		})
 		if le, ok := runtime.IsLimit(err); ok {
 			limited(w, le)
@@ -127,6 +137,14 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		if errors.Is(err, runtime.ErrTenantSuspended) {
 			h.suspended(w, r, t.tenant)
 			return nil, false
+		}
+		if ce := (*runtime.CapabilityError)(nil); errors.As(err, &ce) {
+			// A capability step this environment's connections cannot
+			// run: a retry would not help, so the provider is not asked
+			// for one.
+			h.Logger.Warn("event not started: capability", "tenant", t.tenant, "workflow", s.workflow, "env", ev.env, "err", ce.Error())
+			out["refused"] = append(asList(out["refused"]), ce.Error())
+			continue
 		}
 		if err != nil {
 			h.unavailable(w, r, err)
@@ -200,26 +218,12 @@ func (h *Handler) routeEvent(ctx context.Context, w http.ResponseWriter, r *http
 			continue
 		}
 		// The sub-tenant's own gate, as at its own URL.
-		g, err := h.gate(ctx, *t.sub)
-		switch {
-		case errors.Is(err, errBusy):
-			w.Header().Set("Retry-After", "1")
-			replyErr(w, http.StatusTooManyRequests, "ingest rate exceeded")
-			return 0, false
-		case err != nil:
-			h.unavailable(w, r, err)
-			return 0, false
-		case g.hard == nil:
-			continue // deleted since it was routed
-		case g.suspended:
-			h.suspended(w, r, *t.sub)
+		throttled, exists, ok := h.admit(ctx, w, r, *t.sub)
+		if !ok {
 			return 0, false
 		}
-		if !g.hard.Allow() {
-			h.Store.LimitHit(ctx, *t.sub, "ingest_ceiling")
-			w.Header().Set("Retry-After", "1")
-			reply(w, http.StatusTooManyRequests, map[string]string{"error": "ingest rate exceeded", "code": "rate_limited"})
-			return 0, false
+		if !exists {
+			continue // deleted since it was routed
 		}
 		var subs []subscriber
 		if err := db.InTenantTx(ctx, h.Store.Pool, []uuid.UUID{*t.sub}, func(tx pgx.Tx) error {
@@ -234,10 +238,146 @@ func (h *Handler) routeEvent(ctx context.Context, w http.ResponseWriter, r *http
 		if t.connection != nil {
 			conn = *t.connection
 		}
-		if _, ok := h.deliverInto(ctx, w, r, target{tenant: *t.sub, connection: conn, throttled: !g.soft.Allow(), subs: subs}, ev); !ok {
+		if _, ok := h.deliverInto(ctx, w, r, target{tenant: *t.sub, connection: conn, throttled: throttled, subs: subs}, ev); !ok {
 			return 0, false
 		}
 		n++
 	}
 	return n, true
+}
+
+// admit applies a tenant's own ingest gate to an event delivered into it
+// from elsewhere (a partner's subscription, Taskiem's platform app), as
+// at its own URL: its ceiling (429), its suspension (423) and its soft
+// rate (throttled: the runs it starts wait as queued). exists is false for
+// a tenant that no longer exists; ok false means the delivery has been
+// answered with an error.
+func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Request, tenant uuid.UUID) (throttled, exists, ok bool) {
+	g, err := h.gate(ctx, tenant)
+	switch {
+	case errors.Is(err, errBusy):
+		w.Header().Set("Retry-After", "1")
+		replyErr(w, http.StatusTooManyRequests, "ingest rate exceeded")
+		return false, false, false
+	case err != nil:
+		h.unavailable(w, r, err)
+		return false, false, false
+	case g.hard == nil:
+		return false, false, true
+	case g.suspended:
+		h.suspended(w, r, tenant)
+		return false, false, false
+	}
+	if !g.hard.Allow() {
+		h.Store.LimitHit(ctx, tenant, "ingest_ceiling")
+		w.Header().Set("Retry-After", "1")
+		reply(w, http.StatusTooManyRequests, map[string]string{"error": "ingest rate exceeded", "code": "rate_limited"})
+		return false, false, false
+	}
+	return !g.soft.Allow(), true, true
+}
+
+// deliverNormalised delivers the rail's normalised event for a delivery
+// (connector/v1 rule 16), if it is one: to runs waiting on it (an
+// await_settlement waits on paystack@1:payout.settled correlated on the
+// payout_id, whichever rail it is), and as a new run of every workflow
+// whose capability_event trigger lists it. It reports the runs it woke and
+// started; on failure it has answered the delivery.
+func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (int, []uuid.UUID, bool) {
+	if ev.conn == nil || len(ev.conn.Manifest.Events) == 0 || ev.test {
+		return 0, nil, true
+	}
+	body := ev.body
+	if enrich := ev.conn.Enrichers[ev.name]; enrich != nil {
+		// The delivery as the rail meant it (OPay's is encrypted): the
+		// mapping reads that, not the envelope.
+		b, err := h.enrich(ctx, enrich, t.tenant, ev.env, ev.conn, t.connection, nil, ev.body)
+		if err != nil {
+			h.unavailable(w, r, fmt.Errorf("completing the event: %w", err))
+			return 0, nil, false
+		}
+		body = b
+	}
+	act := map[string]any{"body": body, "headers": map[string]any{}, "query": map[string]any{}, "item": ev.item}
+	name, fields, err := ev.conn.Manifest.EventOf(ev.name, act)
+	if err != nil {
+		return 0, nil, true // none, or a delivery its mapping cannot read: the trigger's own signal went out
+	}
+	spec, ok := capability.GetEvent(name)
+	if !ok {
+		return 0, nil, true
+	}
+	// The money log hears every movement in prod, whether or not a
+	// workflow listens (decision 0045); the books' events are records of
+	// money, not movements of it. A failed write is answered 503 so
+	// the rail delivers again; the log keeps it once.
+	if h.MoneyLog != nil && ev.env == "prod" && spec.Kind == "rail" {
+		if _, err := h.MoneyLog.RecordEvent(ctx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection, name, fields); err != nil {
+			h.unavailable(w, r, err)
+			return 0, nil, false
+		}
+	}
+	woken := 0
+	corr := fmt.Sprint(fields[spec.Correlation])
+	if fields[spec.Correlation] != nil && corr != "" {
+		woke, _, err := h.Store.DeliverSignalOnce(ctx, t.tenant, ev.env, capability.SignalName(ev.ref, name), corr, ev.dedup+":"+name,
+			map[string]any{"event": name, "fields": fields})
+		if err != nil {
+			h.unavailable(w, r, err)
+			return 0, nil, false
+		}
+		woken = len(woke)
+	}
+	var runs []uuid.UUID
+	for _, s := range t.subs {
+		if !capabilitySub(s) || !slices.Contains(s.events, name) || (s.connection != nil && *s.connection != t.connection) {
+			continue
+		}
+		trig := map[string]any{"type": "capability_event", "event": name, "fields": fields, "connector": ev.ref, "trigger": ev.name, "body": body}
+		if s.connection != nil {
+			trig["connection"] = *s.connection
+		}
+		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
+			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
+			Trigger: trig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup + ":" + name,
+			Throttled: t.throttled,
+		})
+		if le, ok := runtime.IsLimit(err); ok {
+			limited(w, le)
+			return 0, nil, false
+		}
+		if errors.Is(err, runtime.ErrTenantSuspended) {
+			h.suspended(w, r, t.tenant)
+			return 0, nil, false
+		}
+		if ce := (*runtime.CapabilityError)(nil); errors.As(err, &ce) {
+			h.Logger.Warn("event not started: capability", "tenant", t.tenant, "workflow", s.workflow, "env", ev.env, "err", ce.Error())
+			continue
+		}
+		if err != nil {
+			h.unavailable(w, r, err)
+			return 0, nil, false
+		}
+		runs = append(runs, run.ID)
+	}
+	return woken, runs, true
+}
+
+func asList(v any) []string {
+	l, _ := v.([]string)
+	return l
+}
+
+// triggerPII is the trigger's declared personal data (connector/v1 rule
+// 21) as paths under the run's trigger.
+func triggerPII(ev eventItem) []pii.Path {
+	if ev.conn == nil {
+		return nil
+	}
+	spec := ev.conn.Manifest.Triggers[ev.name]
+	out := make([]pii.Path, 0, len(spec.PII))
+	for _, p := range spec.PII {
+		out = append(out, pii.Path{Segments: strings.Split(p.Field, "."), Category: p.Category})
+	}
+	return out
 }

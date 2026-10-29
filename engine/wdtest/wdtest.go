@@ -7,6 +7,7 @@
 package wdtest
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -19,11 +20,13 @@ import (
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/decide"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // Schema identifies the test file format.
@@ -56,8 +59,11 @@ type Case struct {
 	// Approvals answer approval steps, keyed the same way.
 	Approvals map[string]ApprovalMock `json:"approvals,omitempty"`
 	// Forms answer form steps, keyed the same way.
-	Forms  map[string]FormMock `json:"forms,omitempty"`
-	Expect Expect              `json:"expect"`
+	Forms map[string]FormMock `json:"forms,omitempty"`
+	// Subflows answer subflow steps that wait for their child run, keyed
+	// the same way; a step that does not wait needs none.
+	Subflows map[string]SubflowMock `json:"subflows,omitempty"`
+	Expect   Expect                 `json:"expect"`
 }
 
 // Mock is one attempt's outcome: an output (values may be expressions over
@@ -100,6 +106,14 @@ func (m *Mocks) UnmarshalJSON(b []byte) error {
 type SignalMock struct {
 	Payload any  `json:"payload,omitempty"`
 	Timeout bool `json:"timeout,omitempty"`
+}
+
+// SubflowMock is how a subflow step's child run ended: completed with
+// these outputs (the default), or failed or cancelled with a message.
+type SubflowMock struct {
+	Status  string `json:"status,omitempty"` // completed | failed | cancelled
+	Outputs any    `json:"outputs,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // ApprovalMock decides an approval, or lets its timeout fire.
@@ -156,6 +170,9 @@ type Result struct {
 	// the case asserts (the repair pipeline's shadow run).
 	Steps  map[string]string
 	Inputs map[string]any
+	// Outputs is each completed instance's output, for callers that show
+	// what each step gave (the builder's test with sample data).
+	Outputs map[string]any
 	// Errors is each failed or parked instance's failure message, and
 	// RunError the run's.
 	Errors   map[string]string
@@ -255,7 +272,26 @@ func RunCase(def *wd.Definition, reg connector.Lookup, env map[string]any, c Cas
 
 // RunCaseWithPolicies runs one case with approval policies in force.
 func RunCaseWithPolicies(def *wd.Definition, reg connector.Lookup, env map[string]any, policies map[string]json.RawMessage, c Case) Result {
+	return RunCaseWith(def, reg, env, policies, nil, c)
+}
+
+// RunCaseWith is RunCaseWithPolicies with the templates a template step
+// may name (find: the library, or the business's callable workflows too);
+// nil is the library.
+func RunCaseWith(def *wd.Definition, reg connector.Lookup, env map[string]any, policies map[string]json.RawMessage, find expansion.Templates, c Case) Result {
 	start := time.Now()
+	if find == nil {
+		find = expansion.Library(templates.Default())
+	}
+	// Template steps run as the template's steps (decision 0047): the case
+	// mocks and expects them by their expanded ids (<step>__<id>).
+	if def.HasTemplates() {
+		exp, err := expansion.ExpandDefinition(def, find)
+		if err != nil {
+			return Result{Case: c.Name, Failures: []string{"template steps: " + err.Error()}, Duration: time.Since(start)}
+		}
+		def = exp
+	}
 	r := &runner{def: def, reg: reg, c: c, now: Epoch, res: Result{Case: c.Name}, policies: policies}
 	r.run(env)
 	r.check()
@@ -522,6 +558,27 @@ func (r *runner) act() bool {
 				r.append(history.SignalReceived, s.id, 0, map[string]any{"event": p.Event, "payload": m.Payload}, history.OriginSignal)
 				return true
 			}
+		case history.KindSubflow:
+			if s.signal {
+				continue
+			}
+			// The child run as the runtime reports it: started at once for
+			// a step that does not wait, else as the case says it ended.
+			payload := map[string]any{"run_id": "test-run/" + s.id, "status": "started"}
+			m, ok := r.subflowMock(s.id)
+			if p.Subflow != nil && p.Subflow.Wait {
+				if !ok {
+					continue
+				}
+				payload["status"] = cmp.Or(m.Status, "completed")
+				if payload["status"] == "completed" {
+					payload["outputs"] = orEmptyMap(m.Outputs)
+				} else if m.Error != "" {
+					payload["error"] = map[string]any{"kind": "failed", "message": m.Error}
+				}
+			}
+			r.append(history.SignalReceived, s.id, 0, map[string]any{"event": p.Event, "payload": payload}, history.OriginSignal)
+			return true
 		}
 	}
 	for _, s := range order {
@@ -638,7 +695,15 @@ func (r *runner) mock(id string, attempt int) (Mock, bool) {
 	return ms[attempt-1], true
 }
 
-func (r *runner) signalMock(id string) (SignalMock, bool)     { return lookup(r.c.Signals, id) }
+func (r *runner) signalMock(id string) (SignalMock, bool)   { return lookup(r.c.Signals, id) }
+func (r *runner) subflowMock(id string) (SubflowMock, bool) { return lookup(r.c.Subflows, id) }
+
+func orEmptyMap(v any) any {
+	if v == nil {
+		return map[string]any{}
+	}
+	return v
+}
 func (r *runner) approvalMock(id string) (ApprovalMock, bool) { return lookup(r.c.Approvals, id) }
 func (r *runner) formMock(id string) (FormMock, bool)         { return lookup(r.c.Forms, id) }
 
@@ -736,8 +801,12 @@ func (r *runner) check() {
 	byID, order := r.state()
 	r.res.Status = r.status(order)
 	r.res.Steps, r.res.Inputs, r.res.Errors, r.res.RunError = map[string]string{}, map[string]any{}, map[string]string{}, r.runError()
+	r.res.Outputs = map[string]any{}
 	for _, s := range order {
 		r.res.Steps[s.id] = stepStatus(s)
+		if s.completed {
+			r.res.Outputs[s.id] = s.output
+		}
 		if s.failure != nil && !s.completed {
 			r.res.Errors[s.id] = s.failure.Message
 		}
@@ -839,6 +908,8 @@ func (r *runner) blockedOn(order []*inst) string {
 			waits = append(waits, "approval "+s.id+" has no decision in approvals")
 		case s.sched[s.last].Kind == history.KindSignal && !s.signal:
 			waits = append(waits, "signal "+s.id+" has no entry in signals")
+		case s.sched[s.last].Kind == history.KindSubflow && !s.signal:
+			waits = append(waits, "subflow "+s.id+" has no entry in subflows")
 		}
 	}
 	if len(waits) == 0 {

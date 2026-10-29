@@ -38,6 +38,18 @@ export function summary(s: Step): string {
   switch (s.type) {
     case "connector":
       return `${words(s.connector.split("@")[0] ?? "")} · ${words(s.action)}`;
+    case "capability":
+      return `${words(s.uses)} · ${s.connection ? `via ${s.connection}` : "whichever rail is connected"}`;
+    case "template":
+      return s.template !== undefined ? `${words(s.template.replaceAll("-", " "))} · its steps run here` : "One of your workflows · its steps run here";
+    case "callback":
+      return s.config?.timeout ? `wait up to ${s.config.timeout} to be called back` : "wait to be called back";
+    case "ai":
+      return s.config.personal_data?.length ? `ask the AI model · sees ${s.config.personal_data.join(", ")}` : "ask the AI model · personal data hidden";
+    case "subflow":
+      return s.config.wait === false ? "start one of your workflows · carry on" : "run one of your workflows · wait for it";
+    case "respond":
+      return `answer ${s.config.status ?? 200}`;
     case "http":
       return `${s.config.method} ${s.config.url}`;
     case "code":
@@ -71,6 +83,10 @@ const words = (id: string) => (id.charAt(0).toUpperCase() + id.slice(1)).replace
 /** Each kind of step in plain words, and its icon. */
 const KINDS: Record<string, [string, string]> = {
   connector: ["Service", "connections"],
+  capability: ["Money", "billing"],
+  template: ["Template", "templates"],
+  callback: ["Wait to be called back", "inbox"],
+  respond: ["Answer the caller", "catalogue"],
   approval: ["Approval", "approvals"],
   form: ["Form", "forms"],
   wait: ["Wait", "runs"],
@@ -83,6 +99,7 @@ const KINDS: Record<string, [string, string]> = {
   code: ["Code", "audit"],
   container: ["Container", "catalogue"],
   subflow: ["Workflow", "workflows"],
+  ai: ["Ask the AI", "templates"],
 };
 
 export function StepNode({ data, selected }: NodeProps<StepFlowNode>) {

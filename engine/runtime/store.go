@@ -11,6 +11,7 @@ import (
 	"hash/fnv"
 	"math/rand/v2"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,11 +23,14 @@ import (
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/decide"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/lru"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // Store is the engine's view of Postgres. Every method runs in a tenant-scoped
@@ -48,6 +52,17 @@ type Store struct {
 	// Read is the optional read replica for staleness-tolerant reads
 	// (ReadTx); nil reads from Pool (decision 0024).
 	Read *db.Replica
+	// MoneyLog, when set, records a payout a payment step's rail answered
+	// settled at once in the money log, with the step's outcome (prod
+	// only; docs/money-log.md); nil records nothing.
+	MoneyLog *moneylog.Log
+	// Templates is the template library template steps are expanded from
+	// (decision 0047); nil is the embedded library.
+	Templates *templates.Library
+	// HooksURL is where the outside reaches /hooks (TASKIEM_HOOKS_URL):
+	// the base of callback steps' addresses. Empty, a workflow with
+	// callback steps cannot start.
+	HooksURL string
 
 	defs     lru.Cache[string, *wd.Definition] // "workflow_id/version"; versions are immutable; bounded (S34)
 	folds    decideCache
@@ -55,6 +70,26 @@ type Store struct {
 	hits     sync.Map // "tenant/limit" -> time recorded
 	hitCount atomic.Int64
 }
+
+// settleStatus, appended to the UPDATE that ends a decision, sets a live
+// run's status from the work it has left: running while it has a task
+// queued or with a worker, waiting while all it has left are waits (an
+// approval, a timer, a signal, a form, a callback, a child run). Queued,
+// parked and ended runs keep their status.
+// insertReceipt records a delivery's dedup key. A key seen within the
+// receipt window is a duplicate (no row affected); one older than that is a
+// new delivery and takes the receipt over. taskiem_purge_trigger_receipts
+// (migration 00240) deletes receipts past the same 30 days.
+const insertReceipt = `INSERT INTO trigger_receipts (tenant_id, trigger_id, dedup_key, run_id) VALUES ($1, $2, $3, $4)
+	ON CONFLICT (tenant_id, trigger_id, dedup_key) DO UPDATE SET run_id = EXCLUDED.run_id, received_at = now()
+	WHERE trigger_receipts.received_at < now() - interval '30 days'`
+
+const settleStatus = `, status = CASE WHEN runs.status NOT IN ('running', 'waiting') THEN runs.status
+	WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.run_id = runs.id) THEN 'running' ELSE 'waiting' END`
+
+// liveStatuses are the statuses of a run that has started and not ended
+// or parked: what counts against a tenant's running-runs limit.
+const liveStatuses = `status IN ('running', 'waiting')`
 
 // maxInlineRounds bounds decide -> effects -> decide loops in one transaction
 // (a buffered signal consumed by a new wait triggers another round).
@@ -87,6 +122,21 @@ type StartRequest struct {
 	// Fork makes the run continue a failed one (fork.go): its trigger and
 	// variables are the parent's, and what the parent completed is replayed.
 	Fork *Fork
+	// Parent makes the run a child of a subflow step (subflows.go): it is
+	// started in the parent's transaction with the parent's seed.
+	Parent *ParentRun
+	// TriggerPII are personal fields of the trigger the workflow's inputs
+	// schema does not name, as paths under it (a connector trigger's
+	// declared pii: a message's sender and text), sealed with the rest.
+	TriggerPII []pii.Path
+}
+
+// ParentRun is the subflow step a child run was started by.
+type ParentRun struct {
+	Run   uuid.UUID
+	Step  string // the step instance
+	Waits bool   // the step waits for the child to end
+	Seed  string // the child's idempotency seed: the parent's and the step
 }
 
 // ErrNotFound is returned when a run, step, or workflow is not visible.
@@ -126,9 +176,27 @@ func (s *Store) StartRun(ctx context.Context, req StartRequest) (RunRef, bool, e
 // nothing; a duplicate is recognised before any limit applies.
 func (s *Store) Start(ctx context.Context, req StartRequest) (Started, error) {
 	ref := RunRef{ID: uuid.Must(uuid.NewV7()), TenantID: req.TenantID}
-	out := Started{Created: true}
+	var out Started
 	err := db.InTenantTx(ctx, s.Pool, []uuid.UUID{req.TenantID}, func(tx pgx.Tx) error {
-		out = Started{Created: true}
+		var err error
+		out, err = s.startIn(ctx, tx, req, &ref)
+		return err
+	})
+	out.Ref = ref
+	if le, ok := IsLimit(err); ok {
+		s.LimitHit(ctx, req.TenantID, le.Limit)
+	} else if err == nil && out.HeldBy != "" && out.HeldBy != "backlog" {
+		s.LimitHit(ctx, req.TenantID, out.HeldBy)
+	}
+	return out, err
+}
+
+// startIn is Start inside a transaction: a subflow step starts its child
+// run in the transaction that records the step (subflows.go). ref is the
+// run's id, replaced by an earlier run's when the start is a duplicate.
+func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *RunRef) (Started, error) {
+	out := Started{Created: true}
+	err := func() error {
 		if ok, err := tenantActive(ctx, tx, req.TenantID); err != nil {
 			return err
 		} else if !ok {
@@ -148,8 +216,23 @@ func (s *Store) Start(ctx context.Context, req StartRequest) (Started, error) {
 				req.Env = map[string]any{}
 			}
 		}
+		// Capability steps run as the rails the environment's connections
+		// are, pinned now so the run never changes rail; a fork keeps the
+		// failed run's.
+		var digest []byte
+		switch {
+		case fork != nil && len(fork.expansion) > 0:
+			digest = fork.expansion
+			if def, err = s.runDefinition(ctx, tx, req.WorkflowID, req.Version, digest); err != nil {
+				return err
+			}
+		case fork == nil && expansion.Has(def):
+			if digest, def, _, err = s.Expand(ctx, tx, req.TenantID, req.WorkflowID, req.Version, req.Environment); err != nil {
+				return err
+			}
+		}
 		if req.DedupKey != "" {
-			tag, err := tx.Exec(ctx, `INSERT INTO trigger_receipts (tenant_id, trigger_id, dedup_key, run_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+			tag, err := tx.Exec(ctx, insertReceipt,
 				req.TenantID, req.TriggerID, req.DedupKey, ref.ID)
 			if err != nil {
 				return err
@@ -182,9 +265,15 @@ func (s *Store) Start(ctx context.Context, req StartRequest) (Started, error) {
 			}
 		}
 		var startedAt time.Time
-		if err := tx.QueryRow(ctx, `INSERT INTO runs (id, tenant_id, workflow_id, version, environment, started_at, started_by) VALUES ($1, $2, $3, $4, $5, now(), NULLIF($6, '')) RETURNING started_at`,
-			ref.ID, req.TenantID, req.WorkflowID, req.Version, req.Environment, req.StartedBy).Scan(&startedAt); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO runs (id, tenant_id, workflow_id, version, environment, started_at, started_by, expansion) VALUES ($1, $2, $3, $4, $5, now(), NULLIF($6, ''), $7) RETURNING started_at`,
+			ref.ID, req.TenantID, req.WorkflowID, req.Version, req.Environment, req.StartedBy, digest).Scan(&startedAt); err != nil {
 			return err
+		}
+		if p := req.Parent; p != nil {
+			if _, err := tx.Exec(ctx, `UPDATE runs SET parent_run_id = $2, parent_step = $3, parent_waits = $4, idempotency_seed = $5 WHERE id = $1`,
+				ref.ID, p.Run, p.Step, p.Waits, p.Seed); err != nil {
+				return err
+			}
 		}
 		if fork != nil {
 			if err := recordFork(ctx, tx, req.TenantID, ref.ID, fork); err != nil {
@@ -213,7 +302,21 @@ func (s *Store) Start(ctx context.Context, req StartRequest) (Started, error) {
 				Version: req.Version, Environment: req.Environment, StartedAt: history.FormatTime(startedAt)},
 			Trigger: req.Trigger, Env: req.Env, Connectors: pins, Policies: policies,
 		}
-		sealed, err := s.sealPayload(ctx, tx, req.TenantID, payload, triggerPaths(def), pii.Taint{})
+		paths := triggerPaths(def)
+		for _, p := range req.TriggerPII {
+			paths = append(paths, pii.Path{Segments: append([]string{"trigger"}, p.Segments...), Category: p.Category})
+		}
+		if def.HasCallbacks() {
+			// Callback steps' addresses: their key is sealed in history
+			// like personal data, so run.read never shows it.
+			if s.HooksURL == "" {
+				return errors.New("callback steps need TASKIEM_HOOKS_URL: where the outside reaches this Taskiem")
+			}
+			payload.Run.CallbacksAt = strings.TrimRight(s.HooksURL, "/") + "/" + req.TenantID.String() + "/callbacks/" + ref.ID.String()
+			payload.Run.CallbackKey = newCallbackKey()
+			paths = append(paths, callbackKeyPath)
+		}
+		sealed, err := s.sealPayload(ctx, tx, req.TenantID, payload, paths, pii.Taint{})
 		if err != nil {
 			return err
 		}
@@ -233,24 +336,18 @@ func (s *Store) Start(ctx context.Context, req StartRequest) (Started, error) {
 			}
 			return countStart(ctx, tx, req.TenantID)
 		}
-		admitted, err := s.admit(ctx, tx, ref, req.WorkflowID, def, payload, lim)
+		admitted, err := s.admit(ctx, tx, *ref, req.WorkflowID, def, payload, lim)
 		if err != nil {
 			return err
 		}
 		if admitted {
-			if err := s.start(ctx, tx, ref, def, startedAt); err != nil {
+			if err := s.start(ctx, tx, *ref, def, startedAt); err != nil {
 				return err
 			}
 		}
 		out.Queued = !admitted
 		return countStart(ctx, tx, req.TenantID)
-	})
-	out.Ref = ref
-	if le, ok := IsLimit(err); ok {
-		s.LimitHit(ctx, req.TenantID, le.Limit)
-	} else if err == nil && out.HeldBy != "" && out.HeldBy != "backlog" {
-		s.LimitHit(ctx, req.TenantID, out.HeldBy)
-	}
+	}()
 	return out, err
 }
 
@@ -282,7 +379,7 @@ func tenantHold(ctx context.Context, tx pgx.Tx, req StartRequest, l Limits) (str
 	if waiting {
 		return "backlog", nil
 	}
-	n, err := countUpTo(ctx, tx, `runs WHERE tenant_id = $1 AND status = 'running'`, l.MaxRunningRuns, req.TenantID)
+	n, err := countUpTo(ctx, tx, `runs WHERE tenant_id = $1 AND `+liveStatuses, l.MaxRunningRuns, req.TenantID)
 	if err != nil {
 		return "", err
 	}
@@ -345,13 +442,14 @@ type runRow struct {
 	version    int
 	status     string
 	env        string
-	forked     bool // continues a failed run (fork.go)
+	forked     bool   // continues a failed run (fork.go)
+	expansion  []byte // the expansion it runs, for a version with capability steps
 }
 
 func lockRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (runRow, error) {
 	r := runRow{ref: RunRef{ID: id}}
-	err := tx.QueryRow(ctx, `SELECT tenant_id, workflow_id, version, status, environment, parent_run_id IS NOT NULL FROM runs WHERE id = $1 FOR UPDATE`, id).
-		Scan(&r.ref.TenantID, &r.workflowID, &r.version, &r.status, &r.env, &r.forked)
+	err := tx.QueryRow(ctx, `SELECT tenant_id, workflow_id, version, status, environment, forked_from_seq IS NOT NULL, expansion FROM runs WHERE id = $1 FOR UPDATE`, id).
+		Scan(&r.ref.TenantID, &r.workflowID, &r.version, &r.status, &r.env, &r.forked, &r.expansion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, fmt.Errorf("run %s: %w", id, ErrNotFound)
 	}
@@ -407,11 +505,12 @@ func appendEvent(ctx context.Context, tx pgx.Tx, run uuid.UUID, typ, step string
 // decideInline runs decide() over the run's history and applies the result,
 // repeating while applying effects appends further events.
 func (s *Store) decideInline(ctx context.Context, tx pgx.Tx, ref RunRef) error {
+	ctx = withDeciding(ctx, ref.ID)
 	run, err := lockRun(ctx, tx, ref.ID)
 	if err != nil {
 		return err
 	}
-	def, err := s.definition(ctx, tx, run.workflowID, run.version)
+	def, err := s.runDefinition(ctx, tx, run.workflowID, run.version, run.expansion)
 	if err != nil {
 		return err
 	}
@@ -464,6 +563,7 @@ func (s *Store) decideInline(ctx context.Context, tx pgx.Tx, ref RunRef) error {
 				if paths, err = s.connectorPIIPaths(ctx, ref.TenantID, p); err != nil {
 					return err
 				}
+				paths = append(paths, aiTextPaths(p, taint)...)
 			}
 			sealed, err := s.sealPayload(ctx, tx, ref.TenantID, ev.Payload, paths, taint)
 			if err != nil {
@@ -489,7 +589,7 @@ func (s *Store) decideInline(ctx context.Context, tx pgx.Tx, ref RunRef) error {
 			if scheduled > 0 {
 				return s.countSteps(ctx, tx, run, def, scheduled)
 			}
-			_, err := tx.Exec(ctx, `UPDATE runs SET decided_seq = last_seq, orch_lease_owner = NULL, orch_lease_until = NULL WHERE id = $1`, ref.ID)
+			_, err := tx.Exec(ctx, `UPDATE runs SET decided_seq = last_seq, orch_lease_owner = NULL, orch_lease_until = NULL`+settleStatus+` WHERE id = $1`, ref.ID)
 			return err
 		}
 	}
@@ -503,7 +603,7 @@ func (s *Store) decideInline(ctx context.Context, tx pgx.Tx, ref RunRef) error {
 // beyond the cap ever reaches a worker.
 func (s *Store) countSteps(ctx context.Context, tx pgx.Tx, run runRow, def *wd.Definition, scheduled int) error {
 	var total int
-	if err := tx.QueryRow(ctx, `UPDATE runs SET decided_seq = last_seq, orch_lease_owner = NULL, orch_lease_until = NULL, steps_scheduled = steps_scheduled + $2
+	if err := tx.QueryRow(ctx, `UPDATE runs SET decided_seq = last_seq, orch_lease_owner = NULL, orch_lease_until = NULL, steps_scheduled = steps_scheduled + $2`+settleStatus+`
 		WHERE id = $1 RETURNING steps_scheduled`, run.ref.ID, scheduled).Scan(&total); err != nil {
 		return err
 	}
@@ -586,6 +686,13 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 				}
 			}
 			return s.registerWait(ctx, tx, run.ref, run.env, ev.StepID, p.Event, p.Correlation)
+		case history.KindSubflow:
+			if run.forked {
+				if then, ok, err := s.replaySignal(ctx, tx, run, ev); err != nil || ok {
+					return then, err
+				}
+			}
+			return s.startSubflow(ctx, tx, run, ev, p)
 		}
 	case history.ApprovalRequested:
 		p := ev.Payload.(history.ApprovalRequestedPayload)
@@ -645,8 +752,10 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 	case history.StepFailed:
 		p := ev.Payload.(history.FailedPayload)
 		if p.Error.Next == "park" || (p.Error.Next == "fail" && isCompensation(ev.StepID)) {
-			_, err := tx.Exec(ctx, `UPDATE runs SET status = 'needs_reconciliation' WHERE id = $1`, run.ref.ID)
-			return nil, err
+			if _, err := tx.Exec(ctx, `UPDATE runs SET status = 'needs_reconciliation' WHERE id = $1`, run.ref.ID); err != nil {
+				return nil, err
+			}
+			return nil, QueueOutcome(ctx, tx, run.ref.ID, "needs_reconciliation")
 		}
 	case history.StepCancelled:
 		// A task a worker already holds is left to it: the worker checks for
@@ -655,7 +764,6 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 		for _, q := range []string{
 			`DELETE FROM tasks WHERE run_id = $1 AND step_id = $2 AND lease_owner IS NULL`,
 			`DELETE FROM timers WHERE run_id = $1 AND step_id = $2 AND fired_at IS NULL`,
-			`DELETE FROM signal_waits WHERE run_id = $1 AND step_id = $2`,
 			`UPDATE approvals SET status = 'cancelled', closed_at = now() WHERE run_id = $1 AND step_id = $2 AND status = 'open'`,
 			`UPDATE form_requests SET status = 'cancelled' WHERE run_id = $1 AND step_id = $2 AND status = 'pending'`,
 		} {
@@ -663,10 +771,29 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 				return nil, err
 			}
 		}
+		// A run cancelled with reversing reverses the child runs its subflow
+		// steps wait for first (decision 0054): the step keeps its wait, so
+		// it hears when each child has ended, and decide waits for that.
+		children, err := s.childrenToReverse(ctx, tx, run, ev.StepID)
+		if err != nil {
+			return nil, err
+		}
+		if len(children) == 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM signal_waits WHERE run_id = $1 AND step_id = $2`, run.ref.ID, ev.StepID); err != nil {
+				return nil, err
+			}
+			break
+		}
+		// After decide's batch: a child with nothing to reverse ends at
+		// once and tells this step so, and that event must follow the
+		// batch and be decided in the next round.
+		return func() error { return s.reverseChildren(ctx, tx, run.ref.TenantID, children) }, nil
 	case history.RunCompleted:
 		return nil, s.endRun(ctx, tx, run, def, "completed")
 	case history.RunFailed:
 		return nil, s.endRun(ctx, tx, run, def, "failed")
+	case history.RunCancelled:
+		return nil, s.endRun(ctx, tx, run, def, "cancelled") // a reversed cancel, once its compensations ran
 	}
 	return nil, nil
 }
@@ -758,6 +885,9 @@ func (s *Store) endRun(ctx context.Context, tx pgx.Tx, r runRow, def *wd.Definit
 			return err
 		}
 	}
+	if err := QueueOutcome(ctx, tx, run, status); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM concurrency_slots WHERE run_id = $1`, run); err != nil {
 		return err
 	}
@@ -778,7 +908,27 @@ func (s *Store) endRun(ctx context.Context, tx pgx.Tx, r runRow, def *wd.Definit
 	if _, err := tx.Exec(ctx, `UPDATE form_requests SET status = 'cancelled' WHERE run_id = $1 AND status = 'pending'`, run); err != nil {
 		return err
 	}
+	// Subflows (subflows.go): the step that started this run hears how it
+	// ended, and the children this run was waiting for are cancelled.
+	if err := s.cancelChildren(ctx, tx, r); err != nil {
+		return err
+	}
+	if err := s.notifyParent(ctx, tx, r, status); err != nil {
+		return err
+	}
 	return s.promote(ctx, tx, r.ref.TenantID, r.workflowID)
+}
+
+// QueueOutcome tells the notifier how a run ended, in tx (no-technical-
+// steps N12): a failure, a wait for reconciliation, or the end of a run a
+// person started (started_by is their user id). Anything else, nothing.
+func QueueOutcome(ctx context.Context, tx pgx.Tx, run uuid.UUID, status string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO run_outcomes (run_id, tenant_id, status)
+		SELECT r.id, r.tenant_id, $2 FROM runs r
+		 WHERE r.id = $1 AND ($2 IN ('failed', 'needs_reconciliation')
+		   OR ($2 = 'completed' AND r.started_by ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'))
+		ON CONFLICT DO NOTHING`, run, status)
+	return err
 }
 
 // recordFirstRun stamps a self-serve tenant's first successful run (gate
@@ -875,7 +1025,7 @@ func (s *Store) deliverSignal(ctx context.Context, tenant uuid.UUID, env, event,
 		woke, fresh = woke[:0], true
 		if dedupKey != "" {
 			// The receipt marks the delivery as seen; no run is started (uuid.Nil).
-			tag, err := tx.Exec(ctx, `INSERT INTO trigger_receipts (tenant_id, trigger_id, dedup_key, run_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+			tag, err := tx.Exec(ctx, insertReceipt,
 				tenant, "signal/"+env+"/"+event, dedupKey, uuid.Nil)
 			if err != nil {
 				return err
@@ -885,49 +1035,66 @@ func (s *Store) deliverSignal(ctx context.Context, tenant uuid.UUID, env, event,
 				return nil
 			}
 		}
-		if err := signalLock(ctx, tx, tenant, env, event, correlation); err != nil {
-			return err
-		}
-		rows, err := tx.Query(ctx, `DELETE FROM signal_waits WHERE tenant_id = $1 AND environment = $2 AND event = $3 AND correlation = $4 RETURNING run_id, step_id`,
-			tenant, env, event, correlation)
-		if err != nil {
-			return err
-		}
-		type wait struct {
-			run  uuid.UUID
-			step string
-		}
-		var waits []wait
-		for rows.Next() {
-			var w wait
-			if err := rows.Scan(&w.run, &w.step); err != nil {
-				return err
-			}
-			waits = append(waits, w)
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if len(waits) == 0 {
-			_, err := tx.Exec(ctx, `INSERT INTO signals (id, tenant_id, environment, event, correlation, payload, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() + $7::interval)`,
-				uuid.Must(uuid.NewV7()), tenant, env, event, correlation, raw, SignalTTL.String())
-			return err
-		}
-		for _, w := range waits {
-			if _, err := lockRun(ctx, tx, w.run); err != nil {
-				return err
-			}
-			if _, err := appendEvent(ctx, tx, w.run, history.SignalReceived, w.step, 0, signalPayload(event, raw), history.OriginSignal); err != nil {
-				return err
-			}
-			if err := s.decideInline(ctx, tx, RunRef{ID: w.run, TenantID: tenant}); err != nil {
-				return err
-			}
-			woke = append(woke, w.run)
-		}
-		return nil
+		var err error
+		woke, err = s.deliverSignalTx(ctx, tx, tenant, env, event, correlation, raw, true)
+		return err
 	})
 	return woke, fresh, err
+}
+
+// deliverSignalTx hands a signal to the runs waiting for it in tx, and
+// buffers it when none is (buffer), or drops it (a subflow's report to a
+// parent that no longer waits). A run being decided in this very call
+// (a child that ended inside its parent's decision) is not decided
+// again here: the decision under way reads the event in its next round.
+func (s *Store) deliverSignalTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env, event, correlation string, raw []byte, buffer bool) ([]uuid.UUID, error) {
+	if err := signalLock(ctx, tx, tenant, env, event, correlation); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `DELETE FROM signal_waits WHERE tenant_id = $1 AND environment = $2 AND event = $3 AND correlation = $4 RETURNING run_id, step_id`,
+		tenant, env, event, correlation)
+	if err != nil {
+		return nil, err
+	}
+	type wait struct {
+		run  uuid.UUID
+		step string
+	}
+	var waits []wait
+	for rows.Next() {
+		var w wait
+		if err := rows.Scan(&w.run, &w.step); err != nil {
+			return nil, err
+		}
+		waits = append(waits, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(waits) == 0 {
+		if !buffer {
+			return nil, nil
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO signals (id, tenant_id, environment, event, correlation, payload, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() + $7::interval)`,
+			uuid.Must(uuid.NewV7()), tenant, env, event, correlation, raw, SignalTTL.String())
+		return nil, err
+	}
+	var woke []uuid.UUID
+	for _, w := range waits {
+		if _, err := lockRun(ctx, tx, w.run); err != nil {
+			return nil, err
+		}
+		if _, err := appendEvent(ctx, tx, w.run, history.SignalReceived, w.step, 0, signalPayload(event, raw), history.OriginSignal); err != nil {
+			return nil, err
+		}
+		if !deciding(ctx, w.run) {
+			if err := s.decideInline(ctx, tx, RunRef{ID: w.run, TenantID: tenant}); err != nil {
+				return nil, err
+			}
+		}
+		woke = append(woke, w.run)
+	}
+	return woke, nil
 }
 
 // DecideApproval records a decision on an open approval step. Policy checks
@@ -967,27 +1134,53 @@ func (s *Store) DecideApproval(ctx context.Context, ref RunRef, step, decision, 
 	})
 }
 
-// CancelRun ends a run now. Steps a worker is executing still record their
-// results; nothing new starts (spec 4.10).
-func (s *Store) CancelRun(ctx context.Context, ref RunRef, by string) error {
+// CancelRun cancels a run; nothing new starts (spec 4.10). With reverse
+// (decision 0054), decide withdraws its unfinished steps, waits for writes
+// already under way, runs its completed steps' compensations newest first
+// and then ends it, so the run may still be running when this returns.
+// Without, it ends now: steps a worker is executing still record their
+// results, and completed steps stay as they are.
+func (s *Store) CancelRun(ctx context.Context, ref RunRef, by string, reverse bool) error {
 	return db.InTenantTx(ctx, s.Pool, []uuid.UUID{ref.TenantID}, func(tx pgx.Tx) error {
-		run, err := lockRun(ctx, tx, ref.ID)
-		if err != nil {
-			return err
-		}
-		switch run.status {
-		case "completed", "failed", "cancelled":
-			return nil
-		}
-		if _, err := appendEvent(ctx, tx, ref.ID, history.RunCancelled, "", 0, map[string]any{"by": by}, history.OriginAPI); err != nil {
-			return err
-		}
-		def, err := s.definition(ctx, tx, run.workflowID, run.version)
-		if err != nil {
-			return err
-		}
-		return s.endRun(ctx, tx, run, def, "cancelled")
+		return s.cancelTx(ctx, tx, ref, by, reverse, history.OriginAPI)
 	})
+}
+
+func (s *Store) cancelTx(ctx context.Context, tx pgx.Tx, ref RunRef, by string, reverse bool, origin string) error {
+	run, err := lockRun(ctx, tx, ref.ID)
+	if err != nil {
+		return err
+	}
+	switch run.status {
+	case "completed", "failed", "cancelled":
+		return nil
+	}
+	if reverse && run.status != "queued" {
+		// Decide ends the run once its writes under way have settled and
+		// its compensations have run (decision 0054); asked twice, the
+		// first request stands.
+		if asked, err := cancelRequested(ctx, tx, ref.ID); err != nil || asked {
+			return err
+		}
+		if _, err := appendEvent(ctx, tx, ref.ID, history.CancelRequested, "", 0, history.CancelPayload{By: by}, origin); err != nil {
+			return err
+		}
+		return s.decideInline(ctx, tx, ref)
+	}
+	if _, err := appendEvent(ctx, tx, ref.ID, history.RunCancelled, "", 0, map[string]any{"by": by}, origin); err != nil {
+		return err
+	}
+	def, err := s.runDefinition(ctx, tx, run.workflowID, run.version, run.expansion)
+	if err != nil {
+		return err
+	}
+	return s.endRun(ctx, tx, run, def, "cancelled")
+}
+
+func cancelRequested(ctx context.Context, tx pgx.Tx, run uuid.UUID) (bool, error) {
+	var asked bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM run_events WHERE run_id = $1 AND type = $2)`, run, history.CancelRequested).Scan(&asked)
+	return asked, err
 }
 
 // RunStatus reports a run's status.

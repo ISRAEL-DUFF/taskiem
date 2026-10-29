@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -125,6 +126,16 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
+	// Template statuses (message_template_status_update) name the
+	// WhatsApp Business Account, not a number: recorded in that account's
+	// registry, the platform's or an own number's (docs/whatsapp.md#templates).
+	if updates, err := whatsapp.ParseTemplateStatuses(body); err == nil {
+		for _, u := range updates {
+			if err := hook.ApplyTemplateStatus(ctx, u); err != nil {
+				s.Logger.Error("whatsapp: recording a template status", "template", u.Name, "err", err)
+			}
+		}
+	}
 	for _, m := range msgs {
 		if m.ID == "" {
 			continue
@@ -216,6 +227,10 @@ type chatData struct {
 	// Shop is the storefront being set up, or a change to it being
 	// confirmed (whatsapp_storefront.go).
 	Shop *chatShop `json:"shop,omitempty"`
+	// Invoice is an invoice being made (whatsapp_invoices.go).
+	Invoice *chatInvoice `json:"invoice,omitempty"`
+	// Money is cash or an expense being recorded (whatsapp_money.go).
+	Money *chatMoney `json:"money,omitempty"`
 }
 
 // WhatsAppPublic, when set, answers a message to the shared number from a
@@ -240,6 +255,21 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 			return s.waSay(ctx, wa, number, "", tr(s.chooseLang(ctx, wa.Tenant, number, "").Tag, "wa.too_fast"))
 		}
 		return nil
+	}
+	// Updates from a business for someone outside it (reach.go): the
+	// message its link filled in, with the code.
+	if m := reachCodeRe.FindStringSubmatch(in.Text); m != nil && in.Type == "text" {
+		return s.reachStart(ctx, wa, reach.WhatsApp, number, m[1])
+	}
+	// An invoice's buttons, which its customer may use (invoice_chat.go).
+	if in.Reply != "" {
+		if done, err := s.invoicePress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
+			return err
+		}
+		// A rider's buttons (dispatch.go).
+		if done, err := s.riderPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
+			return err
+		}
 	}
 	// An owner agreeing to a field agent, or ending their sessions (agents.go).
 	if done, err := s.waAgentMessage(ctx, wa, number, in); done || err != nil {
@@ -309,6 +339,10 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if strings.HasPrefix(in.Reply, "tk1.") {
 		return s.waDecide(ctx, c, in.Reply)
 	}
+	// So does a payment's Yes, match or No (whatsapp_matching.go).
+	if strings.HasPrefix(in.Reply, matchButtonPrefix) {
+		return s.matchPress(ctx, c, in.Reply)
+	}
 	if err := s.loadSession(ctx, c); err != nil {
 		return err
 	}
@@ -349,6 +383,21 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 			return s.waSay(ctx, wa, number, "", tr(l, "wa.linked"))
 		}
 	}
+	// A rider's photo or location at the door (dispatch.go).
+	if done, err := s.riderMedia(ctx, &chat{ch: wa, wa: wa, addr: number, in: in}, reach.WhatsApp); done || err != nil {
+		return err
+	}
+	if done, err := s.reachStopStart(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
+		return err
+	}
+	// A rider's off, on or busy (whatsapp_riders.go), and their words for
+	// a delivery (dispatch.go).
+	if done, err := s.riderWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
+		return err
+	}
+	if done, err := s.riderDeliveryWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
+		return err
+	}
 	if wa.Own() {
 		if done, err := s.waPublic(ctx, wa, number, in); done || err != nil {
 			return err
@@ -357,6 +406,9 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 		if done, err := s.WhatsAppPublic(ctx, number, in); done || err != nil {
 			return err
 		}
+	}
+	if done, err := s.reachAbout(ctx, wa, reach.WhatsApp, number); done || err != nil {
+		return err
 	}
 	if !s.limiter("wa-unbound:"+number, 10*time.Minute, 2).Allow() {
 		return nil
@@ -457,6 +509,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 	if c.data.Shop != nil && c.state != stateIdle {
 		return s.waShopReply(ctx, c, text, cmd)
 	}
+	if c.data.Invoice != nil && c.state != stateIdle {
+		return s.waInvoiceReply(ctx, c, text, cmd)
+	}
+	if c.data.Money != nil && c.state != stateIdle {
+		return s.waMoneyReply(ctx, c, cmd)
+	}
 	table := c.data.Table != uuid.Nil || len(c.data.Pick) > 0
 	switch c.state {
 	case stateCollecting:
@@ -503,6 +561,36 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		}
 		if done, err := s.waShopCommand(ctx, c, text, cmd); done || err != nil {
 			return err
+		}
+		if done, err := s.waRidersCommand(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+		if done, err := s.waInvoiceCommand(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+		if done, err := s.waMoneyCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		if done, err := s.waReceiveCommand(ctx, c, cmd); done || err != nil {
+			return err
+		}
+		// The same in the person's language (English's are read above).
+		if matched && m.Language != lang.EN {
+			switch m.Intent {
+			case lang.IntentInvoice:
+				if done, err := s.waInvoiceWords(ctx, c, m); done || err != nil {
+					return err
+				}
+			case lang.IntentExpense, lang.IntentCashIn, lang.IntentCashOut:
+				if done, err := s.waMoneyWords(ctx, c, m); done || err != nil {
+					return err
+				}
+			}
+		}
+		// Words that only looked like one ("I spend the whole day…") are
+		// ordinary chat, which the model may still route.
+		if matched && slices.Contains([]lang.Intent{lang.IntentInvoice, lang.IntentExpense, lang.IntentCashIn, lang.IntentCashOut}, m.Intent) {
+			matched = false
 		}
 		// A way into the web app for someone with no password (N6).
 		switch cmd {
@@ -616,9 +704,18 @@ func (s *Server) waHelp(c *chat) string {
 		if s.Orders != nil {
 			lines = append(lines, c.t("wa.help.shop_orders"))
 		}
+		if s.Riders.Ready() {
+			lines = append(lines, c.t("wa.help.riders"))
+		}
 	}
 	if c.p.Can(PermStorefrontManage) && s.Orders != nil {
 		lines = append(lines, c.t("wa.help.bookings"))
+	}
+	if c.p.Can(PermInvoiceManage) && s.Invoices != nil {
+		lines = append(lines, c.t("wa.help.invoice"))
+	}
+	if c.p.Can(PermInvoiceManage) {
+		lines = append(lines, c.t("wa.help.money"))
 	}
 	if len(c.tenants) > 1 {
 		lines = append(lines, c.t("wa.help.switch"))

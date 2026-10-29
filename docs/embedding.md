@@ -58,7 +58,7 @@ POST /v1/partner/sub-tenants
 
 A sub-tenant gets a default workspace and the `dev` and `prod` environments. It copies the partner's plan and, unless given, its region.
 
-**Limits.** A sub-tenant's limits default to the partner's own effective limits ([plan limits](operations.md#plan-limits)), and can only be lower: a value above the partner's, or `0` (no limit) where the partner has one, is refused with 400. They are checked when set and capped again whenever they are read, so lowering the partner's limits lowers every sub-tenant's at once. `null` returns a limit to the partner's value. On top of each sub-tenant's own quotas, the partner-wide caps (`subtenant_runs_per_day`, `subtenant_runs_per_month`) count the runs of all the partner's sub-tenants together, and `max_subtenants` caps how many it may create (429 `limit_exceeded`, `"limit": "max_subtenants"`).
+**Limits.** A sub-tenant's limits default to the partner's own effective limits ([plan limits](operations.md#plan-limits)), and can only be lower: a value above the partner's, or `0` (no limit) where the partner has one, is refused with 400. They are checked when set and capped again whenever they are read, so lowering the partner's limits lowers every sub-tenant's at once. `null` returns a limit to the partner's value. On top of each sub-tenant's own quotas, the partner-wide caps (`subtenant_runs_per_day`, `subtenant_runs_per_month`) count the runs of all the partner's sub-tenants together, and `max_subtenants` caps how many it may create (429 `limit_exceeded`, `"limit": "max_subtenants"`): the cap an operator set on the partner, or else the plan's (`partner.max_subtenants` in the plan file), or no cap if neither has one. `GET /v1/partner` reports the cap that applies.
 
 | Endpoint | Permission | Does |
 | --- | --- | --- |
@@ -98,14 +98,14 @@ An embed app is one place the partner embeds Taskiem: a web app, an admin consol
 POST /v1/partner/embed-apps
 {
   "name": "payroll web",
-  "allowed_origins": ["https://app.payrolla.com"],
+  "allowed_origins": ["https://app.wagely.example"],
   "branding": {"colours": {"primary": "#0a7d5a", "background": "#ffffff"}, "font_family": "Inter, sans-serif",
-               "logo_url": "https://cdn.payrolla.com/logo.svg", "radius": "8px", "mode": "auto"},
+               "logo_url": "https://cdn.wagely.example/logo.svg", "radius": "8px", "mode": "auto"},
   "allowed_connectors": ["paystack", "termii", "http"],
   "allowed_templates": ["payroll-reminder"],
   "end_user_permissions": ["workflow.read", "workflow.edit", "workflow.publish", "run.read", "run.start"],
   "headless": false,
-  "webhook_url": "https://api.payrolla.com/taskiem/webhooks",
+  "webhook_url": "https://api.wagely.example/taskiem/webhooks",
   "webhook_events": ["run.completed", "run.failed", "workflow.published", "usage.threshold", "domain.unverified"]
 }
 → 201 {"id": "...", "webhook_secret": "whsec_...", "app": {...}}
@@ -116,7 +116,7 @@ POST /v1/partner/embed-apps
 | `allowed_origins` | Exact origins, `https://host[:port]` (http only for `localhost`), no paths or wildcards; at most 20. Required unless `headless` |
 | `branding` | Theming tokens for the embedded builder (C2): `colours` (`primary`, `on_primary`, `background`, `surface`, `text`, `muted`, `border`, `accent`, `danger`, `success`; `#rgb`, `#rrggbb` or `#rrggbbaa`), `font_family` (letters, digits, spaces, commas, hyphens), `font_url` and `logo_url` (https), `radius` (`8px`), `mode` (`light`, `dark`, `auto`). Anything else is refused, so a token can never carry markup or a style injection |
 | `allowed_connectors` | Connector ids from the platform catalogue (`GET /v1/connectors`), plus `http`, `code` and `ai` to allow those step types, which reach the network or run code without a connector's declared actions. Empty: only control-flow and `transform` steps |
-| `allowed_templates` | Ids from the [template library](templates.md) end users may start from (`GET /v1/templates` lists them; an unknown id is refused) |
+| `allowed_templates` | Ids from the [template library](templates.md) end users may start from (`GET /v1/templates` lists them; an unknown id is refused), or use as [template steps](templates.md#callable-templates): a template step's template must be listed, and the connectors and step types its steps use count as the workflow's own against `allowed_connectors`; a template step naming one of the customer's own workflows is refused (`workflow:<id>` in `not_allowed`) |
 | `end_user_permissions` | What the app's end users may be given, a subset of `workflow.read`, `workflow.edit`, `workflow.publish`, `run.read`, `run.start`, `run.cancel`. Default: `workflow.read`, `workflow.edit`, `run.read`, `run.start` |
 | `headless` | Tokens may be used without an `Origin` (from the partner's servers) |
 | `white_label` | Leave out the platform's branding ([white-label](#11-white-label)); needs the `white_label` capability |
@@ -132,7 +132,7 @@ When one of your users opens the embedded builder, your **server** asks for a to
 ```http
 POST /v1/partner/embed-apps/{app}/tokens
 {"end_user_id": "user-8812", "sub_tenant": "0190f0c3-...", "permissions": ["workflow.read", "workflow.edit", "run.read", "run.start"],
- "ttl": 900, "origin": "https://app.payrolla.com"}
+ "ttl": 900, "origin": "https://app.wagely.example"}
 → 201 {"token": "tsk_eut_...", "expires_at": "...", "end_user": {"id": "...", "external_id": "user-8812"}, ...}
 ```
 
@@ -159,7 +159,7 @@ End users call `/v1/embed/{app}/...` with `Authorization: Bearer <token>`. The t
 | `GET /me` | — | The end user, sub-tenant, permissions, the app's allowed connectors and templates, branding tokens, `white_label`, expiry |
 | `GET /connectors` | — | The connectors the app allows, with their actions and schemas, and the allowed gated step types |
 | `GET /workflows`, `GET /workflows/{wf}`, `GET /workflows/{wf}/versions/{v}` | `workflow.read` | As `/v1/workflows` |
-| `POST /workflows` | `workflow.edit` | `{"name", "definition", "template"?}`; drafts may be incomplete and come back with `problems` |
+| `POST /workflows` | `workflow.edit` | `{"name", "definition", "template"?}`; drafts may be incomplete and come back with `problems`, but must be an object with a `steps` list (400 otherwise) |
 | `GET /templates` | — | The app's allowed templates, `available` when the app also allows their connectors |
 | `POST /templates/{id}/instantiate` | `workflow.edit` | `{"params", "name"?}`; a draft from one of the app's templates ([templates](templates.md)) |
 | `POST /workflows/{wf}/versions` | `workflow.edit` | Save a version (three-way merge with `parent_digest`, as `/v1`) |
@@ -171,7 +171,7 @@ End users call `/v1/embed/{app}/...` with `Authorization: Bearer <token>`. The t
 | `GET /runs/{run}/stream` | `run.read` | Server-sent events of a run's history (use `fetch` with the header; `EventSource` cannot send it) |
 | `POST /runs/{run}/cancel` | `run.cancel` | Cancel |
 
-**Allowed connectors and templates.** Every definition an end user saves, validates or publishes is checked against the app: a connector, or an `http`, `code` or `ai` step, that the app does not allow (anywhere, nested steps and the trigger included) is refused with 403 and `"not_allowed": [...]`. Starting a run checks the version that would run too, so narrowing an app later stops runs of what it no longer allows. A `template` must be one of the app's.
+**Allowed connectors and templates.** Every definition an end user saves, validates or publishes is checked against the app: a connector, or an `http`, `code` or `ai` step, that the app does not allow (anywhere, nested steps and the trigger included) is refused with 403 and `"not_allowed": [...]`. Starting a run checks the version that would run too, so narrowing an app later stops runs of what it no longer allows. A `template` must be one of the app's. Field names are taken as spelled: a body with `Definition` or `Template` (any other case) is refused with 400, so the check cannot be passed by changing case.
 
 **Headless mode** is the same API without a browser: register the app with `"headless": true` and call these routes from your servers with an end-user token, to build your own UI on the engine. `TestHeadlessFlow` (`api/embed_test.go`) walks it end to end: list connectors, create from a template, validate, save a second version, lay out, publish, start a run, read it, stream it, list runs, and see the outcome, redacted, through the partner API.
 
@@ -198,7 +198,7 @@ Taskiem posts events about your sub-tenants to each active app with a `webhook_u
 | `domain.unverified` | One of the app's [custom domains](#10-custom-domains) failed re-verification long enough and stopped serving; sent to that app whether or not it lists the event | `domain`, `app_id`, `failures`, `failing_since`, `reason` |
 
 ```http
-POST https://api.payrolla.com/taskiem/webhooks
+POST https://api.wagely.example/taskiem/webhooks
 Content-Type: application/json
 Taskiem-Signature: t=1791334800,v1=5f1c...
 Taskiem-Event: run.completed
@@ -310,14 +310,14 @@ The app's `branding` tokens (validated when you register the app, and again by t
 
 ## 10. Custom domains
 
-Serve the builder from your own host name, for example `automations.payrolla.com`. It needs the `custom_domains` capability on your plan (an operator sets it: `taskiem tenants partner <id> --capabilities custom_domains,white_label`).
+Serve the builder from your own host name, for example `automations.wagely.example`. It needs the `custom_domains` capability on your plan (an operator sets it: `taskiem tenants partner <id> --capabilities custom_domains,white_label`).
 
 1. Claim the domain for an app; the answer is the DNS record that proves you control it:
 
    ```http
    POST /v1/partner/embed-apps/{app}/domains
-   {"domain": "automations.payrolla.com"}
-   → 201 {"domain": "automations.payrolla.com", "record": "_taskiem-verify.automations.payrolla.com", "txt_value": "taskiem-verify=…"}
+   {"domain": "automations.wagely.example"}
+   → 201 {"domain": "automations.wagely.example", "record": "_taskiem-verify.automations.wagely.example", "txt_value": "taskiem-verify=…"}
    ```
 
 2. Add the TXT record, and point the host at Taskiem (a CNAME to the address your Taskiem operator gives you). Ask the operator to add the host to the ingress (below) so it gets a certificate.
@@ -325,8 +325,8 @@ Serve the builder from your own host name, for example `automations.payrolla.com
 
 Once verified, and while your plan keeps the capability and the app is active:
 
-- `https://automations.payrolla.com/embed/v1/taskiem.js` is the bundle, `…/embed/frame` the app's frame page (its app implied by the host), and `…/v1/embed/{app}/…` the app's embed API. Nothing else is served on that host: the console, sign-in and the rest of the API answer 404 there, so your domain never shows Taskiem's own pages.
-- `https://automations.payrolla.com` is one of the app's origins (CORS answers it).
+- `https://automations.wagely.example/embed/v1/taskiem.js` is the bundle, `…/embed/frame` the app's frame page (its app implied by the host), and `…/v1/embed/{app}/…` the app's embed API. Nothing else is served on that host: the console, sign-in and the rest of the API answer 404 there, so your domain never shows Taskiem's own pages.
+- `https://automations.wagely.example` is one of the app's origins (CORS answers it).
 
 A domain is claimed per partner; any number of partners may claim one, but only one can verify it, and the platform's own host and its subdomains cannot be claimed. An app may have up to 10 domains.
 
@@ -340,7 +340,7 @@ ingress:
   embedAnnotations:
     cert-manager.io/cluster-issuer: letsencrypt   # cert-manager issues one certificate per host (HTTP-01 works once the CNAME is in place)
   embedHosts:
-    - host: automations.payrolla.com              # TLS secret: automations-payrolla-com-tls unless secretName is set
+    - host: automations.wagely.example              # TLS secret: automations-wagely-example-tls unless secretName is set
 ```
 
 This adds an Ingress, `<release>-embed`, sending only `/embed/` and `/v1/embed/` on those hosts to the API. Without cert-manager, put a certificate in each `secretName` (or one wildcard certificate, if your partners' hosts share a parent domain you control). The API maps a host to its app only after verification, so an unverified host on the ingress serves nothing of an app. Set `TASKIEM_PUBLIC_URL`: the platform's own host is never treated as a custom domain.
@@ -365,8 +365,8 @@ Your sub-tenants' end users can use your own product from their automations, alr
 
    ```http
    POST /v1/partner/sub-tenants/{sub}/connections
-   {"environment": "prod", "connector": "x_payrolla@1", "name": "main", "credentials": {"api_key": "pk_live_customer_1042"}}
-   → 201 {"id": "…", "environment": "prod", "connector": "x_payrolla", "name": "main", "provisioned_by": "partner:<you>/key:<id>"}
+   {"environment": "prod", "connector": "x_wagely@1", "name": "main", "credentials": {"api_key": "pk_live_customer_1042"}}
+   → 201 {"id": "…", "environment": "prod", "connector": "x_wagely", "name": "main", "provisioned_by": "partner:<you>/key:<id>"}
    ```
 
    The credentials are written into that sub-tenant's vault, encrypted under its own key, in a transaction entered through `taskiem_partner_enter`: the access is in both audit chains (`partner.connection.create`), and the sub-tenant's chain also records `connection.create`. The connector must be available to the sub-tenant (the catalogue's or one you share) and allowed by at least one of your active apps.
@@ -380,13 +380,13 @@ Your sub-tenants' end users can use your own product from their automations, alr
 
 Credentials are write-only everywhere: no route returns them, to you, to the sub-tenant or to its end users (who have no connection routes at all). A run decrypts them only inside the sub-tenant that holds them, so one customer's credentials can never run in another's workflows. End users name the connection in a step (`"connection": "main"`) or, with one connection per connector and environment, leave it out.
 
-**One provider account for all your customers.** If a provider gives you one client for every customer (iswallet: Payrolla's client holds every company's wallets), the key you provision into each sub-tenant reaches the other customers' accounts too. Provision it with the connector's allow-list (iswallet: `"shared_client": "true"` and that customer's `wallet_ids`, refused without them), so the connector refuses any other account before a request is sent ([iswallet](integrations/iswallet.md#one-client-shared-by-many-customers), [decision 0031](decisions/0031-shared-provider-clients.md)).
+**One provider account for all your customers.** If a provider gives you one client for every customer (iswallet: a payroll partner's one client holds every customer company's wallets), the key you provision into each sub-tenant reaches the other customers' accounts too. Provision it with the connector's allow-list (iswallet: `"shared_client": "true"` and that customer's `wallet_ids`, refused without them), so the connector refuses any other account before a request is sent ([iswallet](integrations/iswallet.md#one-client-shared-by-many-customers), [decision 0031](decisions/0031-shared-provider-clients.md)).
 
 ## 13. Routing provider events to sub-tenants
 
 A provider that subscribes webhooks per client sends all your customers' events to one URL. Point it at **your own tenant**, and Taskiem delivers each event into the sub-tenants it is about.
 
-1. In your own tenant, create the provider's connection with the subscription's signing secret (iswallet: `webhook_secret`), and optionally list your own accounts in it (`wallet_ids`: the funding wallet). Register your tenant's URL with the provider (`/hooks/{your tenant}/connectors/iswallet@1/outflow_event?env=prod&connection=main`, one per trigger).
+1. In your own tenant, create the provider's connection, and optionally list your own accounts in it (`wallet_ids`: the funding wallet). iswallet's is subscribed by Taskiem when you connect it, nothing to register; for a provider you subscribe by hand, put the subscription's signing secret on the connection and register your tenant's URL with the provider (`/hooks/{your tenant}/connectors/<connector>/<trigger>?env=prod&connection=main`, one per trigger).
 2. Provision each sub-tenant's connection with its accounts (above).
 3. Each delivery is verified with your secret and processed in your tenant as usual (your own subscribed workflows run). Then, for a connector trigger that declares a `route` ([connector/v1](contracts/connector-v1.md), rule 7), it is delivered into **every one of your sub-tenants whose connection in that environment lists the event's key** (iswallet: the envelope's `wallet_id`), as if it had arrived at that sub-tenant's own URL: the same dedup key (iswallet: the envelope `id`), the same signal and correlation (`iswallet@1:outflow_event` on `outflow_id`), the sub-tenant's own subscribed workflows, its own ingest limits, and `423` while it is suspended (the provider retries).
 
@@ -415,7 +415,7 @@ POST /v1/partner/sub-tenants/{sub}/invitations
 - **Someone new** gets an email with a link (`/accept-invitation#token=…`) that works once, for seven days. It opens a page where they create a passkey and join, signed in, in one step. The link goes only to their address.
 - **Someone with a Taskiem account** gets an email asking them to sign in and accept (Account > Invitations); a link never adds a passkey to an account someone already uses.
 - The answer is the same either way. `delivery` is `email`, or `none` when this deployment cannot send email (then nothing was sent, and someone new cannot set up an account; ask your operator to configure email).
-- **Roles** are the built-in ones (`owner`, `admin`, `builder`, `operator`, `approver`, `auditor`, `viewer`) and the sub-tenant's custom roles. A role nobody defined is refused: create it first (below).
+- **Roles** are the built-in ones (`owner`, `admin`, `builder`, `operator`, `approver`, `auditor`, `viewer`, `gate`) and the sub-tenant's custom roles. A role nobody defined is refused: create it first (below).
 - **Owner.** You may make a sub-tenant's first owner (its account holder), and only that one: once it has an owner, or one is invited, `owner` is refused with 409 and its owners make more. The owner runs the sub-tenant like any organisation: invites colleagues, sets secrets, changes governance.
 - Inviting the same person again adds the roles to the pending invitation and sends a new link (the old one stops). An address gets at most five invitations in ten minutes (429 beyond, nothing changed). The email names the sub-tenant and you, unless a name reads as a link or an address, which Taskiem leaves out of its email.
 
@@ -443,19 +443,19 @@ Build a workflow once in your own tenant and install it into each sub-tenant: th
    {
      "package": "0190f0d1-…", "version": 3,
      "environments": ["dev", "prod"],
-     "variables": {"dev":  {"payrolla_api_url": "https://sandbox-api.payrolla.com"},
-                   "prod": {"payrolla_api_url": "https://api.payrolla.com"}},
+     "variables": {"dev":  {"wagely_api_url": "https://sandbox-api.wagely.example"},
+                   "prod": {"wagely_api_url": "https://api.wagely.example"}},
      "roles": [{"name": "payroll_approver", "description": "Releases payrolls", "permissions": ["approval.decide", "run.read", "workflow.read"]}]
    }
    → 201 {
      "workflow_id": "…", "package": "0190f0d1-…", "package_version": 3, "version": 1, "state": "published",
      "environments": ["dev", "prod"],
-     "endpoints": [{"environment": "prod", "type": "webhook", "url": "/hooks/<sub>/payrolla/payroll-approved?env=prod",
-                    "auth": "hmac", "secret_name": "webhook_wf_payrollaSalaryDisbursement", "deployed_version": 1}, …],
+     "endpoints": [{"environment": "prod", "type": "webhook", "url": "/hooks/<sub>/wagely/payroll-approved?env=prod",
+                    "auth": "hmac", "secret_name": "webhook_wf_wagelyPayroll", "deployed_version": 1}, …],
      "roles_created": ["payroll_approver"], "roles_kept": [],
      "variables_missing": [],
-     "secrets": [{"environment": "prod", "name": "payrolla_api_token", "set": false},
-                 {"environment": "prod", "name": "webhook_wf_payrollaSalaryDisbursement", "set": false}, …],
+     "secrets": [{"environment": "prod", "name": "wagely_api_token", "set": false},
+                 {"environment": "prod", "name": "webhook_wf_wagelyPayroll", "set": false}, …],
      "problems": []
    }
    ```
@@ -475,7 +475,7 @@ Build a workflow once in your own tenant and install it into each sub-tenant: th
 
 **Secrets stay with the sub-tenant's people.** You set configuration, never secrets. The sub-tenant's people:
 
-- set the secrets the workflow reads (`payrolla_api_token`) on their Secrets page;
+- set the secrets the workflow reads (`wagely_api_token`) on their Secrets page;
 - make the webhook's **signing secret** on the workflow's Endpoints page ("New signing secret", `POST /v1/workflows/{wf}/signing-secret`), which shows it once, and give it to whoever sends to the webhook (your product, through its own screens);
 - add the hosts an `http` step calls to their egress allow-list (Secrets & settings > Egress). An `http` step reaches only those hosts, so no variable you set can send their secrets anywhere they have not allowed.
 
@@ -509,6 +509,6 @@ The threat model's boundary B11 covers this ([threat model](security/threat-mode
 
 | Milestone | Status |
 | --- | --- |
-| C4: first embedded deployment (Payrolla) | Onboarding API built ([people](#14-people-in-a-sub-tenant), [packages](#15-workflow-packages)); the deployment itself needs people ([needs people](needs-people.md#phase-3), EM1) |
+| C4: first embedded deployment | Onboarding API built ([people](#14-people-in-a-sub-tenant), [packages](#15-workflow-packages)); the deployment itself needs people ([needs people](needs-people.md#phase-3), EM1) |
 
 Known gaps: an invited person with no account needs email to set one up (`delivery: none` otherwise); the partner cannot remove a member (the sub-tenant's admins do) or delete an installed workflow; a package is one workflow (no bundles of several, nor of connectors and policies); installing does not add hosts to the sub-tenant's egress allow-list, which its own people do; end users cannot hold `approval.decide` (decisions are recorded against platform users), and their publishes under four-eyes wait for a platform person; deleting a sub-tenant is an operator task; white-label WhatsApp needs partner templates approved by Meta (EM3); connector bridge credentials are fields the partner provisions (api keys, basic), not an OAuth flow the end user goes through.

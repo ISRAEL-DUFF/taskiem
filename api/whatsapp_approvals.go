@@ -16,9 +16,14 @@ import (
 
 	"github.com/israel-duff/taskiem/connectors/notify"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/plain"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -57,7 +62,7 @@ func (s *Server) RunWhatsApp(ctx context.Context) error {
 // bound number who have not had them, and how runs started from WhatsApp
 // ended.
 func (s *Server) WhatsAppTick(ctx context.Context) error {
-	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_tenants() UNION SELECT tenant_id FROM taskiem_tg_tenants()`)
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_tenants() UNION SELECT tenant_id FROM taskiem_tg_tenants() UNION SELECT tenant_id FROM taskiem_slack_tenants()`)
 	if err != nil {
 		return err
 	}
@@ -74,6 +79,9 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 	for _, t := range tenants {
 		if err := s.waNotifyApprovals(ctx, t); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: approvals: %w", t, err))
+		}
+		if err := s.waNotifySchoolApprovals(ctx, t); err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: school approvals: %w", t, err))
 		}
 		if err := s.waNotifyRuns(ctx, t); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: runs: %w", t, err))
@@ -224,16 +232,30 @@ func (s *Server) waDrainOutbox(ctx context.Context, tenant uuid.UUID) error {
 		switch it.Kind {
 		case whatsapp.OutboxApproval:
 			sendErr = s.waSendApprovalItem(ctx, it)
+		case outboxSchoolApproval:
+			sendErr = s.sendSchoolApprovalItem(ctx, it)
+		case schools.OutboxFamily:
+			sendErr = s.sendSchoolFamilyItem(ctx, it)
 		case whatsapp.OutboxRunOutcome:
 			sendErr = s.waSendRunOutcome(ctx, it)
 		case whatsapp.OutboxAlert:
 			sendErr = s.sendAlertItem(ctx, it)
 		case notify.OutboxNotice:
 			sendErr = s.sendNoticeItem(ctx, it)
+		case notify.OutboxMessage:
+			sendErr = s.sendReachItem(ctx, it)
+		case invoicing.OutboxInvoice:
+			sendErr = s.sendInvoiceItem(ctx, it)
+		case dispatch.OutboxRider:
+			sendErr = s.sendRiderItem(ctx, it)
+		case matching.OutboxMatch:
+			sendErr = s.sendMatchItem(ctx, it)
+		case moneydigest.OutboxDaily:
+			sendErr = s.sendMoneyDailyItem(ctx, it)
 		default:
 			sendErr = fmt.Errorf("%w: unknown kind %q", whatsapp.ErrNothingToSend, it.Kind)
 		}
-		if sendErr != nil && !errors.Is(sendErr, whatsapp.ErrNothingToSend) {
+		if sendErr != nil && !errors.Is(sendErr, whatsapp.ErrNothingToSend) && !errors.Is(sendErr, whatsapp.ErrFellBack) {
 			s.Logger.Warn("whatsapp: send failed", "tenant", tenant, "kind", it.Kind, "message", it.ID, "attempt", it.Attempts, "err", sendErr)
 		}
 		if err := whatsapp.FinishOutbox(ctx, s.Store.Pool, it, sendErr, time.Now()); err != nil {
@@ -468,7 +490,7 @@ func truncateErr(err error) string {
 // waResendApprovals answers "approvals": what is waiting for the person,
 // sent again with fresh buttons (at most three).
 func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
-	if !c.p.mayDecideAny() {
+	if !c.p.mayDecideAny() && !c.p.Can(PermSchoolApprove) {
 		return c.say(ctx, s, c.t("wa.approvals.denied", "org", c.tenant.Name))
 	}
 	var targets []approvalTarget
@@ -492,11 +514,22 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
-	if len(targets) == 0 {
+	// A school's requests waiting for this person (whatsapp_school_approvals.go).
+	school, err := s.pendingSchoolRequestsFor(ctx, c)
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 && len(school) == 0 {
 		return c.say(ctx, s, c.t("wa.approvals.none"))
 	}
 	for _, t := range targets {
 		if err := s.waSendApproval(ctx, c.tenant, t, true); err != nil {
+			return err
+		}
+	}
+	for _, id := range school {
+		req := id
+		if err := s.sendSchoolApprovalItem(ctx, whatsapp.OutboxItem{Tenant: c.tenant.ID, Channel: c.ch.Name(), Kind: outboxSchoolApproval, User: c.p.UserID, Run: &req}); err != nil && !errors.Is(err, whatsapp.ErrNothingToSend) {
 			return err
 		}
 	}
@@ -568,6 +601,7 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 	var level int
 	var status string
 	var role *string
+	school := false
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		row, err = s.loadToken(ctx, tx, tok, whatsapp.PurposeDecide)
@@ -585,8 +619,11 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 			refusal = "used"
 			return nil
 		}
-		if err := tx.QueryRow(ctx, `SELECT status, level, role FROM approvals WHERE run_id = $1 AND step_id = $2 FOR UPDATE`, row.claims.Run, row.claims.Step).Scan(&status, &level, &role); err != nil {
-			return err
+		// A school's request (whatsapp_school_approvals.go) has no run.
+		if school = row.claims.Step == schoolStep; !school {
+			if err := tx.QueryRow(ctx, `SELECT status, level, role FROM approvals WHERE run_id = $1 AND step_id = $2 FOR UPDATE`, row.claims.Run, row.claims.Step).Scan(&status, &level, &role); err != nil {
+				return err
+			}
 		}
 		// Single use: spending one button spends its pair.
 		_, err = tx.Exec(ctx, `UPDATE whatsapp_tokens SET used_at = now() WHERE notice = $1 AND used_at IS NULL`, row.notice)
@@ -594,6 +631,9 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if school && refusal == "" {
+		return s.waSchoolDecide(ctx, c, tenant, p, row.claims)
 	}
 	if refusal != "" {
 		if refusal != "invalid" {
@@ -625,7 +665,11 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Principal, cl whatsapp.Claims, stepUp, via string) error {
 	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
 	ref := runtime.RunRef{ID: cl.Run, TenantID: tenant.ID}
-	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: c.ch.Name(), StepUp: stepUp})
+	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: c.ch.Name(), StepUp: stepUp,
+		Audit: func(tx pgx.Tx, res runtime.VoteResult) error {
+			return waAudit(ctx, tx, c.ch.Name(), p, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
+				"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "via": via}, res))
+		}})
 	var su *runtime.StepUpError
 	switch {
 	case errors.As(err, &su):
@@ -651,12 +695,6 @@ func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Princ
 	case errors.Is(err, runtime.ErrApprovalClosed):
 		return say(c.t("wa.approval.closed"))
 	case err != nil:
-		return err
-	}
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
-		return waAudit(ctx, tx, c.ch.Name(), p, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
-			"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "via": via}, res))
-	}); err != nil {
 		return err
 	}
 	step := cl.Step
@@ -823,7 +861,11 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.Store.VoteApproval(r.Context(), runtime.RunRef{ID: cl.Run, TenantID: p.TenantID}, cl.Step,
-		runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: row.channel, IP: clientIP(r), StepUp: stepUp})
+		runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: cl.Decision, Channel: row.channel, IP: clientIP(r), StepUp: stepUp,
+			Audit: func(tx pgx.Tx, res runtime.VoteResult) error {
+				return auditTx(r, tx, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
+					"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "channel": row.channel, "via": "handoff"}, res))
+			}})
 	var su *runtime.StepUpError
 	switch {
 	case errors.As(err, &su):
@@ -852,8 +894,7 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		addr = addrs[p.UserID]
-		return auditTx(r, tx, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
-			"level": res.Level + 1, "levels": res.Levels, "step_up": stepUp, "channel": row.channel, "via": "handoff"}, res))
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)

@@ -126,13 +126,19 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := chi.URLParam(r, "reference")
 	var o storefront.Order
+	var pays []storefront.OrderPayment
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		o, err = s.Orders.GetOrder(r.Context(), tx, principalFrom(r.Context()).TenantID, ref)
 		if errors.Is(err, storefront.ErrNoOrder) {
 			return pgx.ErrNoRows
 		}
-		if err != nil || !reveal {
+		if err != nil {
+			return err
+		}
+		// The money matched to it (docs/matching.md), undone with
+		// /v1/money/order-payments/{id}/undo.
+		if pays, err = storefront.PaymentsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil || !reveal {
 			return err
 		}
 		return auditTx(r, tx, "pii.reveal", "storefront_order:"+ref, nil)
@@ -144,7 +150,7 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		maskCustomer(&o.Customer)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"order": o, "revealed": reveal})
+	writeJSON(w, http.StatusOK, map[string]any{"order": o, "payments": pays, "revealed": reveal})
 }
 
 // maskCustomer leaves enough to recognise a customer: a name's first
@@ -168,7 +174,8 @@ func maskCustomer(c *storefront.Customer) {
 
 // RunStorefrontOrders takes submissions from the inbox every second, asks
 // the payment provider about waiting payments every 30 seconds, and every
-// 15 applies customers' and owners' changes and sweeps bookings.
+// 15 applies customers' and owners' changes, sweeps bookings and moves
+// riders' deliveries on (offers that ran out, quiet riders).
 func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 	if s.Orders == nil {
 		<-ctx.Done()
@@ -193,6 +200,12 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 		case <-bookings.C:
 			if err := s.Orders.CheckBookings(ctx); err != nil && ctx.Err() == nil {
 				s.Logger.Error("storefront: bookings", "err", err)
+			}
+			// Offers that ran out, quiet riders, remittances (dispatch).
+			if s.Dispatch.Ready() {
+				if err := s.Dispatch.Sweep(ctx); err != nil && ctx.Err() == nil {
+					s.Logger.Error("dispatch: sweep", "err", err)
+				}
 			}
 		}
 	}

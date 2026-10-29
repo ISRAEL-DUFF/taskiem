@@ -38,12 +38,17 @@ export function connectorOf(connectors: ConnectorInfo[] | undefined, id: string)
   return connectors?.find((c) => c.id === id);
 }
 
-/** The choices a connector's keys offer (live, test), in order. */
-export function modesOf(c: ConnectorInfo | undefined): { mode: string; label: string }[] {
-  const out: { mode: string; label: string }[] = [];
+/**
+ * The choices a connector offers (live, test), in order: its modes when
+ * they are hosts (iswallet, Payrolla), else what its keys' starts say.
+ * A host mode this Taskiem has no address for is not available.
+ */
+export function modesOf(c: ConnectorInfo | undefined): { mode: string; label: string; available: boolean }[] {
+  if (c?.auth.modes?.length) return c.auth.modes.map((m) => ({ mode: m.mode, label: m.label, available: !!m.base_url }));
+  const out: { mode: string; label: string; available: boolean }[] = [];
   for (const f of c?.auth.fields ?? []) {
     for (const p of f.prefixes ?? []) {
-      if (p.mode && !out.some((m) => m.mode === p.mode)) out.push({ mode: p.mode, label: p.label ?? p.mode });
+      if (p.mode && !out.some((m) => m.mode === p.mode)) out.push({ mode: p.mode, label: p.label ?? p.mode, available: true });
     }
   }
   return out;
@@ -80,4 +85,78 @@ export function keyProblem(f: AuthField, value: string, mode = ""): string {
 export function splitFields(c: ConnectorInfo | undefined): { main: AuthField[]; more: AuthField[] } {
   const fields = c?.auth.fields ?? [];
   return { main: fields.filter((f) => f.required !== false), more: fields.filter((f) => f.required === false) };
+}
+
+/**
+ * Makes an RSA key pair in the browser for a provider that authenticates
+ * with RSA (OPay Business, `generate: rsa_key_pair`): the private key as a
+ * PKCS #8 PEM block, kept as the connection's value, and the public key as
+ * a PEM block to paste into the provider's dashboard. OPay documents
+ * 1024-bit keys.
+ */
+export async function generateRsaKeyPair(bits = 1024): Promise<{ privatePem: string; publicPem: string }> {
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const priv = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
+  const pub = await crypto.subtle.exportKey("spki", pair.publicKey);
+  return { privatePem: pemBlock("PRIVATE KEY", priv), publicPem: pemBlock("PUBLIC KEY", pub) };
+}
+
+function pemBlock(label: string, der: ArrayBuffer): string {
+  let bin = "";
+  for (const b of new Uint8Array(der)) bin += String.fromCharCode(b);
+  const lines = btoa(bin).match(/.{1,64}/g) ?? [];
+  return `-----BEGIN ${label}-----\n${lines.join("\n")}\n-----END ${label}-----\n`;
+}
+
+/** An address to set in a rail's dashboard so the money log hears a prod
+ * connection's events without a workflow (GET /v1/connections,
+ * money_log_webhooks; decision 0045). Never carries a secret: when the
+ * address needs one, placeholder is the part to replace. */
+export interface MoneyLogWebhook {
+  trigger: string;
+  title: string;
+  url: string;
+  events: string[];
+  verification: string;
+  placeholder?: string;
+  where: string;
+  poll_minutes?: number;
+}
+
+const EVENT_WORDS: Record<string, string> = {
+  "payment.received": "payments received",
+  "payment.returned": "payments returned",
+  "payout.settled": "transfers that went through",
+  "payout.failed": "transfers that failed",
+  "payout.reversed": "transfers reversed",
+  "virtual_account.credited": "money into account numbers",
+  "pos.sale": "POS sales",
+  "refund.pending": "refunds started",
+  "refund.processed": "refunds paid out",
+  "refund.failed": "refunds that failed",
+};
+
+/** The normalised events an address carries, in words: "payments
+ * received and payments returned". */
+export function eventsInWords(events: string[]): string {
+  const words = events.map((e) => EVENT_WORDS[e] ?? e);
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** Whether Taskiem also asks the provider itself, so setting the address
+ * up is optional. Empty when it does not. */
+export function pollNote(minutes: number | undefined): string {
+  if (!minutes) return "";
+  return `Taskiem also checks every ${minutes === 1 ? "minute" : `${minutes} minutes`}, so this is optional; with it, money shows at once.`;
+}
+
+/** The connections whose page shows addresses for the money log: prod
+ * connections of rails whose events it records. */
+export function withMoneyLogWebhooks<T extends { environment: string; money_log_webhooks?: MoneyLogWebhook[] }>(conns: T[]): T[] {
+  return conns.filter((c) => c.environment === "prod" && (c.money_log_webhooks?.length ?? 0) > 0);
 }

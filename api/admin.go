@@ -19,7 +19,9 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/audit"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -72,9 +74,20 @@ type connectionInfo struct {
 	ProvisionedBy *string `json:"provisioned_by"`
 	// Mode is live or test, when the key says which (N2).
 	Mode *string `json:"mode"`
+	// Platform is "taskiem" for a connection under Taskiem's own client
+	// (decision 0052): the business's wallet with Taskiem, no key of its own.
+	Platform *string `json:"platform,omitempty"`
 	// Remote is the state of the subscriptions Taskiem keeps at the
 	// provider through this connection (decision 0021), when there are any.
 	Remote *remoteSummary `json:"remote,omitempty" db:"-"`
+	// MoneyLogWebhooks are the addresses to set in a rail's dashboard so
+	// the money log hears this prod connection's events (decision 0045).
+	MoneyLogWebhooks []moneyWebhook `json:"money_log_webhooks,omitempty" db:"-"`
+	// Notes are what a prod connection still needs from its service, in
+	// plain words: Paystack's Pay with Transfer turned on by its support,
+	// until a transfer has been collected (the readiness check says the
+	// same for a workflow that collects by transfer).
+	Notes []string `json:"notes,omitempty" db:"-"`
 }
 
 func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
@@ -82,13 +95,25 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 	only := principalFrom(r.Context()).Environment // a key limited to one environment sees only it
 	err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT c.id, c.environment, c.connector, c.name, c.auth_type, c.status, c.expires_at, c.created_at,
-			(SELECT max(sr.at) FROM secret_reads sr WHERE sr.tenant_id = c.tenant_id AND sr.connection_id = c.id), c.provisioned_by, c.mode
+			(SELECT max(sr.at) FROM secret_reads sr WHERE sr.tenant_id = c.tenant_id AND sr.connection_id = c.id), c.provisioned_by, c.mode, c.platform
 			FROM connections c WHERE $1 = '' OR c.environment = $1 ORDER BY c.environment, c.connector, c.name`, only)
 		if err != nil {
 			return err
 		}
 		if out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[connectionInfo]); err != nil {
 			return err
+		}
+		for i, c := range out {
+			if c.Environment != "prod" || c.Status != "active" || c.Connector != "paystack" {
+				continue
+			}
+			seen, err := transfersSeen(r.Context(), tx, c.Connector, c.Name)
+			if err != nil {
+				return err
+			}
+			if !seen {
+				out[i].Notes = []string{tr(lang.EN, "ready.paystack_transfer")}
+			}
 		}
 		subs, err := remote.List(r.Context(), tx, `$1 = '' OR environment = $1`, only)
 		summarise(out, subs)
@@ -97,6 +122,14 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	p := principalFrom(r.Context())
+	if reg, err := s.Registry.For(r.Context(), p.TenantID.String()); err == nil {
+		for i, c := range out {
+			if c.Environment == "prod" && c.ProvisionedBy == nil {
+				out[i].MoneyLogWebhooks = moneyWebhooks(latestConnector(reg, c.Connector), s.hooksBase(), p.TenantID, c.Name)
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connections": nonNil(out)})
 }
@@ -129,8 +162,10 @@ type connectionReq struct {
 	Connector   string            `json:"connector"` // "paystack@1"
 	Name        string            `json:"name"`
 	Credentials map[string]string `json:"credentials"`
-	// Mode is the choice the person made (live or test) when the
-	// connector's keys say which they are; a key for the other is refused.
+	// Mode is the choice the person made (live or test): when the
+	// connector's keys say which they are, a key for the other is refused;
+	// when its modes are hosts (iswallet, Payrolla), it is where the
+	// connection's calls go.
 	Mode string `json:"mode,omitempty"`
 	// Check asks the provider first (the connector's test action): a key
 	// it refuses is not saved.
@@ -164,13 +199,22 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if req.Name == secrets.PlatformName {
+		s.fail(w, r, fmt.Errorf("%w: %q is kept for the account Taskiem holds for you: choose another name", errBadRequest, req.Name))
+		return
+	}
 	p := principalFrom(r.Context())
 	if err := checkKeys(c, req.Credentials, req.Mode); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	mode, err := connectionMode(c, req.Credentials, req.Mode)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if req.Check {
-		if err := s.testCredentials(r.Context(), p.TenantID, c, req.Credentials); err != nil {
+		if err := s.testCredentials(r.Context(), p.TenantID, c, withMode(req.Credentials, mode)); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -180,6 +224,7 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id uuid.UUID
+	subscribes := false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if req.Name == "" {
@@ -190,10 +235,11 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 		if id, err = s.Vault.CreateConnectionTx(r.Context(), tx, p.TenantID, env, c.Manifest.ID, req.Name, c.Manifest.Auth.Type, req.Credentials, p.Actor(), ""); err != nil {
 			return err
 		}
-		if mode := c.Manifest.Auth.ModeOf(req.Credentials); mode != "" {
-			if _, err := tx.Exec(r.Context(), `UPDATE connections SET mode = $2 WHERE id = $1`, id, mode); err != nil {
-				return err
-			}
+		if err := setConnectionMode(r.Context(), tx, id, mode); err != nil {
+			return err
+		}
+		if subscribes, err = declareConnectionSubscriptions(r.Context(), tx, p.TenantID, env, c, req.Name, req.Credentials); err != nil {
+			return err
 		}
 		return secrets.SetRouteKeysTx(r.Context(), tx, p.TenantID, id, c.Manifest.RouteKeys(req.Credentials))
 	})
@@ -209,6 +255,11 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 	// environment are tried again now (decision 0021).
 	if err := s.tx(r, func(tx pgx.Tx) error { return remote.Retry(r.Context(), tx, env, c.Ref()) }); err != nil {
 		s.Logger.Warn("remote subscriptions: retrying after a new connection", "err", err)
+	}
+	// A provider whose webhooks Taskiem subscribes per connection is
+	// subscribed now: nothing to paste.
+	if subscribes {
+		s.applyConnectionSubscriptions(r)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "environment": env, "connector": c.Manifest.ID, "name": req.Name})
 }
@@ -479,6 +530,7 @@ type eraseReq struct {
 	Subject  string `json:"subject,omitempty"`
 	Category string `json:"category,omitempty"`
 	Value    any    `json:"value,omitempty"`
+	stepUpProof
 }
 
 // erase destroys a data subject's key (NDPA erasure, spec 9.4), named
@@ -502,6 +554,11 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+	}
+	// Erasure cannot be undone: a person confirms it, for this subject, with
+	// a passkey or authenticator code (Atlas part D findings).
+	if _, ok := s.personStepUp(w, r, req.stepUpProof, "pii.erase", subject, "erasures", "erasing personal data"); !ok {
+		return
 	}
 	if err := s.Vault.Erase(r.Context(), p.TenantID, subject, p.Actor()); err != nil {
 		if errors.Is(err, secrets.ErrNotFound) {
@@ -544,6 +601,52 @@ func checkKeys(c *connector.Connector, creds map[string]string, mode string) err
 		}
 	}
 	return nil
+}
+
+// connectionMode is the mode a new connection is in. Where the
+// connector's keys say it (sk_test_), the keys decide. Where its modes are
+// hosts (iswallet, Payrolla: connector/v1 rule 17), it is the mode chosen,
+// one this deployment has an address for; left out, the connection is
+// made as before modes, and its calls go to the connector's base URL.
+func connectionMode(c *connector.Connector, creds map[string]string, chosen string) (string, error) {
+	if len(c.Manifest.Auth.HostModes) == 0 {
+		return c.Manifest.Auth.ModeOf(creds), nil
+	}
+	if chosen == "" {
+		return "", nil
+	}
+	for _, h := range c.Manifest.Auth.HostModes {
+		if h.Mode != chosen {
+			continue
+		}
+		if _, ok := c.Manifest.ModeURL(chosen); !ok {
+			return "", fmt.Errorf("%w: %s %s is not set up on this Taskiem yet: whoever runs it gives it the address first", errBadRequest, c.Manifest.Name, strings.ToLower(h.Label))
+		}
+		return chosen, nil
+	}
+	return "", fmt.Errorf("%w: %s has no mode %q", errBadRequest, c.Manifest.Name, chosen)
+}
+
+// withMode is credentials with the mode a connection would have, as the
+// vault hands them out, so a check before saving reaches that mode's host.
+func withMode(creds map[string]string, mode string) map[string]string {
+	if mode == "" {
+		return creds
+	}
+	out := make(map[string]string, len(creds)+1)
+	for k, v := range creds {
+		out[k] = v
+	}
+	out[connector.ModeKey] = mode
+	return out
+}
+
+func setConnectionMode(ctx context.Context, tx pgx.Tx, id uuid.UUID, mode string) error {
+	if mode == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE connections SET mode = $2 WHERE id = $1`, id, mode)
+	return err
 }
 
 // testCredentials runs the connector's test action with credentials not
@@ -597,11 +700,143 @@ func (s *Server) checkConnection(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.testCredentials(r.Context(), p.TenantID, c, req.Credentials); err != nil {
+	mode, err := connectionMode(c, req.Credentials, req.Mode)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.testCredentials(r.Context(), p.TenantID, c, withMode(req.Credentials, mode)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// checkSavedConnection answers POST /v1/connections/{id}/check: the
+// connector's own check with the saved credentials, in plain words, and,
+// for a rail that lists the partners issuing account numbers (iswallet's
+// list_providers), those that can issue permanent ones in naira.
+func (s *Server) checkSavedConnection(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: not a connection id", errBadRequest))
+		return
+	}
+	p := principalFrom(r.Context())
+	reg, err := s.Registry.For(r.Context(), p.TenantID.String())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx := secrets.WithUse(r.Context(), secrets.Use{Kind: secrets.KindConnection, Purpose: "connection.check", Actor: p.Actor()})
+	var c *connector.Connector
+	var creds map[string]string
+	subscribes := false
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var connID, env string
+		err := tx.QueryRow(ctx, `SELECT connector, environment FROM connections WHERE id = $1`, id).Scan(&connID, &env)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return secrets.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := envParam(r, env); err != nil {
+			return err
+		}
+		var ok bool
+		if c, ok = connectorByID(reg, connID); !ok {
+			return fmt.Errorf("%w: connector %s is no longer available", errConflict, connID)
+		}
+		if creds, err = s.Vault.ConnectionCredentialsTx(ctx, tx, p.TenantID, id); err != nil {
+			return err
+		}
+		// Checking also repairs the connection's own subscriptions (and
+		// makes them for a connection made before Taskiem subscribed).
+		// Not under Taskiem's own client, whose one subscription carries
+		// every business's events (decision 0052).
+		var name string
+		var platform *string
+		if err := tx.QueryRow(ctx, `SELECT name, platform FROM connections WHERE id = $1`, id).Scan(&name, &platform); err != nil {
+			return err
+		}
+		if platform != nil {
+			return nil
+		}
+		subscribes, err = declareConnectionSubscriptions(ctx, tx, p.TenantID, env, c, name, creds)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if subscribes {
+		s.applyConnectionSubscriptions(r)
+	}
+	out := map[string]any{"ok": true}
+	if c.Manifest.Auth.Test == nil {
+		out["message"] = c.Manifest.Name + " has no check of its own: a step that uses it is the test."
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	action, ok := c.Actions[c.Manifest.Auth.Test.Action]
+	if !ok {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	g := s.Egress
+	if g == nil {
+		g = &egress.Guard{Logger: s.Logger}
+	}
+	hc := g.Client(egress.Policy{Tenant: p.TenantID.String(), Hosts: c.Manifest.HostsFor(creds), Purpose: "connector:" + c.Manifest.ID}, 20*time.Second)
+	tctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	res, err := action.Execute(tctx, connector.Request{Input: map[string]any{}, Credentials: creds, HTTP: hc, Logger: s.Logger, Attempt: 1})
+	if err != nil {
+		out["ok"] = false
+		out["message"] = c.Manifest.Name + " did not accept this connection's details: " + plainConnectorError(err)
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	out["message"] = c.Manifest.Name + " accepts this connection's details."
+	if partners := issuingPartners(res.Output); partners != nil {
+		out["partners"] = partners
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// issuingPartners are the partners a providers listing says can issue
+// permanent account numbers in naira; nil when the output is not one.
+func issuingPartners(output any) []string {
+	m, _ := output.(map[string]any)
+	list, ok := m["providers"].([]any)
+	if !ok {
+		return nil
+	}
+	out := []string{}
+	for _, x := range list {
+		p, _ := x.(map[string]any)
+		code, _ := p["code"].(string)
+		permanent, _ := p["permanent"].(bool)
+		curs, _ := p["currencies"].([]any)
+		if code != "" && permanent && slices.Contains(curs, any("NGN")) {
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+// plainConnectorError is a connector's error without the engine's
+// classification at its end.
+func plainConnectorError(err error) string {
+	m := err.Error()
+	for _, k := range []error{effects.ErrFatal, effects.ErrRetryable, effects.ErrUnknownOutcome, effects.ErrIndeterminate, effects.ErrNotSent} {
+		m = strings.ReplaceAll(m, ": "+k.Error(), "")
+	}
+	if len(m) > 300 {
+		m = m[:300]
+	}
+	return m
 }
 
 // listConnectionNames answers GET /v1/connection-names: the business's

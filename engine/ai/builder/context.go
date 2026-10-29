@@ -7,8 +7,10 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // Context is what a tenant contributes to a prompt. The API fills it from
@@ -28,6 +30,37 @@ type Context struct {
 	// each (never who); Members is how many active members it has.
 	Roles   []Role `json:"roles,omitempty"`
 	Members int    `json:"members,omitempty"`
+	// CallableWorkflows are the business's own workflows a template step
+	// may use (decision 0048): their id, name, inputs, outputs and effect.
+	CallableWorkflows []CallableWorkflow `json:"callable_workflows,omitempty"`
+	// Startable are the business's published workflows a subflow step
+	// may run as a child run (decision 0049): their id, name and inputs.
+	Startable []StartableWorkflow `json:"startable_workflows,omitempty"`
+	// AISteps says the business may use ai steps (decision 0050): the
+	// deployment has a model, the plan includes AI, and the business has
+	// not turned them off.
+	AISteps bool `json:"ai_steps,omitempty"`
+	// Schools says the business has the Schools area on (decision 0046):
+	// its students, fees, clearance and the daily close are schools@1's.
+	Schools bool `json:"schools,omitempty"`
+}
+
+// StartableWorkflow is one of the business's workflows a subflow step may
+// run, as the prompt lists it.
+type StartableWorkflow struct {
+	ID     string          `json:"id"`
+	Name   string          `json:"name"`
+	Inputs json.RawMessage `json:"inputs,omitempty"`
+}
+
+// CallableWorkflow is one of the business's workflows another may use as
+// a step, as the prompt lists it.
+type CallableWorkflow struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Inputs  json.RawMessage `json:"inputs"`
+	Outputs []wd.Output     `json:"outputs"`
+	Effect  string          `json:"effect"`
 }
 
 // Role is a membership role and how many active members hold it.
@@ -42,6 +75,9 @@ type DataTable struct {
 	Name    string            `json:"name"`
 	Title   string            `json:"title,omitempty"`
 	Columns []DataTableColumn `json:"columns"`
+	// Kept: Taskiem keeps the table (the money log); workflows read it
+	// and never write it.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // DataTableColumn is a column's name and type.
@@ -130,6 +166,15 @@ var synonyms = map[string][]string{
 	"spreadsheet": {"googlesheets", "productivity"}, "database": {"database", "query"}, "sql": {"database", "query"},
 	"file": {"storage"}, "upload": {"storage"}, "bucket": {"s3", "storage"}, "statement": {"open_banking"},
 	"bank": {"open_banking", "payments"}, "airtime": {"airtime"}, "chat": {"slack", "telegram"},
+	"books": {"accounting"}, "bookkeeping": {"accounting"}, "accounting": {"accounting"},
+	// Invoices to customers are invoices@1's (rule 17) however they are
+	// worded; "invoice" itself already names it.
+	"billing": {"invoices"}, "owe": {"invoices"}, "owes": {"invoices"}, "owed": {"invoices"},
+	// A school's fees, pupils, parents, terms, clearance and gate are the
+	// schools record's (rule 22); "school" itself already names it.
+	"fees": {"schools", "invoices"}, "pupil": {"schools"}, "pupils": {"schools"}, "students": {"schools"}, "student": {"schools"},
+	"parents": {"schools"}, "guardians": {"schools"}, "bursar": {"schools"}, "term": {"schools"}, "clearance": {"schools"},
+	"gate": {"schools"}, "resumption": {"schools"}, "proprietor": {"schools"}, "class": {"schools"}, "classes": {"schools"},
 }
 
 var stop = map[string]bool{"the": true, "and": true, "for": true, "with": true, "when": true, "then": true, "that": true,
@@ -253,6 +298,100 @@ func Catalogue(reg connector.Lookup) string {
 		}
 		b.WriteString(".\n")
 	}
+	b.WriteString(capabilities(reg))
+	b.WriteString(callableTemplates(reg))
+	return b.String()
+}
+
+// callableTemplates lists the library's callable templates (decision
+// 0047), which a "template" step uses inside a workflow (rule 18): the
+// parameters a step fills, its run inputs, its outputs and its effect.
+func callableTemplates(reg connector.Lookup) string {
+	var b strings.Builder
+	b.WriteString("\n# Callable templates\n\nReady, tested workflows a \"template\" step uses inside a workflow (rule 18). `id` (title): params (fill as values); input (* required; expressions over this workflow); output fields, read as steps.<step id>.output.<field>; what it does.\n\n")
+	for _, t := range templates.Default().Offered() {
+		if !t.Callable {
+			continue
+		}
+		doc, err := t.Instantiate(t.Examples(), "")
+		if err != nil {
+			continue
+		}
+		def, err := wd.Load(doc)
+		if err != nil || def.RawInputs == nil {
+			continue
+		}
+		var params []string
+		for _, p := range t.StepParams() {
+			n := p.Name + ":" + p.Type
+			if p.Required && p.Default == nil {
+				n += "*"
+			}
+			params = append(params, n)
+		}
+		var inputs []string
+		for _, f := range capability.Fields(def.RawInputs.Schema) {
+			if len(f.Path) == 1 {
+				n := f.Name()
+				if f.Required {
+					n += "*"
+				}
+				inputs = append(inputs, n)
+			}
+		}
+		var outs []string
+		for _, o := range t.Outputs {
+			outs = append(outs, o.Name+":"+o.Type)
+		}
+		fmt.Fprintf(&b, "- %s (%s): params %s; input %s; output %s; %s.\n", t.ID, t.Title, orNone(params), orNone(inputs), strings.Join(outs, ", "), templates.EffectOf(def, reg).Words())
+	}
+	return b.String()
+}
+
+func orNone(list []string) string {
+	if len(list) == 0 {
+		return "none"
+	}
+	return strings.Join(list, ", ")
+}
+
+// capabilities lists what rails can do in Taskiem's words (capability
+// steps, decision 0044): each capability's input and output fields, and
+// the rails that declare it.
+func capabilities(reg connector.Lookup) string {
+	var b strings.Builder
+	b.WriteString("\n# Capabilities\n\nWhat a payments rail can do, the same on every rail: a \"capability\" step (rule 16) runs it on whichever rail its connection is. `name`: input fields (* required) -> output fields; the rails that can.\n\n")
+	fields := func(raw json.RawMessage, req bool) string {
+		var parts []string
+		for _, f := range capability.Fields(raw) {
+			if len(f.Path) != 1 {
+				continue
+			}
+			n := f.Name()
+			if req && f.Required {
+				n += "*"
+			}
+			parts = append(parts, n)
+		}
+		return strings.Join(parts, ", ")
+	}
+	for _, n := range capability.Names() {
+		spec, _ := capability.Get(n)
+		var rails []string
+		for _, c := range reg.List() {
+			if _, ok := c.Manifest.Capabilities[n]; ok {
+				rails = append(rails, c.Ref())
+			}
+		}
+		if len(rails) == 0 {
+			continue
+		}
+		sort.Strings(rails)
+		fmt.Fprintf(&b, "- %s (%s): %s -> %s; %s.\n", n, spec.Title, fields(spec.Input, true), fields(spec.Output, false), strings.Join(rails, ", "))
+	}
+	b.WriteString("- await_settlement (" + capability.WaitTitle("await_settlement") + "): payout_id* and a step timeout -> status (settled, failed or unconfirmed), settled_at, reason; any rail above that pays.\n")
+	b.WriteString("- await_reversal (" + capability.WaitTitle("await_reversal") + "): payout_id* and a step timeout -> status (reversed or none), reason.\n")
+	b.WriteString("- await_payment (" + capability.WaitTitle("await_payment") + "): payment_id* (a collect_link's or collect_transfer's) and a step timeout -> status (paid, failed or unpaid), amount_kobo, paid_at; any rail above with collect_link or collect_transfer.\n")
 	return b.String()
 }
 

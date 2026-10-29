@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/policy"
@@ -89,6 +90,7 @@ type decider struct {
 	policies              map[string]snapshot
 	terminal              bool
 	runTimeout            bool
+	cancel                *history.CancelPayload // a person cancelled the run, reversing it
 	compStarted, compDone bool
 	out                   []NewEvent
 
@@ -146,6 +148,13 @@ func (d *decider) apply(typ, inst string, attempt int, raw json.RawMessage, seq 
 		return nil
 	case history.RunCompleted, history.RunFailed, history.RunCancelled:
 		d.terminal = true
+		return nil
+	case history.CancelRequested:
+		var p history.CancelPayload
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return err
+		}
+		d.cancel = &p
 		return nil
 	case history.CompensationStarted:
 		d.compStarted = true
@@ -306,6 +315,10 @@ type iteration struct {
 
 func (d *decider) run() {
 	d.memo = map[string]status{}
+	if d.cancel != nil {
+		d.cancelRun()
+		return
+	}
 	top := scope{steps: d.def.Steps}
 	done, failedTop, why := d.scope(top, !d.runTimeout)
 	switch {
@@ -318,7 +331,12 @@ func (d *decider) run() {
 		}
 		d.compensate(why)
 	case done:
-		d.emit(history.RunCompleted, "", 0, map[string]any{})
+		outs, err := d.runOutputs()
+		if err != nil {
+			d.emit(history.RunFailed, "", 0, history.RunFailedPayload{Error: history.Error{Kind: "expression", Message: err.Error(), Next: "fail"}})
+			return
+		}
+		d.emit(history.RunCompleted, "", 0, history.RunCompletedPayload{Outputs: outs})
 	}
 }
 
@@ -452,7 +470,9 @@ func (d *decider) fail(inst, kind string, err error) {
 }
 
 func isTask(t string) bool {
-	return t == "connector" || t == "http" || t == "code" || t == "container" || t == "ai"
+	// An unexpanded capability step runs as a task only in workflow tests,
+	// where it is mocked by its id; a run always expands it first.
+	return t == "connector" || t == "capability" || t == "http" || t == "code" || t == "container" || t == "ai"
 }
 
 // begin starts a ready step.
@@ -498,6 +518,12 @@ func (d *decider) begin(sc scope, s *wd.Step, inst string, act map[string]any) s
 		return running
 	case s.Type == "form":
 		return d.formBegin(sc, s, inst, act)
+	case s.Type == "callback":
+		return d.callbackBegin(s, inst)
+	case s.Type == "subflow":
+		return d.subflowBegin(sc, s, inst, act)
+	case s.Type == "respond":
+		return d.respondBegin(sc, s, inst, act)
 	case s.Type == "approval":
 		subj, err := engine.Resolve(s.Approval.Subject, act, false)
 		if err != nil {
@@ -586,6 +612,10 @@ func (d *decider) progress(sc scope, s *wd.Step, inst string, f *facts, start bo
 		return running
 	case s.Type == "form":
 		return d.formProgress(s, inst, f)
+	case s.Type == "callback":
+		return d.callbackProgress(s, inst, f)
+	case s.Type == "subflow":
+		return d.subflowProgress(s, inst, f)
 	case s.Type == "approval":
 		return d.approvalProgress(s, inst, f)
 	case s.Type == "branch":
@@ -946,6 +976,13 @@ func (d *decider) parallelSettle(sc scope, s *wd.Step, inst, winner string) stat
 	return completed
 }
 
+// waitsForChild reports whether a subflow step that waits for its child
+// run has not yet heard how the child ended.
+func waitsForChild(f *facts) bool {
+	p, ok := f.scheduled[1]
+	return ok && p.Kind == history.KindSubflow && p.Subflow != nil && p.Subflow.Wait && f.signal == nil && !f.completed && f.finalFailure == nil
+}
+
 // cancelledPending reports whether a cancelled step may still take effect:
 // a write whose intent was recorded and whose outcome is not yet known, or
 // one parked for an operator.
@@ -1044,7 +1081,7 @@ func (d *decider) outputs(sc scope) map[string]any {
 			continue
 		}
 		if f.completed {
-			out[s.ID] = f.output
+			out[s.Key()] = f.output
 		} else if f.finalFailure != nil && s.OnError != nil {
 			for k, v := range d.outputs(scope{prefix: sc.prefix, steps: s.OnError.Steps}) {
 				out[k] = v
@@ -1075,6 +1112,43 @@ func (d *decider) compensate(why *history.Error) {
 	if why == nil {
 		why = &history.Error{Kind: "failed", Message: "run failed", Next: "fail"}
 	}
+	if _, done := d.reverse(); done {
+		d.emit(history.RunFailed, "", 0, history.RunFailedPayload{Error: *why})
+	}
+}
+
+// cancelRun ends a run a person cancelled with its effects reversed: it
+// withdraws the steps that have not finished, waits for writes already
+// under way (they may complete, and are then reversed too) and for the
+// child runs it was waiting on (the runtime cancels them, reversing them
+// too, when their subflow step is withdrawn), runs the compensations as a
+// failure does, then cancels the run.
+func (d *decider) cancelRun() {
+	waiting := false
+	for _, inst := range append([]string(nil), d.order...) {
+		f := d.facts[inst]
+		if strings.HasPrefix(inst, history.CompensationPrefix) || f.completed || f.skipped || f.finalFailure != nil {
+			continue
+		}
+		_, id := history.SplitInstance(inst)
+		if s := d.def.Step(id); !f.cancelled && s != nil && d.begun(s, f) {
+			d.emit(history.StepCancelled, inst, 0, map[string]any{"reason": "run cancelled by " + d.cancel.By})
+		}
+		if cancelledPending(f) || waitsForChild(f) {
+			waiting = true
+		}
+	}
+	if waiting {
+		return
+	}
+	if todo, done := d.reverse(); done {
+		d.emit(history.RunCancelled, "", 0, history.CancelPayload{By: d.cancel.By, Reversed: todo})
+	}
+}
+
+// reverse runs the compensations of completed steps, newest first, and
+// reports them and whether they have all completed.
+func (d *decider) reverse() ([]string, bool) {
 	var todo []string
 	for _, inst := range d.order {
 		if strings.HasPrefix(inst, history.CompensationPrefix) {
@@ -1092,11 +1166,11 @@ func (d *decider) compensate(why *history.Error) {
 			d.emit(history.CompensationStarted, "", 0, map[string]any{"steps": todo})
 		}
 		if !d.compensations(todo) {
-			return
+			return todo, false
 		}
 		d.emit(history.CompensationCompleted, "", 0, map[string]any{})
 	}
-	d.emit(history.RunFailed, "", 0, history.RunFailedPayload{Error: *why})
+	return todo, true
 }
 
 // compensations runs the compensating actions for insts, one at a time in
@@ -1170,7 +1244,7 @@ func (d *decider) activation(sc scope, _ map[string]any) map[string]any {
 	act := map[string]any{
 		"trigger": d.trigger,
 		"steps":   steps,
-		"run":     d.runInfo,
+		"run":     d.runRoot(sc),
 		"env":     d.env,
 	}
 	if sc.iter != nil {
@@ -1222,6 +1296,9 @@ func (d *decider) taskPayload(s *wd.Step, inst string, act map[string]any) (hist
 	case "connector":
 		p.Connector, p.Action, p.Connection = s.Connector, s.Action, s.Connection
 		p.Input, err = engine.Resolve(orEmpty(s.Input), act, true)
+		if err == nil && s.Capability != nil {
+			p.Input, p.Capability, err = capabilityInput(s, p.Input, act)
+		}
 	case "http":
 		c := s.HTTP
 		cfg := map[string]any{"method": c.Method, "url": c.URL}
@@ -1241,6 +1318,18 @@ func (d *decider) taskPayload(s *wd.Step, inst string, act map[string]any) (hist
 			cfg["idempotency_header"] = c.IdempotencyHeader
 		}
 		p.Input, err = engine.Resolve(cfg, act, true)
+	case "ai":
+		// The question as it leaves: the prompt (an expression is
+		// evaluated) and the input. The worker masks personal data in both
+		// and reads the rest of the step from the definition.
+		var prompt, in any
+		if s.AI != nil {
+			prompt, err = engine.Resolve(s.AI.Prompt, act, true)
+		}
+		if err == nil {
+			in, err = engine.Resolve(orEmpty(s.Input), act, true)
+		}
+		p.Input = map[string]any{"prompt": prompt, "input": in}
 	default:
 		p.Input, err = engine.Resolve(orEmpty(s.Input), act, true)
 	}
@@ -1256,6 +1345,28 @@ func (d *decider) taskPayload(s *wd.Step, inst string, act map[string]any) (hist
 		p.KeyStep = s.ID // a business seed identifies the item; keep the key stable across runs
 	}
 	return p, nil
+}
+
+// capabilityInput maps an expanded step's capability input to its
+// action's input through the rail's mapping, which may read the outputs
+// of the composite's earlier steps.
+func capabilityInput(s *wd.Step, in any, act map[string]any) (any, *history.CapabilityScheduled, error) {
+	all, _ := act["steps"].(map[string]any)
+	steps := map[string]any{}
+	for name, id := range s.Capability.Steps {
+		if v, ok := all[id]; ok {
+			steps[name] = v
+		}
+	}
+	out, err := capability.ResolveMapping(s.Capability.Input, in, nil, steps)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s input: %w", s.Capability.Uses, err)
+	}
+	cs := &history.CapabilityScheduled{Uses: s.Capability.Uses, Input: in}
+	if len(steps) > 0 {
+		cs.Steps = steps
+	}
+	return out, cs, nil
 }
 
 func orEmpty(m map[string]any) map[string]any {

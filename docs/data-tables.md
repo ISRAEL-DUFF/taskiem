@@ -85,7 +85,7 @@ A data table is an ordinary Xenibase table to a workflow: the connector is `xeni
  "needs": ["read_debtors"], "input": {"table": "debtors", "key": "=item.id", "set": {"paid": true}}}
 ```
 
-The template [`debtor-reminder-table`](templates.md) is the weekly debtor reminder over a `debtors` table (`name`, `phone`, `balance` in naira) instead of a sheet. The AI builder's context lists the organisation's tables with their columns and types (never rows), so a goal such as "remind my customers who owe me" names the table rather than a spreadsheet, and a goal that needs a table that does not exist proposes it, to be made when the draft is saved ([AI](ai.md)); `wdtext` reads such a step as any Xenibase step ("Read rows (data API) (Xenibase)"), since it never prints a step's inputs.
+A template may declare the tables it works on, and Taskiem makes the missing ones when the template is used ([templates](templates.md#tables-a-template-makes)): the `pos-*` templates make `pos_sales`, `pos_terminals` and `pos_cashups`, the record of a business's [POS terminals](strategy/pos-terminals.md). The template [`debtor-reminder-table`](templates.md) is the weekly debtor reminder over a `debtors` table (`name`, `phone`, `balance` in naira) instead of a sheet. The AI builder's context lists the organisation's tables with their columns and types (never rows), so a goal such as "remind my customers who owe me" names the table rather than a spreadsheet, and a goal that needs a table that does not exist proposes it, to be made when the draft is saved ([AI](ai.md)); `wdtext` reads such a step as any Xenibase step ("Read rows (data API) (Xenibase)"), since it never prints a step's inputs.
 
 ### The row-changed trigger
 
@@ -116,6 +116,21 @@ Rows, requests and size are the Xenibase project's own quotas: the data API's `p
 
 `DELETE /v1/tables/{id}` with `{"confirm": "<the table's name>"}` drops the Postgres table and every row (Xenibase keeps the project's backups on its own schedule), then forgets the table; it is audited as `table.delete`. Decision 0033 has an organisation's project deleted with the organisation; Taskiem has no organisation deletion yet, so until it does an operator deletes the project in Xenibase.
 
+## Kept tables
+
+Some tables are **kept** by Taskiem (decision 0045; [the money log spec](spec/invoices-and-money-log.md#71-kept-tables)): their rows are written only by Taskiem's own writers, such as the money log. A kept table is listed, read, searched and exported like any other, and workflows read it with `read_rows`, `query_rows` and `get_row`, but nothing in Taskiem changes it:
+
+- The table page shows it read-only, with no add, edit, delete, import or column controls, and says: *This table is kept by Taskiem: rows are added by Taskiem and cannot be changed or deleted. Corrections are new rows.* Having `table.edit` does not change that.
+- The rows API (insert, update, delete, import) and the schema routes (changing the title, adding or dropping a column, deleting the table) answer 409 `table_kept`. Tables list `kept_by`, the feature keeping each one (`money_log`), null for an ordinary table.
+- On WhatsApp, `add to <table>` answers why instead of collecting a row.
+- A workflow step on the project (the `data_tables` connection, or another xenibase connection to the same project) that would insert, upsert, update or delete its rows fails before anything is sent, as does `call_function` there while any table is kept. The editor flags a step that names a kept table outright, and the AI builder is told to read it only.
+- It cannot be a storefront's catalogue or services table, and the names Taskiem keeps (`money_log`, `money_matches`, and the [Schools](schools.md#kept-copies-for-workflows) copies `school_students`, `school_classes` and `school_term_fees`) cannot be taken by a table of your own, even before Taskiem makes them.
+- Kept tables do not count towards `max_data_tables`.
+
+In the money log a correction is a new row that Taskiem adds, naming the row it corrects; the Schools copies are a copy of the school's record, which Taskiem changes in place when the record changes. The guarantee is against changes through Taskiem: a business that [brought its own Xenibase project](#bringing-your-own-project) can still edit the rows there, outside Taskiem, and the table's page says so.
+
+For developers: `datatables.EnsureKept` makes a kept table (provisioning the project first when needed) and adds columns it lacks; it never takes over an ordinary table of the same name, which it reports instead. Every refusal wraps `datatables.ErrKept`. In Postgres (migration 00201) the app role can neither set nor clear `kept_by`, nor change or delete a kept table's record or columns; only the keeping functions `EnsureKept` calls can.
+
 ## For operators
 
 ### Configuration
@@ -123,8 +138,8 @@ Rows, requests and size are the Xenibase project's own quotas: the data API's `p
 | Variable | Notes |
 | --- | --- |
 | `TASKIEM_XENIBASE_URL` | The platform's Xenibase (`https://…`). Also the default server for Xenibase connections that name none |
-| `TASKIEM_XENIBASE_TOKEN` | An API token on that Xenibase: unrestricted (not limited to projects), with the `read`, `write` and `admin` scopes (project creation needs an unrestricted `write` token; enabling services, minting keys and dropping tables by token need `admin`). It stays in the `api` and `scheduler` processes, is never stored in a tenant's vault, never logged and never used by a workflow. Xenibase tokens last a year at most: rotate it before it expires, since the tokens Taskiem mints from it never outlive it |
-| `TASKIEM_XENIBASE_ORG` | The Xenibase organisation Taskiem makes projects in. The platform pays for them as part of the plan (decision 0033, Q9); raise its project quota as organisations grow |
+| `TASKIEM_XENIBASE_TOKEN` | An API token on that Xenibase: unrestricted (not limited to projects), with the `read`, `write` and `admin` scopes (project creation needs an unrestricted `write` token; enabling services, minting keys and dropping tables by token need `admin`). It stays in the `api` and `scheduler` processes, is never stored in a tenant's vault, never logged and never used by a workflow. Xenibase tokens last a year at most: rotate it before it expires, since the tokens Taskiem mints from it never outlive it. When it has less than a year left, organisations' tokens last only as long, and renewing them fails, with an alert, until it is replaced |
+| `TASKIEM_XENIBASE_ORG` | The Xenibase organisation Taskiem makes projects in, by its ID (not its name or slug: `GET /api/v1/me` with the token answers it). The platform pays for them as part of the plan (decision 0033, Q9); raise its project quota as organisations grow |
 | `TASKIEM_XENIBASE_REGION` | Optional: the region projects are made in (Xenibase's home region by default) |
 
 Without the first three, creating a table answers 503 `tables_unavailable`, `GET /v1/tables/status` says `available: false`, and the Tables page says so; an organisation that brought its own project still works. Set them on the `api` role (provisioning runs in the request that creates the first table) and the `scheduler` role (token renewal).
@@ -136,7 +151,7 @@ The first table an organisation creates runs, in the request, with the platform 
 1. records the intent (`data_table_projects`, status `creating`, the project name `taskiem-<tenant id>`) and takes a lease, so a second request at the same time answers 409 `tables_provisioning`;
 2. looks for a project of that name in the organisation (a project made by an attempt whose record was lost is adopted, never made twice), else `POST /api/v1/projects` (shared tier, the configured region) and waits for the create operation (`GET /api/v1/operations/{id}`, up to five minutes);
 3. turns backend services on (`POST /projects/{id}/services`) and keeps the secret key from that one answer; services already on from an earlier attempt get a fresh secret key (`POST /services/keys`) instead;
-4. mints a project-restricted token named `taskiem-data-tables` with the `read`, `write` and `admin` scopes for 365 days (`POST /api/v1/tokens`);
+4. mints a project-restricted token named `taskiem-data-tables` with the `read`, `write` and `admin` scopes for 365 days, or for as many whole days as the platform's token has left when that is less (`GET /api/v1/me`, then `POST /api/v1/tokens`: Xenibase refuses a token that outlives the one making it);
 5. stores the `xenibase` connection `data_tables` in `prod` with `token`, `project_id`, `org_id`, `base_url`, `secret_key` and `api_url`, marked `provisioned_by = taskiem:data_tables` (the Connections page shows it as "Data tables"), and records the project as ready, audited as `table.project.provision`.
 
 Each step is recorded before the next, so a process that dies half way leaves a record the next request resumes from the same step. A Xenibase refusal is recorded (`GET /v1/tables/status` shows `error`): an organisation quota answers 409 `xenibase_quota` with the quota's name, `no_capacity` and other temporary conditions 503 `xenibase_unavailable` with `Retry-After`, and a create operation that failed leaves the project `failed` until an operator looks at it in Xenibase. The per-call timeout is 20 seconds, through the egress guard to the platform's host only.

@@ -104,10 +104,35 @@
       "reviewed": true,
       "context": "Form button, at most 20 characters"
     },
+    "button.match_no": {
+      "text": "No",
+      "reviewed": true,
+      "context": "A button under a payment asked about in chat: it is not for the invoice shown (max 20 characters)"
+    },
+    "button.match_yes": {
+      "text": "Yes, match",
+      "reviewed": true,
+      "context": "A button under a payment asked about in chat: match it to the invoice shown (max 20 characters)"
+    },
+    "button.new_account": {
+      "text": "New account number",
+      "reviewed": true,
+      "context": "A button under an account number given for an invoice: asks for another one (max 20 characters)"
+    },
     "button.no": {
       "text": "No",
       "reviewed": true,
       "context": "Reply button, at most 20 characters"
+    },
+    "button.open_invoice": {
+      "text": "Open invoice",
+      "reviewed": true,
+      "context": "A button under an invoice sent in chat: answers with the invoice's page link (max 20 characters)"
+    },
+    "button.pay_transfer": {
+      "text": "Pay by transfer",
+      "reviewed": true,
+      "context": "A button under an invoice sent on WhatsApp or Telegram: asks for an account number to pay into (max 20 characters)"
     },
     "button.reject": {
       "text": "Reject",
@@ -179,6 +204,36 @@
       "reviewed": true,
       "context": "SMS to a customer who asked to be called back"
     },
+    "customer.delivery_arrived": {
+      "text": "Your rider is at the door with {reference}.",
+      "reviewed": true,
+      "context": "To the customer when the rider arrives"
+    },
+    "customer.delivery_done": {
+      "text": "{reference} is delivered. Thank you.",
+      "reviewed": true,
+      "context": "To the customer when delivered"
+    },
+    "customer.delivery_done_rate": {
+      "text": "{reference} is delivered. How was your delivery? Rate it here: {link}",
+      "reviewed": true,
+      "context": "To the customer when delivered, with the link to rate it"
+    },
+    "customer.delivery_on_way": {
+      "text": "Your order {reference} is on its way with {rider} ({phone}).",
+      "reviewed": true,
+      "context": "To the customer at pickup"
+    },
+    "customer.delivery_paid": {
+      "text": "Paid, thank you: {reference}.",
+      "reviewed": true,
+      "context": "To the customer when the door payment lands"
+    },
+    "customer.delivery_pay_at_door": {
+      "text": "Your rider is at the door with {reference}. Pay {total} by transfer to {account}, {bank}, {name}, by {until}.",
+      "reviewed": true,
+      "context": "To the customer at the door: the account number to pay into"
+    },
     "customer.enquiry_thanks": {
       "text": "We have your question ({reference}) and will reply soon.",
       "reviewed": true,
@@ -229,6 +284,66 @@
       "reviewed": true,
       "context": "SMS to a customer: the owner said the order is ready"
     },
+    "invoice.chat.account": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nValid until {until}. Use it for this payment only.",
+      "reviewed": true,
+      "context": "The one-time account a customer asked for with Pay by transfer; {until} is a time of day in Lagos (14:35)"
+    },
+    "invoice.chat.account_open": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}",
+      "reviewed": true,
+      "context": "The account a customer asked for with Pay by transfer, when it does not expire"
+    },
+    "invoice.chat.button_invalid": {
+      "text": "This button no longer works.",
+      "reviewed": true,
+      "context": "A tapped invoice button that is not valid for this chat (another person's, altered, or the invoice is gone)"
+    },
+    "invoice.chat.closed": {
+      "text": "Invoice {number} can no longer be paid. Ask {business} if you think this is wrong.",
+      "reviewed": true,
+      "context": "A customer tapped a button of an invoice that was voided"
+    },
+    "invoice.chat.failed": {
+      "text": "No account number could be got for invoice {number} just now. Try again shortly, or pay on the invoice's page:",
+      "reviewed": true,
+      "context": "Issuing an account failed; the page link follows on its own line"
+    },
+    "invoice.chat.limit": {
+      "text": "Too many account numbers were given for invoice {number} in the last hour. Use the last one, or try again later on the invoice's page:",
+      "reviewed": true,
+      "context": "Five accounts an hour or twenty in all were given for the invoice; the page link follows on its own line"
+    },
+    "invoice.chat.link": {
+      "text": "Invoice {number}: {link}",
+      "reviewed": true,
+      "context": "A customer tapped Open invoice: the invoice's page"
+    },
+    "invoice.chat.own_account": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to your own account number:\nAccount number: {account}\nBank: {bank}\nIt is yours to keep: money paid into it is counted to your invoices.",
+      "reviewed": true,
+      "context": "Pay by transfer, for a customer the business gave an account number of their own (it does not expire)"
+    },
+    "invoice.chat.paid": {
+      "text": "Invoice {number} is paid. Thank you!",
+      "reviewed": true,
+      "context": "A customer tapped an invoice's button after it was paid in full"
+    },
+    "invoice.chat.sent": {
+      "text": "Invoice {number} from {business}: {amount} to pay. Tap Pay by transfer for an account number to pay into, or Open invoice to see it.",
+      "reviewed": true,
+      "context": "An invoice sent to a customer outside the business on the chat app they asked for updates on; {amount} is what is still due, in naira"
+    },
+    "invoice.chat.wait": {
+      "text": "Your account number for invoice {number} is on its way. If it has not come in a minute, tap New account number.",
+      "reviewed": true,
+      "context": "The rail has not given the account yet"
+    },
+    "invoice.receipt.fee_line": {
+      "text": "You sent {sent}; {received} reached {business} after the bank's fee of {fee}.",
+      "reviewed": true,
+      "context": "A receipt to a customer who paid an invoice by transfer: what they sent, what reached the business, and the bank's fee kept from it"
+    },
     "lang.current": {
       "text": "I write to you in {language}. Languages here: {languages}. Send *language* and a name to change.",
       "reviewed": true,
@@ -254,6 +369,161 @@
       "reviewed": true,
       "context": "A language that is not on"
     },
+    "money.channel.cash": {
+      "text": "cash",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: money recorded as cash, as a channel name"
+    },
+    "money.channel.upload": {
+      "text": "bank statement",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: money from an uploaded bank statement, as a channel name"
+    },
+    "money.daily": {
+      "text": "Yesterday: {in}; {out} out; {invoices}; {leaks}.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning. {in} is money.daily.in or money.daily.in_pending followed by the channels (— Paystack ₦20,000, cash ₦5,000); {out} is like ₦12,000; {invoices} and {leaks} are the money.daily.invoices and money.daily.leaks lines"
+    },
+    "money.daily.in": {
+      "text": "{amount} in",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: money that came in and settled, like ₦25,000"
+    },
+    "money.daily.in_pending": {
+      "text": "{amount} in ({pending} pending)",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: money that came in and settled, and money still on its way (pending)"
+    },
+    "money.daily.invoices": {
+      "text": "{n} invoices paid ({amount})",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: several invoices paid that day, and what was paid on them"
+    },
+    "money.daily.invoices_none": {
+      "text": "no invoice paid",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: no invoice paid that day"
+    },
+    "money.daily.invoices_one": {
+      "text": "1 invoice paid ({amount})",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: one invoice paid that day"
+    },
+    "money.daily.leaks": {
+      "text": "{n} leaks opened ({amount})",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: several leaks (money the business may be losing) found that day, and how much"
+    },
+    "money.daily.leaks_none": {
+      "text": "no leak opened",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: no leak found that day"
+    },
+    "money.daily.leaks_one": {
+      "text": "1 leak opened ({amount})",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: one leak (money the business may be losing) found that day"
+    },
+    "money.daily.link": {
+      "text": "Money page: {link}",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners on WhatsApp or Telegram each morning: the link to the Money page in the web app"
+    },
+    "money.daily.riders": {
+      "text": "Riders yesterday:",
+      "reviewed": true,
+      "context": "The daily money summary: the heading before each rider's line (deliveries, cash, what they owe)"
+    },
+    "money.rider.delivered": {
+      "text": "{count} delivered",
+      "reviewed": true,
+      "context": "A rider's line in the daily money summary: how many deliveries they made"
+    },
+    "money.rider.door": {
+      "text": "{amount} paid at the door",
+      "reviewed": true,
+      "context": "A rider's line in the daily money summary: paid by transfer at the customer's door"
+    },
+    "money.rider.cash": {
+      "text": "{amount} cash",
+      "reviewed": true,
+      "context": "A rider's line in the daily money summary: cash they took at the door"
+    },
+    "money.rider.remitted": {
+      "text": "{amount} handed in",
+      "reviewed": true,
+      "context": "A rider's line in the daily money summary: cash they handed in to the business"
+    },
+    "money.rider.owes": {
+      "text": "owes {amount}",
+      "reviewed": true,
+      "context": "A rider's line in the daily money summary: the cash they still owe the business"
+    },
+    "money.rider.rated": {
+      "text": "rated {rating} of 5",
+      "reviewed": true,
+      "context": "A rider's line in the daily money summary: the average rating customers gave their deliveries"
+    },
+    "money.daily.school": {
+      "text": "School fees ({term}): {collected} collected, {outstanding} outstanding, {cleared}% of students cleared.",
+      "reviewed": true,
+      "context": "The daily money summary's line for a school (the Schools area on): what was collected for school fees that day, what the term's invoices still owe, and the share of the term's students cleared to come in; {term} is like First term 2026/2027"
+    },
+    "reach.about": {
+      "text": "This chat sends you updates from {businesses}. Send STOP to stop the latest one.",
+      "reviewed": true,
+      "context": "Someone outside a business wrote to the bot or number that sends them its updates; {businesses} are those that do"
+    },
+    "reach.code_invalid": {
+      "text": "This link has expired or was used already. Open the business's link again to get a new one.",
+      "reviewed": true,
+      "context": "Someone sent a link's code that is unknown, used or older than seven days"
+    },
+    "reach.linked": {
+      "text": "You'll get updates from {business} here. Send STOP to stop them.",
+      "reviewed": true,
+      "context": "Someone outside a business linked this chat to get its updates"
+    },
+    "reach.number_unreachable": {
+      "text": "Sorry, {business} cannot send updates to this number here.",
+      "reviewed": true,
+      "context": "The phone a Telegram account shared is not one Taskiem reaches (another country)"
+    },
+    "reach.resumed": {
+      "text": "You'll get updates from {business} here again. Send STOP to stop them.",
+      "reviewed": true,
+      "context": "Someone sent START after stopping a business's updates"
+    },
+    "reach.share_number": {
+      "text": "To get updates from {business} here, tap Share my number below. Telegram sends the number on your account, so {business} knows it is yours.",
+      "reviewed": true,
+      "context": "Someone opened a business's standing link on Telegram; next they share their own number"
+    },
+    "reach.share_number_request": {
+      "text": "You'll get updates from {business} about your request here. To get all their updates here, tap Share my number below: Telegram sends the number on your account, so {business} knows it is yours.",
+      "reviewed": true,
+      "context": "Someone opened the link on a form's thank-you page on Telegram; their phone was not checked, so they are asked to share it"
+    },
+    "reach.share_own": {
+      "text": "Please share your own number, with the Share my number button below.",
+      "reviewed": true,
+      "context": "Someone shared a contact that is not their own number"
+    },
+    "reach.stopped": {
+      "text": "You will no longer get updates from {business} here. Send START to get them again.",
+      "reviewed": true,
+      "context": "Someone sent STOP: the business that messaged them last stops"
+    },
+    "reach.stopped_none": {
+      "text": "You are not getting updates from anyone here.",
+      "reviewed": true,
+      "context": "Someone sent STOP but no business sends them updates here"
+    },
+    "ready.chat_id": {
+      "text": "The form asks for {field}, which people don't know. Ask for their phone number instead and send them messages with Message a person: they get them on WhatsApp or Telegram with one tap, or by text.",
+      "reviewed": true,
+      "context": "Readiness: a form field asks for a chat app's id or username (N11)"
+    },
     "ready.connection_ambiguous": {
       "text": "You have more than one {service} connection; choose which one to use.",
       "reviewed": true,
@@ -274,6 +544,11 @@
       "reviewed": true,
       "context": "Readiness: a step needs a service the business has not connected"
     },
+    "ready.paystack_transfer": {
+      "text": "Paystack must turn on Pay with Transfer for this business: ask Paystack support. Until then customers cannot pay by transfer into the account numbers it opens.",
+      "reviewed": true,
+      "context": "Readiness: a workflow collects payments by transfer on Paystack, which turns the feature on per business, and none has been collected yet"
+    },
     "ready.role": {
       "text": "Nobody has the role {role} yet, so owners will be asked; give it to someone if they should decide.",
       "reviewed": true,
@@ -293,6 +568,206 @@
       "text": "Fill in {name}.",
       "reviewed": true,
       "context": "Readiness: a setting (variable) the workflow reads is not set"
+    },
+    "rider.arrived": {
+      "text": "At the door with {reference}: hand it over and tap Delivered.",
+      "reviewed": true,
+      "context": "At the door, the order paid"
+    },
+    "rider.btn.accept": {
+      "text": "Accept",
+      "reviewed": true,
+      "context": "A rider's button: take the offered delivery (20 characters at most)"
+    },
+    "rider.btn.arrived": {
+      "text": "Arrived",
+      "reviewed": true,
+      "context": "A rider's button: they are at the customer's door (20 characters at most)"
+    },
+    "rider.btn.cant": {
+      "text": "Can't",
+      "reviewed": true,
+      "context": "A rider's button: pass the offer on (20 characters at most)"
+    },
+    "rider.btn.cash": {
+      "text": "Cash received",
+      "reviewed": true,
+      "context": "A rider's button: the customer paid them cash (20 characters at most)"
+    },
+    "rider.btn.delivered": {
+      "text": "Delivered",
+      "reviewed": true,
+      "context": "A rider's button: handed over (20 characters at most)"
+    },
+    "rider.btn.new_number": {
+      "text": "New number",
+      "reviewed": true,
+      "context": "A rider's button: another account number for the customer (20 characters at most)"
+    },
+    "rider.btn.picked_up": {
+      "text": "Picked up",
+      "reviewed": true,
+      "context": "A rider's button: they have the order (20 characters at most)"
+    },
+    "rider.busy": {
+      "text": "You're busy until {time}. Send FREE when you can take deliveries again.",
+      "reviewed": true,
+      "context": "A rider said busy till a time (Lagos time, like 15:00); keep FREE in English"
+    },
+    "rider.button_invalid": {
+      "text": "That button no longer works.",
+      "reviewed": true,
+      "context": "A rider's button that does nothing now"
+    },
+    "rider.cant": {
+      "text": "OK: {reference} goes to another rider.",
+      "reviewed": true,
+      "context": "A rider passed an offer"
+    },
+    "rider.collect": {
+      "text": "The customer pays {total} at the door.",
+      "reviewed": true,
+      "context": "In an offer: the customer pays at the door"
+    },
+    "rider.collect_door": {
+      "text": "The customer pays {total} at the door: tap Arrived and Taskiem gives them an account number to pay into.",
+      "reviewed": true,
+      "context": "Once held: how the customer pays at the door"
+    },
+    "rider.customer": {
+      "text": "Customer: {customer}, {phone}",
+      "reviewed": true,
+      "context": "The customer's first name and phone, once held"
+    },
+    "rider.done": {
+      "text": "Thank you: {reference} is delivered.",
+      "reviewed": true,
+      "context": "Delivered"
+    },
+    "rider.done_proof": {
+      "text": "Thank you: {reference} is delivered. Send a photo of it at the door as proof.",
+      "reviewed": true,
+      "context": "Delivered, the business asks for a photo"
+    },
+    "rider.door": {
+      "text": "Ask the customer to transfer {total} to {account}, {bank}, {name}. Valid until {time}. I'll tell you when it lands.",
+      "reviewed": true,
+      "context": "At the door: the account number the customer pays into, valid until a Lagos time"
+    },
+    "rider.drop": {
+      "text": "Drop: {drop}",
+      "reviewed": true,
+      "context": "Where the order goes: the area, or once held the address"
+    },
+    "rider.fee": {
+      "text": "Your fee: {fee}",
+      "reviewed": true,
+      "context": "What the rider is paid for the delivery"
+    },
+    "rider.held": {
+      "text": "{reference} is yours.",
+      "reviewed": true,
+      "context": "A rider accepted: the delivery is theirs"
+    },
+    "rider.held_tail": {
+      "text": "Tap Picked up when you have it.",
+      "reviewed": true,
+      "context": "Last line once held; keep the button's words as on the button"
+    },
+    "rider.items": {
+      "text": "Items: {items}",
+      "reviewed": true,
+      "context": "What the order holds, in one line"
+    },
+    "rider.landmark": {
+      "text": "Landmark: {landmark}",
+      "reviewed": true,
+      "context": "A landmark the customer gave"
+    },
+    "rider.linked": {
+      "text": "You're set up as a rider for {business}. Their deliveries will come here. Send OFF when you're not working and ON when you are.",
+      "reviewed": true,
+      "context": "A rider of the business tapped its link: their deliveries come here; keep OFF and ON in English"
+    },
+    "rider.location_kept": {
+      "text": "Got your location: it is kept with the delivery.",
+      "reviewed": true,
+      "context": "A rider's location kept on their delivery"
+    },
+    "rider.no_delivery": {
+      "text": "You have no delivery that fits that now.",
+      "reviewed": true,
+      "context": "A rider's word with no delivery it fits"
+    },
+    "rider.off": {
+      "text": "You're off. No business will offer you deliveries until you send ON.",
+      "reviewed": true,
+      "context": "A rider said off: no business they ride for offers them deliveries; keep ON in English"
+    },
+    "rider.offer": {
+      "text": "A delivery for you: {reference}.",
+      "reviewed": true,
+      "context": "First line of a delivery offered to a rider"
+    },
+    "rider.offer_tail": {
+      "text": "Answer by {time}.",
+      "reviewed": true,
+      "context": "Last line of an offer: the time it stands until, Lagos time"
+    },
+    "rider.on": {
+      "text": "You're on. The businesses you ride for can offer you deliveries.",
+      "reviewed": true,
+      "context": "A rider said on or free: the businesses they ride for can offer them deliveries"
+    },
+    "rider.on_way": {
+      "text": "On your way with {reference}. Tap Arrived at the door.",
+      "reviewed": true,
+      "context": "After Picked up"
+    },
+    "rider.paid": {
+      "text": "Paid. Hand {reference} over and tap Delivered.",
+      "reviewed": true,
+      "context": "The door payment landed"
+    },
+    "rider.photo_failed": {
+      "text": "Sorry, that photo could not be kept. Try again in a moment.",
+      "reviewed": true,
+      "context": "A rider's photo that could not be kept"
+    },
+    "rider.photo_kept": {
+      "text": "Photo kept as proof of delivery. Thank you.",
+      "reviewed": true,
+      "context": "A rider's photo kept as proof"
+    },
+    "rider.pickup": {
+      "text": "Pick up: {pickup}",
+      "reviewed": true,
+      "context": "Where the rider picks the order up, with its directions link"
+    },
+    "rider.pin": {
+      "text": "Map: {pin}",
+      "reviewed": true,
+      "context": "The map link the customer gave"
+    },
+    "rider.refused": {
+      "text": "Not now: {reason}",
+      "reviewed": true,
+      "context": "A rider's tap that does not fit; reason is in English"
+    },
+    "rider.released": {
+      "text": "{business} took {reference} back: you don't need to deliver it.",
+      "reviewed": true,
+      "context": "The owner took the order back"
+    },
+    "rider.unpaid": {
+      "text": "{reference} is not paid yet: {total}. Ask the customer to pay, or take cash and tap Cash received.",
+      "reviewed": true,
+      "context": "At the door: not paid yet, no account number now"
+    },
+    "rider.withdrawn": {
+      "text": "The offer of {reference} has passed.",
+      "reviewed": true,
+      "context": "An offer the rider did not answer in time, or the owner gave to another"
     },
     "run.status.cancelled": {
       "text": "cancelled",
@@ -328,6 +803,31 @@
       "text": "waiting",
       "reviewed": true,
       "context": "A run's status"
+    },
+    "slack.link.button": {
+      "text": "Confirm",
+      "reviewed": true,
+      "context": "The button under slack.link.confirm (20 characters at most)"
+    },
+    "slack.link.confirm": {
+      "text": "Is this your Slack account? Press Confirm to get the approvals you decide on Taskiem here, in Slack. If you did not ask for this, ignore it.",
+      "reviewed": true,
+      "context": "Sent in Slack when a member asks to link their Slack account; a Confirm button follows"
+    },
+    "slack.link.done": {
+      "text": "Linked. Approvals waiting for you will come here.",
+      "reviewed": true,
+      "context": "After Confirm was pressed and the Slack account is linked"
+    },
+    "slack.link.stale": {
+      "text": "This link is not valid any more. Ask for a new one on your Taskiem profile.",
+      "reviewed": true,
+      "context": "Confirm was pressed too late, twice, or by someone else"
+    },
+    "slack.not_linked": {
+      "text": "This Slack account is not linked to you on Taskiem, so it cannot decide this. Link it from your Taskiem profile.",
+      "reviewed": true,
+      "context": "An approval button pressed from a Slack account not linked in that business"
     },
     "sms.reconcile": {
       "text": "Your request {reference} is being checked. We will let you know.",
@@ -599,6 +1099,11 @@
       "reviewed": true,
       "context": "Asks to confirm a refund"
     },
+    "wa.booking.confirm_refunded": {
+      "text": "Mark {ref} refunded? Only once you have sent {total} back to the customer. They will be told.",
+      "reviewed": true,
+      "context": "Asks to confirm an order was refunded by hand"
+    },
     "wa.booking.confirm_reminder": {
       "text": "Reply *yes* to save the change, or *cancel*.",
       "reviewed": true,
@@ -623,6 +1128,11 @@
       "text": "Bookings in the next 7 days:",
       "reviewed": true,
       "context": "Heading of the list of the week's bookings"
+    },
+    "wa.booking.marked_refunded": {
+      "text": "{ref} is marked refunded ({total}). The customer is told.",
+      "reviewed": true,
+      "context": "An order was marked refunded by hand"
     },
     "wa.booking.moved": {
       "text": "Booking {ref} is moved to {to}. The customer will be told.",
@@ -658,6 +1168,11 @@
       "text": "{day} is off: no times will be offered.",
       "reviewed": true,
       "context": "Done: a day off was added"
+    },
+    "wa.booking.refund_by_hand": {
+      "text": "{ref} was paid by bank transfer, so Taskiem cannot send it back. Send {total} to the customer from your bank, then reply *refunded {ref}*.",
+      "reviewed": true,
+      "context": "An order paid by bank transfer is refunded by the owner from their bank"
     },
     "wa.booking.refund_failed": {
       "text": "Paystack did not refund {ref}: {why}. The refund is still due; you can try again, or refund it in Paystack.",
@@ -703,6 +1218,11 @@
       "text": "This month's AI budget ran out before the draft was ready. You can still build workflows in the web app.",
       "reviewed": true,
       "context": "AI budget ran out during the build"
+    },
+    "wa.build.changed": {
+      "text": "Someone changed this workflow since I started the build (version {version}), in the same places, so I did not save it. Make the change in the web app{link}.",
+      "reviewed": true,
+      "context": "Saving a chat build met a newer version that changes the same steps; nothing saved; {link} is ' at <url>' or empty"
     },
     "wa.build.denied": {
       "text": "You cannot build workflows in {org} (it takes workflow.edit).",
@@ -788,6 +1308,11 @@
       "text": "Publish *{name}* now, so it starts working? Reply *yes* or *no*.",
       "reviewed": true,
       "context": "Offering to publish a saved draft"
+    },
+    "wa.build.plan": {
+      "text": "The plan for {org} does not include building with AI, so I cannot build this here. You can still build workflows in the web app, or change plan under Billing.",
+      "reviewed": true,
+      "context": "The plan has no AI building"
     },
     "wa.build.publish_later": {
       "text": "When you are ready, send *publish {name}*.",
@@ -909,6 +1434,96 @@
       "reviewed": true,
       "context": "Waiting for yes to start a run"
     },
+    "wa.dispatch.held": {
+      "text": "{rider} has {ref} already.",
+      "reviewed": true,
+      "context": "The order is with a rider already"
+    },
+    "wa.dispatch.late_arrival": {
+      "text": "late to arrive",
+      "reviewed": true,
+      "context": "A late delivery"
+    },
+    "wa.dispatch.late_pickup": {
+      "text": "late to pick up",
+      "reviewed": true,
+      "context": "A late delivery"
+    },
+    "wa.dispatch.no_rider": {
+      "text": "No rider is free to take {ref} now. Add riders, or name one: *order {ref} to Musa*",
+      "reviewed": true,
+      "context": "No rider to offer it to"
+    },
+    "wa.dispatch.no_such_rider": {
+      "text": "You have no rider called {name}. Send *riders* to see them.",
+      "reviewed": true,
+      "context": "The owner named no rider of theirs"
+    },
+    "wa.dispatch.none_today": {
+      "text": "No deliveries today yet.",
+      "reviewed": true,
+      "context": "No deliveries today"
+    },
+    "wa.dispatch.nothing_to_release": {
+      "text": "No rider has {ref}.",
+      "reviewed": true,
+      "context": "No rider holds the order"
+    },
+    "wa.dispatch.offered": {
+      "text": "{ref} is offered to {rider}. I'll tell you if they can't take it.",
+      "reviewed": true,
+      "context": "The order was offered to a rider"
+    },
+    "wa.dispatch.refused": {
+      "text": "Not now: {reason}",
+      "reviewed": true,
+      "context": "An offer or release refused; reason is in English"
+    },
+    "wa.dispatch.released": {
+      "text": "{ref} is taken back from {rider}. Offer it again: *order {ref} to Musa*",
+      "reviewed": true,
+      "context": "The owner took an order back"
+    },
+    "wa.dispatch.state.accepted": {
+      "text": "taken, not picked up",
+      "reviewed": true,
+      "context": "A delivery's state"
+    },
+    "wa.dispatch.state.arrived": {
+      "text": "at the door",
+      "reviewed": true,
+      "context": "A delivery's state"
+    },
+    "wa.dispatch.state.delivered": {
+      "text": "delivered",
+      "reviewed": true,
+      "context": "A delivery's state"
+    },
+    "wa.dispatch.state.offered": {
+      "text": "offered",
+      "reviewed": true,
+      "context": "A delivery's state"
+    },
+    "wa.dispatch.state.picked_up": {
+      "text": "on the way",
+      "reviewed": true,
+      "context": "A delivery's state"
+    },
+    "wa.dispatch.state.released": {
+      "text": "taken back",
+      "reviewed": true,
+      "context": "A delivery's state"
+    },
+    "wa.dispatch.today": {
+      "text": "Today's deliveries:",
+      "reviewed": true,
+      "context": "Heading of today's deliveries"
+    },
+    "wa.dispatch.which_rider": {
+      "text": "Which one: {names}?",
+      "reviewed": true,
+      "context": "Several riders fit the name"
+    },
     "wa.field.enter": {
       "text": "Enter {label}",
       "reviewed": true,
@@ -1024,6 +1639,11 @@
       "reviewed": true,
       "context": "Help line"
     },
+    "wa.help.dispatch": {
+      "text": "• *order* and a reference *to Musa*: give it to a rider; *release* and a reference: take it back; *deliveries*: today's; *turn on deliveries*: offer every confirmed order to your riders",
+      "reviewed": true,
+      "context": "Help line, with storefront.manage; keep the command words in English"
+    },
     "wa.help.find": {
       "text": "• *find*, a table's name and a word: look up rows",
       "reviewed": true,
@@ -1034,10 +1654,25 @@
       "reviewed": true,
       "context": "Help: first line"
     },
+    "wa.help.invoice": {
+      "text": "• *invoice* with a name, an amount and what it is for (*invoice Ada 25,000 for 5 bags of rice*): sends your customer an invoice",
+      "reviewed": true,
+      "context": "Help line, with invoice.manage; keep the command word invoice in English"
+    },
     "wa.help.language": {
       "text": "• *language* and a language's name: replies in {languages}",
       "reviewed": true,
       "context": "Help line, when languages beyond English are on"
+    },
+    "wa.help.money": {
+      "text": "• *spent* with an amount and what it was for (*spent 12,000 on diesel at Total*), or *cash in* or *cash out* and an amount (*cash in 20,000 till*): records it in your money log",
+      "reviewed": true,
+      "context": "Help line, with invoice.manage; keep the command words and the examples in English"
+    },
+    "wa.help.riders": {
+      "text": "• *riders*: your riders and who is free; *add rider* with a name, phone and areas: add one",
+      "reviewed": true,
+      "context": "Help line, with storefront.manage; keep the command words in English"
     },
     "wa.help.run": {
       "text": "• *run* and a workflow's name: start it (you confirm first)",
@@ -1079,6 +1714,61 @@
       "reviewed": true,
       "context": "Help line, when voice notes are on"
     },
+    "wa.invoice.amount_due": {
+      "text": "Amount due",
+      "reviewed": true,
+      "context": "what an invoice with no description is for"
+    },
+    "wa.invoice.confirm": {
+      "text": "Send {name} ({to}) an invoice for {amount}: {for}?",
+      "reviewed": true,
+      "context": "the invoice shown before sending; {to} is masked"
+    },
+    "wa.invoice.confirm_reminder": {
+      "text": "Reply *yes* to send the invoice or *no* to leave it.",
+      "reviewed": true,
+      "context": "while an invoice waits for yes or no"
+    },
+    "wa.invoice.contact": {
+      "text": "What is {name}'s phone number or email? The invoice goes there.",
+      "reviewed": true,
+      "context": "asking for the customer's address"
+    },
+    "wa.invoice.contact_again": {
+      "text": "That is not a phone number or an email. What is {name}'s phone number or email?",
+      "reviewed": true,
+      "context": "the address could not be read"
+    },
+    "wa.invoice.denied": {
+      "text": "You cannot make invoices in {org}.",
+      "reviewed": true,
+      "context": "invoice without invoice.manage"
+    },
+    "wa.invoice.how": {
+      "text": "Say who, how much and what for, like this: *invoice Ada 25,000 for 5 bags of rice*",
+      "reviewed": true,
+      "context": "an invoice command that could not be read; keep the example in English"
+    },
+    "wa.invoice.not_sent": {
+      "text": "Not sent. Nothing was saved.",
+      "reviewed": true,
+      "context": "the person said no"
+    },
+    "wa.invoice.refused": {
+      "text": "I could not make that invoice: {reason}",
+      "reviewed": true,
+      "context": "the invoice was refused; {reason} says why, in English"
+    },
+    "wa.invoice.saved_not_sent": {
+      "text": "{number} is saved but could not be sent: messages to customers are not set up. Send it from Invoices in the web app.",
+      "reviewed": true,
+      "context": "the invoice was made but no SMS or email could be queued"
+    },
+    "wa.invoice.sent": {
+      "text": "Sent {number} to {name} for {amount}. You can see it under Invoices in the web app.",
+      "reviewed": true,
+      "context": "the invoice was sent"
+    },
     "wa.link_at": {
       "text": " at {url}",
       "reviewed": true,
@@ -1088,6 +1778,166 @@
       "text": "This number is now linked to your Taskiem account. Send *help* to see what you can do here.",
       "reviewed": true,
       "context": "A number was linked by sending back its code"
+    },
+    "wa.match.already_decided": {
+      "text": "This was already decided in the web app.",
+      "reviewed": true,
+      "context": "A match button pressed for a suggestion closed without a match that can be named"
+    },
+    "wa.match.already_matched": {
+      "text": "Already matched to {number}.",
+      "reviewed": true,
+      "context": "A match button pressed for a payment that is already matched"
+    },
+    "wa.match.already_rejected": {
+      "text": "Already turned down.",
+      "reviewed": true,
+      "context": "A match button pressed for a suggestion already turned down"
+    },
+    "wa.match.ask": {
+      "text": "{amount} came in on {when} through {channel}.\n\nIs this for {number}, {due} due from the customer? {reasons}.",
+      "reviewed": true,
+      "context": "A payment a member is asked to match to an invoice (WhatsApp or Telegram), with the best suggestion. {when} is like 23 Oct 14:05 (Lagos); {channel} is like Paystack (main); {reasons} is in English, from the matcher, and names no one"
+    },
+    "wa.match.ask_order": {
+      "text": "{amount} came in on {when} through {channel}.\n\nIs this for storefront order {number}, {due} to pay? {reasons}.",
+      "reviewed": true,
+      "context": "A payment a member is asked to match to a storefront order (WhatsApp or Telegram), with the best suggestion. {number} is the order's reference like AK-7QX4KD; {due} is what the customer pays online; {when}, {channel} and {reasons} as in wa.match.ask"
+    },
+    "wa.match.ask_split": {
+      "text": "{amount} came in on {when} through {channel}.\n\nIs this from the customer of {number}, {due} due? It is more than that, so it would be split across the customer's open invoices, oldest first: {parts}. {reasons}.",
+      "reviewed": true,
+      "context": "A payment a member is asked to match, when it is more than is due on the suggested invoice: Yes splits it across the same customer's open invoices oldest first. {parts} is like 'INV-0101 ₦20,000, INV-0104 ₦30,000' and may end with what would be left as credit (wa.match.split_credit); {number}, {due}, {when}, {channel} and {reasons} as in wa.match.ask"
+    },
+    "wa.match.channel.cash": {
+      "text": "cash",
+      "reviewed": true,
+      "context": "A payment a member is asked to match to an invoice (WhatsApp or Telegram), how the money came in: recorded as cash"
+    },
+    "wa.match.channel.upload": {
+      "text": "a statement upload",
+      "reviewed": true,
+      "context": "A payment a member is asked to match to an invoice (WhatsApp or Telegram), how the money came in: a line of an uploaded bank statement"
+    },
+    "wa.match.denied": {
+      "text": "You cannot match payments in {org}.",
+      "reviewed": true,
+      "context": "A match button pressed by someone without invoice.manage"
+    },
+    "wa.match.matched_order": {
+      "text": "Matched to order {number}. It is now paid.",
+      "reviewed": true,
+      "context": "Yes, match was pressed and the storefront order (reference like AK-7QX4KD) is now paid"
+    },
+    "wa.match.matched_paid": {
+      "text": "Matched to {number}. It is now paid.",
+      "reviewed": true,
+      "context": "Yes, match was pressed and the invoice is now paid in full"
+    },
+    "wa.match.matched_part": {
+      "text": "Matched to {number}. It is now part-paid ({due} still due).",
+      "reviewed": true,
+      "context": "Yes, match was pressed and some of the invoice is still due"
+    },
+    "wa.match.matched_split": {
+      "text": "Matched in parts: {parts}.",
+      "reviewed": true,
+      "context": "Yes, match was pressed on a split (wa.match.ask_split): each invoice with what of the payment counts towards it, like 'INV-0101 ₦20,000, INV-0104 ₦30,000', maybe ending with wa.match.split_credit"
+    },
+    "wa.match.more": {
+      "text": "If not, No shows the next possible invoice.",
+      "reviewed": true,
+      "context": "A payment a member is asked to match to an invoice (WhatsApp or Telegram), when more than one invoice could fit"
+    },
+    "wa.match.needs_approval": {
+      "text": "Not matched yet: this money was entered by hand and is at or above the school's cash threshold, so the match waits for a second person to approve it under Schools, Approvals.",
+      "reviewed": true,
+      "context": "Yes, match was pressed on money a person entered (cash, a statement line) at or above the school's cash threshold: the match is recorded for a second person"
+    },
+    "wa.match.other_person": {
+      "text": "This button was sent to someone else.",
+      "reviewed": true,
+      "context": "A match button pressed from another member's chat"
+    },
+    "wa.match.refused": {
+      "text": "Not matched: {reason}",
+      "reviewed": true,
+      "context": "Yes, match was pressed but the invoice could not take the payment; {reason} is in English"
+    },
+    "wa.match.rejected_left": {
+      "text": "Turned down. The payment is left for you to match in the web app, under Invoices.",
+      "reviewed": true,
+      "context": "No was pressed and nothing else is suggested; no web address configured"
+    },
+    "wa.match.rejected_left_link": {
+      "text": "Turned down. The payment is left for you to match in the web app: {link}",
+      "reviewed": true,
+      "context": "No was pressed and nothing else is suggested; {link} is the web app's invoices page"
+    },
+    "wa.match.rejected_next": {
+      "text": "Turned down. It will not be suggested again.",
+      "reviewed": true,
+      "context": "No was pressed; the next possible invoice follows in the same message"
+    },
+    "wa.match.split_credit": {
+      "text": "{credit} left as the customer's credit",
+      "reviewed": true,
+      "context": "The end of the parts in wa.match.ask_split and wa.match.matched_split: what of the payment no open invoice takes, kept to count towards the customer's next invoice"
+    },
+    "wa.money.confirm_cash_in": {
+      "text": "Record {amount} cash in: {what}?",
+      "reviewed": true,
+      "context": "cash coming in, shown before it is recorded"
+    },
+    "wa.money.confirm_cash_out": {
+      "text": "Record {amount} cash out: {what}?",
+      "reviewed": true,
+      "context": "cash going out, shown before it is recorded"
+    },
+    "wa.money.confirm_expense": {
+      "text": "Record {amount} spent on {what} ({category})?",
+      "reviewed": true,
+      "context": "an expense shown before it is recorded; {category} is an English word such as fuel"
+    },
+    "wa.money.confirm_expense_at": {
+      "text": "Record {amount} spent on {what} at {vendor} ({category})?",
+      "reviewed": true,
+      "context": "an expense with where it was spent, shown before it is recorded; {category} is an English word such as fuel"
+    },
+    "wa.money.confirm_reminder": {
+      "text": "Reply *yes* to record it or *no* to leave it.",
+      "reviewed": true,
+      "context": "while cash or an expense waits for yes or no"
+    },
+    "wa.money.denied": {
+      "text": "You cannot record money in {org}.",
+      "reviewed": true,
+      "context": "spent or cash in/out without invoice.manage"
+    },
+    "wa.money.how": {
+      "text": "Say how much and what for, like this: *spent 12,000 on diesel at Total*, or *cash in 20,000 till*",
+      "reviewed": true,
+      "context": "a spent or cash command that could not be read; keep the examples in English"
+    },
+    "wa.money.not_recorded": {
+      "text": "Not recorded.",
+      "reviewed": true,
+      "context": "the person said no"
+    },
+    "wa.money.recorded_in": {
+      "text": "Recorded. {amount} in, {category}.",
+      "reviewed": true,
+      "context": "cash in was recorded; {category} is cash"
+    },
+    "wa.money.recorded_out": {
+      "text": "Recorded. {amount} out, {category}.",
+      "reviewed": true,
+      "context": "cash out or an expense was recorded; {category} is an English word such as fuel or cash"
+    },
+    "wa.money.refused": {
+      "text": "I could not record that: {reason}",
+      "reviewed": true,
+      "context": "the entry was refused; {reason} says why, in English"
     },
     "wa.no_org": {
       "text": "Your Taskiem account has no active organisation.",
@@ -1249,6 +2099,101 @@
       "reviewed": true,
       "context": "Four-eyes publishing: a request was made"
     },
+    "wa.receive.account": {
+      "text": "Your account number with Taskiem:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can pay you into it at any time; each payment shows under Money, To match.",
+      "reviewed": true,
+      "context": "The business's own account number, for its owner to share"
+    },
+    "wa.receive.balance": {
+      "text": "Your Taskiem wallet holds {amount} now.",
+      "reviewed": true,
+      "context": "The business's wallet balance with Taskiem"
+    },
+    "wa.receive.balance_unknown": {
+      "text": "We could not get your balance just now. Please try again in a few minutes.",
+      "reviewed": true,
+      "context": "The wallet balance could not be read from the payments service"
+    },
+    "wa.receive.no_number": {
+      "text": "Your account number is not ready yet. Open Settings, Payments to see why: {link}",
+      "reviewed": true,
+      "context": "The business's own account number has not been issued yet"
+    },
+    "wa.receive.off": {
+      "text": "You don't receive money with Taskiem yet. Turn it on in Settings, Payments: {link}",
+      "reviewed": true,
+      "context": "The owner asked for their account number or balance, but receiving money with Taskiem is off"
+    },
+    "wa.riders.add_how": {
+      "text": "Say it like this: *add rider Musa 0803 123 4567 Lekki Ajah* (the areas are optional).",
+      "reviewed": true,
+      "context": "The owner's add rider was missing the name or phone; keep the command in English"
+    },
+    "wa.riders.added": {
+      "text": "{name} is now your rider. I sent them a link by SMS to get your deliveries on WhatsApp.",
+      "reviewed": true,
+      "context": "The owner added a rider, who got the link by SMS"
+    },
+    "wa.riders.added_reached": {
+      "text": "{name} is now your rider, reached on {app}.",
+      "reviewed": true,
+      "context": "The owner added a rider who already gets the business's messages on a chat app"
+    },
+    "wa.riders.away": {
+      "text": "on leave",
+      "reviewed": true,
+      "context": "A rider the owner marked not active"
+    },
+    "wa.riders.busy": {
+      "text": "busy till {time}",
+      "reviewed": true,
+      "context": "A rider's state in the owner's list, with a Lagos time"
+    },
+    "wa.riders.by_sms": {
+      "text": "by SMS until they tap the link",
+      "reviewed": true,
+      "context": "A rider who has not tapped the link yet is reached by SMS"
+    },
+    "wa.riders.exists": {
+      "text": "{name} already rides for you.",
+      "reviewed": true,
+      "context": "The owner added a rider whose phone already rides for them"
+    },
+    "wa.riders.free": {
+      "text": "free",
+      "reviewed": true,
+      "context": "A rider's state in the owner's list"
+    },
+    "wa.riders.head": {
+      "text": "Your riders:",
+      "reviewed": true,
+      "context": "Heading of the owner's list of riders"
+    },
+    "wa.riders.none": {
+      "text": "You have no riders yet. Add one like this: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": true,
+      "context": "The owner asked for their riders and has none; keep the command in English"
+    },
+    "wa.riders.off": {
+      "text": "off",
+      "reviewed": true,
+      "context": "A rider's state in the owner's list: they said off"
+    },
+    "wa.riders.on_app": {
+      "text": "on {app}",
+      "reviewed": true,
+      "context": "Where a rider is reached: WhatsApp or Telegram"
+    },
+    "wa.riders.refused": {
+      "text": "I could not add that rider: {reason}",
+      "reviewed": true,
+      "context": "Adding a rider was refused; reason is in English"
+    },
+    "wa.riders.tail": {
+      "text": "Add one: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": true,
+      "context": "After the owner's list of riders; keep the command in English"
+    },
     "wa.run.bad_inputs": {
       "text": "The inputs do not fit {workflow}: {problems}. Send *run* again.",
       "reviewed": true,
@@ -1323,6 +2268,76 @@
       "text": "Which one?\n{list}\nSend *run* and the full name.",
       "reviewed": true,
       "context": "run: several workflows match"
+    },
+    "wa.school.cash_match": {
+      "text": "{amount} entered by hand, matched to invoice {number} by {by}.",
+      "reviewed": true,
+      "context": "Money a person entered (cash, a statement line) matched to an invoice, waiting for a second person"
+    },
+    "wa.school.cash_posting": {
+      "text": "{amount} paid {how} for {student} ({class}), posted by {by}.",
+      "reviewed": true,
+      "context": "A cash posting waiting for a second person; {how} is one of wa.school.how.*, {student} an admission number"
+    },
+    "wa.school.discount": {
+      "text": "A {kind} discount of {amount} for {student} ({class}): {reason}. Asked by {by}.",
+      "reviewed": true,
+      "context": "A standing discount waiting for a second person"
+    },
+    "wa.school.discount_amendment": {
+      "text": "A discount of {amount} on invoice {number}: {reason}. Asked by {by}.",
+      "reviewed": true,
+      "context": "A discount amendment on a sent invoice waiting for a second person"
+    },
+    "wa.school.how.cash": {
+      "text": "in cash",
+      "reviewed": true,
+      "context": "How money was paid at the desk"
+    },
+    "wa.school.how.other": {
+      "text": "another way",
+      "reviewed": true,
+      "context": "How money was paid at the desk"
+    },
+    "wa.school.how.pos": {
+      "text": "by POS",
+      "reviewed": true,
+      "context": "How money was paid at the desk"
+    },
+    "wa.school.how.transfer": {
+      "text": "by transfer to the school's account",
+      "reviewed": true,
+      "context": "How money was paid at the desk"
+    },
+    "wa.school.kind.cash_match": {
+      "text": "a match of money entered by hand",
+      "reviewed": true,
+      "context": "The kind of a school approval request: money a person entered, matched to an invoice"
+    },
+    "wa.school.kind.cash_posting": {
+      "text": "a cash posting",
+      "reviewed": true,
+      "context": "The kind of a school approval request: money posted at the desk"
+    },
+    "wa.school.kind.discount": {
+      "text": "a discount",
+      "reviewed": true,
+      "context": "The kind of a school approval request: a standing discount for a student"
+    },
+    "wa.school.kind.discount_amendment": {
+      "text": "a discount on an invoice",
+      "reviewed": true,
+      "context": "The kind of a school approval request: a discount amendment on a sent invoice"
+    },
+    "wa.school.kind.term_invoice": {
+      "text": "a term invoice with a discount",
+      "reviewed": true,
+      "context": "The kind of a school approval request: a student's term invoice held for its discount"
+    },
+    "wa.school.term_invoice": {
+      "text": "The term invoice of {student} ({class}), {amount}, carries a discount at or above the school's threshold. Asked by {by}.",
+      "reviewed": true,
+      "context": "A term invoice held for its discount, waiting for a second person"
     },
     "wa.shop.add_failed": {
       "text": "That could not be saved ({reason}). Reply *yes* to try again, or *cancel*.",
@@ -1794,6 +2809,11 @@
       "reviewed": true,
       "context": "An order's status"
     },
+    "wa.shop.status.arrived": {
+      "text": "at the customer's door",
+      "reviewed": true,
+      "context": "An order's status"
+    },
     "wa.shop.status.awaiting_payment": {
       "text": "waiting for payment",
       "reviewed": true,
@@ -1814,6 +2834,11 @@
       "reviewed": true,
       "context": "An order's status"
     },
+    "wa.shop.status.dispatched": {
+      "text": "with a rider",
+      "reviewed": true,
+      "context": "An order's status"
+    },
     "wa.shop.status.expired": {
       "text": "expired",
       "reviewed": true,
@@ -1823,6 +2848,11 @@
       "text": "did not come",
       "reviewed": true,
       "context": "A booking's status: the customer did not come"
+    },
+    "wa.shop.status.on_the_way": {
+      "text": "on the way",
+      "reviewed": true,
+      "context": "An order's status"
     },
     "wa.shop.status.paid": {
       "text": "paid",
@@ -1868,6 +2898,21 @@
       "text": "Turn on orders now? Customers can then order from your page, and each order comes to you here to accept or decline.",
       "reviewed": true,
       "context": "Offered after the page is published from chat"
+    },
+    "wa.shop.turn_on_deliveries": {
+      "text": "Turn on deliveries now? Each confirmed order for delivery is then offered to your riders in turn, and their Delivered completes it. Your order form stays as it is.",
+      "reviewed": true,
+      "context": "Asked before the order workflow is replaced by the one that offers orders to riders"
+    },
+    "wa.dispatch.on": {
+      "text": "Deliveries are on. Confirmed orders for delivery now go to your riders; reply *deliveries* to see today's.",
+      "reviewed": true,
+      "context": "After deliveries are turned on from chat"
+    },
+    "wa.dispatch.on_failed": {
+      "text": "Deliveries are not on: {reason}.",
+      "reviewed": true,
+      "context": "Turning on deliveries from chat was refused, with the reason"
     },
     "wa.shop.which_item": {
       "text": "More than one matches. Which one?\n{list}\nReply with its number.",
@@ -2069,6 +3114,11 @@
       "reviewed": true,
       "context": "Under a phone column's question"
     },
+    "wa.table.kept": {
+      "text": "{table} is kept by Taskiem: rows are added by Taskiem and cannot be changed or deleted here. Corrections are new rows.",
+      "reviewed": true,
+      "context": "add to a table Taskiem keeps (the money log)"
+    },
     "wa.table.list_head": {
       "text": "Data tables in {org}:",
       "reviewed": true,
@@ -2154,6 +3204,16 @@
       "reviewed": true,
       "context": "A number linked to no one wrote"
     },
+    "wd.ai": {
+      "text": "Ask the AI model, with personal data hidden from it",
+      "reviewed": true,
+      "context": "Read-back: an ai step; personal data is replaced by placeholders before the model sees it"
+    },
+    "wd.ai.through": {
+      "text": "Ask the AI model, which sees {fields} as they are; other personal data is hidden from it",
+      "reviewed": true,
+      "context": "Read-back: an ai step that lets some input fields reach the model unmasked; {fields} is a comma-separated list of field names"
+    },
     "wd.alongside": {
       "text": "Alongside: {name}",
       "reviewed": true,
@@ -2193,6 +3253,26 @@
       "text": "Decide what to do:",
       "reviewed": true,
       "context": "Read-back: a decision between paths"
+    },
+    "wd.callback": {
+      "text": "Wait for the other system to call back",
+      "reviewed": true,
+      "context": "Read-back: a callback step with the default wait"
+    },
+    "wd.callback_for": {
+      "text": "Wait up to {duration} for the other system to call back",
+      "reviewed": true,
+      "context": "Read-back: a callback step; {duration} is read aloud (wd.unit.*)"
+    },
+    "wd.capability": {
+      "text": "{what} with whichever payments account is connected",
+      "reviewed": true,
+      "context": "Read-back: a capability step with no connection named; {what} is the capability, e.g. Pay a bank account"
+    },
+    "wd.capability.via": {
+      "text": "{what} with the {connection} connection",
+      "reviewed": true,
+      "context": "Read-back: a capability step; {what} is the capability, {connection} the connection's name"
     },
     "wd.code": {
       "text": "Run custom code",
@@ -2253,6 +3333,36 @@
       "text": "Wednesday",
       "reviewed": true,
       "context": "A day of the week"
+    },
+    "wd.effect.and": {
+      "text": "and",
+      "reviewed": true,
+      "context": "Read-back: joins the last of what a template does: \"moves money, waits for a person and waits for something to happen\""
+    },
+    "wd.effect.event": {
+      "text": "waits for something to happen",
+      "reviewed": true,
+      "context": "Read-back: the template or workflow waits for an event (a payment, a reply, a callback)"
+    },
+    "wd.effect.moves_money": {
+      "text": "moves money",
+      "reviewed": true,
+      "context": "Read-back: what a template or workflow does at most: it pays, refunds or collects"
+    },
+    "wd.effect.person": {
+      "text": "waits for a person to approve or answer",
+      "reviewed": true,
+      "context": "Read-back: the template or workflow has an approval or a form step"
+    },
+    "wd.effect.read": {
+      "text": "only reads",
+      "reviewed": true,
+      "context": "Read-back: what a template or workflow does at most: it changes nothing"
+    },
+    "wd.effect.write": {
+      "text": "changes things in your services",
+      "reviewed": true,
+      "context": "Read-back: what a template or workflow does at most: it writes somewhere"
     },
     "wd.foreach": {
       "text": "For each item in the list:",
@@ -2334,6 +3444,11 @@
       "reviewed": true,
       "context": "Read-back: branches run at the same time"
     },
+    "wd.respond": {
+      "text": "Answer the request that started this",
+      "reviewed": true,
+      "context": "Read-back: a respond step (the webhook caller gets this answer)"
+    },
     "wd.schedule.daily": {
       "text": "Every day at {time} ({tz} time)",
       "reviewed": true,
@@ -2399,10 +3514,35 @@
       "reviewed": true,
       "context": "Read-back: waits for a named event; {event} is the tenant's"
     },
+    "wd.subflow": {
+      "text": "Run your workflow: {workflow}, and wait for it to finish",
+      "reviewed": true,
+      "context": "Read-back: a subflow step that waits for the child run; {workflow} is its name"
+    },
+    "wd.subflow.nowait": {
+      "text": "Start your workflow: {workflow}, and carry on",
+      "reviewed": true,
+      "context": "Read-back: a subflow step that does not wait for the child run"
+    },
+    "wd.template": {
+      "text": "Use the template: {template}",
+      "reviewed": true,
+      "context": "Read-back: a template step (a callable template used inside the workflow); {template} is the template's title, e.g. Run payroll"
+    },
+    "wd.template.does": {
+      "text": "Use the template: {template}, which {does}",
+      "reviewed": true,
+      "context": "Read-back: as wd.template, with what the template does (wd.effect.*), e.g. \"moves money and waits for a person to approve or answer\""
+    },
     "wd.transform": {
       "text": "Prepare the data for the next steps",
       "reviewed": true,
       "context": "Read-back: a step that reshapes data"
+    },
+    "wd.trigger.capability_event": {
+      "text": "When your payments account reports: {events}",
+      "reviewed": true,
+      "context": "Read-back: started by a payment event from whichever payments account is connected; {events} are the events, e.g. A payout failed; the money is back"
     },
     "wd.trigger.database_change": {
       "text": "When a database row changes",
@@ -2438,6 +3578,16 @@
       "text": "When someone fills in the form “{title}” (members only)",
       "reviewed": true,
       "context": "Read-back: started by a hosted form only signed-in members can fill in; {title} is the tenant's"
+    },
+    "wd.trigger.invoice_paid": {
+      "text": "When one of your invoices is paid in full",
+      "reviewed": true,
+      "context": "Read-back: started when one of the business's invoices to its customers is paid in full"
+    },
+    "wd.trigger.invoice_payment": {
+      "text": "When a payment is counted towards one of your invoices",
+      "reviewed": true,
+      "context": "Read-back: started by every payment counted towards one of the business's invoices, paid in full or not"
     },
     "wd.trigger.manual": {
       "text": "When someone starts it",
@@ -2538,6 +3688,16 @@
       "text": "Wait until the set time",
       "reviewed": true,
       "context": "Read-back: a pause until a set time"
+    },
+    "wd.workflow": {
+      "text": "Use your workflow: {template}",
+      "reviewed": true,
+      "context": "Read-back: a template step that uses one of the business's own workflows; {template} is its name"
+    },
+    "wd.workflow.does": {
+      "text": "Use your workflow: {template}, which {does}",
+      "reviewed": true,
+      "context": "Read-back: as wd.workflow, with what it does (wd.effect.*)"
     }
   }
 }

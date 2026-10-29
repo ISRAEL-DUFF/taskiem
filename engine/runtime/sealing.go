@@ -22,6 +22,9 @@ func triggerPaths(def *wd.Definition) []pii.Path {
 	if def.Trigger.Type == "email" {
 		out = append(out, emailPaths...)
 	}
+	if def.Trigger.Type == "invoice" {
+		out = append(out, invoicePaths...)
+	}
 	schema, types := def.InputsSchema()
 	if schema == nil {
 		return out
@@ -30,6 +33,22 @@ func triggerPaths(def *wd.Definition) []pii.Path {
 		out = append(out, pii.Path{Segments: append([]string{"trigger", "body"}, p.Segments...), Category: p.Category})
 	}
 	return out
+}
+
+// invoicePaths are an invoice trigger's personal parts (docs/invoices.md):
+// the customer, as the invoice keeps them sealed, and the page link, which
+// opens the invoice to whoever holds it.
+var invoicePaths = []pii.Path{
+	{Segments: []string{"trigger", "body", "customer", "name"}, Category: "name"},
+	{Segments: []string{"trigger", "body", "customer", "phone"}, Category: "phone"},
+	{Segments: []string{"trigger", "body", "customer", "email"}, Category: "email"},
+	{Segments: []string{"trigger", "body", "link"}, Category: "other"},
+	// The payment event's receipt link opens the receipt's verification
+	// page to whoever holds it (docs/schools.md#receipts).
+	{Segments: []string{"trigger", "body", "receipt", "link"}, Category: "other"},
+	// The payment event's family page link opens the family's fees to
+	// whoever holds it (docs/schools.md#the-family-page).
+	{Segments: []string{"trigger", "body", "family_link"}, Category: "other"},
 }
 
 // emailPaths are an email trigger's personal parts (decision 0038): who
@@ -112,6 +131,9 @@ func (s *Store) connectorPIIPaths(ctx context.Context, tenant uuid.UUID, p histo
 			continue // sealed when the result is written (outputPIIPaths)
 		}
 		out = append(out, pii.Path{Segments: append([]string{"input"}, connector.InputPIIPath(f.Field)...), Category: piiCategory(f.Category)})
+	}
+	if p.Capability != nil {
+		out = append(out, capabilityInputPaths(p.Capability.Uses)...)
 	}
 	return out, nil
 }
@@ -202,4 +224,33 @@ func (s *Store) OpenedHistoryWithTaint(ctx context.Context, ref RunRef) ([]histo
 		return err
 	})
 	return h, taint, err
+}
+
+// aiTextPaths are the texts in an ai step's question that contain a known
+// personal value (decision 0050): the prompt, or an input string built
+// from personal data, sealed whole in history. The model sees them with
+// the personal data masked.
+func aiTextPaths(p history.ScheduledPayload, taint pii.Taint) []pii.Path {
+	if p.Queue != "ai" {
+		return nil
+	}
+	var out []pii.Path
+	var walk func(v any, segs []string)
+	walk = func(v any, segs []string) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, x := range t {
+				walk(x, append(append([]string{}, segs...), k))
+			}
+		case string:
+			if _, whole := taint["s:"+t]; whole {
+				return // sealed as the value it is
+			}
+			if cat, ok := taint.Within(t); ok {
+				out = append(out, pii.Path{Segments: segs, Category: cat})
+			}
+		}
+	}
+	walk(p.Input, []string{"input"})
+	return out
 }

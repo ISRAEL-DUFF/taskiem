@@ -157,3 +157,56 @@ func TestForms(t *testing.T) {
 		t.Errorf("trigger body: %v", r.Failures)
 	}
 }
+
+// A capability step is mocked by its id, as the rail's step would answer
+// once mapped: the capability's output.
+func TestCapabilityStepsAreMocked(t *testing.T) {
+	doc := `{"schema":"wd/v1","id":"wf_c","version":1,"name":"c","trigger":{"type":"manual"},"steps":[
+	  {"id":"pay","type":"capability","uses":"pay_bank","input":{"amount_kobo":"=trigger.kobo","bank_code":"058","account_number":"0123456789","account_name":"Bola Ade","narration":"Salary"}},
+	  {"id":"settle","type":"capability","uses":"await_settlement","needs":["pay"],"timeout":"72h","when":"=steps.pay.output.status == 'pending'","input":{"payout_id":"=steps.pay.output.payout_id"}},
+	  {"id":"done","type":"transform","needs":["settle"],"config":{"output":"=steps.settle.output.status"}}]}`
+	def, err := wd.Load([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := wdtest.RunCase(def, registry(t), nil, wdtest.Case{Name: "settles", Trigger: map[string]any{"kobo": 500000},
+		Mocks: map[string]wdtest.Mocks{
+			"pay":    {{Output: map[string]any{"payout_id": "p1", "status": "pending"}}},
+			"settle": {{Output: map[string]any{"status": "settled"}}},
+		},
+		Expect: wdtest.Expect{Status: "completed", Outputs: map[string]any{"done": "settled"}}})
+	if !r.Passed() {
+		t.Errorf("%v\n%v", r.Failures, r.Trace)
+	}
+}
+
+// A subflow step (decision 0049) is answered by the case's subflows: how
+// the child run ended; a step that does not wait needs no entry.
+func TestSubflowMocks(t *testing.T) {
+	const wf = "2f1a4d8e-3c0b-4e6f-9a21-5b7c8d9e0f12"
+	doc := `{"schema":"wd/v1","id":"wf_p","version":1,"name":"p","trigger":{"type":"manual"},"steps":[
+	  {"id":"sub","type":"subflow","config":{"workflow":"` + wf + `"},"input":{"amount_kobo":"=trigger.body.amount"}},
+	  {"id":"bg","type":"subflow","config":{"workflow":"` + wf + `","wait":false}},
+	  {"id":"after","type":"transform","needs":["sub","bg"],"config":{"output":{"kobo":"=steps.sub.output.outputs.kobo","bg":"=steps.bg.output.status"}}}]}`
+	def, err := wd.Load([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := connector.NewRegistry()
+	r := wdtest.RunCase(def, reg, nil, wdtest.Case{Name: "ok", Trigger: map[string]any{"body": map[string]any{"amount": 21}},
+		Subflows: map[string]wdtest.SubflowMock{"sub": {Outputs: map[string]any{"kobo": 42}}},
+		Expect:   wdtest.Expect{Status: "completed", Outputs: map[string]any{"after": map[string]any{"kobo": 42, "bg": "started"}}}})
+	if !r.Passed() {
+		t.Errorf("%v\n%s", r.Failures, strings.Join(r.Trace, "\n"))
+	}
+	r = wdtest.RunCase(def, reg, nil, wdtest.Case{Name: "failed", Trigger: map[string]any{"body": map[string]any{"amount": 1}},
+		Subflows: map[string]wdtest.SubflowMock{"sub": {Status: "failed", Error: "no money"}},
+		Expect:   wdtest.Expect{Status: "failed"}})
+	if !r.Passed() {
+		t.Errorf("%v\n%s", r.Failures, strings.Join(r.Trace, "\n"))
+	}
+	r = wdtest.RunCase(def, reg, nil, wdtest.Case{Name: "unanswered", Trigger: map[string]any{"body": map[string]any{"amount": 1}}, Expect: wdtest.Expect{Status: "completed"}})
+	if r.Passed() || !strings.Contains(strings.Join(r.Failures, " "), "subflow sub has no entry in subflows") {
+		t.Errorf("an unanswered subflow: %v", r.Failures)
+	}
+}

@@ -99,6 +99,8 @@ Built on 6 October 2026 from each provider's public documentation, clean-room, w
 | Connector | Covers | Webhooks | Guide |
 | --- | --- | --- | --- |
 | `moniepoint@1` | Monnify (Moniepoint's developer API): transfers with status and name enquiry, reserved accounts, collections, balance; duplicate references looked up | HMAC-SHA512 | [moniepoint.md](integrations/moniepoint.md) |
+| `moniepoint_pos@1` | Moniepoint's POS terminals (21 October 2026): every terminal transaction as an event, payment requests pushed to a terminal with status; duplicate references looked up | HMAC-SHA256 over id, timestamp and body, checked by the connector | [moniepoint_pos.md](integrations/moniepoint_pos.md) |
+| `opay_business@1` | OPay's offline payments (22 October 2026): the general payment webhook (every transaction on the business account, terminals included), balance, any transaction, a terminal's successful transactions by day, payment requests to a terminal; duplicate order numbers looked up | RSA envelope: OPay's SHA256withRSA over paramContent + timestamp checked by the connector, the notification decrypted by its enricher | [opay_business.md](integrations/opay_business.md) |
 | `interswitch@1` | Payouts with status, banks, name enquiry, Web Checkout status with an amount check | HMAC-SHA512 | [interswitch.md](integrations/interswitch.md) |
 | `opay@1` | Cashier and bank-transfer collections, status, close, refunds; signed requests (payouts are not publicly documented) | In-body HMAC-SHA3-512, checked by the connector | [opay.md](integrations/opay.md) |
 | `remita@1` | Funds transfer (single and bulk), invoices (RRR), banks, name enquiry | URL token, `Ok` reply, one event per payment | [remita.md](integrations/remita.md) |
@@ -150,6 +152,6 @@ Kept pending while Phase 2 is built. Phase 1's milestones 4 and 5 and gate G1 st
 
 1. Deploy Taskiem with a public URL and enter production iswallet credentials (Connections and Secrets pages).
 2. Generate webhook URLs and signing secrets; register them with iswallet and Payrolla.
-3. Payrolla implements the [integration guide](integrations/payrolla.md).
+3. Payrolla implements the [integration guide](integrations/archive/payrolla.md).
 4. iSpend builds `POST /internal/wallet-credit-exceptions`, honouring `Idempotency-Key`.
 5. Load and failover test on the target hardware; internal security review.

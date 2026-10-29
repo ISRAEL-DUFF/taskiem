@@ -41,7 +41,7 @@ Phase 0 sets up the legal, technical, and process ground so that everything buil
 - **Schema v0.** Migrations for tenants, users, memberships, workflows, workflow versions, runs, run events (partitioned by run start), tasks (with `lease_epoch`), timers, trigger receipts, subject keys, audit log, and audit chain heads, with RLS enabled from day one and the `taskiem_dispatch` claim functions (spec 5.3) as the only cross-tenant path.
 - **Specs frozen for Phase 1.** `wd/v1` JSON Schema draft, `connector/v1` manifest schema draft, the action-class contract, and the idempotency key derivation and encoding contract (spec 4.4).
 - **Engine spike.** A throwaway prototype of `decide()` plus the `SKIP LOCKED` queue and dispatch functions, load-tested and profiled to validate the Postgres-as-queue choice before building on it.
-- **Dogfood selection.** Pick 3 real workflows from holdco products (for example, a Payrolla salary disbursement, an iSpend wallet top-up reconciliation, an ops alert) as the Phase 1 acceptance tests.
+- **Dogfood selection.** Pick 3 real workflows from holdco products (for example, a Payrolla salary disbursement, an iSpend wallet top-up reconciliation, an ops alert) as the Phase 1 acceptance tests. (The Payrolla salary disbursement was retired by [decision 0044](../decisions/0044-rails-and-products.md): its acceptance test is now [Run payroll](../templates.md)'s, `TestRunPayrollEndToEnd` and `e2e.TestCapabilityPayoutsOnIswalletEndToEnd`.)
 
 ### Exit gate G0
 
@@ -200,7 +200,7 @@ Phase 4 turns a hand-held product into a self-serve cloud: Nigeria-hosted, highl
 | Area | Deliverable | Spec section |
 | --- | --- | --- |
 | Cloud | Nigeria-region production cloud: HA Postgres with synchronous standby, PITR, fixed egress IPs | 2.3, 15.4 |
-| Scale | Workers split by queue, dedicated worker pools for enterprise, read replicas for the inspector; JetStream migration only if load tests require it | 2.3, 4.3 |
+| Scale | Workers split by queue, dedicated worker pools for enterprise, read replicas for the inspector; Postgres stays the queue (a larger primary and tenant moves first; a redesigned dispatch only if load tests require it) | 2.3, 4.3 |
 | Billing | Plans, subscriptions, capacity enforcement (concurrency, throughput, retention), usage snapshots, naira payments | 16 |
 | Onboarding | Self-serve signup, guided first workflow, template gallery, in-product docs | — |
 | Docs | Public docs site, API reference, connector SDK guide, all written originally | — |

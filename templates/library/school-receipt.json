@@ -1,0 +1,80 @@
+{
+  "id": "school-receipt",
+  "title": "Send the family a receipt for every school fees payment",
+  "summary": "The moment a payment is counted towards a student's school fees, however it came, send the family the receipt's number, the amount and the link that proves it, with a link to their fees page.",
+  "description": "Starts the moment a payment is counted towards one of the school's term invoices: a transfer into the child's own account number, cash or a transfer posted at the desk, a payment matched in To match. Each such payment has a receipt already, numbered per term and issued as the money is counted. This sends each of the family's guardians one message, on the WhatsApp or Telegram they get the school's updates on (outside WhatsApp's 24-hour window as the receipt template, with a Check receipt button), otherwise by SMS: the receipt number, the amount, the invoice it paid and what is left on it, the link where anyone can check that the receipt is valid (the same the QR code on the PDF opens), and a fresh link to the family's fees page, where the receipt and its PDF are. Each receipt is sent once, whoever asks, so nobody gets a receipt twice; a payment on an invoice that is not a school's term invoice starts nothing here.",
+  "category": "collections",
+  "tags": [
+    "schools",
+    "collections"
+  ],
+  "keywords": [
+    "school",
+    "fees",
+    "receipt",
+    "receipts",
+    "parents",
+    "family",
+    "payment",
+    "student"
+  ],
+  "requires": [
+    "school",
+    "school fees",
+    "student",
+    "students",
+    "pupil",
+    "pupils"
+  ],
+  "connectors": [
+    "schools@1"
+  ],
+  "params": [],
+  "definition": {
+    "schema": "wd/v1",
+    "id": "wf_schoolReceipt",
+    "version": 1,
+    "name": "School fees receipt",
+    "description": "Sends the family the receipt for each payment counted towards a term invoice.",
+    "trigger": {
+      "type": "invoice",
+      "config": {
+        "event": "payment"
+      }
+    },
+    "steps": [
+      {
+        "id": "send",
+        "type": "connector",
+        "name": "Send the family the receipt",
+        "connector": "schools@1",
+        "action": "send_receipt",
+        "when": "=has(trigger.body.receipt)",
+        "input": {
+          "receipt": "=trigger.body.receipt.id"
+        },
+        "effect": {
+          "idempotency_seed": "='school-receipt:' + trigger.body.payment.id"
+        },
+        "on_error": {
+          "steps": [
+            {
+              "id": "not_sent",
+              "type": "transform",
+              "name": "Note the receipt that could not go",
+              "config": {
+                "output": {
+                  "receipt": "=trigger.body.receipt.number",
+                  "reason": "=steps.send.error.message"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "settings": {
+      "timeout": "1h"
+    }
+  }
+}

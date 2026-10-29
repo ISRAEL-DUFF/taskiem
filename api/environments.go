@@ -14,7 +14,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/ingest"
+	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
 
@@ -46,10 +49,34 @@ func (s *Server) deployTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, 
 	if err := s.formsDeployable(ctx, tx, tenant, d); err != nil {
 		return err
 	}
+	// Capability steps must be able to run on this environment's
+	// connections; the rails they will run on are kept with the deployment.
+	if s.Store != nil {
+		_, _, choices, err := s.Store.Expand(ctx, tx, tenant, wf, v, env)
+		var ce *runtime.CapabilityError
+		switch {
+		case errors.Is(err, expansion.ErrNoConnection):
+			// Not connected here yet: runs are refused, in plain words,
+			// until it is.
+			err, choices = nil, nil
+		case errors.As(err, &ce):
+			return fmt.Errorf("%w: in %s, %s", errConflict, env, ce.Error())
+		}
+		if err != nil {
+			return err
+		}
+		if choices != nil {
+			if _, err := tx.Exec(ctx, `UPDATE deployments SET rails = $3 WHERE workflow_id = $1 AND environment = $2`, wf, env, choices); err != nil {
+				return err
+			}
+		} else if _, err := tx.Exec(ctx, `UPDATE deployments SET rails = NULL WHERE workflow_id = $1 AND environment = $2`, wf, env); err != nil {
+			return err
+		}
+	}
 	if err := s.emailDeployable(d); err != nil {
 		return err
 	}
-	reg, err := s.Registry.For(ctx, tenant.String())
+	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String()) // triggers' manifests only: nothing is compiled
 	if err != nil {
 		return err
 	}
@@ -327,7 +354,7 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT definition, taskiem_actor_human(created_by) FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).Scan(&def, &author); err != nil {
 			return err
 		}
-		if g.FourEyesPublish {
+		if g.approvalNeeded(req.To) {
 			if p.UserID == uuid.Nil {
 				return fmt.Errorf("%w: with four-eyes publishing, a person promotes", errForbidden)
 			}
@@ -336,7 +363,7 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 				return fmt.Errorf("%w: promotion needs a second person: not the version's author, nor whoever deployed it to %s", errForbidden, req.From)
 			}
 		}
-		if probs = s.check(ctx, p.TenantID, def); len(probs) > 0 {
+		if probs = s.checkVersion(ctx, tx, p.TenantID, wf, v, def); len(probs) > 0 {
 			return errInvalid
 		}
 		if probs, err = missingPolicies(ctx, tx, def); err != nil || len(probs) > 0 {

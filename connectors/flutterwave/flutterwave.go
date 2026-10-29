@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/connectors/internal/money"
 	"github.com/israel-duff/taskiem/engine/connector"
@@ -36,13 +37,18 @@ var manifest []byte
 // Options configure the connector; BaseURL defaults to the manifest's.
 type Options struct {
 	BaseURL string
+	// Now is the clock for dynamic accounts' expiry; nil uses time.Now.
+	Now func() time.Time
 }
 
 // New returns the Flutterwave connector.
 func New(o Options) *connector.Connector {
 	m := connector.MustParse(manifest)
 	m.OverrideBaseURL(o.BaseURL)
-	c := &client{base: strings.TrimRight(m.BaseURL, "/")}
+	c := &client{base: strings.TrimRight(m.BaseURL, "/"), now: o.Now}
+	if c.now == nil {
+		c.now = time.Now
+	}
 	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"get_balance":               connector.ActionFunc(c.getBalance),
 		"list_banks":                connector.ActionFunc(c.listBanks),
@@ -52,10 +58,16 @@ func New(o Options) *connector.Connector {
 		"get_transfer":              connector.ActionFunc(c.getTransfer),
 		"get_transfer_by_reference": connector.ActionFunc(c.getTransferByReference),
 		"verify_payment":            connector.ActionFunc(c.verifyPayment),
+		"create_dynamic_account":    connector.ActionFunc(c.createDynamicAccount),
+		"create_static_account":     connector.ActionFunc(c.createStaticAccount),
+		"list_transactions":         connector.ActionFunc(c.listTransactions),
 	}}
 }
 
-type client struct{ base string }
+type client struct {
+	base string
+	now  func() time.Time
+}
 
 // scales are the decimal places of currencies' minor units; others are 2.
 var scales = map[string]int{"UGX": 0, "RWF": 0, "XOF": 0, "XAF": 0, "JPY": 0}
@@ -399,6 +411,196 @@ func (c *client) verifyPayment(ctx context.Context, req connector.Request) (conn
 		"payment_type": p.PaymentType, "customer_email": p.Customer.Email}
 	if rd.Err != nil {
 		return connector.Response{}, unreadable(rd.Err)
+	}
+	return connector.Response{Output: out}, nil
+}
+
+// StaticRefPrefix starts the tx_ref of every static (permanent) account
+// Taskiem opens: Flutterwave returns the tx_ref with each transfer into
+// it, and the prefix tells such a credit from a one-time account's
+// payment, which carries the engine's key as it is (tsk_).
+const StaticRefPrefix = "tva_"
+
+// createStaticAccount opens a permanent account number for a customer
+// (POST /virtual-account-numbers, is_permanent true; developer.flutterwave.com
+// /v3.0/docs/ngn-virtual-accounts). Flutterwave needs the customer's email
+// and BVN or NIN. tx_ref "should be returned whenever a transfer is made
+// into the account", so it is the account's reference: tva_ and the
+// step's key. Flutterwave's v3 API cannot look a single account up, so
+// the action is unsafe: an unknown outcome parks rather than risk a
+// second account.
+func (c *client) createStaticAccount(ctx context.Context, req connector.Request) (connector.Response, error) {
+	in := req.Input
+	key := req.IdempotencyKey
+	if key == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: create_static_account needs the engine's key: %w", effects.ErrFatal)
+	}
+	if str(in, "bvn") == "" && str(in, "nin") == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: a permanent account needs the customer's BVN or NIN: %w", effects.ErrFatal)
+	}
+	ref := StaticRefPrefix + strings.TrimPrefix(key, "tsk_")
+	body := map[string]any{"email": str(in, "email"), "is_permanent": true, "tx_ref": ref, "currency": "NGN"}
+	for _, k := range []string{"bvn", "nin", "firstname", "lastname", "phonenumber", "narration"} {
+		if v := str(in, k); v != "" {
+			body[k] = v
+		}
+	}
+	var a struct {
+		AccountNumber string `json:"account_number"`
+		BankName      string `json:"bank_name"`
+		OrderRef      string `json:"order_ref"`
+		FlwRef        string `json:"flw_ref"`
+		Note          string `json:"note"`
+	}
+	if err := c.do(ctx, req, http.MethodPost, "/virtual-account-numbers", body, &a); err != nil {
+		return connector.Response{}, err
+	}
+	if a.AccountNumber == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: no account number in the answer: %w", effects.ErrUnknownOutcome)
+	}
+	out := map[string]any{"tx_ref": ref, "account_number": a.AccountNumber, "bank_name": a.BankName, "order_ref": a.OrderRef, "flw_ref": a.FlwRef}
+	if a.Note != "" {
+		out["note"] = a.Note
+	}
+	return connector.Response{Output: out}, nil
+}
+
+// maxTransactionPages bounds one listing of transactions.
+const maxTransactionPages = 50
+
+// listTransactions lists successful collections between two days
+// (GET /transactions with from and to as YYYY-MM-DD, status successful),
+// page by page until a page comes back empty, amounts in minor units.
+// Flutterwave documents no page size, hence the empty page.
+func (c *client) listTransactions(ctx context.Context, req connector.Request) (connector.Response, error) {
+	day := func(k string, def time.Time) (string, error) {
+		v := str(req.Input, k)
+		if v == "" {
+			return def.UTC().Format("2006-01-02"), nil
+		}
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			return "", fmt.Errorf("flutterwave: %s must be a time (RFC 3339): %w", k, effects.ErrFatal)
+		}
+		return t.UTC().Format("2006-01-02"), nil
+	}
+	if str(req.Input, "from") == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: list_transactions needs from: %w", effects.ErrFatal)
+	}
+	from, err := day("from", time.Time{})
+	if err != nil {
+		return connector.Response{}, err
+	}
+	to, err := day("to", c.now())
+	if err != nil {
+		return connector.Response{}, err
+	}
+	list := []any{}
+	truncated := false
+	for page := 1; ; page++ {
+		if page > maxTransactionPages {
+			truncated = true
+			break
+		}
+		q := url.Values{"from": {from}, "to": {to}, "status": {"successful"}, "page": {strconv.Itoa(page)}}
+		var items []struct {
+			ID          json.RawMessage `json:"id"` // a string here, a number in webhooks
+			TxRef       string          `json:"tx_ref"`
+			FlwRef      string          `json:"flw_ref"`
+			Amount      any             `json:"amount"`
+			Currency    string          `json:"currency"`
+			Narration   string          `json:"narration"`
+			Status      string          `json:"status"`
+			PaymentType string          `json:"payment_type"`
+			CreatedAt   string          `json:"created_at"`
+		}
+		if err := c.do(ctx, req, http.MethodGet, "/transactions?"+q.Encode(), nil, &items); err != nil {
+			return connector.Response{}, err
+		}
+		if len(items) == 0 {
+			break
+		}
+		for _, it := range items {
+			cur := it.Currency
+			if cur == "" {
+				cur = "NGN"
+			}
+			var rd money.Reader
+			t := map[string]any{"id": strings.Trim(string(it.ID), `"`), "tx_ref": it.TxRef, "flw_ref": it.FlwRef, "amount": rd.Minor(it.Amount, scaleOf(cur)),
+				"currency": cur, "status": it.Status, "payment_type": it.PaymentType, "created_at": it.CreatedAt}
+			if rd.Err != nil {
+				return connector.Response{}, fmt.Errorf("flutterwave: transaction %s: unreadable amount: %w", it.ID, rd.Err)
+			}
+			if it.Narration != "" {
+				t["narration"] = it.Narration
+			}
+			list = append(list, t)
+		}
+	}
+	return connector.Response{Output: map[string]any{"transactions": list, "truncated": truncated}}, nil
+}
+
+// A dynamic account takes payments for 60 seconds to about two months
+// (expires, in seconds: docs ngn-virtual-accounts).
+const (
+	dynamicMinSeconds = 60
+	dynamicMaxSeconds = 5270400
+)
+
+// createDynamicAccount opens an account number for one payment
+// (POST /virtual-account-numbers, is_permanent false). Flutterwave returns
+// a transfer of less than the amount and keeps the amount of a larger one,
+// returning the excess. The payment arrives as charge.completed carrying
+// tx_ref, which is the step's key. Flutterwave's v3 API cannot look such
+// an account up by tx_ref, so the action is unsafe: an unknown outcome
+// parks rather than risk a second account.
+func (c *client) createDynamicAccount(ctx context.Context, req connector.Request) (connector.Response, error) {
+	in := req.Input
+	ref := req.IdempotencyKey
+	if ref == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: create_dynamic_account needs the engine's key: %w", effects.ErrFatal)
+	}
+	k, err := money.Minor(in["amount"])
+	if err != nil || k < 100 {
+		return connector.Response{}, fmt.Errorf("flutterwave: amount must be kobo, at least 100, got %v: %w", in["amount"], effects.ErrFatal)
+	}
+	seconds := 60 * 60
+	if m, err := money.Minor(in["expires_minutes"]); err == nil && in["expires_minutes"] != nil {
+		seconds = int(m) * 60
+	}
+	seconds = min(max(seconds, dynamicMinSeconds), dynamicMaxSeconds)
+	// Flutterwave's amounts are naira: whole naira as an integer, else
+	// naira and kobo as a decimal.
+	var amount any = k / 100
+	if k%100 != 0 {
+		amount = json.Number(strconv.FormatInt(k/100, 10) + "." + fmt.Sprintf("%02d", k%100))
+	}
+	body := map[string]any{"email": str(in, "email"), "amount": amount, "tx_ref": ref, "is_permanent": false, "expires": seconds, "currency": "NGN"}
+	if n := str(in, "narration"); n != "" {
+		body["narration"] = n
+	}
+	var a struct {
+		AccountNumber string `json:"account_number"`
+		BankName      string `json:"bank_name"`
+		ExpiryDate    string `json:"expiry_date"`
+		OrderRef      string `json:"order_ref"`
+		FlwRef        string `json:"flw_ref"`
+		Note          string `json:"note"`
+	}
+	sent := c.now().UTC()
+	if err := c.do(ctx, req, http.MethodPost, "/virtual-account-numbers", body, &a); err != nil {
+		return connector.Response{}, err
+	}
+	if a.AccountNumber == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: no account number in the answer: %w", effects.ErrUnknownOutcome)
+	}
+	out := map[string]any{"tx_ref": ref, "account_number": a.AccountNumber, "bank_name": a.BankName, "amount": k,
+		// Flutterwave's expiry_date carries no time zone; the expiry is
+		// counted from when the request was sent, which is no later.
+		"expires_at": sent.Add(time.Duration(seconds) * time.Second).Format(time.RFC3339), "expiry_date": a.ExpiryDate,
+		"order_ref": a.OrderRef, "flw_ref": a.FlwRef}
+	if a.Note != "" {
+		out["note"] = a.Note
 	}
 	return connector.Response{Output: out}, nil
 }

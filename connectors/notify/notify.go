@@ -9,12 +9,14 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 //go:embed manifest.yaml
@@ -49,18 +51,102 @@ type Text struct {
 	Key    string
 }
 
+// Outside is one message to someone outside the business (message).
+type Outside struct {
+	Tenant      uuid.UUID
+	Run         uuid.UUID
+	Step        string
+	Environment string
+	Phone       string
+	Email       string
+	Title       string
+	Text        string
+	About       string
+	Key         string
+}
+
+// Delivery is how a message to someone outside goes.
+type Delivery struct {
+	// Via is whatsapp, telegram, sms, email or nobody.
+	Via           string
+	OverAllowance bool
+}
+
 // Teller delivers messages: Notifier in the platform.
 type Teller interface {
 	Tell(ctx context.Context, m Message) (Result, error)
 	// Text queues an SMS to a customer; over is true when the month's
 	// texts are used up (nothing is sent, the step still succeeds).
 	Text(ctx context.Context, t Text) (over bool, err error)
+	// Message queues a message to someone outside the business.
+	Message(ctx context.Context, m Outside) (Delivery, error)
+}
+
+// CheckTell checks a tell step's template, if it names one: at publish
+// (the input as written, so the name must be written out, not computed)
+// and again when the step runs. The template must be one a Tell me
+// message may carry (whatsapp.TellTemplate) and template_vars must hold
+// exactly its variables; their values may be expressions.
+func CheckTell(input map[string]any) []string {
+	name, has := input["template"]
+	vars, hasVars := input["template_vars"]
+	if !has && !hasVars {
+		return nil
+	}
+	if !has {
+		return []string{"template_vars needs template, the template they fill"}
+	}
+	s, _ := name.(string)
+	if s == "" || strings.HasPrefix(s, "=") {
+		return []string{"template is a template's name, written out (taskiem_daily_close): not an expression"}
+	}
+	t, ok := whatsapp.TellTemplate(s)
+	if !ok {
+		return []string{fmt.Sprintf("template %q is not one a Tell me message can carry: %s", s, strings.Join(tellTemplateNames(), ", "))}
+	}
+	want := whatsapp.TellVars(t)
+	given, _ := vars.(map[string]any)
+	if len(want) > 0 && given == nil {
+		return []string{fmt.Sprintf("template %s needs template_vars with %s", s, strings.Join(want, ", "))}
+	}
+	var out []string
+	for _, v := range want {
+		if _, ok := given[v]; !ok {
+			out = append(out, fmt.Sprintf("template %s needs template_vars.%s", s, v))
+		}
+	}
+	for k := range given {
+		if !slices.Contains(want, k) {
+			out = append(out, fmt.Sprintf("template %s has no variable %q (its variables: %s)", s, k, strings.Join(want, ", ")))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// tellTemplateNames are the templates a Tell me message may carry.
+func tellTemplateNames() []string {
+	var out []string
+	for _, t := range whatsapp.AllTemplates {
+		if _, ok := whatsapp.TellTemplate(t.Name); ok {
+			out = append(out, t.Name)
+		}
+	}
+	return out
+}
+
+// checkInput is the connector's publish-time check (connector.CheckInput).
+func checkInput(action string, input map[string]any) []string {
+	if action != "tell" {
+		return nil
+	}
+	return CheckTell(input)
 }
 
 // New returns the connector; t nil makes it fail plainly.
 func New(t Teller) *connector.Connector {
 	m := connector.MustParse(manifest)
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return &connector.Connector{Manifest: m, CheckInput: checkInput, Actions: map[string]connector.Action{
 		"tell": connector.ActionFunc(func(ctx context.Context, req connector.Request) (connector.Response, error) {
 			c, ok := connector.CallerFrom(ctx)
 			if !ok {
@@ -92,11 +178,43 @@ func New(t Teller) *connector.Connector {
 			case msg.To == "members" && len(msg.Members) == 0:
 				return connector.Response{}, fmt.Errorf("to: members needs their emails: %w", effects.ErrFatal)
 			}
+			// The template, if any, was checked at publish; the step's
+			// values are checked now (the outbox renders from this input).
+			if msgs := CheckTell(req.Input); len(msgs) > 0 {
+				return connector.Response{}, fmt.Errorf("%s: %w", strings.Join(msgs, "; "), effects.ErrFatal)
+			}
 			res, err := t.Tell(ctx, msg)
 			if err != nil {
 				return connector.Response{}, err
 			}
 			return connector.Response{Output: map[string]any{"people": res.People, "chat": res.Chat, "email": res.Email, "nobody": res.People == 0}}, nil
+		}),
+		"message": connector.ActionFunc(func(ctx context.Context, req connector.Request) (connector.Response, error) {
+			c, ok := connector.CallerFrom(ctx)
+			if !ok {
+				return connector.Response{}, fmt.Errorf("messaging a person runs only in a workflow run: %w", effects.ErrFatal)
+			}
+			if t == nil {
+				return connector.Response{}, fmt.Errorf("messaging people is not available on this deployment: %w", effects.ErrFatal)
+			}
+			m := Outside{Tenant: c.Tenant, Run: c.Run, Step: c.Step, Environment: c.Environment, Key: req.IdempotencyKey}
+			m.Phone, _ = req.Input["phone"].(string)
+			m.Email, _ = req.Input["email"].(string)
+			m.Title, _ = req.Input["title"].(string)
+			m.Text, _ = req.Input["message"].(string)
+			m.About, _ = req.Input["about"].(string)
+			m.Phone, m.Email = strings.TrimSpace(m.Phone), strings.TrimSpace(m.Email)
+			switch {
+			case strings.TrimSpace(m.Text) == "":
+				return connector.Response{}, fmt.Errorf("a message is required: %w", effects.ErrFatal)
+			case m.Phone == "" && m.Email == "":
+				return connector.Response{}, fmt.Errorf("their phone number or email is required: %w", effects.ErrFatal)
+			}
+			d, err := t.Message(ctx, m)
+			if err != nil {
+				return connector.Response{}, err
+			}
+			return connector.Response{Output: map[string]any{"via": d.Via, "over_allowance": d.OverAllowance}}, nil
 		}),
 		"text": connector.ActionFunc(func(ctx context.Context, req connector.Request) (connector.Response, error) {
 			c, ok := connector.CallerFrom(ctx)

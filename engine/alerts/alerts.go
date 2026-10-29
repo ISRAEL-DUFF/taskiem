@@ -27,6 +27,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
@@ -128,6 +129,12 @@ type WhatsApp interface {
 	Queue(ctx context.Context, tenant, alert uuid.UUID, members []uuid.UUID) error
 }
 
+// Slack posts an alert to a channel of a workspace through the business's
+// Slack connection (its bot token; decision 0051).
+type Slack interface {
+	PostAlert(ctx context.Context, tenant uuid.UUID, connection, channel, text string) error
+}
+
 // Alerter evaluates rules and delivers alerts.
 type Alerter struct {
 	Pool    *pgxpool.Pool
@@ -143,12 +150,18 @@ type Alerter struct {
 	// accounts, decision 0035) through the same interface; nil leaves them
 	// failing with a reason.
 	Telegram WhatsApp
+	// Slack posts to a channel through the business's Slack connection,
+	// for slack channels made from it rather than a pasted webhook URL;
+	// nil leaves those failing with a reason.
+	Slack Slack
 	// PublicURL builds links back into the web app.
 	PublicURL string
 	Interval  time.Duration // default 30s
 	Logger    *slog.Logger
 	// Client, when set, replaces the egress-guarded client (tests).
 	Client *http.Client
+	// lastExpiry is when old notifications were last deleted.
+	lastExpiry time.Time
 	// Rewrite, when set, changes a destination URL before sending (tests).
 	Rewrite func(string) string
 	// Now is the clock (tests).
@@ -187,17 +200,22 @@ func (a *Alerter) Run(ctx context.Context) error {
 	}
 }
 
-// Tick evaluates every tenant's rules and delivers what is due.
+// Tick tells people how runs ended, evaluates every tenant's rules and
+// delivers what is due.
 func (a *Alerter) Tick(ctx context.Context) error {
+	var errs []error
+	if err := a.Outcomes(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("run outcomes: %w", err))
+	}
+	a.expireNotices(ctx)
 	rows, err := a.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_alert_tenants()`)
 	if err != nil {
-		return err
+		return errors.Join(append(errs, err)...)
 	}
 	tenants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return err
+		return errors.Join(append(errs, err)...)
 	}
-	var errs []error
 	for _, t := range tenants {
 		if err := a.Evaluate(ctx, t); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: evaluate: %w", t, err))
@@ -286,9 +304,11 @@ func (a *Alerter) record(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *ru
 	if r == nil {
 		return nil
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO alert_deliveries (alert_id, channel_id, tenant_id)
-		SELECT $1, c.id, $2 FROM alert_channels c WHERE c.id = ANY ($3) AND c.disabled_at IS NULL`, id, tenant, r.channels)
-	return err
+	if _, err = tx.Exec(ctx, `INSERT INTO alert_deliveries (alert_id, channel_id, tenant_id)
+		SELECT $1, c.id, $2 FROM alert_channels c WHERE c.id = ANY ($3) AND c.disabled_at IS NULL`, id, tenant, r.channels); err != nil {
+		return err
+	}
+	return ruleNotice(ctx, tx, tenant, r, al, id)
 }
 
 // Notify records an alert that concerns the tenant whatever its rules say
@@ -302,14 +322,27 @@ func Notify(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, al Alert) (bool, e
 		return false, err
 	}
 	id := uuid.Must(uuid.NewV7())
-	detail, _ := json.Marshal(nonNil(al.Detail))
-	if _, err := tx.Exec(ctx, `INSERT INTO alerts (id, tenant_id, rule_id, kind, dedup_key, title, body, link, detail) VALUES ($1, $2, NULL, $3, $4, $5, $6, NULLIF($7, ''), $8)`,
-		id, tenant, al.Kind, al.Dedup, al.Title, al.Body, al.Link, detail); err != nil {
+	if err := insertAlert(ctx, tx, tenant, id, al); err != nil {
 		return false, err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO alert_deliveries (alert_id, channel_id, tenant_id)
-		SELECT $1, c.id, $2 FROM alert_channels c WHERE c.tenant_id = $2 AND c.disabled_at IS NULL`, id, tenant)
-	return err == nil, err
+	if _, err := tx.Exec(ctx, `INSERT INTO alert_deliveries (alert_id, channel_id, tenant_id)
+		SELECT $1, c.id, $2 FROM alert_channels c WHERE c.tenant_id = $2 AND c.disabled_at IS NULL`, id, tenant); err != nil {
+		return false, err
+	}
+	// The owners see it in the app, whatever channels there are.
+	owners, err := ownersTx(ctx, tx, tenant)
+	if err != nil {
+		return false, err
+	}
+	return true, notices.AddTx(ctx, tx, tenant, owners, setupNotice(al, id))
+}
+
+// insertAlert records an alert no rule found.
+func insertAlert(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, al Alert) error {
+	detail, _ := json.Marshal(nonNil(al.Detail))
+	_, err := tx.Exec(ctx, `INSERT INTO alerts (id, tenant_id, rule_id, kind, dedup_key, title, body, link, detail) VALUES ($1, $2, NULL, $3, $4, $5, $6, NULLIF($7, ''), $8)`,
+		id, tenant, al.Kind, al.Dedup, al.Title, al.Body, al.Link, detail)
+	return err
 }
 
 // ConnectorRevoked is the kind of the alert a tenant gets when a catalogue
@@ -744,6 +777,18 @@ func (a *Alerter) SendTo(ctx context.Context, tenant, channelID uuid.UUID, kind 
 		}
 		return a.Mailer.Send(ctx, a.From, cfg.To, BuildEmail(a.From, cfg.To, subject, text, m.ID.String()))
 	case "slack":
+		var cfg struct {
+			Connection string `json:"connection"`
+			Channel    string `json:"channel"`
+		}
+		_ = json.Unmarshal(cfgRaw, &cfg)
+		if cfg.Connection != "" {
+			// Made from the Slack connection: posted by its bot.
+			if a.Slack == nil {
+				return errors.New("Slack connections cannot post alerts on this deployment")
+			}
+			return a.Slack.PostAlert(ctx, tenant, cfg.Connection, cfg.Channel, "*"+slackEscape(m.Title)+"*\n"+slackEscape(text))
+		}
 		hook, err := a.Secrets.Get(secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindAlertChannel, Purpose: secrets.PurposeAlertDeliver}), tenant, VaultEnv, SecretName(channelID))
 		if err != nil {
 			return fmt.Errorf("reading the Slack webhook: %w", err)

@@ -1,15 +1,15 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
-import { useAuth } from "../auth";
+import { useAdvanced, useAuth } from "../auth";
 import { Help } from "../onboarding";
 import { byCategory, initialValues, inputKind, lineLabel, toParams, WEEKDAYS, type Template, type TemplateParam } from "../lib/templates";
 import { Badge, ErrorBox, Field, PageHeader, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { RolePicker } from "../forms/RolePicker";
-import { ConnectionPicker } from "../forms/ConnectionPicker";
+import { ConnectionPicker, RailPicker } from "../forms/ConnectionPicker";
 import { SheetChooser } from "../forms/SheetChooser";
-import { ColumnPicker, LanguagePicker, TabPicker, TablePicker, WhatsAppTemplatePicker } from "../forms/Pickers";
+import { ChoicePicker, ColumnPicker, LanguagePicker, SlackChannelPicker, TabPicker, TablePicker, WhatsAppTemplatePicker } from "../forms/Pickers";
 
 // The SME template library (docs/templates.md): browse ready workflows,
 // read their steps in plain words, and create a draft from one by filling
@@ -17,6 +17,7 @@ import { ColumnPicker, LanguagePicker, TabPicker, TablePicker, WhatsAppTemplateP
 
 export function Templates() {
   const { can } = useAuth();
+  const advanced = useAdvanced();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const query = params.get("q") ?? "";
@@ -69,10 +70,13 @@ export function Templates() {
             <div className="template-grid">
               {list.map((t) => (
                 <button key={t.id} className="card template-card" onClick={() => setParams(query ? { q: query, id: t.id } : { id: t.id })}>
+                  <span className="list-icon" aria-hidden="true">
+                    <Icon name={categoryIcon(category)} />
+                  </span>
                   <strong>{t.title}</strong>
                   <span>{t.summary}</span>
                   <span className="hint">
-                    {t.connectors.map((c) => c.split("@")[0]).join(" · ")}
+                    {usesWords(t.connectors, advanced)}
                     {!t.available && " · needs a connector not available here"}
                     {t.needs_developer && " · needs a developer"}
                   </span>
@@ -90,6 +94,7 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
   const nav = useNavigate();
   const [values, setValues] = useState(() => initialValues(t.params));
   const [name, setName] = useState("");
+  const tables = t.tables ?? [];
   const act = useAction();
   const fieldErrors = useMemo(() => {
     const e = act.error;
@@ -101,9 +106,18 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
   }, [act.error]);
   const create = () =>
     act.run(async () => {
-      const r = await post<{ id: string }>(`/v1/templates/${t.id}/instantiate`, { params: toParams(t.params, values), name: name.trim() || undefined });
+      const r = await post<{ id: string; tables?: { name: string; status: string; error?: string }[] }>(`/v1/templates/${t.id}/instantiate`, {
+        params: toParams(t.params, values),
+        name: name.trim() || undefined,
+      });
+      const notMade = (r.tables ?? []).filter((x) => x.status === "failed" || x.status === "skipped");
+      if (notMade.length > 0) {
+        throw new Error(
+          `The draft was created (find it under Workflows), but ${notMade.map((x) => `the table ${x.name} could not be made: ${x.error ?? "unknown reason"}`).join("; ")}.`,
+        );
+      }
       nav(`/workflows/${r.id}`);
-    });
+    }, false);
   return (
     <div className="card">
       <div className="toolbar">
@@ -134,6 +148,18 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
             {t.variables.map((v) => (
               <li key={v.name}>
                 <code>{v.name}</code>: {v.why}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {tables.length > 0 && (
+        <div className="notice">
+          It keeps its records in {tables.length === 1 ? "a data table" : "data tables"} Taskiem makes for you if you do not have {tables.length === 1 ? "it" : "them"} yet:
+          <ul>
+            {tables.map((tb) => (
+              <li key={tb.name}>
+                <strong>{tb.title || tb.name}</strong> ({tb.columns.map((c) => c.title || c.name).join(", ")})
               </li>
             ))}
           </ul>
@@ -218,6 +244,13 @@ export function ParamField({
   );
   let input;
   // A connection is picked from the business's own, with Connect in place.
+  if (p.type === "connection" && p.capability?.length) {
+    return (
+      <Field label={label} hint={hint}>
+        <RailPicker label={label} capabilities={p.capability} value={value} onChange={onChange} />
+      </Field>
+    );
+  }
   if (p.type === "connection") {
     return (
       <Field label={label} hint={hint}>
@@ -255,6 +288,10 @@ export function ParamField({
     }
     case "whatsapp_language":
       return picked(<LanguagePicker label={label} value={value} onChange={onChange} />);
+    case "slack_channel":
+      return picked(<SlackChannelPicker label={label} connection={from} value={value} onChange={onChange} />);
+    case "choice":
+      return picked(<ChoicePicker label={label} choices={p.choices ?? ""} connection={from} value={value} onChange={onChange} />);
   }
   // A spreadsheet is chosen by its link, never an id.
   if (p.picker === "sheet" || p.name === "spreadsheet_id" || p.name.endsWith("_spreadsheet_id")) {
@@ -307,4 +344,26 @@ export function ParamField({
       {input}
     </Field>
   );
+}
+
+/** A template group's icon on its cards. */
+function categoryIcon(category: string): string {
+  const c = category.toLowerCase();
+  if (c.includes("alert")) return "alerts";
+  if (c.includes("approv")) return "approvals";
+  if (c.includes("pay") || c.includes("money") || c.includes("invoice")) return "money";
+  if (c.includes("order") || c.includes("shop") || c.includes("sale")) return "orders";
+  if (c.includes("school")) return "schools";
+  if (c.includes("form")) return "forms";
+  if (c.includes("report")) return "reports";
+  return "templates";
+}
+
+/** What a template uses, by name ("Gmail · Moniepoint pos"); what a step needs of a kind of account is shown under Advanced only. */
+export function usesWords(connectors: string[], advanced: boolean): string {
+  return connectors
+    .filter((c) => advanced || !c.startsWith("capability:"))
+    .map((c) => c.split("@")[0] ?? c)
+    .map((c) => (advanced ? c : c.replaceAll("_", " ").replace(/^./, (x) => x.toUpperCase())))
+    .join(" · ");
 }

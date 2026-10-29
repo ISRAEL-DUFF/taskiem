@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, post, put, type ConnectorInfo } from "../api";
 import { useAdvanced, useAuth } from "../auth";
-import { fixFor, needsToShow, stepsText, variableValue, words, type ReadyNeed } from "../lib/readiness";
+import { fixFor, needsToShow, stepsText, variableValue, words, type ReadyNeed, type TableSpec } from "../lib/readiness";
 import { ErrorBox, useAction, useLoad } from "../ui";
 import { NewConnection, startLink } from "./Connections";
 
@@ -43,6 +43,16 @@ function NeedItem({ need, onChanged }: { need: ReadyNeed; onChanged: () => void 
       </div>
       {fix.kind === "connect" &&
         (can("connection.manage") ? <ConnectFix connector={fix.connector} environment={fix.environment} name={fix.name} service={fix.service} onDone={onChanged} /> : <AskOwner />)}
+      {fix.kind === "connect_rail" &&
+        (can("connection.manage") ? (
+          <div className="toolbar">
+            {fix.rails.map((id) => (
+              <RailConnectFix key={id} connector={id} environment={fix.environment} name={fix.name} onDone={onChanged} />
+            ))}
+          </div>
+        ) : (
+          <AskOwner />
+        ))}
       {fix.kind === "choose_connection" && (
         <p className="hint">
           Choose one on the <Link to="/connections">Connections</Link> page, or remove the ones you no longer use.
@@ -60,18 +70,43 @@ function NeedItem({ need, onChanged }: { need: ReadyNeed; onChanged: () => void 
         ) : (
           <AskOwner />
         ))}
-      {fix.kind === "make_table" && (
-        <p className="hint">
-          Make it on the <Link to="/tables">Tables</Link> page.
-        </p>
-      )}
+      {fix.kind === "make_table" &&
+        (fix.table && can("table.edit") ? (
+          <TableFix table={fix.table} onDone={onChanged} />
+        ) : (
+          <p className="hint">
+            Make it on the <Link to="/tables">Tables</Link> page.
+          </p>
+        ))}
       {fix.kind === "give_role" && (can("member.manage") ? <RoleFix role={fix.role} onDone={onChanged} /> : <AskOwner />)}
+      {fix.kind === "ask_support" && <p className="hint">Nothing to set up here: once {fix.service} has turned it on and a customer has paid by transfer, this note goes away.</p>}
+    </div>
+  );
+}
+
+/** Makes a missing table with the columns the workflow uses. */
+function TableFix({ table, onDone }: { table: TableSpec; onDone: () => void }) {
+  const act = useAction();
+  return (
+    <div>
+      <p className="hint">Its columns: {table.columns.map((c) => c.title).join(", ")}.</p>
+      <button type="button" className="small" disabled={act.busy} onClick={() => void act.run(async () => (await post("/v1/tables", table), onDone()), "Table made")}>
+        {act.busy ? "Making it…" : "Make it"}
+      </button>
+      <ErrorBox error={act.error} />
     </div>
   );
 }
 
 function AskOwner() {
   return <p className="hint">Ask the business's owner to do this.</p>;
+}
+
+/** Connects one of the rails a capability step can run on, named by the rail's own name. */
+function RailConnectFix({ connector, environment, name, onDone }: { connector: string; environment: string; name: string; onDone: () => void }) {
+  const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
+  const service = connectors.data?.connectors.find((c) => c.id === connector)?.name ?? connector;
+  return <ConnectFix connector={connector} environment={environment} name={name} service={service} onDone={onDone} />;
 }
 
 function ConnectFix({ connector, environment, name, service, onDone }: { connector: string; environment: string; name: string; service: string; onDone: () => void }) {
@@ -104,7 +139,7 @@ function ValueFix({ label, secret = false, onSave, onDone }: { label: string; se
       className="toolbar"
       onSubmit={(e) => {
         e.preventDefault();
-        void act.run(async () => (await onSave(value), setValue(""), onDone()));
+        void act.run(async () => (await onSave(value), setValue(""), onDone()), "Saved");
       }}
     >
       <input aria-label={label} placeholder={label} type={secret ? "password" : "text"} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
@@ -133,7 +168,7 @@ function RoleFix({ role, onDone }: { role: string; onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         // Adding a role to someone already in the business keeps theirs.
-        void act.run(async () => (await post("/v1/members", { email: who, roles: [role] }), onDone()));
+        void act.run(async () => (await post("/v1/members", { email: who, roles: [role] }), onDone()), "Role given");
       }}
     >
       <select aria-label={`Who is ${words(role)}`} value={who} onChange={(e) => setWho(e.target.value)} required>

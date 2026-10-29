@@ -3,8 +3,11 @@ package builder
 import (
 	"fmt"
 
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // Policy rules the builder applies on top of the publishing checks (spec
@@ -17,8 +20,25 @@ import (
 // that no approval step precedes.
 const RulePaymentWithoutApproval = "payment_write_without_approval"
 
-// PolicyFindings lists policy rule violations in def.
+// PolicyFindings lists policy rule violations in def: in its template
+// steps' templates too (decision 0047), whose payments are the workflow's.
 func PolicyFindings(def *wd.Definition, reg connector.Lookup) []Warning {
+	return PolicyFindingsWith(def, reg, nil)
+}
+
+// PolicyFindingsWith is PolicyFindings with the templates a template step
+// may name (nil: the library).
+func PolicyFindingsWith(def *wd.Definition, reg connector.Lookup, find expansion.Templates) []Warning {
+	if find == nil {
+		find = expansion.Library(templates.Default())
+	}
+	if def.HasTemplates() {
+		exp, err := expansion.ExpandDefinition(def, find)
+		if err != nil {
+			return nil // the publishing checks say why it does not expand
+		}
+		def = exp
+	}
 	var out []Warning
 	// before holds, for the scope being walked, the approval steps that
 	// precede the enclosing control step (inherited by nested scopes).
@@ -63,6 +83,10 @@ func PolicyFindings(def *wd.Definition, reg connector.Lookup) []Warning {
 				out = append(out, Warning{Kind: "policy", Rule: RulePaymentWithoutApproval, Path: "/steps/" + st.ID,
 					Message: fmt.Sprintf("step %q moves money (%s %s) but no approval step comes before it; add an approval step it needs, or confirm that this payment may run unapproved", st.ID, st.Connector, st.Action)})
 			}
+			if st.Type == "capability" && !gated && capabilityMovesMoney(st.Uses) {
+				out = append(out, Warning{Kind: "policy", Rule: RulePaymentWithoutApproval, Path: "/steps/" + st.ID,
+					Message: fmt.Sprintf("step %q moves money (%s) but no approval step comes before it; add an approval step it needs, or confirm that this payment may run unapproved", st.ID, st.Uses)})
+			}
 			for _, sub := range st.Children() {
 				walk(sub, p, gated || st.Type == "approval")
 			}
@@ -79,4 +103,11 @@ func moneyMoving(reg connector.Lookup, st *wd.Step) bool {
 	}
 	a, ok := c.Manifest.Actions[st.Action]
 	return ok && c.Manifest.Category == "payments" && a.Class.IsWrite()
+}
+
+// capabilityMovesMoney reports whether a capability sends money out: a
+// payment or a refund, whichever rail does it.
+func capabilityMovesMoney(uses string) bool {
+	spec, ok := capability.Get(uses)
+	return ok && (spec.IsPayout() || uses == "refund")
 }

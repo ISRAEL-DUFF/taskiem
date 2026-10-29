@@ -1,0 +1,513 @@
+# Invoices and the money log: specification and build plan
+
+Status: **Accepted**; T0 partly done (§4.3), **T1 to T8 built** · Decision: [0045](../decisions/0045-tally-in-taskiem.md) · Workstream **T0 to T8**, one pull request per milestone · Source: [Tally overview](../strategy/tally-overview.md)
+
+What a small business needed from Tally, built in Taskiem: invoices that settle themselves, an account number per invoice that the customer asks for when they are ready to pay, one record of every naira that moved, payments matched to what they pay for, and the leaks and summaries that come from that record. Lending is out of scope.
+
+Contents:
+
+1. [Summary](#1-summary)
+2. [Words used here](#2-words-used-here)
+3. [Where we are](#3-where-we-are)
+4. [One-time accounts: `collect_transfer`](#4-one-time-accounts-collect_transfer)
+5. [Invoices](#5-invoices)
+6. [Paying an invoice](#6-paying-an-invoice)
+7. [The money log](#7-the-money-log)
+8. [Matching](#8-matching)
+9. [Leaks, summaries and exports](#9-leaks-summaries-and-exports)
+10. [What comes from Tally](#10-what-comes-from-tally)
+11. [Milestones](#11-milestones)
+12. [Order and timing](#12-order-and-timing)
+13. [Testing](#13-testing)
+14. [Risks and open questions](#14-risks-and-open-questions)
+15. [Out of scope](#15-out-of-scope)
+
+---
+
+
+What is not covered yet, across the milestones built, is listed in [open items](invoices-open-items.md).
+
+## 1. Summary
+
+| Tally feature | In Taskiem | Kind |
+| --- | --- | --- |
+| Invoices with a lifecycle, paid only by reconciliation | The invoice record and `invoices@1` (§5) | Platform |
+| A dedicated account number per invoice | `collect_transfer` one-time accounts, asked for on the invoice page or in chat (§4, §6) | Capability, platform |
+| Payment links | `collect_link`, on the same invoice page (§6) | Capability (built) |
+| Overdue nudges, invoice sent and paid messages | Templates on scheduled triggers and `notify@1` (§5.4) | Template |
+| Ingestion, dedup, raw payload kept | Rails' events and lookups, written to the money log (§7) | Platform (mostly built) |
+| One ledger for every channel | The money log, a kept table (§7) | Platform |
+| Statement upload for channels with no API | A form whose file is parsed into the log (§7.4) | Template, platform parser |
+| Auto-matching, suggestions, confirm, reject, undo | Matching (§8) | Platform |
+| Exceptions in naira | Checks on the log (§9.1) | Templates on the log |
+| Dashboard, settled versus pending, take-rate | A daily summary in chat and a Money page (§9.2) | Template, web |
+| Ledger and journal exports (VAT later) | Monthly exports (§9.3) | Template |
+| Payables | Money-out rows from a form or chat (§7.4) | Template |
+| Roles, audit, tenant isolation, kobo amounts | Already platform guarantees | Built |
+| Working capital, analyst queue, BVN capture | Dropped (0045) | — |
+
+## 2. Words used here
+
+| Word | Meaning |
+| --- | --- |
+| **One-time account** | A bank account number a rail issues for one payment, which stops accepting new payments after a time (a dynamic or temporary virtual account) |
+| **Permanent account** | An account number a rail issues to one customer for good (`virtual_account`) |
+| **Invoice page** | The public page of one invoice, at `/i/<token>` on the form host |
+| **Money log** | The kept table holding one row for every movement of the business's money (§7) |
+| **Kept table** | A data table Taskiem writes and nobody can change or delete rows of through Taskiem (§7.1) |
+| **Match** | A row saying which part of a payment pays which invoice, order or other thing (§8) |
+| **Leak** | A shortfall the log can show: an unmatched payment, a fee above the agreed one, a duplicate (§9.1) |
+
+## 3. Where we are
+
+| Piece | State | Where |
+| --- | --- | --- |
+| `collect_link`, `get_payment`, `virtual_account` capabilities and `payment.received`, `virtual_account.credited` events | Built (R1) | `schemas/capabilities-v1.json` |
+| A trigger on rails' normalised payment events, and `await_payment` | Built (R4) | [wd-v1](../contracts/wd-v1.md) |
+| `payment-link-per-order`, `virtual-account-per-customer` (Moniepoint only), `transfer-received-notify` | Built (R4); credits to customers' accounts are told and logged, not matched | `templates/library/` |
+| `invoice-follow-up` | Built earlier, Paystack only, invoices kept in another tool | `templates/library/invoice-follow-up.json` |
+| Storefront orders: a platform record, an inbox from the public host, a status page, Paystack checkout | Built (S3) | [storefronts](../storefronts.md) |
+| POS sales in data tables, inserted never merged | Built (0040, 0041) | `pos_sales` |
+| Data tables | Built; every row editable with `table.edit` | [data tables](../data-tables.md) |
+| Messages to customers on WhatsApp and Telegram after one tap; their vocabulary is STOP and START | Built (0039) | [messages](../messages.md) |
+| One-time accounts, invoices, the money log, matching | **Missing** | This plan |
+
+## 4. One-time accounts: `collect_transfer`
+
+### 4.1 The capability
+
+| | |
+| --- | --- |
+| Input | `amount_kobo`, `currency` (default NGN), `customer {name, email, phone}`, `description`, `expires_minutes` (wanted; the rail may shorten or lengthen it) |
+| Output | `payment_id`, `account_number` (`x-pii`), `bank_name`, `account_name` (`x-pii`), `amount_kobo` (what the customer must send), `expires_at` (as the rail set it) |
+| Class | idempotent or reconcilable; unsafe allowed only when declared, as for `virtual_account` |
+| Events | `payment.received` with that `payment_id`, as for `collect_link`; and a new `payment.returned` (`payment_id`, `amount_kobo`, `reason`: `late`, `wrong_amount`, `other`) for rails that send the money back and say so |
+| Lookup | `get_payment` by `payment_id`, for a missed event |
+| Facts | Each rail's mapping also declares `on_late` (`returned` or `credited`), `on_wrong_amount` (`returned`, `credited` or `excess_returned`) and its lifetime range, so the page and chat say the right thing (§6.3) |
+
+As with every capability, the rail's reference is derived from the step's idempotency key, so a retried request returns the same account instead of opening a second (§6.4).
+
+**Changed in T0:** the first draft reported payments as `virtual_account.credited`. Paystack reports a pay-by-transfer payment as an ordinary payment (`charge.success`), OPay as a payment callback and Flutterwave as `charge.completed`, all carrying our reference. So a one-time account is treated as what it is, one payment: it answers a `payment_id` and its money arrives as `payment.received`, like a payment link. A rail that reports it as an account credit (iswallet) maps that credit to `payment.received`.
+
+### 4.2 First rails
+
+iswallet, Flutterwave, Paystack and OPay first (OPay's temporary account is already noted in [rails and products §3.1](rails-and-products.md#31-what-each-rail-can-do-today)), then the rest as their documentation allows. For each, T0 records from the rail's **public documentation** (clean-room policy):
+
+| Fact | Why it matters |
+| --- | --- |
+| The lifetimes it allows, and its default | `expires_at` and the countdown |
+| What happens to a transfer that lands after expiry: refused and returned, credited, or held | §6.3 case 1 |
+| Whether it refuses an amount that differs from the one asked, or credits any amount | §6.3 case 2 |
+| Its fee per account issued or per payment, and any rate limit on issuing | The cap in §6.4 |
+| The event or webhook for a credit, and the field carrying our reference | Exact matching (§8.1) |
+| A lookup by reference | Recovering a missed event |
+
+### 4.3 What the rails do (T0, 23 October 2026)
+
+From each rail's public documentation, read 23 October 2026, and from our own connectors where they already cover the endpoint. "Not documented" means it must be asked or tested in sandbox before T1 maps it.
+
+| | Paystack | Flutterwave | OPay | iswallet |
+| --- | --- | --- | --- | --- |
+| Endpoint | `POST /charge` with `bank_transfer` ("Pay with Transfer"); Paystack support must turn it on for the business | `POST /v3/virtual-account-numbers` with `is_permanent: false` (a dynamic account); also `POST /v3/charges?type=bank_transfer` | `create_bank_transfer_payment` (already in `opay@1`) | `POST /v1/wallets/{id}/virtual-account`; the response has `amount_kobo`, `expires_at` and `is_permanent`, but the request fields for a temporary account are **not documented** |
+| Amount | Kobo | Naira in the examples, unit not stated | Kobo | Kobo |
+| Our reference | `reference` | `tx_ref` | `reference` (idempotent in our connector) | `client_reference` |
+| Lifetime | 15 minutes to 8 hours (`account_expires_at`); the support article says checkout accounts last 30 minutes | 60 seconds to about two months (`expires`, seconds); the default is given as 60 seconds on one page and 1 hour on another | `expire_minutes`, default 30; range not documented | Not documented |
+| Late transfer | **Returned**: the account becomes invalid and the money is refunded within about 24 hours (support article) | Not documented | Not documented | Not documented for temporary accounts; an inactive account **still credits** |
+| Wrong amount | **Returned** in full (`bank.transfer.rejected`); paying twice into one account is returned too | Dynamic account: **less is returned**; **more is accepted and the excess returned** | Not documented | Credited as sent (documented for permanent accounts) |
+| Fee | Not stated for Pay with Transfer; local payments 1.5% + ₦100 (₦100 waived under ₦2,500), capped at ₦2,000 | 2% for local methods (1.4% + 0.6%) plus VAT, no cap stated | Not documented | Deposits arrive net of the provider's fee (Flutterwave behind it: 1.4%, capped at ₦2,000) |
+| Event and lookup | `charge.success` (`data.reference`) and `bank.transfer.rejected`; `GET /charge/:reference` | `charge.completed` (`data.tx_ref`); `GET /v3/transactions/verify_by_reference` | Payment callback (`reference`); `get_payment` | `wallet.credit.posted` (`source_type: va_deposit`); the reference field to confirm |
+| Issue limits | Not documented | 429 per merchant, no numbers | Not documented | Not documented |
+
+Sources: Paystack's documentation mirror docs-v2.paystack.com (payment channels; charge API) and support.paystack.com (Pay with Transfer; transaction charges); developer.flutterwave.com (NGN virtual accounts; create a virtual account number; NGN bank transfer; verify by tx_ref; rate limits) and flutterwave.com/ng/pricing; OPay from our connector and [its guide](../integrations/opay.md) (documentation.opaycheckout.com, read 6 October 2026; the site did not load on 23 October); iswallet's OpenAPI (`/iwallet/openapi.json`) and its answers of [5 October](../integrations/iswallet-answers-2026-10-05.md) and [12 October](../integrations/iswallet-answers-2026-10-12-pgdock.md).
+
+**What this changes:**
+
+- **Late and wrong-amount transfers are usually sent back, not credited.** On Paystack, and for less on Flutterwave, the customer's bank gets the money back and the invoice stays unpaid. So the countdown matters to the customer, and the page must say plainly what happens after it ("Send exactly ₦25,000 before 14:35. A transfer after that, or of another amount, goes back to your bank").
+- **Paying part of an invoice by transfer needs an account for that part.** A rail that returns a wrong amount cannot take a part payment into an account issued for the whole. Whether a customer may choose to pay part, and get an account for that amount, is a business setting (§6.6).
+- **A returned payment is told.** Where the rail says so (`bank.transfer.rejected`), the customer and the owner are told the transfer went back, so nobody thinks the invoice was paid.
+- **The fee can be known in advance** on rails that take only the exact amount, so "the customer pays the fee" (§6.5) works there.
+- **Paystack's Pay with Transfer must be turned on by Paystack.** The connection's readiness says so until a first account has been issued.
+
+**Still to find out** (questions to the rails, or sandbox tests):
+
+| Rail | Question |
+| --- | --- |
+| iswallet | The request fields for a temporary account (amount, lifetime), its lifetime range, what happens to late and wrong-amount transfers, and which field of `wallet.credit.posted` carries our reference |
+| Flutterwave | Late transfers; whether `amount` is in naira; the v4 equivalents. The dynamic account is the first choice over the bank-transfer charge, because it documents wrong amounts and lifetimes |
+| OPay | Lifetime range, late and wrong-amount transfers, fees (when documentation.opaycheckout.com loads again, or from OPay) |
+| Paystack | The fee for Pay with Transfer specifically; any limit on accounts issued; whether API-created accounts follow the documented 15 minutes to 8 hours or the support article's 30 minutes |
+
+## 5. Invoices
+
+### 5.1 The record
+
+A platform record like a storefront order, in Taskiem's database, listed and exported from the web app.
+
+| Field | Notes |
+| --- | --- |
+| `number` | Per business, `INV-0001` upwards, with an optional prefix the business sets |
+| `customer` | Name, phone, email: sealed under the customer's personal-data subject |
+| `lines[]` | Description, quantity, unit price in kobo; or a single amount |
+| `total_kobo`, `currency` | NGN first |
+| `due_on` | Optional |
+| `paid_kobo` | Sum of the invoice's matches (§8); never written directly |
+| `status` | §5.2 |
+| `token` | For the invoice page; 24 random bytes, kept as a hash |
+| `accounts[]` | Every one-time account issued for it (§6) |
+| `connection` | The rail connection that takes its payments |
+| `fee_paid_by` | `business` or `customer`, from the business's invoice settings unless set on the invoice (§6.5) |
+
+### 5.2 Statuses
+
+| Status | Set by |
+| --- | --- |
+| `draft` | Creating it |
+| `sent` | `invoices@1` `send`, or the web app's Send |
+| `part_paid` | Matches summing to less than the total |
+| `paid` | Matches summing to the total or more; more is also flagged as an overpayment (§9.1) |
+| `overdue` | A sent or part-paid invoice past `due_on` (a daily check) |
+| `void` | The owner, with a reason; a void invoice takes no new account numbers, and money that still arrives for it is flagged |
+
+`part_paid` and `paid` come only from matches; a match undone moves the invoice back.
+
+### 5.3 `invoices@1`
+
+A platform connector, no connection needed, acting only for the organisation running the workflow: `create`, `send` (by SMS, email and, when the customer is reachable there, WhatsApp or Telegram, with the invoice page link), `get`, `void`, `notify_customer`, and the signal `invoice.paid` (correlated by number) for a run waiting on it. There is no action that sets a status.
+
+### 5.4 Templates
+
+| Template | Does |
+| --- | --- |
+| `send-invoice` | From chat ("invoice Ada 25,000 for 5 bags"), a form or the web: create and send, tell the owner when paid |
+| `chase-overdue-invoices` | Daily: a reminder to each overdue customer, at most every three days, then the owner after three reminders. Supersedes `invoice-follow-up` |
+| `invoice-paid-receipt` | On `invoice.paid`: a receipt to the customer, a note to the owner |
+
+## 6. Paying an invoice
+
+### 6.1 On the invoice page
+
+The page (form host, the business's theme, [0042](../decisions/0042-public-page-themes.md)) shows the business, the lines, what is due and the status. It offers:
+
+- **Pay by bank transfer.** The page writes a request to the inbox (the public host has no rail keys). The `api` role issues the account within a second with `collect_transfer` on the invoice's connection, for the amount still due, and the page shows the account number, bank, account name, amount and a countdown to `expires_at`. Reloading shows the same account while it is valid.
+- **Get a new account number**, once the shown one has expired.
+- **Pay with card or USSD**, where the connection offers `collect_link`: a payment page made once per amount due.
+- After payment, the page says **Paid** (or how much is still due) as soon as the match is made. The page asks the server every few seconds while an account is shown.
+
+### 6.2 In chat
+
+When `send` reaches the customer on WhatsApp or Telegram ([0039](../decisions/0039-reaching-people-outside.md)), the message carries the amount due and two buttons: **Pay by transfer** and **Open invoice**. Pay by transfer answers with an account number, bank, account name, amount and "valid until 14:35"; when it has expired, **New account number** issues another. These buttons are the only addition to an outsider's vocabulary (0045, point 7). The invoice page also offers the one-tap link to get updates on WhatsApp or Telegram.
+
+### 6.3 Cases
+
+1. **A transfer lands after expiry.** On a rail that sends it back (Paystack), it never arrives; where the rail says so, the customer and owner are told (`payment.returned`). On a rail that credits it (iswallet, as far as is known), it carries the payment's reference and is matched to the invoice like any other. Taskiem never uses the countdown to refuse or ignore money that arrived.
+2. **The amount differs.** On rails that send a wrong amount back (Paystack; Flutterwave for less), nothing arrives and the customer is told when the rail says so. Flutterwave keeps the amount due from an overpayment and returns the excess itself. On rails that credit any amount: less makes the invoice part-paid and the page and chat offer an account for the rest; more marks it paid and flags the excess for the owner (refund or keep as credit).
+3. **The customer paid the old account after taking a new one.** Both accounts belong to the invoice; both payments count, and any excess is case 2.
+4. **The invoice is already paid or void.** No account is issued; the page and chat say so. Money that still arrives is matched (paid) or flagged (void).
+5. **Many requests.** At most five accounts per invoice an hour and twenty in all; the current valid account is shown again rather than a new one issued.
+6. **The rail's answer is lost.** The issue step is retried with the same idempotency key, so the rail returns the same account. A rail whose `collect_transfer` is unsafe parks the request for the operator and the page says to try again shortly.
+
+### 6.4 Idempotency
+
+The key for an account is derived from the invoice and a counter (`invoice:<id>:acct:<n>`), where `n` advances only when the previous account has expired or been used. A double tap or a retried request therefore returns the same account.
+
+### 6.5 Who pays the rail's fee
+
+Configurable: a business sets it in its invoice settings, and may change it on one invoice.
+
+- **The business pays** (the default): the account is issued for the amount due, and the rail's fee is a `fee` row in the log, against the business.
+- **The customer pays**: the page and the chat message show the fee as its own line, and the account is issued for the amount due plus the fee, as the rail states it (T0 records how each rail charges: per account issued, per payment, flat or a percentage). The fee part of the payment is matched to the fee, not counted as an overpayment, and the invoice's total is unchanged.
+
+A rail whose fee cannot be known before the payment is offered only with the business paying. On rails that take only the exact amount (§4.3) the fee is known in advance from the rail's published rate; on rails that credit any amount net of a fee (iswallet) it is known only afterwards, so there the business pays.
+
+### 6.6 Paying part
+
+A business setting, off by default: **customers may pay part of an invoice.** With it on, the page and chat ask how much before issuing the account, and the account is for that amount (at least ₦1,000, or the balance if that is less). With it off, the account is always for the balance due.
+
+## 7. The money log
+
+### 7.1 Kept tables
+
+A data table can be marked **kept** by Taskiem. In a kept table:
+
+- rows are written only by Taskiem's own writers (the money log, matching);
+- the table page, the rows API, chat and workflows can read, search and export, but not add, change or delete rows; `table.edit` does not change that;
+- the columns cannot be changed or the table deleted while the feature that keeps it is on;
+- a business that brings its own Xenibase project could still edit rows there, outside Taskiem; the table's page says so.
+
+### 7.2 `money_log`
+
+One row per movement, inserted once, never updated:
+
+| Column | Notes |
+| --- | --- |
+| `entry_id` | Taskiem's id, unique (the writer checks before inserting, as data tables offer no unique constraint) |
+| `occurred_at`, `recorded_at` | When it happened at the rail; when Taskiem wrote it |
+| `direction` | `in` or `out` |
+| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `fee`, `statement`, `cash`, `expense`, `correction` |
+| `amount_kobo`, `fee_kobo`, `currency` | Integer minor units |
+| `status` | `settled`, `pending`, `failed`, `reversed`, as the rail reported at the time; a later status is a new row naming the first |
+| `channel` | The connection (`paystack/main`) or `upload`, `cash` |
+| `reference` | The rail's reference, or ours |
+| `payer` | Name and account as the rail reports them; `personal` |
+| `source` | `event`, `lookup`, `upload`, `entered` |
+| `corrects` | The `entry_id` a correction or later status refers to |
+
+Readers take the latest row per movement, as `pos_sales` readers do.
+
+### 7.3 Where rows come from
+
+- **Every connected rail's normalised events** (`payment.received`, `payment.returned`, `virtual_account.credited`, `payout.settled`, `.failed`, `.reversed`, `pos.sale`), whether or not a workflow listens. Each rail connection gets the log's own intake: a remote subscription where the rail allows it (as Xenibase does), polling where it offers lookups (as storefront payments poll Paystack), otherwise the URL on the connection page. Built: each prod connection of a rail with events carries `money_log_webhooks` in `GET /v1/connections` (one address per trigger its events come from, under `TASKIEM_HOOKS_URL`, with the events, how deliveries are verified, the manifest trigger's `title` and `where`, and `poll_minutes` when Taskiem also polls; remotely registered triggers are left out, and an address that would carry a secret shows a placeholder instead), shown under **Webhook for the money log** below the Connections page's list.
+- **POS sales** from `moniepoint_pos@1` and `opay_business@1`, alongside the `pos_sales` rows they already write.
+- **Payouts Taskiem makes** (Run payroll, Pay a list, refunds) through the same events.
+
+### 7.4 Rows people add
+
+- **Statement upload.** A form takes a statement as a CSV in **one common format**: the columns date, description, amount (money in positive, out negative, in naira), and optionally reference and balance. A file with other column names can be uploaded once its columns are matched to these on the form, and the match is remembered per channel. Each line becomes a `statement` row, skipped when a row with the same channel, reference, date and amount exists. Formats specific to one bank can follow from Tally's parsers.
+- **Cash and expenses.** From a form or chat ("spent 12,000 on diesel"): `cash` or `expense` rows with a vendor and category, marked `entered` and attributed to the person.
+
+## 8. Matching
+
+### 8.1 Exact
+
+A payment is matched without asking anyone when its reference is one Taskiem issued:
+
+- a one-time account's reference: that invoice;
+- a payment link's `payment_id`: that invoice or order;
+- a customer's permanent account (`virtual_account`): that customer's oldest open invoice, then the next, with the rest flagged as credit.
+
+### 8.2 Suggested
+
+Any other money in (a bank transfer with "PAYMENT" as its narration, a POS sale, a statement line) gets up to three suggestions among open invoices and orders, ranked by Tally's features (amount, payer name against customer name, days since the invoice), each with its reason ("same amount, payer 'ADA OBI' matches the customer, two days after INV-0104"). A business can turn on **automatic matching**: a suggestion scoring above the threshold (from Tally's scoring, tuned in T5) is then matched without asking, recorded as `how: suggested_auto` with its reasons, and can be undone like any match. It is off by default. Below the threshold, or with it off, a person confirms in the web app or with one tap in chat. A rejected suggestion is not offered again.
+
+### 8.3 The matches table
+
+`money_matches`, a kept table: `match_id`, `entry_id`, `target` (`invoice:INV-0104`, `order:AK-7QX4KD`), `amount_kobo`, `how` (`exact`, `suggested`, `suggested_auto`, `manual`), `by`, `reasons`, and `undoes` for an undo. An invoice's `paid_kobo` is the sum of its matches not undone.
+
+## 9. Leaks, summaries and exports
+
+### 9.1 Leaks
+
+| Leak | First version |
+| --- | --- |
+| Money in with nothing to match, after a day | Yes |
+| Invoice overdue | Yes |
+| Duplicate (the same reference and amount twice on one channel) | Yes |
+| Overpayment, and money for a void invoice | Yes |
+| Fee above the agreed one, against a rate the owner sets per connection | Yes |
+| Short or late settlement | Later: needs each rail's settlement report as a capability |
+| Customer debited, business never credited | Later: rail by rail, where a lookup shows it |
+
+Each leak is shown in naira, can be assigned, and is closed as recovered (with the amount), written off or not a leak. The total recovered is shown on the Money page.
+
+### 9.2 Summaries
+
+- **Daily in chat** to the owner: money in, settled and pending, by channel, invoices paid, leaks opened.
+- **A Money page** in the web app: the period's money in and out, settled versus pending, by channel, the effective fee rate, open leaks and the amount recovered.
+
+### 9.3 Exports
+
+Monthly by email, and on demand from the Money page: the log, invoices and an accounting journal (Tally's format). A VAT summary is not needed at launch and follows later.
+
+## 10. What comes from Tally
+
+| From Tally | Used for |
+| --- | --- |
+| The eight exception definitions | §9.1 (five first) |
+| The matching features and scoring | §8.2 |
+| Fee and take-rate calculations | §9.1, §9.2 |
+| Statement parsers | §7.4 |
+| Journal export format (and later VAT) | §9.3 |
+| Its invoice lifecycle and user stories | §5, and the acceptance cases of T3 to T6 |
+
+Tally's code is the team's own and may be copied in; it is adapted to Taskiem's conventions (kobo, sealed personal data, the egress guard), with its tests.
+
+## 11. Milestones
+
+Sizes: S up to a week, M one to two weeks, L two to four weeks, for one engineer.
+
+### T0: decisions and rail facts (people, alongside T1)
+
+| Item | Owner | Blocks |
+| --- | --- | --- |
+| Accept decision 0045, including the amendment to 0039 | Founders | T4 |
+| For iswallet, Flutterwave, Paystack and OPay, the facts of §4.2 from their public documentation | Engineering | Done 23 October 2026 (§4.3), with questions left for each rail |
+| Ask iswallet, OPay, Flutterwave and Paystack the questions in §4.3 | Whoever holds each relationship | iswallet's mapping in T1; the help text of §6.3 |
+| Whether customers may pay part of an invoice by default | Founders | T4 (§6.6 proposes off) |
+| ~~Which bank statement formats to support first~~ | Founders | Decided 2026-10-23: one common CSV format, with the columns matched on upload (§7.4) |
+| ~~Whether VAT exports are needed at launch~~ | Founders | Decided 2026-10-23: not at launch (§9.3) |
+| ~~Who pays the rail's fee for an account~~ | Founders | Decided 2026-10-23: configurable per business and per invoice (§6.5) |
+| ~~Whether a business can turn on automatic matching~~ | Founders | Decided 2026-10-23: yes, off by default (§8.2) |
+
+### T1: `collect_transfer` (M)
+
+The capability and the `payment.returned` event in `schemas/capabilities-v1.json`, with the `on_late`, `on_wrong_amount` and lifetime facts in the mapping; the SDK's types; `GET /v1/capabilities` listing it. The rail actions it needs, from §4.3:
+
+- Paystack: a new action for `POST /charge` with `bank_transfer`, and `bank.transfer.rejected` mapped to `payment.returned`; readiness noting that Paystack must turn Pay with Transfer on.
+- Flutterwave: a new action for a dynamic account (`/v3/virtual-account-numbers`, `is_permanent: false`), its `charge.completed` already mapped to `payment.received`.
+- OPay: the connector's first capability block, mapping `create_bank_transfer_payment` and its payment callback.
+- iswallet: mapped once its answers to §4.3's questions arrive; until then it does not declare the capability.
+
+**Done when:** each mapped rail passes conformance on recorded fixtures; a retried issue returns the same account; a payment into it produces `payment.received` with its `payment_id`; a returned transfer on Paystack produces `payment.returned`.
+
+**Built** (T1): `collect_transfer` and `payment.returned` in `schemas/capabilities-v1.json`; the `transfer` facts in connector/v1 (required for `collect_transfer` by rule 16, refused elsewhere); `await_payment` waiting on a `collect_transfer` payment as on a payment link; the SDK's `collect.transfer`; the catalogue's "take payments by bank transfer". Rails:
+
+| Rail | Action | Class | Late | Wrong amount | Lifetime (minutes) | Events |
+| --- | --- | --- | --- | --- | --- | --- |
+| Paystack | `pay_with_transfer` (`POST /charge`, `bank_transfer`); a reused reference reads the charge back (`GET /charge/:reference`) | idempotent | returned | returned | 15 to 480, default 480 | `payment.received` (`charge.success`), `payment.returned` (`bank.transfer.rejected`) |
+| Flutterwave | `create_dynamic_account` (`POST /virtual-account-numbers`, `is_permanent: false`) | unsafe (no lookup by `tx_ref`) | unknown | excess returned | 1 to 87,840, default 60 | `payment.received` (`charge.completed`, by `tx_ref`) |
+| OPay | `create_bank_transfer_payment`, its first capability block, with `get_payment` | idempotent | unknown | unknown | 1 to 30, default 30 | none yet |
+
+Differences from the plan above:
+
+- **iswallet was not mapped** until its guide of 27 October documented one-time accounts (`type: dynamic`); they are now `collect_transfer` (unsafe: not idempotent; on late: credited; Taskiem's window, 1 to 1,440 minutes, default 60; `payment.received` by its `tot_` reference), in [iswallet account numbers](iswallet-account-numbers.md) I2.
+- **OPay's payment callback is not mapped** to `payment.received`: its amount's unit is unconfirmed, so a payment is confirmed with `get_payment` and `await_payment` does not run on OPay.
+- **Paystack's `bank.transfer.rejected` has no documented example body**: it is read like Paystack's other charge events (`data.reference`, `data.amount`) with reason `other`, to confirm in sandbox. Whether Paystack sends an event when it refunds a late transfer is not documented.
+- **Flutterwave's expiry** is counted from when the request was sent, since its `expiry_date` carries no time zone; amounts are sent in naira, as its examples show.
+- **The readiness note for Paystack** (Pay with Transfer must be turned on) is in the capability's notes and the step's error, not yet on the connection page: readiness changes come with T4.
+
+### T2: kept tables and the money log (L)
+
+Kept tables in data tables; `money_log` and its writer; the log's intake per rail connection (remote subscription, polling or URL); POS rows; payouts Taskiem makes.
+
+**Done when:** every event from a connected rail writes exactly one row whether or not a workflow listens; a replayed or duplicated event writes none; no person or workflow can change a row through Taskiem (tests on the page, the API, chat and the tables connector).
+
+**Built** (T2): migration 00200 (`money_entries`, inserted once and never changed, keyed by connection, event and reference) and `engine/moneylog` (the writer, and the copy to the kept `money_log` table); migration 00201 and `engine/datatables` kept tables (`kept_by`, `EnsureKept`), refused for writes and schema changes on the tables page and API, in chat, as a storefront's catalogue, and in workflow steps (checked in the worker on the resolved input, so a table named by an expression is refused too); the normalised event `pos.sale` for `moniepoint_pos@1` and `opay_business@1`; the poller asks every active prod connection whose triggers it can poll ([money log](../money-log.md), [kept tables](../data-tables.md#kept-tables)). Differences from §7:
+
+- **The record of reference is `money_entries` in Taskiem's database**, and `money_log` is its copy, as T3 did for payments: data tables have no unique constraint, so "exactly once" is kept where one exists. The copy looks for an entry by its id before inserting it and carries a key derived from the id, so a lost answer does not copy it twice.
+- **Each status is its own entry**, keyed by its event (`payout.settled`, then `payout.reversed` naming it); a POS sale's status is part of its key (`pos.sale.settled`).
+- **Only prod is recorded**; sandbox and staging events are not the business's money.
+- **Remote subscriptions for the log** are not needed for any rail today: no rail registers webhooks remotely. Paystack is polled; the others need the URL set in their dashboard.
+- **OPay deliveries are decrypted before they are read** as events (the trigger's enricher now runs for the normalised event too).
+- **Not recorded yet**: payouts a rail settles at once with no event after (no event reaches Taskiem), and refunds (the capability set has no refund event).
+
+### T3: invoices (L)
+
+The record, numbering, statuses, `invoices@1`, the Invoices pages (list, new, detail, void), and the `send-invoice` template.
+
+**Done when:** an owner creates and sends an invoice from the web and from chat; no action or page can set `paid`; a voided invoice takes no new account.
+
+**Built** (T3): migration 00197 (`customer_invoices`, `customer_invoice_settings`, `customer_invoice_payments`: the table `invoices` is Taskiem's own billing); `engine/invoicing` (numbering from a locked counter, drafts, sending by SMS and email with the page link, voiding, payments recorded and undone, the `invoice.paid` signal, the hourly overdue check); `invoices@1` (`create`, once per step key; `send`; `get`; `void`; `notify_customer`); `/v1/invoices` and `/v1/invoice-settings` with `invoice.read` and `invoice.manage`, customers masked unless revealed; the web app's Invoices pages and settings; the invoice's page at `/i/<token>` on the form host, read-only, in every theme; chat's `invoice <name> <amount> [for <what>]`; the `send-invoice` template ([invoices](../invoices.md)). Differences from §5:
+
+- **Payments live in Taskiem's database**, in `customer_invoice_payments`, inserted and never changed (an undo is a row naming the payment). The database computes an invoice's status, `paid_kobo` and `paid_at` from them; no role may write those columns. The money log's `money_matches` (T2, T5) will mirror these rows for the owner rather than be the source of an invoice's status, so the invariant holds in one database.
+- **Overdue is a status of its own**, computed from the due date (Lagos time) whenever the invoice is touched and by the hourly check; a part-paid invoice past its date shows overdue, with what was paid.
+- **Sending was by SMS and email only**: T4 added WhatsApp and Telegram with the Pay by transfer button.
+- **The page showed no payment options**: T4 added them.
+- **Chat understands the English command words** (`invoice`, `bill`); its replies are in all five catalogues (four as unreviewed drafts). The other languages' command words come with T8.
+- **The template's keywords avoid the word "invoice"** for now, so the offline builder still picks the follow-up template for "chase an unpaid invoice"; T8 settles the builder and its evals.
+- **Editing a draft without `pii.reveal`** asks for the customer's details again, since the API returns them masked; the payments connection is typed by name, not picked.
+
+### T4: paying an invoice (L; needs T1, T3)
+
+The invoice page, the inbox request and issuing, the countdown and new numbers, `collect_link` on the page, the chat buttons and the 0039 amendment, the caps of §6.3.
+
+**Done when:** a customer pays an invoice by transfer from the page and from WhatsApp on each T1 rail in sandbox; a transfer after expiry still pays the invoice; a sixth request in an hour shows the current account.
+
+**Built** (T4): migration 00198 (`customer_invoice_accounts`, one row per account or link with the payment id derived before the rail is asked; `customer_invoice_requests`, the page's and chat's queue; `taskiem_public_invoice_request` and `taskiem_public_invoice_payment` for the public role); `engine/invoicing` `Issue`, `Drain` (every second) and `CheckPayments` (every 30 seconds, `get_payment` on each account still waiting, counted exactly and once, then `invoice.paid`), over `RegistryRails` (the tenant's prod connection, its vault credentials and the egress guard); the page's **Pay by bank transfer**, **Get a new account number**, **Pay by card** and part-payment amount, refreshing itself without script ([invoices](../invoices.md#paying-from-the-page)). Differences from §6:
+
+- **Payments are found by polling `get_payment`**, not by events: OPay maps no event yet and webhooks need setting up per business. Events can be added in T5 without changing what is counted.
+- **The business pays the fee** whatever the setting says: no T1 rail documents its dynamic-account fee in a form Taskiem can show as a line. The setting is stored for when they do.
+- **Paystack needs an email**: a customer without one is sent as `invoices+<number>@<page host>`.
+- **The limits are checked twice**: by the public function when the page asks, and by `Issue` (which also refuses part amounts the invoice does not take).
+- **Chat** (migration 00199, `api/invoice_chat.go`, `engine/invoicing/chat.go`): `send` also queues the invoice on WhatsApp or Telegram when the customer's phone opted in to the business there (0039's reach book; the same per-person limit as SMS), with **Pay by transfer** and **Open invoice**. A button carries a signed code naming the action, business, invoice and contact, and works only from that contact, for an invoice sent to their phone, while they have not sent STOP; the answer gives the account with **New account number**. Everything else an outsider types still gets STOP and START only.
+- **No WhatsApp template yet**: outside the 24-hour window the WhatsApp message is not sent and SMS and email carry the invoice, as the risk row in §14 says.
+- **Not yet verified in sandbox** on each T1 rail; the docs page stays internal until it is.
+
+### T5: matching (M; needs T2, T3)
+
+Exact matching, suggestions with reasons, confirm, reject and undo in the web app and chat, `money_matches`, invoice statuses from matches, the permanent-account rule.
+
+**Done when:** a one-time account payment marks its invoice paid with no person involved; an unreferenced transfer gets a suggestion with its reason; an undo moves the invoice back and leaves both rows.
+
+**Built** (T5): migration 00202 (payments name their money log entry; `money_suggestions`; `money_match_state`; `auto_match` in the settings); `engine/matching` (exact matches from one-time accounts and links, scored suggestions with reasons, automatic matching, confirm, reject, match by hand); `/v1/money/suggestions` and `/v1/money/entries/{id}/match`; matches copied to the kept table `money_matches` ([matching](../matching.md)). Differences from §8:
+
+- **A match is a row of `customer_invoice_payments`**, as T3 built it, naming the entry it counts; `money_matches` is its copy, as `money_log` is of the entries. One entry counts towards one invoice at a time, checked under a lock on the entry.
+- **An undone payment may count again.** 00197's unique index made a payment count towards an invoice once ever, so an undone match could not be redone; it is replaced by a check under a lock.
+- **The score is Taskiem's own**, not Tally's: amount, a reference naming the invoice, the payer's name against the customer's, and days since sending, with fixed weights listed in [matching](../matching.md). Automatic matching needs 85 and a 15-point lead.
+- **Reasons never quote a name**, since they are stored and shown as they are.
+- **Not yet**: storefront orders (matched by their own payment check), and the permanent-account rule (no customer's permanent account is linked to invoices yet).
+
+### T6: leaks, statements, cash and expenses (M; needs T5)
+
+The first five leaks, their lifecycle and the amount recovered; statement upload for the first formats; cash and expense entry; `chase-overdue-invoices` and `invoice-paid-receipt`.
+
+**Built** (T6): migration 00204 (entries' description, vendor, category and who entered them; `money_statement_formats`; `money_fee_rates`; `money_leaks`); `engine/moneylog` statements (the common format, a bank's own columns matched once and remembered per account, money in and out in one column or two) and cash and expenses; `engine/leaks` (the first five leaks of §9.1, as six kinds, every 15 minutes; assign, close as recovered, written off or not a leak; resolved by itself when the cause goes away); `/v1/money/leaks`, `/fee-rates`, `/statements`, `/entries` ([leaks](../leaks.md), [money log](../money-log.md#statements-cash-and-expenses)). Differences from §7.4 and §9.1:
+
+- **A file with any unreadable line adds nothing**, so a wrong match of columns cannot fill the log with wrong lines; the answer lists the lines and why.
+- **The first statement formats are the common one and any bank's columns matched to it**; formats parsed from a bank's own export without matching (Tally's parsers) can follow.
+- **"Overpayment, and money for a void invoice" are two kinds** (overpaid, void_paid), and money for a void invoice is not also "money in with nothing to match".
+- **POS sales and cash are not "money in with nothing to match"**: they are takings, not money owed.
+- **A duplicate is one movement reported as two kinds of event** on one connection (a credit to a customer's account number is known by its `credit_id`, since the reference is the account's); the log already keeps each event once, and statement lines without a reference repeat by nature.
+- **Leaks use the invoice permissions** (`invoice.read`, `invoice.manage`) for now.
+- **Expenses in chat**: "spent 12k on diesel at Total", "expense 5000 fuel", "cash in 20,000 till", confirmed with Yes and recorded once; categories from a short word list.
+- **`invoice-paid-receipt` runs hourly** over invoices paid in the last 3 hours, because nothing starts a run when an invoice is paid (the `invoice.paid` signal only resumes runs waiting on it); `chase-overdue-invoices` runs daily. Both use a new read-only `invoices@1` action, `list`. Their keywords are only "chase" and "receipt" so the offline builder's other cases are not taken over.
+
+### T7: summaries and exports (M)
+
+The daily summary, the Money page, monthly exports (log, invoices, journal).
+
+**Built** (T7): `engine/moneyreport` (a period's summary, each movement counted once at its latest status; the money log, invoices and a balanced double-entry journal as CSV, guarded against formulas); `GET /v1/money/summary` and `/v1/money/exports/{log|invoices|journal}`, audited; the web app's **Money > Overview** with a period picker, totals, by channel and the three downloads (Leaks moved to `/money/leaks`); `engine/moneydigest` and migration 00205 (`money_digests`, sent once per business and period): yesterday's money in chat to owners after 08:00 Lagos, and last month's by email on the 1st after 09:00 ([money reports](../money-reports.md)). Differences from §9.2 and §9.3:
+
+- **The monthly email links to the exports** instead of attaching them: Taskiem's mail has no attachments, and the link needs a sign-in.
+- **Summaries go to owners only**, with no opt-out yet (the notification settings have no money group).
+- **Outside WhatsApp's 24-hour window** the daily summary goes as the `taskiem_alert` template, cut to one line.
+- **The journal's accounts are fixed names** (Accounts receivable, Sales, Money in to identify, Bank: <channel>, Expenses: <category>, …); no chart of accounts is set per business, and no VAT export.
+
+### T8: templates and AI (S)
+
+Start page entries, the AI builder's knowledge of invoices and the log (an `invoice` request uses `invoices@1`, never a data table with a status column), eval cases, `invoice-follow-up` superseded.
+
+**Built** (T8): the builder's instructions gain rule 17 (invoices to customers are `invoices@1`'s, sent, chased and receipted with its actions, paid only by payments counted towards them and waited for with a `signal` step on `invoice.paid`; never a data table with a status or paid column, never a payment link or account number made per invoice) and rule 12 describes the money log's kept tables, `money_log` and `money_matches`, with their columns, to read and never write; "billing" and "owe" reach `invoices@1` in retrieval, and the best starting template brings its connectors' schemas; the builder warns of a proposed invoice table with a status (`invoice_as_table`) and never proposes the money log's tables. Templates can `require` words (or phrases) a goal must name: the three invoice templates require "invoice" (`send-invoice` also "bill a customer", "bill a client" or "bill someone"), which makes them distinctive and adds 8 to their score, and their keywords now include "invoice" (`send-invoice`), "overdue", "unpaid", "remind" and "nudge" (`chase-overdue-invoices`) and "receipts" (`invoice-paid-receipt`). `invoice-follow-up` is superseded by `chase-overdue-invoices`. Seven builder eval cases in `evals/builder/invoices.jsonl` (an invoice sent on WhatsApp, a customer billed, overdue invoices chased, a receipt when paid, who paid from the money log, money not matched, POS totals from the log), and the offline baseline regenerated ([AI](../ai.md#what-it-does), [templates](../templates.md)). Differences from §11's T8:
+
+- **The data-table check is a warning, not a correction.** A proposed table named with `invoice` and a status or paid column is flagged for the reviewer, as the other table warnings are; it is not fed back to the model, and an existing table, or one named otherwise, is not checked. A hand-made payment link per invoice is in the instructions only: from the definition it cannot be told from a storefront's link per order.
+- **The money log in the eval runs without data tables**: the eval's context has no tables, so the model is told the log's tables may be read before they appear in its context.
+- **`sme-chase-unpaid-invoice` expects `invoices@1`**, no longer a wait and a branch: with invoices in Taskiem, "remind them if they have not paid" is `chase-overdue-invoices`.
+- **Invoice requests naming another system** (a Remita RRR paid, an invoice in MySQL or a billing system) now meet the invoice templates too; the offline heuristic then starts from one, which moved its ungated connector recall on two such cases from 0.33 to 0. Over the 249 cases the old baseline shares, the gated measures did not move and connector recall went from 0.537 to 0.536, step recall from 0.744 to 0.741 and trigger accuracy from 0.554 to 0.550 (cases that started from `invoice-follow-up` now start elsewhere or from nothing).
+
+Also built for T8 (Start page and chat):
+
+- **Get started** (`/start`) has a "Get paid and see your money" list beside the checklist: **Send your first invoice** (`/invoices/new`, for `invoice.manage`) and **See your money** (`/money`, for `invoice.read`). They are links, not checklist steps, since not every business invoices: the checklist and its count (`GET /v1/onboarding`) are unchanged. `send-invoice` and `chase-overdue-invoices` are starter templates, third and sixth, so both are among the first six cards ([onboarding](../onboarding.md#getting-started)).
+- **Chat command words in Pidgin, Yoruba, Hausa and Igbo** for an invoice, an expense, cash in and cash out, and each language's word for "for", are new intents in `engine/lang/intents/<language>.json` (`invoice`, `expense`, `cash_in`, `cash_out`, `for_words`), matched like the other commands (without case or accents, after a polite word, in the person's language), and read by the same parsers as English. English's words work in every language. An expense or cash word counts only with an amount right after it, so ordinary chat that starts with it is left to the model as before. All the words are unreviewed drafts ([languages](../languages.md#how-it-works)); Yes and No were already in every word list.
+
+## 12. Order and timing
+
+| Order | Milestone | Why here |
+| --- | --- | --- |
+| 0 | T0 | Rail facts decide T1's mappings and §6.3 |
+| 1 | T1 | Small, and everything about paying depends on it |
+| 2 | T3 | The record the page and matching need |
+| 3 | T4 | The visible feature: an invoice the customer pays by transfer |
+| 4 | T2 | The log; can run beside T3 and T4 with a second engineer |
+| 5 | T5 | Needs the log and invoices |
+| 6 | T6, T7 | Built on the log and matches |
+| 7 | T8 | Last, over what exists |
+
+About 12 to 16 weeks for one engineer; 8 to 10 for two, one on T1, T3, T4 and one on T2, T5.
+
+## 13. Testing
+
+| Level | What | Where |
+| --- | --- | --- |
+| Capability conformance | `collect_transfer` on each rail's fixtures; the event carries the reference | `engine/conntest`, `connectors/<rail>/testdata` |
+| Exactly once | A lost answer when issuing returns the same account; an event delivered twice writes one log row and one match | `engine`, `e2e/` with rail fakes |
+| Kept tables | No write through the page, API, chat or the tables connector; corrections as new rows | `api`, `engine/datatables` |
+| Invoices | Statuses only from matches; void; numbering under concurrency | `api` |
+| Paying | Expired account still pays; underpayment, overpayment, two accounts, paid and void invoices; caps | `e2e/`, Playwright for the page |
+| Chat | Buttons work only for the contact's own open invoice of that business; other text gets the fixed answer | `engine/reach`, `api` |
+| Matching | Exact, suggested with reasons, reject remembered, undo | `engine` |
+| Templates | Every new template on every capable rail | `templates/templates_test.go` |
+
+## 14. Risks and open questions
+
+| Risk or question | Mitigation or owner |
+| --- | --- |
+| A rail refuses transfers after expiry and returns them slowly; the customer thinks they paid | The page and chat say the time clearly, and a refused late transfer is the rail's to return; T0 records each rail's behaviour and the help text names it |
+| A rail charges for each account issued | The caps of §6.3; T0 records the fee; the owner is told which rail is cheaper per payment |
+| WhatsApp needs an approved template for an invoice with buttons outside the 24-hour window | A utility template submitted in T4; until approved, the message goes by SMS with the page link |
+| Kept tables in a business's own Xenibase project can be edited there | Said on the table's page; the guarantee is against edits through Taskiem (0045) |
+| Matching a permanent-account payment to the wrong invoice | Oldest first is the rule; an undo moves it, and the owner can match by hand |
+| A business passing the fee on when the rail's fee is a percentage of what arrives | Offered only with the business paying (§6.5) |
+| Automatic matching attaching a payment to the wrong invoice | Off by default; the threshold is tuned on Tally's data in T5; every automatic match shows its reasons and can be undone |
+
+## 15. Out of scope
+
+Working capital and anything a lender needs, double-entry accounting, tax filing, VAT exports at launch, an accounting system or ERP (exports only), holding customers' money, and multi-currency invoices beyond NGN at first.

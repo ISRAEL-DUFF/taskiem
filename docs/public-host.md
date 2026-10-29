@@ -25,12 +25,20 @@ GRANT taskiem_public TO taskiem_public_login;
 ```
 
    Then set `TASKIEM_PUBLIC_DATABASE_URL` to that login. The server sets `taskiem_public` on every connection, and warns at start if it shares the other roles' login.
-2. **Run it.** Use `taskiem serve --role public`, or set `TASKIEM_PUBLIC_ENABLED=true` with `--role all`. It listens on `TASKIEM_PUBLIC_LISTEN` (`:8082`). Metrics, `/healthz`, `/readyz` and `/tls/ask` are on `TASKIEM_METRICS_LISTEN`.
+2. **Run it.** Use `taskiem serve --role public`, or set `TASKIEM_PUBLIC_ENABLED=true` with `--role all`. It listens on `TASKIEM_PUBLIC_LISTEN` (`:8082`). Metrics, `/healthz`, `/readyz` and `/tls/ask` are on `TASKIEM_METRICS_LISTEN`. `/readyz` answers 503 while shutting down, or while its database does not answer a ping within 2 seconds, since every page and form needs it; the `mail` role's does the same.
 3. **Kubernetes.** Set `public.enabled: true` and create the `public.existingSecret` Secret (default `taskiem-public`) holding `TASKIEM_PUBLIC_DATABASE_URL` and `TASKIEM_PUBLIC_KEY`. The main Secret holds the same `TASKIEM_PUBLIC_KEY`: the `api` role reads the orders the forms send ([storefronts](storefronts.md#orders-questions-and-call-backs)). With `networkPolicy.enabled`, set `networkPolicy.tlsProxyNamespace` to the namespace of the proxy that issues certificates.
 4. **In front of it**, a proxy that terminates TLS:
    - The preview domain uses one wildcard certificate (`*.<preview domain>`).
    - Businesses' own domains get certificates on demand, after asking `/tls/ask`. With Caddy, use `on_demand_tls { ask http://<public host>:9090/tls/ask }`. The [VM kit](vm.md#public-pages-storefronts-and-forms) does this for you.
    - Set `TASKIEM_TRUST_PROXY=true` behind it, so limits apply to visitors' addresses.
+
+## Themes
+
+Every page is drawn from the business's theme's own templates (`engine/publicweb/templates/clean/`, `bold/`, `editorial/`; [decision 0042](decisions/0042-public-page-themes.md)). What is the same in all of them, the head's tags, a form's hidden fields and the icons, is in `templates/shared/`. A page loads its theme's stylesheet and its colour's, `/_brand/1/<rrggbb>.css`: custom properties made from the colour's name alone, so it is the same for every business and cached for good.
+
+`/_preview/<page>?p=` draws a page in a look not yet saved, with sample content, for the web app's **Look** tab: the api role seals the look with the key both roles hold (`TASKIEM_PUBLIC_KEY`), it works for an hour, and only the app (`TASKIEM_PUBLIC_URL`) may frame it.
+
+The test suite runs once per theme in CI (`TASKIEM_TEST_THEME=bold go test ./engine/publicweb/`). `TASKIEM_PREVIEW_DIR=<folder> go test -run TestWritePreview ./engine/publicweb/` writes the main pages in every theme to a folder to look at (`python3 -m http.server` in it).
 
 ## Hosts
 
@@ -58,6 +66,9 @@ VALUES ('ada.shops.example.com', '<tenant id>', 'storefront', gen_random_uuid(),
 | `GET/POST /r/{token}`, `POST /r/{token}/code` | A `link` form through its one-time link. A link bound to a person asks for the code sent to them first |
 | `GET/POST /q/{token}`, `POST /q/{token}/code` | A form step's request: its questions, prefilled from the run; the code first when the step asks for one |
 | `GET /s/{reference}?k=` | A status link (`after.status: true`): the state in plain words and the workflow's latest message, nothing else |
+| `GET /i/{token}` | An [invoice's page](invoices.md#the-invoices-page), read-only, in the business's look: its lines, totals, status, due date and note, nothing about the customer. A malformed, unknown or draft's token answers the same 404 "This invoice was not found". Read with `taskiem_public_customer_invoice` (and `taskiem_public_brand` for the name); it does not need `TASKIEM_PUBLIC_KEY` |
+| `GET /r/{token}` | Also a school receipt's check ([receipts](schools.md#checking-a-receipt)): Valid or Voided, the school, the amount and the date, by `taskiem_public_school_receipt`; a token that is no receipt's falls through to the form link |
+| `GET /s/{token}`, `POST /s/{token}/paid`, `/plan`, `/link` | A school [family's page](schools.md#the-family-page) when the token is a family link's (32 characters; a status reference falls through). `taskiem_public_school_family` finds the link, expired or not; `_students`, `_invoices`, `_receipts` and `_requests` answer the family's record for a link that has not expired, with no names (they are in the link's view, sealed under a key made from the token, which only the page holds). The forms leave an ask in `school_family_inbox` through `taskiem_public_school_family_ask`, sealed under the inbox key (so they need `TASKIEM_PUBLIC_KEY`) and rate-limited per family in the function; the api role takes it (`schools.DrainFamilyInbox`) and records the claim or the plan request, or sends the new link. An expired link says "ask the school for a new link" and offers one; an unknown token gets the same words with no button |
 | `POST /report` | Reports a form. For now it is logged (`form host: a form was reported`) and answered 204; the operator console's queue comes later |
 
 How the pages behave:

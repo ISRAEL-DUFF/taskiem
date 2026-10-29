@@ -60,6 +60,52 @@
     },
     "settings": {
       "$ref": "#/$defs/settings"
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "description": "What the workflow gives back when another workflow uses it as a template step (docs/contracts/wd-v1.md, callable workflows): each an expression over its own top-level steps. A workflow with outputs and an inputs schema is callable.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "title",
+          "description",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "list",
+              "object"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "value": {
+            "$ref": "#/$defs/expr"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -204,7 +250,11 @@
             "subflow",
             "transform",
             "ai",
-            "form"
+            "form",
+            "capability",
+            "template",
+            "callback",
+            "respond"
           ]
         },
         "name": {
@@ -233,6 +283,27 @@
         },
         "on_error": {
           "$ref": "#/$defs/subflow"
+        },
+        "origin": {
+          "description": "Set when a template step is expanded (docs/contracts/wd-v1.md, template steps): the template a step came from, the template step it came from, and its id inside the template, under which its output is kept in its scope's results. Never written by hand.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "template",
+            "step"
+          ],
+          "properties": {
+            "template": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "step": {
+              "$ref": "#/$defs/stepId"
+            },
+            "id": {
+              "$ref": "#/$defs/stepId"
+            }
+          }
         }
       }
     },
@@ -451,6 +522,66 @@
           "then": {
             "$ref": "#/$defs/formStep"
           }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "capability"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/capabilityStep"
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "template"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/templateStep"
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "callback"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/callbackStep"
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "respond"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/respondStep"
+          }
         }
       ]
     },
@@ -495,6 +626,36 @@
             },
             "input": {
               "$ref": "#/$defs/values"
+            }
+          }
+        },
+        "capability": {
+          "description": "Set by capability expansion, never written by hand: the step stands for a capability, its input is the capability's, and the rail's mapping turns it into the action's input and the action's output back into the capability's.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uses",
+            "input",
+            "output"
+          ],
+          "properties": {
+            "uses": {
+              "type": "string"
+            },
+            "input": {
+              "type": "object",
+              "description": "The rail's mapping to the action's input (roots: input, steps)."
+            },
+            "output": {
+              "type": "object",
+              "description": "The rail's mapping to the capability's output (roots: input, output, steps)."
+            },
+            "steps": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/stepId"
+              },
+              "description": "The rail's step names (steps.<name>) for a composite, by the expanded step ids they stand for."
             }
           }
         }
@@ -1140,6 +1301,7 @@
       ]
     },
     "subflowStep": {
+      "description": "Runs another workflow of the business as its own run, a child of this one (docs/contracts/wd-v1.md, subflow steps): input is the child's run inputs; with wait (the default) the step waits for the child to end and its output is {run_id, status, outputs}; without, it completes once the child has started.",
       "type": "object",
       "required": [
         "type",
@@ -1156,17 +1318,19 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "workflow",
-            "version"
+            "workflow"
           ],
           "properties": {
             "workflow": {
               "type": "string",
-              "pattern": "^wf_[0-9A-Za-z]{1,40}$"
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "The workflow's id (the business's own; it must have a published version and a manual or subflow trigger)."
             },
             "version": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "description": "A version to run; without it, the version published when the step starts."
             },
             "wait": {
               "type": "boolean",
@@ -1211,6 +1375,7 @@
       ]
     },
     "aiStep": {
+      "description": "Asks an AI model at run time and gets a typed answer (docs/contracts/wd-v1.md, AI steps): the prompt and input, with personal data masked, go to the deployment's model; the output is the answer, matching output_schema.",
       "type": "object",
       "required": [
         "type",
@@ -1234,13 +1399,27 @@
             "prompt": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 65536
+              "maxLength": 65536,
+              "description": "What to ask the model: text, or an expression (=...) over this workflow. Personal data in it is masked."
             },
             "output_schema": {
-              "$ref": "#/$defs/jsonSchema"
+              "$ref": "#/$defs/jsonSchema",
+              "description": "The answer's shape: an object schema; the step's output is the answer, checked against it."
             },
             "model": {
-              "type": "string"
+              "type": "string",
+              "description": "A model this deployment offers for AI steps; without it, the deployment's default."
+            },
+            "personal_data": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "description": "Input fields whose personal data reaches the model as it is (decision 0050). Every other personal value, in the input and the prompt, is replaced by a placeholder, and put back in the answer."
             }
           }
         }
@@ -1272,7 +1451,9 @@
             "email",
             "subflow",
             "storefront",
-            "form"
+            "form",
+            "capability_event",
+            "invoice"
           ]
         },
         "config": {
@@ -1309,16 +1490,85 @@
                     "enum": [
                       "hmac",
                       "bearer",
+                      "basic",
+                      "jwt",
                       "mtls",
                       "none"
                     ]
+                  },
+                  "methods": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                      ]
+                    },
+                    "description": "The HTTP methods the webhook takes; POST when left out. A request without a body (a GET) has its query parameters as trigger.body."
+                  },
+                  "jwt": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "issuer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "audience": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "algorithms": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "enum": [
+                            "HS256",
+                            "HS384",
+                            "HS512",
+                            "RS256",
+                            "RS384",
+                            "RS512",
+                            "ES256",
+                            "ES384"
+                          ]
+                        }
+                      }
+                    },
+                    "description": "With auth jwt: the iss and aud the token must carry, and the algorithms allowed (by default those the key fits)."
+                  },
+                  "cors": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "origins"
+                    ],
+                    "properties": {
+                      "origins": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "description": "Web pages at these origins may call the webhook from a browser; * for any."
                   },
                   "dedup": {
                     "$ref": "#/$defs/expr"
                   },
                   "respond": {
                     "type": "boolean",
-                    "default": false
+                    "default": false,
+                    "description": "The caller waits (up to 30 seconds) for a respond step's answer instead of a 202 with the run id."
                   }
                 }
               }
@@ -1501,6 +1751,38 @@
         },
         {
           "if": {
+            "properties": {
+              "type": {
+                "const": "invoice"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "config"
+            ],
+            "properties": {
+              "config": {
+                "description": "Starts a run in prod on one of the business's invoices (docs/invoices.md): event paid, when it is paid in full, once per invoice; event payment, for every payment counted towards it, once per payment part. trigger.body is the invoice, with the payment and its receipt for the payment event.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "enum": [
+                      "paid",
+                      "payment"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
             "required": [
               "type"
             ],
@@ -1645,6 +1927,58 @@
                       "ignore"
                     ],
                     "default": "ignore"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "capability_event"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "config"
+            ],
+            "properties": {
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "events"
+                ],
+                "description": "Starts on normalised events (schemas/capabilities-v1.json), whichever connector the business connected sends them: a rail's payment events, or the books' (books.*, decision 0051); each environment's connections that send them (or the one named).",
+                "properties": {
+                  "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "payout.settled",
+                        "payout.failed",
+                        "payout.reversed",
+                        "payment.received",
+                        "payment.returned",
+                        "refund.pending",
+                        "refund.processed",
+                        "refund.failed",
+                        "virtual_account.credited",
+                        "pos.sale",
+                        "books.invoice.created",
+                        "books.invoice.paid",
+                        "books.payment.recorded"
+                      ]
+                    }
+                  },
+                  "connection": {
+                    "type": "string",
+                    "description": "One connection to listen on; left out, every connection whose rail sends the events."
                   }
                 }
               }
@@ -1959,6 +2293,191 @@
                 "fail",
                 "continue"
               ]
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/stepCommon"
+        }
+      ]
+    },
+    "capabilityStep": {
+      "description": "A capability (schemas/capabilities-v1.json) done by whichever connector the connection is: a rail for paying and collecting, the books (Zoho Books, QuickBooks) for books_*; expanded into that connector's own action when a run starts (docs/contracts/wd-v1.md, capability steps).",
+      "type": "object",
+      "required": [
+        "type",
+        "uses"
+      ],
+      "properties": {
+        "type": {
+          "const": "capability"
+        },
+        "uses": {
+          "enum": [
+            "balance",
+            "resolve_account",
+            "list_banks",
+            "pay_bank",
+            "pay_wallet",
+            "pay_mobile_money",
+            "get_payout",
+            "pay_many",
+            "collect_link",
+            "collect_transfer",
+            "collect_push",
+            "get_payment",
+            "virtual_account",
+            "list_credits",
+            "refund",
+            "books_customer",
+            "books_invoice",
+            "books_payment",
+            "books_sale",
+            "books_expense",
+            "books_bill",
+            "books_accounts",
+            "books_items",
+            "books_taxes",
+            "await_settlement",
+            "await_reversal",
+            "await_payment"
+          ]
+        },
+        "connection": {
+          "type": "string",
+          "description": "Connection name in the run's environment; defaults to the only one whose rail can do it. await_settlement and await_reversal default to the connection of the payment they follow, await_payment to that of the collect_link it waits on."
+        },
+        "input": {
+          "$ref": "#/$defs/values"
+        },
+        "effect": {
+          "$ref": "#/$defs/effect"
+        }
+      },
+      "unevaluatedProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/stepCommon"
+        }
+      ]
+    },
+    "templateStep": {
+      "description": "A callable template (templates/, decision 0047), or a callable workflow of the business (decision 0048), used as a step: expanded into its steps when the workflow is deployed, their ids prefixed with this step's id and two underscores; the step's output is its outputs (docs/contracts/wd-v1.md, template steps).",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "template"
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "description": "The callable template's id (templates/). Exactly one of template and workflow."
+        },
+        "params": {
+          "type": "object",
+          "description": "The template's parameters, as the Start page takes them: values, never expressions."
+        },
+        "input": {
+          "$ref": "#/$defs/values",
+          "description": "The template's run inputs, as literals or expressions over this workflow."
+        },
+        "workflow": {
+          "type": "string",
+          "format": "uuid",
+          "description": "A callable workflow of the business (one with outputs and a published version): its id. Exactly one of template and workflow."
+        }
+      },
+      "unevaluatedProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/stepCommon"
+        }
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "template"
+          ]
+        },
+        {
+          "required": [
+            "workflow"
+          ]
+        }
+      ]
+    },
+    "callbackStep": {
+      "description": "Waits for another system to call the run back (docs/contracts/wd-v1.md, callback steps): the step's address, run.callbacks.<id>, is sent to that system by an earlier step; a POST to it is the step's output.",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "callback"
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeout": {
+              "$ref": "#/$defs/duration",
+              "description": "How long to wait for the call (default 7d)."
+            },
+            "on_timeout": {
+              "enum": [
+                "fail",
+                "continue"
+              ],
+              "default": "fail",
+              "description": "continue: the step completes with {timed_out: true} instead of failing."
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/stepCommon"
+        }
+      ]
+    },
+    "respondStep": {
+      "description": "Answers the webhook call that started the run (docs/contracts/wd-v1.md, respond steps): only in a workflow whose webhook trigger has respond: true. The caller gets this status, headers and body; the run carries on.",
+      "type": "object",
+      "required": [
+        "type",
+        "config"
+      ],
+      "properties": {
+        "type": {
+          "const": "respond"
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "body"
+          ],
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 599,
+              "default": 200
+            },
+            "headers": {
+              "$ref": "#/$defs/values",
+              "description": "Response headers; only Content-Type, Location, Cache-Control and X- headers are sent."
+            },
+            "body": {
+              "description": "The response body: an object or list is sent as JSON, a string as text; values may be expressions."
             }
           }
         }

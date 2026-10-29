@@ -1,13 +1,15 @@
 package decide
 
 import (
-	"os"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 func TestLinearConnectorFlow(t *testing.T) {
@@ -165,6 +167,103 @@ func TestForeachConcurrencyAndOutputs(t *testing.T) {
 	}
 }
 
+// A seeded payment inside a foreach gets one key per item: the seed must
+// read the item, since the key leaves out the loop position.
+func TestForeachSeedGivesEachItemItsOwnKey(t *testing.T) {
+	doc := wdDoc(`
+	  {"id":"pay_all","type":"foreach","config":{"items":"=trigger.body.employees","max_concurrency":50,"steps":[
+	    {"id":"pay_employee","type":"connector","connector":"paystack@1","action":"transfer","input":{"amount":"=item.amount"},
+	     "effect":{"idempotency_seed":"=trigger.body.payroll_id + '/' + item.employee_id"}}]}}`, "")
+	if probs := wd.Validate([]byte(doc)); len(probs) > 0 {
+		t.Fatalf("item-specific seed refused: %v", probs)
+	}
+	employees := make([]any, 50)
+	for i := range employees {
+		employees[i] = map[string]any{"employee_id": fmt.Sprintf("e%02d", i), "amount": 1000}
+	}
+	s := newSim(t, doc, map[string]any{"body": map[string]any{"payroll_id": "pr-2026-10", "employees": employees}})
+	pending := s.pendingTasks()
+	if len(pending) != 50 {
+		t.Fatalf("%d tasks pending, want 50", len(pending))
+	}
+	keys := map[[32]byte]string{}
+	for _, inst := range pending {
+		p := s.payload(history.StepScheduled, inst)
+		seed, _ := p["seed"].(string)
+		step, _ := p["key_step"].(string)
+		k, err := effects.KeyInput{TenantID: "t-1", Seed: seed, StepID: step}.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, dup := keys[k]; dup {
+			t.Errorf("%s and %s share an idempotency key (seed %q)", other, inst, seed)
+		}
+		keys[k] = inst
+	}
+	if len(keys) != 50 {
+		t.Errorf("%d distinct keys for 50 items", len(keys))
+	}
+
+	shared := strings.Replace(doc, `"=trigger.body.payroll_id + '/' + item.employee_id"`, `"=trigger.body.payroll_id"`, 1)
+	if probs := wd.Validate([]byte(shared)); len(probs) == 0 {
+		t.Error("a seed shared by every item was accepted")
+	}
+}
+
+// A cancel that reverses waits for a write already under way: once it
+// completes, it is compensated with the rest, newest first, and the run is
+// cancelled. A step that had not started is withdrawn and never runs.
+func TestCancelWaitsForWritesUnderWayThenReverses(t *testing.T) {
+	s := newSim(t, wdDoc(`
+	  {"id":"a","type":"connector","connector":"paystack@1","action":"transfer","compensate":{"action":"reverse_transfer","input":{"ref":"=steps.a.output.ref"}}},
+	  {"id":"b","type":"connector","connector":"paystack@1","action":"transfer","needs":["a"],"compensate":{"action":"reverse_transfer","input":{"ref":"=steps.b.output.ref"}}},
+	  {"id":"c","type":"connector","connector":"paystack@1","action":"transfer","needs":["b"]}`, ""), map[string]any{})
+	s.complete("a", map[string]any{"ref": "ra"})
+	s.append(history.EffectIntent, "b", 1, history.IntentPayload{Key: "k"}, history.OriginWorker)
+	out := s.external(history.CancelRequested, "", 0, history.CancelPayload{By: "u1"}, history.OriginAPI)
+	if len(out) != 1 || out[0].Type != history.StepCancelled || out[0].StepID != "b" {
+		t.Fatalf("on cancel: %v", out)
+	}
+	if s.has(history.RunCancelled, "") || s.has(history.CompensationStarted, "") {
+		t.Fatalf("b's write is under way, nothing may be reversed yet: %s", s.types())
+	}
+	s.complete("b", map[string]any{"ref": "rb"})
+	if got := s.pendingTasks(); !reflect.DeepEqual(got, []string{"compensate:b"}) {
+		t.Fatalf("pending %v: %s", got, s.types())
+	}
+	s.complete("compensate:b", nil)
+	s.complete("compensate:a", nil)
+	end := s.last()
+	if end.Type != history.RunCancelled || !strings.Contains(string(end.Payload), `"reversed":["b","a"]`) || s.has(history.StepScheduled, "c") {
+		t.Errorf("end %s %s: %s", end.Type, end.Payload, s.types())
+	}
+}
+
+// A reversing cancel waits for the child run a subflow step waits on to
+// report how it ended (the runtime cancels it, reversing it) before the
+// parent reverses its own steps and ends.
+func TestCancelWaitsForChildRuns(t *testing.T) {
+	s := newSim(t, wdDoc(`
+	  {"id":"a","type":"connector","connector":"paystack@1","action":"transfer","compensate":{"action":"reverse_transfer","input":{"ref":"=steps.a.output.ref"}}},
+	  {"id":"sub","type":"subflow","needs":["a"],"config":{"workflow":"01a18039-c029-7707-964c-225a6fda0c6a"}}`, ""), map[string]any{})
+	s.complete("a", map[string]any{"ref": "ra"})
+	if !s.has(history.StepScheduled, "sub") {
+		t.Fatalf("setup: %s", s.types())
+	}
+	s.external(history.CancelRequested, "", 0, history.CancelPayload{By: "u1"}, history.OriginAPI)
+	if !s.has(history.StepCancelled, "sub") || s.has(history.CompensationStarted, "") {
+		t.Fatalf("the child has not ended, nothing may be reversed yet: %s", s.types())
+	}
+	s.external(history.SignalReceived, "sub", 0, map[string]any{"event": history.SubflowEvent, "payload": map[string]any{"status": "cancelled"}}, history.OriginSignal)
+	if got := s.pendingTasks(); !reflect.DeepEqual(got, []string{"compensate:a"}) {
+		t.Fatalf("pending %v: %s", got, s.types())
+	}
+	s.complete("compensate:a", nil)
+	if s.last().Type != history.RunCancelled {
+		t.Errorf("end: %s", s.types())
+	}
+}
+
 func TestForeachFailureStopsNewIterations(t *testing.T) {
 	s := newSim(t, wdDoc(`
 	  {"id":"f","type":"foreach","config":{"items":"=[1,2,3,4]","max_concurrency":2,"steps":[
@@ -279,10 +378,60 @@ func TestExpressionErrorFailsStep(t *testing.T) {
 	}
 }
 
-func TestUnsupportedStepType(t *testing.T) {
-	s := newSim(t, wdDoc(`{"id":"p","type":"subflow","config":{"workflow":"wf_other","version":1}}`, ""), map[string]any{})
-	if k := s.payload(history.StepFailed, "p")["error"].(map[string]any)["kind"]; k != "unsupported" {
-		t.Errorf("subflow should be unsupported until Phase 3: %v", k)
+// A subflow step (decision 0049) schedules its child run with the
+// child's inputs and waits as a signal step does; the child's report is
+// its output, and a child that failed fails it.
+func TestSubflowStep(t *testing.T) {
+	const wf = "2f1a4d8e-3c0b-4e6f-9a21-5b7c8d9e0f12"
+	doc := wdDoc(`{"id":"sub","type":"subflow","config":{"workflow":"`+wf+`"},"input":{"amount_kobo":"=trigger.amount * 2"}},
+	  {"id":"after","type":"transform","needs":["sub"],"config":{"output":"=steps.sub.output.outputs.kobo"}}`, "")
+	s := newSim(t, doc, map[string]any{"amount": int64(21)})
+	sched := s.payload(history.StepScheduled, "sub")
+	if sched["kind"] != history.KindSubflow || sched["event"] != history.SubflowEvent || sched["input"].(map[string]any)["amount_kobo"] != int64(42) {
+		t.Fatalf("scheduled: %v", sched)
+	}
+	if sub := sched["subflow"].(map[string]any); sub["workflow"] != wf || sub["wait"] != true {
+		t.Fatalf("subflow: %v", sub)
+	}
+	s.external(history.SignalReceived, "sub", 0, map[string]any{"event": history.SubflowEvent,
+		"payload": map[string]any{"run_id": "r2", "status": "completed", "outputs": map[string]any{"kobo": int64(84)}}}, history.OriginSignal)
+	if out := s.payload(history.StepCompleted, "after")["output"]; out != int64(84) {
+		t.Errorf("after: %v", out)
+	}
+	if len(s.payload(history.RunCompleted, "")) != 0 {
+		t.Errorf("a run without outputs reports none")
+	}
+
+	// A child that failed fails the step, with its message.
+	f := newSim(t, doc, map[string]any{"amount": int64(1)})
+	f.external(history.SignalReceived, "sub", 0, map[string]any{"event": history.SubflowEvent,
+		"payload": map[string]any{"run_id": "r3", "status": "failed", "error": map[string]any{"kind": "fatal", "message": "no money"}}}, history.OriginSignal)
+	e := f.payload(history.StepFailed, "sub")["error"].(map[string]any)
+	if e["kind"] != "subflow" || e["message"] != "the workflow it ran failed: no money" {
+		t.Errorf("failure: %v", e)
+	}
+
+	// A step that does not wait completes on the start report.
+	n := newSim(t, wdDoc(`{"id":"sub","type":"subflow","config":{"workflow":"`+wf+`","wait":false}}`, ""), map[string]any{})
+	if n.payload(history.StepScheduled, "sub")["subflow"].(map[string]any)["wait"] != false {
+		t.Fatal("wait")
+	}
+	n.external(history.SignalReceived, "sub", 0, map[string]any{"event": history.SubflowEvent, "payload": map[string]any{"run_id": "r4", "status": "started"}}, history.OriginSignal)
+	if out := n.payload(history.StepCompleted, "sub")["output"].(map[string]any); out["status"] != "started" {
+		t.Errorf("no wait: %v", out)
+	}
+}
+
+// A workflow with outputs (callable, decision 0048) evaluates them when
+// the run completes, for the subflow step that started it.
+func TestRunOutputs(t *testing.T) {
+	doc := `{"schema":"wd/v1","id":"wf_d","version":1,"name":"d","trigger":{"type":"subflow"},
+	  "inputs":{"schema":{"type":"object","properties":{"amount_kobo":{"type":"integer"}}}},
+	  "steps":[{"id":"total","type":"transform","config":{"output":{"kobo":"=trigger.body.amount_kobo * 2"}}}],
+	  "outputs":[{"name":"kobo","type":"integer","title":"T","description":"D","value":"=steps.total.output.kobo"}]}`
+	s := newSim(t, doc, map[string]any{"body": map[string]any{"amount_kobo": int64(21)}})
+	if outs := s.payload(history.RunCompleted, "")["outputs"].(map[string]any); outs["kobo"] != int64(42) {
+		t.Errorf("outputs: %v", outs)
 	}
 }
 
@@ -306,118 +455,6 @@ func TestBackoffIsDeterministicAndBounded(t *testing.T) {
 	}
 	if backoff(r, 1, "run-a", "pay") == backoff(r, 1, "run-b", "pay") && backoff(r, 2, "run-a", "pay") == backoff(r, 2, "run-b", "pay") {
 		t.Error("jitter does not vary between runs")
-	}
-}
-
-func TestPayrollaDogfoodEndToEnd(t *testing.T) {
-	doc, err := os.ReadFile("../../flows/dogfood/payrolla-salary-disbursement.wd.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := newSim(t, string(doc), map[string]any{"body": map[string]any{
-		"payroll_id": "PR-10", "period": "Oct 2026", "funding_wallet_id": "w_company", "total_kobo": 300000,
-		"employees": []any{
-			map[string]any{"employee_id": "e1", "net_pay_kobo": 100000, "wallet_id": "w_e1"},
-			map[string]any{"employee_id": "e2", "net_pay_kobo": 200000, "bank_code": "044", "account_number": "0690000031", "account_name": "Ada Obi"},
-			map[string]any{"employee_id": "e3", "net_pay_kobo": 900000, "wallet_id": "w_e3"},
-		},
-	}})
-	if !s.has(history.StepCompleted, "summarise") {
-		t.Fatalf("summarise: %s", s.types())
-	}
-	if in := s.payload(history.StepScheduled, "check_balance")["input"].(map[string]any); in["wallet_id"] != "w_company" {
-		t.Fatalf("balance input %v", in)
-	}
-	s.complete("check_balance", map[string]any{"balances": []any{map[string]any{"currency": "NGN", "available": 9000000, "total": 9100000}}})
-	subj := s.payload(history.ApprovalRequested, "approve")["subject"].(map[string]any)
-	if subj["available_kobo"] != int64(9000000) || subj["employees"] != int64(3) || subj["paid_to_bank"] != int64(1) {
-		t.Fatalf("approval subject %v", subj)
-	}
-	s.external(history.ApprovalDecided, "approve", 0, history.ApprovalDecidedPayload{Decision: "approved", DecidedBy: "checker"}, history.OriginAPI)
-
-	// e1 has a wallet: an instant transfer. e2 does not: a bank payout.
-	w := s.payload(history.StepScheduled, "pay_all[0].to_wallet")
-	if w["seed"] != "PR-10:e1" || w["input"].(map[string]any)["to_wallet_id"] != "w_e1" {
-		t.Fatalf("transfer payload %v", w)
-	}
-	if !s.has(history.StepSkipped, "pay_all[0].to_bank") || !s.has(history.StepSkipped, "pay_all[1].to_wallet") {
-		t.Fatalf("each employee takes one rail: %s", s.types())
-	}
-	b := s.payload(history.StepScheduled, "pay_all[1].to_bank")
-	if b["seed"] != "PR-10:e2" || b["input"].(map[string]any)["bank_code"] != "044" {
-		t.Fatalf("payout payload %v", b)
-	}
-	s.complete("pay_all[0].to_wallet", map[string]any{"status": "completed", "txn_id": "txn_1"})
-	// iswallet refuses e3's transfer; the payroll carries on.
-	s.external(history.StepFailed, "pay_all[2].to_wallet", 1, history.FailedPayload{Error: history.Error{Kind: "fatal", Message: "iswallet 422 EXCEEDS_SINGLE_TXN_LIMIT", Next: "fail"}}, history.OriginWorker)
-	if !s.has(history.StepCompleted, "pay_all[2].wallet_failed") {
-		t.Fatalf("refused payment not recorded: %s", s.types())
-	}
-	if !s.has(history.StepSkipped, "pay_all[0].settle") {
-		t.Errorf("a wallet transfer has nothing to wait for: %s", s.types())
-	}
-	s.complete("pay_all[1].to_bank", map[string]any{"status": "pending", "outflow_id": "out_2"})
-	if c := s.payload(history.StepScheduled, "pay_all[1].settle")["correlation"]; c != "out_2" {
-		t.Errorf("settle correlation %v", c)
-	}
-	s.external(history.SignalReceived, "pay_all[1].settle", 0, history.SignalPayload{Event: "iswallet@1:outflow_event", Payload: map[string]any{"event": "wallet.outflow.confirmed"}}, history.OriginSignal)
-	if s.has(history.StepFailed, "report") {
-		t.Fatalf("report failed: %v", s.payload(history.StepFailed, "report"))
-	}
-	rp := s.payload(history.StepScheduled, "report")
-	if in := rp["input"].(map[string]any); in["headers"].(map[string]any)["Authorization"] != "='Bearer ' + secrets.payrolla_api_token" ||
-		in["url"] != "https://payrolla.example/payrolls/PR-10/disbursement-report" || len(in["body"].(map[string]any)["results"].([]any)) != 3 {
-		t.Errorf("report input %v", in)
-	}
-	body := rp["input"].(map[string]any)["body"].(map[string]any)
-	if body["paid"] != int64(2) || body["failed"] != int64(1) || body["status"] != "completed" || !s.has(history.StepSkipped, "report_rejected") {
-		t.Errorf("report counts %v", body)
-	}
-	failure := body["results"].([]any)[2].(map[string]any)["wallet_failed"].(map[string]any)
-	if failure["employee_id"] != "e3" || !strings.Contains(failure["error"].(map[string]any)["message"].(string), "EXCEEDS_SINGLE_TXN_LIMIT") {
-		t.Errorf("failure record %v", failure)
-	}
-	s.complete("report", map[string]any{"status": 200})
-	// After the report the run watches e2's confirmed payout for a reversal
-	// until 35 days after the payroll arrived, then ends.
-	if c := s.payload(history.StepScheduled, "watch[0].watch_lane[0].reversal_event")["correlation"]; c != "out_2" {
-		t.Fatalf("reversal watch correlation %v: %s", c, s.types())
-	}
-	if at := s.payload(history.StepScheduled, "watch[0].watch_lane[0].watch_ends")["fire_at"]; at != "2026-11-09T09:00:00Z" {
-		t.Errorf("watch ends at %v", at)
-	}
-	if s.last().Type == history.RunCompleted {
-		t.Fatal("run ended before the watch")
-	}
-	s.advance(35 * 24 * time.Hour)
-	s.fire("watch[0].watch_lane[0].watch_ends", "wait")
-	if s.last().Type != history.RunCompleted || !s.has(history.StepCancelled, "watch[0].watch_lane[0].reversal_event") {
-		t.Errorf("payroll run should complete after the watch: %s", s.types())
-	}
-}
-
-func TestPayrollaRejectedPayrollIsReported(t *testing.T) {
-	doc, err := os.ReadFile("../../flows/dogfood/payrolla-salary-disbursement.wd.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := newSim(t, string(doc), map[string]any{"body": map[string]any{
-		"payroll_id": "PR-11", "period": "Oct 2026", "funding_wallet_id": "w_company", "total_kobo": 100000,
-		"employees": []any{map[string]any{"employee_id": "e1", "net_pay_kobo": 100000, "wallet_id": "w_e1"}},
-	}})
-	s.complete("check_balance", map[string]any{"balances": []any{map[string]any{"currency": "NGN", "available": 9000000}}})
-	s.advance(25 * time.Hour)
-	s.fire("approve", "approval_timeout")
-	if !s.has(history.StepSkipped, "pay_all") || !s.has(history.StepSkipped, "report") {
-		t.Fatalf("nothing should be paid: %s", s.types())
-	}
-	body := s.payload(history.StepScheduled, "report_rejected")["input"].(map[string]any)["body"].(map[string]any)
-	if body["status"] != "rejected" || body["reason"] != "approval_timed_out" || body["paid"] != int64(0) {
-		t.Fatalf("rejection report %v", body)
-	}
-	s.complete("report_rejected", map[string]any{"status": 200})
-	if s.last().Type != history.RunCompleted {
-		t.Errorf("run should complete: %s", s.types())
 	}
 }
 

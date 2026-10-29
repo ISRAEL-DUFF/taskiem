@@ -3,8 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
-import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
-import type { Table } from "../lib/tables";
+import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
+import { isKept, type Table } from "../lib/tables";
 import { DAYS, MAX_OPENINGS, columnsFor, thumb, tidy, type Storefront as SF } from "../lib/storefront";
 import { customerLine, orderStatus, type Order } from "../lib/orders";
 import {
@@ -75,7 +75,7 @@ export function StorefrontBookings() {
       {sf.data && (
         <>
           <BookingList />
-          <BookingSettings initial={sf.data} tables={tables.data?.tables} tablesError={tables.error} />
+          <BookingSettings initial={sf.data} tables={tables.data?.tables.filter((t) => !isKept(t))} tablesError={tables.error} />
         </>
       )}
     </>
@@ -137,46 +137,35 @@ function BookingList() {
       {groups?.map((g) => (
         <div key={g.day} className="sf-booking-day">
           <h3 id={`sf-day-${g.day}`}>{g.label}</h3>
-          <table className="cards" aria-labelledby={`sf-day-${g.day}`}>
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Service</th>
-                <th scope="col">Customer</th>
-                <th scope="col">Status</th>
-                <th scope="col">Reference</th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {g.bookings.map((b) => (
-                <tr key={b.id} data-testid="booking">
-                  <td className="primary" data-label="Time">
-                    {timeSpan(b)}
-                  </td>
-                  <td data-label="Service">{b.service_name || <span className="hint">—</span>}</td>
-                  <td data-label="Customer">{customerLine(b.customer)}</td>
-                  <td data-label="Status">
-                    <StatusBadge status={b.status} />
-                  </td>
-                  <td data-label="Reference">
-                    <Link to={`/storefront/orders/${encodeURIComponent(b.reference)}`}>{b.reference}</Link>
-                  </td>
-                  <td data-label="Actions">
-                    <BookingActions
-                      booking={b}
-                      onChanged={(msg) => {
-                        setNotice(msg);
-                        list.reload();
-                      }}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Items label={g.label}>
+            {g.bookings.map((b) => (
+              <Row
+                key={b.id}
+                testid="booking"
+                icon="clock"
+                tone={b.status === "cancelled" ? "muted" : undefined}
+                title={
+                  <>
+                    {timeSpan(b)} · {b.service_name || "Booking"}
+                  </>
+                }
+                side={<StatusBadge status={b.status} />}
+                sub={
+                  <span className="sub">
+                    {customerLine(b.customer)} · <Link to={`/storefront/orders/${encodeURIComponent(b.reference)}`}>{b.reference}</Link>
+                  </span>
+                }
+              >
+                <BookingActions
+                  booking={b}
+                  onChanged={(msg) => {
+                    setNotice(msg);
+                    list.reload();
+                  }}
+                />
+              </Row>
+            ))}
+          </Items>
         </div>
       ))}
     </section>
@@ -237,7 +226,7 @@ function CancelDialog({ booking, onClose, onDone }: { booking: Order; onClose: (
           type="button"
           className="danger"
           disabled={act.busy}
-          onClick={() => void act.run(async () => onDone((await tidy(post<{ booking: Order }>(`/v1/storefront/bookings/${encodeURIComponent(booking.reference)}/cancel`))).booking))}
+          onClick={() => void act.run(async () => onDone((await tidy(post<{ booking: Order }>(`/v1/storefront/bookings/${encodeURIComponent(booking.reference)}/cancel`))).booking), "Booking cancelled")}
         >
           {act.busy ? "Cancelling…" : "Cancel the booking"}
         </button>
@@ -266,6 +255,7 @@ function MoveDialog({ booking, onClose, onDone }: { booking: Order; onClose: () 
               (await tidy(post<{ booking: Order }>(`/v1/storefront/bookings/${encodeURIComponent(booking.reference)}/move`, { starts_at: lagosInstant(day, time) })))
                 .booking,
             ),
+            "Booking moved",
           );
         }}
       >
@@ -347,7 +337,7 @@ function BookingSettings({ initial, tables, tablesError }: { initial: SF; tables
       setForm(settingsFrom(out));
       setTick((n) => n + 1);
       setNotice(published ? "Saved; your page is updated." : "Saved. Bookings show on your page once you publish it and switch on the booking form.");
-    });
+    }, false);
 
   /** Makes the services' table and maps it, as chat does. */
   const makeServices = () =>
@@ -359,7 +349,7 @@ function BookingSettings({ initial, tables, tablesError }: { initial: SF; tables
       setForm(settingsFrom(out));
       setTick((n) => n + 1);
       setNotice("Your services list is ready: add what customers can book below.");
-    });
+    }, "Services made");
 
   return (
     <form
@@ -529,7 +519,7 @@ function ServicesPreview({ tick, table, columns, stale }: { tick: number; table:
       setPrice("");
       await tidy(post("/v1/storefront/catalogue/refresh"));
       svc.reload();
-    });
+    }, "Added");
   };
   const removeService = (id: string, label: string) =>
     confirm(`Remove ${label} from what customers can book?`) &&
@@ -537,12 +527,12 @@ function ServicesPreview({ tick, table, columns, stale }: { tick: number; table:
       await tidy(del(`/v1/tables/${table}/rows/${encodeURIComponent(id)}`));
       await tidy(post("/v1/storefront/catalogue/refresh"));
       svc.reload();
-    });
+    }, "Deleted");
   const refresh = () =>
     act.run(async () => {
       await tidy(post("/v1/storefront/catalogue/refresh"));
       svc.reload();
-    });
+    }, "Refreshed");
   const shown = svc.data;
   return (
     <div className="sf-copy">

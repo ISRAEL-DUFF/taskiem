@@ -10,6 +10,15 @@ import (
 // CSP is the Content-Security-Policy sent with every response.
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
+// AppCSP is CSP that may also frame frames, origins like
+// https://forms.example.com: the public host's previews of a look (N13).
+func AppCSP(frames []string) string {
+	if len(frames) == 0 {
+		return CSP
+	}
+	return CSP + "; frame-src 'self' " + strings.Join(frames, " ")
+}
+
 // Set writes the security headers to h.
 func Set(h http.Header) {
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -57,13 +66,15 @@ const PublicCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-
 	"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // SetPublic writes a public page's headers: Set's, with the public policy,
-// a browsing context of its own, and no access to the camera, microphone,
-// location or payment APIs.
+// a browsing context of its own, and no access to the camera, microphone
+// or payment APIs. Location is the page's own, never a frame's: an order
+// form offers "use my location" for the rider's map pin (dispatch D2),
+// asked by the browser and never required.
 func SetPublic(h http.Header) {
 	Set(h)
 	h.Set("Content-Security-Policy", PublicCSP)
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
 }
 
 // PublicEmbedCSP is PublicCSP for a public /embed/ page: framed only by

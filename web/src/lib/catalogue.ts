@@ -124,3 +124,69 @@ export function diffLines(d: Diff): string[] {
   if (out.length === 0) out.push("No change to hosts, actions or classes");
   return out;
 }
+
+// --- Taskiem's own connectors (decision 0044) ---
+
+export type Kind = "rail" | "product" | "tool";
+
+/** The groups the catalogue shows Taskiem's own connectors in, in order. */
+export const KINDS: { kind: Kind; title: string; help: string }[] = [
+  { kind: "rail", title: "Payments and banking", help: "Services that move money. Taskiem builds payments, payouts and payroll on them." },
+  { kind: "product", title: "Apps", help: "Apps that run a whole job themselves. Taskiem connects to them and works around them." },
+  { kind: "tool", title: "Messages, records and other tools", help: "Sheets, email, chat and other services your workflows use." },
+];
+
+interface Listed {
+  id: string;
+  name: string;
+  kind?: Kind;
+  category?: string;
+  description?: string;
+  capabilities?: string[];
+}
+
+/** What a rail's capabilities (schemas/capabilities-v1.json) let a
+ * business do, in the order the catalogue says them. */
+const CAPABILITY_WORDS: [string, string][] = [
+  ["pay_bank", "pay bank accounts"],
+  ["pay_wallet", "pay wallets"],
+  ["pay_mobile_money", "pay mobile money"],
+  ["pay_many", "pay a list in one batch"],
+  ["collect_link", "take payments by link"],
+  ["collect_push", "take payments by phone prompt"],
+  ["collect_transfer", "take payments by bank transfer"],
+  ["virtual_account", "give customers account numbers"],
+  ["refund", "refund payments"],
+  ["balance", "check the balance"],
+  ["resolve_account", "check account names"],
+  ["books_invoice", "record invoices in the books"],
+  ["books_payment", "record payments in the books"],
+  ["books_sale", "record the day's takings"],
+  ["books_expense", "record expenses"],
+  ["books_bill", "record supplier bills"],
+];
+
+/** "Can pay bank accounts, …": what a rail can do, or "" for none. The
+ * lookups (get_payout, get_payment, list_banks) go without saying. */
+export function capabilityLine(capabilities: string[] | undefined): string {
+  const words = CAPABILITY_WORDS.filter(([c]) => capabilities?.includes(c)).map(([, w]) => w);
+  if (words.length === 0) return "";
+  const last = words.pop();
+  return `Can ${words.length > 0 ? `${words.join(", ")} and ${last}` : last}.`;
+}
+
+/** Taskiem's own connectors (not an organisation's own `x_` ones nor
+ * installed catalogue `p_` ones), matching a search, by kind, each
+ * sorted by name. */
+export function builtInByKind<T extends Listed>(connectors: T[], search: string): Record<Kind, T[]> {
+  const q = search.trim().toLowerCase();
+  const out: Record<Kind, T[]> = { rail: [], product: [], tool: [] };
+  for (const c of connectors) {
+    if (c.id.startsWith("x_") || c.id.startsWith("p_")) continue;
+    const text = `${c.name} ${c.id} ${c.description ?? ""} ${(c.category ?? "").replaceAll("_", " ")} ${capabilityLine(c.capabilities)}`.toLowerCase();
+    if (q && !text.includes(q)) continue;
+    out[c.kind ?? "tool"].push(c);
+  }
+  for (const k of Object.keys(out) as Kind[]) out[k].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return out;
+}

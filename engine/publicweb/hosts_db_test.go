@@ -160,7 +160,24 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Own domains (S6): a storefront's primary domain, where its other hosts redirect.
 		"taskiem_public_storefront_domain(uuid)": true,
 		// Email triggers (N10): the mail role checks a recipient and leaves a sealed message.
-		"taskiem_mail_recipient(text)": true, "taskiem_mail_receive(uuid,uuid,bytea,bytea,bytea)": true}
+		"taskiem_mail_recipient(text)": true, "taskiem_mail_receive(uuid,uuid,bytea,bytea,bytea)": true, "taskiem_public_brand(uuid)": true,
+		// Updates for people outside a business (N11): a thank-you page's or standing page's link codes, where they point.
+		"taskiem_reach_code_put(bytea,uuid,text,bytea)": true, "taskiem_reach_targets(uuid)": true, "taskiem_reach_page(text)": true,
+		// Invoices (decision 0045, T3): an invoice's page, by its token, with nothing personal.
+		"taskiem_public_customer_invoice(bytea)": true,
+		// Paying an invoice (T4): asking for an account number or a payment link, and what the page shows of them.
+		"taskiem_public_invoice_request(bytea,text,bigint)": true, "taskiem_public_invoice_payment(bytea)": true,
+		"taskiem_public_order_request(text,bytea)": true, "taskiem_public_order_payment(text,bytea)": true,
+		// Rating a delivery from the status page (dispatch D5).
+		"taskiem_public_order_rate(text,bytea,integer)": true, "taskiem_public_order_delivery(text,bytea)": true,
+		// The customer's own account number on their invoice's page (W3): the number and bank only.
+		"taskiem_public_invoice_own_account(bytea)": true,
+		// A school receipt's verification page (B5): Valid or Voided, the school, the amount and the date, by the receipt's token.
+		"taskiem_public_school_receipt(bytea)": true,
+		// A school family's page (B6): the link, the family's students, invoices, receipts and requests, and what its forms send to the inbox.
+		"taskiem_public_school_family(bytea)": true, "taskiem_public_school_family_students(bytea)": true, "taskiem_public_school_family_invoices(bytea)": true,
+		"taskiem_public_school_family_receipts(bytea)": true, "taskiem_public_school_family_requests(bytea)": true,
+		"taskiem_public_school_family_ask(bytea,text,uuid,bytea,bytea)": true}
 	for _, f := range definers {
 		if !allowed[f] {
 			t.Errorf("taskiem_public may execute the privileged function %s", f)

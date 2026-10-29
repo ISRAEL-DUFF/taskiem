@@ -84,8 +84,28 @@
       "text": "Dejupụta",
       "reviewed": false
     },
+    "button.match_no": {
+      "text": "Mba",
+      "reviewed": false
+    },
+    "button.match_yes": {
+      "text": "Ee, jikọta",
+      "reviewed": false
+    },
+    "button.new_account": {
+      "text": "Nọmba akaụntụ ọhụrụ",
+      "reviewed": false
+    },
     "button.no": {
       "text": "Mba",
+      "reviewed": false
+    },
+    "button.open_invoice": {
+      "text": "Mepee invoice",
+      "reviewed": false
+    },
+    "button.pay_transfer": {
+      "text": "Kwụọ na transfer",
       "reviewed": false
     },
     "button.reject": {
@@ -144,6 +164,30 @@
       "text": "Daalụ. Anyị ga-akpọghachi gị n'oge na-adịghị anya ({reference}).",
       "reviewed": false
     },
+    "customer.delivery_arrived": {
+      "text": "Onye na-ebute ihe gị rutere n'ọnụ ụzọ na {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_done": {
+      "text": "Ebugala {reference}. Daalụ.",
+      "reviewed": false
+    },
+    "customer.delivery_done_rate": {
+      "text": "Ebugala {reference}. Kedu ka mbuga ahụ dị? Kpee ya ikpe ebe a: {link}",
+      "reviewed": false
+    },
+    "customer.delivery_on_way": {
+      "text": "Ihe i nyere iwu {reference} na-abịa na {rider} ({phone}).",
+      "reviewed": false
+    },
+    "customer.delivery_paid": {
+      "text": "Anatala ụgwọ gị, daalụ: {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_pay_at_door": {
+      "text": "Onye na-ebute ihe gị rutere na {reference}. Kwụọ {total} na {account}, {bank}, {name}, tupu {until}.",
+      "reviewed": false
+    },
     "customer.enquiry_thanks": {
       "text": "Anyị anatala ajụjụ gị ({reference}) ma anyị ga-aza n'oge na-adịghị anya.",
       "reviewed": false
@@ -184,6 +228,54 @@
       "text": "{name}: iwu gị {reference} adịla njikere.",
       "reviewed": false
     },
+    "invoice.chat.account": {
+      "text": "Kwụọ {amount} maka invoice {number} site na bank transfer gaa na:\nNọmba akaụntụ: {account}\nBank: {bank}\nAha akaụntụ: {name}\nỌ ga-arụ ọrụ ruo {until}. Jiri ya maka ịkwụ ụgwọ a naanị.",
+      "reviewed": false
+    },
+    "invoice.chat.account_open": {
+      "text": "Kwụọ {amount} maka invoice {number} site na bank transfer gaa na:\nNọmba akaụntụ: {account}\nBank: {bank}\nAha akaụntụ: {name}",
+      "reviewed": false
+    },
+    "invoice.chat.button_invalid": {
+      "text": "Bọtịnụ a anaghị arụ ọrụ ọzọ.",
+      "reviewed": false
+    },
+    "invoice.chat.closed": {
+      "text": "Enweghị ike ịkwụ invoice {number} ọzọ. Jụọ {business} ma ọ bụrụ na ị chere na nke a ezighi ezi.",
+      "reviewed": false
+    },
+    "invoice.chat.failed": {
+      "text": "Enweghị ike ịnweta nọmba akaụntụ maka invoice {number} ugbu a. Nwaa ọzọ n'oge na-adịghị anya, ma ọ bụ kwụọ ụgwọ na ibe invoice ahụ:",
+      "reviewed": false
+    },
+    "invoice.chat.limit": {
+      "text": "Enyela ọtụtụ nọmba akaụntụ maka invoice {number} n'ime otu awa. Jiri nke ikpeazụ, ma ọ bụ nwaa ọzọ ma emechaa na ibe invoice ahụ:",
+      "reviewed": false
+    },
+    "invoice.chat.link": {
+      "text": "Invoice {number}: {link}",
+      "reviewed": false
+    },
+    "invoice.chat.own_account": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to your own account number:\nAccount number: {account}\nBank: {bank}\nIt is yours to keep: money paid into it is counted to your invoices.",
+      "reviewed": false
+    },
+    "invoice.chat.paid": {
+      "text": "Akwụchaala invoice {number}. Daalụ!",
+      "reviewed": false
+    },
+    "invoice.chat.sent": {
+      "text": "Invoice {number} sitere n'aka {business}: {amount} ka a ga-akwụ. Pịa Kwụọ na transfer maka nọmba akaụntụ ị ga-akwụ ego na ya, ma ọ bụ Mepee invoice ka ị hụ ya.",
+      "reviewed": false
+    },
+    "invoice.chat.wait": {
+      "text": "Nọmba akaụntụ gị maka invoice {number} na-abịa. Ọ bụrụ na ọ bịaghị n'ime otu nkeji, pịa Nọmba akaụntụ ọhụrụ.",
+      "reviewed": false
+    },
+    "invoice.receipt.fee_line": {
+      "text": "Ị zitere {sent}; {received} ruru {business} mgbe ụlọ akụ wepụrụ ụgwọ {fee}.",
+      "reviewed": false
+    },
     "lang.current": {
       "text": "Ana m edere gị n'asụsụ {language}. Asụsụ dị ebe a: {languages}. Ziga *language* na aha iji gbanwee.",
       "reviewed": false
@@ -204,6 +296,130 @@
       "text": "{name} adịghị ebe a. Asụsụ dị ebe a: {languages}.",
       "reviewed": false
     },
+    "money.channel.cash": {
+      "text": "ego nkịtị",
+      "reviewed": false
+    },
+    "money.channel.upload": {
+      "text": "statement ụlọ akụ",
+      "reviewed": false
+    },
+    "money.daily": {
+      "text": "Ụnyaahụ: {in}; {out} pụrụ; {invoices}; {leaks}.",
+      "reviewed": false
+    },
+    "money.daily.in": {
+      "text": "{amount} batara",
+      "reviewed": false
+    },
+    "money.daily.in_pending": {
+      "text": "{amount} batara ({pending} na-eche)",
+      "reviewed": false
+    },
+    "money.daily.invoices": {
+      "text": "akwụọla invoice {n} ({amount})",
+      "reviewed": false
+    },
+    "money.daily.invoices_none": {
+      "text": "akwụghị invoice ọ bụla",
+      "reviewed": false
+    },
+    "money.daily.invoices_one": {
+      "text": "akwụọla invoice 1 ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks": {
+      "text": "ọpụpụ ego ọhụrụ {n} ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks_none": {
+      "text": "enweghị ọpụpụ ego ọhụrụ",
+      "reviewed": false
+    },
+    "money.daily.leaks_one": {
+      "text": "ọpụpụ ego ọhụrụ 1 ({amount})",
+      "reviewed": false
+    },
+    "money.daily.link": {
+      "text": "Peeji ego: {link}",
+      "reviewed": false
+    },
+    "money.daily.riders": {
+      "text": "Riders yesterday:",
+      "reviewed": false
+    },
+    "money.rider.delivered": {
+      "text": "{count} delivered",
+      "reviewed": false
+    },
+    "money.rider.door": {
+      "text": "{amount} paid at the door",
+      "reviewed": false
+    },
+    "money.rider.cash": {
+      "text": "{amount} cash",
+      "reviewed": false
+    },
+    "money.rider.remitted": {
+      "text": "{amount} handed in",
+      "reviewed": false
+    },
+    "money.rider.owes": {
+      "text": "owes {amount}",
+      "reviewed": false
+    },
+    "money.rider.rated": {
+      "text": "rated {rating} of 5",
+      "reviewed": false
+    },
+    "money.daily.school": {
+      "text": "Ụgwọ akwụkwọ ({term}): {collected} abatala, {outstanding} fọdụrụ, {cleared}% nke ụmụ akwụkwọ akwụchaala.",
+      "reviewed": false
+    },
+    "reach.about": {
+      "text": "Mkparịta ụka a na-ezitere gị ozi site na {businesses}. Zipu STOP iji kwụsị nke ikpeazụ.",
+      "reviewed": false
+    },
+    "reach.code_invalid": {
+      "text": "Njikọ a agwụla ma ọ bụ e jirila ya mee ihe. Mepee njikọ azụmahịa ahụ ọzọ iji nweta nke ọhụrụ.",
+      "reviewed": false
+    },
+    "reach.linked": {
+      "text": "Ị ga-enweta ozi site na {business} ebe a. Zipu STOP iji kwụsị ha.",
+      "reviewed": false
+    },
+    "reach.number_unreachable": {
+      "text": "Ndo, {business} enweghị ike iziga ozi na nọmba a ebe a.",
+      "reviewed": false
+    },
+    "reach.resumed": {
+      "text": "Ị ga-enweta ozi site na {business} ebe a ọzọ. Zipu STOP iji kwụsị ha.",
+      "reviewed": false
+    },
+    "reach.share_number": {
+      "text": "Iji nweta ozi site na {business} ebe a, pịa Share my number n'okpuru. Telegram ga-eziga nọmba dị na akaụntụ gị, ka {business} mara na ọ bụ nke gị.",
+      "reviewed": false
+    },
+    "reach.share_number_request": {
+      "text": "Ị ga-enweta ozi site na {business} gbasara arịrịọ gị ebe a. Iji nweta ozi ha niile ebe a, pịa Share my number n'okpuru: Telegram ga-eziga nọmba dị na akaụntụ gị, ka {business} mara na ọ bụ nke gị.",
+      "reviewed": false
+    },
+    "reach.share_own": {
+      "text": "Biko kekọrịta nọmba nke gị, site na bọtịnụ Share my number n'okpuru.",
+      "reviewed": false
+    },
+    "reach.stopped": {
+      "text": "Ị gaghị enwetakwa ozi site na {business} ebe a. Zipu START iji nweta ha ọzọ.",
+      "reviewed": false
+    },
+    "reach.stopped_none": {
+      "text": "Ọ dịghị onye na-ezitere gị ozi ebe a.",
+      "reviewed": false
+    },
+    "ready.chat_id": {
+      "text": "Fọm ahụ na-ajụ {field}, nke ndị mmadụ amaghị. Jụọ nọmba ekwentị ha kama nke ahụ ma ziga ha ozi site na Message a person: ha ga-enweta ha na WhatsApp ma ọ bụ Telegram site na otu pịa, ma ọ bụ site na ozi ederede.",
+      "reviewed": false
+    },
     "ready.connection_ambiguous": {
       "text": "Ị nwere njikọ {service} karịa otu; họrọ nke a ga-eji.",
       "reviewed": false
@@ -220,6 +436,10 @@
       "text": "Jikọọ {service}.",
       "reviewed": false
     },
+    "ready.paystack_transfer": {
+      "text": "Paystack ga-agbanye Pay with Transfer maka azụmahịa a: jụọ ndị enyemaka Paystack. Ruo mgbe ahụ, ndị ahịa enweghị ike ịkwụ ụgwọ site na mbufe n'ime nọmba akaụntụ ọ na-emepe.",
+      "reviewed": false
+    },
     "ready.role": {
       "text": "Ọ dịbeghị onye nwere ọrụ {role}, ya mere a ga-ajụ ndị nwe ya; nye ya mmadụ ma ọ bụrụ na ha kwesịrị ikpebi.",
       "reviewed": false
@@ -234,6 +454,166 @@
     },
     "ready.variable": {
       "text": "Dejupụta {name}.",
+      "reviewed": false
+    },
+    "rider.arrived": {
+      "text": "Ị rutela na {reference}: nye ha ya ma pịa Ebugala m ya.",
+      "reviewed": false
+    },
+    "rider.btn.accept": {
+      "text": "Nabata",
+      "reviewed": false
+    },
+    "rider.btn.arrived": {
+      "text": "Erutela m",
+      "reviewed": false
+    },
+    "rider.btn.cant": {
+      "text": "Enweghị m ike",
+      "reviewed": false
+    },
+    "rider.btn.cash": {
+      "text": "Anatara m ego",
+      "reviewed": false
+    },
+    "rider.btn.delivered": {
+      "text": "Ebugala m ya",
+      "reviewed": false
+    },
+    "rider.btn.new_number": {
+      "text": "Nọmba ọhụrụ",
+      "reviewed": false
+    },
+    "rider.btn.picked_up": {
+      "text": "Eburula m ya",
+      "reviewed": false
+    },
+    "rider.busy": {
+      "text": "Ị na-arụ ọrụ ruo {time}. Zipu FREE mgbe ị nwere ike ibu ihe ọzọ.",
+      "reviewed": false
+    },
+    "rider.button_invalid": {
+      "text": "Bọtịnụ ahụ anaghị arụ ọrụ ọzọ.",
+      "reviewed": false
+    },
+    "rider.cant": {
+      "text": "Ọ dị mma: {reference} ga-aga onye ọzọ.",
+      "reviewed": false
+    },
+    "rider.collect": {
+      "text": "Onye ahịa ga-akwụ {total} n'ọnụ ụzọ.",
+      "reviewed": false
+    },
+    "rider.collect_door": {
+      "text": "Onye ahịa ga-akwụ {total} n'ọnụ ụzọ: pịa Erutela m, Taskiem ga-enye ha nọmba akaụntụ ha ga-akwụ ụgwọ na ya.",
+      "reviewed": false
+    },
+    "rider.customer": {
+      "text": "Onye ahịa: {customer}, {phone}",
+      "reviewed": false
+    },
+    "rider.done": {
+      "text": "Daalụ: ebugala {reference}.",
+      "reviewed": false
+    },
+    "rider.done_proof": {
+      "text": "Daalụ: ebugala {reference}. Zipu foto ya n'ọnụ ụzọ dịka ihe akaebe.",
+      "reviewed": false
+    },
+    "rider.door": {
+      "text": "Gwa onye ahịa ka o zipu {total} na {account}, {bank}, {name}. Ọ ga-arụ ọrụ ruo {time}. M ga-agwa gị mgbe ọ batara.",
+      "reviewed": false
+    },
+    "rider.drop": {
+      "text": "Buga ya na: {drop}",
+      "reviewed": false
+    },
+    "rider.fee": {
+      "text": "Ụgwọ gị: {fee}",
+      "reviewed": false
+    },
+    "rider.held": {
+      "text": "{reference} bụ nke gị.",
+      "reviewed": false
+    },
+    "rider.held_tail": {
+      "text": "Pịa Eburula m ya mgbe ọ dị gị n'aka.",
+      "reviewed": false
+    },
+    "rider.items": {
+      "text": "Ihe dị n'ime ya: {items}",
+      "reviewed": false
+    },
+    "rider.landmark": {
+      "text": "Akara: {landmark}",
+      "reviewed": false
+    },
+    "rider.linked": {
+      "text": "Ị bụzi onye na-ebuga ihe maka {business}. Ihe ha ga-ebuga ga-abịa ebe a. Zipu OFF mgbe ị naghị arụ ọrụ, na ON mgbe ị na-arụ.",
+      "reviewed": false
+    },
+    "rider.location_kept": {
+      "text": "Anatara m ebe ị nọ: o so ihe ibuga ahụ.",
+      "reviewed": false
+    },
+    "rider.no_delivery": {
+      "text": "Ị nweghị ihe ibuga dabara na nke ahụ ugbu a.",
+      "reviewed": false
+    },
+    "rider.off": {
+      "text": "Ị kwụsịla. Ọ dịghị azụmahịa ga-enye gị ihe ibuga ruo mgbe ị zipụrụ ON.",
+      "reviewed": false
+    },
+    "rider.offer": {
+      "text": "Ihe ị ga-ebuga: {reference}.",
+      "reviewed": false
+    },
+    "rider.offer_tail": {
+      "text": "Zaa tupu {time}.",
+      "reviewed": false
+    },
+    "rider.on": {
+      "text": "Ị malitela ọzọ. Azụmahịa ị na-ebuere ihe nwere ike inye gị ihe ibuga.",
+      "reviewed": false
+    },
+    "rider.on_way": {
+      "text": "Ị nọ n'ụzọ na {reference}. Pịa Erutela m n'ọnụ ụzọ.",
+      "reviewed": false
+    },
+    "rider.paid": {
+      "text": "Akwụọla ụgwọ. Nye ha {reference} ma pịa Ebugala m ya.",
+      "reviewed": false
+    },
+    "rider.photo_failed": {
+      "text": "Ndo, enweghị ike ichekwa foto ahụ. Nwaa ọzọ.",
+      "reviewed": false
+    },
+    "rider.photo_kept": {
+      "text": "Echekwala m foto ahụ dịka akaebe. Daalụ.",
+      "reviewed": false
+    },
+    "rider.pickup": {
+      "text": "Bulie ya na: {pickup}",
+      "reviewed": false
+    },
+    "rider.pin": {
+      "text": "Map: {pin}",
+      "reviewed": false
+    },
+    "rider.refused": {
+      "text": "Ọ bụghị ugbu a: {reason}",
+      "reviewed": false
+    },
+    "rider.released": {
+      "text": "{business} ewerela {reference} azụ: ị dịghị mkpa ibuga ya.",
+      "reviewed": false
+    },
+    "rider.unpaid": {
+      "text": "A kwụbeghị ụgwọ {reference}: {total}. Gwa onye ahịa ka ọ kwụọ, ma ọ bụ nara ego ma pịa Anatara m ego.",
+      "reviewed": false
+    },
+    "rider.withdrawn": {
+      "text": "Onyinye {reference} agafeela.",
       "reviewed": false
     },
     "run.status.cancelled": {
@@ -262,6 +642,26 @@
     },
     "run.status.waiting": {
       "text": "na-eche",
+      "reviewed": false
+    },
+    "slack.link.button": {
+      "text": "Kwado",
+      "reviewed": false
+    },
+    "slack.link.confirm": {
+      "text": "Ọ bụ akaụntụ Slack gị nke a? Pịa Kwado ka ị nweta nnabata ị na-ekpebi na Taskiem ebe a, na Slack. Ọ bụrụ na ị arịghị nke a, leghara ya anya.",
+      "reviewed": false
+    },
+    "slack.link.done": {
+      "text": "Ejikọtala. Nnabata na-echere gị ga-abịa ebe a.",
+      "reviewed": false
+    },
+    "slack.link.stale": {
+      "text": "Njikọ a anaghị arụ ọrụ ọzọ. Rịọ nke ọhụrụ na profaịlụ Taskiem gị.",
+      "reviewed": false
+    },
+    "slack.not_linked": {
+      "text": "Ejikọtaghị akaụntụ Slack a na gị na Taskiem, ya mere ọ pụghị ikpebi nke a. Jikọọ ya site na profaịlụ Taskiem gị.",
       "reviewed": false
     },
     "sms.reconcile": {
@@ -480,6 +880,10 @@
       "text": "Laghachi {total} nye onye ahịa maka {ref}? Ọ si n'ego Paystack gị, ọ ga-eru ha n'ime ụbọchị ọrụ 5 ruo 10.",
       "reviewed": false
     },
+    "wa.booking.confirm_refunded": {
+      "text": "Kaa {ref} dị ka e weghachiri ego ya? Naanị mgbe i zigharala onye ahịa {total}. A ga-agwa ha.",
+      "reviewed": false
+    },
     "wa.booking.confirm_reminder": {
       "text": "Zaa *yes* iji chekwaa mgbanwe ahụ, ma ọ bụ *cancel*.",
       "reviewed": false
@@ -498,6 +902,10 @@
     },
     "wa.booking.list_week": {
       "text": "Ndebanye oge n'ụbọchị 7 na-abịa:",
+      "reviewed": false
+    },
+    "wa.booking.marked_refunded": {
+      "text": "Akaala {ref} dị ka e weghachiri ego ({total}). A gwala onye ahịa.",
       "reviewed": false
     },
     "wa.booking.moved": {
@@ -526,6 +934,10 @@
     },
     "wa.booking.off_done": {
       "text": "{day} bụ ụbọchị izu ike: a gaghị enye oge.",
+      "reviewed": false
+    },
+    "wa.booking.refund_by_hand": {
+      "text": "A kwụrụ {ref} site na nnyefe ego n'ụlọ akụ, ya mere Taskiem enweghị ike iweghachi ya. Zitere onye ahịa {total} site n'ụlọ akụ gị, wee zaa *refunded {ref}*.",
       "reviewed": false
     },
     "wa.booking.refund_failed": {
@@ -562,6 +974,10 @@
     },
     "wa.build.budget_ran_out": {
       "text": "Mmefu AI nke ọnwa a gwụrụ tupu mbido ahụ adị njikere. Ị ka nwere ike iwu usoro ọrụ na ngwa weebụ.",
+      "reviewed": false
+    },
+    "wa.build.changed": {
+      "text": "Onye ọzọ gbanwere usoro ọrụ a kemgbe m malitere ịrụ ya (ụdị {version}), n'otu ebe ahụ, ya mere echekwaghị m ya. Mee mgbanwe ahụ na ngwa weebụ{link}.",
       "reviewed": false
     },
     "wa.build.denied": {
@@ -630,6 +1046,10 @@
     },
     "wa.build.offer_publish": {
       "text": "Ka m bipụta *{name}* ugbu a ka ọ malite ọrụ? Zaa *yes* ma ọ bụ *no*.",
+      "reviewed": false
+    },
+    "wa.build.plan": {
+      "text": "Atụmatụ {org} enweghị iwu site na AI, ya mere enweghị m ike iwu ya ebe a. Ị ka nwere ike iwu usoro ọrụ na ngwa weebụ, ma ọ bụ gbanwee atụmatụ na Billing.",
       "reviewed": false
     },
     "wa.build.publish_later": {
@@ -728,6 +1148,78 @@
       "text": "Zaa *yes* ka {workflow} malite, ma ọ bụ *cancel*.",
       "reviewed": false
     },
+    "wa.dispatch.held": {
+      "text": "{rider} nwere {ref} na mbụ.",
+      "reviewed": false
+    },
+    "wa.dispatch.late_arrival": {
+      "text": "o gafeela oge iru",
+      "reviewed": false
+    },
+    "wa.dispatch.late_pickup": {
+      "text": "o gafeela oge iburu ya",
+      "reviewed": false
+    },
+    "wa.dispatch.no_rider": {
+      "text": "Ọ dịghị onye na-ebuga ihe nwere ike iburu {ref} ugbu a. Tinye ndị ọzọ, ma ọ bụ kpọọ otu aha: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.no_such_rider": {
+      "text": "Ị nweghị onye na-ebuga ihe aha ya bụ {name}. Zipu *riders* ka ị hụ ha.",
+      "reviewed": false
+    },
+    "wa.dispatch.none_today": {
+      "text": "Enwebeghị ihe ebugara taa.",
+      "reviewed": false
+    },
+    "wa.dispatch.nothing_to_release": {
+      "text": "Ọ dịghị onye nwere {ref}.",
+      "reviewed": false
+    },
+    "wa.dispatch.offered": {
+      "text": "E nyela {rider} {ref}. M ga-agwa gị ma ha enweghị ike iburu ya.",
+      "reviewed": false
+    },
+    "wa.dispatch.refused": {
+      "text": "Ọ bụghị ugbu a: {reason}",
+      "reviewed": false
+    },
+    "wa.dispatch.released": {
+      "text": "E weghachitela {ref} n'aka {rider}. Nye ya ọzọ: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.state.accepted": {
+      "text": "nabatara ya, ebughị ya",
+      "reviewed": false
+    },
+    "wa.dispatch.state.arrived": {
+      "text": "ọ nọ n'ọnụ ụzọ",
+      "reviewed": false
+    },
+    "wa.dispatch.state.delivered": {
+      "text": "ebugala",
+      "reviewed": false
+    },
+    "wa.dispatch.state.offered": {
+      "text": "e nyere",
+      "reviewed": false
+    },
+    "wa.dispatch.state.picked_up": {
+      "text": "ọ nọ n'ụzọ",
+      "reviewed": false
+    },
+    "wa.dispatch.state.released": {
+      "text": "e weghachiri ya",
+      "reviewed": false
+    },
+    "wa.dispatch.today": {
+      "text": "Ihe ebugara taa:",
+      "reviewed": false
+    },
+    "wa.dispatch.which_rider": {
+      "text": "Kedu nke: {names}?",
+      "reviewed": false
+    },
     "wa.field.enter": {
       "text": "Tinye {label}",
       "reviewed": false
@@ -820,6 +1312,10 @@
       "text": "• *cancel*: hapụ ihe na-aga n'ihu",
       "reviewed": false
     },
+    "wa.help.dispatch": {
+      "text": "• *order* na nọmba *to Musa*: nye onye na-ebuga ihe; *release* na nọmba: weghachi ya; *deliveries*: nke taa",
+      "reviewed": false
+    },
     "wa.help.find": {
       "text": "• *find*, aha tebụl na otu okwu: chọọ ahịrị",
       "reviewed": false
@@ -828,8 +1324,20 @@
       "text": "Ị nwere ike iziga:",
       "reviewed": false
     },
+    "wa.help.invoice": {
+      "text": "• *invoice* (ma ọ bụ *akwụkwọ ụgwọ*) ya na aha, ego na ihe ọ bụ maka ya (*invoice Ada 25,000 for 5 bags of rice*): ọ ga-eziga onye ahịa gị akwụkwọ ụgwọ",
+      "reviewed": false
+    },
     "wa.help.language": {
       "text": "• *language* na aha asụsụ: azịza n'asụsụ {languages}",
+      "reviewed": false
+    },
+    "wa.help.money": {
+      "text": "• *spent* (ma ọ bụ *emefuru m*) na ego ole na ihe e ji ya mee (*spent 12,000 on diesel at Total*), ma ọ bụ *cash in* (*ego batara*) ma ọ bụ *cash out* (*ego pụrụ*) na ego ole (*cash in 20,000 till*): m ga-edenye ya n'akwụkwọ ego unu",
+      "reviewed": false
+    },
+    "wa.help.riders": {
+      "text": "• *riders*: ndị na-ebugara gị ihe na onye nọ ọdụ; *add rider* na aha, ekwentị na ebe: tinye otu",
       "reviewed": false
     },
     "wa.help.run": {
@@ -864,12 +1372,184 @@
       "text": "• ozi olu: aga m anwa ide ya (nnwale)",
       "reviewed": false
     },
+    "wa.invoice.amount_due": {
+      "text": "Ego a na-akwụ",
+      "reviewed": false
+    },
+    "wa.invoice.confirm": {
+      "text": "Ka m ziga {name} ({to}) akwụkwọ ụgwọ nke {amount}: {for}?",
+      "reviewed": false
+    },
+    "wa.invoice.confirm_reminder": {
+      "text": "Zaa *yes* ka m ziga akwụkwọ ụgwọ ahụ ma ọ bụ *no* ka anyị hapụ ya.",
+      "reviewed": false
+    },
+    "wa.invoice.contact": {
+      "text": "Gịnị bụ nọmba ekwentị ma ọ bụ email {name}? Ọ bụ ebe ahụ ka akwụkwọ ụgwọ ga-aga.",
+      "reviewed": false
+    },
+    "wa.invoice.contact_again": {
+      "text": "Nke ahụ abụghị nọmba ekwentị ma ọ bụ email. Gịnị bụ nọmba ekwentị ma ọ bụ email {name}?",
+      "reviewed": false
+    },
+    "wa.invoice.denied": {
+      "text": "Ị nweghị ike ime akwụkwọ ụgwọ na {org}.",
+      "reviewed": false
+    },
+    "wa.invoice.how": {
+      "text": "Kwuo onye, ole na ihe ọ bụ maka ya, dị ka nke a: *invoice Ada 25,000 for 5 bags of rice*",
+      "reviewed": false
+    },
+    "wa.invoice.not_sent": {
+      "text": "Ezighị ya. Ọ dịghị ihe echekwara.",
+      "reviewed": false
+    },
+    "wa.invoice.refused": {
+      "text": "Enweghị m ike ime akwụkwọ ụgwọ ahụ: {reason}",
+      "reviewed": false
+    },
+    "wa.invoice.saved_not_sent": {
+      "text": "Echekwala {number} mana enweghị ike iziga ya: edoziteghị ozi nye ndị ahịa. Ziga ya site na Invoices na web app.",
+      "reviewed": false
+    },
+    "wa.invoice.sent": {
+      "text": "Ezigala m {number} nye {name} maka {amount}. Ị nwere ike ịhụ ya n'okpuru Invoices na web app.",
+      "reviewed": false
+    },
     "wa.link_at": {
       "text": " na {url}",
       "reviewed": false
     },
     "wa.linked": {
       "text": "Ejikọọla nọmba a na akaụntụ Taskiem gị. Ziga *help* ka ị hụ ihe ị nwere ike ime ebe a.",
+      "reviewed": false
+    },
+    "wa.match.already_decided": {
+      "text": "E kpebiela nke a na web app.",
+      "reviewed": false
+    },
+    "wa.match.already_matched": {
+      "text": "Ejikọtalarị ya na {number}.",
+      "reviewed": false
+    },
+    "wa.match.already_rejected": {
+      "text": "Ajụlarị ya.",
+      "reviewed": false
+    },
+    "wa.match.ask": {
+      "text": "{amount} batara na {when} site na {channel}.\n\nỌ bụ maka {number}, {due} onye ahịa ji? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_order": {
+      "text": "{amount} batara na {when} site na {channel}.\n\nỌ bụ maka ọda ụlọ ahịa {number}, {due} a ga-akwụ? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_split": {
+      "text": "{amount} batara na {when} site na {channel}.\n\nỌ sitere n'aka onye ahịa nwere {number}, {due} ọ ji? Ọ karịrị nke ahụ, ya mere a ga-ekesa ya n'akwụkwọ ụgwọ onye ahịa ndị a na-akwụbeghị, nke ochie mbụ: {parts}. {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.channel.cash": {
+      "text": "ego n'aka",
+      "reviewed": false
+    },
+    "wa.match.channel.upload": {
+      "text": "statement e bugoro",
+      "reviewed": false
+    },
+    "wa.match.denied": {
+      "text": "Ị nweghị ike ijikọta ego na {org}.",
+      "reviewed": false
+    },
+    "wa.match.matched_order": {
+      "text": "Ejikọtala ya na ọda {number}. A kwụọla ya ugbu a.",
+      "reviewed": false
+    },
+    "wa.match.matched_paid": {
+      "text": "Ejikọtala ya na {number}. A kwụchala ya.",
+      "reviewed": false
+    },
+    "wa.match.matched_part": {
+      "text": "Ejikọtala ya na {number}. A kwụọla akụkụ ({due} ka fọdụrụ).",
+      "reviewed": false
+    },
+    "wa.match.matched_split": {
+      "text": "Ejikọtala ya n'akụkụ: {parts}.",
+      "reviewed": false
+    },
+    "wa.match.more": {
+      "text": "Ọ bụrụ na ọ bụghị ya, Mba ga-egosi akwụkwọ ụgwọ ọzọ.",
+      "reviewed": false
+    },
+    "wa.match.needs_approval": {
+      "text": "Ejikọbeghị ya: e ji aka tinye ego a, ọ ruru oke ego ụlọ akwụkwọ, ya mere onye ọzọ ga-akwado ya na Schools, Approvals.",
+      "reviewed": false
+    },
+    "wa.match.other_person": {
+      "text": "E zigara onye ọzọ bọtịnụ a.",
+      "reviewed": false
+    },
+    "wa.match.refused": {
+      "text": "Ejikọtaghị ya: {reason}",
+      "reviewed": false
+    },
+    "wa.match.rejected_left": {
+      "text": "Ọ dị mma, ọ bụghị ya. Ego ahụ na-eche ka ị jikọta ya na web app, n'okpuru Invoices.",
+      "reviewed": false
+    },
+    "wa.match.rejected_left_link": {
+      "text": "Ọ dị mma, ọ bụghị ya. Ego ahụ na-eche ka ị jikọta ya na web app: {link}",
+      "reviewed": false
+    },
+    "wa.match.rejected_next": {
+      "text": "Ọ dị mma, ọ bụghị ya. A gaghị atụ aro ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.match.split_credit": {
+      "text": "{credit} ga-afọdụ dị ka ego onye ahịa n'aka anyị",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in": {
+      "text": "Ka m dee {amount} ego batara: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_out": {
+      "text": "Ka m dee {amount} ego pụrụ: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense": {
+      "text": "Ka m dee na e mefuru {amount} na {what} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense_at": {
+      "text": "Ka m dee na e mefuru {amount} na {what} na {vendor} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_reminder": {
+      "text": "Zaa *yes* ka m dee ya ma ọ bụ *no* ka m hapụ ya.",
+      "reviewed": false
+    },
+    "wa.money.denied": {
+      "text": "Unu enweghị ike ide ego na {org}.",
+      "reviewed": false
+    },
+    "wa.money.how": {
+      "text": "Kwuo ego ole na ihe ọ bụ maka ya, dị ka nke a: *spent 12,000 on diesel at Total*, ma ọ bụ *cash in 20,000 till*",
+      "reviewed": false
+    },
+    "wa.money.not_recorded": {
+      "text": "E deghị ya.",
+      "reviewed": false
+    },
+    "wa.money.recorded_in": {
+      "text": "E dere ya. {amount} batara, {category}.",
+      "reviewed": false
+    },
+    "wa.money.recorded_out": {
+      "text": "E dere ya. {amount} pụrụ, {category}.",
+      "reviewed": false
+    },
+    "wa.money.refused": {
+      "text": "Enweghị m ike ide nke ahụ: {reason}",
       "reviewed": false
     },
     "wa.no_org": {
@@ -1000,6 +1680,82 @@
       "text": "*{name}* na-eche onye ọzọ ka o bipụta ya: ha ga-ekpebi n'Approvals na Taskiem.",
       "reviewed": false
     },
+    "wa.receive.account": {
+      "text": "Your account number with Taskiem:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can pay you into it at any time; each payment shows under Money, To match.",
+      "reviewed": false
+    },
+    "wa.receive.balance": {
+      "text": "Your Taskiem wallet holds {amount} now.",
+      "reviewed": false
+    },
+    "wa.receive.balance_unknown": {
+      "text": "We could not get your balance just now. Please try again in a few minutes.",
+      "reviewed": false
+    },
+    "wa.receive.no_number": {
+      "text": "Your account number is not ready yet. Open Settings, Payments to see why: {link}",
+      "reviewed": false
+    },
+    "wa.receive.off": {
+      "text": "You don't receive money with Taskiem yet. Turn it on in Settings, Payments: {link}",
+      "reviewed": false
+    },
+    "wa.riders.add_how": {
+      "text": "Kwuo ya otú a: *add rider Musa 0803 123 4567 Lekki Ajah* (ebe ndị ahụ adịghị mkpa).",
+      "reviewed": false
+    },
+    "wa.riders.added": {
+      "text": "{name} bụzi onye na-ebugara gị ihe. Ezigara m ha njikọ site na SMS ka ha nweta ihe ị ga-ebuga na WhatsApp.",
+      "reviewed": false
+    },
+    "wa.riders.added_reached": {
+      "text": "{name} bụzi onye na-ebugara gị ihe, a ga-achọta ha na {app}.",
+      "reviewed": false
+    },
+    "wa.riders.away": {
+      "text": "nọ n'ezumike",
+      "reviewed": false
+    },
+    "wa.riders.busy": {
+      "text": "na-arụ ọrụ ruo {time}",
+      "reviewed": false
+    },
+    "wa.riders.by_sms": {
+      "text": "site na SMS ruo mgbe ha pịrị njikọ ahụ",
+      "reviewed": false
+    },
+    "wa.riders.exists": {
+      "text": "{name} na-ebugara gị ihe na mbụ.",
+      "reviewed": false
+    },
+    "wa.riders.free": {
+      "text": "nọ ọdụ",
+      "reviewed": false
+    },
+    "wa.riders.head": {
+      "text": "Ndị na-ebugara gị ihe:",
+      "reviewed": false
+    },
+    "wa.riders.none": {
+      "text": "Ị nweghị onye na-ebuga ihe ka. Tinye otu dị otú a: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
+    "wa.riders.off": {
+      "text": "anọghị n'ọrụ",
+      "reviewed": false
+    },
+    "wa.riders.on_app": {
+      "text": "na {app}",
+      "reviewed": false
+    },
+    "wa.riders.refused": {
+      "text": "Enweghị m ike itinye onye ahụ: {reason}",
+      "reviewed": false
+    },
+    "wa.riders.tail": {
+      "text": "Tinye otu: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
     "wa.run.bad_inputs": {
       "text": "Ntinye adabaghị {workflow}: {problems}. Ziga *run* ọzọ.",
       "reviewed": false
@@ -1058,6 +1814,62 @@
     },
     "wa.run.which": {
       "text": "Kedu nke?\n{list}\nZiga *run* na aha ya zuru oke.",
+      "reviewed": false
+    },
+    "wa.school.cash_match": {
+      "text": "{amount} e ji aka tinye, {by} jikọrọ ya na invoice {number}.",
+      "reviewed": false
+    },
+    "wa.school.cash_posting": {
+      "text": "{amount} a kwụrụ {how} maka {student} ({class}), {by} tinyere ya.",
+      "reviewed": false
+    },
+    "wa.school.discount": {
+      "text": "Mbelata {kind} nke {amount} maka {student} ({class}): {reason}. {by} rịọrọ ya.",
+      "reviewed": false
+    },
+    "wa.school.discount_amendment": {
+      "text": "Mbelata nke {amount} na invoice {number}: {reason}. {by} rịọrọ ya.",
+      "reviewed": false
+    },
+    "wa.school.how.cash": {
+      "text": "n'ego aka",
+      "reviewed": false
+    },
+    "wa.school.how.other": {
+      "text": "n'ụzọ ọzọ",
+      "reviewed": false
+    },
+    "wa.school.how.pos": {
+      "text": "site na POS",
+      "reviewed": false
+    },
+    "wa.school.how.transfer": {
+      "text": "site na nyefe n'akaụntụ ụlọ akwụkwọ",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_match": {
+      "text": "njikọ ego e ji aka tinye",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_posting": {
+      "text": "ego e tinyere n'oche",
+      "reviewed": false
+    },
+    "wa.school.kind.discount": {
+      "text": "mbelata ụgwọ",
+      "reviewed": false
+    },
+    "wa.school.kind.discount_amendment": {
+      "text": "mbelata ụgwọ na invoice",
+      "reviewed": false
+    },
+    "wa.school.kind.term_invoice": {
+      "text": "invoice nke oge ụlọ akwụkwọ nwere mbelata",
+      "reviewed": false
+    },
+    "wa.school.term_invoice": {
+      "text": "Invoice oge nke {student} ({class}), {amount}, nwere mbelata ruru oke ụlọ akwụkwọ. {by} rịọrọ ya.",
       "reviewed": false
     },
     "wa.shop.add_failed": {
@@ -1436,6 +2248,10 @@
       "text": "anabatara",
       "reviewed": false
     },
+    "wa.shop.status.arrived": {
+      "text": "ọ nọ n'ọnụ ụzọ onye ahịa",
+      "reviewed": false
+    },
     "wa.shop.status.awaiting_payment": {
       "text": "na-eche ịkwụ ụgwọ",
       "reviewed": false
@@ -1452,12 +2268,20 @@
       "text": "ajụrụ",
       "reviewed": false
     },
+    "wa.shop.status.dispatched": {
+      "text": "ọ nọ n'aka onye na-ebuga ya",
+      "reviewed": false
+    },
     "wa.shop.status.expired": {
       "text": "agwụla",
       "reviewed": false
     },
     "wa.shop.status.no_show": {
       "text": "abịaghị",
+      "reviewed": false
+    },
+    "wa.shop.status.on_the_way": {
+      "text": "ọ nọ n'ụzọ",
       "reviewed": false
     },
     "wa.shop.status.paid": {
@@ -1494,6 +2318,18 @@
     },
     "wa.shop.turn_on_orders": {
       "text": "Ka m gbanye iwu ugbu a? Ndị ahịa ga-enwe ike ịzụ site na peeji gị, iwu ọ bụla ga-abịakwute gị ebe a ka ị nabata ma ọ bụ jụ.",
+      "reviewed": false
+    },
+    "wa.shop.turn_on_deliveries": {
+      "text": "Turn on deliveries now? Each confirmed order for delivery is then offered to your riders in turn, and their Delivered completes it. Your order form stays as it is.",
+      "reviewed": false
+    },
+    "wa.dispatch.on": {
+      "text": "Deliveries are on. Confirmed orders for delivery now go to your riders; reply *deliveries* to see today's.",
+      "reviewed": false
+    },
+    "wa.dispatch.on_failed": {
+      "text": "Deliveries are not on: {reason}.",
       "reviewed": false
     },
     "wa.shop.which_item": {
@@ -1656,6 +2492,10 @@
       "text": "Nọmba ekwentị nwere koodu mba, dị ka 2348012345678",
       "reviewed": false
     },
+    "wa.table.kept": {
+      "text": "Taskiem na-edebe {table}: ọ bụ naanị Taskiem na-agbakwunye ahịrị, enweghị ike ịgbanwe ma ọ bụ ihichapụ ha ebe a. Mmezi bụ ahịrị ọhụrụ.",
+      "reviewed": false
+    },
     "wa.table.list_head": {
       "text": "Tebụl data na {org}:",
       "reviewed": false
@@ -1724,6 +2564,14 @@
       "text": "Ejikọghị nọmba a na akaụntụ Taskiem ọ bụla. Iji Taskiem ebe a, banye, mepee {where}, tinye nọmba a n'okpuru WhatsApp, wee pịnye ma ọ bụ zighachi koodu anyị zitere gị.",
       "reviewed": false
     },
+    "wd.ai": {
+      "text": "Jụọ ụdị AI ajụjụ, ezoro ya ozi nzuzo",
+      "reviewed": false
+    },
+    "wd.ai.through": {
+      "text": "Jụọ ụdị AI ajụjụ, nke ga-ahụ {fields} otú ha dị; ezoro ya ozi nzuzo ndị ọzọ",
+      "reviewed": false
+    },
     "wd.alongside": {
       "text": "N'otu oge: {name}",
       "reviewed": false
@@ -1754,6 +2602,22 @@
     },
     "wd.branch": {
       "text": "Kpebie ihe a ga-eme:",
+      "reviewed": false
+    },
+    "wd.callback": {
+      "text": "Chere ka sistemụ ọzọ kpọghachi",
+      "reviewed": false
+    },
+    "wd.callback_for": {
+      "text": "Chere ruo {duration} ka sistemụ ọzọ kpọghachi",
+      "reviewed": false
+    },
+    "wd.capability": {
+      "text": "{what} site na akaụntụ ịkwụ ụgwọ ejikọrọ",
+      "reviewed": false
+    },
+    "wd.capability.via": {
+      "text": "{what} site na njikọ {connection}",
       "reviewed": false
     },
     "wd.code": {
@@ -1802,6 +2666,30 @@
     },
     "wd.day.wednesday": {
       "text": "Wenezdee",
+      "reviewed": false
+    },
+    "wd.effect.and": {
+      "text": "na",
+      "reviewed": false
+    },
+    "wd.effect.event": {
+      "text": "na-echere ka ihe mee",
+      "reviewed": false
+    },
+    "wd.effect.moves_money": {
+      "text": "na-ebugharị ego",
+      "reviewed": false
+    },
+    "wd.effect.person": {
+      "text": "na-echere mmadụ ka ọ kwado ma ọ bụ zaa",
+      "reviewed": false
+    },
+    "wd.effect.read": {
+      "text": "na-agụ naanị",
+      "reviewed": false
+    },
+    "wd.effect.write": {
+      "text": "na-agbanwe ihe na ọrụ gị",
       "reviewed": false
     },
     "wd.foreach": {
@@ -1868,6 +2756,10 @@
       "text": "Mee ihe ndị a n'otu oge:",
       "reviewed": false
     },
+    "wd.respond": {
+      "text": "Zaa arịrịọ malitere nke a",
+      "reviewed": false
+    },
     "wd.schedule.daily": {
       "text": "Kwa ụbọchị n'elekere {time} (oge {tz})",
       "reviewed": false
@@ -1920,8 +2812,28 @@
       "text": "Chere {event}",
       "reviewed": false
     },
+    "wd.subflow": {
+      "text": "Gbaa ọrụ gị: {workflow}, chere ka ọ gwụ",
+      "reviewed": false
+    },
+    "wd.subflow.nowait": {
+      "text": "Malite ọrụ gị: {workflow}, gaa n'ihu",
+      "reviewed": false
+    },
+    "wd.template": {
+      "text": "Jiri ụdị: {template}",
+      "reviewed": false
+    },
+    "wd.template.does": {
+      "text": "Jiri ụdị: {template}, nke {does}",
+      "reviewed": false
+    },
     "wd.transform": {
       "text": "Kwadebe data maka nzọụkwụ ndị ọzọ",
+      "reviewed": false
+    },
+    "wd.trigger.capability_event": {
+      "text": "Mgbe akaụntụ ịkwụ ụgwọ gị kọrọ: {events}",
       "reviewed": false
     },
     "wd.trigger.database_change": {
@@ -1950,6 +2862,14 @@
     },
     "wd.trigger.form_members": {
       "text": "Mgbe mmadụ dejupụtara fọm “{title}” (naanị ndị otu)",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_paid": {
+      "text": "Mgbe akwụchara otu n'ime invoice gị",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_payment": {
+      "text": "Mgbe a gụrụ ụgwọ a kwụrụ n'otu n'ime invoice gị",
       "reviewed": false
     },
     "wd.trigger.manual": {
@@ -2030,6 +2950,14 @@
     },
     "wd.wait_until": {
       "text": "Chere ruo oge e debere",
+      "reviewed": false
+    },
+    "wd.workflow": {
+      "text": "Jiri ọrụ gị: {template}",
+      "reviewed": false
+    },
+    "wd.workflow.does": {
+      "text": "Jiri ọrụ gị: {template}, nke {does}",
       "reviewed": false
     }
   }

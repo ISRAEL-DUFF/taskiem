@@ -15,16 +15,27 @@ export interface TemplateParam {
   maximum?: number;
   max_length?: number;
   connector?: string;
+  /** For a connection: the capabilities its rail must have (pay_bank); any rail that can is offered. */
+  capability?: string[];
   /** How the value is chosen instead of typed (no-technical-steps N8). */
-  picker?: "sheet" | "sheet_tab" | "table" | "column" | "role" | "whatsapp_template" | "whatsapp_language";
+  picker?: "sheet" | "sheet_tab" | "table" | "column" | "role" | "whatsapp_template" | "whatsapp_language" | "slack_channel" | "choice";
   /** The parameter a picker depends on: a tab's sheet, a column's table, a language's template. */
   from?: string;
+  /** With picker choice: the connector's picker it lists from ("mailchimp:audiences"). */
+  choices?: string;
 }
 
 export interface TemplateLine {
   number: string;
   depth: number;
   text: string;
+}
+
+export interface TemplateTable {
+  name: string;
+  title?: string;
+  description?: string;
+  columns: { name: string; title?: string; type: string; required?: boolean; personal?: boolean }[];
 }
 
 export interface Template {
@@ -41,6 +52,54 @@ export interface Template {
   available: boolean;
   /** It starts from a web address another system calls: someone technical sets it up. */
   needs_developer?: boolean;
+  /** Data tables the workflow works on; Taskiem makes them when the template is used if they do not exist. */
+  tables?: TemplateTable[];
+  /** The template that replaces this one, which is no longer offered. */
+  superseded_by?: string;
+  /** The product it works around (payrolla): offered to businesses that connected it. */
+  product?: string;
+  /** The services it works with that a business connects, each the
+   * connectors that serve it, any one of which will do (the books:
+   * QuickBooks or Zoho Books): offered once each is connected. */
+  services?: string[][];
+  /** For a template another workflow can use as a step (decision 0047): its interface. */
+  callable?: CallableInterface;
+}
+
+/** What a template step gives a callable template, and gets back. */
+export interface CallableInterface {
+  /** The run inputs, a JSON Schema. */
+  inputs: Record<string, unknown>;
+  /** The parameters a template step fills. */
+  params: string[];
+  outputs: { name: string; type: string; title: string; description: string; value: string }[];
+  effect: TemplateEffect;
+}
+
+/** One of the business's own workflows another may use as a step (decision 0048): its published version's interface, as GET /v1/workflows/callable lists it. */
+export interface CallableWorkflow {
+  id: string;
+  name: string;
+  version: number;
+  inputs: Record<string, unknown>;
+  outputs: CallableInterface["outputs"];
+  effect: TemplateEffect;
+}
+
+/** What a template does at most, computed from its steps. */
+export interface TemplateEffect {
+  class: "read" | "write" | "moves_money";
+  waits_for_person: boolean;
+  waits_for_event: boolean;
+  timeout?: string;
+}
+
+/** A template's effect in plain words: "Moves money · waits for a person to approve". */
+export function effectWords(e: TemplateEffect): string {
+  const parts = [e.class === "moves_money" ? "Moves money" : e.class === "write" ? "Changes things in your services" : "Only reads"];
+  if (e.waits_for_person) parts.push("waits for a person to approve or answer");
+  if (e.waits_for_event) parts.push("waits for something to happen (a payment, a reply)");
+  return parts.join(" · ");
 }
 
 export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];

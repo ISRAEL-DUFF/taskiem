@@ -91,6 +91,38 @@ func (w *world) post(t *testing.T, path string, body []byte, hdr ...string) (int
 	return resp.StatusCode, out
 }
 
+// rawResponse is an HTTP answer as the caller sees it.
+type rawResponse struct {
+	status  int
+	headers http.Header
+	body    string
+}
+
+func (r rawResponse) header(k string) string { return r.headers.Get(k) }
+
+func (w *world) rawPost(t *testing.T, path string, body []byte) rawResponse {
+	t.Helper()
+	req, _ := http.NewRequest("POST", w.srv.URL+"/hooks/"+w.Tenant.String()+path, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	return rawResponse{status: resp.StatusCode, headers: resp.Header, body: string(raw)}
+}
+
+// validate is what publishing checks of a definition: the contract's
+// problems, as strings.
+func (w *world) validate(doc string) []string {
+	var out []string
+	for _, p := range wd.Validate([]byte(doc)) {
+		out = append(out, p.String())
+	}
+	return out
+}
+
 func sign(h func() hash.Hash, key string, body []byte) string {
 	m := hmac.New(h, []byte(key))
 	m.Write(body)
@@ -228,6 +260,72 @@ func TestConnectorEventsSignalAndStart(t *testing.T) {
 	}
 }
 
+// A rail's delivery is also its normalised event (connector/v1 rule 16):
+// a capability wait on paystack@1:payout.settled, correlated on the
+// payout id, ends on Paystack's transfer.success.
+func TestConnectorEventsNormalised(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.Vault.CreateConnection(ctx, w.Tenant, "prod", "paystack", "main", "api_key", map[string]string{"secret_key": "sk_test_x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	wait := w.Publish(t, `{"schema":"wd/v1","id":"wf_norm","version":1,"name":"norm","trigger":{"type":"manual"},
+	  "steps":[{"id":"wait","type":"signal","config":{"event":"paystack@1:payout.settled","correlation":"=trigger.body.ref","timeout":"1h"}},
+	    {"id":"out","type":"transform","needs":["wait"],"config":{"output":"=steps.wait.output.fields.amount_kobo"}}]}`)
+	run := w.Start(t, wait, map[string]any{"body": map[string]any{"ref": "T-9"}})
+	body := []byte(`{"event":"transfer.success","data":{"reference":"T-9","amount":5000}}`)
+	st, out := w.post(t, "/connectors/paystack@1/transfer_event", body, "x-paystack-signature", sign(sha512.New, "sk_test_x", body))
+	if st != 202 || out["normalised"] != float64(1) {
+		t.Fatalf("delivery: %d %v", st, out)
+	}
+	if s := w.Status(t, run); s != "completed" {
+		t.Errorf("waiting run: %s", s)
+	}
+	// A retry is not delivered twice.
+	if st, out := w.post(t, "/connectors/paystack@1/transfer_event", body, "x-paystack-signature", sign(sha512.New, "sk_test_x", body)); st != 202 || out["normalised"] != nil {
+		t.Errorf("retry: %d %v", st, out)
+	}
+}
+
+// A capability_event trigger (decision 0044) starts on the rail's
+// normalised event, not on its raw one: payout.failed from Paystack's
+// transfer.failed, once however often Paystack retries, and not on a
+// transfer.success.
+func TestCapabilityEventStarts(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.Vault.CreateConnection(ctx, w.Tenant, "prod", "paystack", "main", "api_key", map[string]string{"secret_key": "sk_test_x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	wf := w.publish(t, `{"schema":"wd/v1","id":"wf_failed","version":1,"name":"failed",
+	  "trigger":{"type":"capability_event","config":{"events":["payout.failed","payout.reversed"]}},
+	  "steps":[{"id":"a","type":"transform","config":{"output":"=trigger.event + ' ' + trigger.fields.payout_id"}}]}`)
+	failed := []byte(`{"event":"transfer.failed","data":{"reference":"T-7","amount":5000,"reason":"Account closed"}}`)
+	sig := sign(sha512.New, "sk_test_x", failed)
+	st, out := w.post(t, "/connectors/paystack@1/transfer_event", failed, "x-paystack-signature", sig)
+	if st != 202 || len(out["runs"].([]any)) != 1 {
+		t.Fatalf("delivery: %d %v", st, out)
+	}
+	if st, out := w.post(t, "/connectors/paystack@1/transfer_event", failed, "x-paystack-signature", sig); st != 202 || out["duplicate"] != true {
+		t.Fatalf("retry: %d %v", st, out)
+	}
+	ok := []byte(`{"event":"transfer.success","data":{"reference":"T-8","amount":5000}}`)
+	if st, _ := w.post(t, "/connectors/paystack@1/transfer_event", ok, "x-paystack-signature", sign(sha512.New, "sk_test_x", ok)); st != 202 {
+		t.Fatalf("success: %d", st)
+	}
+	if n := w.runCount(t, wf); n != 1 {
+		t.Errorf("runs: %d, want 1", n)
+	}
+	run := runtime.RunRef{ID: uuid.MustParse(out["runs"].([]any)[0].(string)), TenantID: w.Tenant}
+	w.Drain(t)
+	h, _ := w.Store.RunHistory(ctx, run)
+	var all strings.Builder
+	for _, e := range h {
+		all.Write(e.Payload)
+	}
+	if !strings.Contains(all.String(), "payout.failed T-7") || w.Status(t, run) != "completed" {
+		t.Errorf("the run: %s %s", w.Status(t, run), all.String())
+	}
+}
+
 func TestScheduleFiresOnceAndAdvances(t *testing.T) {
 	w := newWorld(t)
 	wf := w.publish(t, `{"schema":"wd/v1","id":"wf_payroll","version":1,"name":"payroll","trigger":{"type":"schedule","config":{"cron":"0 9 25 * *"}},
@@ -289,6 +387,9 @@ func TestCheckRejectsUnavailableTriggers(t *testing.T) {
 		`{"type":"connector_event","config":{"connector":"paystack@1","trigger":"transfer_event","events":["charge.success"]}}`: false,
 		`{"type":"polling","config":{}}`:                                                                                        false,
 		`{"type":"schedule","config":{"cron":"0 9 * * 1-5"}}`:                                                                   true,
+		`{"type":"invoice","config":{"event":"paid"}}`:                                                                          true,
+		`{"type":"invoice","config":{"event":"overdue"}}`:                                                                       false,
+		`{"type":"invoice"}`: false,
 	} {
 		def, err := wd.Load([]byte(`{"schema":"wd/v1","id":"wf_x","version":1,"name":"x","trigger":` + doc + `,"steps":[{"id":"a","type":"transform","config":{"output":1}}]}`))
 		if err != nil {

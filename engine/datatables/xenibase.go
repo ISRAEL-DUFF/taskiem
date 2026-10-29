@@ -42,10 +42,17 @@ type Error struct {
 	RetryAfter time.Duration
 	// Statement is the DDL Postgres refused (ddl_failed).
 	Statement string
+	// Call is the request refused (GET /api/v1/projects), so an
+	// operator can tell which one: a wrong server or organisation answers
+	// 404 like a missing project.
+	Call string
 }
 
 func (e *Error) Error() string {
 	s := fmt.Sprintf("xenibase: http %d", e.Status)
+	if e.Call != "" {
+		s = "xenibase: " + e.Call + ": http " + fmt.Sprint(e.Status)
+	}
 	if e.Code != "" {
 		s += " " + e.Code
 	}
@@ -147,8 +154,17 @@ func (s *Service) platform(tenant string) (*client, error) {
 func (c *client) do(ctx context.Context, method, path string, body, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	err := connector.DoJSON(ctx, c.hc, method, c.base+path, map[string]string{"Authorization": "Bearer " + c.token}, body, out)
-	return mapError(err)
+	err := mapError(connector.DoJSON(ctx, c.hc, method, c.base+path, map[string]string{"Authorization": "Bearer " + c.token}, body, out))
+	if e, ok := AsError(err); ok {
+		// With the server URL's own path: one ending in /api/v1 shows
+		// as /api/v1/api/v1/… here.
+		call, _, _ := strings.Cut(path, "?")
+		if u, perr := url.Parse(c.base); perr == nil {
+			call = strings.TrimRight(u.Path, "/") + call
+		}
+		e.Call = method + " " + call
+	}
+	return err
 }
 
 // --- shapes ---
@@ -268,6 +284,41 @@ func (c *client) createSecretKey(ctx context.Context, project, name string) (str
 		return "", err
 	}
 	return out.Value, nil
+}
+
+// tokenExpiry is when the client's own token expires (GET /api/v1/me);
+// zero when it does not say.
+func (c *client) tokenExpiry(ctx context.Context) (time.Time, error) {
+	var me struct {
+		Token *struct {
+			ExpiresAt time.Time `json:"expires_at"`
+		} `json:"token"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/api/v1/me", nil, &me); err != nil {
+		return time.Time{}, err
+	}
+	if me.Token == nil {
+		return time.Time{}, nil
+	}
+	return me.Token.ExpiresAt, nil
+}
+
+// tokenDays is how long a token the client makes may last: a year, or
+// the whole days its own token has left (Xenibase refuses a token that
+// outlives the one making it).
+func (c *client) tokenDays(ctx context.Context, now time.Time) (int, error) {
+	exp, err := c.tokenExpiry(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if exp.IsZero() {
+		return 365, nil
+	}
+	days := int(exp.Sub(now) / (24 * time.Hour))
+	if days < 1 {
+		return 0, fmt.Errorf("%w: the platform's Xenibase token (TASKIEM_XENIBASE_TOKEN) expires within a day: replace it", ErrProjectFailed)
+	}
+	return min(days, 365), nil
 }
 
 // createToken mints a project-restricted token with the scopes, lasting

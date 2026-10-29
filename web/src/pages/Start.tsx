@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, get, post, put, type ConnectorInfo, type JSONSchema, type Problem } from "../api";
-import { useAuth } from "../auth";
+import { ApiError, get, post, put, type CapabilityInfo, type ConnectorInfo, type JSONSchema, type Problem } from "../api";
+import { useAdvanced, useAuth } from "../auth";
 import { Help, useOnboarding } from "../onboarding";
-import { CHECKLIST, formatDuration, sampleInput, starterTemplates } from "../lib/onboarding";
+import { CHECKLIST, firstThings, formatDuration, sampleInput, starterTemplates } from "../lib/onboarding";
 import { initialValues, toParams, type Template } from "../lib/templates";
+import { Icon } from "../icons";
 import { Badge, ErrorBox, Field, JsonInput, Skeleton, useAction, useLoad } from "../ui";
-import { ParamField } from "./Templates";
+import { ParamField, usesWords } from "./Templates";
 import { NeedsList } from "./Readiness";
 import { ProblemLine } from "../forms/ProblemLine";
 import { plainValue, resolveSchema } from "../lib/values";
 import { SchemaForm } from "../forms/SchemaForm";
 import { NewConnection, startLink } from "./Connections";
+import { ReceiveMoneyOffer } from "./ReceiveMoney";
 import { needsConnection } from "../lib/connections";
+import { railsForAll, templateCapabilities } from "../lib/capabilities";
+import type { ConnectionName } from "../forms/ConnectionPicker";
 import type { ReadyNeed, Readiness } from "../lib/readiness";
 
 // Get started (docs/onboarding.md): the checklist, derived from what the
@@ -20,25 +24,37 @@ import type { ReadyNeed, Readiness } from "../lib/readiness";
 // connect its app, create and publish it, run it once.
 
 export function Start() {
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const { data, reload } = useOnboarding();
   const act = useAction();
   const [sent, setSent] = useState<string | null>(null);
   const nav = useNavigate();
   if (!data) return <Skeleton />;
+  const more = firstThings(can);
+  const next = data.items.find((it) => !it.done);
   return (
     <>
       <div className="toolbar">
         <h1 className="grow" style={{ margin: 0 }}>
           Get started
         </h1>
-        <span className="hint" data-testid="onboarding-progress">
-          {data.done} of {data.total} done
-        </span>
         {!data.dismissed && can("workflow.edit") && (
-          <button onClick={() => void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/home")))}>Hide this</button>
+          <button onClick={() => void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/home")), false)}>Hide this</button>
         )}
       </div>
+      <section className="hero" aria-label="Your setup">
+        <div className="hero-top">
+          <span className="hero-label">Your setup</span>
+          {data.done === data.total && <span className="hero-tag">All done</span>}
+        </div>
+        <div className="hero-amount words" data-testid="onboarding-progress">
+          {data.done} of {data.total} done
+        </div>
+        <div className="hero-bar" role="img" aria-label={`${Math.round((100 * data.done) / Math.max(1, data.total))}% done`}>
+          <span style={{ width: `${(100 * data.done) / Math.max(1, data.total)}%` }} />
+        </div>
+        {next && <p className="hero-sub hero-next">Next: {CHECKLIST[next.id].title}</p>}
+      </section>
       <ErrorBox error={act.error} />
       {data.seconds_to_first_run !== null && (
         <div className="notice" role="status" data-testid="first-run-time">
@@ -46,12 +62,12 @@ export function Start() {
         </div>
       )}
       <ol className="checklist" aria-label="Checklist">
-        {data.items.map((it) => {
+        {data.items.map((it, i) => {
           const c = CHECKLIST[it.id];
           return (
             <li key={it.id} className={it.done ? "done" : ""} data-testid={`check-${it.id}`}>
               <span className="check" aria-label={it.done ? "done" : "to do"}>
-                {it.done ? "✓" : "○"}
+                {it.done ? "✓" : i + 1}
               </span>
               <div className="grow">
                 <strong>{c.title}</strong>
@@ -60,18 +76,43 @@ export function Start() {
               {!it.done &&
                 (it.id === "verify_email" ? (
                   data.can_send_email && (
-                    <button disabled={act.busy} onClick={() => void act.run(async () => setSent((await post<{ status?: string }>("/v1/me/email/verify/resend")).status ?? "Your email is confirmed."))}>
+                    <button className="small" disabled={act.busy} onClick={() => void act.run(async () => setSent((await post<{ status?: string }>("/v1/me/email/verify/resend")).status ?? "Your email is confirmed."), false)}>
                       {c.action}
                     </button>
                   )
                 ) : (
-                  <Link to={c.href}>{c.action}</Link>
+                  <Link className="button small" to={c.href}>
+                    {c.action}
+                  </Link>
                 ))}
             </li>
           );
         })}
       </ol>
       {sent && <p role="status">{sent}</p>}
+      {more.length > 0 && (
+        <section aria-labelledby="get-paid">
+          <h2 id="get-paid">Get paid and see your money</h2>
+          <ul className="checklist">
+            {more.map((f) => (
+              <li key={f.id} data-testid={`first-${f.id}`}>
+                <span className="list-icon">
+                  <Icon name={f.id === "invoice" ? "invoices" : "money"} />
+                </span>
+                <div className="grow">
+                  <strong>{f.title}</strong>
+                  <div className="hint">{f.text}</div>
+                </div>
+                <Link className="button small" to={f.href}>
+                  {f.action}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {can("invoice.read") && <ReceiveMoneyOffer />}
+      {(me?.schools || me?.roles.includes("owner")) && can("school.read") && <SchoolStart on={!!me?.schools} owner={!!me?.roles.includes("owner")} />}
       {can("workflow.edit") && (
         <section>
           <h2>Your first workflow</h2>
@@ -84,11 +125,54 @@ export function Start() {
   );
 }
 
+/** The schools entry: for a business with the Schools area on, its pages and the school templates; for an owner without it, the offer to turn it on. */
+function SchoolStart({ on, owner }: { on: boolean; owner: boolean }) {
+  const { data, error } = useLoad(() => (on ? get<{ templates: Template[] }>("/v1/templates") : Promise.resolve(undefined)), [on]);
+  const list = useMemo(() => (data?.templates ?? []).filter((t) => t.available && t.tags.includes("schools")).sort((a, b) => a.title.localeCompare(b.title)), [data]);
+  if (!on) {
+    if (!owner) return null;
+    return (
+      <section aria-labelledby="school-start" data-testid="school-start-off">
+        <h2 id="school-start">Run a school?</h2>
+        <p className="hint">
+          Turn Schools on for students, families, term fees, each child's own account number, receipts, chasing, clearance and the daily close.{" "}
+          <Link to="/settings/schools">Turn Schools on</Link>
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby="school-start" data-testid="school-start">
+      <h2 id="school-start">Your school</h2>
+      <p className="hint">
+        <Link to="/schools/overview">Overview</Link>: the term's fees as they stand. <Link to="/schools">Students</Link>, <Link to="/schools/classes">classes and terms</Link>,{" "}
+        <Link to="/schools/accounts">account numbers</Link>, <Link to="/schools/debtors">debtors</Link> and <Link to="/schools/clearance">clearance</Link>.
+      </p>
+      <ErrorBox error={error} />
+      {list.length > 0 && (
+        <>
+          <p>Ready workflows for a school. Each walks you through publishing it and running it once.</p>
+          <div className="template-grid">
+            {list.map((t) => (
+              <Link key={t.id} className="card template-card" to={`/start/guide?template=${t.id}`} data-testid={`school-template-${t.id}`}>
+                <strong>{t.title}</strong>
+                <span>{t.summary}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** The starter templates as cards; a card opens the guide. */
 function TemplatePicker() {
   const { data, error } = useLoad(() => get<{ templates: Template[] }>("/v1/templates"), []);
-  const list = useMemo(() => starterTemplates(data?.templates ?? []), [data]);
+  const names = useLoad(() => get<{ connections: ConnectionName[] }>("/v1/connection-names"), []);
+  const list = useMemo(() => starterTemplates(data?.templates ?? [], (names.data?.connections ?? []).map((c) => c.connector)), [data, names.data]);
   const [all, setAll] = useState(false);
+  const advanced = useAdvanced();
   return (
     <>
       <ErrorBox error={error} />
@@ -98,7 +182,7 @@ function TemplatePicker() {
             <strong>{t.title}</strong>
             <span>{t.summary}</span>
             <span className="hint">
-              {t.connectors.map((c) => c.split("@")[0]).join(" · ")}
+              {usesWords(t.connectors, advanced)}
               {t.needs_developer && " · needs a developer"}
             </span>
           </Link>
@@ -152,7 +236,20 @@ function GuideSteps({ t }: { t: Template }) {
   // Which connection each connector uses: the template's connection
   // parameter for it, else "main". A connector without auth (notify)
   // needs none.
+  // A template that runs on any rail (capability:pay_bank) needs one
+  // connection whose payments account can do all it does.
+  const caps = useLoad(() => (templateCapabilities(t.connectors).length > 0 ? get<{ capabilities: CapabilityInfo[] }>("/v1/capabilities") : Promise.resolve({ capabilities: [] })), [t.id]);
+  const railNeed = (() => {
+    const uses = templateCapabilities(t.connectors);
+    if (uses.length === 0) return undefined;
+    const rails = railsForAll(caps.data?.capabilities ?? [], uses);
+    const p = t.params.find((x) => x.type === "connection" && (x.capability?.length ?? 0) > 0);
+    const name = (p ? values[p.name] : "") || "";
+    const capable = (conns.data?.connections ?? []).filter((c) => c.environment === ENV && rails.includes(c.connector) && (name === "" || c.name === name));
+    return { rails, name, have: name === "" ? capable.length === 1 : capable.length > 0, using: capable[0] };
+  })();
   const needs = t.connectors
+    .filter((ref) => !ref.startsWith("capability:"))
     .map((ref) => {
       const cid = ref.split("@")[0];
       const p = t.params.find((x) => x.type === "connection" && x.connector === cid);
@@ -163,7 +260,12 @@ function GuideSteps({ t }: { t: Template }) {
     .filter((n) => !n.info || needsConnection(n.info));
   const missingVars = t.variables.filter((v) => !vars.data?.variables.some((x) => x.name === v.name && x.environment === ENV));
   const connected =
-    conns.data !== undefined && connectors.data !== undefined && needs.every((n) => n.have) && vars.data !== undefined && missingVars.length === 0;
+    conns.data !== undefined &&
+    connectors.data !== undefined &&
+    needs.every((n) => n.have) &&
+    (railNeed === undefined || railNeed.have) &&
+    vars.data !== undefined &&
+    missingVars.length === 0;
 
   return (
     <>
@@ -186,8 +288,8 @@ function GuideSteps({ t }: { t: Template }) {
           ))}
         </li>
         <li>
-          <h2>{needs.length > 0 ? `Connect ${needs.map((n) => n.info?.name ?? n.cid).join(" and ")}` : "Connect"}</h2>
-          {connectors.data && needs.length === 0 && t.variables.length === 0 && <p className="hint">Nothing to connect.</p>}
+          <h2>{needs.length > 0 || railNeed ? `Connect ${[...needs.map((n) => n.info?.name ?? n.cid), ...(railNeed ? ["a payments account"] : [])].join(" and ")}` : "Connect"}</h2>
+          {connectors.data && needs.length === 0 && !railNeed && t.variables.length === 0 && <p className="hint">Nothing to connect.</p>}
           {needs.map((n) =>
             n.have ? (
               <p key={n.ref} data-testid={`connected-${n.cid}`}>
@@ -197,6 +299,24 @@ function GuideSteps({ t }: { t: Template }) {
               n.info && <ConnectForm key={n.ref} info={n.info} name={n.name} onDone={conns.reload} />
             ),
           )}
+          {railNeed &&
+            (railNeed.have && railNeed.using ? (
+              <p data-testid="connected-rail">
+                <Badge value="ok" /> Payments go through {connectors.data?.connectors.find((c) => c.id === railNeed.using?.connector)?.name ?? railNeed.using.connector}, connected as <code>{railNeed.using.name}</code>.
+              </p>
+            ) : (
+              <div aria-label="Connect a payments account">
+                <p className="hint">
+                  {railNeed.name === "" && (conns.data?.connections ?? []).filter((c) => c.environment === ENV && railNeed.rails.includes(c.connector)).length > 1
+                    ? "You have more than one payments account that can do this: choose one under Fill in the details."
+                    : "Connect the payments account it should use. Any of these can:"}
+                </p>
+                {railNeed.rails.map((id) => {
+                  const info = connectors.data?.connectors.find((c) => c.id === id);
+                  return info && <ConnectForm key={id} info={info} name={railNeed.name || "main"} onDone={conns.reload} />;
+                })}
+              </div>
+            ))}
           {t.variables.map((v) => (
             <VariableForm key={v.name} name={v.name} why={v.why} saved={!missingVars.includes(v)} onDone={vars.reload} />
           ))}
@@ -245,7 +365,7 @@ function VariableForm({ name, why, saved, onDone }: { name: string; why: string;
       className="card"
       onSubmit={(e) => {
         e.preventDefault();
-        void act.run(async () => (await put(`/v1/variables/${ENV}/${name}`, { value: plainValue(value) }), onDone()));
+        void act.run(async () => (await put(`/v1/variables/${ENV}/${name}`, { value: plainValue(value) }), onDone()), "Saved");
       }}
     >
       <Field label={name} hint={why}>
@@ -339,7 +459,7 @@ function CreateAndPublish({
             }
             setNeeds(undefined);
             onDone({ id, published: p.state === "published", problems: [] });
-          })
+          }, false)
         }
       >
         {act.busy ? "Publishing…" : "Create and publish"}
@@ -388,7 +508,7 @@ function TestRun({ workflow, onDone }: { workflow: string; onDone: () => void })
         <button
           className="primary"
           disabled={act.busy || (!!run && !finished)}
-          onClick={() => void act.run(async () => setRun((await post<{ run_id: string }>(`/v1/workflows/${workflow}/runs`, { input: input ?? {}, environment: ENV })).run_id))}
+          onClick={() => void act.run(async () => setRun((await post<{ run_id: string }>(`/v1/workflows/${workflow}/runs`, { input: input ?? {}, environment: ENV })).run_id), "Run started")}
         >
           Run it now
         </button>

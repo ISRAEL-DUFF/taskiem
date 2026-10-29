@@ -84,8 +84,28 @@
       "text": "Cike",
       "reviewed": false
     },
+    "button.match_no": {
+      "text": "A'a",
+      "reviewed": false
+    },
+    "button.match_yes": {
+      "text": "Eh, haɗa",
+      "reviewed": false
+    },
+    "button.new_account": {
+      "text": "Sabuwar lambar asusu",
+      "reviewed": false
+    },
     "button.no": {
       "text": "A'a",
+      "reviewed": false
+    },
+    "button.open_invoice": {
+      "text": "Buɗe invoice",
+      "reviewed": false
+    },
+    "button.pay_transfer": {
+      "text": "Biya ta transfer",
       "reviewed": false
     },
     "button.reject": {
@@ -144,6 +164,30 @@
       "text": "Na gode. Za mu kira ku nan ba da daɗewa ba ({reference}).",
       "reviewed": false
     },
+    "customer.delivery_arrived": {
+      "text": "Mai kawo kayanka ya iso bakin ƙofa da {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_done": {
+      "text": "An kai {reference}. Na gode.",
+      "reviewed": false
+    },
+    "customer.delivery_done_rate": {
+      "text": "An kai {reference}. Yaya kawowar ta kasance? Ba ta maki a nan: {link}",
+      "reviewed": false
+    },
+    "customer.delivery_on_way": {
+      "text": "Odar ka {reference} tana zuwa tare da {rider} ({phone}).",
+      "reviewed": false
+    },
+    "customer.delivery_paid": {
+      "text": "An karɓi kuɗinka, na gode: {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_pay_at_door": {
+      "text": "Mai kawo kayanka ya iso da {reference}. Biya {total} zuwa {account}, {bank}, {name}, kafin {until}.",
+      "reviewed": false
+    },
     "customer.enquiry_thanks": {
       "text": "Mun karɓi tambayar ku ({reference}) kuma za mu amsa nan ba da daɗewa ba.",
       "reviewed": false
@@ -184,6 +228,54 @@
       "text": "{name}: odar ku {reference} ta shirya.",
       "reviewed": false
     },
+    "invoice.chat.account": {
+      "text": "Ku biya {amount} na invoice {number} ta bank transfer zuwa:\nLambar asusu: {account}\nBanki: {bank}\nSunan asusu: {name}\nTana aiki har zuwa {until}. Ku yi amfani da ita don wannan biyan kawai.",
+      "reviewed": false
+    },
+    "invoice.chat.account_open": {
+      "text": "Ku biya {amount} na invoice {number} ta bank transfer zuwa:\nLambar asusu: {account}\nBanki: {bank}\nSunan asusu: {name}",
+      "reviewed": false
+    },
+    "invoice.chat.button_invalid": {
+      "text": "Wannan maɓallin ba ya aiki kuma.",
+      "reviewed": false
+    },
+    "invoice.chat.closed": {
+      "text": "Ba za a iya biyan invoice {number} kuma ba. Ku tambayi {business} idan kuna ganin kuskure ne.",
+      "reviewed": false
+    },
+    "invoice.chat.failed": {
+      "text": "Ba a samu lambar asusu na invoice {number} yanzu ba. Ku sake gwadawa nan ba da jimawa ba, ko ku biya a shafin invoice:",
+      "reviewed": false
+    },
+    "invoice.chat.limit": {
+      "text": "An ba da lambobin asusu da yawa na invoice {number} cikin awa ɗaya. Ku yi amfani da ta ƙarshe, ko ku sake gwadawa daga baya a shafin invoice:",
+      "reviewed": false
+    },
+    "invoice.chat.link": {
+      "text": "Invoice {number}: {link}",
+      "reviewed": false
+    },
+    "invoice.chat.own_account": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to your own account number:\nAccount number: {account}\nBank: {bank}\nIt is yours to keep: money paid into it is counted to your invoices.",
+      "reviewed": false
+    },
+    "invoice.chat.paid": {
+      "text": "An biya invoice {number} gaba ɗaya. Na gode!",
+      "reviewed": false
+    },
+    "invoice.chat.sent": {
+      "text": "Invoice {number} daga {business}: {amount} za a biya. Danna Biya ta transfer don samun lambar asusu da za ku biya ciki, ko Buɗe invoice don ganin ta.",
+      "reviewed": false
+    },
+    "invoice.chat.wait": {
+      "text": "Lambar asusunku na invoice {number} tana kan hanya. Idan ba ta zo cikin minti ɗaya ba, danna Sabuwar lambar asusu.",
+      "reviewed": false
+    },
+    "invoice.receipt.fee_line": {
+      "text": "Kun aika {sent}; {received} ya isa ga {business} bayan cajin banki na {fee}.",
+      "reviewed": false
+    },
     "lang.current": {
       "text": "Ina rubuta maka da {language}. Harsunan da ke nan: {languages}. Aika *language* da suna don canzawa.",
       "reviewed": false
@@ -204,6 +296,130 @@
       "text": "{name} ba ya samuwa a nan. Harsunan da ke nan: {languages}.",
       "reviewed": false
     },
+    "money.channel.cash": {
+      "text": "tsabar kuɗi",
+      "reviewed": false
+    },
+    "money.channel.upload": {
+      "text": "statement na banki",
+      "reviewed": false
+    },
+    "money.daily": {
+      "text": "Jiya: {in}; {out} ya fita; {invoices}; {leaks}.",
+      "reviewed": false
+    },
+    "money.daily.in": {
+      "text": "{amount} ya shigo",
+      "reviewed": false
+    },
+    "money.daily.in_pending": {
+      "text": "{amount} ya shigo ({pending} na jira)",
+      "reviewed": false
+    },
+    "money.daily.invoices": {
+      "text": "an biya invoice {n} ({amount})",
+      "reviewed": false
+    },
+    "money.daily.invoices_none": {
+      "text": "ba a biya invoice ba",
+      "reviewed": false
+    },
+    "money.daily.invoices_one": {
+      "text": "an biya invoice 1 ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks": {
+      "text": "sabbin zubewar kuɗi {n} ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks_none": {
+      "text": "babu sabuwar zubewar kuɗi",
+      "reviewed": false
+    },
+    "money.daily.leaks_one": {
+      "text": "sabuwar zubewar kuɗi 1 ({amount})",
+      "reviewed": false
+    },
+    "money.daily.link": {
+      "text": "Shafin kuɗi: {link}",
+      "reviewed": false
+    },
+    "money.daily.riders": {
+      "text": "Riders yesterday:",
+      "reviewed": false
+    },
+    "money.rider.delivered": {
+      "text": "{count} delivered",
+      "reviewed": false
+    },
+    "money.rider.door": {
+      "text": "{amount} paid at the door",
+      "reviewed": false
+    },
+    "money.rider.cash": {
+      "text": "{amount} cash",
+      "reviewed": false
+    },
+    "money.rider.remitted": {
+      "text": "{amount} handed in",
+      "reviewed": false
+    },
+    "money.rider.owes": {
+      "text": "owes {amount}",
+      "reviewed": false
+    },
+    "money.rider.rated": {
+      "text": "rated {rating} of 5",
+      "reviewed": false
+    },
+    "money.daily.school": {
+      "text": "Kuɗin makaranta ({term}): {collected} sun shigo, {outstanding} sun rage, {cleared}% na ɗalibai sun kammala biya.",
+      "reviewed": false
+    },
+    "reach.about": {
+      "text": "Wannan hira tana aiko maka da labarai daga {businesses}. Aika STOP don dakatar da na ƙarshe.",
+      "reviewed": false
+    },
+    "reach.code_invalid": {
+      "text": "Wannan hanyar haɗi ta ƙare ko an riga an yi amfani da ita. Sake buɗe hanyar haɗin kasuwancin don samun sabuwa.",
+      "reviewed": false
+    },
+    "reach.linked": {
+      "text": "Za ka riƙa samun labarai daga {business} a nan. Aika STOP don dakatar da su.",
+      "reviewed": false
+    },
+    "reach.number_unreachable": {
+      "text": "Yi haƙuri, {business} ba zai iya aika labarai zuwa wannan lambar a nan ba.",
+      "reviewed": false
+    },
+    "reach.resumed": {
+      "text": "Za ka sake riƙa samun labarai daga {business} a nan. Aika STOP don dakatar da su.",
+      "reviewed": false
+    },
+    "reach.share_number": {
+      "text": "Don samun labarai daga {business} a nan, danna Share my number a ƙasa. Telegram zai aika lambar da ke kan asusunka, don {business} ya san taka ce.",
+      "reviewed": false
+    },
+    "reach.share_number_request": {
+      "text": "Za ka riƙa samun labarai daga {business} game da buƙatarka a nan. Don samun duk labaransu a nan, danna Share my number a ƙasa: Telegram zai aika lambar da ke kan asusunka, don {business} ya san taka ce.",
+      "reviewed": false
+    },
+    "reach.share_own": {
+      "text": "Don Allah raba lambarka, da maɓallin Share my number a ƙasa.",
+      "reviewed": false
+    },
+    "reach.stopped": {
+      "text": "Ba za ka ƙara samun labarai daga {business} a nan ba. Aika START don sake samun su.",
+      "reviewed": false
+    },
+    "reach.stopped_none": {
+      "text": "Ba ka samun labarai daga kowa a nan.",
+      "reviewed": false
+    },
+    "ready.chat_id": {
+      "text": "Fom ɗin yana neman {field}, wanda mutane ba su sani ba. Nemi lambar wayarsu maimakon haka kuma aika musu saƙonni da Message a person: za su samu a WhatsApp ko Telegram da danna ɗaya, ko ta saƙon tes.",
+      "reviewed": false
+    },
     "ready.connection_ambiguous": {
       "text": "Kuna da haɗin {service} fiye da ɗaya; zaɓi wanda za a yi amfani da shi.",
       "reviewed": false
@@ -220,6 +436,10 @@
       "text": "Haɗa {service}.",
       "reviewed": false
     },
+    "ready.paystack_transfer": {
+      "text": "Dole Paystack ya kunna Pay with Transfer wa wannan kasuwancin: tambayi masu taimakon Paystack. Har sai lokacin, abokan ciniki ba za su iya biya ta hanyar tura kuɗi zuwa lambobin asusun da yake buɗewa ba.",
+      "reviewed": false
+    },
     "ready.role": {
       "text": "Babu wanda ke da matsayin {role} tukuna, don haka za a tambayi masu shi; ba wani idan ya kamata su yanke shawara.",
       "reviewed": false
@@ -234,6 +454,166 @@
     },
     "ready.variable": {
       "text": "Cika {name}.",
+      "reviewed": false
+    },
+    "rider.arrived": {
+      "text": "Ka iso da {reference}: ba su kuma ka taɓa Na kai.",
+      "reviewed": false
+    },
+    "rider.btn.accept": {
+      "text": "Karɓa",
+      "reviewed": false
+    },
+    "rider.btn.arrived": {
+      "text": "Na iso",
+      "reviewed": false
+    },
+    "rider.btn.cant": {
+      "text": "Ba zan iya ba",
+      "reviewed": false
+    },
+    "rider.btn.cash": {
+      "text": "An biya kuɗi",
+      "reviewed": false
+    },
+    "rider.btn.delivered": {
+      "text": "Na kai",
+      "reviewed": false
+    },
+    "rider.btn.new_number": {
+      "text": "Sabuwar lamba",
+      "reviewed": false
+    },
+    "rider.btn.picked_up": {
+      "text": "Na ɗauka",
+      "reviewed": false
+    },
+    "rider.busy": {
+      "text": "Kana da aiki har zuwa {time}. Aika FREE idan za ka iya karɓar kaya kuma.",
+      "reviewed": false
+    },
+    "rider.button_invalid": {
+      "text": "Wannan maɓallin baya aiki yanzu.",
+      "reviewed": false
+    },
+    "rider.cant": {
+      "text": "To: {reference} zai tafi wurin wani.",
+      "reviewed": false
+    },
+    "rider.collect": {
+      "text": "Abokin ciniki zai biya {total} a bakin ƙofa.",
+      "reviewed": false
+    },
+    "rider.collect_door": {
+      "text": "Abokin ciniki zai biya {total} a bakin ƙofa: taɓa Na iso, Taskiem zai ba su lambar asusu da za su biya.",
+      "reviewed": false
+    },
+    "rider.customer": {
+      "text": "Abokin ciniki: {customer}, {phone}",
+      "reviewed": false
+    },
+    "rider.done": {
+      "text": "Na gode: an kai {reference}.",
+      "reviewed": false
+    },
+    "rider.done_proof": {
+      "text": "Na gode: an kai {reference}. Aika hotonsa a bakin ƙofa a matsayin shaida.",
+      "reviewed": false
+    },
+    "rider.door": {
+      "text": "Ka gaya wa abokin ciniki ya tura {total} zuwa {account}, {bank}, {name}. Yana aiki har {time}. Zan gaya maka idan ya shigo.",
+      "reviewed": false
+    },
+    "rider.drop": {
+      "text": "Kai shi: {drop}",
+      "reviewed": false
+    },
+    "rider.fee": {
+      "text": "Kuɗinka: {fee}",
+      "reviewed": false
+    },
+    "rider.held": {
+      "text": "{reference} naka ne.",
+      "reviewed": false
+    },
+    "rider.held_tail": {
+      "text": "Taɓa Na ɗauka idan ya shiga hannunka.",
+      "reviewed": false
+    },
+    "rider.items": {
+      "text": "Abubuwa: {items}",
+      "reviewed": false
+    },
+    "rider.landmark": {
+      "text": "Alama: {landmark}",
+      "reviewed": false
+    },
+    "rider.linked": {
+      "text": "An saka ka a matsayin mai kai kaya na {business}. Kayan da za a kai za su zo nan. Aika OFF idan ba ka aiki, da ON idan kana aiki.",
+      "reviewed": false
+    },
+    "rider.location_kept": {
+      "text": "Na samu wurinka: an ajiye shi tare da kayan.",
+      "reviewed": false
+    },
+    "rider.no_delivery": {
+      "text": "Ba ka da kayan da ya dace da wannan yanzu.",
+      "reviewed": false
+    },
+    "rider.off": {
+      "text": "Ka tsaya. Babu kasuwancin da zai ba ka kaya ka kai har sai ka aika ON.",
+      "reviewed": false
+    },
+    "rider.offer": {
+      "text": "Kaya don ka kai: {reference}.",
+      "reviewed": false
+    },
+    "rider.offer_tail": {
+      "text": "Ka amsa kafin {time}.",
+      "reviewed": false
+    },
+    "rider.on": {
+      "text": "Ka dawo. Kasuwancin da kake kai wa kaya za su iya ba ka kaya ka kai.",
+      "reviewed": false
+    },
+    "rider.on_way": {
+      "text": "Kana kan hanya da {reference}. Taɓa Na iso a bakin ƙofa.",
+      "reviewed": false
+    },
+    "rider.paid": {
+      "text": "An biya. Ba su {reference} ka taɓa Na kai.",
+      "reviewed": false
+    },
+    "rider.photo_failed": {
+      "text": "Yi haƙuri, ba a iya ajiye hoton ba. Sake gwadawa.",
+      "reviewed": false
+    },
+    "rider.photo_kept": {
+      "text": "An ajiye hoton a matsayin shaida. Na gode.",
+      "reviewed": false
+    },
+    "rider.pickup": {
+      "text": "Ɗauka a: {pickup}",
+      "reviewed": false
+    },
+    "rider.pin": {
+      "text": "Taswira: {pin}",
+      "reviewed": false
+    },
+    "rider.refused": {
+      "text": "Ba yanzu ba: {reason}",
+      "reviewed": false
+    },
+    "rider.released": {
+      "text": "{business} ya karɓe {reference}: ba sai ka kai ba.",
+      "reviewed": false
+    },
+    "rider.unpaid": {
+      "text": "Ba a biya {reference} ba tukuna: {total}. Ka gaya abokin ciniki ya biya, ko ka karɓi kuɗi ka taɓa An biya kuɗi.",
+      "reviewed": false
+    },
+    "rider.withdrawn": {
+      "text": "Tayin {reference} ya wuce.",
       "reviewed": false
     },
     "run.status.cancelled": {
@@ -262,6 +642,26 @@
     },
     "run.status.waiting": {
       "text": "yana jira",
+      "reviewed": false
+    },
+    "slack.link.button": {
+      "text": "Tabbatar",
+      "reviewed": false
+    },
+    "slack.link.confirm": {
+      "text": "Wannan asusun Slack naku ne? Danna Tabbatar don samun amincewar da kuke yankewa a Taskiem a nan, a Slack. Idan ba ku nemi wannan ba, ku yi watsi da shi.",
+      "reviewed": false
+    },
+    "slack.link.done": {
+      "text": "An haɗa. Amincewar da ke jiran ku za ta zo nan.",
+      "reviewed": false
+    },
+    "slack.link.stale": {
+      "text": "Wannan haɗin ba ya aiki kuma. Ku nemi sabo a shafin bayanan ku na Taskiem.",
+      "reviewed": false
+    },
+    "slack.not_linked": {
+      "text": "Wannan asusun Slack ba a haɗa shi da ku a Taskiem ba, don haka ba zai iya yanke wannan ba. Ku haɗa shi daga shafin bayanan ku na Taskiem.",
       "reviewed": false
     },
     "sms.reconcile": {
@@ -480,6 +880,10 @@
       "text": "A mayar wa abokin ciniki {total} na {ref}? Daga ma'aunin Paystack ɗinku ne, kuma zai isa gare su cikin kwanakin aiki 5 zuwa 10.",
       "reviewed": false
     },
+    "wa.booking.confirm_refunded": {
+      "text": "Za a yi wa {ref} alama an mayar da kuɗi? Sai bayan kun aika {total} ga abokin ciniki. Za a sanar da su.",
+      "reviewed": false
+    },
     "wa.booking.confirm_reminder": {
       "text": "Amsa *yes* don ajiye canjin, ko *cancel*.",
       "reviewed": false
@@ -498,6 +902,10 @@
     },
     "wa.booking.list_week": {
       "text": "Ajiyar lokaci a kwanaki 7 masu zuwa:",
+      "reviewed": false
+    },
+    "wa.booking.marked_refunded": {
+      "text": "An yi wa {ref} alama an mayar da kuɗi ({total}). An sanar da abokin ciniki.",
       "reviewed": false
     },
     "wa.booking.moved": {
@@ -526,6 +934,10 @@
     },
     "wa.booking.off_done": {
       "text": "An huta ranar {day}: ba za a bayar da lokaci ba.",
+      "reviewed": false
+    },
+    "wa.booking.refund_by_hand": {
+      "text": "An biya {ref} ta hanyar canja wuri daga banki, don haka Taskiem ba zai iya mayar da shi ba. Aika {total} ga abokin ciniki daga bankinku, sannan ku amsa *refunded {ref}*.",
       "reviewed": false
     },
     "wa.booking.refund_failed": {
@@ -562,6 +974,10 @@
     },
     "wa.build.budget_ran_out": {
       "text": "Kasafin AI na wannan wata ya ƙare kafin daftarin ya shirya. Har yanzu za ka iya gina ayyuka a manhajar yanar gizo.",
+      "reviewed": false
+    },
+    "wa.build.changed": {
+      "text": "Wani ya canza wannan aikin tun da na fara ginawa (sigar {version}), a wurare iri ɗaya, don haka ban adana shi ba. Yi canjin a manhajar yanar gizo{link}.",
       "reviewed": false
     },
     "wa.build.denied": {
@@ -630,6 +1046,10 @@
     },
     "wa.build.offer_publish": {
       "text": "In buga *{name}* yanzu don ya fara aiki? Ku amsa *yes* ko *no*.",
+      "reviewed": false
+    },
+    "wa.build.plan": {
+      "text": "Tsarin {org} bai haɗa da gini da AI ba, don haka ba zan iya gina wannan a nan ba. Har yanzu za ka iya gina ayyuka a manhajar yanar gizo, ko ka canza tsari a Billing.",
       "reviewed": false
     },
     "wa.build.publish_later": {
@@ -728,6 +1148,78 @@
       "text": "Ka amsa da *yes* don fara {workflow}, ko *cancel*.",
       "reviewed": false
     },
+    "wa.dispatch.held": {
+      "text": "{rider} yana da {ref} tun da.",
+      "reviewed": false
+    },
+    "wa.dispatch.late_arrival": {
+      "text": "ya makara wajen isa",
+      "reviewed": false
+    },
+    "wa.dispatch.late_pickup": {
+      "text": "ya makara wajen ɗauka",
+      "reviewed": false
+    },
+    "wa.dispatch.no_rider": {
+      "text": "Babu mai kai kaya da zai ɗauki {ref} yanzu. Ƙara wasu, ko ka ambaci ɗaya: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.no_such_rider": {
+      "text": "Ba ka da mai kai kaya mai suna {name}. Aika *riders* don ganin su.",
+      "reviewed": false
+    },
+    "wa.dispatch.none_today": {
+      "text": "Babu kayan da aka kai yau tukuna.",
+      "reviewed": false
+    },
+    "wa.dispatch.nothing_to_release": {
+      "text": "Babu mai kai kaya da ke da {ref}.",
+      "reviewed": false
+    },
+    "wa.dispatch.offered": {
+      "text": "An ba {rider} tayin {ref}. Zan gaya maka idan ba zai iya ba.",
+      "reviewed": false
+    },
+    "wa.dispatch.refused": {
+      "text": "Ba yanzu ba: {reason}",
+      "reviewed": false
+    },
+    "wa.dispatch.released": {
+      "text": "An karɓe {ref} daga {rider}. Sake bayarwa: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.state.accepted": {
+      "text": "ya karɓa, bai ɗauka ba",
+      "reviewed": false
+    },
+    "wa.dispatch.state.arrived": {
+      "text": "yana bakin ƙofa",
+      "reviewed": false
+    },
+    "wa.dispatch.state.delivered": {
+      "text": "an kai",
+      "reviewed": false
+    },
+    "wa.dispatch.state.offered": {
+      "text": "an ba da tayi",
+      "reviewed": false
+    },
+    "wa.dispatch.state.picked_up": {
+      "text": "yana kan hanya",
+      "reviewed": false
+    },
+    "wa.dispatch.state.released": {
+      "text": "an karɓe",
+      "reviewed": false
+    },
+    "wa.dispatch.today": {
+      "text": "Kayan da aka kai yau:",
+      "reviewed": false
+    },
+    "wa.dispatch.which_rider": {
+      "text": "Wanne: {names}?",
+      "reviewed": false
+    },
     "wa.field.enter": {
       "text": "Shigar da {label}",
       "reviewed": false
@@ -820,6 +1312,10 @@
       "text": "• *cancel*: bar abin da ke gudana",
       "reviewed": false
     },
+    "wa.help.dispatch": {
+      "text": "• *order* da lamba *to Musa*: ba mai kai kaya; *release* da lamba: karɓe shi; *deliveries*: na yau",
+      "reviewed": false
+    },
     "wa.help.find": {
       "text": "• *find*, sunan tebur da kalma: nemo layuka",
       "reviewed": false
@@ -828,8 +1324,20 @@
       "text": "Za ka iya aika:",
       "reviewed": false
     },
+    "wa.help.invoice": {
+      "text": "• *invoice* (ko *takardar kuɗi*) tare da suna, kuɗi da abin da yake domin shi (*invoice Ada 25,000 for 5 bags of rice*): zai aika wa abokin cinikinku takardar kuɗi",
+      "reviewed": false
+    },
     "wa.help.language": {
       "text": "• *language* da sunan harshe: amsoshi da {languages}",
+      "reviewed": false
+    },
+    "wa.help.money": {
+      "text": "• *spent* (ko *na kashe*) tare da adadin kuɗi da abin da aka kashe a kai (*spent 12,000 on diesel at Total*), ko *cash in* (*kuɗi ya shigo*) ko *cash out* (*kuɗi ya fita*) da adadi (*cash in 20,000 till*): zan rubuta shi a littafin kuɗinku",
+      "reviewed": false
+    },
+    "wa.help.riders": {
+      "text": "• *riders*: masu kai maka kaya da wanda ba shi da aiki; *add rider* da suna, waya da yankuna: ƙara ɗaya",
       "reviewed": false
     },
     "wa.help.run": {
@@ -864,12 +1372,184 @@
       "text": "• saƙon murya: zan yi ƙoƙarin rubuta shi (gwaji)",
       "reviewed": false
     },
+    "wa.invoice.amount_due": {
+      "text": "Kuɗin da ake bi",
+      "reviewed": false
+    },
+    "wa.invoice.confirm": {
+      "text": "In aika wa {name} ({to}) takardar kuɗi ta {amount}: {for}?",
+      "reviewed": false
+    },
+    "wa.invoice.confirm_reminder": {
+      "text": "Ku amsa *yes* in aika takardar kuɗin ko *no* mu bar ta.",
+      "reviewed": false
+    },
+    "wa.invoice.contact": {
+      "text": "Mene ne lambar wayar {name} ko imel ɗinsa? Can ne takardar kuɗin za ta tafi.",
+      "reviewed": false
+    },
+    "wa.invoice.contact_again": {
+      "text": "Wannan ba lambar waya ko imel ba ne. Mene ne lambar wayar {name} ko imel ɗinsa?",
+      "reviewed": false
+    },
+    "wa.invoice.denied": {
+      "text": "Ba za ku iya yin takardar kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.invoice.how": {
+      "text": "Faɗi wane ne, nawa ne kuma domin me, kamar haka: *invoice Ada 25,000 for 5 bags of rice*",
+      "reviewed": false
+    },
+    "wa.invoice.not_sent": {
+      "text": "Ba a aika ba. Ba a ajiye komai ba.",
+      "reviewed": false
+    },
+    "wa.invoice.refused": {
+      "text": "Ban iya yin wannan takardar kuɗin ba: {reason}",
+      "reviewed": false
+    },
+    "wa.invoice.saved_not_sent": {
+      "text": "An ajiye {number} amma ba a iya aika ta ba: ba a shirya saƙonni ga abokan ciniki ba. Ku aika ta daga Invoices a web app.",
+      "reviewed": false
+    },
+    "wa.invoice.sent": {
+      "text": "An aika {number} ga {name} na {amount}. Kuna iya ganin ta a ƙarƙashin Invoices a web app.",
+      "reviewed": false
+    },
     "wa.link_at": {
       "text": " a {url}",
       "reviewed": false
     },
     "wa.linked": {
       "text": "An haɗa wannan lamba da asusunka na Taskiem. Aika *help* don ganin abin da za ka iya yi a nan.",
+      "reviewed": false
+    },
+    "wa.match.already_decided": {
+      "text": "An riga an yanke wannan a web app.",
+      "reviewed": false
+    },
+    "wa.match.already_matched": {
+      "text": "An riga an haɗa da {number}.",
+      "reviewed": false
+    },
+    "wa.match.already_rejected": {
+      "text": "An riga an ƙi shi.",
+      "reviewed": false
+    },
+    "wa.match.ask": {
+      "text": "{amount} ya shigo a {when} ta {channel}.\n\nShin na {number} ne, {due} da abokin ciniki ke bi? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_order": {
+      "text": "{amount} ya shigo a {when} ta {channel}.\n\nShin na odar shago {number} ne, {due} da za a biya? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_split": {
+      "text": "{amount} ya shigo a {when} ta {channel}.\n\nShin daga abokin ciniki na {number} ne, {due} da ake bi? Ya fi haka, don haka za a raba shi a kan takardun kuɗin abokin ciniki da ba a biya ba, na farko da farko: {parts}. {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.channel.cash": {
+      "text": "kuɗi a hannu",
+      "reviewed": false
+    },
+    "wa.match.channel.upload": {
+      "text": "statement da aka ɗora",
+      "reviewed": false
+    },
+    "wa.match.denied": {
+      "text": "Ba za ku iya haɗa kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.match.matched_order": {
+      "text": "An haɗa da odar {number}. An biya ta yanzu.",
+      "reviewed": false
+    },
+    "wa.match.matched_paid": {
+      "text": "An haɗa da {number}. An biya shi gaba ɗaya.",
+      "reviewed": false
+    },
+    "wa.match.matched_part": {
+      "text": "An haɗa da {number}. An biya wani sashi ({due} ya rage).",
+      "reviewed": false
+    },
+    "wa.match.matched_split": {
+      "text": "An haɗa shi a sassa: {parts}.",
+      "reviewed": false
+    },
+    "wa.match.more": {
+      "text": "Idan ba haka ba, A'a zai nuna takardar kuɗi ta gaba.",
+      "reviewed": false
+    },
+    "wa.match.needs_approval": {
+      "text": "Ba a haɗa ba tukuna: da hannu aka shigar da wannan kuɗin kuma ya kai iyakar kuɗin makaranta, don haka wani mutum na biyu zai amince a Schools, Approvals.",
+      "reviewed": false
+    },
+    "wa.match.other_person": {
+      "text": "An aika wannan maɓallin ga wani.",
+      "reviewed": false
+    },
+    "wa.match.refused": {
+      "text": "Ba a haɗa ba: {reason}",
+      "reviewed": false
+    },
+    "wa.match.rejected_left": {
+      "text": "To, ba shi ba ne. Kuɗin na jiran ku haɗa shi a web app, ƙarƙashin Invoices.",
+      "reviewed": false
+    },
+    "wa.match.rejected_left_link": {
+      "text": "To, ba shi ba ne. Kuɗin na jiran ku haɗa shi a web app: {link}",
+      "reviewed": false
+    },
+    "wa.match.rejected_next": {
+      "text": "To, ba shi ba ne. Ba za a sake ba da shawararsa ba.",
+      "reviewed": false
+    },
+    "wa.match.split_credit": {
+      "text": "{credit} zai rage a matsayin kuɗin abokin ciniki a hannunmu",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in": {
+      "text": "In rubuta {amount} kuɗin da suka shigo: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_out": {
+      "text": "In rubuta {amount} kuɗin da suka fita: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense": {
+      "text": "In rubuta cewa an kashe {amount} a kan {what} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense_at": {
+      "text": "In rubuta cewa an kashe {amount} a kan {what} a {vendor} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_reminder": {
+      "text": "Ku amsa *yes* in rubuta ko *no* in bar shi.",
+      "reviewed": false
+    },
+    "wa.money.denied": {
+      "text": "Ba za ku iya rubuta kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.money.how": {
+      "text": "Ku faɗi adadi da abin da aka kashe a kai, kamar haka: *spent 12,000 on diesel at Total*, ko *cash in 20,000 till*",
+      "reviewed": false
+    },
+    "wa.money.not_recorded": {
+      "text": "Ban rubuta ba.",
+      "reviewed": false
+    },
+    "wa.money.recorded_in": {
+      "text": "An rubuta. {amount} ya shigo, {category}.",
+      "reviewed": false
+    },
+    "wa.money.recorded_out": {
+      "text": "An rubuta. {amount} ya fita, {category}.",
+      "reviewed": false
+    },
+    "wa.money.refused": {
+      "text": "Ban iya rubuta wannan ba: {reason}",
       "reviewed": false
     },
     "wa.no_org": {
@@ -1000,6 +1680,82 @@
       "text": "*{name}* yana jiran wani mutum ya buga shi: za su yanke shawara a Approvals cikin Taskiem.",
       "reviewed": false
     },
+    "wa.receive.account": {
+      "text": "Your account number with Taskiem:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can pay you into it at any time; each payment shows under Money, To match.",
+      "reviewed": false
+    },
+    "wa.receive.balance": {
+      "text": "Your Taskiem wallet holds {amount} now.",
+      "reviewed": false
+    },
+    "wa.receive.balance_unknown": {
+      "text": "We could not get your balance just now. Please try again in a few minutes.",
+      "reviewed": false
+    },
+    "wa.receive.no_number": {
+      "text": "Your account number is not ready yet. Open Settings, Payments to see why: {link}",
+      "reviewed": false
+    },
+    "wa.receive.off": {
+      "text": "You don't receive money with Taskiem yet. Turn it on in Settings, Payments: {link}",
+      "reviewed": false
+    },
+    "wa.riders.add_how": {
+      "text": "Faɗa haka: *add rider Musa 0803 123 4567 Lekki Ajah* (yankunan ba dole ba ne).",
+      "reviewed": false
+    },
+    "wa.riders.added": {
+      "text": "{name} ya zama mai kai maka kaya. Na aika masa mahaɗi ta SMS don ya riƙa samun kayanka a WhatsApp.",
+      "reviewed": false
+    },
+    "wa.riders.added_reached": {
+      "text": "{name} ya zama mai kai maka kaya, za a same shi a {app}.",
+      "reviewed": false
+    },
+    "wa.riders.away": {
+      "text": "yana hutu",
+      "reviewed": false
+    },
+    "wa.riders.busy": {
+      "text": "yana aiki har {time}",
+      "reviewed": false
+    },
+    "wa.riders.by_sms": {
+      "text": "ta SMS har sai sun taɓa mahaɗin",
+      "reviewed": false
+    },
+    "wa.riders.exists": {
+      "text": "{name} yana kai maka kaya tun da.",
+      "reviewed": false
+    },
+    "wa.riders.free": {
+      "text": "ba shi da aiki",
+      "reviewed": false
+    },
+    "wa.riders.head": {
+      "text": "Masu kai maka kaya:",
+      "reviewed": false
+    },
+    "wa.riders.none": {
+      "text": "Ba ka da mai kai kaya tukuna. Ƙara ɗaya haka: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
+    "wa.riders.off": {
+      "text": "baya aiki",
+      "reviewed": false
+    },
+    "wa.riders.on_app": {
+      "text": "a {app}",
+      "reviewed": false
+    },
+    "wa.riders.refused": {
+      "text": "Ban iya ƙara wannan mai kai kaya ba: {reason}",
+      "reviewed": false
+    },
+    "wa.riders.tail": {
+      "text": "Ƙara ɗaya: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
     "wa.run.bad_inputs": {
       "text": "Bayanan ba su dace da {workflow} ba: {problems}. Sake aika *run*.",
       "reviewed": false
@@ -1058,6 +1814,62 @@
     },
     "wa.run.which": {
       "text": "Wanne?\n{list}\nAika *run* da cikakken suna.",
+      "reviewed": false
+    },
+    "wa.school.cash_match": {
+      "text": "{amount} da aka shigar da hannu, {by} ya haɗa shi da invoice {number}.",
+      "reviewed": false
+    },
+    "wa.school.cash_posting": {
+      "text": "An biya {amount} {how} don {student} ({class}), {by} ya shigar.",
+      "reviewed": false
+    },
+    "wa.school.discount": {
+      "text": "Rangwamen {kind} na {amount} don {student} ({class}): {reason}. {by} ya nema.",
+      "reviewed": false
+    },
+    "wa.school.discount_amendment": {
+      "text": "Rangwame na {amount} a kan invoice {number}: {reason}. {by} ya nema.",
+      "reviewed": false
+    },
+    "wa.school.how.cash": {
+      "text": "da kuɗi a hannu",
+      "reviewed": false
+    },
+    "wa.school.how.other": {
+      "text": "ta wata hanya",
+      "reviewed": false
+    },
+    "wa.school.how.pos": {
+      "text": "ta POS",
+      "reviewed": false
+    },
+    "wa.school.how.transfer": {
+      "text": "ta hanyar tura kuɗi zuwa asusun makarantar",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_match": {
+      "text": "haɗa kuɗin da aka shigar da hannu",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_posting": {
+      "text": "shigar da kuɗi a teburi",
+      "reviewed": false
+    },
+    "wa.school.kind.discount": {
+      "text": "rangwame",
+      "reviewed": false
+    },
+    "wa.school.kind.discount_amendment": {
+      "text": "rangwame a kan invoice",
+      "reviewed": false
+    },
+    "wa.school.kind.term_invoice": {
+      "text": "invoice na zangon karatu mai rangwame",
+      "reviewed": false
+    },
+    "wa.school.term_invoice": {
+      "text": "Invoice na zangon karatu na {student} ({class}), {amount}, yana da rangwame da ya kai iyakar makarantar. {by} ya nema.",
       "reviewed": false
     },
     "wa.shop.add_failed": {
@@ -1436,6 +2248,10 @@
       "text": "an karɓa",
       "reviewed": false
     },
+    "wa.shop.status.arrived": {
+      "text": "yana bakin ƙofar abokin ciniki",
+      "reviewed": false
+    },
     "wa.shop.status.awaiting_payment": {
       "text": "ana jiran biya",
       "reviewed": false
@@ -1452,12 +2268,20 @@
       "text": "an ƙi",
       "reviewed": false
     },
+    "wa.shop.status.dispatched": {
+      "text": "yana hannun mai kai kaya",
+      "reviewed": false
+    },
     "wa.shop.status.expired": {
       "text": "ya ƙare",
       "reviewed": false
     },
     "wa.shop.status.no_show": {
       "text": "bai zo ba",
+      "reviewed": false
+    },
+    "wa.shop.status.on_the_way": {
+      "text": "yana kan hanya",
       "reviewed": false
     },
     "wa.shop.status.paid": {
@@ -1494,6 +2318,18 @@
     },
     "wa.shop.turn_on_orders": {
       "text": "In kunna odar yanzu? Abokan ciniki za su iya yin odar daga shafinku, kuma kowace odar za ta zo nan don ku karɓa ko ƙi.",
+      "reviewed": false
+    },
+    "wa.shop.turn_on_deliveries": {
+      "text": "Turn on deliveries now? Each confirmed order for delivery is then offered to your riders in turn, and their Delivered completes it. Your order form stays as it is.",
+      "reviewed": false
+    },
+    "wa.dispatch.on": {
+      "text": "Deliveries are on. Confirmed orders for delivery now go to your riders; reply *deliveries* to see today's.",
+      "reviewed": false
+    },
+    "wa.dispatch.on_failed": {
+      "text": "Deliveries are not on: {reason}.",
       "reviewed": false
     },
     "wa.shop.which_item": {
@@ -1656,6 +2492,10 @@
       "text": "Lambar waya da lambar ƙasa, misali 2348012345678",
       "reviewed": false
     },
+    "wa.table.kept": {
+      "text": "Taskiem ne ke kula da {table}: Taskiem ne kawai ke ƙara layuka, ba za a iya canza su ko share su a nan ba. Gyara sabon layi ne.",
+      "reviewed": false
+    },
     "wa.table.list_head": {
       "text": "Teburorin bayanai a {org}:",
       "reviewed": false
@@ -1724,6 +2564,14 @@
       "text": "Ba a haɗa wannan lamba da wani asusun Taskiem ba. Don amfani da Taskiem a nan, ka shiga, ka buɗe {where}, ka ƙara wannan lamba a ƙarƙashin WhatsApp, sannan ka rubuta ko ka mayar da lambar sirrin da muka aiko maka.",
       "reviewed": false
     },
+    "wd.ai": {
+      "text": "Tambayi samfurin AI, an ɓoye masa bayanan sirri",
+      "reviewed": false
+    },
+    "wd.ai.through": {
+      "text": "Tambayi samfurin AI, wanda zai ga {fields} yadda suke; an ɓoye masa sauran bayanan sirri",
+      "reviewed": false
+    },
     "wd.alongside": {
       "text": "A lokaci guda: {name}",
       "reviewed": false
@@ -1754,6 +2602,22 @@
     },
     "wd.branch": {
       "text": "Yanke abin da za a yi:",
+      "reviewed": false
+    },
+    "wd.callback": {
+      "text": "Jira sauran tsarin ya sake kira",
+      "reviewed": false
+    },
+    "wd.callback_for": {
+      "text": "Jira har {duration} sauran tsarin ya sake kira",
+      "reviewed": false
+    },
+    "wd.capability": {
+      "text": "{what} da asusun biyan kuɗi da aka haɗa",
+      "reviewed": false
+    },
+    "wd.capability.via": {
+      "text": "{what} da haɗin {connection}",
       "reviewed": false
     },
     "wd.code": {
@@ -1802,6 +2666,30 @@
     },
     "wd.day.wednesday": {
       "text": "Laraba",
+      "reviewed": false
+    },
+    "wd.effect.and": {
+      "text": "kuma",
+      "reviewed": false
+    },
+    "wd.effect.event": {
+      "text": "yana jiran wani abu ya faru",
+      "reviewed": false
+    },
+    "wd.effect.moves_money": {
+      "text": "yana tura kuɗi",
+      "reviewed": false
+    },
+    "wd.effect.person": {
+      "text": "yana jiran mutum ya amince ko ya amsa",
+      "reviewed": false
+    },
+    "wd.effect.read": {
+      "text": "karantawa kawai yake",
+      "reviewed": false
+    },
+    "wd.effect.write": {
+      "text": "yana canza abubuwa a cikin ayyukanka",
       "reviewed": false
     },
     "wd.foreach": {
@@ -1868,6 +2756,10 @@
       "text": "Yi waɗannan a lokaci guda:",
       "reviewed": false
     },
+    "wd.respond": {
+      "text": "Amsa buƙatar da ta fara wannan",
+      "reviewed": false
+    },
     "wd.schedule.daily": {
       "text": "Kowace rana da ƙarfe {time} (lokacin {tz})",
       "reviewed": false
@@ -1920,8 +2812,28 @@
       "text": "Jira {event}",
       "reviewed": false
     },
+    "wd.subflow": {
+      "text": "Gudanar da aikinka: {workflow}, ka jira ya ƙare",
+      "reviewed": false
+    },
+    "wd.subflow.nowait": {
+      "text": "Fara aikinka: {workflow}, ka ci gaba",
+      "reviewed": false
+    },
+    "wd.template": {
+      "text": "Yi amfani da samfuri: {template}",
+      "reviewed": false
+    },
+    "wd.template.does": {
+      "text": "Yi amfani da samfuri: {template}, wanda {does}",
+      "reviewed": false
+    },
     "wd.transform": {
       "text": "Shirya bayanai don matakai na gaba",
+      "reviewed": false
+    },
+    "wd.trigger.capability_event": {
+      "text": "Lokacin da asusun biyan kuɗi ya ba da rahoto: {events}",
       "reviewed": false
     },
     "wd.trigger.database_change": {
@@ -1950,6 +2862,14 @@
     },
     "wd.trigger.form_members": {
       "text": "Lokacin da wani ya cike fom ɗin “{title}” (mambobi kawai)",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_paid": {
+      "text": "Lokacin da aka biya ɗaya daga cikin invoice ɗinku gaba ɗaya",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_payment": {
+      "text": "Lokacin da aka ƙidaya biyan kuɗi zuwa ɗaya daga cikin invoice ɗinku",
       "reviewed": false
     },
     "wd.trigger.manual": {
@@ -2030,6 +2950,14 @@
     },
     "wd.wait_until": {
       "text": "Jira har lokacin da aka sa",
+      "reviewed": false
+    },
+    "wd.workflow": {
+      "text": "Yi amfani da aikinka: {template}",
+      "reviewed": false
+    },
+    "wd.workflow.does": {
+      "text": "Yi amfani da aikinka: {template}, wanda {does}",
       "reviewed": false
     }
   }

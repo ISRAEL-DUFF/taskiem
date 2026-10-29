@@ -2,10 +2,23 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, del, get, post, put, upload, type AuthField, type ConnectorInfo, type DriftFinding, type TenantConnector } from "../api";
 import { useAdvanced, useAuth } from "../auth";
-import { connectorOf, fieldsToComplete, keyProblem, linkResult, modesOf, splitFields } from "../lib/connections";
+import {
+  connectorOf,
+  eventsInWords,
+  fieldsToComplete,
+  keyProblem,
+  linkResult,
+  modesOf,
+  pollNote,
+  splitFields,
+  generateRsaKeyPair,
+  withMoneyLogWebhooks,
+  type MoneyLogWebhook,
+} from "../lib/connections";
 import { Help } from "../onboarding";
 import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
+import { Copy } from "./Forms";
 
 interface Conn {
   id: string;
@@ -20,22 +33,38 @@ interface Conn {
   last_used_at: string | null;
   /** What made the connection when it was not a person: taskiem:data_tables for the data tables project's. */
   provisioned_by: string | null;
+  /** live or test, when the connector has modes (a Paystack key's start, iswallet's host). */
+  mode?: string | null;
+  /** "taskiem" for the wallet Taskiem holds for the business (decision 0052): no key of its own. */
+  platform?: string;
   /** Subscriptions Taskiem keeps at the provider through this connection (a Xenibase webhook per workflow). */
   remote?: {
     subscriptions: number;
     health: string;
-    problems: { workflow_id: string; environment: string; health: string; status_reason: string | null; last_error: string | null }[];
+    problems: { workflow_id: string | null; environment: string; health: string; status_reason: string | null; last_error: string | null }[];
   };
+  /** Addresses to set in the rail's dashboard so the money log hears this prod connection, workflow or not. */
+  money_log_webhooks?: MoneyLogWebhook[];
+  /** What the connection still needs from its service, in plain words (Paystack's Pay with Transfer turned on by its support). */
+  notes?: string[];
 }
 
 /** The worst state of a connection's remote subscriptions, with what is wrong. */
 function Remote({ remote }: { remote: Conn["remote"] }) {
   if (!remote) return <span className="hint">—</span>;
   const why = remote.problems.map((p) => `${p.environment}: ${p.health}${p.status_reason ? ` (${p.status_reason})` : ""}${p.last_error ? ` (${p.last_error})` : ""}`).join("\n");
+  // A connection's own subscriptions (Taskiem subscribes it, as for
+  // iswallet) are repaired by checking the connection; a workflow's by
+  // publishing it again.
+  const own = remote.problems.some((p) => p.workflow_id === null);
+  const first = remote.problems.find((p) => p.status_reason || p.last_error);
   return (
     <span title={why || undefined}>
       <Badge value={remote.health} /> <span className="hint">{remote.subscriptions === 1 ? "1 webhook" : `${remote.subscriptions} webhooks`}</span>
-      {remote.health !== "ok" && remote.health !== "pending" && <div className="hint">Publish the workflow again to repair it.</div>}
+      {first && <div className="hint">{first.status_reason ?? first.last_error}</div>}
+      {remote.health !== "ok" && remote.health !== "pending" && (
+        <div className="hint">{own ? "Press Check to repair it." : "Publish the workflow again to repair it."}</div>
+      )}
     </span>
   );
 }
@@ -67,7 +96,7 @@ export function Connections() {
         actions={
           <>
             {linkable.map((c) => (
-              <button key={c.ref} className="primary" disabled={connect.busy} onClick={() => void connect.run(() => startLink(c))}>
+              <button key={c.ref} className="primary" disabled={connect.busy} onClick={() => void connect.run(() => startLink(c), false)}>
                 <Icon name="plus" />
                 Connect {c.name}
               </button>
@@ -128,56 +157,59 @@ export function Connections() {
         </EmptyState>
       )}
       {list.data && list.data.connections.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Connector</th>
-              <th>Name</th>
-              <th>Environment</th>
-              <th>Status</th>
-              <th>Webhooks</th>
-              <th>Created</th>
-              <th>Last used</th>
-              <th><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.connections.map((c) => (
-              <tr key={c.id} className={c.id === back.linked ? "highlight" : undefined}>
-                <td>{c.connector}</td>
-                <td>
-                  {c.provisioned_by === "taskiem:data_tables" ? (
-                    <>
-                      <Link to="/tables">Data tables</Link> <span className="hint">({c.name}, kept by Taskiem)</span>
-                    </>
-                  ) : (
-                    c.name
+        <ul className="items" aria-label="Connections">
+          {list.data.connections.map((c) => {
+            const info = connectorOf(connectors.data?.connectors, c.connector);
+            const fields = c.status !== "expired" && (fieldsToComplete(info)?.length ?? 0) > 0;
+            return (
+              <li key={c.id} className={c.id === back.linked ? "conn highlight" : "conn"} data-testid="connection">
+                <span className={c.status === "active" ? "list-icon" : "list-icon warn"} aria-hidden="true">
+                  {(info?.name ?? c.connector).slice(0, 1).toUpperCase()}
+                </span>
+                <div className="grow">
+                  <div className="item-top">
+                    <span className="title">{info?.name ?? c.connector}</span>
+                    <Badge value={c.status === "active" ? "ok" : c.status} />
+                    {c.mode === "test" && <span className="chip">Test: no real money</span>}
+                  </div>
+                  <span className="sub">
+                    {c.provisioned_by === "taskiem:data_tables" ? (
+                      <>
+                        <Link to="/tables">Data tables</Link> ({c.name}, kept by Taskiem)
+                      </>
+                    ) : c.platform === "taskiem" ? (
+                      <>
+                        <Link to="/settings/payments">Your wallet with Taskiem</Link> ({c.name}, kept by Taskiem)
+                      </>
+                    ) : (
+                      c.name
+                    )}{" "}
+                    · {c.environment} · {c.last_used_at ? `last used ${fmtTime(c.last_used_at)}` : "never used"} · added {fmtTime(c.created_at)}
+                  </span>
+                  {c.remote && (
+                    <div className="sub">
+                      <Remote remote={c.remote} />
+                    </div>
                   )}
-                </td>
-                <td>{c.environment}</td>
-                <td>
-                  <Badge value={c.status === "active" ? "ok" : c.status} />
-                </td>
-                <td>
-                  <Remote remote={c.remote} />
-                </td>
-                <td>{fmtTime(c.created_at)}</td>
-                <td>{c.last_used_at ? fmtTime(c.last_used_at) : <span className="hint">never</span>}</td>
-                <td>
+                  {(c.notes ?? []).map((n) => (
+                    <div key={n} className="sub" data-testid="connection-note">
+                      {n}
+                    </div>
+                  ))}
                   {!c.provisioned_by && (
-                    <span className="row" style={{ gap: 6 }}>
-                      {c.status !== "expired" && (fieldsToComplete(connectorOf(connectors.data?.connectors, c.connector))?.length ?? 0) > 0 && (
-                        <button onClick={() => setCompleting(c)}>Add fields</button>
-                      )}
+                    <span className="conn-actions">
+                      {fields && <button onClick={() => setCompleting(c)}>Add fields</button>}
+                      {c.status === "active" && <CheckConnection id={c.id} />}
                       <button onClick={() => setRemoving(c)}>Disconnect</button>
                     </span>
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
+      {list.data && <MoneyLogWebhooks conns={withMoneyLogWebhooks(list.data.connections)} connectors={connectors.data?.connectors} />}
       {adding && connectors.data && (
         <NewConnection connectors={connectors.data.connectors} onClose={() => setAdding(false)} onDone={() => (setAdding(false), list.reload())} onLink={startLink} />
       )}
@@ -229,14 +261,17 @@ function forgetReturn() {
   }
 }
 
-export async function startLink(c: ConnectorInfo, environment = "prod", name = "") {
+export async function startLink(c: ConnectorInfo, environment = "prod", name = "", mode = "") {
   try {
     if (!window.location.pathname.startsWith("/connections")) sessionStorage.setItem(RETURN_KEY, window.location.pathname + window.location.search);
     else sessionStorage.removeItem(RETURN_KEY);
   } catch {
     // storage refused: the person comes back to Connections
   }
-  const out = await post<{ url: string }>("/v1/connections/oauth/start", { connector: c.ref, environment, name });
+  // A connector with modes is linked in the one chosen, else the first this
+  // Taskiem can link (QuickBooks: live, or only the sandbox on a test server).
+  const m = mode || c.oauth_modes?.[0] || undefined;
+  const out = await post<{ url: string }>("/v1/connections/oauth/start", { connector: c.ref, environment, name, mode: m });
   window.location.assign(out.url);
 }
 
@@ -251,7 +286,7 @@ function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fie
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => (await put(`/v1/connections/${conn.id}/credentials`, { credentials: given }), onDone()));
+          void act.run(async () => (await put(`/v1/connections/${conn.id}/credentials`, { credentials: given }), onDone()), "Credentials saved");
         }}
       >
         <p className="hint">The fields you leave empty are not changed.</p>
@@ -274,6 +309,27 @@ function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fie
   );
 }
 
+/** Asks the service whether this connection's saved details still work,
+ * and, for a rail that issues account numbers through partners, which can. */
+function CheckConnection({ id }: { id: string }) {
+  const act = useAction();
+  const [said, setSaid] = useState<{ ok: boolean; message?: string; partners?: string[] }>();
+  return (
+    <>
+      <button onClick={() => void act.run(async () => setSaid(await post(`/v1/connections/${id}/check`)), false)} disabled={act.busy}>
+        {act.busy ? "Checking…" : "Check"}
+      </button>
+      <ErrorBox error={act.error} />
+      {said && (
+        <span className={said.ok ? "sub" : "sub warn"} role="status" data-testid="connection-check">
+          {said.message}
+          {said.partners && (said.partners.length > 0 ? ` Can issue account numbers through ${said.partners.join(", ")}.` : " No partner can issue account numbers in naira yet.")}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** Removes a connection. One a deployed workflow names is refused with
  * the workflows, and may be removed anyway. */
 function Disconnect({ conn, connector, onClose, onDone }: { conn: Conn; connector: ConnectorInfo | undefined; onClose: () => void; onDone: () => void }) {
@@ -291,7 +347,7 @@ function Disconnect({ conn, connector, onClose, onDone }: { conn: Conn; connecto
         }
         throw e;
       }
-    });
+    }, "Connection deleted");
   return (
     <Modal title={`Disconnect ${conn.name}`} onClose={onClose}>
       <p>
@@ -326,6 +382,41 @@ function Disconnect({ conn, connector, onClose, onDone }: { conn: Conn; connecto
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** Where to paste each rail connection's address so the money log hears
+ * every payment on it, even when no workflow uses it (decision 0045). */
+function MoneyLogWebhooks({ conns, connectors }: { conns: Conn[]; connectors: ConnectorInfo[] | undefined }) {
+  if (conns.length === 0) return null;
+  return (
+    <section className="card" style={{ marginTop: 24 }} aria-labelledby="money-log-webhooks">
+      <h2 id="money-log-webhooks">Webhook for the money log</h2>
+      <p className="hint">Paste each address into the service's dashboard, and Taskiem records every payment and transfer on the account in the money log, whether or not a workflow uses it.</p>
+      {conns.map((c) => {
+        const service = connectorOf(connectors, c.connector)?.name ?? c.connector;
+        return (
+          <div key={c.id} style={{ marginTop: 16 }}>
+            <h3>
+              {service} <span className="hint">({c.name})</span>
+            </h3>
+            {(c.money_log_webhooks ?? []).map((h) => (
+              <div key={h.trigger} style={{ marginTop: 8 }}>
+                <strong>{h.title}</strong>
+                <div className="email-address" style={{ marginTop: 4 }}>
+                  <code>{h.url}</code>
+                  <Copy text={h.url} label={`Copy the ${h.title} address for ${service} (${c.name})`} />
+                </div>
+                <p className="hint">
+                  Carries {eventsInWords(h.events)}. {h.verification} {pollNote(h.poll_minutes)}
+                </p>
+                <p>Where to paste it: {h.where}</p>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -374,7 +465,7 @@ function Drift() {
                   <button
                     disabled={act.busy}
                     onClick={() =>
-                      void act.run(async () => (await post("/v1/connector-drift/acknowledge", { connector: d.connector, version: d.version, action: d.action, path: d.path, kind: d.kind }), list.reload()))
+                      void act.run(async () => (await post("/v1/connector-drift/acknowledge", { connector: d.connector, version: d.version, action: d.action, path: d.path, kind: d.kind }), list.reload()), "Marked as seen")
                     }
                   >
                     Acknowledge
@@ -435,7 +526,7 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
                 {manage && (
                   <td>
                     {!c.disabled_at && (
-                      <button disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/tenant-connectors/${c.id}/${c.version}/disable`), changed()))}>
+                      <button disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/tenant-connectors/${c.id}/${c.version}/disable`), changed()), "Connector disabled")}>
                         Disable
                       </button>
                     )}
@@ -462,7 +553,7 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
               setModule(null);
               (e.target as HTMLFormElement).reset();
               changed();
-            });
+            }, "Connector uploaded");
           }}
         >
           <Field label="Manifest (.yaml)">
@@ -497,7 +588,7 @@ export function NewConnection({
   connectors: ConnectorInfo[];
   onClose: () => void;
   onDone: () => void;
-  onLink: (c: ConnectorInfo, environment: string, name: string) => Promise<void>;
+  onLink: (c: ConnectorInfo, environment: string, name: string, mode?: string) => Promise<void>;
   preset?: { connector: string; environment: string; name: string };
 }) {
   const [ref, setRef] = useState((preset && connectors.find((x) => x.id === preset.connector)?.ref) ?? connectors[0]?.ref ?? "");
@@ -508,11 +599,17 @@ export function NewConnection({
   const c = connectors.find((x) => x.ref === ref);
   const modes = modesOf(c);
   const [mode, setMode] = useState("");
-  const chosen = mode || modes[0]?.mode || "";
+  const chosen = mode || modes.find((m) => m.available)?.mode || "";
   const [paste, setPaste] = useState(false);
+  // Public keys of the key pairs made here, by field, to show once.
+  const [generated, setGenerated] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState("");
   const act = useAction();
   const { main, more } = splitFields(c);
   const linkable = !!c?.auth.oauth2 && !!c.oauth_linkable;
+  // Linking in a mode needs this Taskiem's OAuth client for it.
+  const linkModes = modes.filter((m) => c?.oauth_modes?.includes(m.mode));
+  const linkMode = (linkModes.some((m) => m.mode === mode) ? mode : "") || linkModes[0]?.mode || "";
   const problems = Object.fromEntries((c?.auth.fields ?? []).map((f) => [f.key, keyProblem(f, creds[f.key] ?? "", chosen)]));
   const blocked = Object.values(problems).some(Boolean);
   const field = (f: AuthField) => (
@@ -548,15 +645,65 @@ export function NewConnection({
         </>
       }
     >
-      <input
-        type={f.secret ? "password" : "text"}
-        autoComplete="off"
-        spellCheck={false}
-        value={creds[f.key] ?? ""}
-        required={f.required !== false}
-        aria-invalid={!!problems[f.key]}
-        onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
-      />
+      {f.multiline ? (
+        <textarea
+          autoComplete="off"
+          spellCheck={false}
+          rows={generated[f.key] ? 2 : 5}
+          value={generated[f.key] ? "(made for you and kept private)" : (creds[f.key] ?? "")}
+          readOnly={!!generated[f.key]}
+          required={f.required !== false}
+          aria-invalid={!!problems[f.key]}
+          onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
+        />
+      ) : (
+        <input
+          type={f.secret ? "password" : "text"}
+          autoComplete="off"
+          spellCheck={false}
+          value={creds[f.key] ?? ""}
+          required={f.required !== false}
+          aria-invalid={!!problems[f.key]}
+          onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
+        />
+      )}
+      {f.generate === "rsa_key_pair" && !generated[f.key] && (
+        <p className="hint">
+          <button
+            type="button"
+            disabled={act.busy}
+            onClick={() =>
+              void act.run(async () => {
+                const pair = await generateRsaKeyPair();
+                setCreds((old) => ({ ...old, [f.key]: pair.privatePem }));
+                setGenerated((old) => ({ ...old, [f.key]: pair.publicPem }));
+              }, false)
+            }
+          >
+            Make a key pair for me
+          </button>{" "}
+          Taskiem keeps the private key; you give the public key to the service.
+        </p>
+      )}
+      {generated[f.key] && (
+        <div className="notice">
+          <p style={{ marginTop: 0 }}>
+            <strong>Copy this public key now</strong> and paste it where the service asks for your public key{f.where ? <> ({f.where})</> : null}. It is shown only once; to get
+            another, connect again.
+          </p>
+          <textarea readOnly rows={6} value={generated[f.key]} onFocus={(e) => e.target.select()} aria-label={`${f.label}: the public key to give the service`} />
+          <p style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(generated[f.key] ?? "").then(() => setCopied(f.key));
+              }}
+            >
+              {copied === f.key ? "Copied" : "Copy the public key"}
+            </button>
+          </p>
+        </div>
+      )}
     </Field>
   );
   return (
@@ -566,6 +713,7 @@ export function NewConnection({
           e.preventDefault();
           void act.run(
             async () => (await post("/v1/connections", { connector: ref, environment: env, name: name || undefined, credentials: creds, mode: chosen || undefined, check: true }), onDone()),
+            "Connected",
           );
         }}
       >
@@ -585,7 +733,19 @@ export function NewConnection({
             {linkable ? (
               <>
                 <p style={{ marginTop: 0 }}>Connect {c.name} with one click: you sign in there and approve, and nothing is copied.</p>
-                <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(() => onLink(c, env, name))}>
+                {!paste && modes.length > 1 && linkModes.length > 0 && (
+                  <fieldset className="choice">
+                    <legend>Which kind?</legend>
+                    {modes.map((m) => (
+                      <label key={m.mode} className="inline">
+                        <input type="radio" name="link-mode" checked={linkMode === m.mode} disabled={!linkModes.includes(m)} onChange={() => setMode(m.mode)} />
+                        {m.label}
+                        {!linkModes.includes(m) && <span className="hint"> (not set up on this Taskiem yet)</span>}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(() => onLink(c, env, name, linkMode), false)}>
                   Connect {c.name}
                 </button>{" "}
                 {!paste && main.length + more.length > 0 && (
@@ -606,8 +766,9 @@ export function NewConnection({
                 <legend>Which kind?</legend>
                 {modes.map((m) => (
                   <label key={m.mode} className="inline">
-                    <input type="radio" name="mode" checked={chosen === m.mode} onChange={() => setMode(m.mode)} />
+                    <input type="radio" name="mode" checked={chosen === m.mode} disabled={!m.available} onChange={() => setMode(m.mode)} />
                     {m.label}
+                    {!m.available && <span className="hint"> (not set up on this Taskiem yet)</span>}
                   </label>
                 ))}
               </fieldset>

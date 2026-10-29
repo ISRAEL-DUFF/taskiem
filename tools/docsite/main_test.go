@@ -173,7 +173,7 @@ func TestBuild(t *testing.T) {
 				t.Errorf("%s: no %s", cfg.Base, docs+f)
 			}
 		}
-		for _, f := range []string{"needs-people.html", "phase-4-status.html", "decisions/0022-self-serve-onboarding.html", "spec/architecture.html", "integrations/payrolla.html"} {
+		for _, f := range []string{"needs-people.html", "phase-4-status.html", "decisions/0022-self-serve-onboarding.html", "spec/architecture.html", "integrations/archive/payrolla.html"} {
 			if _, ok := files[docs+f]; ok {
 				t.Errorf("%s: internal page %s published", cfg.Base, f)
 			}
@@ -187,8 +187,27 @@ func TestBuild(t *testing.T) {
 			if _, ok := files["www.css"]; !ok {
 				t.Errorf("%s: no www.css", cfg.Base)
 			}
+			// A page for each service (K9), linked from the integrations
+			// page, with what it does and the templates that use it.
+			for page, wants := range map[string][]string{
+				"integrations/mailchimp":  {"One click: sign in to Mailchimp", "Add or update a member", "Put people who opted in on a Mailchimp audience", cfg.Base + "docs/integrations/mailchimp"},
+				"integrations/messenger":  {"Messages to your Facebook Page", cfg.Base + "docs/integrations/messenger-and-instagram"},
+				"integrations/quickbooks": {"Copy an invoice to the books", "Uses QuickBooks or Zoho Books"},
+				"integrations/paystack":   {"Paste the key from your Paystack account"},
+				"integrations/schools":    {"there is nothing to connect"},
+			} {
+				body := string(files[page+".html"])
+				for _, want := range wants {
+					if !strings.Contains(body, want) {
+						t.Errorf("%s: %s lacks %q", cfg.Base, page, want)
+					}
+				}
+			}
+			if !strings.Contains(string(files["integrations.html"]), `href="`+cfg.Base+`integrations/instagram"`) {
+				t.Errorf("%s: the integrations page does not link Instagram's page", cfg.Base)
+			}
 			home := string(files["index.html"])
-			for _, want := range []string{"Tell Taskiem what to do in your own words", cfg.Base + "docs/", "Paystack", cfg.Base + "img/logo.png", "material-symbols-outlined"} {
+			for _, want := range []string{"Run your business from WhatsApp", "Tell Taskiem what to do in your own words", cfg.Base + "docs/", "Paystack", cfg.Base + "img/mark-small.svg", cfg.Base + "www.css"} {
 				if !strings.Contains(home, want) {
 					t.Errorf("%s: home page lacks %q", cfg.Base, want)
 				}
@@ -335,5 +354,24 @@ func TestWebsiteRefusesABadNumber(t *testing.T) {
 	err := buildWebsite(repoRoot, Config{Base: "/", Site: true, WhatsApp: "chat to us"}, "/docs/", nil, map[string][]byte{})
 	if err == nil || !strings.Contains(err.Error(), "not a phone number") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A template on rails names the rails that can run it, not every rail.
+func TestTemplateRails(t *testing.T) {
+	conns, err := loadConnectors(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for uses, want := range map[string]string{
+		"pay_bank,balance,resolve_account":          "Paystack, Moniepoint (Monnify), iswallet, Flutterwave or Anchor",
+		"refund,get_payment":                        "Paystack",
+		"virtual_account":                           "Paystack, Moniepoint (Monnify), iswallet or Flutterwave",
+		"virtual_account.credited":                  "Paystack, Moniepoint (Monnify), iswallet or Flutterwave",
+		"payment.received,virtual_account.credited": "Paystack, Moniepoint (Monnify), iswallet or Flutterwave",
+	} {
+		if got := railsFor(strings.Split(uses, ","), conns); got != want {
+			t.Errorf("%s: %q, want %q", uses, got, want)
+		}
 	}
 }

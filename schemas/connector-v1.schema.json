@@ -5,92 +5,458 @@
   "description": "Declarative description of a connector. Cross-reference rules (reconcile and compensate actions exist, idempotency encodings fit provider limits, pii fields exist in the input schema) are enforced at registration and documented in docs/contracts/connector-v1.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["manifest", "id", "version", "name", "category", "auth", "actions"],
+  "required": [
+    "manifest",
+    "id",
+    "version",
+    "name",
+    "category",
+    "auth",
+    "actions"
+  ],
   "properties": {
-    "manifest": { "const": "connector/v1" },
-    "id": { "$ref": "#/$defs/name" },
+    "manifest": {
+      "const": "connector/v1"
+    },
+    "id": {
+      "$ref": "#/$defs/name"
+    },
     "version": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
     },
-    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "description": { "type": "string", "maxLength": 2000 },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "kind": {
+      "description": "rail: moves money, and Taskiem builds products on it; product: runs a whole process itself, and Taskiem connects to it and works around it; tool: anything else. Default tool (decision 0044).",
+      "enum": ["rail", "product", "tool"]
+    },
     "category": {
-      "enum": ["payments", "banking", "open_banking", "identity", "messaging", "ussd", "mobile_money", "tax", "database", "productivity", "storage", "developer", "ai", "other"]
+      "enum": [
+        "payments",
+        "banking",
+        "open_banking",
+        "identity",
+        "messaging",
+        "ussd",
+        "mobile_money",
+        "tax",
+        "accounting",
+        "database",
+        "productivity",
+        "storage",
+        "developer",
+        "ai",
+        "other"
+      ]
     },
     "regions": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+      }
     },
-    "auth": { "$ref": "#/$defs/auth" },
+    "auth": {
+      "$ref": "#/$defs/auth"
+    },
     "rate_limit": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["requests", "per"],
+      "required": [
+        "requests",
+        "per"
+      ],
       "properties": {
-        "requests": { "type": "integer", "minimum": 1 },
-        "per": { "$ref": "#/$defs/duration" },
-        "scope": { "enum": ["connection", "tenant", "global"], "default": "connection" }
+        "requests": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "per": {
+          "$ref": "#/$defs/duration"
+        },
+        "scope": {
+          "enum": [
+            "connection",
+            "tenant",
+            "global"
+          ],
+          "default": "connection"
+        }
       }
     },
-    "base_url": { "type": "string", "pattern": "^https://" },
+    "base_url": {
+      "type": "string",
+      "pattern": "^https://"
+    },
     "egress_hosts": {
       "description": "Hosts this connector may reach through the egress proxy; defaults to the base_url host.",
       "type": "array",
       "uniqueItems": true,
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
+    },
+    "connection_hosts": {
+      "description": "The hosts a connection's fields may name (rule 19), where the provider keeps each account in one place (Zoho's data centres): exact hosts, or *.<domain> for its subdomains. A ${connection.<field>} egress host or OAuth URL naming any other is refused. Required for OAuth URLs that start with ${connection.<field>}.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(\\*\\.)?[a-z0-9.-]+$"
+      }
     },
     "actions": {
       "type": "object",
       "minProperties": 1,
-      "propertyNames": { "$ref": "#/$defs/name" },
-      "additionalProperties": { "$ref": "#/$defs/action" }
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/action"
+      }
     },
     "triggers": {
       "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/trigger"
+      }
+    },
+    "pickers": {
+      "description": "Lists a person chooses from instead of typing an id (a Mailchimp audience): a read action, and expressions over its output (items) and each item (id, label). A template parameter names one with picker choice.",
+      "type": "object",
       "propertyNames": { "$ref": "#/$defs/name" },
-      "additionalProperties": { "$ref": "#/$defs/trigger" }
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "items", "id", "label"],
+        "properties": {
+          "action": { "$ref": "#/$defs/name" },
+          "items": { "$ref": "#/$defs/expr" },
+          "id": { "$ref": "#/$defs/expr" },
+          "label": { "$ref": "#/$defs/expr" }
+        }
+      }
+    },
+    "capabilities": {
+      "description": "What this rail can do, in Taskiem's words (schemas/capabilities-v1.json): each entry maps one capability to this connector's own actions (rule 16). Rails only.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/capability"
+      }
+    },
+    "events": {
+      "description": "The normalised payment events this rail's triggers produce (payout.settled, payment.received...), each from one trigger (rule 16).",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z_]+(\\.[a-z_]+){1,2}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/capabilityEvent"
+      }
     }
   },
-
   "$defs": {
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
-    "duration": { "type": "string", "pattern": "^([0-9]+(ms|s|m|h|d))+$" },
-    "expr": { "type": "string", "pattern": "^=.+" },
-    "jsonSchema": { "type": ["object", "boolean"] },
-
+    "mapping": {
+      "description": "Field names to values: a string starting with = is an expression, anything else is taken as it is.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "output"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "action"
+          ],
+          "not": {
+            "required": [
+              "steps"
+            ]
+          }
+        },
+        {
+          "required": [
+            "steps"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "action"
+                ]
+              },
+              {
+                "required": [
+                  "input"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/name"
+        },
+        "input": {
+          "description": "The action's input, from the capability's (roots: input).",
+          "$ref": "#/$defs/mapping"
+        },
+        "steps": {
+          "description": "Several actions for one capability, in order (Paystack: create_recipient, then transfer). A step's input may read earlier steps' outputs (steps.<id>.output).",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "action",
+              "input"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/name"
+              },
+              "action": {
+                "$ref": "#/$defs/name"
+              },
+              "input": {
+                "$ref": "#/$defs/mapping"
+              }
+            }
+          }
+        },
+        "output": {
+          "description": "The capability's output, from the action's (roots: input, output: the last action's, steps).",
+          "$ref": "#/$defs/mapping"
+        },
+        "requires": {
+          "description": "Optional capability inputs this rail cannot do without (iswallet pays from a named wallet: source).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unsupported": {
+          "description": "Optional capability inputs this rail cannot honour; a step that gives one is refused rather than ignored (Paystack refunds in full: amount_kobo).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ignores": {
+          "description": "Capability inputs this rail does not need; dropped when given (a checkout that asks no phone number: customer.phone).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fixed": {
+          "description": "Capability inputs this rail takes with one value only (currency: NGN); a step that gives another is refused.",
+          "type": "object"
+        },
+        "unsafe": {
+          "description": "The action is an unsafe_write and the capability allows one: an unknown outcome parks for a person.",
+          "type": "boolean"
+        },
+        "settles_by": {
+          "description": "How a pending payout is followed to its end: the trigger whose payout events report it, and the capability that looks it up.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lookup"
+          ],
+          "properties": {
+            "trigger": {
+              "$ref": "#/$defs/name"
+            },
+            "lookup": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        "transfer": {
+          "description": "collect_transfer only, and required there: what the rail does with a transfer after the account expires and with a wrong amount, and the lifetimes it allows, in minutes.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on_late",
+            "on_wrong_amount",
+            "min_minutes",
+            "max_minutes"
+          ],
+          "properties": {
+            "on_late": {
+              "enum": [
+                "returned",
+                "credited",
+                "unknown"
+              ]
+            },
+            "on_wrong_amount": {
+              "enum": [
+                "returned",
+                "credited",
+                "excess_returned",
+                "unknown"
+              ]
+            },
+            "min_minutes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_minutes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "default_minutes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "capabilityEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trigger",
+        "when",
+        "fields"
+      ],
+      "properties": {
+        "trigger": {
+          "$ref": "#/$defs/name"
+        },
+        "when": {
+          "description": "Which of the trigger's deliveries are this event (roots: body, headers, query, item).",
+          "$ref": "#/$defs/expr"
+        },
+        "fields": {
+          "$ref": "#/$defs/mapping"
+        }
+      }
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,62}$"
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^([0-9]+(ms|s|m|h|d))+$"
+    },
+    "expr": {
+      "type": "string",
+      "pattern": "^=.+"
+    },
+    "jsonSchema": {
+      "type": [
+        "object",
+        "boolean"
+      ]
+    },
     "auth": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "type": { "enum": ["api_key", "oauth2", "basic", "custom", "none"] },
+        "type": {
+          "enum": [
+            "api_key",
+            "oauth2",
+            "basic",
+            "custom",
+            "none"
+          ]
+        },
         "fields": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["key", "label"],
+            "required": [
+              "key",
+              "label"
+            ],
             "properties": {
-              "key": { "$ref": "#/$defs/name" },
-              "label": { "type": "string" },
-              "secret": { "type": "boolean", "default": false },
-              "required": { "type": "boolean", "default": true },
-              "help": { "type": "string", "description": "One line, in plain words, for the person connecting." },
-              "where": { "type": "string", "description": "Where the value is in the provider's dashboard, e.g. Paystack → Settings → API Keys & Webhooks." },
-              "link": { "type": "string", "pattern": "^https://", "description": "The provider's page that shows the value." },
+              "key": {
+                "$ref": "#/$defs/name"
+              },
+              "label": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "boolean",
+                "default": false
+              },
+              "required": {
+                "type": "boolean",
+                "default": true
+              },
+              "help": {
+                "type": "string",
+                "description": "One line, in plain words, for the person connecting."
+              },
+              "where": {
+                "type": "string",
+                "description": "Where the value is in the provider's dashboard, e.g. Paystack → Settings → API Keys & Webhooks."
+              },
+              "link": {
+                "type": "string",
+                "pattern": "^https://",
+                "description": "The provider's page that shows the value."
+              },
               "prefixes": {
                 "description": "What a right value starts with; mode names a choice offered to the person (live or test), shown with its label.",
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["prefix"],
+                  "required": [
+                    "prefix"
+                  ],
                   "properties": {
-                    "prefix": { "type": "string", "minLength": 1 },
-                    "mode": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-                    "label": { "type": "string" }
+                    "prefix": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]*$"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
                   }
                 }
               },
@@ -100,9 +466,65 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["prefix", "message"],
-                  "properties": { "prefix": { "type": "string", "minLength": 1 }, "message": { "type": "string", "minLength": 1 } }
+                  "required": [
+                    "prefix",
+                    "message"
+                  ],
+                  "properties": {
+                    "prefix": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
                 }
+              },
+              "multiline": {
+                "type": "boolean",
+                "default": false,
+                "description": "The value spans lines (a PEM key): the person pastes it into a text area."
+              },
+              "generate": {
+                "type": "string",
+                "enum": [
+                  "rsa_key_pair"
+                ],
+                "description": "A value Taskiem makes for the person: rsa_key_pair makes an RSA key pair in their browser, keeps the private key as the value and shows the public key to paste into the provider's dashboard."
+              }
+            }
+          }
+        },
+        "modes": {
+          "description": "Live and test as separate hosts (rule 17): the person chooses one when connecting, the connection keeps it, and its calls go to that mode's base_url. For providers whose keys say the mode, use prefixes instead.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "label"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "base_url": {
+                "type": "string",
+                "pattern": "^https://",
+                "description": "The mode's host; left out when only the deployment knows it (a production address issued at go-live), so the mode is offered only once it is set."
+              },
+              "client": {
+                "$ref": "#/$defs/name",
+                "description": "The platform app connections in this mode are linked with by OAuth (rule 20), where it is not auth.oauth2.client: Intuit's development keys reach only sandbox companies."
               }
             }
           }
@@ -111,131 +533,468 @@
           "description": "How a connection is made by OAuth 2.0 authorization code grant with PKCE (docs/connector-sdk.md). A URL may start with ${server}/ to be resolved from the connector's base_url at runtime.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["authorize_url", "token_url", "scopes", "pkce"],
+          "required": [
+            "authorize_url",
+            "token_url",
+            "scopes",
+            "pkce"
+          ],
           "properties": {
-            "authorize_url": { "type": "string", "pattern": "^(https://|\\$\\{server\\}/)" },
-            "token_url": { "type": "string", "pattern": "^(https://|\\$\\{server\\}/)" },
-            "revoke_url": { "type": "string", "pattern": "^(https://|\\$\\{server\\}/)" },
-            "scopes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
-            "pkce": { "const": true },
+            "authorize_url": {
+              "type": "string",
+              "pattern": "^(https://|\\$\\{server\\}/)"
+            },
+            "token_url": {
+              "type": "string",
+              "pattern": "^(https://|\\$\\{server\\}/|\\$\\{connection\\.[a-z][a-z0-9_]*\\}/)"
+            },
+            "revoke_url": {
+              "type": "string",
+              "pattern": "^(https://|\\$\\{server\\}/|\\$\\{connection\\.[a-z][a-z0-9_]*\\}/)"
+            },
+            "scopes": {
+              "type": "array",
+              "minItems": 0,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "pkce": {
+              "const": true
+            },
             "authorize_params": {
               "description": "Extra query parameters on the consent URL (Google: access_type offline, prompt consent, for a refresh token).",
               "type": "object",
-              "additionalProperties": { "type": "string" }
+              "additionalProperties": {
+                "type": "string"
+              }
             },
             "platform_client_fields": {
               "description": "Auth fields filled from Taskiem's own registration with the provider, for connectors that refresh tokens themselves: id and secret.",
               "type": "object",
-              "propertyNames": { "$ref": "#/$defs/name" },
-              "additionalProperties": { "enum": ["id", "secret"] }
+              "propertyNames": {
+                "$ref": "#/$defs/name"
+              },
+              "additionalProperties": {
+                "enum": [
+                  "id",
+                  "secret"
+                ]
+              }
+            },
+            "client": {
+              "$ref": "#/$defs/name",
+              "description": "The platform app Taskiem registered with the provider (rule 18; decision 0051): TASKIEM_OAUTH_<CLIENT>_* in the environment. Several connectors may share one (zoho for Books, Mail and CRM). Default: the connector's id."
+            },
+            "account_field": {
+              "$ref": "#/$defs/name",
+              "description": "The auth field holding the provider account a connection is for (Slack's team id, a QuickBooks realm id): events Taskiem's app receives for that account are delivered to the connections that hold it (triggers with delivery: app)."
+            },
+            "fields_from_callback": {
+              "description": "Auth fields filled from the query parameters the provider sends the browser back with (QuickBooks' realmId; Zoho's location and accounts-server).",
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/name"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              }
             },
             "fields_from_token": {
-              "description": "Auth fields filled from the token answer: a field of the answer, one element of a list field (project_ids[0]), or ${server}.",
+              "description": "Auth fields filled from the token answer: a field of the answer, a field of an object in it (team.id), one element of a list field (project_ids[0]), or ${server}.",
               "type": "object",
-              "propertyNames": { "$ref": "#/$defs/name" },
-              "additionalProperties": { "type": "string", "pattern": "^([a-z][a-z0-9_]*(\\[0\\])?|\\$\\{server\\})$" }
+              "propertyNames": {
+                "$ref": "#/$defs/name"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*(\\[0\\])?|\\$\\{server\\})$"
+              }
+            },
+            "scope_separator": {
+              "enum": [" ", ","],
+              "description": "What joins the scopes on the consent URL: a space (default, RFC 6749) or a comma (Slack)."
+            },
+            "client_auth": {
+              "enum": ["body", "basic"],
+              "description": "How Taskiem's client proves itself at the token URL (rule 20): body (default; client_id and client_secret in the form) or basic (HTTP Basic, RFC 6749 section 2.3.1; Intuit's)."
+            },
+            "token_method": {
+              "enum": ["post", "get"],
+              "description": "How the code is exchanged (rule 21): post (default, RFC 6749) or get (the parameters in the query; Meta's Graph API)."
+            },
+            "linked_fields": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/name" },
+              "description": "Auth fields the connector's Link handler fills when a connection is made by OAuth, before it is saved (rule 21: Meta's Page, its token and its Instagram account)."
+            },
+            "revoke_encoding": {
+              "enum": ["form", "json"],
+              "description": "The revoke request's body (rule 20): form (default, RFC 7009) or json ({\"token\": ...}; Intuit's)."
             }
           }
         },
         "test": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["action"],
-          "properties": { "action": { "$ref": "#/$defs/name" } }
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/name"
+            }
+          }
         }
       },
       "allOf": [
-        { "if": { "properties": { "type": { "const": "oauth2" } } }, "then": { "required": ["oauth2"] } },
-        { "if": { "properties": { "type": { "enum": ["api_key", "basic", "custom"] } } }, "then": { "required": ["fields"] } }
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "oauth2"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "oauth2"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "api_key",
+                  "basic",
+                  "custom"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "fields"
+            ]
+          }
+        }
       ]
     },
-
     "idempotency": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["field", "encoding", "length"],
+      "required": [
+        "field",
+        "encoding",
+        "length"
+      ],
       "properties": {
-        "field": { "type": "string", "minLength": 1, "description": "Input field (or header:<Name>) that carries the encoded key." },
-        "encoding": { "enum": ["base32_lower", "hex_lower", "base64url"] },
-        "length": { "type": "integer", "minimum": 16, "maximum": 128, "description": "Characters of encoded hash, excluding the prefix." },
-        "prefix": { "type": "string", "maxLength": 16 },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Input field (or header:<Name>) that carries the encoded key."
+        },
+        "encoding": {
+          "enum": [
+            "base32_lower",
+            "hex_lower",
+            "base64url"
+          ]
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 128,
+          "description": "Characters of encoded hash, excluding the prefix."
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 16
+        },
         "limits": {
           "description": "The provider's own constraints on the field; registration checks prefix + encoded hash against them.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "min_length": { "type": "integer", "minimum": 1 },
-            "max_length": { "type": "integer", "minimum": 1 },
-            "charset": { "type": "string", "description": "Allowed characters as a regex character-class body, e.g. a-z0-9_-" }
+            "min_length": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_length": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "charset": {
+              "type": "string",
+              "description": "Allowed characters as a regex character-class body, e.g. a-z0-9_-"
+            }
           }
         }
       }
     },
-
     "pii": {
       "type": "array",
       "items": {
         "oneOf": [
-          { "type": "string" },
+          {
+            "type": "string"
+          },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["field", "category"],
+            "required": [
+              "field",
+              "category"
+            ],
             "properties": {
-              "field": { "type": "string" },
-              "category": { "enum": ["bvn", "nin", "phone", "account_number", "email", "name", "address", "card", "other"] }
+              "field": {
+                "type": "string"
+              },
+              "category": {
+                "enum": [
+                  "bvn",
+                  "nin",
+                  "phone",
+                  "account_number",
+                  "email",
+                  "name",
+                  "address",
+                  "card",
+                  "other"
+                ]
+              }
             }
           }
         ]
       }
     },
-
     "action": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title", "class", "input"],
+      "required": [
+        "title",
+        "class",
+        "input"
+      ],
       "properties": {
-        "title": { "type": "string", "minLength": 1 },
-        "description": { "type": "string" },
-        "class": { "enum": ["read", "idempotent_write", "reconcilable_write", "unsafe_write"] },
-        "idempotency": { "$ref": "#/$defs/idempotency" },
-        "reconcile": { "$ref": "#/$defs/name" },
-        "compensate": { "oneOf": [{ "$ref": "#/$defs/name" }, { "type": "null" }] },
-        "input": { "$ref": "#/$defs/jsonSchema" },
-        "output": { "$ref": "#/$defs/jsonSchema" },
-        "pii": { "$ref": "#/$defs/pii" }
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "class": {
+          "enum": [
+            "read",
+            "idempotent_write",
+            "reconcilable_write",
+            "unsafe_write"
+          ]
+        },
+        "idempotency": {
+          "$ref": "#/$defs/idempotency"
+        },
+        "reconcile": {
+          "$ref": "#/$defs/name"
+        },
+        "compensate": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "$ref": "#/$defs/jsonSchema"
+        },
+        "output": {
+          "$ref": "#/$defs/jsonSchema"
+        },
+        "pii": {
+          "$ref": "#/$defs/pii"
+        }
       },
       "allOf": [
-        { "if": { "properties": { "class": { "const": "idempotent_write" } } }, "then": { "required": ["idempotency"] } },
-        { "if": { "properties": { "class": { "const": "reconcilable_write" } } }, "then": { "required": ["reconcile"] } },
-        { "if": { "properties": { "class": { "const": "read" } } }, "then": { "not": { "required": ["idempotency"] } } }
+        {
+          "if": {
+            "properties": {
+              "class": {
+                "const": "idempotent_write"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "idempotency"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "class": {
+                "const": "reconcilable_write"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reconcile"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "class": {
+                "const": "read"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "idempotency"
+              ]
+            }
+          }
+        }
       ]
     },
-
     "trigger": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "type": { "enum": ["webhook", "polling"] },
+        "type": {
+          "enum": [
+            "webhook",
+            "polling"
+          ]
+        },
         "verify": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["scheme"],
+          "required": [
+            "scheme"
+          ],
           "properties": {
-            "scheme": { "enum": ["hmac_sha256", "hmac_sha512", "hmac_sha1", "hmac_sha256_timestamped", "slack_v0", "header_secret", "query_secret", "path_secret", "connector", "bearer", "basic", "none"], "description": "header_secret: the header carries the shared secret itself (compared in constant time). path_secret: the URL's path form /{env}/{connection}/{token} carries the shared secret (for providers whose callback URLs may not carry a query string). connector: the connector's own code verifies (for signatures no scheme describes). slack_v0: HMAC-SHA256 over 'v0:<timestamp>:<raw body>', the header carrying 'v0=<hex>'." },
-            "encoding": { "enum": ["hex", "base64", "base64_of_hex"], "description": "hmac_*: how the signature header encodes the MAC (default hex; base64_of_hex is base64 of the lowercase hex string)." },
-            "key_derivation": { "enum": ["none", "sha256_hex"], "description": "hmac_*: the MAC key is the secret itself (none, default) or the lowercase hex SHA-256 of the secret." },
-            "header": { "type": "string" },
-            "query": { "type": "string", "description": "query_secret: the URL parameter carrying the shared secret (for providers that sign nothing; the callback URL is registered with it)." },
-            "secret_field": { "$ref": "#/$defs/name" },
-            "timestamp_header": { "type": "string", "description": "hmac_sha256_timestamped: header with the unix-seconds timestamp; the signed string is '<timestamp>.<raw body>'." },
-            "tolerance": { "$ref": "#/$defs/duration", "description": "hmac_sha256_timestamped: reject timestamps further than this from now (default 5m)." },
-            "signature_format": { "enum": ["t_v1"], "description": "hmac_sha256_timestamped: the header carries 't=<unix>,v1=<hex>[,v1=<hex>...]', timestamp and signatures together, instead of a separate timestamp_header; any v1 value may match (a provider signing with an old and a new secret while it rotates)." }
+            "scheme": {
+              "enum": [
+                "hmac_sha256",
+                "hmac_sha512",
+                "hmac_sha1",
+                "hmac_sha256_timestamped",
+                "slack_v0",
+                "header_secret",
+                "query_secret",
+                "path_secret",
+                "connector",
+                "bearer",
+                "basic",
+                "svix",
+                "body_token",
+                "none"
+              ],
+              "description": "body_token: the JSON body's field (field) carries the shared secret itself, which the provider was given when the subscription was made (Zoho CRM's watch token; compared in constant time). svix: Svix's (Standard Webhooks) base64 HMAC-SHA256 of '<svix-id>.<svix-timestamp>.<raw body>' under the base64 key after the secret's whsec_, any of svix-signature's space-separated 'v1,<base64>' values matching; the timestamp within tolerance (default 5m). header_secret: the header carries the shared secret itself (compared in constant time). path_secret: the URL's path form /{env}/{connection}/{token} carries the shared secret (for providers whose callback URLs may not carry a query string). connector: the connector's own code verifies (for signatures no scheme describes). slack_v0: HMAC-SHA256 over 'v0:<timestamp>:<raw body>', the header carrying 'v0=<hex>'."
+            },
+            "encoding": {
+              "enum": [
+                "hex",
+                "base64",
+                "base64_of_hex"
+              ],
+              "description": "hmac_*: how the signature header encodes the MAC (default hex; base64_of_hex is base64 of the lowercase hex string)."
+            },
+            "key_derivation": {
+              "enum": [
+                "none",
+                "sha256_hex"
+              ],
+              "description": "hmac_*: the MAC key is the secret itself (none, default) or the lowercase hex SHA-256 of the secret."
+            },
+            "header": {
+              "type": "string"
+            },
+            "field": {
+              "type": "string",
+              "description": "body_token: the JSON body's top-level field carrying the shared secret."
+            },
+            "query": {
+              "type": "string",
+              "description": "query_secret: the URL parameter carrying the shared secret (for providers that sign nothing; the callback URL is registered with it)."
+            },
+            "secret_field": {
+              "$ref": "#/$defs/name"
+            },
+            "timestamp_header": {
+              "type": "string",
+              "description": "hmac_sha256_timestamped: header with the unix-seconds timestamp; the signed string is '<timestamp>.<raw body>'."
+            },
+            "tolerance": {
+              "$ref": "#/$defs/duration",
+              "description": "hmac_sha256_timestamped: reject timestamps further than this from now (default 5m)."
+            },
+            "signature_format": {
+              "enum": [
+                "t_v1"
+              ],
+              "description": "hmac_sha256_timestamped: the header carries 't=<unix>,v1=<hex>[,v1=<hex>...]', timestamp and signatures together, instead of a separate timestamp_header; any v1 value may match (a provider signing with an old and a new secret while it rotates)."
+            }
           },
           "allOf": [
-            { "if": { "properties": { "scheme": { "const": "hmac_sha256_timestamped" } } }, "then": { "required": ["header"], "anyOf": [{ "required": ["timestamp_header"] }, { "required": ["signature_format"] }] } },
-            { "if": { "properties": { "scheme": { "const": "slack_v0" } } }, "then": { "required": ["header", "timestamp_header"] } }
+            {
+              "if": {
+                "properties": {
+                  "scheme": {
+                    "const": "hmac_sha256_timestamped"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "header"
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "timestamp_header"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "signature_format"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "scheme": {
+                    "const": "slack_v0"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "header",
+                  "timestamp_header"
+                ]
+              }
+            }
           ]
         },
         "ack": {
@@ -243,62 +1002,228 @@
           "additionalProperties": false,
           "description": "The answer a provider expects to an accepted delivery, instead of 202 JSON.",
           "properties": {
-            "status": { "type": "integer", "minimum": 200, "maximum": 299 },
-            "body": { "type": "string", "maxLength": 1024 },
-            "content_type": { "type": "string" }
+            "status": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 299
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "content_type": {
+              "type": "string"
+            }
           }
         },
         "handshake": {
           "type": "object",
           "additionalProperties": false,
-          "description": "How the provider proves the endpoint before (or while) delivering. GET: the provider sends token_query equal to the connection's secret_field and expects respond back as text (Meta). POST: a verified delivery for which when holds is answered with respond, not delivered (Slack url_verification).",
+          "description": "How the provider proves the endpoint before (or while) delivering. GET: the provider sends token_query equal to the connection's secret_field (for delivery: app, the app's verify token) and expects respond back as text (Meta). POST: a verified delivery for which when holds is answered with respond, not delivered (Slack url_verification).",
           "properties": {
-            "method": { "enum": ["GET", "POST"] },
-            "when": { "$ref": "#/$defs/expr" },
-            "respond": { "$ref": "#/$defs/expr" },
-            "token_query": { "type": "string" },
-            "secret_field": { "$ref": "#/$defs/name" }
+            "method": {
+              "enum": [
+                "GET",
+                "POST"
+              ]
+            },
+            "when": {
+              "$ref": "#/$defs/expr"
+            },
+            "respond": {
+              "$ref": "#/$defs/expr"
+            },
+            "token_query": {
+              "type": "string"
+            },
+            "secret_field": {
+              "$ref": "#/$defs/name"
+            },
+            "open": {
+              "type": "boolean",
+              "description": "GET only: the provider asks only whether the address answers (Mailchimp before it saves a webhook): 200 with nothing read or started, and no token or respond."
+            }
           },
-          "required": ["method", "respond"],
+          "required": [
+            "method",
+            "respond"
+          ],
           "allOf": [
-            { "if": { "properties": { "method": { "const": "GET" } } }, "then": { "required": ["token_query", "secret_field"] } },
-            { "if": { "properties": { "method": { "const": "POST" } } }, "then": { "required": ["when"] } }
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "GET"
+                  },
+                  "open": {
+                    "not": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "token_query"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "POST"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "when"
+                ]
+              }
+            }
           ]
         },
-        "events": { "type": "array", "items": { "type": "string" } },
-        "split": { "$ref": "#/$defs/expr", "description": "A list-valued expression: each element becomes one event, seen by event_type, dedup and correlation as item (for providers that batch several events in one delivery)." },
-        "event_type": { "$ref": "#/$defs/expr" },
-        "dedup": { "$ref": "#/$defs/expr" },
-        "correlation": { "$ref": "#/$defs/expr" },
-        "registration": { "enum": ["manual", "remote"], "description": "manual (default): the provider is pointed at Taskiem's ingest URL by hand. remote: Taskiem creates, updates and deletes the provider's subscription as workflows using the trigger are deployed and removed, and verifies deliveries with the secret the provider returned (decision 0021); the connector supplies a registrar." },
-        "options": { "$ref": "#/$defs/jsonSchema", "description": "JSON Schema of the workflow trigger's options (trigger.config.options in wd/v1): what to subscribe to at the provider, and how to complete events." },
-        "test_event": { "$ref": "#/$defs/expr", "description": "Marks a delivery the provider sends to test the endpoint: it is verified and acknowledged, and starts only workflows that list its event by name." },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "split": {
+          "$ref": "#/$defs/expr",
+          "description": "A list-valued expression: each element becomes one event, seen by event_type, dedup and correlation as item (for providers that batch several events in one delivery)."
+        },
+        "event_type": {
+          "$ref": "#/$defs/expr"
+        },
+        "dedup": {
+          "$ref": "#/$defs/expr"
+        },
+        "correlation": {
+          "$ref": "#/$defs/expr"
+        },
+        "delivery": {
+          "enum": [
+            "connection",
+            "app",
+            "both"
+          ],
+          "description": "connection (default): deliveries come to each connection's own URL under a tenant's hooks. both: either, so a business may bring its own app (its connection's secret_field verifies) or connect through Taskiem's (Slack). app: the provider sends every business's events to the one URL of Taskiem's platform app, /hooks/apps/<connector>/<trigger>; they are verified with the app's secret (TASKIEM_OAUTH_<CLIENT>_WEBHOOK_SECRET) and delivered to the connections whose account_field holds account_key (rule 18)."
+        },
+        "example": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "An example delivery as a run sees it: its body and, for a split trigger, one item (dry runs and the docs).",
+          "properties": { "body": {}, "item": {} }
+        },
+        "pii": {
+          "type": "array",
+          "description": "Personal data in a delivery (rule 21): paths under the run's trigger (body.entry.*.messaging.*.message.text, item.message.text; * for every element) and their category, sealed in run history when a run starts.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "category"],
+            "properties": {
+              "field": { "type": "string", "pattern": "^(body|item)(\\.[A-Za-z0-9_*\\[\\]-]+)+$" },
+              "category": { "$ref": "#/$defs/pii/items/oneOf/1/properties/category" }
+            }
+          }
+        },
+        "account_key": {
+          "$ref": "#/$defs/expr",
+          "description": "delivery app: the provider account an event is for (=body.team_id; =item.realmId with split)."
+        },
+        "revokes": {
+          "$ref": "#/$defs/expr",
+          "description": "delivery app: true for an event saying the business took Taskiem's app away (Slack's app_uninstalled): the account's connections are marked expired, and the event is delivered."
+        },
+        "registration": {
+          "enum": [
+            "manual",
+            "remote",
+            "connection"
+          ],
+          "description": "manual (default): the provider is pointed at Taskiem's ingest URL by hand. remote: Taskiem creates, updates and deletes the provider's subscription as workflows using the trigger are deployed and removed, and verifies deliveries with the secret the provider returned (decision 0021); the connector supplies a registrar. connection: Taskiem holds one subscription per connection, made when the connection is and removed with it, for every event the trigger sends; its deliveries reach every workflow subscribed and the money log, as a pasted webhook's do. A delivery that names no subscription is verified with the connection's secret_field (a subscription made by hand), so verify needs one; the connector supplies a registrar."
+        },
+        "options": {
+          "$ref": "#/$defs/jsonSchema",
+          "description": "JSON Schema of the workflow trigger's options (trigger.config.options in wd/v1): what to subscribe to at the provider, and how to complete events."
+        },
+        "test_event": {
+          "$ref": "#/$defs/expr",
+          "description": "Marks a delivery the provider sends to test the endpoint: it is verified and acknowledged, and starts only workflows that list its event by name."
+        },
+        "title": {
+          "type": "string",
+          "description": "A short name for what the trigger hears, in plain words (Payments, Transfers), shown next to its address on the Connections page."
+        },
+        "where": {
+          "type": "string",
+          "description": "Where the business pastes the trigger's address in the provider's dashboard, in one line, e.g. Paystack dashboard → Settings → API Keys & Webhooks → Live Webhook URL."
+        },
         "poll": {
           "description": "Taskiem also asks the provider itself, for businesses that have not set the webhook up: a read action listing records since a time, each delivered as {event, data} signed with the connection's secret, so it takes the webhook's own checks and is taken once either way.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["action", "since", "items", "event"],
+          "required": [
+            "action",
+            "since",
+            "items",
+            "event"
+          ],
           "properties": {
-            "action": { "$ref": "#/$defs/name" },
-            "since": { "$ref": "#/$defs/name" },
-            "items": { "$ref": "#/$defs/expr" },
-            "event": { "$ref": "#/$defs/expr" },
-            "every": { "type": "string", "pattern": "^[0-9]+(m|h)$" }
+            "action": {
+              "$ref": "#/$defs/name"
+            },
+            "since": {
+              "$ref": "#/$defs/name"
+            },
+            "items": {
+              "$ref": "#/$defs/expr"
+            },
+            "event": {
+              "$ref": "#/$defs/expr"
+            },
+            "every": {
+              "type": "string",
+              "pattern": "^[0-9]+(m|h)$"
+            }
           }
         },
         "route": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["key", "field"],
+          "required": [
+            "key",
+            "field"
+          ],
           "description": "Routes a delivery a partner receives into its sub-tenants whose connection lists the event's key in field (decision 0031): key is an expression naming the account the event is about; field a non-secret auth field holding a comma-separated list.",
           "properties": {
-            "key": { "$ref": "#/$defs/expr" },
-            "field": { "$ref": "#/$defs/name" }
+            "key": {
+              "$ref": "#/$defs/expr"
+            },
+            "field": {
+              "$ref": "#/$defs/name"
+            }
           }
         }
       },
       "allOf": [
-        { "if": { "properties": { "type": { "const": "webhook" } } }, "then": { "required": ["verify"] } }
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "webhook"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "verify"
+            ]
+          }
+        }
       ]
     }
   }

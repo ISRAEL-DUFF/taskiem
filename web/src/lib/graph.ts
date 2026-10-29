@@ -133,6 +133,23 @@ export function newStep(type: Step["type"], id: string): Step {
   switch (type) {
     case "connector":
       return { id, type, connector: "paystack@1", action: "check_balance" };
+    case "capability":
+      return { id, type, uses: "balance" };
+    case "template":
+      return { id, type, template: "send-invoice", input: {} };
+    case "callback":
+      return { id, type, config: { timeout: "24h" } };
+    case "subflow":
+      return { id, type, config: { workflow: "" }, input: {} };
+    case "ai":
+      return {
+        id,
+        type,
+        config: { prompt: "Summarise the message in one sentence.", output_schema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] } },
+        input: { message: "=trigger.body.message" },
+      };
+    case "respond":
+      return { id, type, config: { status: 200, body: { ok: true } } };
     case "http":
       return { id, type, config: { method: "GET", url: "https://example.com" } };
     case "code":

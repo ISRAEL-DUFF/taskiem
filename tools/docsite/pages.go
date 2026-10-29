@@ -23,11 +23,12 @@ type section struct {
 }
 
 var nav = []section{
-	{"For business owners", []string{"guide/index", "guide/start", "guide/templates", "guide/connections", "guide/paying-people", "guide/tables", "guide/changing-a-workflow", "guide/settings", "guide/own-domain", "guide/your-website", "guide/own-whatsapp-number"}},
-	{"Get started", []string{"onboarding", "templates", "data-tables", "dashboard", "environments", "cli"}},
-	{"Build workflows", []string{"sdk", "readiness", "code-steps", "container-steps", "ai", "alerts"}},
+	{"For business owners", []string{"guide/index", "guide/start", "guide/templates", "guide/connections", "guide/paying-people", "guide/receiving-money", "guide/your-riders", "guide/schools", "guide/tables", "guide/changing-a-workflow", "guide/settings", "guide/own-domain", "guide/your-website", "guide/own-whatsapp-number", "guide/on-your-phone"}},
+	{"Get started", []string{"onboarding", "templates", "schools", "data-tables", "dashboard", "environments", "cli"}},
+	{"Money", []string{"invoices", "money-log", "matching", "leaks", "money-reports"}},
+	{"Build workflows", []string{"workflow-builder", "sdk", "readiness", "code-steps", "container-steps", "ai", "alerts"}},
 	{"Connectors", []string{"connector-sdk", "connector-submissions", "integrations/*"}},
-	{"Channels", []string{"whatsapp", "telegram", "ussd", "email", "languages"}},
+	{"Channels", []string{"whatsapp", "telegram", "updates", "ussd", "email", "languages"}},
 	{"Govern and secure", []string{"governance", "privacy", "compliance", "byok", "git"}},
 	{"Embed Taskiem", []string{"embedding"}},
 	{"Plans and billing", []string{"billing"}},
@@ -48,18 +49,25 @@ var internal = []struct{ pattern, why string }{
 	{"clean-room-policy", "how contributors work; it belongs with CONTRIBUTING.md"},
 	{"spec/*", "the internal product specification and build plan"},
 	{"strategy/*", "strategy proposals and the user-story catalogue, for the team"},
+	{"strategy/*/*", "the marketing kit's card maker, for the team"},
 	{"security/*", "the threat model, self-review and pen-test scope"},
 	{"decisions/*", "architecture decision records for the team"},
 	{"integrations/iswallet-answers-*", "correspondence with a partner"},
-	{"integrations/payrolla", "a guide addressed to one partner"},
+	{"integrations/archive/*", "superseded partner guides, kept for the record"},
 	{"integrations/xenibase-storage-api", "a copy of a partner's API reference, for the team"},
+	{"integrations/payrolla-reference/*", "Payrolla's own integration pack and reply (decision 0044 R0), for the team"},
+	{"integrations/payrolla-reference/api/*", "Payrolla's own API, webhook and embedding reference, for the team"},
 	{"media", "storage for storefronts and forms is built but idle until Phase 5 ships; publish it with storefronts"},
 	{"embed-sites", "embedding storefronts and forms is built but off until Phase 5 ships; publish it with storefronts"},
 	{"storefronts", "storefronts are built but off until Phase 5 ships; publish with them"},
+	{"dispatch", "riders and deliveries ride on storefront orders, off until Phase 5 ships; publish them with storefronts"},
 	{"forms", "hosted forms are built but off until Phase 5 ships; publish them with storefronts"},
 	{"moderation", "storefront trust and safety is built but idle until Phase 5 ships; publish it with storefronts"},
 	{"agents", "field agents are built but idle until Phase 5 ships; publish them with storefronts"},
 	{"runbooks/*", "Taskiem's own runbooks for its environments, for the team"},
+	{"brand", "Taskiem's logo files and colour rules, for the team and its designers"},
+	{"brand/screens", "how the web app's screens use the brand, for the team and coding agents"},
+	{"atlas", "the engineering atlas's maintainer guide; the atlas itself is docs/atlas/site/index.html"},
 }
 
 // isInternal reports whether a docs page (path without ".md") stays out of the site.

@@ -84,8 +84,28 @@
       "text": "Kún un",
       "reviewed": false
     },
+    "button.match_no": {
+      "text": "Rárá",
+      "reviewed": false
+    },
+    "button.match_yes": {
+      "text": "Bẹ́ẹ̀ni, so pọ̀",
+      "reviewed": false
+    },
+    "button.new_account": {
+      "text": "Nọ́mbà àkáǹtì tuntun",
+      "reviewed": false
+    },
     "button.no": {
       "text": "Rárá",
+      "reviewed": false
+    },
+    "button.open_invoice": {
+      "text": "Ṣí invoice",
+      "reviewed": false
+    },
+    "button.pay_transfer": {
+      "text": "San nípa transfer",
       "reviewed": false
     },
     "button.reject": {
@@ -144,6 +164,30 @@
       "text": "Ẹ ṣé. A ó pè yín padà láìpẹ́ ({reference}).",
       "reviewed": false
     },
+    "customer.delivery_arrived": {
+      "text": "Ẹni tó gbé ọjà rẹ ti dé ẹnu ọ̀nà pẹ̀lú {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_done": {
+      "text": "A ti fi {reference} jíṣẹ́. O ṣé.",
+      "reviewed": false
+    },
+    "customer.delivery_done_rate": {
+      "text": "A ti fi {reference} jíṣẹ́. Báwo ni ìfijíṣẹ́ náà ṣe rí? Fún un ní máàkì níbí: {link}",
+      "reviewed": false
+    },
+    "customer.delivery_on_way": {
+      "text": "Ọjà rẹ {reference} ti ń bọ̀ pẹ̀lú {rider} ({phone}).",
+      "reviewed": false
+    },
+    "customer.delivery_paid": {
+      "text": "A ti gba owó rẹ, o ṣé: {reference}.",
+      "reviewed": false
+    },
+    "customer.delivery_pay_at_door": {
+      "text": "Ẹni tó gbé ọjà rẹ ti dé pẹ̀lú {reference}. San {total} sí {account}, {bank}, {name}, kí ó tó di {until}.",
+      "reviewed": false
+    },
     "customer.enquiry_thanks": {
       "text": "A ti gba ìbéèrè yín ({reference}), a ó sì dáhùn láìpẹ́.",
       "reviewed": false
@@ -184,6 +228,54 @@
       "text": "{name}: àṣẹ yín {reference} ti ṣetán.",
       "reviewed": false
     },
+    "invoice.chat.account": {
+      "text": "Ẹ san {amount} fún invoice {number} nípa bank transfer sí:\nNọ́mbà àkáǹtì: {account}\nBáńkì: {bank}\nOrúkọ àkáǹtì: {name}\nÓ wà títí di {until}. Ẹ lò ó fún ìsanwó yìí nìkan.",
+      "reviewed": false
+    },
+    "invoice.chat.account_open": {
+      "text": "Ẹ san {amount} fún invoice {number} nípa bank transfer sí:\nNọ́mbà àkáǹtì: {account}\nBáńkì: {bank}\nOrúkọ àkáǹtì: {name}",
+      "reviewed": false
+    },
+    "invoice.chat.button_invalid": {
+      "text": "Bọ́tìnnì yìí kò ṣiṣẹ́ mọ́.",
+      "reviewed": false
+    },
+    "invoice.chat.closed": {
+      "text": "Kò ṣeé ṣe láti san invoice {number} mọ́. Ẹ béèrè lọ́wọ́ {business} bí ẹ bá rò pé àṣìṣe ni.",
+      "reviewed": false
+    },
+    "invoice.chat.failed": {
+      "text": "A kò lè rí nọ́mbà àkáǹtì fún invoice {number} báyìí. Ẹ gbìyànjú láìpẹ́, tàbí ẹ sanwó ní ojú-ìwé invoice náà:",
+      "reviewed": false
+    },
+    "invoice.chat.limit": {
+      "text": "Wọ́n ti fún invoice {number} ní nọ́mbà àkáǹtì púpọ̀ jù láàárín wákàtí kan. Ẹ lo èyí tó kẹ́yìn, tàbí ẹ gbìyànjú lẹ́yìn náà ní ojú-ìwé invoice náà:",
+      "reviewed": false
+    },
+    "invoice.chat.link": {
+      "text": "Invoice {number}: {link}",
+      "reviewed": false
+    },
+    "invoice.chat.own_account": {
+      "text": "Pay {amount} for invoice {number} by bank transfer to your own account number:\nAccount number: {account}\nBank: {bank}\nIt is yours to keep: money paid into it is counted to your invoices.",
+      "reviewed": false
+    },
+    "invoice.chat.paid": {
+      "text": "Wọ́n ti san invoice {number} tán. Ẹ ṣé o!",
+      "reviewed": false
+    },
+    "invoice.chat.sent": {
+      "text": "Invoice {number} láti ọ̀dọ̀ {business}: {amount} ni ẹ ó san. Tẹ San nípa transfer fún nọ́mbà àkáǹtì tí ẹ ó sanwó sí, tàbí Ṣí invoice láti rí i.",
+      "reviewed": false
+    },
+    "invoice.chat.wait": {
+      "text": "Nọ́mbà àkáǹtì yín fún invoice {number} ń bọ̀. Bí kò bá dé láàárín ìṣẹ́jú kan, ẹ tẹ Nọ́mbà àkáǹtì tuntun.",
+      "reviewed": false
+    },
+    "invoice.receipt.fee_line": {
+      "text": "Ẹ fi {sent} ránṣẹ́; {received} ló dé ọ̀dọ̀ {business} lẹ́yìn owó báǹkì tí ó jẹ́ {fee}.",
+      "reviewed": false
+    },
     "lang.current": {
       "text": "Mò ń kọ̀wé sí yín ní {language}. Àwọn èdè tó wà níbí: {languages}. Ẹ fi *language* àti orúkọ kan ránṣẹ́ láti yí i padà.",
       "reviewed": false
@@ -204,6 +296,130 @@
       "text": "{name} kò sí níbí. Àwọn èdè tó wà níbí: {languages}.",
       "reviewed": false
     },
+    "money.channel.cash": {
+      "text": "owó ní ọwọ́",
+      "reviewed": false
+    },
+    "money.channel.upload": {
+      "text": "statement báńkì",
+      "reviewed": false
+    },
+    "money.daily": {
+      "text": "Àná: {in}; {out} jáde; {invoices}; {leaks}.",
+      "reviewed": false
+    },
+    "money.daily.in": {
+      "text": "{amount} wọlé",
+      "reviewed": false
+    },
+    "money.daily.in_pending": {
+      "text": "{amount} wọlé ({pending} ń dúró)",
+      "reviewed": false
+    },
+    "money.daily.invoices": {
+      "text": "ìwé owó {n} ni a sán ({amount})",
+      "reviewed": false
+    },
+    "money.daily.invoices_none": {
+      "text": "kò sí ìwé owó tí a sán",
+      "reviewed": false
+    },
+    "money.daily.invoices_one": {
+      "text": "ìwé owó 1 ni a sán ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks": {
+      "text": "ìjò owó {n} tuntun ({amount})",
+      "reviewed": false
+    },
+    "money.daily.leaks_none": {
+      "text": "kò sí ìjò owó tuntun",
+      "reviewed": false
+    },
+    "money.daily.leaks_one": {
+      "text": "ìjò owó 1 tuntun ({amount})",
+      "reviewed": false
+    },
+    "money.daily.link": {
+      "text": "Ojú-ìwé owó: {link}",
+      "reviewed": false
+    },
+    "money.daily.riders": {
+      "text": "Riders yesterday:",
+      "reviewed": false
+    },
+    "money.rider.delivered": {
+      "text": "{count} delivered",
+      "reviewed": false
+    },
+    "money.rider.door": {
+      "text": "{amount} paid at the door",
+      "reviewed": false
+    },
+    "money.rider.cash": {
+      "text": "{amount} cash",
+      "reviewed": false
+    },
+    "money.rider.remitted": {
+      "text": "{amount} handed in",
+      "reviewed": false
+    },
+    "money.rider.owes": {
+      "text": "owes {amount}",
+      "reviewed": false
+    },
+    "money.rider.rated": {
+      "text": "rated {rating} of 5",
+      "reviewed": false
+    },
+    "money.daily.school": {
+      "text": "Owó ilé-ìwé ({term}): {collected} ti wọlé, {outstanding} ṣì kù, {cleared}% àwọn akẹ́kọ̀ọ́ ti parí ìsanwó.",
+      "reviewed": false
+    },
+    "reach.about": {
+      "text": "Ìjíròrò yìí ń fi ìròyìn ránṣẹ́ sí ọ láti ọ̀dọ̀ {businesses}. Fi STOP ránṣẹ́ láti dá èyí tó kẹ́yìn dúró.",
+      "reviewed": false
+    },
+    "reach.code_invalid": {
+      "text": "Ìjápọ̀ yìí ti parí tàbí wọ́n ti lò ó tẹ́lẹ̀. Ṣí ìjápọ̀ ilé iṣẹ́ náà lẹ́ẹ̀kan sí i láti gba òmíràn.",
+      "reviewed": false
+    },
+    "reach.linked": {
+      "text": "Wà á máa gba ìròyìn láti ọ̀dọ̀ {business} níbí. Fi STOP ránṣẹ́ láti dá wọn dúró.",
+      "reviewed": false
+    },
+    "reach.number_unreachable": {
+      "text": "Má bínú, {business} kò lè fi ìròyìn ránṣẹ́ sí nọ́mbà yìí níbí.",
+      "reviewed": false
+    },
+    "reach.resumed": {
+      "text": "Wà á tún máa gba ìròyìn láti ọ̀dọ̀ {business} níbí. Fi STOP ránṣẹ́ láti dá wọn dúró.",
+      "reviewed": false
+    },
+    "reach.share_number": {
+      "text": "Láti gba ìròyìn láti ọ̀dọ̀ {business} níbí, tẹ Share my number nísàlẹ̀. Telegram yóò fi nọ́mbà tó wà lórí àkọọ́lẹ̀ rẹ ránṣẹ́, kí {business} lè mọ̀ pé tìrẹ ni.",
+      "reviewed": false
+    },
+    "reach.share_number_request": {
+      "text": "Wà á máa gba ìròyìn láti ọ̀dọ̀ {business} nípa ìbéèrè rẹ níbí. Láti gba gbogbo ìròyìn wọn níbí, tẹ Share my number nísàlẹ̀: Telegram yóò fi nọ́mbà tó wà lórí àkọọ́lẹ̀ rẹ ránṣẹ́, kí {business} lè mọ̀ pé tìrẹ ni.",
+      "reviewed": false
+    },
+    "reach.share_own": {
+      "text": "Jọ̀wọ́ pín nọ́mbà tìrẹ, pẹ̀lú bọ́tìnnì Share my number nísàlẹ̀.",
+      "reviewed": false
+    },
+    "reach.stopped": {
+      "text": "O kò ní gba ìròyìn láti ọ̀dọ̀ {business} níbí mọ́. Fi START ránṣẹ́ láti tún gbà wọ́n.",
+      "reviewed": false
+    },
+    "reach.stopped_none": {
+      "text": "O kò gba ìròyìn láti ọ̀dọ̀ ẹnikẹ́ni níbí.",
+      "reviewed": false
+    },
+    "ready.chat_id": {
+      "text": "Fọ́ọ̀mù náà ń béèrè {field}, èyí tí àwọn ènìyàn kò mọ̀. Béèrè nọ́mbà fóònù wọn dípò rẹ̀, kí o sì fi Message a person ránṣẹ́ sí wọn: wọn yóò gbà á lórí WhatsApp tàbí Telegram pẹ̀lú títẹ̀ kan, tàbí nípasẹ̀ àtẹ̀jíṣẹ́.",
+      "reviewed": false
+    },
     "ready.connection_ambiguous": {
       "text": "Ẹ ní ìsopọ̀ {service} ju ẹyọ kan lọ; ẹ yan èyí tí ẹ fẹ́ lò.",
       "reviewed": false
@@ -220,6 +436,10 @@
       "text": "Ẹ so {service} pọ̀.",
       "reviewed": false
     },
+    "ready.paystack_transfer": {
+      "text": "Paystack gbọ́dọ̀ tan Pay with Transfer fún iṣẹ́ yìí: béèrè lọ́wọ́ àwọn olùrànlọ́wọ́ Paystack. Títí di ìgbà náà, àwọn oníbàárà kò lè san owó nípa ìgbéranṣẹ́ sí àwọn nọ́mbà àkọ́ọ́lẹ̀ tí ó ṣí.",
+      "reviewed": false
+    },
     "ready.role": {
       "text": "Kò sí ẹni tó ní ipa {role} síbẹ̀, nítorí náà a ó béèrè lọ́wọ́ àwọn olùní; ẹ fi fún ẹnìkan bí ó bá yẹ kí wọ́n pinnu.",
       "reviewed": false
@@ -234,6 +454,166 @@
     },
     "ready.variable": {
       "text": "Ẹ kọ {name} sí.",
+      "reviewed": false
+    },
+    "rider.arrived": {
+      "text": "O ti dé pẹ̀lú {reference}: fi lé wọn lọ́wọ́ kí o tẹ Mo ti fi lé e.",
+      "reviewed": false
+    },
+    "rider.btn.accept": {
+      "text": "Gbà á",
+      "reviewed": false
+    },
+    "rider.btn.arrived": {
+      "text": "Mo ti dé",
+      "reviewed": false
+    },
+    "rider.btn.cant": {
+      "text": "Mi ò lè",
+      "reviewed": false
+    },
+    "rider.btn.cash": {
+      "text": "Mo gba owó",
+      "reviewed": false
+    },
+    "rider.btn.delivered": {
+      "text": "Mo ti fi lé e",
+      "reviewed": false
+    },
+    "rider.btn.new_number": {
+      "text": "Nọ́mbà tuntun",
+      "reviewed": false
+    },
+    "rider.btn.picked_up": {
+      "text": "Mo ti gbé e",
+      "reviewed": false
+    },
+    "rider.busy": {
+      "text": "O ń ṣe ọwọ́ dí títí di {time}. Fi FREE ránṣẹ́ nígbà tí o bá lè gba iṣẹ́ ìfijíṣẹ́ padà.",
+      "reviewed": false
+    },
+    "rider.button_invalid": {
+      "text": "Bọ́tìnì yẹn kò ṣiṣẹ́ mọ́.",
+      "reviewed": false
+    },
+    "rider.cant": {
+      "text": "Ó dáa: {reference} yóò lọ sọ́dọ̀ ẹlòmíì.",
+      "reviewed": false
+    },
+    "rider.collect": {
+      "text": "Oníbàárà yóò san {total} ní ẹnu ọ̀nà.",
+      "reviewed": false
+    },
+    "rider.collect_door": {
+      "text": "Oníbàárà yóò san {total} ní ẹnu ọ̀nà: tẹ Mo ti dé, Taskiem yóò fún wọn ní nọ́mbà àkáǹtì láti sanwó sí.",
+      "reviewed": false
+    },
+    "rider.customer": {
+      "text": "Oníbàárà: {customer}, {phone}",
+      "reviewed": false
+    },
+    "rider.done": {
+      "text": "O ṣé: a ti fi {reference} jíṣẹ́.",
+      "reviewed": false
+    },
+    "rider.done_proof": {
+      "text": "O ṣé: a ti fi {reference} jíṣẹ́. Fi àwòrán rẹ̀ ní ẹnu ọ̀nà ránṣẹ́ gẹ́gẹ́ bí ẹ̀rí.",
+      "reviewed": false
+    },
+    "rider.door": {
+      "text": "Sọ fún oníbàárà kí ó fi {total} ránṣẹ́ sí {account}, {bank}, {name}. Ó wúlò títí di {time}. Màá sọ fún ọ nígbà tí ó bá dé.",
+      "reviewed": false
+    },
+    "rider.drop": {
+      "text": "Mú u lọ sí: {drop}",
+      "reviewed": false
+    },
+    "rider.fee": {
+      "text": "Owó rẹ: {fee}",
+      "reviewed": false
+    },
+    "rider.held": {
+      "text": "{reference} jẹ́ tìrẹ.",
+      "reviewed": false
+    },
+    "rider.held_tail": {
+      "text": "Tẹ Mo ti gbé e nígbà tí o bá ti gbà á.",
+      "reviewed": false
+    },
+    "rider.items": {
+      "text": "Ohun tó wà níbẹ̀: {items}",
+      "reviewed": false
+    },
+    "rider.landmark": {
+      "text": "Àmì ibẹ̀: {landmark}",
+      "reviewed": false
+    },
+    "rider.linked": {
+      "text": "O ti di ẹni tó ń bá {business} gbé ọjà. Àwọn iṣẹ́ ìfijíṣẹ́ wọn yóò máa wá síbí. Fi OFF ránṣẹ́ nígbà tí o kò bá ṣiṣẹ́, àti ON nígbà tí o bá ń ṣiṣẹ́.",
+      "reviewed": false
+    },
+    "rider.location_kept": {
+      "text": "Mo ti gba ibi tí o wà: ó wà pẹ̀lú ìfijíṣẹ́ náà.",
+      "reviewed": false
+    },
+    "rider.no_delivery": {
+      "text": "O kò ní ìfijíṣẹ́ tó bá ìyẹn mu báyìí.",
+      "reviewed": false
+    },
+    "rider.off": {
+      "text": "O ti dá iṣẹ́ dúró. Kò sí oníṣòwò tí yóò fún ọ ní iṣẹ́ ìfijíṣẹ́ títí o fi fi ON ránṣẹ́.",
+      "reviewed": false
+    },
+    "rider.offer": {
+      "text": "Ìfijíṣẹ́ fún ọ: {reference}.",
+      "reviewed": false
+    },
+    "rider.offer_tail": {
+      "text": "Dáhùn kí ó tó di {time}.",
+      "reviewed": false
+    },
+    "rider.on": {
+      "text": "O ti padà sẹ́nu iṣẹ́. Àwọn oníṣòwò tí o ń bá ṣiṣẹ́ lè fún ọ ní iṣẹ́ ìfijíṣẹ́.",
+      "reviewed": false
+    },
+    "rider.on_way": {
+      "text": "O wà lójú ọ̀nà pẹ̀lú {reference}. Tẹ Mo ti dé ní ẹnu ọ̀nà.",
+      "reviewed": false
+    },
+    "rider.paid": {
+      "text": "Wọ́n ti sanwó. Fi {reference} lé wọn lọ́wọ́ kí o tẹ Mo ti fi lé e.",
+      "reviewed": false
+    },
+    "rider.photo_failed": {
+      "text": "Má bínú, a kò lè tọ́jú àwòrán yẹn. Gbìyànjú lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "rider.photo_kept": {
+      "text": "Mo ti tọ́jú àwòrán náà gẹ́gẹ́ bí ẹ̀rí. O ṣé.",
+      "reviewed": false
+    },
+    "rider.pickup": {
+      "text": "Gbé e ní: {pickup}",
+      "reviewed": false
+    },
+    "rider.pin": {
+      "text": "Máàpù: {pin}",
+      "reviewed": false
+    },
+    "rider.refused": {
+      "text": "Kì í ṣe báyìí: {reason}",
+      "reviewed": false
+    },
+    "rider.released": {
+      "text": "{business} ti gba {reference} padà: o kò nílò láti fi jíṣẹ́ mọ́.",
+      "reviewed": false
+    },
+    "rider.unpaid": {
+      "text": "A kò tíì san {reference}: {total}. Sọ fún oníbàárà kí ó sanwó, tàbí gba owó kí o tẹ Mo gba owó.",
+      "reviewed": false
+    },
+    "rider.withdrawn": {
+      "text": "Ìfilọ̀ {reference} ti kọjá.",
       "reviewed": false
     },
     "run.status.cancelled": {
@@ -262,6 +642,26 @@
     },
     "run.status.waiting": {
       "text": "ń dúró",
+      "reviewed": false
+    },
+    "slack.link.button": {
+      "text": "Jẹ́rìí",
+      "reviewed": false
+    },
+    "slack.link.confirm": {
+      "text": "Ṣé àkáǹtì Slack yín nìyí? Ẹ tẹ Jẹ́rìí láti máa gba àwọn ìfọwọ́sí tí ẹ ń pinnu lórí Taskiem níbí, nínú Slack. Tí kì í ṣe ẹ̀yin lẹ béèrè, ẹ fi sílẹ̀.",
+      "reviewed": false
+    },
+    "slack.link.done": {
+      "text": "A ti so ó pọ̀. Àwọn ìfọwọ́sí tó ń dúró dè yín yóò máa wá síbí.",
+      "reviewed": false
+    },
+    "slack.link.stale": {
+      "text": "Ìsopọ̀ yìí kò wúlò mọ́. Ẹ béèrè tuntun lórí àkọsílẹ̀ Taskiem yín.",
+      "reviewed": false
+    },
+    "slack.not_linked": {
+      "text": "A kò so àkáǹtì Slack yìí mọ́ yín lórí Taskiem, nítorí náà kò lè pinnu èyí. Ẹ so ó pọ̀ láti àkọsílẹ̀ Taskiem yín.",
       "reviewed": false
     },
     "sms.reconcile": {
@@ -480,6 +880,10 @@
       "text": "Dá {total} padà fún oníbàárà fún {ref}? Láti inú owó Paystack yín ni, yóò sì dé ọ̀dọ̀ wọn láàárín ọjọ́ iṣẹ́ 5 sí 10.",
       "reviewed": false
     },
+    "wa.booking.confirm_refunded": {
+      "text": "Ṣé kí a sàmì sí {ref} pé a ti dá owó padà? Kìkì tí ẹ bá ti fi {total} ránṣẹ́ padà sí oníbàárà. A ó sọ fún wọn.",
+      "reviewed": false
+    },
     "wa.booking.confirm_reminder": {
       "text": "Fèsì *yes* láti fi àyípadà náà pamọ́, tàbí *cancel*.",
       "reviewed": false
@@ -498,6 +902,10 @@
     },
     "wa.booking.list_week": {
       "text": "Àwọn ìfiṣúra ọjọ́ méje tó ń bọ̀:",
+      "reviewed": false
+    },
+    "wa.booking.marked_refunded": {
+      "text": "A ti sàmì sí {ref} pé a ti dá owó padà ({total}). A ti sọ fún oníbàárà.",
       "reviewed": false
     },
     "wa.booking.moved": {
@@ -526,6 +934,10 @@
     },
     "wa.booking.off_done": {
       "text": "{day} jẹ́ ọjọ́ ìsinmi: a kò ní fún ẹnikẹ́ni ní àkókò.",
+      "reviewed": false
+    },
+    "wa.booking.refund_by_hand": {
+      "text": "Wọ́n san {ref} nípa fífi owó ránṣẹ́ láti báǹkì, nítorí náà Taskiem kò lè dá a padà. Fi {total} ránṣẹ́ sí oníbàárà láti báǹkì yín, lẹ́yìn náà ẹ dáhùn *refunded {ref}*.",
       "reviewed": false
     },
     "wa.booking.refund_failed": {
@@ -562,6 +974,10 @@
     },
     "wa.build.budget_ran_out": {
       "text": "Ìnáwó AI oṣù yìí tán kí àkọsílẹ̀ náà tó ṣetán. Ẹ ṣì lè kọ́ iṣẹ́ nínú ohun èlò wẹ́ẹ̀bù.",
+      "reviewed": false
+    },
+    "wa.build.changed": {
+      "text": "Ẹnìkan ti yí iṣẹ́ yìí padà láti ìgbà tí mo bẹ̀rẹ̀ (ẹ̀yà {version}), ní àwọn ibi kan náà, nítorí náà n kò fi pamọ́. Ẹ ṣe àyípadà náà nínú ohun èlò wẹ́ẹ̀bù{link}.",
       "reviewed": false
     },
     "wa.build.denied": {
@@ -630,6 +1046,10 @@
     },
     "wa.build.offer_publish": {
       "text": "Ṣé kí n tẹ *{name}* jáde báyìí kí ó bẹ̀rẹ̀ iṣẹ́? Ẹ fèsì *yes* tàbí *no*.",
+      "reviewed": false
+    },
+    "wa.build.plan": {
+      "text": "Ètò {org} kò ní kíkọ́ pẹ̀lú AI, nítorí náà mi ò lè kọ́ ọ níbí. Ẹ ṣì lè kọ́ iṣẹ́ nínú ohun èlò wẹ́ẹ̀bù, tàbí kí ẹ yí ètò padà ní Billing.",
       "reviewed": false
     },
     "wa.build.publish_later": {
@@ -728,6 +1148,78 @@
       "text": "Ẹ dáhùn *yes* láti bẹ̀rẹ̀ {workflow}, tàbí *cancel*.",
       "reviewed": false
     },
+    "wa.dispatch.held": {
+      "text": "{rider} ti ní {ref} tẹ́lẹ̀.",
+      "reviewed": false
+    },
+    "wa.dispatch.late_arrival": {
+      "text": "ó ti pẹ́ láti dé",
+      "reviewed": false
+    },
+    "wa.dispatch.late_pickup": {
+      "text": "ó ti pẹ́ láti gbé e",
+      "reviewed": false
+    },
+    "wa.dispatch.no_rider": {
+      "text": "Kò sí ẹni tó lè gbé {ref} báyìí. Fi àwọn míì kún un, tàbí dárúkọ ọ̀kan: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.no_such_rider": {
+      "text": "O kò ní ẹni tó ń gbé ọjà tí à ń pè ní {name}. Fi *riders* ránṣẹ́ láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.dispatch.none_today": {
+      "text": "Kò tíì sí ìfijíṣẹ́ lónìí.",
+      "reviewed": false
+    },
+    "wa.dispatch.nothing_to_release": {
+      "text": "Kò sí ẹni tó ní {ref}.",
+      "reviewed": false
+    },
+    "wa.dispatch.offered": {
+      "text": "A ti fi {ref} lọ {rider}. Màá sọ fún ọ bí wọn kò bá lè gbé e.",
+      "reviewed": false
+    },
+    "wa.dispatch.refused": {
+      "text": "Kì í ṣe báyìí: {reason}",
+      "reviewed": false
+    },
+    "wa.dispatch.released": {
+      "text": "A ti gba {ref} padà lọ́wọ́ {rider}. Fi í lọ ẹlòmíì: *order {ref} to Musa*",
+      "reviewed": false
+    },
+    "wa.dispatch.state.accepted": {
+      "text": "wọ́n gbà á, wọn kò tíì gbé e",
+      "reviewed": false
+    },
+    "wa.dispatch.state.arrived": {
+      "text": "ó wà ní ẹnu ọ̀nà",
+      "reviewed": false
+    },
+    "wa.dispatch.state.delivered": {
+      "text": "a ti fi jíṣẹ́",
+      "reviewed": false
+    },
+    "wa.dispatch.state.offered": {
+      "text": "a ti fi lọ̀",
+      "reviewed": false
+    },
+    "wa.dispatch.state.picked_up": {
+      "text": "ó ń bọ̀",
+      "reviewed": false
+    },
+    "wa.dispatch.state.released": {
+      "text": "a gbà á padà",
+      "reviewed": false
+    },
+    "wa.dispatch.today": {
+      "text": "Àwọn ìfijíṣẹ́ òní:",
+      "reviewed": false
+    },
+    "wa.dispatch.which_rider": {
+      "text": "Èwo nínú wọn: {names}?",
+      "reviewed": false
+    },
     "wa.field.enter": {
       "text": "Ẹ tẹ {label}",
       "reviewed": false
@@ -820,6 +1312,10 @@
       "text": "• *cancel*: láti pa ohun tó ń lọ lọ́wọ́ tì",
       "reviewed": false
     },
+    "wa.help.dispatch": {
+      "text": "• *order* àti nọ́mbà *to Musa*: fi fún ẹni tó ń gbé ọjà; *release* àti nọ́mbà: gbà á padà; *deliveries*: ti òní",
+      "reviewed": false
+    },
     "wa.help.find": {
       "text": "• *find*, orúkọ tábìlì àti ọ̀rọ̀ kan: wá àwọn ìlà",
       "reviewed": false
@@ -828,8 +1324,20 @@
       "text": "Ẹ lè fi ránṣẹ́:",
       "reviewed": false
     },
+    "wa.help.invoice": {
+      "text": "• *invoice* (tàbí *ìwé owó*) pẹ̀lú orúkọ, iye owó àti ohun tí ó jẹ́ fún (*invoice Ada 25,000 for 5 bags of rice*): yóò fi ìwé owó ránṣẹ́ sí oníbàárà yín",
+      "reviewed": false
+    },
     "wa.help.language": {
       "text": "• *language* àti orúkọ èdè kan: ìdáhùn ní {languages}",
+      "reviewed": false
+    },
+    "wa.help.money": {
+      "text": "• *spent* (tàbí *mo ná*) pẹ̀lú iye owó àti ohun tí ẹ ná an sí (*spent 12,000 on diesel at Total*), tàbí *cash in* (*owó wọlé*) tàbí *cash out* (*owó jáde*) àti iye owó (*cash in 20,000 till*): yóò kọ ọ́ sínú àkọsílẹ̀ owó yín",
+      "reviewed": false
+    },
+    "wa.help.riders": {
+      "text": "• *riders*: àwọn tó ń gbé ọjà rẹ àti ẹni tó wà lófo; *add rider* pẹ̀lú orúkọ, fóònù àti agbègbè: fi ọ̀kan kún un",
       "reviewed": false
     },
     "wa.help.run": {
@@ -864,12 +1372,184 @@
       "text": "• ohùn tí ẹ gbà sílẹ̀: màá gbìyànjú láti kọ ọ́ sílẹ̀ (àdánwò)",
       "reviewed": false
     },
+    "wa.invoice.amount_due": {
+      "text": "Owó tí ó yẹ kí wọ́n san",
+      "reviewed": false
+    },
+    "wa.invoice.confirm": {
+      "text": "Ṣé kí n fi ìwé owó {amount} ránṣẹ́ sí {name} ({to}): {for}?",
+      "reviewed": false
+    },
+    "wa.invoice.confirm_reminder": {
+      "text": "Ẹ dáhùn *yes* kí n fi ìwé owó náà ránṣẹ́ tàbí *no* kí a fi sílẹ̀.",
+      "reviewed": false
+    },
+    "wa.invoice.contact": {
+      "text": "Kí ni nọ́mbà fóònù tàbí ímeèlì {name}? Ibẹ̀ ni ìwé owó yóò lọ.",
+      "reviewed": false
+    },
+    "wa.invoice.contact_again": {
+      "text": "Ìyẹn kì í ṣe nọ́mbà fóònù tàbí ímeèlì. Kí ni nọ́mbà fóònù tàbí ímeèlì {name}?",
+      "reviewed": false
+    },
+    "wa.invoice.denied": {
+      "text": "Ẹ kò lè ṣe ìwé owó nínú {org}.",
+      "reviewed": false
+    },
+    "wa.invoice.how": {
+      "text": "Ẹ sọ ẹni tí, iye owó àti ohun tí ó jẹ́ fún, báyìí: *invoice Ada 25,000 for 5 bags of rice*",
+      "reviewed": false
+    },
+    "wa.invoice.not_sent": {
+      "text": "Kò lọ. Kò sí ohun tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.invoice.refused": {
+      "text": "Mi ò lè ṣe ìwé owó yẹn: {reason}",
+      "reviewed": false
+    },
+    "wa.invoice.saved_not_sent": {
+      "text": "A ti fi {number} pamọ́ ṣùgbọ́n kò lè lọ: a kò tíì ṣètò ìfiránṣẹ́ sí àwọn oníbàárà. Ẹ fi ránṣẹ́ láti Invoices nínú web app.",
+      "reviewed": false
+    },
+    "wa.invoice.sent": {
+      "text": "Mo ti fi {number} ránṣẹ́ sí {name} fún {amount}. Ẹ lè rí i lábẹ́ Invoices nínú web app.",
+      "reviewed": false
+    },
     "wa.link_at": {
       "text": " ní {url}",
       "reviewed": false
     },
     "wa.linked": {
       "text": "A ti so nọ́mbà yìí mọ́ àkọọ́lẹ̀ Taskiem yín. Ẹ fi *help* ránṣẹ́ láti rí ohun tí ẹ lè ṣe níbí.",
+      "reviewed": false
+    },
+    "wa.match.already_decided": {
+      "text": "A ti pinnu èyí nínú web app tẹ́lẹ̀.",
+      "reviewed": false
+    },
+    "wa.match.already_matched": {
+      "text": "A ti so ó pọ̀ mọ́ {number} tẹ́lẹ̀.",
+      "reviewed": false
+    },
+    "wa.match.already_rejected": {
+      "text": "A ti kọ̀ ọ́ tẹ́lẹ̀.",
+      "reviewed": false
+    },
+    "wa.match.ask": {
+      "text": "{amount} wọlé ní {when} nípasẹ̀ {channel}.\n\nṢé fún {number} ni, {due} tí oníbàárà jẹ? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_order": {
+      "text": "{amount} wọlé ní {when} nípasẹ̀ {channel}.\n\nṢé fún àṣẹ ọjà {number} ni, {due} láti san? {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.ask_split": {
+      "text": "{amount} wọlé ní {when} nípasẹ̀ {channel}.\n\nṢé láti ọ̀dọ̀ oníbàárà {number} ni, {due} tí wọ́n jẹ? Ó ju bẹ́ẹ̀ lọ, nítorí náà a ó pín in sí àwọn ìwé owó oníbàárà tí kò tíì san, èyí tó pẹ́ jù lọ ṣáájú: {parts}. {reasons}.",
+      "reviewed": false
+    },
+    "wa.match.channel.cash": {
+      "text": "owó ní ọwọ́",
+      "reviewed": false
+    },
+    "wa.match.channel.upload": {
+      "text": "statement tí a gbé sókè",
+      "reviewed": false
+    },
+    "wa.match.denied": {
+      "text": "Ẹ kò lè so owó pọ̀ nínú {org}.",
+      "reviewed": false
+    },
+    "wa.match.matched_order": {
+      "text": "Mo ti so ó pọ̀ mọ́ àṣẹ {number}. Wọ́n ti san án báyìí.",
+      "reviewed": false
+    },
+    "wa.match.matched_paid": {
+      "text": "Mo ti so ó pọ̀ mọ́ {number}. Wọ́n ti san án tán.",
+      "reviewed": false
+    },
+    "wa.match.matched_part": {
+      "text": "Mo ti so ó pọ̀ mọ́ {number}. Wọ́n ti san apá kan ({due} ṣì kù).",
+      "reviewed": false
+    },
+    "wa.match.matched_split": {
+      "text": "Mo ti so ó pọ̀ ní apá: {parts}.",
+      "reviewed": false
+    },
+    "wa.match.more": {
+      "text": "Tí kì í bá ṣe é, Rárá yóò fi ìwé owó tó kàn hàn.",
+      "reviewed": false
+    },
+    "wa.match.needs_approval": {
+      "text": "Kò tíì so pọ̀: ọwọ́ ni a fi tẹ owó yìí sílẹ̀, ó sì tó ààlà owó ilé-ìwé, nítorí náà ẹlòmíràn gbọ́dọ̀ fọwọ́ sí i ní Schools, Approvals.",
+      "reviewed": false
+    },
+    "wa.match.other_person": {
+      "text": "Ẹlòmíràn ni a fi bọ́tìnnì yìí ránṣẹ́ sí.",
+      "reviewed": false
+    },
+    "wa.match.refused": {
+      "text": "Kò so pọ̀: {reason}",
+      "reviewed": false
+    },
+    "wa.match.rejected_left": {
+      "text": "Ó dáa, kì í ṣe é. Owó náà ń dúró kí ẹ so ó pọ̀ nínú web app, lábẹ́ Invoices.",
+      "reviewed": false
+    },
+    "wa.match.rejected_left_link": {
+      "text": "Ó dáa, kì í ṣe é. Owó náà ń dúró kí ẹ so ó pọ̀ nínú web app: {link}",
+      "reviewed": false
+    },
+    "wa.match.rejected_next": {
+      "text": "Ó dáa, kì í ṣe é. A kò ní dá a lábàá mọ́.",
+      "reviewed": false
+    },
+    "wa.match.split_credit": {
+      "text": "{credit} yóò kù gẹ́gẹ́ bí owó oníbàárà lọ́wọ́ wa",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in": {
+      "text": "Ṣé kí n kọ {amount} owó tí ó wọlé: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_out": {
+      "text": "Ṣé kí n kọ {amount} owó tí ó jáde: {what}?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense": {
+      "text": "Ṣé kí n kọ pé ẹ ná {amount} sí {what} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_expense_at": {
+      "text": "Ṣé kí n kọ pé ẹ ná {amount} sí {what} ní {vendor} ({category})?",
+      "reviewed": false
+    },
+    "wa.money.confirm_reminder": {
+      "text": "Ẹ fèsì *yes* kí n kọ ọ́ tàbí *no* kí n fi sílẹ̀.",
+      "reviewed": false
+    },
+    "wa.money.denied": {
+      "text": "Ẹ kò lè kọ owó sílẹ̀ ní {org}.",
+      "reviewed": false
+    },
+    "wa.money.how": {
+      "text": "Ẹ sọ iye owó àti ohun tí ó jẹ́ fún, báyìí: *spent 12,000 on diesel at Total*, tàbí *cash in 20,000 till*",
+      "reviewed": false
+    },
+    "wa.money.not_recorded": {
+      "text": "Mi ò kọ ọ́.",
+      "reviewed": false
+    },
+    "wa.money.recorded_in": {
+      "text": "Mo ti kọ ọ́. {amount} wọlé, {category}.",
+      "reviewed": false
+    },
+    "wa.money.recorded_out": {
+      "text": "Mo ti kọ ọ́. {amount} jáde, {category}.",
+      "reviewed": false
+    },
+    "wa.money.refused": {
+      "text": "Mi ò lè kọ ìyẹn: {reason}",
       "reviewed": false
     },
     "wa.no_org": {
@@ -1000,6 +1680,82 @@
       "text": "*{name}* ń dúró de ẹlòmíràn láti tẹ̀ ẹ́ jáde: wọ́n á pinnu nínú Approvals ní Taskiem.",
       "reviewed": false
     },
+    "wa.receive.account": {
+      "text": "Your account number with Taskiem:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can pay you into it at any time; each payment shows under Money, To match.",
+      "reviewed": false
+    },
+    "wa.receive.balance": {
+      "text": "Your Taskiem wallet holds {amount} now.",
+      "reviewed": false
+    },
+    "wa.receive.balance_unknown": {
+      "text": "We could not get your balance just now. Please try again in a few minutes.",
+      "reviewed": false
+    },
+    "wa.receive.no_number": {
+      "text": "Your account number is not ready yet. Open Settings, Payments to see why: {link}",
+      "reviewed": false
+    },
+    "wa.receive.off": {
+      "text": "You don't receive money with Taskiem yet. Turn it on in Settings, Payments: {link}",
+      "reviewed": false
+    },
+    "wa.riders.add_how": {
+      "text": "Sọ ọ́ báyìí: *add rider Musa 0803 123 4567 Lekki Ajah* (àwọn agbègbè kò pọn dandan).",
+      "reviewed": false
+    },
+    "wa.riders.added": {
+      "text": "{name} ti di ẹni tó ń gbé ọjà rẹ. Mo ti fi ìjápọ̀ ránṣẹ́ sí wọn nípasẹ̀ SMS kí wọ́n lè máa gba iṣẹ́ ìfijíṣẹ́ rẹ lórí WhatsApp.",
+      "reviewed": false
+    },
+    "wa.riders.added_reached": {
+      "text": "{name} ti di ẹni tó ń gbé ọjà rẹ, a ó máa rí wọn lórí {app}.",
+      "reviewed": false
+    },
+    "wa.riders.away": {
+      "text": "wà nísinmi",
+      "reviewed": false
+    },
+    "wa.riders.busy": {
+      "text": "ọwọ́ dí títí di {time}",
+      "reviewed": false
+    },
+    "wa.riders.by_sms": {
+      "text": "nípasẹ̀ SMS títí wọn yóò fi tẹ ìjápọ̀ náà",
+      "reviewed": false
+    },
+    "wa.riders.exists": {
+      "text": "{name} ti ń bá ọ gbé ọjà tẹ́lẹ̀.",
+      "reviewed": false
+    },
+    "wa.riders.free": {
+      "text": "wà lófo",
+      "reviewed": false
+    },
+    "wa.riders.head": {
+      "text": "Àwọn tó ń gbé ọjà rẹ:",
+      "reviewed": false
+    },
+    "wa.riders.none": {
+      "text": "O kò tíì ní ẹni tó ń gbé ọjà. Fi ọ̀kan kún un báyìí: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
+    "wa.riders.off": {
+      "text": "kò ṣiṣẹ́",
+      "reviewed": false
+    },
+    "wa.riders.on_app": {
+      "text": "lórí {app}",
+      "reviewed": false
+    },
+    "wa.riders.refused": {
+      "text": "Mi ò lè fi ẹni náà kún un: {reason}",
+      "reviewed": false
+    },
+    "wa.riders.tail": {
+      "text": "Fi ọ̀kan kún un: *add rider Musa 0803 123 4567 Lekki*",
+      "reviewed": false
+    },
     "wa.run.bad_inputs": {
       "text": "Àwọn ìwọlé kò bá {workflow} mu: {problems}. Ẹ tún fi *run* ránṣẹ́.",
       "reviewed": false
@@ -1058,6 +1814,62 @@
     },
     "wa.run.which": {
       "text": "Èwo?\n{list}\nẸ fi *run* àti orúkọ rẹ̀ ní kíkún ránṣẹ́.",
+      "reviewed": false
+    },
+    "wa.school.cash_match": {
+      "text": "{amount} tí a fi ọwọ́ tẹ̀ sílẹ̀, {by} so ó pọ̀ mọ́ invoice {number}.",
+      "reviewed": false
+    },
+    "wa.school.cash_posting": {
+      "text": "{amount} tí a san {how} fún {student} ({class}), {by} ló gbà á sílẹ̀.",
+      "reviewed": false
+    },
+    "wa.school.discount": {
+      "text": "Ẹ̀dínwó {kind} ti {amount} fún {student} ({class}): {reason}. {by} ló béèrè.",
+      "reviewed": false
+    },
+    "wa.school.discount_amendment": {
+      "text": "Ẹ̀dínwó {amount} lórí invoice {number}: {reason}. {by} ló béèrè.",
+      "reviewed": false
+    },
+    "wa.school.how.cash": {
+      "text": "ní owó gan-an",
+      "reviewed": false
+    },
+    "wa.school.how.other": {
+      "text": "ní ọ̀nà mìíràn",
+      "reviewed": false
+    },
+    "wa.school.how.pos": {
+      "text": "nípa POS",
+      "reviewed": false
+    },
+    "wa.school.how.transfer": {
+      "text": "nípa gbígbé owó sí àkáǹtì ilé ẹ̀kọ́",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_match": {
+      "text": "owó tí a fi ọwọ́ tẹ̀ tí a so pọ̀",
+      "reviewed": false
+    },
+    "wa.school.kind.cash_posting": {
+      "text": "owó tí a gbà ní tábìlì",
+      "reviewed": false
+    },
+    "wa.school.kind.discount": {
+      "text": "ẹ̀dínwó",
+      "reviewed": false
+    },
+    "wa.school.kind.discount_amendment": {
+      "text": "ẹ̀dínwó lórí invoice",
+      "reviewed": false
+    },
+    "wa.school.kind.term_invoice": {
+      "text": "invoice sáà pẹ̀lú ẹ̀dínwó",
+      "reviewed": false
+    },
+    "wa.school.term_invoice": {
+      "text": "Invoice sáà ti {student} ({class}), {amount}, ní ẹ̀dínwó tó tó ààlà ilé ẹ̀kọ́. {by} ló béèrè.",
       "reviewed": false
     },
     "wa.shop.add_failed": {
@@ -1436,6 +2248,10 @@
       "text": "a ti gbà á",
       "reviewed": false
     },
+    "wa.shop.status.arrived": {
+      "text": "ó wà ní ẹnu ọ̀nà oníbàárà",
+      "reviewed": false
+    },
     "wa.shop.status.awaiting_payment": {
       "text": "ń dúró de ìsanwó",
       "reviewed": false
@@ -1452,12 +2268,20 @@
       "text": "a kọ̀ ọ́",
       "reviewed": false
     },
+    "wa.shop.status.dispatched": {
+      "text": "ó wà lọ́wọ́ ẹni tó ń gbé e",
+      "reviewed": false
+    },
     "wa.shop.status.expired": {
       "text": "ó ti parí àkókò",
       "reviewed": false
     },
     "wa.shop.status.no_show": {
       "text": "kò wá",
+      "reviewed": false
+    },
+    "wa.shop.status.on_the_way": {
+      "text": "ó ń bọ̀",
       "reviewed": false
     },
     "wa.shop.status.paid": {
@@ -1494,6 +2318,18 @@
     },
     "wa.shop.turn_on_orders": {
       "text": "Ṣé kí n tan àwọn àṣẹ báyìí? Àwọn oníbàárà yóò lè ra láti ojú-ìwé yín, gbogbo àṣẹ yóò sì wá bá yín níbí láti gbà tàbí kọ̀.",
+      "reviewed": false
+    },
+    "wa.shop.turn_on_deliveries": {
+      "text": "Turn on deliveries now? Each confirmed order for delivery is then offered to your riders in turn, and their Delivered completes it. Your order form stays as it is.",
+      "reviewed": false
+    },
+    "wa.dispatch.on": {
+      "text": "Deliveries are on. Confirmed orders for delivery now go to your riders; reply *deliveries* to see today's.",
+      "reviewed": false
+    },
+    "wa.dispatch.on_failed": {
+      "text": "Deliveries are not on: {reason}.",
       "reviewed": false
     },
     "wa.shop.which_item": {
@@ -1656,6 +2492,10 @@
       "text": "Nọ́mbà fóònù pẹ̀lú kóòdù orílẹ̀-èdè, bíi 2348012345678",
       "reviewed": false
     },
+    "wa.table.kept": {
+      "text": "Taskiem ló ń tọ́jú {table}: Taskiem nìkan ló ń fi ìlà kún un, a kò sì lè yí wọn padà tàbí pa wọ́n rẹ́ níbí. Àtúnṣe jẹ́ ìlà tuntun.",
+      "reviewed": false
+    },
     "wa.table.list_head": {
       "text": "Àwọn tábìlì dátà nínú {org}:",
       "reviewed": false
@@ -1724,6 +2564,14 @@
       "text": "A kò tíì so nọ́mbà yìí mọ́ àkọọ́lẹ̀ Taskiem kankan. Láti lo Taskiem níbí, ẹ wọlé, ẹ ṣí {where}, ẹ fi nọ́mbà yìí kún un lábẹ́ WhatsApp, lẹ́yìn náà ẹ tẹ kóòdù tí a fi ránṣẹ́ sí yín tàbí kí ẹ dá a padà.",
       "reviewed": false
     },
+    "wd.ai": {
+      "text": "Béèrè lọ́wọ́ AI, pẹ̀lú ìfipamọ́ àlàyé ìkọ̀kọ̀ kúrò lọ́dọ̀ rẹ̀",
+      "reviewed": false
+    },
+    "wd.ai.through": {
+      "text": "Béèrè lọ́wọ́ AI, tí yóò rí {fields} bí wọ́n ṣe wà; a fi àlàyé ìkọ̀kọ̀ yòókù pamọ́ fún un",
+      "reviewed": false
+    },
     "wd.alongside": {
       "text": "Lẹ́gbẹ̀ẹ́ rẹ̀: {name}",
       "reviewed": false
@@ -1754,6 +2602,22 @@
     },
     "wd.branch": {
       "text": "Pinnu ohun tí a ó ṣe:",
+      "reviewed": false
+    },
+    "wd.callback": {
+      "text": "Dúró kí ètò mìíràn pè padà",
+      "reviewed": false
+    },
+    "wd.callback_for": {
+      "text": "Dúró tó {duration} kí ètò mìíràn pè padà",
+      "reviewed": false
+    },
+    "wd.capability": {
+      "text": "{what} pẹ̀lú àkáǹtì ìsanwó tí a so",
+      "reviewed": false
+    },
+    "wd.capability.via": {
+      "text": "{what} pẹ̀lú ìsopọ̀ {connection}",
       "reviewed": false
     },
     "wd.code": {
@@ -1802,6 +2666,30 @@
     },
     "wd.day.wednesday": {
       "text": "Ọjọ́rú",
+      "reviewed": false
+    },
+    "wd.effect.and": {
+      "text": "àti",
+      "reviewed": false
+    },
+    "wd.effect.event": {
+      "text": "ń dúró kí nǹkan ṣẹlẹ̀",
+      "reviewed": false
+    },
+    "wd.effect.moves_money": {
+      "text": "ń gbé owó",
+      "reviewed": false
+    },
+    "wd.effect.person": {
+      "text": "ń dúró kí ẹnìkan fọwọ́ sí tàbí dáhùn",
+      "reviewed": false
+    },
+    "wd.effect.read": {
+      "text": "ń kà nìkan",
+      "reviewed": false
+    },
+    "wd.effect.write": {
+      "text": "ń yí nǹkan padà nínú àwọn iṣẹ́ rẹ",
       "reviewed": false
     },
     "wd.foreach": {
@@ -1868,6 +2756,10 @@
       "text": "Ṣe àwọn wọ̀nyí ní àkókò kan náà:",
       "reviewed": false
     },
+    "wd.respond": {
+      "text": "Dáhùn ìbéèrè tó bẹ̀rẹ̀ èyí",
+      "reviewed": false
+    },
     "wd.schedule.daily": {
       "text": "Lójoojúmọ́ ní {time} (àkókò {tz})",
       "reviewed": false
@@ -1920,8 +2812,28 @@
       "text": "Dúró de {event}",
       "reviewed": false
     },
+    "wd.subflow": {
+      "text": "Ṣe iṣẹ́ rẹ: {workflow}, kí o sì dúró kí ó parí",
+      "reviewed": false
+    },
+    "wd.subflow.nowait": {
+      "text": "Bẹ̀rẹ̀ iṣẹ́ rẹ: {workflow}, kí o sì tẹ̀síwájú",
+      "reviewed": false
+    },
+    "wd.template": {
+      "text": "Lo àwòṣe: {template}",
+      "reviewed": false
+    },
+    "wd.template.does": {
+      "text": "Lo àwòṣe: {template}, tó {does}",
+      "reviewed": false
+    },
     "wd.transform": {
       "text": "Ṣètò dátà fún àwọn ìgbésẹ̀ tó kàn",
+      "reviewed": false
+    },
+    "wd.trigger.capability_event": {
+      "text": "Nígbà tí àkáǹtì ìsanwó bá ròyìn: {events}",
       "reviewed": false
     },
     "wd.trigger.database_change": {
@@ -1950,6 +2862,14 @@
     },
     "wd.trigger.form_members": {
       "text": "Nígbà tí ẹnìkan bá kún fọ́ọ̀mù “{title}” (àwọn ọmọ ẹgbẹ́ nìkan)",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_paid": {
+      "text": "Nígbà tí wọ́n bá san ọ̀kan nínú àwọn invoice yín tán",
+      "reviewed": false
+    },
+    "wd.trigger.invoice_payment": {
+      "text": "Nígbà tí wọ́n bá ka owó sísan sí ọ̀kan nínú àwọn invoice yín",
       "reviewed": false
     },
     "wd.trigger.manual": {
@@ -2030,6 +2950,14 @@
     },
     "wd.wait_until": {
       "text": "Dúró títí àkókò tí a yàn",
+      "reviewed": false
+    },
+    "wd.workflow": {
+      "text": "Lo iṣẹ́ rẹ: {template}",
+      "reviewed": false
+    },
+    "wd.workflow.does": {
+      "text": "Lo iṣẹ́ rẹ: {template}, tó {does}",
       "reviewed": false
     }
   }

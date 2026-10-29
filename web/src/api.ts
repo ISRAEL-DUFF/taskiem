@@ -109,13 +109,21 @@ export async function getBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
+/** The message for a request that never reached Taskiem. */
+export const OFFLINE = "You're offline, or Taskiem can't be reached. Check your connection and try again.";
+
 async function request<T>(method: string, path: string, body: BodyInit | undefined, headers: Record<string, string>): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    credentials: "same-origin",
-    headers: headersFor(path, headers),
-    body,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: headersFor(path, headers),
+      body,
+    });
+  } catch {
+    throw new ApiError(0, OFFLINE);
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: Record<string, unknown>;
@@ -150,6 +158,11 @@ export const post = <T>(path: string, body?: unknown) => api<T>("POST", path, bo
 export const put = <T>(path: string, body?: unknown) => api<T>("PUT", path, body ?? {});
 export const patch = <T>(path: string, body?: unknown) => api<T>("PATCH", path, body ?? {});
 export const del = <T>(path: string, body?: unknown) => api<T>("DELETE", path, body);
+
+/** A POST with an Idempotency-Key header: retried with the same key, the
+ * server makes or sends nothing more (invoices: creating and sending). */
+export const postOnce = <T>(path: string, key: string, body?: unknown) =>
+  request<T>("POST", path, JSON.stringify(body ?? {}), { "Content-Type": "application/json", "Idempotency-Key": key });
 
 // --- response shapes ---
 
@@ -206,6 +219,10 @@ export interface Me {
   advanced?: boolean;
   /** The business's name, for the sidebar. */
   tenant_name?: string;
+  /** Whether the business has the Schools area on (docs/schools.md). */
+  schools?: boolean;
+  /** A gate session: the gate screen only; the server refuses the rest. */
+  gate_only?: boolean;
 }
 
 /** A tenant inviting the signed-in person (GET /v1/me/invitations). */
@@ -309,16 +326,43 @@ export interface AuthField {
   prefixes?: { prefix: string; mode?: string; label?: string }[];
   /** Wrong values, with what to tell the person. */
   refuse?: { prefix: string; message: string }[];
+  /** The value spans lines (a PEM key): a text area. */
+  multiline?: boolean;
+  /** A value Taskiem makes for the person: rsa_key_pair makes a key pair in the browser, keeps the private key and shows the public key to paste at the provider. */
+  generate?: "rsa_key_pair";
 }
+
+/** A capability (schemas/capabilities-v1.json) and the rails that can do it (GET /v1/capabilities). */
+export interface CapabilityInfo {
+  name: string;
+  title: string;
+  description?: string;
+  input: JSONSchemaLike;
+  output?: JSONSchemaLike;
+  /** Connectors (id@major) that can do it. */
+  rails: string[];
+  /** A normalised payment event a capability_event trigger starts on (payout.failed): not a step's capability. */
+  kind?: "event";
+}
+
+type JSONSchemaLike = { type?: string; properties?: Record<string, unknown>; required?: string[] } & Record<string, unknown>;
 
 export interface ConnectorInfo {
   ref: string;
   id: string;
   version: string;
   name: string;
+  /** rail: moves money; product: runs a whole process itself; tool: anything else (decision 0044). */
+  kind?: "rail" | "product" | "tool";
+  category?: string;
+  description?: string;
+  /** A rail's capabilities (schemas/capabilities-v1.json), sorted. */
+  capabilities?: string[];
   auth: {
     type: string;
     fields: AuthField[] | null;
+    /** Live and test as separate hosts (connector/v1 rule 17); a mode without base_url is not set up on this Taskiem. */
+    modes?: { mode: string; label: string; base_url?: string }[];
     /** Declared by a connector that connects by OAuth (docs/connector-sdk.md). */
     oauth2?: {
       authorize_url: string;
@@ -332,6 +376,8 @@ export interface ConnectorInfo {
   };
   /** For a connector with `auth.oauth2`: whether it can be connected by OAuth on this platform. */
   oauth_linkable?: boolean;
+  /** For a connector whose modes are hosts: the modes it can be connected in by OAuth here. */
+  oauth_modes?: string[];
   actions: Record<string, { title: string; class: string; input?: JSONSchema; output?: JSONSchema }>;
   triggers: string[];
 }
@@ -355,6 +401,8 @@ export interface Approval {
   step_name: string;
   /** Nobody else can decide it, so the caller may approve even what they made. */
   sole_approver: boolean;
+  /** The subject names a bank account this business has never paid (prod only). */
+  first_payment?: boolean;
   requested_at: string;
   timeout_at: string | null;
   subject: unknown;

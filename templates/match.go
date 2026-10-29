@@ -2,6 +2,7 @@ package templates
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -18,6 +19,31 @@ type Match struct {
 // MinScore is the score below which a template is not offered as a
 // starting point: the builder then drafts freely.
 const MinScore = 12
+
+// productBonus is what naming a template's product adds: more than any
+// one keyword, so the product's templates come first.
+const productBonus = 30
+
+// requiredBonus is what naming one of a template's required words adds:
+// about one distinctive keyword's worth.
+const requiredBonus = 8
+
+// names reports whether a goal's words name req: one word, or a phrase
+// whose words come in that order with nothing between them but stop
+// words ("bill a customer" in "bill my customers", never in "pay a
+// customer's bill").
+func names(goal []string, req string) bool {
+	want := Words(req)
+	if len(want) == 0 {
+		return false
+	}
+	for i := 0; i+len(want) <= len(goal); i++ {
+		if slices.Equal(goal[i:i+len(want)], want) {
+			return true
+		}
+	}
+	return false
+}
 
 var stopWords = map[string]bool{"the": true, "and": true, "for": true, "with": true, "when": true, "then": true, "that": true, "this": true,
 	"from": true, "into": true, "our": true, "their": true, "them": true, "they": true, "who": true, "what": true, "have": true, "has": true,
@@ -110,12 +136,16 @@ func (l *Library) index() *index {
 func (l *Library) Match(goal string, n int) []Match {
 	ix := l.index()
 	goalWords := map[string]bool{}
-	for _, w := range Words(goal) {
+	goalSeq := Words(goal)
+	for _, w := range goalSeq {
 		goalWords[w] = true
 	}
 	total := float64(len(l.list))
 	var out []Match
 	for i, t := range l.list {
+		if t.SupersededBy != "" {
+			continue // replaced: its successor is offered instead
+		}
 		score := 0.0
 		var matched []string
 		// At least one word must be a keyword or tag few templates share:
@@ -135,6 +165,28 @@ func (l *Library) Match(goal string, n int) []Match {
 					distinctive = true
 				}
 			}
+		}
+		if t.Product != "" {
+			// A template around a product is for the product's customers:
+			// offered when the goal names it, then above the rest.
+			if !goalWords[stem(strings.ToLower(t.Product))] {
+				continue
+			}
+			score += productBonus
+			distinctive = true
+		}
+		if len(t.Requires) > 0 {
+			// A template about one thing (invoices) is for goals that
+			// name it, and then counts it as distinctive.
+			named := false
+			for _, req := range t.Requires {
+				named = named || names(goalSeq, req)
+			}
+			if !named {
+				continue
+			}
+			score += requiredBonus
+			distinctive = true
 		}
 		s := int(math.Round(score))
 		if s >= MinScore && len(matched) >= 2 && distinctive {

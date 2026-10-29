@@ -10,7 +10,7 @@
 // functions over the expression context, compiled to CEL by build().
 
 import { compileFunction, ExpressionError } from "./expr.js";
-import type { ActionClass, ContainerLimits, Duration, FormTriggerConfig, Retry, Step, Trigger, UssdMenu, UssdOption, UssdScreen, UssdValidate, WorkflowDefinition } from "./wd.js";
+import type { ActionClass, ContainerLimits, Duration, FormTriggerConfig, Output, Retry, Step, Trigger, UssdMenu, UssdOption, UssdScreen, UssdValidate, WorkflowDefinition } from "./wd.js";
 
 /** What an expression can read (wd/v1 rule 10). Values are untyped. */
 export interface Context {
@@ -66,7 +66,27 @@ export const cel = {
 
 // -------------------------------------------------------------- triggers
 
-export function webhook(config: { path: string; auth: "hmac" | "bearer" | "mtls" | "none"; dedup?: Expr; secret?: string } & Values): Trigger {
+export type WebhookMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type JwtAlgorithm = "HS256" | "HS384" | "HS512" | "RS256" | "RS384" | "RS512" | "ES256" | "ES384";
+
+/**
+ * A webhook trigger. `methods` defaults to POST; a GET's query parameters
+ * are its trigger.body. `jwt` (with auth "jwt") names the issuer and
+ * audience tokens must carry; `cors.origins` lets web pages at those
+ * origins call it (with auth "jwt" or "none").
+ */
+export function webhook(
+  config: {
+    path: string;
+    auth: "hmac" | "bearer" | "basic" | "jwt" | "mtls" | "none";
+    methods?: WebhookMethod[];
+    jwt?: { issuer?: string; audience?: string; algorithms?: JwtAlgorithm[] };
+    cors?: { origins: string[] };
+    dedup?: Expr;
+    respond?: boolean;
+    secret?: string;
+  } & Values,
+): Trigger {
   return { type: "webhook", config };
 }
 export function schedule(config: { cron: string; timezone?: string } & Values): Trigger {
@@ -74,6 +94,10 @@ export function schedule(config: { cron: string; timezone?: string } & Values): 
 }
 export function connectorEvent(config: { connector: string; trigger: string; events?: string[] } & Values): Trigger {
   return { type: "connector_event", config };
+}
+/** Starts on a payment event from whichever rail is connected (decision 0044). */
+export function capabilityEvent(config: { events: ("payout.settled" | "payout.failed" | "payout.reversed" | "payment.received" | "payment.returned" | "refund.pending" | "refund.processed" | "refund.failed" | "virtual_account.credited" | "pos.sale")[]; connection?: string } & Values): Trigger {
+  return { type: "capability_event", config };
 }
 export function manual(config?: Values): Trigger {
   return config === undefined ? { type: "manual" } : { type: "manual", config };
@@ -95,6 +119,10 @@ export function ussd(config: UssdMenuSpec): Trigger {
 /** A hosted form whose fields are the workflow's inputs schema; trigger.body is the answers (docs/spec/forms.md). */
 export function formTrigger(config: FormTriggerConfig): Trigger {
   return { type: "form", config: config as unknown as Record<string, unknown> };
+}
+/** Starts in prod on the business's invoices (docs/invoices.md): "paid" once per invoice paid in full, "payment" once per payment counted towards one; trigger.body is the invoice (with the payment and its receipt for "payment"). */
+export function invoiceTrigger(config: { event: "paid" | "payment" }): Trigger {
+  return { type: "invoice", config };
 }
 /** Any trigger type, for those without a helper. */
 export function trigger(type: Trigger["type"], config?: Values): Trigger {
@@ -124,6 +152,39 @@ export interface ConnectorExtra {
 
 export function connector(ref: `${string}@${number}`, action: string, input?: object, extra?: ConnectorExtra): StepSpec {
   return { type: "connector", connector: ref, action, ...(input === undefined ? {} : { input }), ...extra };
+}
+
+export interface CapabilityExtra {
+  /** The connection to use; by default the only one whose rail can do it. */
+  connection?: string;
+  effect?: { idempotency_seed?: Expr };
+}
+
+/** A capability step: pay_bank, await_settlement…, done by the connection's rail. */
+export function capability(uses: string, input?: object, extra?: CapabilityExtra): StepSpec {
+  return { type: "capability", uses, ...(input === undefined ? {} : { input }), ...extra };
+}
+
+/**
+ * A template step: the callable template id, its parameters (values, as
+ * the Start page takes them) and its run inputs (expressions over this
+ * workflow). Its output is the template's outputs.
+ */
+/**
+ * A template step that uses one of the business's own callable workflows
+ * (one with outputs and a published version), by its id, with its run
+ * inputs. Its output is the workflow's outputs.
+ */
+export function callWorkflow(id: string, input?: object): StepSpec {
+  return { type: "template", workflow: id, ...(input === undefined ? {} : { input }) };
+}
+
+export function template(id: string, params?: Record<string, unknown>, input?: object): StepSpec {
+  return {
+    type: "template", template: id,
+    ...(params === undefined ? {} : { params }),
+    ...(input === undefined ? {} : { input }),
+  };
 }
 
 export interface HttpConfig {
@@ -185,6 +246,16 @@ export function signal(config: { event: string; correlation: Expr; timeout?: Dur
   return { type: "signal", config };
 }
 
+/** A callback step: the run pauses until something calls run.callbacks.<id>, for up to timeout (default 7d). */
+export function callback(config?: { timeout?: Duration; on_timeout?: "fail" | "continue" }): StepSpec {
+  return { type: "callback", ...(config === undefined ? {} : { config }) };
+}
+
+/** A respond step: the answer the webhook caller gets (the trigger must be a webhook with respond: true). */
+export function respond(config: { status?: number; headers?: Values; body: Value }): StepSpec {
+  return { type: "respond", config };
+}
+
 export interface ApprovalConfig {
   policy?: string;
   role?: string;
@@ -231,11 +302,22 @@ export function foreach(config: { items: Expr<unknown[]>; max_concurrency?: numb
   return { type: "foreach", config: { ...config, steps: body } };
 }
 
-export function subflow(config: { workflow: `wf_${string}`; version: number; wait?: boolean }, input?: Values): StepSpec {
+/**
+ * Runs another workflow of the business as its own run, by the workflow's
+ * id, with its run inputs. Without a version, the version published when
+ * the step starts runs; with wait (the default) the step waits for the run
+ * to end and its output is {run_id, status, outputs}.
+ */
+export function subflow(config: { workflow: string; version?: number; wait?: boolean }, input?: Values): StepSpec {
   return { type: "subflow", ...(input === undefined ? {} : { input }), config };
 }
 
-export function ai(config: { prompt: string; output_schema: object | boolean; model?: string }, input?: Values): StepSpec {
+/**
+ * Asks the deployment's AI model at run time. Personal data in the prompt
+ * and input reaches the model as placeholders, put back in the answer;
+ * personal_data lists the input fields it may read as they are.
+ */
+export function ai(config: { prompt: Expr<string> | string; output_schema: object | boolean; model?: string; personal_data?: string[] }, input?: Values): StepSpec {
   return { type: "ai", ...(input === undefined ? {} : { input }), config };
 }
 
@@ -280,6 +362,8 @@ export interface WorkflowOptions {
   inputs?: { schema?: object | boolean };
   types?: Record<string, object | boolean>;
   settings?: { timeout?: Duration; concurrency_key?: Expr; max_concurrency?: number; retention?: Duration };
+  /** What this workflow gives back when another of the business's workflows uses it as a step (callWorkflow); it needs inputs too. */
+  outputs?: (Omit<Output, "value"> & { value: Expr })[];
 }
 
 export class Workflow extends Steps {
@@ -300,6 +384,7 @@ export class Workflow extends Steps {
     def.steps = super.build("steps");
     if (o.types !== undefined) def.types = o.types;
     if (o.settings !== undefined) def.settings = lowerAt(o.settings, "settings");
+    if (o.outputs !== undefined) def.outputs = lowerAt(o.outputs, "outputs");
     return def as unknown as WorkflowDefinition;
   }
 
@@ -314,7 +399,7 @@ export function workflow(options: WorkflowOptions): Workflow {
 
 // Key order of a built step, so the JSON committed next to the code is
 // stable and reads in the order an author thinks.
-const STEP_KEYS = ["id", "name", "description", "type", "needs", "when", "connector", "action", "connection", "input", "effect", "compensate", "config", "retry", "timeout", "on_error"];
+const STEP_KEYS = ["id", "name", "description", "type", "needs", "when", "connector", "action", "uses", "template", "workflow", "params", "connection", "input", "effect", "compensate", "config", "retry", "timeout", "on_error"];
 
 function buildStep(id: string, spec: StepSpec, opts: StepOptions, path: string): Step {
   const raw: Record<string, unknown> = { id, ...spec };

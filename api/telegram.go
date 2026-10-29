@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -210,6 +211,16 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 	if err != nil {
 		return err
 	}
+	// Updates from a business for someone outside it (reach.go): its
+	// link's code, then the phone the bot asked for.
+	if code, ok := strings.CutPrefix(in.Text, "/start u_"); ok && u.Kind == "message" {
+		return s.reachStart(ctx, tg, reach.Telegram, addr, strings.TrimSpace(code))
+	}
+	if u.Kind == "message" && u.Contact != nil {
+		if done, err := s.reachContact(ctx, u); done || err != nil {
+			return err
+		}
+	}
 	// An owner agreeing to a field agent, or ending their sessions (agents.go).
 	if u.Kind == "message" {
 		if done, err := s.tgAgentMessage(ctx, u, user); done || err != nil {
@@ -220,7 +231,45 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 	if code, ok := strings.CutPrefix(in.Text, "/start "); ok {
 		return s.tgRedeem(ctx, u, strings.TrimSpace(code))
 	}
+	// An invoice's buttons, which its customer may use (invoice_chat.go).
+	if u.Kind == "callback" {
+		payload, ok, err := tg.ResolveCallback(ctx, u.FromID, u.CallbackData)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if done, err := s.invoicePress(ctx, tg, reach.Telegram, addr, payload); done || err != nil {
+				return err
+			}
+			// A rider's buttons (dispatch.go).
+			if done, err := s.riderPress(ctx, tg, reach.Telegram, addr, payload); done || err != nil {
+				return err
+			}
+		}
+	}
 	if user == uuid.Nil {
+		// A rider's photo or location at the door (dispatch.go).
+		if u.Photo != nil || u.Location != "" {
+			rin := whatsapp.Inbound{Type: "image", Location: u.Location}
+			if u.Photo != nil {
+				rin.Image = &whatsapp.Media{ID: u.Photo.FileID, MimeType: u.Photo.MimeType}
+			}
+			if done, err := s.riderMedia(ctx, &chat{ch: tg, addr: addr, in: rin}, reach.Telegram); done || err != nil {
+				return err
+			}
+		}
+		if done, err := s.reachStopStart(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderDeliveryWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.reachAbout(ctx, tg, reach.Telegram, addr); done || err != nil {
+			return err
+		}
 		return s.tgUnbound(ctx, addr, in.Text)
 	}
 	switch {

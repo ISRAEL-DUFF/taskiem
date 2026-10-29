@@ -50,15 +50,35 @@ func OutboxBackoff(attempt int) time.Duration {
 // decided, the person unlinked their number): it is dropped, not retried.
 var ErrNothingToSend = errors.New("whatsapp: nothing to send any more")
 
+// ErrFellBack: the message was sent, but not as its own template (the
+// template is not approved in the number's account, or cannot carry the
+// link), so the sender did what it did before the template existed; the
+// message is marked sent and the reason recorded on it.
+var ErrFellBack = errors.New("whatsapp: sent another way")
+
 // OutboxItem is one queued message to one person.
 type OutboxItem struct {
 	ID     uuid.UUID
 	Tenant uuid.UUID
 	// Channel is the chat channel it goes out on: "whatsapp" (the default)
 	// or "telegram" (decision 0035).
-	Channel  string
-	Kind     string
-	User     uuid.UUID
+	Channel string
+	Kind    string
+	// User is the member it is for; for a message to someone outside the
+	// business (notify@1 message) it is uuid.Nil, and Contact (a
+	// contact's channel) or Reference (a submission's link) says whom.
+	User      uuid.UUID
+	Contact   *uuid.UUID
+	Reference *string
+	// Invoice is the invoice a message to a contact carries (kind
+	// "invoice", engine/invoicing).
+	Invoice *uuid.UUID
+	// Entry is the money-in entry a member is asked to match (kind
+	// "match", engine/matching).
+	Entry *uuid.UUID
+	// Digest is the money summary a member is sent (kind "money_daily",
+	// engine/moneydigest).
+	Digest   *uuid.UUID
 	Run      *uuid.UUID
 	Step     *string
 	Level    *int
@@ -75,9 +95,13 @@ func Enqueue(ctx context.Context, tx pgx.Tx, it OutboxItem, dedup string) (bool,
 	if it.Channel == "" {
 		it.Channel = "whatsapp"
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO whatsapp_outbox (id, tenant_id, channel, kind, user_id, run_id, step_id, level, alert_id, dedup_key)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (tenant_id, dedup_key) DO NOTHING`,
-		it.ID, it.Tenant, it.Channel, it.Kind, it.User, it.Run, it.Step, it.Level, it.Alert, dedup)
+	var user *uuid.UUID
+	if it.User != uuid.Nil {
+		user = &it.User
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO whatsapp_outbox (id, tenant_id, channel, kind, user_id, contact_id, reach_reference, run_id, step_id, level, alert_id, dedup_key, invoice_id, entry_id, digest_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (tenant_id, dedup_key) DO NOTHING`,
+		it.ID, it.Tenant, it.Channel, it.Kind, user, it.Contact, it.Reference, it.Run, it.Step, it.Level, it.Alert, dedup, it.Invoice, it.Entry, it.Digest)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
@@ -89,13 +113,14 @@ func ClaimOutbox(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, limi
 		rows, err := tx.Query(ctx, `UPDATE whatsapp_outbox o SET attempts = o.attempts + 1, next_attempt_at = now() + interval '5 minutes'
 			WHERE o.id IN (SELECT id FROM whatsapp_outbox WHERE status = 'pending' AND next_attempt_at <= now()
 			  AND ($2::uuid[] IS NULL OR id = ANY ($2)) ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED)
-			RETURNING o.id, o.tenant_id, o.channel, o.kind, o.user_id, o.run_id, o.step_id, o.level, o.alert_id, o.attempts`, limit, ids)
+			RETURNING o.id, o.tenant_id, o.channel, o.kind, coalesce(o.user_id, '00000000-0000-0000-0000-000000000000'), o.contact_id, o.reach_reference,
+			  o.run_id, o.step_id, o.level, o.alert_id, o.attempts, o.invoice_id, o.entry_id, o.digest_id`, limit, ids)
 		if err != nil {
 			return err
 		}
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (OutboxItem, error) {
 			var it OutboxItem
-			return it, r.Scan(&it.ID, &it.Tenant, &it.Channel, &it.Kind, &it.User, &it.Run, &it.Step, &it.Level, &it.Alert, &it.Attempts)
+			return it, r.Scan(&it.ID, &it.Tenant, &it.Channel, &it.Kind, &it.User, &it.Contact, &it.Reference, &it.Run, &it.Step, &it.Level, &it.Alert, &it.Attempts, &it.Invoice, &it.Entry, &it.Digest)
 		})
 		return err
 	})
@@ -112,6 +137,8 @@ func FinishOutbox(ctx context.Context, pool *pgxpool.Pool, it OutboxItem, sendEr
 		switch {
 		case sendErr == nil:
 			_, err = tx.Exec(ctx, `UPDATE whatsapp_outbox SET status = 'sent', finished_at = now(), last_error = NULL WHERE id = $1`, it.ID)
+		case errors.Is(sendErr, ErrFellBack):
+			_, err = tx.Exec(ctx, `UPDATE whatsapp_outbox SET status = 'sent', finished_at = now(), last_error = $2 WHERE id = $1`, it.ID, clipErr(sendErr))
 		case errors.Is(sendErr, ErrNothingToSend):
 			_, err = tx.Exec(ctx, `UPDATE whatsapp_outbox SET status = 'dropped', finished_at = now(), last_error = $2 WHERE id = $1`, it.ID, clipErr(sendErr))
 		case errors.Is(sendErr, ErrTemplateBlocked), errors.Is(sendErr, ErrWindowClosed), it.Attempts >= OutboxMaxAttempts:

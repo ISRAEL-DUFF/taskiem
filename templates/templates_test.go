@@ -1,9 +1,12 @@
 package templates_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -13,10 +16,14 @@ import (
 
 	"github.com/israel-duff/taskiem/connectors/builtin"
 	"github.com/israel-duff/taskiem/engine/ai/builder"
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/flowcode"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
+	"github.com/israel-duff/taskiem/engine/wdtest"
 	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -43,13 +50,24 @@ func TestLibrary(t *testing.T) {
 			t.Errorf("%s: id does not fit allowed_templates", tpl.ID)
 		}
 		for _, c := range tpl.Connectors {
+			if uses, ok := strings.CutPrefix(c, templates.CapabilityPrefix); ok {
+				if !railCan(reg, uses) {
+					t.Errorf("%s: no rail can %s", tpl.ID, uses)
+				}
+				continue
+			}
 			if _, ok := reg.Get(c); !ok {
 				t.Errorf("%s: unknown connector %s", tpl.ID, c)
 			}
 		}
 		for _, p := range tpl.Params {
-			if p.Type == "connection" && p.Connector == "" {
+			if p.Type == "connection" && p.Connector == "" && len(p.Capability) == 0 {
 				t.Errorf("%s: connection parameter %s names no connector", tpl.ID, p.Name)
+			}
+			for _, uses := range p.Capability {
+				if !contains(tpl.Connectors, templates.CapabilityPrefix+uses) {
+					t.Errorf("%s: parameter %s needs %s, which the template does not declare", tpl.ID, p.Name, uses)
+				}
 			}
 		}
 	}
@@ -86,6 +104,9 @@ func TestTemplatesInstantiateCheckDryRunAndRoundTrip(t *testing.T) {
 					if st.Connector != "" {
 						used[st.Connector] = true
 					}
+					if st.Type == "capability" && !wd.IsWait(st.Uses) {
+						used[templates.CapabilityPrefix+st.Uses] = true
+					}
 					for _, sub := range st.Children() {
 						walk(sub)
 					}
@@ -94,6 +115,11 @@ func TestTemplatesInstantiateCheckDryRunAndRoundTrip(t *testing.T) {
 			walk(def.Steps)
 			if ref, ok := def.Trigger.Config["connector"].(string); ok {
 				used[ref] = true
+			}
+			if def.Trigger.Type == "capability_event" {
+				for _, ev := range def.Trigger.Config["events"].([]any) {
+					used[templates.CapabilityPrefix+ev.(string)] = true
+				}
 			}
 			for _, c := range tpl.Connectors {
 				if !used[c] {
@@ -305,16 +331,33 @@ func TestCoerce(t *testing.T) {
 func TestMatch(t *testing.T) {
 	lib := templates.Default()
 	for goal, want := range map[string]string{
-		"Every Friday, text my customers who owe me":                        "debtor-reminder-sms",
-		"remind my debtors on whatsapp every week":                          "debtor-reminder-whatsapp",
-		"send me a summary of today's sales every evening":                  "daily-sales-summary",
-		"when a customer pays on paystack send them a thank you sms":        "payment-thank-you-sms",
-		"alert me when my paystack balance is low":                          "low-balance-alert",
-		"pay my suppliers after I approve":                                  "supplier-payment-approval",
-		"remind me before salaries are due every month":                     "payroll-reminder",
-		"tell me when stock is running low on my inventory sheet":           "stock-reorder-alert",
-		"verify a new customer's BVN before onboarding them":                "kyc-bvn-check",
-		"pay staff salaries from the payroll sheet once the owner approves": "salary-payout-approval",
+		"Every Friday, text my customers who owe me":                         "debtor-reminder-sms",
+		"remind my debtors on whatsapp every week":                           "debtor-reminder-whatsapp",
+		"send me a summary of today's sales every evening":                   "daily-sales-summary",
+		"when a customer pays on paystack send them a thank you sms":         "payment-thank-you-sms",
+		"alert me when my paystack balance is low":                           "low-balance-alert",
+		"pay my suppliers after I approve":                                   "supplier-payment-approval",
+		"remind me before salaries are due every month":                      "payroll-reminder",
+		"tell me when stock is running low on my inventory sheet":            "stock-reorder-alert",
+		"verify a new customer's BVN before onboarding them":                 "kyc-bvn-check",
+		"pay staff salaries from the payroll sheet once the owner approves":  "run-payroll",
+		"pay a list of commissions once I approve the batch":                 "pay-a-list",
+		"send the customer a payment link for their order":                   "payment-link-per-order",
+		"give each customer their own account number to pay into":            "virtual-account-per-customer",
+		"refund a customer's payment after a supervisor approves":            "refund-with-approval",
+		"tell me when a payment I send fails or comes back":                  "failed-transfer-alert",
+		"tell my staff on WhatsApp when Payrolla pays them":                  "payrolla-tell-staff",
+		"when Payrolla finishes paying, tell me who was not paid":            "payrolla-payroll-summary",
+		"our salaries run in Payrolla: send the approvers the approval link": "payrolla-approve-by-chat",
+		"warn me when a salary Payrolla paid is returned by the bank":        "payrolla-reversal-alert",
+		"keep Payrolla's finished payroll in tables for the accountant":      "payrolla-record-payroll",
+		"check there is enough money before a Payrolla payday":               "payrolla-payday-check",
+		"remind the payroll admin to lock the payroll in Payrolla":           "payrolla-lock-reminder",
+		"send an invoice to a customer":                                      "send-invoice",
+		"bill a customer for 5 bags of rice":                                 "send-invoice",
+		"chase an unpaid invoice":                                            "chase-overdue-invoices",
+		"remind customers about overdue invoices":                            "chase-overdue-invoices",
+		"send a receipt when an invoice is paid":                             "invoice-paid-receipt",
 	} {
 		m := lib.Match(goal, 3)
 		if len(m) == 0 || m[0].Template.ID != want {
@@ -327,6 +370,83 @@ func TestMatch(t *testing.T) {
 	}
 	if m := lib.Match("reconcile our settlement files from the bank's SFTP server into S3", 3); len(m) != 0 {
 		t.Errorf("an unrelated goal matched %s", m[0].Template.ID)
+	}
+}
+
+// The invoice templates are offered strongly enough for the offline
+// builder to start from them (its threshold is 20), and only for goals
+// about invoices: not for loans overdue in a database, nor for paying a
+// bill. The template they supersede is never offered.
+func TestMatchInvoices(t *testing.T) {
+	lib := templates.Default()
+	for goal, want := range map[string]string{
+		"send an invoice to a customer by WhatsApp":                 "send-invoice",
+		"invoice Ada 25,000 for 5 bags":                             "send-invoice",
+		"bill my customers for this month's deliveries":             "send-invoice",
+		"chase an unpaid invoice":                                   "chase-overdue-invoices",
+		"remind customers about overdue invoices":                   "chase-overdue-invoices",
+		"three days after I send an invoice, remind them if unpaid": "chase-overdue-invoices",
+		"send a receipt when an invoice is paid":                    "invoice-paid-receipt",
+		"when a customer pays an invoice, send them a receipt":      "invoice-paid-receipt",
+	} {
+		m := lib.Match(goal, 3)
+		if len(m) == 0 || m[0].Template.ID != want || m[0].Score < 20 {
+			t.Errorf("%q: got %+v, want %s first scoring at least 20", goal, m, want)
+		}
+	}
+	for _, goal := range []string{
+		"Every morning, find loans that are 7 days overdue in Postgres and text each borrower",
+		"Pay a customer's electricity bill through Interswitch and text them the token",
+		"Every Friday, text my customers who owe me",
+	} {
+		for _, m := range lib.Match(goal, 3) {
+			if len(m.Template.Requires) > 0 {
+				t.Errorf("%q: offered %s", goal, m.Template.ID)
+			}
+		}
+	}
+	old, ok := lib.Get("invoice-follow-up")
+	if !ok || old.SupersededBy != "chase-overdue-invoices" {
+		t.Fatalf("invoice-follow-up: %+v", old)
+	}
+	for _, tpl := range lib.Offered() {
+		if tpl.ID == old.ID {
+			t.Error("a superseded template is offered")
+		}
+	}
+	for _, goal := range []string{"follow up an unpaid invoice with Paystack", "chase an unpaid invoice"} {
+		for _, m := range lib.Match(goal, 5) {
+			if m.Template.ID == old.ID {
+				t.Errorf("%q: matched the superseded template", goal)
+			}
+		}
+	}
+
+	// The receipt starts on the invoice being paid, once per invoice: no
+	// schedule, no window of recent invoices to miss one from, and its
+	// parameters are what they were, so a workflow made from the hourly
+	// version is still filled in the same way.
+	rc, ok := lib.Get("invoice-paid-receipt")
+	if !ok {
+		t.Fatal("no invoice-paid-receipt")
+	}
+	var def struct {
+		Trigger struct {
+			Type   string         `json:"type"`
+			Config map[string]any `json:"config"`
+		} `json:"trigger"`
+	}
+	if err := json.Unmarshal(rc.Definition, &def); err != nil {
+		t.Fatal(err)
+	}
+	if def.Trigger.Type != "invoice" || def.Trigger.Config["event"] != "paid" {
+		t.Errorf("invoice-paid-receipt starts on %+v", def.Trigger)
+	}
+	if strings.Contains(string(rc.Definition), "paid_within_hours") || strings.Contains(string(rc.Definition), "foreach") {
+		t.Error("invoice-paid-receipt still looks through recently paid invoices")
+	}
+	if len(rc.Params) != 1 || rc.Params[0].Name != "tell_me" || rc.Params[0].Type != "boolean" {
+		t.Errorf("invoice-paid-receipt params changed: %+v", rc.Params)
 	}
 }
 
@@ -444,6 +564,260 @@ func TestEveryDetailIsOwnerShaped(t *testing.T) {
 		// A run form asks nothing technical either.
 		if strings.Contains(string(tp.Definition), "recipient_code") && !strings.Contains(string(tp.Definition), `"format": "paystack-recipient"`) && head.Trigger.Type == "manual" {
 			t.Errorf("%s: its run form asks for a recipient code", tp.ID)
+		}
+	}
+}
+
+// railCan reports whether a built-in rail declares the capability, or
+// sends the normalised event (capability:payout.failed).
+func railCan(reg connector.Lookup, uses string) bool {
+	for _, c := range reg.List() {
+		_, can := c.Manifest.Capabilities[uses]
+		_, sends := c.Manifest.Events[uses]
+		if can || sends {
+			return true
+		}
+	}
+	return false
+}
+
+// templateTests is a templates/tests/<id>.test.json file: workflow tests
+// (wd-test/v1 cases) of a template, filled with its examples and Params,
+// and per case with that case's Params.
+type templateTests struct {
+	Schema   string         `json:"schema"`
+	Template string         `json:"template"`
+	Params   map[string]any `json:"params"`
+	Env      map[string]any `json:"env,omitempty"`
+	Cases    []struct {
+		wdtest.Case
+		Params map[string]any `json:"params,omitempty"`
+	} `json:"cases"`
+}
+
+// Each template's own workflow tests pass.
+func TestTemplateWorkflowTests(t *testing.T) {
+	files, err := filepath.Glob("tests/*.test.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no template tests: %v", err)
+	}
+	reg := registry(t)
+	for _, f := range files {
+		raw, err := os.ReadFile(f) //nolint:gosec // the package's own test files
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tt templateTests
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&tt); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		tpl, ok := templates.Default().Get(tt.Template)
+		if tt.Schema != wdtest.Schema || !ok || strings.TrimSuffix(filepath.Base(f), ".test.json") != tt.Template {
+			t.Fatalf("%s: schema %q, template %q", f, tt.Schema, tt.Template)
+		}
+		for _, c := range tt.Cases {
+			t.Run(tt.Template+"/"+c.Name, func(t *testing.T) {
+				vals := tpl.Examples()
+				for k, v := range tt.Params {
+					vals[k] = v
+				}
+				for k, v := range c.Params {
+					vals[k] = v
+				}
+				doc, err := tpl.Instantiate(vals, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				def, err := wd.Load(doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := wdtest.RunCase(def, reg, tt.Env, c.Case)
+				if !r.Passed() {
+					t.Errorf("%s\n  trace:\n    %s\n  errors: %v", strings.Join(r.Failures, "\n"), strings.Join(r.Trace, "\n    "), r.Errors)
+				}
+			})
+		}
+	}
+}
+
+// oneRail are the rail templates that run on one built-in rail for now
+// (decision 0044): no other rail declares what they need yet.
+var oneRail = map[string]string{
+	"refund-with-approval": "only Paystack refunds (OPay's refund is not declared yet)",
+}
+
+// Every template on rails expands, as a run would, on each built-in rail
+// that can do what it does, and runs on at least two rails (spec
+// rails-and-products 10, R4); a template triggered by a payment event is
+// sent it by at least two.
+func TestTemplatesOnEveryCapableRail(t *testing.T) {
+	reg := registry(t)
+	for _, tpl := range templates.Default().Offered() {
+		var uses, events []string
+		for _, c := range tpl.Connectors {
+			if u, ok := strings.CutPrefix(c, templates.CapabilityPrefix); ok {
+				if _, ev := capability.GetEvent(u); ev {
+					events = append(events, u)
+				} else {
+					uses = append(uses, u)
+				}
+			}
+		}
+		if len(uses)+len(events) == 0 {
+			continue
+		}
+		t.Run(tpl.ID, func(t *testing.T) {
+			// A rail that holds several wallets (iswallet) is given the
+			// one to use; the others are not, as an owner would fill it.
+			instance := func(wallet bool) []byte {
+				vals := tpl.Examples()
+				if wallet {
+					vals["funding_account"] = "w_main"
+				}
+				doc, err := tpl.Instantiate(vals, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return doc
+			}
+			doc := instance(false)
+			def, err := wd.Load(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var waits []string
+			def.Walk(func(st *wd.Step) {
+				if st.Type == "capability" && wd.IsWait(st.Uses) {
+					waits = append(waits, st.Uses)
+				}
+			})
+			var rails []string
+			for _, c := range reg.List() {
+				m := c.Manifest
+				// Rails, and products that declare capabilities (the books').
+				if len(m.Capabilities) == 0 || contains(rails, m.ID) {
+					continue
+				}
+				can := true
+				for _, u := range uses {
+					_, ok := m.Capabilities[u]
+					can = can && ok
+				}
+				for _, w := range waits {
+					can = can && expansion.CanWait(m, w)
+				}
+				sends := len(events) == 0
+				for _, ev := range events {
+					_, ok := m.Events[ev]
+					sends = sends || ok
+				}
+				if !can || !sends {
+					continue
+				}
+				wallet := false
+				for _, u := range uses {
+					req := m.Capabilities[u].Requires
+					wallet = wallet || contains(req, "source") || contains(req, "account")
+				}
+				out, _, err := expansion.Expand(instance(wallet), expansion.ResolverFor([]expansion.Connection{{Name: "main", Connector: m.ID}}, reg))
+				if err != nil {
+					t.Errorf("%s: %v", m.ID, err)
+					continue
+				}
+				if _, err := wd.Load(out); err != nil {
+					t.Errorf("%s: the expansion does not load: %v", m.ID, err)
+					continue
+				}
+				rails = append(rails, m.ID)
+			}
+			if why, ok := oneRail[tpl.ID]; ok {
+				if len(rails) != 1 {
+					t.Errorf("runs on %v; oneRail says %s: update it", rails, why)
+				}
+				return
+			}
+			if len(rails) < 2 {
+				t.Errorf("runs on %v, want at least two rails", rails)
+			}
+		})
+	}
+}
+
+// A template around a product (Payrolla: decision 0044) moves no money:
+// the product pays, Taskiem tells, records and links. Its capability steps
+// only read (a balance), and its steps on a rail only read.
+func TestProductTemplatesMoveNoMoney(t *testing.T) {
+	reg := registry(t)
+	n := 0
+	for _, tpl := range templates.Default().List() {
+		product := false
+		for _, c := range tpl.Connectors {
+			if k, ok := reg.Get(c); ok && k.Manifest.KindOf() == "product" {
+				product = true
+			}
+		}
+		if !product {
+			continue
+		}
+		n++
+		doc, err := tpl.Instantiate(tpl.Examples(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// With the templates it uses as steps (decision 0047).
+		if doc, _, err = expansion.ExpandTemplates(doc, expansion.Library(templates.Default())); err != nil {
+			t.Fatal(err)
+		}
+		def, err := wd.Load(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		def.Walk(func(st *wd.Step) {
+			switch {
+			case st.Type == "capability":
+				if spec, ok := capability.Get(st.Uses); !ok || wd.IsWait(st.Uses) || !spec.Allows(effects.Read) || len(spec.Classes) != 1 {
+					t.Errorf("%s: step %s uses %s, which is not a read", tpl.ID, st.ID, st.Uses)
+				}
+			case st.Connector != "":
+				k, _ := reg.Get(st.Connector)
+				if k != nil && k.Manifest.KindOf() == "rail" && k.Manifest.Actions[st.Action].Class != effects.Read {
+					t.Errorf("%s: step %s writes to the rail %s", tpl.ID, st.ID, st.Connector)
+				}
+			}
+		})
+	}
+	if n < 7 {
+		t.Errorf("%d templates around a product, want Payrolla's seven", n)
+	}
+}
+
+// A choice picker names a picker its connector declares, and the
+// parameter it depends on is a connection of that connector.
+func TestChoicePickersExist(t *testing.T) {
+	reg := registry(t)
+	for _, tpl := range templates.Default().List() {
+		for _, p := range tpl.Params {
+			if p.Picker != "choice" {
+				continue
+			}
+			id, picker, _ := strings.Cut(p.Choices, ":")
+			found := false
+			for _, c := range reg.List() {
+				if _, ok := c.Manifest.Pickers[picker]; ok && c.Manifest.ID == id {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s: %s names %s, which no connector declares", tpl.ID, p.Name, p.Choices)
+			}
+			for _, q := range tpl.Params {
+				if q.Name == p.From && (q.Type != "connection" || q.Connector != id) {
+					t.Errorf("%s: %s depends on %s, which is not a %s connection", tpl.ID, p.Name, p.From, id)
+				}
+			}
 		}
 	}
 }

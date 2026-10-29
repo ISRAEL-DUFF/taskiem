@@ -1,19 +1,23 @@
 // Edits one top-level step. Nested steps (branch paths, foreach bodies,
 // on_error) are edited as JSON inside their parent.
 import { useState } from "react";
-import type { Step } from "@sdk/wd";
-import type { ConnectorInfo, Problem } from "../api";
+import type { Step, WorkflowDefinition } from "@sdk/wd";
+import { get, type CapabilityInfo, type ConnectorInfo, type Problem, type WorkflowSummary } from "../api";
 import { FormStepEditor } from "./FormEditor";
 import { RolePicker } from "../forms/RolePicker";
-import { ConnectionPicker } from "../forms/ConnectionPicker";
+import { ConnectionPicker, type ConnectionName } from "../forms/ConnectionPicker";
+import { capableConnections } from "../lib/capabilities";
 import type { FormStepConfig } from "../lib/forms";
 import { SchemaForm } from "../forms/SchemaForm";
 import { merge } from "../lib/schema";
-import { Field, JsonInput } from "../ui";
+import { Field, JsonInput, useLoad } from "../ui";
 import { useAdvanced } from "../auth";
 import { isExpression } from "../lib/schema";
 import type { Source } from "../lib/plaincanvas";
 import { DurationPicker, RulesBuilder, ValuePicker } from "./PlainPickers";
+import { ParamField } from "../pages/Templates";
+import { effectWords, toParams, type CallableWorkflow, type Template } from "../lib/templates";
+import { stepFromJson } from "../lib/flow";
 
 const ID = /^[a-z][a-z0-9_]{0,62}$/;
 
@@ -30,6 +34,8 @@ interface Props {
   sources?: Source[];
   /** Step names by id, for "Runs after". */
   names?: Record<string, string>;
+  /** Inside the builder's step window: no heading or Delete (the window has them), and the canvas's arrows say what it runs after. */
+  bare?: boolean;
 }
 
 /** What an owner reads where a step's technical settings would be. */
@@ -55,23 +61,26 @@ type Any = Record<string, unknown>;
 const JS_TEMPLATE = "export default (input: Record<string, unknown>) => {\n  return { ok: true };\n};\n";
 const PYTHON_TEMPLATE = "def main(input, host):\n    return {\"ok\": True}\n";
 
-export function StepPanel({ step, others, connectors, onChange, onRename, onDelete, problems = [], sources = [], names = {} }: Props) {
+export function StepPanel({ step, others, connectors, onChange, onRename, onDelete, problems = [], sources = [], names = {}, bare = false }: Props) {
   const advanced = useAdvanced();
   const [id, setId] = useState(step.id);
   const [idError, setIdError] = useState("");
+  const [jsonError, setJsonError] = useState("");
   const set = (patch: Any) => onChange(merge(step, patch));
   const cfg = ((step as { config?: Any }).config ?? {}) as Any;
   const setCfg = (patch: Any) => set({ config: merge(cfg, patch) });
   return (
     <div key={step.id}>
-      <div className="toolbar">
-        <h2 className="grow" style={{ margin: 0 }}>
-          {step.type} step
-        </h2>
-        <button className="danger" onClick={onDelete}>
-          Delete
-        </button>
-      </div>
+      {!bare && (
+        <div className="toolbar">
+          <h2 className="grow" style={{ margin: 0 }}>
+            {step.type} step
+          </h2>
+          <button className="danger" onClick={onDelete}>
+            Delete
+          </button>
+        </div>
+      )}
       {advanced && (
       <Field label="ID" hint={idError || "Lower-case letters, digits and _. Expressions refer to steps.<id>."}>
         <input
@@ -90,7 +99,7 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
       <Field label="Name">
         <input value={step.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      {others.length > 0 && (
+      {!bare && others.length > 0 && (
         <Field label="Runs after">
           <div>
             {others.map((o) => (
@@ -119,9 +128,13 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
         </Field>
       )}
 
-      <h3>Configuration</h3>
+      {!bare && <h3>Configuration</h3>}
       {step.type === "connector" && <ConnectorConfig step={step} connectors={connectors} set={set} advanced={advanced} sources={sources} />}
-      {!advanced && ["http", "code", "signal", "branch", "foreach", "parallel"].includes(step.type) && <ByHand />}
+      {step.type === "capability" && <CapabilityConfig step={step} connectors={connectors} set={set} advanced={advanced} sources={sources} />}
+      {step.type === "template" && <TemplateConfig step={step} set={set} advanced={advanced} sources={sources} />}
+      {step.type === "subflow" && <SubflowConfig step={step} set={set} advanced={advanced} sources={sources} />}
+      {step.type === "ai" && <AIConfig step={step} set={set} advanced={advanced} />}
+      {!advanced && ["http", "code", "signal", "branch", "foreach", "parallel", "callback", "respond"].includes(step.type) && <ByHand />}
       {advanced && step.type === "http" && (
         <>
           <div className="row">
@@ -176,8 +189,8 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
             label="Source"
             hint={
               cfg.language === "python"
-                ? "Define main(input, host). print() goes to the logs; host.secret, host.now and host.fetch are available. Standard library only."
-                : "Export a default function of the step input. host.log, host.secret, host.now and host.fetch are available."
+                ? "Define main(input, host). print() goes to the logs; host.secret, host.now and host.fetch (GET and HEAD only; send writes from an http or connector step) are available. Standard library only."
+                : "Export a default function of the step input. host.log, host.secret, host.now and host.fetch (GET and HEAD only; send writes from an http or connector step) are available."
             }
           >
             <textarea className="mono" rows={12} spellCheck={false} value={String(cfg.source ?? "")} onChange={(e) => setCfg({ source: e.target.value })} />
@@ -259,7 +272,13 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
           problems={problems.filter((p) => p.path.startsWith("/config")).map((p) => ({ ...p, path: p.path.slice("/config".length) }))}
         />
       )}
-      {advanced && (step.type === "branch" || step.type === "foreach" || step.type === "parallel") && (
+      {advanced && step.type === "callback" && (
+        <p className="hint">
+          The run pauses here until another system calls <code>run.callbacks.{step.id}</code>: send that address with an earlier step. The call's body and query are this step's output.
+        </p>
+      )}
+      {advanced && step.type === "respond" && <p className="hint">The caller of the webhook that started this run gets this status, headers and body. The trigger needs respond: true.</p>}
+      {advanced && (step.type === "branch" || step.type === "foreach" || step.type === "parallel" || step.type === "callback" || step.type === "respond") && (
         <Field label="Configuration (JSON)" hint="Nested steps are edited here.">
           <JsonInput value={cfg} onChange={(v) => v && set({ config: v })} rows={14} />
         </Field>
@@ -290,7 +309,20 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
           </Field>
           <details>
             <summary>Edit this step as JSON</summary>
-            <JsonInput value={step} onChange={(v) => v && typeof v === "object" && onChange(v as Step)} rows={14} />
+            <JsonInput
+              value={step}
+              onChange={(v) => {
+                const next = stepFromJson(step, v);
+                setJsonError(typeof next === "string" ? next : "");
+                if (typeof next !== "string") onChange(next);
+              }}
+              rows={14}
+            />
+            {jsonError && (
+              <div className="error" role="alert" data-testid="step-json-problem">
+                {jsonError}
+              </div>
+            )}
           </details>
         </>
       )}
@@ -392,6 +424,284 @@ function ApprovalPlain({ cfg, setCfg, sources }: { cfg: Any; setCfg: (p: Any) =>
       </Field>
     </>
   );
+}
+
+/** A capability step: what to do, on which rail, with what (wd-v1 capability steps). */
+function CapabilityConfig({ step, connectors, set, advanced, sources }: { step: Extract<Step, { type: "capability" }>; connectors: ConnectorInfo[]; set: (p: Any) => void; advanced: boolean; sources: Source[] }) {
+  const caps = useLoad(() => get<{ capabilities: CapabilityInfo[] }>("/v1/capabilities"), []);
+  const names = useLoad(() => get<{ connections: ConnectionName[] }>("/v1/connection-names"), []);
+  const cap = caps.data?.capabilities.find((c) => c.name === step.uses);
+  const options = capableConnections(names.data?.connections ?? [], cap?.rails ?? [], connectors);
+  return (
+    <>
+      <Field label="What to do">
+        <select value={step.uses} onChange={(e) => set({ uses: e.target.value, input: undefined })}>
+          {!cap && <option value={step.uses}>{step.uses}</option>}
+          {(caps.data?.capabilities ?? []).filter((c) => c.kind !== "event").map((c) => (
+            <option key={c.name} value={c.name}>
+              {c.title}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Pay through" hint="Any of your connections whose service can do it. Change it and redeploy to move to another service; runs already going finish where they started.">
+        <select value={step.connection ?? ""} onChange={(e) => set({ connection: e.target.value || undefined })}>
+          <option value="">{options.length === 1 ? `${options[0]?.label} (the only one that can)` : options.length === 0 ? "None of your connections can do this yet" : "Choose a connection…"}</option>
+          {step.connection && !options.some((o) => o.name === step.connection) && <option value={step.connection}>{step.connection} (cannot do this)</option>}
+          {options.map((o) => (
+            <option key={o.name} value={o.name}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {cap && cap.rails.length > 0 && options.length === 0 && (
+        <p className="hint">Services that can: {[...new Set(cap.rails.map((r) => connectors.find((c) => c.ref === r)?.name ?? r))].join(", ")}. Connect one under Connections.</p>
+      )}
+      <h3>Input</h3>
+      <SchemaForm schema={cap?.input as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      {advanced && cap && !step.uses.startsWith("await_") && !["balance", "resolve_account", "list_banks", "get_payout", "get_payment"].includes(step.uses) && (
+        <Field label="Idempotency seed" hint="Optional expression that makes this payment once per item, e.g. =trigger.body.payroll_id + ':' + item.employee_id">
+          <input className="mono" value={step.effect?.idempotency_seed ?? ""} onChange={(e) => set({ effect: e.target.value ? { idempotency_seed: e.target.value } : undefined })} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+/**
+ * A template step: which callable template, its parameters, and its run
+ * inputs from this workflow (decision 0047). Its steps run in this run; the
+ * panel shows them, what the step gives back, and what the template does.
+ */
+function TemplateConfig({ step, set, advanced, sources }: { step: Extract<Step, { type: "template" }>; set: (p: Any) => void; advanced: boolean; sources: Source[] }) {
+  const list = useLoad(() => get<{ templates: Template[] }>("/v1/templates?callable=true"), []);
+  const own = useLoad(() => get<{ workflows: CallableWorkflow[] }>("/v1/workflows/callable"), []);
+  // The step uses a library template, or one of the business's own
+  // workflows (decision 0048), which has no settings.
+  const wf = step.workflow !== undefined ? own.data?.workflows.find((w) => w.id === step.workflow) : undefined;
+  const tpl = step.template !== undefined ? list.data?.templates.find((t) => t.id === step.template) : undefined;
+  const iface = tpl?.callable ?? wf;
+  const params = (tpl?.params ?? []).filter((p) => tpl?.callable?.params.includes(p.name));
+  const given = (step.params ?? {}) as Record<string, unknown>;
+  const values = Object.fromEntries(params.map((p) => [p.name, given[p.name] === undefined ? "" : String(given[p.name])]));
+  const chosen = step.workflow !== undefined ? `workflow:${step.workflow}` : `template:${step.template ?? ""}`;
+  const choose = (v: string) => {
+    if (v.startsWith("workflow:")) set({ workflow: v.slice("workflow:".length), template: undefined, params: undefined, input: {} });
+    else set({ template: v.slice("template:".length), workflow: undefined, params: undefined, input: {} });
+  };
+  return (
+    <>
+      <Field label="Template" hint="A ready workflow from the library, or one of your own workflows that gives something back, used as one step: its approvals, payments and waits run in this workflow's run.">
+        <select value={chosen} onChange={(e) => choose(e.target.value)}>
+          {!tpl && !wf && <option value={chosen}>{step.workflow ?? step.template}</option>}
+          <optgroup label="From the library">
+            {(list.data?.templates ?? []).map((t) => (
+              <option key={t.id} value={`template:${t.id}`}>
+                {t.title}
+              </option>
+            ))}
+          </optgroup>
+          {(own.data?.workflows ?? []).length > 0 && (
+            <optgroup label="Your workflows">
+              {(own.data?.workflows ?? []).map((w) => (
+                <option key={w.id} value={`workflow:${w.id}`}>
+                  {w.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      </Field>
+      {iface && <p className="hint">{effectWords(iface.effect)}</p>}
+      {wf && <p className="hint">Version {wf.version}, the published one. Publishing a new version of it changes this step when this workflow is next saved.</p>}
+      {params.length > 0 && <h3>Settings</h3>}
+      {params.map((p) => (
+        <ParamField
+          key={p.name}
+          param={p}
+          value={values[p.name] ?? ""}
+          params={params}
+          values={values}
+          onChange={(v) => set({ params: nonEmpty({ ...given, ...toParams([p], { [p.name]: v }), ...(v.trim() === "" ? { [p.name]: undefined } : {}) }) })}
+          onOther={(name, v) => set({ params: nonEmpty({ ...given, ...toParams(params.filter((x) => x.name === name), { [name]: v }) }) })}
+        />
+      ))}
+      <h3>What it starts with</h3>
+      <SchemaForm schema={iface?.inputs as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      {iface && iface.outputs.length > 0 && (
+        <>
+          <h3>What it gives back</h3>
+          <ul className="plain-list">
+            {iface.outputs.map((o) => (
+              <li key={o.name}>
+                <strong>{o.title}</strong>: {o.description} {advanced && <code>steps.{step.id}.output.{o.name}</code>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {tpl && (
+        <details>
+          <summary>Its steps ({tpl.steps.length})</summary>
+          <ol className="plain-list">
+            {tpl.steps.map((l) => (
+              <li key={l.number} style={{ marginLeft: l.depth * 16 }}>
+                {l.text}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </>
+  );
+}
+
+interface AIStatus {
+  enabled: boolean;
+  model?: string;
+  step_models?: string[];
+  retention?: string;
+  steps_allowed: boolean;
+  steps_plan: boolean;
+}
+
+function AIConfig({ step, set, advanced }: { step: Extract<Step, { type: "ai" }>; set: (p: Any) => void; advanced: boolean }) {
+  const status = useLoad(() => get<AIStatus>("/v1/ai/status"), []);
+  const cfg = step.config;
+  const input = (step.input ?? {}) as Record<string, unknown>;
+  const through = cfg.personal_data ?? [];
+  const setCfg = (patch: Partial<typeof cfg>) => set({ config: { ...cfg, ...patch } });
+  const st = status.data;
+  return (
+    <>
+      {st && !st.enabled && <p className="notice">This deployment has no AI model, so this step cannot run.</p>}
+      {st && st.enabled && !st.steps_allowed && <p className="notice">Your business has turned AI steps off (Secrets & settings, AI steps).</p>}
+      {st && st.enabled && !st.steps_plan && <p className="notice">Your plan does not include AI.</p>}
+      <Field label="What to ask" hint="Say what you want in plain words: sort the message, pull out the address, write a short reply.">
+        <textarea rows={5} value={cfg.prompt} onChange={(e) => setCfg({ prompt: e.target.value })} />
+      </Field>
+      {!advanced && (
+        <>
+          <p className="hint">It reads: {Object.keys(input).join(", ") || "nothing yet"}.</p>
+          <p className="hint">It answers with: {answerFields(cfg.output_schema).join(", ") || "nothing yet"}.</p>
+        </>
+      )}
+      {advanced && (
+        <div data-technical>
+          <Field label="What it reads (JSON)" hint="The data the model reads, by name; values may be expressions such as =trigger.body.message.">
+            <JsonInput value={input} onChange={(v) => set({ input: (v as object | undefined) ?? {} })} rows={6} />
+          </Field>
+          <Field label="The answer's shape (JSON Schema)" hint={'An object schema, e.g. {"type": "object", "properties": {"urgent": {"type": "boolean"}}, "required": ["urgent"]}. The step\'s output is the answer.'}>
+            <JsonInput value={cfg.output_schema} onChange={(v) => v !== undefined && setCfg({ output_schema: v as object })} rows={8} />
+          </Field>
+        </div>
+      )}
+      <h3>Personal data</h3>
+      <p className="hint">
+        Names, phone numbers, emails, BVNs and other personal data reach the model as placeholders such as [[name_1]], and are put back in its answer. Tick a field only when the model must read it as it
+        is; publishing such a step is recorded in the audit log.
+      </p>
+      {Object.keys(input).length === 0 && <p className="hint">The step reads no fields yet.</p>}
+      {Object.keys(input).map((k) => (
+        <label key={k} style={{ display: "block" }}>
+          <input
+            type="checkbox"
+            checked={through.includes(k)}
+            onChange={(e) => {
+              const next = e.target.checked ? [...through, k] : through.filter((x) => x !== k);
+              setCfg({ personal_data: next.length > 0 ? next : undefined });
+            }}
+          />{" "}
+          Let the model see <code>{k}</code> as it is
+        </label>
+      ))}
+      {advanced && st?.enabled && (
+        <Field label="Model" hint={st.retention ? `What the provider keeps: ${st.retention}` : "The deployment's default unless you pick another it offers."}>
+          <select value={cfg.model ?? ""} onChange={(e) => setCfg({ model: e.target.value || undefined })}>
+            <option value="">Default ({st.model})</option>
+            {(st.step_models ?? []).filter((m) => m !== st.model).map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** The names of the fields an answer's shape gives. */
+function answerFields(shape: unknown): string[] {
+  const props = (shape as { properties?: Record<string, unknown> } | undefined)?.properties;
+  return props ? Object.keys(props) : [];
+}
+
+function SubflowConfig({ step, set, advanced, sources }: { step: Extract<Step, { type: "subflow" }>; set: (p: Any) => void; advanced: boolean; sources: Source[] }) {
+  const list = useLoad(() => get<{ workflows: WorkflowSummary[] }>("/v1/workflows"), []);
+  // The business's published workflows that start on demand (decision 0049).
+  const startable = (list.data?.workflows ?? []).filter((w) => w.active_version !== null && (w.trigger?.type === "manual" || w.trigger?.type === "subflow"));
+  const chosen = startable.find((w) => w.id === step.config.workflow);
+  const version = step.config.version ?? chosen?.active_version ?? null;
+  const target = useLoad(
+    () => (chosen && version ? get<{ definition: WorkflowDefinition }>(`/v1/workflows/${chosen.id}/versions/${version}`) : Promise.resolve(null)),
+    [chosen?.id, version],
+  );
+  const inputs = target.data?.definition.inputs?.schema;
+  const outputs = target.data?.definition.outputs ?? [];
+  const waits = step.config.wait !== false;
+  return (
+    <>
+      <Field label="Workflow" hint="One of your published workflows, run as its own run with its own history. Pick a workflow that starts by hand or when another workflow calls it.">
+        <select value={step.config.workflow} onChange={(e) => set({ config: { ...step.config, workflow: e.target.value, version: undefined }, input: {} })}>
+          {!chosen && <option value={step.config.workflow}>{step.config.workflow || "Choose a workflow"}</option>}
+          {startable.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Then" hint={waits ? "This workflow waits for that run to end; the step's output is what it gave back." : "This workflow carries on as soon as that run has started."}>
+        <select value={waits ? "wait" : "continue"} onChange={(e) => set({ config: { ...step.config, wait: e.target.value === "wait" ? undefined : false } })}>
+          <option value="wait">Wait for it to finish</option>
+          <option value="continue">Carry on without waiting</option>
+        </select>
+      </Field>
+      {advanced && (
+        <Field label="Version" hint="Leave blank to run the version published when the step starts.">
+          <input
+            type="number"
+            min={1}
+            value={step.config.version ?? ""}
+            onChange={(e) => set({ config: { ...step.config, version: e.target.value === "" ? undefined : Number(e.target.value) } })}
+          />
+        </Field>
+      )}
+      <h3>What it starts with</h3>
+      <SchemaForm schema={inputs as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      {waits && outputs.length > 0 && (
+        <>
+          <h3>What it gives back</h3>
+          <ul className="plain-list">
+            {outputs.map((o) => (
+              <li key={o.name}>
+                <strong>{o.title}</strong>: {o.description} {advanced && <code>steps.{step.id}.output.outputs.{o.name}</code>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {waits && outputs.length === 0 && chosen && <p className="hint">It gives nothing back: add outputs to it to use its results here. The step's output has the run's id and status.</p>}
+    </>
+  );
+}
+
+/** params without the ones left blank. */
+function nonEmpty(o: Record<string, unknown>): Record<string, unknown> | undefined {
+  const out = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ""));
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function ConnectorConfig({ step, connectors, set, advanced, sources }: { step: Extract<Step, { type: "connector" }>; connectors: ConnectorInfo[]; set: (p: Any) => void; advanced: boolean; sources: Source[] }) {

@@ -45,6 +45,38 @@ export interface ConnectorStep extends StepBase {
   compensate?: { action: string; input?: Values };
 }
 
+/** A capability done by whichever rail the connection is (docs/contracts/wd-v1.md, capability steps). */
+export interface CapabilityStep extends StepBase {
+  type: "capability";
+  uses: string;
+  connection?: string;
+  input?: Values;
+  effect?: { idempotency_seed?: Expression };
+}
+
+/**
+ * A callable template used as a step (docs/contracts/wd-v1.md, template
+ * steps): expanded into the template's steps when the workflow is
+ * deployed; its output is the template's outputs.
+ */
+export interface TemplateStep extends StepBase {
+  type: "template";
+  /** A library template's id, or (workflow) one of the business's callable workflows; exactly one of the two. */
+  template?: string;
+  workflow?: string;
+  params?: Record<string, unknown>;
+  input?: Values;
+}
+
+/** What a callable workflow gives back to a template step that uses it (docs/contracts/wd-v1.md, callable workflows). */
+export interface Output {
+  name: string;
+  type: "string" | "integer" | "number" | "boolean" | "list" | "object";
+  title: string;
+  description: string;
+  value: Expression;
+}
+
 export interface CodeStep extends StepBase {
   type: "code";
   input?: Values;
@@ -117,6 +149,18 @@ export interface SignalStep extends StepBase {
   config: { event: string; correlation: Expression; timeout?: Duration };
 }
 
+/** Waits for another system to call the run back at run.callbacks.<id> (docs/contracts/wd-v1.md, callback steps). */
+export interface CallbackStep extends StepBase {
+  type: "callback";
+  config?: { timeout?: Duration; on_timeout?: "fail" | "continue" };
+}
+
+/** Answers the webhook call that started the run (a webhook trigger with respond: true). */
+export interface RespondStep extends StepBase {
+  type: "respond";
+  config: { status?: number; headers?: Values; body: unknown };
+}
+
 export interface ApprovalStep extends StepBase {
   type: "approval";
   config: {
@@ -152,10 +196,11 @@ export interface FormStep extends StepBase {
   };
 }
 
+/** Runs another workflow of the business as a child run (docs/contracts/wd-v1.md, subflow steps): workflow is its id; without version, the version published when the step starts; wait (the default) makes the step wait for the run to end, its output then {run_id, status, outputs}. */
 export interface SubflowStep extends StepBase {
   type: "subflow";
   input?: Values;
-  config: { workflow: `wf_${string}`; version: number; wait?: boolean };
+  config: { workflow: string; version?: number; wait?: boolean };
 }
 
 export interface TransformStep extends StepBase {
@@ -163,20 +208,21 @@ export interface TransformStep extends StepBase {
   config: { output: unknown };
 }
 
+/** Asks the deployment's AI model at run time (docs/contracts/wd-v1.md, AI steps): personal data in the prompt and input is hidden behind placeholders, except the input fields listed in personal_data; the output is the answer, matching output_schema. */
 export interface AiStep extends StepBase {
   type: "ai";
   input?: Values;
-  config: { prompt: string; output_schema: object | boolean; model?: string };
+  config: { prompt: string; output_schema: object | boolean; model?: string; personal_data?: string[] };
 }
 
 export type Step =
-  | ConnectorStep | CodeStep | ContainerStep | HttpStep | BranchStep | ParallelStep | ForeachStep
-  | WaitStep | SignalStep | ApprovalStep | FormStep | SubflowStep | TransformStep | AiStep;
+  | ConnectorStep | CapabilityStep | TemplateStep | CodeStep | ContainerStep | HttpStep | BranchStep | ParallelStep | ForeachStep
+  | WaitStep | SignalStep | CallbackStep | RespondStep | ApprovalStep | FormStep | SubflowStep | TransformStep | AiStep;
 
 export type StepType = Step["type"];
 
 export interface Trigger {
-  type: "webhook" | "schedule" | "connector_event" | "polling" | "database_change" | "manual" | "whatsapp" | "ussd" | "email" | "subflow" | "storefront" | "form";
+  type: "webhook" | "schedule" | "connector_event" | "capability_event" | "polling" | "database_change" | "manual" | "whatsapp" | "ussd" | "email" | "subflow" | "storefront" | "form" | "invoice";
   config?: Record<string, unknown>;
 }
 
@@ -264,4 +310,5 @@ export interface WorkflowDefinition {
   steps: Step[];
   types?: Record<string, object | boolean>;
   settings?: { timeout?: Duration; concurrency_key?: Expression; max_concurrency?: number; retention?: Duration };
+  outputs?: Output[];
 }

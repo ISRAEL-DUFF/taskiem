@@ -39,34 +39,27 @@ type wwwPage struct {
 }
 
 var wwwPages = []wwwPage{
-	// The four pages the designer drew carry the sample's titles.
-	{"index", "Taskiem | Enterprise WhatsApp Financial & Ledger Infrastructure", "Tell Taskiem what to do in your own words: remind the customers who owe you, thank each one who pays, pay your staff after you approve. It runs every day without being reminded."},
-	{"integrations", "Taskiem | Integrations & Connectors", "Taskiem connects to Paystack, Moniepoint, OPay, Flutterwave, Termii, WhatsApp, Google Sheets and the other services Nigerian businesses rely on every day."},
-	{"pricing", "Taskiem | Pricing in Naira", "Simple, honest pricing in naira. Run 10 or 10,000 tasks without paying extra."},
-	{"security", "Taskiem | Bank-Grade Security Architecture", "Payments never move without explicit owner authorization, nothing is charged twice, customer data is shielded from the AI, and every action is on a tamper-evident audit trail."},
+	{"index", "Taskiem · Run your business from WhatsApp", "Tell Taskiem what to do in your own words: remind the customers who owe you, thank each one who pays, pay your staff after you approve. It runs every day without being reminded."},
 	{"how-it-works", "How it works · Taskiem", "You talk to Taskiem the way you talk to a manager. It tells you what it understood before it does anything, and does it every day after that."},
 	{"templates", "What you can automate · Taskiem", "Ready-made workflows for Nigerian businesses: reminders to debtors, receipts when customers pay, salaries after approval, stock alerts, and more."},
+	{"integrations", "Works with · Taskiem", "Taskiem connects to Paystack, Moniepoint, OPay, Flutterwave, Termii, WhatsApp, Google Sheets and the other services Nigerian businesses rely on every day."},
+	{"pricing", "Pricing · Taskiem", "Flat monthly prices in naira, with VAT shown separately and no charge per run."},
+	{"security", "Trust · Taskiem", "Payments wait for your approval and are never sent twice, customers' details stay private, and every action is on a tamper-evident record."},
 	{"tables", "Your records · Taskiem", "Keep your debtors, customers, stock and staff in Taskiem instead of a spreadsheet, and let your workflows read and write them."},
 	{"storefront", "Your page · Taskiem", "A one-page shop for your business from one message: your products or services, a Pay button, a QR code, and orders that come to you in chat."},
-	{"partners", "Developers & White-label · Taskiem", "Lenders, payroll companies and banks embed Taskiem so their customers get approvals, payouts and reminders under their own brand."},
+	{"partners", "For fintechs and partners · Taskiem", "Lenders, payroll companies and banks embed Taskiem so their customers get approvals, payouts and reminders under their own brand."},
 	{"about", "About · Taskiem", "Taskiem is made in Nigeria for the businesses that run on WhatsApp and a notebook."},
 	{"contact", "Contact · Taskiem", "How to reach the people behind Taskiem."},
 	{"404", "Not found · Taskiem", ""},
 }
 
-// The integrations page's six featured cards are the designer's, verbatim;
-// every other connector appears in the adapter grid below them.
-var featuredCards = map[string]bool{"paystack": true, "moniepoint": true, "opay": true, "flutterwave": true, "termii": true, "googlesheets": true}
-
-// adapterIcons are the Material Symbols the adapter grid shows, by category.
-var adapterIcons = map[string]string{"payments": "account_balance", "messaging": "sms", "identity": "fingerprint", "open_banking": "account_balance_wallet", "productivity": "table_chart", "database": "database", "storage": "cloud_sync"}
-
-var adapterKinds = map[string]string{"payments": "Payments & Banking", "messaging": "Messaging", "identity": "Identity Checks", "open_banking": "Open Banking", "productivity": "Spreadsheets & Email", "database": "Database", "storage": "File Storage"}
+// adapterKinds name each connector category on its own page.
+var adapterKinds = map[string]string{"payments": "Payments & Banking", "messaging": "Messaging", "identity": "Identity Checks", "open_banking": "Open Banking", "productivity": "Spreadsheets & Email", "accounting": "Accounting", "database": "Database", "storage": "File Storage"}
 
 // The home page's picks: the templates it shows as cards, and the
 // services it names, by id. A build fails if one goes missing.
 var (
-	featuredTemplates  = []string{"debtor-reminder-table", "payment-thank-you-sms", "daily-sales-summary", "salary-payout-approval", "stock-reorder-alert", "failed-transfer-alert"}
+	featuredTemplates  = []string{"debtor-reminder-table", "payment-thank-you-sms", "daily-sales-summary", "run-payroll", "stock-reorder-alert", "failed-transfer-alert"}
 	featuredConnectors = []string{"paystack", "flutterwave", "moniepoint", "opay", "interswitch", "remita", "termii", "dojah", "mono", "googlesheets", "gmail", "slack", "telegram", "mpesa", "mtnmomo"}
 )
 
@@ -85,7 +78,7 @@ var templateGroups = []struct{ category, title string }{
 }
 
 // Connector groups, in page order, by the manifest's category. Taskiem's
-// own connectors (notify, form, storefront) are described in prose, not
+// own connectors (notify, form, storefront, invoices, schools) are described in prose, not
 // listed as services.
 var connectorGroups = []struct {
 	title      string
@@ -95,9 +88,13 @@ var connectorGroups = []struct {
 	{"Messages", []string{"messaging"}},
 	{"Identity and bank checks", []string{"identity", "open_banking"}},
 	{"Sheets and email", []string{"productivity"}},
+	{"Accounting", []string{"accounting"}},
 	{"Your data", []string{"database"}},
 	{"Files", []string{"storage"}},
 }
+
+// docAliases are the connectors one docs page covers with others.
+var docAliases = map[string]string{"messenger": "messenger-and-instagram", "instagram": "messenger-and-instagram"}
 
 var ownConnectors = map[string]bool{"notify": true, "form": true, "storefront": true}
 
@@ -116,7 +113,19 @@ type wwwTemplateGroup struct {
 type wwwConnector struct {
 	ID, Name, Category, Description string
 	DocURL                          string // the connector's docs page, when it has one
-	Icon, Kind                      string // the adapter grid's icon and category label
+	Kind                            string // its category's label, on its page
+	// Can are a rail's capabilities and the payment events it sends
+	// (connector/v1 rule 16), and the books' (QuickBooks, Zoho Books), for
+	// naming the services a template runs on.
+	Can map[string]bool
+	// Its page on the website (K9): integrations/<id>.
+	Page     string
+	OneClick bool     // connected through Taskiem's app, by signing in; else with a key
+	Built    bool     // part of Taskiem: nothing to connect
+	Does     []string // what a workflow can do with it: its actions' titles
+	Starts   []string // what can start a workflow: its triggers' titles
+	// Templates are the ready-made workflows that use it.
+	Templates []wwwTemplate
 }
 
 type wwwConnectorGroup struct {
@@ -157,12 +166,12 @@ type wwwData struct {
 	// app's sign-up, else the owner's guide.
 	Start            string
 	Page             wwwPage
+	Connector        *wwwConnector // on a connector's page
 	Featured         []wwwTemplate
 	FeaturedServices []string
 	Templates        []wwwTemplateGroup
 	Connectors       []wwwConnectorGroup
-	ConnectorCount   int            // every service connector (Taskiem's own left out)
-	Adapters         []wwwConnector // the connectors outside the six featured cards
+	ConnectorCount   int // every service connector (Taskiem's own left out)
 	Pricing          wwwPricing
 	Prices           map[string]string // monthly price by plan id, "" while placeholders
 }
@@ -201,8 +210,11 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 	names := map[string]string{}
 	for i, c := range conns {
 		names[c.ID] = c.Name
-		if docPages["integrations/"+c.ID] {
-			conns[i].DocURL = docsBase + "integrations/" + c.ID
+		for _, page := range []string{c.ID, strings.ReplaceAll(c.ID, "_", "-"), docAliases[c.ID]} {
+			if page != "" && docPages["integrations/"+page] {
+				conns[i].DocURL = docsBase + "integrations/" + page
+				break
+			}
 		}
 	}
 	data.Connectors = groupConnectors(conns)
@@ -211,13 +223,6 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 			continue
 		}
 		data.ConnectorCount++
-		if !featuredCards[c.ID] {
-			c.Icon, c.Kind = adapterIcons[c.Category], adapterKinds[c.Category]
-			if c.Icon == "" {
-				c.Icon, c.Kind = "hub", "Integration"
-			}
-			data.Adapters = append(data.Adapters, c)
-		}
 	}
 	for _, id := range featuredConnectors {
 		n, ok := names[id]
@@ -226,9 +231,26 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 		}
 		data.FeaturedServices = append(data.FeaturedServices, n)
 	}
-	data.Templates, data.Featured, err = groupTemplates(data.App, names)
+	data.Templates, data.Featured, err = groupTemplates(data.App, names, conns)
 	if err != nil {
 		return err
+	}
+	var services []wwwConnector
+	for _, c := range conns {
+		if ownConnectors[c.ID] {
+			continue
+		}
+		for _, g := range data.Templates {
+			for _, w := range g.Items {
+				if t, _ := templates.Default().Get(w.ID); usesConnector(t, c) {
+					c.Templates = append(c.Templates, w)
+				}
+			}
+		}
+		if c.Kind = adapterKinds[c.Category]; c.Kind == "" {
+			c.Kind = "Integration"
+		}
+		services = append(services, c)
 	}
 	if data.Pricing, err = loadPricing(root); err != nil {
 		return err
@@ -247,7 +269,7 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 		return err
 	}
 	files["www.css"] = css
-	// The typeface, self-hosted (Plus Jakarta Sans, SIL OFL: assets/fonts/LICENSE-PlusJakartaSans.txt).
+	// The typefaces, self-hosted (Plus Jakarta Sans and JetBrains Mono, SIL OFL: assets/fonts).
 	fonts, err := fs.ReadDir(assets, "assets/fonts")
 	if err != nil {
 		return err
@@ -259,7 +281,7 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 		}
 		files["fonts/"+f.Name()] = b
 	}
-	// The designer's photos and the logo (assets/www/img).
+	// The brand's mark and share picture (docs/brand/relay, copied to assets/www/img).
 	imgs, err := fs.ReadDir(assets, "assets/www/img")
 	if err != nil {
 		return err
@@ -272,7 +294,7 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 		files["img/"+f.Name()] = b
 	}
 	for _, p := range wwwPages {
-		t, err := template.New("layout.html").Funcs(wwwFuncs).ParseFS(assets, "assets/www/layout.html", "assets/www/legacy.html", "assets/www/visuals.html", "assets/www/"+p.Name+".html")
+		t, err := template.New("layout.html").Funcs(wwwFuncs).ParseFS(assets, "assets/www/layout.html", "assets/www/parts.html", "assets/www/"+p.Name+".html")
 		if err != nil {
 			return fmt.Errorf("website: %s: %w", p.Name, err)
 		}
@@ -284,12 +306,56 @@ func buildWebsite(root string, cfg Config, docsBase string, docPages map[string]
 		}
 		files[p.Name+".html"] = buf.Bytes()
 	}
+	// A page for each service (K9), from its manifest and the templates
+	// that use it.
+	t, err := template.New("layout.html").Funcs(wwwFuncs).ParseFS(assets, "assets/www/layout.html", "assets/www/parts.html", "assets/www/connector.html")
+	if err != nil {
+		return fmt.Errorf("website: connector: %w", err)
+	}
+	for i := range services {
+		c := &services[i]
+		d := data
+		d.Page = wwwPage{Name: c.Page, Title: c.Name + " · Taskiem", Description: firstSentence(c.Description)}
+		d.Connector = c
+		var buf bytes.Buffer
+		if err := t.Execute(&buf, d); err != nil {
+			return fmt.Errorf("website: %s: %w", c.Page, err)
+		}
+		files[c.Page+".html"] = buf.Bytes()
+	}
 	return nil
+}
+
+// usesConnector reports whether a template works with the connector:
+// named, or by capabilities it has (a payment on a rail, an invoice in
+// the books).
+func usesConnector(t *templates.Template, c wwwConnector) bool {
+	var uses []string
+	for _, ref := range t.Connectors {
+		if u, ok := strings.CutPrefix(ref, templates.CapabilityPrefix); ok {
+			uses = append(uses, u)
+			continue
+		}
+		if id, _, _ := strings.Cut(ref, "@"); id == c.ID {
+			return true
+		}
+	}
+	return len(uses) > 0 && c.Can != nil && railsFor(uses, []wwwConnector{c}) != ""
+}
+
+// firstSentence is a description's first sentence, for a page's meta
+// description.
+func firstSentence(s string) string {
+	if i := strings.Index(s, ". "); i >= 0 {
+		return s[:i+1]
+	}
+	return s
 }
 
 // loadConnectors reads every manifest under connectors/.
 func loadConnectors(root string) ([]wwwConnector, error) {
-	paths, err := filepath.Glob(filepath.Join(root, "connectors", "*", "manifest.yaml"))
+	// A package may hold several (connectors/meta: Messenger and Instagram).
+	paths, err := filepath.Glob(filepath.Join(root, "connectors", "*", "*.yaml"))
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +372,28 @@ func loadConnectors(root string) ([]wwwConnector, error) {
 		if len(probs) > 0 {
 			return nil, fmt.Errorf("%s: %s", p, strings.Join(probs, "; "))
 		}
-		out = append(out, wwwConnector{ID: m.ID, Name: m.Name, Category: m.Category, Description: strings.TrimSpace(m.Description)})
+		c := wwwConnector{ID: m.ID, Name: m.Name, Category: m.Category, Description: strings.TrimSpace(m.Description),
+			Page: "integrations/" + m.ID, OneClick: m.Auth.OAuth2 != nil, Built: m.Auth.Type == "none"}
+		for _, a := range m.Actions {
+			c.Does = append(c.Does, a.Title)
+		}
+		for _, t := range m.Triggers {
+			if t.Title != "" {
+				c.Starts = append(c.Starts, t.Title)
+			}
+		}
+		slices.Sort(c.Does)
+		slices.Sort(c.Starts)
+		if m.KindOf() == "rail" || m.KindOf() == "product" {
+			c.Can = map[string]bool{}
+			for n := range m.Capabilities {
+				c.Can[n] = true
+			}
+			for n := range m.Events {
+				c.Can[n] = true
+			}
+		}
+		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
@@ -344,13 +431,65 @@ func groupConnectors(conns []wwwConnector) []wwwConnectorGroup {
 	return out
 }
 
+// railOrder is the order a business most likely knows the rails in.
+var railOrder = []string{"paystack", "moniepoint", "iswallet", "flutterwave", "anchor"}
+
+// railsFor names the rails that can run a template's capabilities: each
+// capability, and any one of its payment events ("Paystack, Moniepoint
+// or Flutterwave").
+func railsFor(uses []string, conns []wwwConnector) string {
+	var names []string
+	rank := func(id string) int {
+		if i := slices.Index(railOrder, id); i >= 0 {
+			return i
+		}
+		return len(railOrder)
+	}
+	rails := slices.Clone(conns)
+	sort.SliceStable(rails, func(i, j int) bool { return rank(rails[i].ID) < rank(rails[j].ID) })
+	for _, c := range rails {
+		if c.Can == nil {
+			continue
+		}
+		can, events, sends := true, false, false
+		for _, u := range uses {
+			if strings.Contains(u, ".") { // a payment event: payout.failed
+				events = true
+				sends = sends || c.Can[u]
+			} else {
+				can = can && c.Can[u]
+			}
+		}
+		if can && (!events || sends) {
+			names = append(names, c.Name)
+		}
+	}
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
 // groupTemplates arranges the embedded library by category, and picks
 // the home page's cards.
-func groupTemplates(app string, names map[string]string) ([]wwwTemplateGroup, []wwwTemplate, error) {
+func groupTemplates(app string, names map[string]string, conns []wwwConnector) ([]wwwTemplateGroup, []wwwTemplate, error) {
 	lib := templates.Default()
 	as := func(t *templates.Template) wwwTemplate {
 		w := wwwTemplate{ID: t.ID, Title: t.Title, Summary: t.Summary}
+		var uses []string
 		for _, c := range t.Connectors {
+			if u, ok := strings.CutPrefix(c, templates.CapabilityPrefix); ok {
+				uses = append(uses, u)
+			}
+		}
+		if len(uses) > 0 {
+			// The rails that can, named once, as the business would.
+			w.Uses = append(w.Uses, railsFor(uses, conns))
+		}
+		for _, c := range t.Connectors {
+			if strings.HasPrefix(c, templates.CapabilityPrefix) {
+				continue
+			}
 			id, _, _ := strings.Cut(c, "@")
 			if ownConnectors[id] {
 				continue
@@ -367,7 +506,7 @@ func groupTemplates(app string, names map[string]string) ([]wwwTemplateGroup, []
 		return w
 	}
 	byCat := map[string][]wwwTemplate{}
-	for _, t := range lib.List() {
+	for _, t := range lib.Offered() {
 		byCat[t.Category] = append(byCat[t.Category], as(t))
 	}
 	var groups []wwwTemplateGroup

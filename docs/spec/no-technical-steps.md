@@ -2,7 +2,7 @@
 
 Taskiem is for Nigerian small businesses and the people who run their offices: traders, shop owners, salon owners, finance and HR staff. Most are not technical. Deploying staging (October 2026) showed, and an audit of the code confirmed, that an owner still meets steps that assume a developer: API keys, JSON, expressions, ids typed by hand, names that must match, messages in developer terms, and one bug that stops a one-person business from accepting its own orders.
 
-This plan removes them. It is a workstream of its own, **N0 to N10**, one pull request per milestone, and it runs **before the Phase 5 pilot** (S8's six weeks with traders and field agents): the pilot should test the product owners will actually meet.
+This plan removes them. It is a workstream of its own, **N0 to N13**, one pull request per milestone, and it runs **before the Phase 5 pilot** (S8's six weeks with traders and field agents): the pilot should test the product owners will actually meet.
 
 ## The rule
 
@@ -40,6 +40,8 @@ Everything a non-technical person needs can be done from a guided screen, or fro
 | **N0-6 Meta Embedded Signup.** A business's own WhatsApp number needs Taskiem to be a Meta Tech Provider | Apply when the shared number is not enough for a pilot business; until then, the guided screen | N9 |
 | **N0-7 Chat publishing.** Letting chat publish workflows | Yes, with the same checks and approvals as the web app, and a WhatsApp PIN or step-up where policy asks | N6 |
 | **N0-8 Receiving email.** "When an email comes in" needs mail received somewhere. Gmail's own notifications need restricted scopes (N0-2), and cover Gmail only | An address per workflow on Taskiem's own mail domain, received by a Taskiem `mail` role (no mail company sees the messages); owners forward from any mailbox with a filter. An inbound-mail service only as a fallback for operators who cannot open port 25 ([decision 0038](../decisions/0038-inbound-email.md)) | N10 |
+| **N0-9 Reaching outsiders on chat.** Staff who are not members and customers can be reached only by SMS and email; chat is linked to Taskiem accounts | Outsiders opt in once per business with a one-tap link on the platform's Telegram bot and WhatsApp number (or the business's own number). A link reaches them from every workflow only once their phone is proven; a business's own bot is later | N11 |
+| **N0-10 Who hears about failures.** Alerts are recorded only for rules someone sets up, and new businesses have none, so a failed run tells nobody | Everyone involved hears without setup: in the app always, and owners on their linked chat (throttled) unless they turn it off. Alert rules stay, for other channels and thresholds | N12 |
 
 ## Milestones
 
@@ -156,6 +158,8 @@ Sizes: **S** a few days, **M** one to two weeks, **L** three weeks or more, for 
 
   Expressions, JSON, cron and CEL under **Advanced** (N0-5).
 - **Starting:** **Describe it** (the AI builder) and **Start from a template** are the main ways to start; a blank canvas is under **Advanced**. The Forms page has **New form**, which makes the workflow behind it.
+
+  *Changed 26 October 2026:* **New workflow** is for everyone again, as **When should it run?** (plain cards for what starts it) and a builder in plain words ([the workflow builder](../workflow-builder.md)). The canvas no longer shows expressions or JSON without Advanced, so a blank start no longer needs hiding.
 - **The checklist** is reordered: pick a template or describe a goal, then connect what that needs; its help points at a guide for owners (a new `docs/guide/` of plain how-tos, not the developer docs).
 
 **Accept:** every template's details can be filled in by the gate's owners; a workflow with a schedule, a value from an earlier step and a condition made without typing an expression.
@@ -211,6 +215,142 @@ Sizes: **S** a few days, **M** one to two weeks, **L** three weeks or more, for 
 - A gate owner sets up Gmail forwarding with only the guide, and the next matching email runs the workflow.
 - No owner-facing text from Appendix C on the new screens.
 
+### N11: Reaching people who are not on Taskiem (L)
+
+**Problem.** Most of a small business's people never sign in to Taskiem: staff other than the owner, HR and managers, and every customer. A workflow can reach them only by SMS (`notify@1` `text`) or email ([messages](../messages.md)), though nearly all of them use WhatsApp and many use Telegram. The chat channels serve members only: a WhatsApp number or Telegram account is linked to a Taskiem account ([decision 0035](../decisions/0035-telegram-channel.md)). So when an owner asks for "tell the employee on Telegram when their leave is decided", the AI builder reaches for `telegram@1`'s `send_message`, which needs a chat id. It puts a **Telegram chat ID** field on the form, which no employee can fill in. Asking for a username does not help: a bot cannot message a username, only a chat whose person pressed **Start**.
+
+**Build** (one tap from the person, once per business, then every workflow reaches them):
+
+- **Contacts.** Each business gets a contact for each outsider who opts in. A contact holds:
+  - the phone number, as E.164, sealed under its personal-data subject;
+  - each channel they linked: a Telegram account (`tg:<user id>`, never a username) and/or WhatsApp (the number itself);
+  - for each channel: whether the phone is **proven** (below), when it was linked, when they last wrote (WhatsApp's 24-hour window), and whether they said **STOP**.
+  
+  Contacts are the business's, unlike the person-level `telegram_bindings` and `whatsapp_bindings` of members. A tenant reads its own contacts under row-level security. Erasing a person erases their contacts and anything queued for them.
+- **Linking: one tap, on the platform's bot and number.** A link carries a one-time code: 24 random bytes, stored as SHA-256, single use, valid 7 days, and tied to the business and to the submission or run it came from.
+  - **Telegram:** `t.me/<bot>?start=<code>`. On **Start**, the bot says who the updates are from ("You'll get updates from Acme Ltd here. Send STOP to stop."). It then offers Telegram's **Share my phone number** button. A shared contact counts only when its `user_id` is the sender's own.
+  - **WhatsApp:** `wa.me/<number>?text=<message with the code>`, on the business's own number if it has one, otherwise on the shared number with the `[Business name]` prefix. Sending that message is the opt-in Meta asks for. It also opens the 24-hour window, and WhatsApp itself proves the sender's number.
+- **Proof decides the reach.** A typed phone number proves nothing, and binding a chat to it would let anyone receive another person's updates by typing their number.
+  - A link becomes the contact for a phone, and reaches that person from every workflow, only when the phone is proven. That means it was shared through Telegram, it is the WhatsApp sender's own number, or the form verified it with a code (`verify: phone`).
+  - Otherwise the link reaches the person only about the submission or run it was made from.
+- **Where the link is offered:**
+  - On a form's thank-you page, as **Get updates on WhatsApp** and **Get updates on Telegram** buttons, when the workflow messages the respondent (a `message` step whose `phone` is a form field) and the phone is not already linked. The page lives on the form host, so the `public` role mints the codes through a narrow function, as it stores submissions.
+  - On a standing page per business, `/u/<business handle>`, that the owner can share once, for example in the staff WhatsApp group. It is shown in Settings with **Copy** and a QR code. Links made there carry no run, so they reach the person only after the phone is proven.
+- **One step that finds the person: `notify@1` `message`.** Its inputs are `phone` and/or `email`, `message`, an optional `title`, and `about` (one line on what it concerns, used by WhatsApp's template). It tries, in order:
+  1. the channel the contact linked most recently, then the other;
+  2. SMS (`sms_monthly`);
+  3. email.
+
+  A stopped channel is skipped, and a WhatsApp message outside the window goes as a template. The step goes through the existing outbox and the per-recipient limits (5 an hour, 20 a day per person, across every business). It succeeds with `via` (`telegram`, `whatsapp`, `sms`, `email` or `nobody`). `text` stays as it is (SMS only). The workflow and its author never see a chat id.
+- **WhatsApp template:** a new utility template, `taskiem_update`: `[{{1}}] Update on {{2}}: {{3}}` (the business, `about`, the message). Utility templates must concern something the person asked for, so `about` is required, for example "your leave request LR-1042".
+  - It counts in the plan's WhatsApp template allowance like the others.
+  - The operator submits it with the rest: the runbook and `docs/whatsapp.md` gain it.
+  - Until it is approved, `message` uses WhatsApp only inside the window and otherwise moves on to the next channel.
+- **STOP and what outsiders may say:**
+  - `STOP` (or `/stop`, or blocking the bot) stops that business's messages on that channel at once, and the bot confirms it.
+  - `START`, or a new link, resumes them.
+  - Anything else an outsider sends gets one fixed answer: who messages them here, and how to stop. Members' commands, approvals and building are never offered to a contact; a person who is both is a member on their linked account.
+  - On WhatsApp, an organisation's [public menu](../whatsapp.md#public-menus) on its own number keeps working as it does.
+- **AI builder:**
+  - A rule: messages to someone outside the business, or to staff who are not members, use `notify@1` `message` with the phone from the form or table. A goal that names Telegram or WhatsApp does not change that. A form never asks for a chat id, a username or a Telegram id.
+  - Forms whose answers lead to messaging the person use `verify: phone` when the message carries anything personal (a leave decision, a balance).
+  - A readiness check (N3) flags a form field that asks for a chat id: "People don't know their chat ID. Message them by phone number instead."
+  - The aieval suite gains cases: the leave request ("tell the employee on Telegram"), an order update to a customer, and a staff shift reminder from a table of phone numbers. None of them may use `telegram@1`/`whatsapp@1` sends or ask for an id. The baseline is regenerated.
+- **Templates:** a **Leave request** template. A link form (name, phone with `verify: phone`, dates, type, reason) records a row in a leave table, asks the manager role to approve, updates the row, and messages the employee with the decision.
+- **Owners see who they can reach:** Settings gains **People you message**, which lists each contact's masked phone, its channels and whether it stopped. It offers **Remove**. A run's step shows how it went ("Sent on WhatsApp").
+
+**Accept:**
+- An end-to-end test for each channel, against the fake Telegram and WhatsApp servers:
+  1. A form submitted with a verified phone shows the buttons; **Start** with a shared phone links it.
+  2. The workflow's `message` arrives on that channel, without the workflow knowing an id.
+  3. A second workflow messaging the same phone reaches them with no new tap.
+  4. After STOP, it goes by SMS.
+- An unproven link reaches its own run only: a later run for the same typed phone goes by SMS. A Telegram contact shared for someone else's number is refused.
+- WhatsApp outside the window sends `taskiem_update`. Before the template is approved, it falls through to SMS.
+- The leave template, built from chat with "tell them on Telegram", asks for no chat id and passes the aieval cases.
+- A gate owner, with no help, sends the standing link to two staff; both get the next workflow's message on the app they chose.
+- No owner-facing text from Appendix C on the new screens.
+
+### N12: Telling people what happened (M)
+
+**Problem.** The web app gives almost no feedback, in the moment or later.
+
+- **When someone does something** (saves, publishes, uploads, connects), an error is a red box inside the section they used. On a long page it is often scrolled out of sight. Success is mostly silent: about a third of the screens with actions say nothing when it works, and the rest each say it their own way, or only change the page.
+- **An unexpected error reads "Internal error"**, with nothing the operator can find it by. The storefront logo upload showed this when the data project was missing (fixed in #56).
+- **When something happens in the background**, nobody hears it in the app. That covers a run that failed, an approval waiting, or a setup problem (a domain unverified, a data project that could not be made, a token that could not be renewed).
+  - Alerts are recorded only when someone has set up a rule on the **Alerts** page (`alert.manage`), and new businesses have none. So by default **a failed run tells nobody, anywhere.**
+  - Owner alerts (`alerts.TellOwners`) reach chat and email only.
+  - The menu shows no count of approvals waiting.
+
+**Build:**
+
+- **Messages after an action (toasts).** One component for the whole app (`web/src/toast.tsx`), mounted once in the shell:
+  - **Success:** a short message, "Saved", "Published", "Connected to Paystack", above the tab bar on a phone and at the bottom right on a wide screen (clear of the page's header buttons). It goes after 4 seconds.
+  - **Error:** the red box in the section says it, where the problem is fixed. When that box is off screen, or the screen has none, a toast says it too and stays until dismissed; its **Show me** scrolls to the box.
+  - **Screen readers** hear it through an `aria-live` region: polite for success, assertive for errors. Motion respects reduced motion, and several toasts stack, at most three.
+  - **`useAction`** (`web/src/ui.tsx`), which about 50 screens use, takes the message with each action: `act.run(fn, "Saved")`. A screen whose result is already obvious (a page that opens, a notice the page shows) passes `false`. The message is a required argument, so the type check refuses an action that says nothing.
+  - **Problems that are not one action's** are toasted from `web/src/api.ts`:
+    - signed out: "You were signed out. Sign in again", with a link;
+    - offline: "You're offline. Changes will not be saved";
+    - the plan's limits (402 and 429): their own message.
+- **Errors carry a reference.** A 500 answers `{"error": "Something went wrong on our side", "reference": "E-7K2Q9M"}`, and the error is logged with that reference. The toast and the red box show it ("Reference E-7K2Q9M"), so an owner can quote it and an operator can find it (`taskiem-vps logs taskiem | grep E-7K2Q9M`).
+- **Notifications, per person.** A `notifications` table holds, per tenant and person, the kind, title, body, link, level (info, success, warning, problem), its source (a run, approval, alert or table project), when it was read, and a key so nothing is said twice. It keeps 90 days and at most 500 per person, and each person reads only their own. Nothing needs setting up. Who gets what:
+
+  | What happened | Who is told |
+  | --- | --- |
+  | A run failed, timed out or needs a person (reconciliation, a parked step) | The owners, the member who started it, and whoever published the workflow |
+  | A run a member started from the web app finished | That member ("Your run of *Payroll* finished"), not the owners |
+  | An approval is waiting | Each person who may decide it, until it is decided (it then says who decided) |
+  | A setup problem (every `alerts.TellOwners`, a data project or token that failed, a connection expired, a plan limit reached) | The owners |
+  | An alert rule fired | The members on the rule's channels, besides the channels |
+
+  Repeats are grouped: ten failures of one workflow in an hour are one notification ("*Payroll* failed 10 times"), updated rather than added.
+- **The bell.** A bell in the header shows a count of unread items.
+  - Its panel lists them newest first, under **Today** and **Earlier**.
+  - **Waiting for you** is pinned at the top: approvals and setup problems, which stay until dealt with.
+  - Opening an item marks it read and goes to its page (the run, the approval, the settings). **Mark all read** sits at the top of the panel.
+  - **Approvals** in the menu shows how many wait for you (on a phone, the bell in the top bar counts them).
+  - The count is fetched on load, every 30 seconds while the tab is visible, and when it comes back to view. A new problem while you are looking also shows as a toast.
+- **On your phone too.** Owners hear about failures and setup problems on the WhatsApp or Telegram they linked, through the existing chat outbox (`notify@1`'s path). It is throttled to one message per workflow per hour, which then says how many more failed, and falls back to email. **Settings > Notifications** has a switch per kind for chat and email (the app always shows them). The default is on for failures and setup problems, and off for finished runs.
+- **API:**
+  - `GET /v1/notifications` (`?unread=true`, paged);
+  - `GET /v1/notifications/count` (unread and waiting, cheap);
+  - `POST /v1/notifications/read` (`{ids}` or `{all: true}`);
+  - `GET` and `PUT /v1/me/notification-settings`.
+
+  All are documented in OpenAPI. A chat command listing them is left for later: owners already hear failures and setup problems on their linked chat.
+- **Docs:** a guide section "Knowing what happened" (owner guide), `docs/alerts.md` (rules are now on top of default notifications), and the operations doc (the error reference).
+
+**Accept:**
+- A browser test (`web/e2e/feedback.spec.ts`):
+  1. Saving a setting shows "Saved".
+  2. A refused save shows the error both as a toast and in its section.
+  3. A forced 500 shows a reference, which is in the server log.
+- A browser test of the bell: a workflow that fails raises the count. Opening the bell lists it under **Today**, opening the item lands on the run, and the count drops. An approval waiting shows under **Waiting for you** and on **Approvals** in the menu.
+- An api test: a failure reaches the owner, the starter and the publisher once each. Ten failures in an hour are one item. A member never reads another's notifications, and another tenant's never show.
+- With nothing set up, a new business's owner hears of a failed run in the app and on their linked Telegram.
+- A test that lists every `useAction` call without a success message or `success: false`.
+- No owner-facing text from Appendix C in the toasts and notifications.
+
+### N13: Public pages that look like the business (L)
+
+**Problem.** The storefront, its order and booking pages, status pages and hosted forms all ran on one 116-line stylesheet: system font, one column, grey dividers, a 96px logo on the storefront only, 8 named colours, and hosted forms always green. Owners said customers would not trust such pages to represent a business. Details in [decision 0042](../decisions/0042-public-page-themes.md).
+
+**Build:**
+
+- **Three themes, each with its own markup for every page:** Clean, Bold and Editorial, drawn from mockups first (`engine/publicweb/templates/<theme>/`, 14 pages each, embeds included). The data each page shows, the form contract (field names, token, spam trap, errors, payment) and `order.js` are shared; only the drawing differs.
+- **The business's look** (`tenants.brand`, migration 00195): theme, any colour, logo, cover photo, used by every public page, hosted forms included. Existing storefronts keep theirs (classic is Clean). `GET/PUT /v1/settings/brand`.
+- **Any colour, always readable:** `brand.PaletteOf` makes text-on-colour and colour-as-text that read at 4.5:1, served as `/_brand/1/<rrggbb>.css` so the CSP stays strict.
+- **Storefront > Look** in the web app: theme cards, a colour picker with suggestions, logo and cover upload, and the real pages previewed in a phone frame as the owner chooses (`POST /v1/settings/brand/preview`, sealed for the public host, an hour).
+- **Order forms get −/+ buttons** and the total in each theme's own place; the number boxes still work without JavaScript.
+
+**Done when:**
+
+- Every public page renders in all three themes, the whole public host suite passes in each (CI), and a theme lacking a page fails a test.
+- A page loads one theme stylesheet and its colour's, under 15 KB together; page HTML stays under 60 KB.
+- An owner changes theme, colour, logo and cover from the Look tab without help, sees the result before saving, and the pages show it within 30 seconds.
+- Hosted forms, status pages and the report page carry the business's look, not Taskiem's green.
+
 ## Order and timing
 
 | Order | Milestone | Size | Why here |
@@ -225,6 +365,9 @@ Sizes: **S** a few days, **M** one to two weeks, **L** three weeks or more, for 
 | 8 | N8 Templates and canvas | L | The long tail; parts can ship separately |
 | 9 | N9 Optional steps | M | Optional features; domains wait on the domain platform |
 | 10 | N10 An email starts a workflow | L | Asked for after N1 to N9 were planned; needs N0-8, the mail domain and port 25 on the VMs, and reuses forms' file storage and N4's channel. M if an inbound-mail service is used instead of the `mail` role |
+| 11 | N11 Reaching people not on Taskiem | L | Asked for after N10, from a leave-request workflow that asked staff for their chat ID; needs N0-9, reuses N4's step and outbox, the forms' verification and the chat channels. WhatsApp's half waits on the Business account and the `taskiem_update` template's approval, and falls back to SMS until then |
+| 12 | N12 Telling people what happened | M | Asked for after N11: the app gives almost no feedback, and a failed run tells nobody without an alert rule. Toasts are small (one component and `useAction`); notifications reuse alerts, the approval targets and the chat outbox |
+| 13 | N13 Public pages that look like the business | L | Asked for after N10 was deployed: the public pages were too plain to represent a business. Three themes with their own markup over shared data and contract; the preview reuses the form host's sealing key |
 
 About 14 to 18 weeks for one engineer, or 8 to 10 for two working in parallel (N2 and N8 split well). The Phase 5 pilot starts after N1 to N7 and the gate's observed sessions; N8 and N9 can finish during the pilot.
 

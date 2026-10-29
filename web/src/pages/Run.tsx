@@ -5,16 +5,18 @@ import { useAdvanced, useAuth } from "../auth";
 import { startedByWords } from "../lib/home";
 import { RunCanvas } from "../canvas/RunCanvas";
 import { RepairPanel } from "./RepairPanel";
-import { duration, timeline, type StepRow } from "../lib/timeline";
+import { duration, templateGroups, timeline, type StepRow } from "../lib/timeline";
 import { respondentText } from "./Forms";
+import { Icon } from "../icons";
+import { runLook, stepCounts } from "../lib/lists";
 import { Badge, ErrorBox, Field, Json, JsonInput, Modal, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 interface RunDoc {
   run: RunSummary;
   events: RunEvent[];
   revealed: boolean;
-  /** The run this one resumed from a failed step, and the runs that resumed it. */
-  forks?: { parent_run_id: string | null; resumed_step: string | null; resumed_by: string[] };
+  /** The run this one resumed from a failed step (or whose subflow step started it: parent_step), the runs that resumed it, and the child runs its subflow steps started. */
+  forks?: { parent_run_id: string | null; resumed_step: string | null; parent_step?: string | null; resumed_by: string[]; subflows?: string[] };
   /** Each failed step's error in plain words (no-technical-steps N5). */
   plain_errors?: Record<string, string>;
 }
@@ -37,13 +39,14 @@ export function RunPage() {
   const { id = "" } = useParams();
   const { can } = useAuth();
   const [reveal, setReveal] = useState(false);
-  const [live, setLive] = useState(true);
-  // Revealed history is fetched (each fetch is audited); sealed history
-  // streams as it is recorded (spec 15.1, live view).
-  const { data, error, reload } = useLoad(() => get<RunDoc>(`/v1/runs/${id}${reveal ? "?reveal=true" : ""}`), [id, reveal], live && reveal);
+  // Revealed history is fetched once, and again only when asked (each
+  // reveal is audited); sealed history streams as it is recorded (spec
+  // 15.1, live view).
+  const { data, error, reload } = useLoad(() => get<RunDoc>(`/v1/runs/${id}${reveal ? "?reveal=true" : ""}`), [id, reveal]);
   const [streamed, setStreamed] = useState<RunEvent[]>([]);
   const [view, setView] = useState<"canvas" | "timeline">("canvas");
   const [resolving, setResolving] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const act = useAction();
   const advanced = useAdvanced();
   const { me } = useAuth();
@@ -65,9 +68,6 @@ export function RunPage() {
     }
     return m;
   }, [reads.data]);
-  useEffect(() => {
-    if (status && TERMINAL.has(status)) setLive(false);
-  }, [status]);
   useEffect(() => {
     setStreamed([]);
     if (!data || reveal || TERMINAL.has(data.run.status) || typeof EventSource === "undefined") return;
@@ -91,9 +91,12 @@ export function RunPage() {
   const ended = events.find((e) => ["RunCompleted", "RunFailed", "RunCancelled"].includes(e.type));
   const ENDED: Record<string, string> = { RunCompleted: "completed", RunFailed: "failed", RunCancelled: "cancelled" };
   const shownStatus = (ended && ENDED[ended.type]) || r.status;
+  const reversing = events.some((e) => e.type === "CancelRequested");
   // A run a form started: the submission, masked (trigger.form).
   const started = events.find((e) => e.type === "RunStarted")?.payload as { trigger?: { type?: string; form?: Record<string, unknown> } } | undefined;
   const form = started?.trigger?.form;
+  const look = runLook(shownStatus);
+  const steps = stepCounts(rows.map((x) => x.status));
   return (
     <>
       <p className="crumbs">
@@ -101,39 +104,25 @@ export function RunPage() {
           Activity
         </Link>
       </p>
-      <div className="editor-head">
-        <div className="editor-title">
-          <h1>{r.workflow}</h1>
-          <Badge value={shownStatus} />
-          {!reveal && !TERMINAL.has(shownStatus) && <span className="hint live-dot">live</span>}
+      <section className="run-card" aria-labelledby="run-title">
+        <div className="run-card-head">
+          <span className={`list-icon big ${look.tone ?? ""}`}>
+            <Icon name={look.icon} />
+          </span>
+          <div className="run-card-name">
+            <div className="run-card-title">
+              <h1 id="run-title">{r.workflow}</h1>
+              <Badge value={shownStatus} />
+              {!reveal && !TERMINAL.has(shownStatus) && <span className="hint live-dot">live</span>}
+            </div>
+            <p className="run-summary">
+              Started {fmtTime(r.started_at)} by {startedByWords(r.started_by, started?.trigger?.type, names)}
+              {r.ended_at && ` · took ${duration(r.started_at, r.ended_at)}`}
+            </p>
+          </div>
         </div>
-        <div className="page-actions">
-          {can("pii.reveal") && (
-            <label className="inline" title="Decrypt personal data for this view; the access is audited">
-              <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Reveal personal data
-            </label>
-          )}
-          <Link className="button" to={`/workflows/${r.workflow_id}?v=${r.version}`}>
-            Open the workflow
-          </Link>
-          {can("run.cancel") && !TERMINAL.has(shownStatus) && (
-            <button
-              className="danger"
-              disabled={act.busy}
-              onClick={() => confirm("Cancel this run? Steps already sent to a provider still record their results.") && void act.run(async () => (await post(`/v1/runs/${id}/cancel`), reload()))}
-            >
-              Cancel run
-            </button>
-          )}
-        </div>
-      </div>
-      <p className="run-summary">
-        Started {fmtTime(r.started_at)} by {startedByWords(r.started_by, started?.trigger?.type, names)}
-        {r.ended_at && ` · took ${duration(r.started_at, r.ended_at)}`}
-      </p>
-      <ErrorBox error={act.error} />
-      <div className="card">
-        <dl className="kv">
+        {steps && <p className="run-steps">Steps: {steps}</p>}
+        <dl className="kv run-facts">
           {form && (
             <>
               <dt>Form answers</dt>
@@ -155,7 +144,30 @@ export function RunPage() {
           <dd>
             <code>{r.id}</code>
           </dd>
-          {data.forks?.parent_run_id && (
+          {data.forks?.parent_run_id && data.forks.parent_step && (
+            <>
+              <dt>Started by</dt>
+              <dd data-testid="started-by-run">
+                step <code>{data.forks.parent_step}</code> of run{" "}
+                <Link to={`/runs/${data.forks.parent_run_id}`}>
+                  <code>{data.forks.parent_run_id}</code>
+                </Link>
+              </dd>
+            </>
+          )}
+          {(data.forks?.subflows?.length ?? 0) > 0 && (
+            <>
+              <dt>Started runs</dt>
+              <dd data-testid="started-runs">
+                {data.forks?.subflows?.map((c) => (
+                  <Link key={c} to={`/runs/${c}`} style={{ marginRight: 10 }}>
+                    <code>{c}</code>
+                  </Link>
+                ))}
+              </dd>
+            </>
+          )}
+          {data.forks?.parent_run_id && !data.forks.parent_step && (
             <>
               <dt>Resumed from</dt>
               <dd data-testid="resumed-from">
@@ -179,12 +191,43 @@ export function RunPage() {
             </>
           )}
         </dl>
+        {reversing && !TERMINAL.has(shownStatus) && (
+          <div className="notice">
+            {r.status === "needs_reconciliation"
+              ? "Cancelling is waiting for the parked step below: resolve it first. Then the steps this run completed are reversed, newest first, and the run ends."
+              : "Cancelling: steps already under way and the workflows this run started are finishing, then the steps this run completed are reversed, newest first."}
+          </div>
+        )}
         {r.status === "needs_reconciliation" && (
           <div className="notice">
             A step's outcome is unknown and cannot be safely retried. Check with the provider, then resolve the parked step below.
           </div>
         )}
+      </section>
+      <div className="run-actions">
+        <Link className="button" to={`/workflows/${r.workflow_id}?v=${r.version}`}>
+          Open the workflow
+        </Link>
+        {can("run.cancel") && !TERMINAL.has(shownStatus) && !reversing && (
+          <button className="danger" disabled={act.busy} onClick={() => setCancelling(true)}>
+            Cancel run
+          </button>
+        )}
+        {can("pii.reveal") && (
+          <label className="inline" title="Decrypt personal data for this view; the access is audited">
+            <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Reveal personal data
+          </label>
+        )}
+        {reveal && !TERMINAL.has(shownStatus) && (
+          <>
+            <span className="hint" data-testid="reveal-paused">
+              Not updating while personal data is shown.
+            </span>
+            <button onClick={reload}>Refresh</button>
+          </>
+        )}
       </div>
+      <ErrorBox error={act.error} />
       <RepairPanel run={id} status={shownStatus} />
       <div className="toolbar">
         <h2 className="grow">Steps</h2>
@@ -200,9 +243,22 @@ export function RunPage() {
       {view === "canvas" && <RunCanvas workflow={r.workflow_id} version={r.version} rows={rows} ended={TERMINAL.has(shownStatus)} onSelect={(step) => (setView("timeline"), setTimeout(() => document.querySelector(`[data-testid="step-${CSS.escape(step)}"]`)?.scrollIntoView({ block: "center" }), 0))} />}
       <div className="timeline" hidden={view !== "timeline"}>
         {rows.length === 0 && <div className="empty">No steps yet.</div>}
-        {rows.map((s) => (
-          <StepCard key={s.id} row={s} plainError={data.plain_errors?.[s.id]} reads={readsByStep.get(s.id) ?? []} canResolve={can("run.resolve") && s.status === "parked"} onResolve={() => setResolving(s.id)} />
-        ))}
+        {templateGroups(rows).map((g) => {
+          const cards = g.rows.map((s) => (
+            <StepCard key={s.id} row={s} plainError={data.plain_errors?.[s.id]} reads={readsByStep.get(s.id) ?? []} canResolve={can("run.resolve") && s.status === "parked"} onResolve={() => setResolving(s.id)} />
+          ));
+          if (g.template === null) return cards;
+          // A template step's own steps, under it (decision 0047).
+          const own = g.rows.find((r) => r.id === g.template);
+          return (
+            <details key={`template-${g.template}`} className="template-group" open={g.rows.some((r) => !["completed", "skipped"].includes(r.status))} data-testid={`template-${g.template}`}>
+              <summary>
+                Template step <strong>{g.template}</strong>: {g.rows.length} steps{own ? ` · ${own.status}` : ""}
+              </summary>
+              {cards}
+            </details>
+          );
+        })}
       </div>
       {ended && ended.type === "RunFailed" && (
         <>
@@ -246,7 +302,8 @@ export function RunPage() {
           </tbody>
         </table>
       </details>
-      {resolving && <Resolve run={id} step={resolving} onClose={() => setResolving(null)} onDone={() => (setResolving(null), setLive(true), reload())} />}
+      {resolving && <Resolve run={id} step={resolving} onClose={() => setResolving(null)} onDone={() => (setResolving(null), reload())} />}
+      {cancelling && <CancelRun run={id} onClose={() => setCancelling(false)} onDone={() => (setCancelling(false), reload())} />}
     </>
   );
 }
@@ -317,20 +374,52 @@ function StepCard({ row, plainError, reads, canResolve, onResolve }: { row: Step
   );
 }
 
+// Cancelling reverses what the run did by default (decision 0054): its
+// completed steps' compensations run, newest first, before it ends.
+function CancelRun({ run, onClose, onDone }: { run: string; onClose: () => void; onDone: () => void }) {
+  const act = useAction();
+  const cancel = (reverse: boolean) => void act.run(async () => (await post(`/v1/runs/${run}/cancel`, { reverse }), onDone()), reverse ? "Cancelling the run" : "Run cancelled");
+  return (
+    <Modal title="Cancel this run?" onClose={onClose}>
+      <p>Nothing new starts. Steps already sent to a provider finish and record their results.</p>
+      <p>
+        <strong>Cancel and reverse</strong> then runs the reversal of every completed step that has one (a refund for a payment, for example), newest first, and ends the run.{" "}
+        <strong>Cancel without reversing</strong> ends it now and leaves what it did as it is.
+      </p>
+      <ErrorBox error={act.error} />
+      <div className="toolbar">
+        <button className="danger" disabled={act.busy} onClick={() => cancel(true)}>
+          Cancel and reverse
+        </button>
+        <button disabled={act.busy} onClick={() => cancel(false)}>
+          Cancel without reversing
+        </button>
+        <button onClick={onClose}>Keep it running</button>
+      </div>
+    </Modal>
+  );
+}
+
 function Resolve({ run, step, onClose, onDone }: { run: string; step: string; onClose: () => void; onDone: () => void }) {
   const [resolution, setResolution] = useState("completed");
   const [note, setNote] = useState("");
   const [output, setOutput] = useState<unknown>({});
+  const [checked, setChecked] = useState(false);
   const act = useAction();
   return (
     <Modal title={`Resolve ${step}`} onClose={onClose}>
       <Field label="What the provider shows">
         <select value={resolution} onChange={(e) => setResolution(e.target.value)}>
           <option value="completed">It happened: record it as completed</option>
-          <option value="retry">It did not happen: send it again</option>
+          <option value="retry">It did not happen: send it again, under a new reference</option>
           <option value="failed">It did not happen: fail the step</option>
         </select>
       </Field>
+      {resolution === "retry" && (
+        <label className="inline">
+          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I checked with the provider that this did not happen. It is sent again under a new reference, so if it did happen it happens twice.
+        </label>
+      )}
       {resolution === "completed" && (
         <Field data-technical label="Output to record (JSON)">
           <JsonInput value={output} onChange={setOutput} rows={5} />
@@ -343,8 +432,8 @@ function Resolve({ run, step, onClose, onDone }: { run: string; step: string; on
       <div className="toolbar">
         <button
           className="primary"
-          disabled={act.busy || !note}
-          onClick={() => void act.run(async () => (await post(`/v1/runs/${run}/steps/${encodeURIComponent(step)}/resolve`, { resolution, note, ...(resolution === "completed" && { output }) }), onDone()))}
+          disabled={act.busy || !note || (resolution === "retry" && !checked)}
+          onClick={() => void act.run(async () => (await post(`/v1/runs/${run}/steps/${encodeURIComponent(step)}/resolve`, { resolution, note, ...(resolution === "completed" && { output }) }), onDone()), "Step resolved")}
         >
           Resolve
         </button>

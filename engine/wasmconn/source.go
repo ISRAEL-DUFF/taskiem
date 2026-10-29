@@ -2,6 +2,7 @@ package wasmconn
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -51,8 +52,14 @@ func (s *Source) Connectors(ctx context.Context, tenant string) ([]*connector.Co
 	if ttl <= 0 {
 		ttl = 10 * time.Second
 	}
+	// A caller that only reads manifests gets catalogue connectors
+	// uncompiled, kept apart from the compiled ones that run.
+	ck := tenant
+	if connector.IsManifestsOnly(ctx) {
+		ck = manifestsKey + tenant
+	}
 	s.mu.Lock()
-	if c, ok := s.tenants[tenant]; ok && time.Since(c.at) < ttl {
+	if c, ok := s.tenants[ck]; ok && time.Since(c.at) < ttl {
 		s.mu.Unlock()
 		return c.list, nil
 	}
@@ -172,7 +179,7 @@ func (s *Source) Connectors(ctx context.Context, tenant string) ([]*connector.Co
 			s.tenants = map[string]cached{}
 		}
 	}
-	s.tenants[tenant] = cached{at: time.Now(), list: list}
+	s.tenants[ck] = cached{at: time.Now(), list: list}
 	s.mu.Unlock()
 	return list, nil
 }
@@ -252,6 +259,9 @@ func (s *Source) loadShared(ctx context.Context, tenant, partner uuid.UUID, id, 
 // version); reading it goes through the tenant's scope.
 func (s *Source) loadInstalled(ctx context.Context, tenant uuid.UUID, id, version string) (*connector.Connector, error) {
 	key := "catalogue/" + id + "@" + version
+	if connector.IsManifestsOnly(ctx) {
+		key = manifestsKey + key
+	}
 	s.mu.Lock()
 	c, ok := s.loaded[key]
 	s.mu.Unlock()
@@ -286,10 +296,49 @@ func (s *Source) loadInstalled(ctx context.Context, tenant uuid.UUID, id, versio
 	return c, nil
 }
 
+// Version implements connector.VersionSource: one exact version for a
+// run pinned to it. A tenant's own version loads even when disabled (that
+// withdraws it from new runs only); a partner's shared version and a
+// catalogue version load only while they may still run (shared, or
+// installed, published and from a verified publisher), else nil.
+func (s *Source) Version(ctx context.Context, tenant, id, version string) (*connector.Connector, error) {
+	tid, err := uuid.Parse(tenant)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(id, connector.CataloguePrefix) {
+		c, err := s.loadInstalled(ctx, tid, id, version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return c, err
+	}
+	c, err := s.load(ctx, tid, id, version)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return c, err
+	}
+	var partner uuid.UUID
+	err = db.InTenantTx(ctx, s.Pool, []uuid.UUID{tid}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT partner_id FROM taskiem_shared_connectors($1) WHERE connector_id = $2 AND version = $3`, tid, id, version).Scan(&partner)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.loadShared(ctx, tid, partner, id, version)
+}
+
+// manifestsKey marks cache entries of connectors loaded for their
+// manifests only (connector.ManifestsOnly).
+const manifestsKey = "manifests:"
+
 // Forget drops a tenant's cached list, after an upload or a disable.
 func (s *Source) Forget(tenant string) {
 	s.mu.Lock()
 	delete(s.tenants, tenant)
+	delete(s.tenants, manifestsKey+tenant)
 	s.mu.Unlock()
 }
 

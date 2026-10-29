@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ func WebhookSecret(def *wd.Definition) string { return "webhook_" + def.ID }
 
 type webhookConfig struct {
 	path, auth, dedup string
+	options           webhookOptions
 }
 
 type eventConfig struct {
@@ -65,13 +67,15 @@ func parseWebhook(c map[string]any) (webhookConfig, error) {
 	w := webhookConfig{path: str(c, "path"), auth: str(c, "auth"), dedup: str(c, "dedup")}
 	switch {
 	case w.auth == "mtls":
-		return w, fmt.Errorf("mtls webhooks need the edge proxy, which is not available yet; use hmac or bearer")
-	case c["respond"] == true:
-		return w, fmt.Errorf("synchronous webhooks (respond) are not available yet")
+		return w, fmt.Errorf("mtls webhooks need the edge proxy, which is not available yet; use hmac, bearer, basic or jwt")
 	case strings.HasPrefix(w.path, "/connectors/") || w.path == "/connectors":
 		return w, fmt.Errorf("webhook paths under /connectors are reserved for connector events")
+	case strings.HasPrefix(w.path, listenPrefix+"/") || w.path == listenPrefix:
+		return w, fmt.Errorf("webhook paths under %s are reserved for test calls", listenPrefix)
 	}
-	return w, nil
+	var err error
+	w.options, err = parseWebhookOptions(c)
+	return w, err
 }
 
 func parseEvent(c map[string]any, reg connector.Lookup) (eventConfig, error) {
@@ -154,6 +158,8 @@ func Check(def *wd.Definition, reg connector.Lookup) error {
 	case "connector_event":
 		_, err := parseEvent(c, reg)
 		return err
+	case "capability_event":
+		return checkCapabilityEvent(c, reg)
 	case "schedule":
 		_, err := parseSchedule(c)
 		return err
@@ -169,12 +175,20 @@ func Check(def *wd.Definition, reg connector.Lookup) error {
 			return nil
 		}
 		return fmt.Errorf("a storefront trigger's action is order, enquiry, callback or booking")
+	case "invoice":
+		if e := str(c, "event"); e != "paid" && e != "payment" {
+			return fmt.Errorf("an invoice trigger's event is paid or payment")
+		}
+		return nil
 	case "form":
 		// The pages, conditions and fields are checked by wd.Validate.
 		_, err := def.FormTriggerConfig()
 		return err
 	case "email":
 		// The senders and attachments are checked by the schema.
+		return nil
+	case "subflow":
+		// Started by another workflow's subflow step (decision 0049).
 		return nil
 	}
 	return fmt.Errorf("%s triggers are not available yet", def.Trigger.Type)
@@ -239,8 +253,8 @@ func SyncEnvironments(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, envs
 		switch def.Trigger.Type {
 		case "webhook":
 			w, _ := parseWebhook(c)
-			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, path, auth, dedup, secret_name)
-				VALUES ($1, $2, $3, $4, $5, 'webhook', $6, $7, NULLIF($8, ''), $9)`, id, tenant, wf, version, env, w.path, w.auth, w.dedup, WebhookSecret(def))
+			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, path, auth, dedup, secret_name, options)
+				VALUES ($1, $2, $3, $4, $5, 'webhook', $6, $7, NULLIF($8, ''), $9, $10)`, id, tenant, wf, version, env, w.path, w.auth, w.dedup, WebhookSecret(def), w.options.stored())
 		case "connector_event":
 			e := ev
 			var opts []byte
@@ -253,6 +267,8 @@ func SyncEnvironments(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, envs
 				_, err = remote.Declare(ctx, tx, tenant, wf, env, version, remote.Declaration{
 					Connector: e.connector, Trigger: e.trigger, Connection: e.connection, Events: e.events, Options: e.options})
 			}
+		case "capability_event":
+			err = registerCapabilityEvent(ctx, tx, tenant, wf, version, env, c, reg)
 		case "schedule":
 			if env != ScheduleEnvironment {
 				continue
@@ -290,6 +306,12 @@ func SyncEnvironments(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, envs
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, storefront_action)
 				VALUES ($1, $2, $3, $4, $5, 'storefront', $6)`, id, tenant, wf, version, env, action)
+		case "invoice":
+			// Any number of workflows may start on an invoice being paid.
+			// Payments are counted in prod only, so only prod's start; the
+			// other environments' rows say what is deployed there.
+			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, events)
+				VALUES ($1, $2, $3, $4, $5, 'invoice', $6)`, id, tenant, wf, version, env, []string{str(c, "event")})
 		case "form":
 			// The form is live at its endpoint's public id, which stays
 			// the same across versions; a paused or closed form stays so.
@@ -353,6 +375,37 @@ func formCopy(def *wd.Definition) []byte {
 			out["types"] = ty
 		}
 	}
+	if f := ReachFields(def); len(f) > 0 {
+		out["reach"], _ = json.Marshal(f)
+	}
 	raw, _ := json.Marshal(out)
 	return raw
+}
+
+var (
+	bodyFieldRe  = regexp.MustCompile(`trigger\.body\.([A-Za-z_][A-Za-z0-9_]*)`)
+	respondentRe = regexp.MustCompile(`trigger\.form\.respondent\.phone`)
+)
+
+// ReachFields are the form fields holding phones the workflow messages
+// with notify@1 message ("$respondent" for the phone the form verified):
+// the form's thank-you page offers to send those updates on WhatsApp or
+// Telegram (no-technical-steps N11).
+func ReachFields(def *wd.Definition) []string {
+	var out []string
+	def.Walk(func(st *wd.Step) {
+		if st.Type != "connector" || st.Connector != "notify@1" || st.Action != "message" {
+			return
+		}
+		phone, _ := st.Input["phone"].(string)
+		for _, m := range bodyFieldRe.FindAllStringSubmatch(phone, -1) {
+			if !slices.Contains(out, m[1]) {
+				out = append(out, m[1])
+			}
+		}
+		if respondentRe.MatchString(phone) && !slices.Contains(out, "$respondent") {
+			out = append(out, "$respondent")
+		}
+	})
+	return out
 }

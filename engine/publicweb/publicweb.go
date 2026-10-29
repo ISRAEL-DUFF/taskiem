@@ -122,6 +122,9 @@ type Server struct {
 	Storefronts Storefronts
 	// Reports records "Report this page" (report.go); nil takes none.
 	Reports Reports
+	// Brands read how a business's pages look (look.go); nil draws every
+	// page in the default look.
+	Brands Brands
 	// PreviewDomain is where storefronts serve as <slug>.<domain> (the
 	// first public domain): a storefront's /qr.png is that address. Without
 	// one, the address the page was asked for.
@@ -162,11 +165,31 @@ type Server struct {
 	FormHost string
 	Forms    FormStore
 	FormKeys *forms.Keys
+	// Reach offers updates on WhatsApp and Telegram (N11); nil: none.
+	Reach ReachStore
 	// AppURL is the web app's, where members' forms open.
 	AppURL string
 	// FormSubmissions limits form submissions and code requests per
 	// client address; nil uses FormSubmissionsPerIP (50 an hour).
 	FormSubmissions *formguard.Limiter
+	// Invoices reads the invoices businesses send their customers, for
+	// their pages on the form host, /i/{token} (invoice.go); nil: none.
+	Invoices Invoices
+	// InvoicePay offers ways to pay on invoice pages (T4); nil: the pages
+	// only show the invoice.
+	InvoicePay InvoicePay
+	// OrderPay offers Pay by bank transfer on an order's status page (N3);
+	// nil: the page offers the card page only.
+	OrderPay OrderPay
+	// OrderRate asks how a delivered order's delivery was, on its status
+	// page (dispatch D5); nil: it does not ask.
+	OrderRate OrderRate
+	// Receipts reads a school receipt for its verification page (receipt.go);
+	// nil: /r/<token> is a form link only.
+	Receipts Receipts
+	// Families reads a school family's page and takes what its forms
+	// send (family.go); nil: /s/<token> is a form status link only.
+	Families Families
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]
@@ -174,6 +197,7 @@ type Server struct {
 	origins       *lru.Cache[uuid.UUID, []string]
 	pages         *lru.Cache[uuid.UUID, pageEntry]
 	servicesCache *lru.Cache[uuid.UUID, servicesEntry]
+	brands        *lru.Cache[uuid.UUID, brandEntry]
 	now           func() time.Time
 	guard         *formguard.Guard
 }
@@ -192,6 +216,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.servicesCache == nil {
 		s.servicesCache = lru.New[uuid.UUID, servicesEntry](2000, HostTTL)
+	}
+	if s.brands == nil {
+		s.brands = lru.New[uuid.UUID, brandEntry](HostCacheSize, HostTTL)
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -282,10 +309,19 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		serveStatic(w, r)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, brandPrefix) {
+		serveBrandCSS(w, r)
+		return
+	}
+
 	// Static files are immutable and cheap, so only pages are counted.
 	if !s.Views.Allow(s.ClientIP(r)) {
 		w.Header().Set("Retry-After", "60")
 		s.page(w, r, http.StatusTooManyRequests, "unavailable", pageData{Title: "Too many requests"})
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, previewPrefix) {
+		s.servePreview(w, r)
 		return
 	}
 	host := hostOf(r)
@@ -342,6 +378,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
 		s.serveForm(w, r, site, path[len("/a/"):], embed)
 	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && !strings.Contains(path[len("/o/"):], "/"):
 		s.serveStatus(w, r, site, path[len("/o/"):], embed)
+	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && strings.HasSuffix(path, "/pay") && strings.Count(path, "/") == 3:
+		s.serveOrderPay(w, r, site, path[len("/o/"):len(path)-len("/pay")], embed)
+	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && strings.HasSuffix(path, "/rate") && strings.Count(path, "/") == 3:
+		s.serveOrderRate(w, r, site, path[len("/o/"):len(path)-len("/rate")], embed)
 	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && changePages[path[strings.LastIndex(path, "/")+1:]] &&
 		strings.Count(path, "/") == 3:
 		s.serveChange(w, r, site, path[len("/o/"):strings.LastIndex(path, "/")], path[strings.LastIndex(path, "/")+1:], embed)

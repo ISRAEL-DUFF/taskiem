@@ -10,7 +10,9 @@ metadata:
     {{- include "taskiem.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ $role }}
 spec:
-  {{- if not (and (eq $role "worker") $r.autoscaling.enabled) }}
+  {{- if eq $role "scheduler" }}
+  replicas: {{ include "taskiem.schedulerReplicas" $root }}
+  {{- else if not (and (eq $role "worker") $r.autoscaling.enabled) }}
   replicas: {{ $r.replicas }}
   {{- end }}
   {{- if or (eq $role "scheduler") (eq $role "all") }}
@@ -65,7 +67,7 @@ spec:
             {{- include "taskiem.shutdownEnv" $root | nindent 12 }}
             {{- if or (eq $role "worker") (eq $role "all") }}
             - name: TASKIEM_WORKER_QUEUES
-              value: {{ default "connector,sandbox" $r.queues | quote }}
+              value: {{ default "connector,sandbox,ai" $r.queues | quote }}
             {{- end }}
             {{- if and $root.Values.storage.enabled (or (eq $role "scheduler") (eq $role "all")) }}
             - name: TASKIEM_ARCHIVE_DIR

@@ -5,6 +5,7 @@ id: paystack
 version: 1.0.0
 name: Paystack
 category: payments
+kind: rail
 regions: [NG, GH, KE, ZA, CI]
 auth:
   type: api_key
@@ -20,6 +21,10 @@ auth:
         - { prefix: sk_test_, mode: test, label: Test (practice) }
       refuse:
         - { prefix: pk_, message: "That is your public key. Copy the secret key from the same page: it starts with sk_." }
+    - key: dedicated_account_bank
+      label: Bank for customers' account numbers
+      required: false
+      help: Only to give customers their own account numbers. wema-bank or titan-paystack; left empty, the first bank Paystack offers your business (test-bank with a test key).
   test: { action: check_balance }
 rate_limit: { requests: 50, per: 1s, scope: connection }
 base_url: https://api.paystack.co
@@ -191,6 +196,44 @@ actions:
         reference:         { type: string }
     pii:
       - { field: email, category: email }
+  pay_with_transfer:
+    title: Open an account number for one payment
+    description: >-
+      Pay with Transfer: a temporary account number for one amount, which
+      Paystack must have turned on for the business. It takes payments
+      until expires_at (15 minutes to 8 hours; 8 hours when no time is
+      given); a transfer of another amount, or after that, is sent back to
+      the payer. The payment arrives as charge.success with this reference.
+    class: idempotent_write
+    idempotency:
+      field: reference
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 50, charset: "a-z0-9_-" }
+    compensate: null
+    input:
+      type: object
+      required: [amount, email]
+      properties:
+        amount:          { type: integer, description: Amount in kobo, minimum: 100 }
+        email:           { type: string, description: The customer's email; Paystack requires one }
+        expires_minutes: { type: integer, minimum: 1, description: Kept between 15 and 480 }
+        metadata:        { type: object }
+    output:
+      type: object
+      properties:
+        reference:      { type: string }
+        account_number: { type: string }
+        account_name:   { type: string }
+        bank_name:      { type: string }
+        amount:         { type: integer, description: Kobo }
+        expires_at:     { type: string, description: RFC 3339 }
+        status:         { type: string, description: pending_bank_transfer until paid }
+    pii:
+      - { field: email, category: email }
+      - { field: output.account_number, category: account_number }
+      - { field: output.account_name, category: name }
   verify_charge:
     title: Verify charge
     class: read
@@ -224,6 +267,65 @@ actions:
         refund_id: { type: integer }
         amount:    { type: integer, description: Kobo }
         status:    { type: string, description: "pending, processing, processed or failed; already when it had been refunded" }
+  # Dedicated virtual accounts, from Paystack's public documentation, read
+  # 23 October 2026 (docs/spec/schools-rail-facts.md):
+  #   https://docs-v2.paystack.com/docs/payments/dedicated-virtual-accounts/
+  #   https://docs-v2.paystack.com/docs/api/dedicated-virtual-account/
+  #   https://docs-v2.paystack.com/docs/api/customer/
+  #   https://docs-v2.paystack.com/docs/api/transaction/ (List Transactions)
+  #   https://support.paystack.com/hc/en-us/articles/360009881760 (fees, limits, naming)
+  create_dedicated_account:
+    title: Give a customer their own account number
+    description: >-
+      A dedicated virtual account: a permanent account number for one customer,
+      known by their email. A customer who has one already is answered with it.
+      Paystack names it "<your business name>/<customer's name>". Only for
+      registered Nigerian businesses that have gone live; at most 1,000 a
+      business unless Paystack raises it. Each transfer into it arrives as
+      charge.success (channel dedicated_nuban); Paystack charges 1%, capped
+      at NGN 300.
+    class: unsafe_write
+    compensate: null
+    input:
+      type: object
+      required: [email]
+      properties:
+        email:      { type: string, description: The customer's email; one account per email }
+        first_name: { type: string }
+        last_name:  { type: string }
+        phone:      { type: string }
+    output:
+      type: object
+      properties:
+        customer_code:  { type: string, description: The customer's code; each payment into the account carries it }
+        account_number: { type: string }
+        account_name:   { type: string }
+        bank_name:      { type: string }
+        id:             { type: string, description: The dedicated account's id }
+    pii:
+      - { field: email, category: email }
+      - { field: first_name, category: name }
+      - { field: last_name, category: name }
+      - { field: phone, category: phone }
+      - { field: output.account_number, category: account_number }
+      - { field: output.account_name, category: name }
+  list_payments:
+    title: List successful payments in a window
+    description: Successful payments between two times (GET /transaction), every page up to 2,000; truncated beyond.
+    class: read
+    input:
+      type: object
+      required: [from]
+      properties:
+        from: { type: string, format: date-time }
+        to:   { type: string, format: date-time }
+    output:
+      type: object
+      properties:
+        data:      { type: array, items: { type: object }, description: "Paystack transaction objects, as its charge.success webhook carries them" }
+        truncated: { type: boolean }
+    pii:
+      - { field: output.data, category: other }
   refund_status:
     title: Check whether a payment was refunded
     description: Reads the payment; not found while it has not been refunded (reversed).
@@ -240,6 +342,8 @@ actions:
 triggers:
   transfer_event:
     type: webhook
+    title: Transfers you send
+    where: "Paystack keeps one webhook address: give it the payments one. Transfers still reach Taskiem, which checks Paystack for them."
     verify: { scheme: hmac_sha512, header: x-paystack-signature, secret_field: secret_key }
     events: [transfer.success, transfer.failed, transfer.reversed]
     event_type: =body.event
@@ -251,9 +355,249 @@ triggers:
     poll: { action: list_transfers, since: from, items: =output.data, event: "='transfer.' + item.status", every: 5m }
   charge_event:
     type: webhook
+    title: Payments you receive
+    where: "Paystack dashboard → Settings → API Keys & Webhooks → Live Webhook URL (Paystack keeps one address: use this one)"
     verify: { scheme: hmac_sha512, header: x-paystack-signature, secret_field: secret_key }
-    events: [charge.success]
+    # Refund events come to the same address (Paystack sends every event to
+    # its one webhook URL). They name the payment refunded in
+    # transaction_reference, not reference (docs-v2.paystack.com/docs/payments/refunds/,
+    # "Listen to notifications").
+    events: [charge.success, bank.transfer.rejected, refund.pending, refund.processing, refund.processed, refund.failed]
     event_type: =body.event
-    dedup: =body.data.reference + ':' + body.event
-    correlation: =body.data.reference
+    dedup: "=body.event.startsWith('refund.') ? body.data.transaction_reference + ':' + body.event + ':' + string(body.data.amount) : body.data.reference + ':' + body.event"
+    # A payment into a customer's dedicated account (authorization.channel
+    # dedicated_nuban, as Paystack's dedicated virtual accounts guide shows
+    # it) correlates on the customer's code, the account's reference.
+    correlation: >-
+      =body.event.startsWith('refund.') ? body.data.transaction_reference
+      : body.event == 'charge.success' && has(body.data.authorization) && type(body.data.authorization) == map
+      && has(body.data.authorization.channel) && body.data.authorization.channel == 'dedicated_nuban'
+      && has(body.data.customer) && type(body.data.customer) == map && has(body.data.customer.customer_code) ? body.data.customer.customer_code
+      : body.data.reference
     poll: { action: list_transactions, since: from, items: =output.data, event: "='charge.success'", every: 5m }
+# What Paystack can do in Taskiem's words (rule 16, schemas/capabilities-v1.json).
+capabilities:
+  balance:
+    action: check_balance
+    input: {}
+    output:
+      available_kobo: "=sum(output.balances.filter(b, b.currency == input.currency).map(b, b.balance))"
+      currency: =input.currency
+    unsupported: [account]
+  resolve_account:
+    action: resolve_account
+    input: { account_number: "=input.account_number", bank_code: "=input.bank_code" }
+    output: { account_name: "=output.account_name" }
+  list_banks:
+    action: list_banks
+    input: {}
+    output: { banks: "=output.banks.map(b, {'code': b.code, 'name': b.name})" }
+  pay_bank:
+    # A bank account is paid through a saved recipient: two calls, each
+    # exactly once under its own key.
+    steps:
+      - id: recipient
+        action: create_recipient
+        input: { account_number: "=input.account_number", bank_code: "=input.bank_code", name: "=input.account_name" }
+      - id: transfer
+        action: transfer
+        input: { amount: "=input.amount_kobo", recipient: "=steps.recipient.output.recipient_code", reason: "=input.narration", currency: "=input.currency" }
+    output:
+      payout_id: =output.reference
+      status: "=output.status == 'success' ? 'settled' : output.status == 'pending' ? 'pending' : 'failed'"
+      reason: "=output.status == 'otp' ? optional.of('otp_enabled') : output.status == 'reversed' ? optional.of('reversed') : optional.none()"
+    unsupported: [source]
+    settles_by: { trigger: transfer_event, lookup: get_payout }
+    notes: With OTP on transfers turned on in Paystack, a transfer waits for a code Taskiem cannot give; it is reported failed with reason otp_enabled.
+  get_payout:
+    action: verify_transfer
+    input: { reference: "=input.payout_id" }
+    output:
+      status: "=output.status == 'success' ? 'settled' : output.status == 'reversed' ? 'reversed' : output.status == 'pending' ? 'pending' : 'failed'"
+      reason: "=output.status == 'otp' ? optional.of('otp_enabled') : output.status == 'not_found' ? optional.of('not_found') : optional.none()"
+  collect_link:
+    action: initialize_transaction
+    input:
+      amount: =input.amount_kobo
+      email: =input.customer.email
+      currency: =input.currency
+      callback_url: =input.?return_url
+      metadata: "={'description': input.description}"
+    output: { payment_url: "=output.authorization_url", payment_id: "=output.reference" }
+    requires: [customer.email]
+    ignores: [customer.name, customer.phone, customer.bvn, customer.nin]
+  collect_transfer:
+    action: pay_with_transfer
+    input:
+      amount: =input.amount_kobo
+      email: =input.customer.email
+      expires_minutes: =input.?expires_minutes
+      metadata: "={'description': input.description}"
+    output:
+      payment_id: =output.reference
+      account_number: =output.account_number
+      bank_name: =output.bank_name
+      account_name: =output.?account_name
+      amount_kobo: =output.amount
+      expires_at: =output.expires_at
+    requires: [customer.email]
+    ignores: [customer.name, customer.phone, customer.bvn, customer.nin]
+    fixed: { currency: NGN }
+    transfer: { on_late: returned, on_wrong_amount: returned, min_minutes: 15, max_minutes: 480, default_minutes: 480 }
+    notes: >-
+      Pay with Transfer must be turned on for the business by Paystack's support. A transfer
+      of another amount, or after the account expires, is refunded to the payer by Paystack
+      (bank.transfer.rejected for a wrong amount).
+  get_payment:
+    action: verify_charge
+    input: { reference: "=input.payment_id" }
+    output:
+      status: "=output.status == 'success' ? 'paid' : output.status == 'reversed' ? 'refunded' : output.status in ['failed', 'abandoned'] ? 'failed' : 'pending'"
+      amount_kobo: =output.?amount
+      currency: =output.?currency
+  refund:
+    action: refund_transaction
+    input: { reference: "=input.payment_id", merchant_note: "=input.?reason" }
+    output:
+      # A payment refunded before answers no refund id: the payment's reference stands for it.
+      refund_id: "=has(output.refund_id) ? string(output.refund_id) : input.payment_id"
+      status: "=output.status in ['processed', 'already'] ? 'refunded' : output.status == 'failed' ? 'failed' : 'pending'"
+      amount_kobo: =output.?amount
+    unsupported: [amount_kobo]
+  virtual_account:
+    # Paystack names the account "<business name>/<customer's name>" itself
+    # (custom naming is a request to its support), so the customer's name
+    # is the child's or tenant's and account_name is not sent. The first
+    # word is the first name, the rest the last.
+    action: create_dedicated_account
+    input:
+      email: =input.customer.email
+      first_name: "=input.customer.name.split(' ').filter(w, w != '')[0]"
+      last_name: "=[input.customer.name.split(' ').filter(w, w != '')].map(ws, size(ws) > 1 ? ws.slice(1, size(ws)).join(' ') : ws[0])[0]"
+      phone: =input.customer.?phone
+    output:
+      account_number: =output.account_number
+      bank_name: =output.bank_name
+      account_name: =output.?account_name
+      reference: =output.customer_code
+    requires: [customer.email]
+    ignores: [account_name, account, customer.bvn, customer.nin]
+    unsafe: true
+    notes: >-
+      One account per customer email, so each customer (each student) needs an email of
+      their own. Only for registered Nigerian businesses that have gone live; businesses in
+      financial services, betting and general services must validate each customer first,
+      which Taskiem does not do. At most 1,000 accounts unless Paystack raises the limit.
+      Paystack charges 1%, capped at NGN 300, per payment.
+  list_credits:
+    # Payments into dedicated accounts among the business's successful
+    # payments: channel dedicated_nuban, known by the customer's code. Each
+    # is the transaction Paystack sends as charge.success, with the same
+    # reference (credit_id). The fee (fees) is not mapped: its unit and
+    # whether it is taken from the amount are not documented.
+    action: list_payments
+    input: { from: "=input.since", to: "=input.?until" }
+    output:
+      credits: >-
+        =output.data.filter(t, has(t.authorization) && type(t.authorization) == map && has(t.authorization.channel)
+        && t.authorization.channel == 'dedicated_nuban' && has(t.customer) && type(t.customer) == map && has(t.customer.customer_code))
+        .map(t, {'reference': t.customer.customer_code, 'credit_id': t.reference, 'amount_kobo': int(t.amount),
+        ?'currency': has(t.currency) && t.currency != null ? optional.of(t.currency) : optional.none(),
+        ?'account_number': has(t.authorization.receiver_bank_account_number) && t.authorization.receiver_bank_account_number != null ? optional.of(t.authorization.receiver_bank_account_number) : optional.none(),
+        ?'payer_name': has(t.authorization.sender_name) && t.authorization.sender_name != null ? optional.of(t.authorization.sender_name) : optional.none(),
+        ?'payer_account': has(t.authorization.sender_bank_account_number) && t.authorization.sender_bank_account_number != null ? optional.of(t.authorization.sender_bank_account_number) : optional.none(),
+        ?'payer_bank': has(t.authorization.sender_bank) && t.authorization.sender_bank != null ? optional.of(t.authorization.sender_bank) : optional.none(),
+        ?'narration': has(t.authorization.narration) && t.authorization.narration != null ? optional.of(t.authorization.narration) : optional.none(),
+        ?'occurred_at': has(t.paid_at) && t.paid_at != null ? optional.of(t.paid_at) : optional.none()})
+      truncated: =output.?truncated
+    unsupported: [account]
+events:
+  payout.settled:
+    trigger: transfer_event
+    when: =body.event == 'transfer.success'
+    fields: { payout_id: "=body.data.reference", amount_kobo: "=body.data.?amount" }
+  payout.failed:
+    trigger: transfer_event
+    when: =body.event == 'transfer.failed'
+    fields: { payout_id: "=body.data.reference", reason: "=body.data.?reason" }
+  payout.reversed:
+    trigger: transfer_event
+    when: =body.event == 'transfer.reversed'
+    fields: { payout_id: "=body.data.reference", reason: "=body.data.?reason" }
+  payment.received:
+    trigger: charge_event
+    # Not a payment into a customer's dedicated account: that is
+    # virtual_account.credited.
+    when: >-
+      =body.event == 'charge.success' && !(has(body.data.authorization) && type(body.data.authorization) == map
+      && has(body.data.authorization.channel) && body.data.authorization.channel == 'dedicated_nuban'
+      && has(body.data.customer) && type(body.data.customer) == map && has(body.data.customer.customer_code))
+    fields: { payment_id: "=body.data.reference", amount_kobo: "=body.data.amount", currency: "=body.data.?currency", paid_at: "=body.data.?paid_at" }
+  virtual_account.credited:
+    # A transfer into a customer's dedicated account: charge.success with
+    # authorization.channel dedicated_nuban, and the payer in the
+    # authorization (sender_name, sender_bank, sender_bank_account_number,
+    # masked, narration, receiver_bank_account_number), as the dedicated
+    # virtual accounts guide's example shows. amount is in kobo as for
+    # every Paystack charge; fees is not mapped (unit and whether it is
+    # deducted from the amount are not documented).
+    trigger: charge_event
+    when: >-
+      =body.event == 'charge.success' && has(body.data.authorization) && type(body.data.authorization) == map
+      && has(body.data.authorization.channel) && body.data.authorization.channel == 'dedicated_nuban'
+      && has(body.data.customer) && type(body.data.customer) == map && has(body.data.customer.customer_code)
+    fields:
+      reference: =body.data.customer.customer_code
+      credit_id: =body.data.reference
+      amount_kobo: =body.data.amount
+      currency: =body.data.?currency
+      account_number: =body.data.authorization.?receiver_bank_account_number
+      payer_name: =body.data.authorization.?sender_name
+      payer_account: =body.data.authorization.?sender_bank_account_number
+      payer_bank: =body.data.authorization.?sender_bank
+      narration: =body.data.authorization.?narration
+      occurred_at: =body.data.?paid_at
+  payment.returned:
+    # Paystack's documentation describes the event (an incorrect amount, or
+    # a payer its fraud checks flagged) without an example body; the
+    # reference is read as in its other charge events. Confirm in sandbox.
+    trigger: charge_event
+    when: =body.event == 'bank.transfer.rejected'
+    fields: { payment_id: "=body.data.reference", amount_kobo: "=body.data.?amount", reason: "='other'" }
+  # Refunds, from Paystack's public documentation (docs-v2.paystack.com,
+  # read 23 October 2026): the events are listed on
+  # https://docs-v2.paystack.com/docs/payments/webhooks/ (refund.pending,
+  # refund.processing, refund.processed, refund.failed), and one example
+  # body, refund.pending, is on
+  # https://docs-v2.paystack.com/docs/payments/refunds/#listen-to-notifications
+  # (data: status, transaction_reference, refund_reference (null there),
+  # amount as a string, currency, processor, customer). The other three are
+  # read the same way. amount is read in the currency's subunit, as the
+  # Create Refund API takes it (https://docs-v2.paystack.com/docs/api/refund/);
+  # the webhook example does not say. A failed refund's reason is not
+  # documented and is left out. refund.processing (the processor has it) is
+  # still pending. Confirm in sandbox.
+  refund.pending:
+    trigger: charge_event
+    when: =body.event in ['refund.pending', 'refund.processing']
+    fields:
+      payment_id: =body.data.transaction_reference
+      refund_id: =body.data.?refund_reference
+      amount_kobo: "=has(body.data.amount) && body.data.amount != null ? optional.of(int(body.data.amount)) : optional.none()"
+      currency: =body.data.?currency
+  refund.processed:
+    trigger: charge_event
+    when: =body.event == 'refund.processed'
+    fields:
+      payment_id: =body.data.transaction_reference
+      refund_id: =body.data.?refund_reference
+      amount_kobo: "=has(body.data.amount) && body.data.amount != null ? optional.of(int(body.data.amount)) : optional.none()"
+      currency: =body.data.?currency
+  refund.failed:
+    trigger: charge_event
+    when: =body.event == 'refund.failed'
+    fields:
+      payment_id: =body.data.transaction_reference
+      refund_id: =body.data.?refund_reference
+      amount_kobo: "=has(body.data.amount) && body.data.amount != null ? optional.of(int(body.data.amount)) : optional.none()"
+      currency: =body.data.?currency

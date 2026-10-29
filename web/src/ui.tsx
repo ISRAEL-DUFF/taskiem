@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Link } from "react-router-dom";
+import { onScreen, toast } from "./toast";
 import { ApiError } from "./api";
 import { Icon } from "./icons";
 import { redact } from "./lib/timeline";
@@ -34,12 +36,20 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], poll = false
   return { data, error, reload: useCallback(() => setTick((n) => n + 1), []) };
 }
 
+/** Where each action's error is shown, for a toast's Show me. */
+const anchors = new WeakMap<object, string>();
+
+/** An error's text for people. */
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null;
   const e = error instanceof ApiError ? error : null;
   const msg = e ? e.message : error instanceof Error ? error.message : String(error);
   return (
-    <div className="error" role="alert">
+    <div className="error" role="alert" id={typeof error === "object" ? anchors.get(error) : undefined}>
       {msg}
       {e && e.problems.length > 0 && (
         <ul>
@@ -171,28 +181,126 @@ export function useScrollableTables(box: RefObject<HTMLElement | null>) {
         }
       });
     };
+    // A table widens when rows are added, when text in a cell changes in
+    // place (React updates text nodes without adding any), and when the
+    // page's font finishes loading: each is checked again.
     const watch = new MutationObserver(mark);
-    watch.observe(root, { childList: true, subtree: true });
+    watch.observe(root, { childList: true, characterData: true, subtree: true });
+    const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(mark) : null;
+    sizes?.observe(root);
     window.addEventListener("resize", mark);
+    void document.fonts?.ready.then(mark);
     mark();
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
+      sizes?.disconnect();
       window.removeEventListener("resize", mark);
     };
   }, [box]);
 }
 
-/** A page's title, a one-line description of what it is for, and its main actions. */
+/** A page's title, a one-line description of what it is for, and its main
+ * actions. On phones the description folds behind an "About this page"
+ * button so the page opens on what it shows. */
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  const [about, setAbout] = useState(false);
+  const id = useId();
   return (
     <div className="page-header">
       <div className="page-heading">
         <h1>{title}</h1>
-        {description && <p className="page-desc">{description}</p>}
+        {description && (
+          <>
+            <button type="button" className="about-page" aria-label="About this page" aria-expanded={about} aria-controls={id} onClick={() => setAbout(!about)}>
+              <Icon name="info" />
+            </button>
+            <p className={about ? "page-desc open" : "page-desc"} id={id}>
+              {description}
+            </p>
+          </>
+        )}
       </div>
       {actions && <div className="page-actions">{actions}</div>}
     </div>
+  );
+}
+
+/** A list of rows that each open something, as on Home (the mockups):
+ * an icon on a tint, a title with a line under it, figures on the right. */
+export function Items({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <ul className="items" aria-label={label}>
+      {children}
+    </ul>
+  );
+}
+
+/** One row of Items. `tone` tints the icon: warn (amber), danger, ok, info, or the brand's.
+ * `side` sits at the end of the title line (an amount, a time); `sideSub` under the text (a status). */
+export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid, className }: {
+  to: string;
+  icon: string;
+  tone?: "warn" | "danger" | "ok" | "info" | "muted";
+  title: ReactNode;
+  sub?: ReactNode;
+  side?: ReactNode;
+  sideSub?: ReactNode;
+  extra?: ReactNode;
+  testid?: string;
+  className?: string;
+}) {
+  return (
+    <li className={className} data-testid={testid}>
+      <Link className="item" to={to}>
+        <span className={tone ? `list-icon ${tone}` : "list-icon"}>
+          <Icon name={icon} />
+        </span>
+        <span className="grow">
+          <span className="item-top">
+            <span className="title">{title}</span>
+            {side && <span className="item-figure">{side}</span>}
+          </span>
+          {sub && <span className="sub">{sub}</span>}
+          {extra}
+          {sideSub && <span className="item-tag">{sideSub}</span>}
+        </span>
+        <Icon name="chevron" className="go" />
+      </Link>
+    </li>
+  );
+}
+
+/** One row of Items with its own buttons instead of a link (a member, a
+ * channel, a key): an icon or a letter on a tint, a title with something
+ * at its end, lines under it, and the actions under those. */
+export function Row({ icon, letter, tone, title, side, sub, children, testid, className, attrs }: {
+  icon?: string;
+  letter?: string;
+  tone?: "warn" | "danger" | "ok" | "info" | "muted";
+  title: ReactNode;
+  side?: ReactNode;
+  sub?: ReactNode;
+  children?: ReactNode;
+  testid?: string;
+  className?: string;
+  /** More attributes for the row, such as data-status for tests. */
+  attrs?: Record<string, string>;
+}) {
+  return (
+    <li className={className ? `act-row ${className}` : "act-row"} data-testid={testid} {...attrs}>
+      <span className={tone ? `list-icon ${tone}` : "list-icon"} aria-hidden="true">
+        {letter ? letter.slice(0, 1).toUpperCase() : <Icon name={icon ?? "more"} />}
+      </span>
+      <div className="grow">
+        <div className="item-top">
+          <span className="title">{title}</span>
+          {side}
+        </div>
+        {sub}
+        {children && <div className="row-actions">{children}</div>}
+      </div>
+    </li>
   );
 }
 
@@ -242,27 +350,53 @@ export function useLiveRefresh(reload: () => void) {
 }
 
 /** Runs an async action with a busy flag and an error. */
-export function useAction(): { busy: boolean; error: unknown; run: (fn: () => Promise<unknown>) => Promise<boolean>; clear: () => void } {
+let actionSeq = 0;
+
+/**
+ * An action a person starts (save, publish, upload). run(fn, success)
+ * says success in a toast ("Saved"), or nothing when it is false (the
+ * page shows the result, or moves on). An error is shown where the page
+ * puts its ErrorBox, and in a toast too when that box is not on screen,
+ * with Show me (no-technical-steps N12).
+ */
+export function useAction(): {
+  busy: boolean;
+  error: unknown;
+  run: (fn: () => Promise<unknown>, success: string | false) => Promise<boolean>;
+  clear: () => void;
+} {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const run = useCallback(async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await fn();
-      return true;
-    } catch (e) {
-      setError(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const [anchor] = useState(() => `action-error-${++actionSeq}`);
+  const run = useCallback(
+    async (fn: () => Promise<unknown>, success: string | false) => {
+      setBusy(true);
+      setError(undefined);
+      try {
+        await fn();
+        if (success) toast(success);
+        return true;
+      } catch (e) {
+        if (typeof e === "object" && e !== null) anchors.set(e, anchor);
+        setError(e);
+        // After the page has drawn the error: toast it if it cannot be seen.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (!onScreen(anchor)) toast(errorText(e), "error", document.getElementById(anchor) ? { target: anchor } : {});
+          }),
+        );
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [anchor],
+  );
   return { busy, error, run, clear: () => setError(undefined) };
 }
 
 /** A JSON text area that reports parse errors and only emits valid values. */
-export function JsonInput({ value, onChange, rows = 6 }: { value: unknown; onChange: (v: unknown) => void; rows?: number }) {
+export function JsonInput({ value, onChange, rows = 6, label }: { value: unknown; onChange: (v: unknown) => void; rows?: number; label?: string }) {
   const [text, setText] = useState(() => (value === undefined ? "" : JSON.stringify(value, null, 2)));
   const [bad, setBad] = useState(false);
   const last = useRef(value);
@@ -279,6 +413,7 @@ export function JsonInput({ value, onChange, rows = 6 }: { value: unknown; onCha
         className="mono"
         rows={rows}
         value={text}
+        aria-label={label}
         spellCheck={false}
         onChange={(e) => {
           setText(e.target.value);

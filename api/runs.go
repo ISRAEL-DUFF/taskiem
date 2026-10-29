@@ -269,7 +269,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, "requires "+PermPIIReveal)
 			return
 		}
-		if err := s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, "pii.reveal", "run:"+ref.ID.String(), nil) }); err != nil {
+		if err := s.tx(r, func(tx pgx.Tx) error { return auditRevealOnce(r, tx, "run:"+ref.ID.String()) }); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -288,9 +288,36 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	forks.Children = nonNil(forks.Children)
+	forks.Children, forks.Subflows = nonNil(forks.Children), nonNil(forks.Subflows)
 	writeJSON(w, http.StatusOK, map[string]any{"run": sum, "events": nonNil(events), "revealed": reveal, "forks": forks,
 		"plain_errors": s.plainRunErrors(r, ref.ID, events)})
+}
+
+// revealWindow is how long one audited reveal covers the same person
+// revealing the same thing again: a page that refreshes a revealed run
+// must not write an entry per fetch.
+const revealWindow = 10 * time.Minute
+
+// auditRevealOnce audits a pii.reveal of target unless the same actor's
+// reveal of it is already in the chain within revealWindow.
+func auditRevealOnce(r *http.Request, tx pgx.Tx, target string) error {
+	p := principalFrom(r.Context())
+	var seen bool
+	if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'pii.reveal' AND target = $2
+		AND actor_id = $3 AND actor_type = $4 AND at > now() - make_interval(secs => $5))`,
+		p.TenantID, target, p.Actor(), p.ActorType(), revealWindow.Seconds()).Scan(&seen); err != nil {
+		return err
+	}
+	if seen {
+		return nil
+	}
+	return auditTx(r, tx, "pii.reveal", target, nil)
+}
+
+type cancelRunReq struct {
+	// Reverse runs the compensations of the run's completed steps, newest
+	// first, before it ends (decision 0054). Omitted: true.
+	Reverse *bool `json:"reverse,omitempty"`
 }
 
 func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
@@ -299,11 +326,19 @@ func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.Store.CancelRun(r.Context(), ref, principalFrom(r.Context()).Actor()); err != nil {
+	var req cancelRunReq
+	if err := decodeOptional(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, "run.cancel", "run:"+ref.ID.String(), nil) }); err != nil {
+	reverse := req.Reverse == nil || *req.Reverse
+	if err := s.Store.CancelRun(r.Context(), ref, principalFrom(r.Context()).Actor(), reverse); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		return auditTx(r, tx, "run.cancel", "run:"+ref.ID.String(), map[string]any{"reverse": reverse})
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -349,13 +384,18 @@ func (s *Server) resolveStep(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": ref.ID, "step": step, "status": st})
 }
 
+// runDefinitionSQL is the definition a run runs (from runs r and
+// workflow_versions wv): its pinned expansion when its version has
+// capability steps, whose provider steps its history names.
+const runDefinitionSQL = `COALESCE((SELECT e.definition FROM workflow_expansions e WHERE e.workflow_id = r.workflow_id AND e.version = r.version AND e.digest = r.expansion), wv.definition)`
+
 // plainRunErrors says each failed step's last error in plain words, by
 // step instance, naming the step by its name (no-technical-steps N5).
 func (s *Server) plainRunErrors(r *http.Request, run uuid.UUID, events []history.Event) map[string]string {
 	out := map[string]string{}
 	var def []byte
 	_ = s.tx(r, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `SELECT wv.definition FROM runs r JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version WHERE r.id = $1`, run).Scan(&def)
+		return tx.QueryRow(r.Context(), `SELECT `+runDefinitionSQL+` FROM runs r JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version WHERE r.id = $1`, run).Scan(&def)
 	})
 	steps := plain.StepsOf(def)
 	for _, e := range events {

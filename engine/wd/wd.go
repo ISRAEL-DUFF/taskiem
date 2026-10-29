@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
 	"github.com/israel-duff/taskiem/schemas"
@@ -50,7 +51,11 @@ func Validate(doc []byte) []Problem {
 	if err != nil {
 		return []Problem{{Path: "/", Message: err.Error()}}
 	}
-	return append(append(checkExpressions(d), checkUSSD(d)...), checkForms(d)...)
+	var out []Problem
+	for _, probs := range [][]Problem{checkExpressions(d), checkUSSD(d), checkForms(d), checkCapabilities(d), checkTemplates(d), checkCallbacks(d), checkWebhook(d), checkSubflows(d), checkAI(d), checkOutputs(d), checkSettings(d)} {
+		out = append(out, probs...)
+	}
+	return out
 }
 
 type validator struct {
@@ -174,6 +179,11 @@ func (v *validator) secretsInStep(p string, st map[string]any) {
 			continue // nested scopes are checked on their own
 		case "config":
 			switch st["type"] {
+			case "respond":
+				// An answer to the caller is recorded in history and sent
+				// outside: no secret may be in it.
+				v.forbidSecrets(p+"/config", val)
+				continue
 			case "branch", "parallel", "foreach":
 				// only the control fields themselves; nested steps are checked separately
 				cfg := val.(map[string]any)
@@ -221,7 +231,7 @@ func (v *validator) walkSecrets(path, rel string, val any) {
 func (v *validator) forbidSecrets(path string, val any) { v.walkSecrets(path, "/forbidden", val) }
 
 func (v *validator) secretsOutsideSteps(root map[string]any) {
-	for _, k := range []string{"trigger", "settings", "inputs"} {
+	for _, k := range []string{"trigger", "settings", "inputs", "outputs"} {
 		if val, ok := root[k]; ok {
 			v.forbidSecrets("/"+k, val)
 		}
@@ -269,6 +279,20 @@ func findCycle(steps []any, graph map[string][]string) []string {
 		id := s.(map[string]any)["id"].(string)
 		if color[id] == white && visit(id) {
 			return cycle
+		}
+	}
+	return nil
+}
+
+// MinRetention is the shortest retention a workflow may set: a run's
+// history, and the approvals in it, are kept at least this long after it
+// ends (Atlas part D findings), as a tenant's default retention is.
+const MinRetention = 24 * time.Hour
+
+func checkSettings(d *Definition) []Problem {
+	if r := d.Settings.Retention; r != "" {
+		if dur, err := ParseDuration(r); err != nil || dur < MinRetention {
+			return []Problem{{Path: "/settings/retention", Message: fmt.Sprintf("retention %q is shorter than a day: runs are kept at least a day after they end", r)}}
 		}
 	}
 	return nil

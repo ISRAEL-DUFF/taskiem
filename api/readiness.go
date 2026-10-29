@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -14,10 +15,15 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/ai/builder"
+	"github.com/israel-duff/taskiem/engine/capability"
+	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/policy"
+	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // Readiness (no-technical-steps N3): what a workflow needs before it can
@@ -34,6 +40,10 @@ var readyExpr = expr.MustNewWithRoots(expr.Roots...)
 type readyNeed = builder.Need
 
 type readyStep = builder.NeedStep
+
+// readyKey identifies a need: what, by which name, of which connector
+// (or capability:<uses>), in which environment.
+type readyKey struct{ kind, name, connector, env string }
 
 // readyEnvs are the environments a publish deploys to, and the one whose
 // gaps block it: prod when it is among them (dev is a rehearsal), else
@@ -57,28 +67,60 @@ func readyEnvs(ctx context.Context, tx pgx.Tx) (envs []string, blocking map[stri
 // readiness lists what def needs in each of envs, in the business's tenant
 // scope. l is the language of the messages.
 func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def []byte, envs []string, blocking map[string]bool, l lang.Tag) ([]readyNeed, error) {
+	return s.readinessWith(ctx, tx, tenant, def, nil, envs, blocking, l)
+}
+
+// readinessWith is readiness with the templates a saved version pinned;
+// nil finds them in the library.
+func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def []byte, find expansion.Templates, envs []string, blocking map[string]bool, l lang.Tag) ([]readyNeed, error) {
 	// A definition that does not load needs nothing yet: its own problems
 	// are reported by its checks.
 	d, loadErr := wd.Load(def)
 	if loadErr != nil {
 		return []readyNeed{}, nil //nolint:nilerr // reported by the publishing checks instead
 	}
-	reg, err := s.Registry.For(ctx, tenant.String())
+	// A template's needs are the workflow's (decision 0047): read the
+	// expanded definition, and name each need's step as the canvas shows
+	// it, the template step it came from.
+	written := d
+	if d.HasTemplates() {
+		if find == nil {
+			find = runtime.Callables(ctx, tx, templates.Default())
+		}
+		exp, err := expansion.ExpandDefinition(d, find)
+		if err != nil {
+			return []readyNeed{}, nil //nolint:nilerr // reported by the publishing checks instead
+		}
+		d = exp
+	}
+	shown := func(st *wd.Step) *wd.Step {
+		if st == nil || st.Origin == nil {
+			return st
+		}
+		top, _, _ := strings.Cut(st.Origin.Step, "__")
+		if t := written.Step(top); t != nil {
+			return t
+		}
+		return st
+	}
+	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String()) // manifests only: nothing is compiled
 	if err != nil {
 		return nil, err
 	}
-	type key struct{ kind, name, connector, env string }
+	type key = readyKey
 	found := map[key]*readyNeed{}
 	var order []key
 	add := func(k key, n readyNeed, st *wd.Step) {
 		got := found[k]
 		if got == nil {
 			n.Kind, n.Name, n.Connector, n.Environment = k.kind, k.name, k.connector, k.env
+			n.Steps = []readyStep{}
 			n.Blocking = n.Blocking && blocking[k.env]
 			found[k] = &n
 			order = append(order, k)
 			got = &n
 		}
+		st = shown(st)
 		if st != nil && !slices.ContainsFunc(got.Steps, func(x readyStep) bool { return x.ID == st.ID }) {
 			got.Steps = append(got.Steps, readyStep{ID: st.ID, Name: stepTitle(st)})
 		}
@@ -97,6 +139,7 @@ func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def
 	}
 	vars, secs := map[string][]*wd.Step{}, map[string][]*wd.Step{}
 	var tables, roles []use
+	var caps []*wd.Step // capability steps: their connection is any rail that can
 	var policies []use
 	readExprs := func(st *wd.Step, v any) {
 		walkExpressions(v, func(src string) {
@@ -135,6 +178,10 @@ func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def
 		}
 		if st.Form != nil && st.Form.To.Role != "" {
 			roles = append(roles, use{st, st.Form.To.Role})
+		}
+		if st.Type == "capability" {
+			caps = append(caps, st)
+			return
 		}
 		if st.Connector == "" {
 			return
@@ -217,6 +264,16 @@ func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def
 			add(key{"connection", c.name, c.connector, env}, readyNeed{Service: c.service, Problem: problem, Blocking: true,
 				Message: needMessage(l, "connection", problem, c.service, c.name)}, c.step)
 		}
+		if len(caps) > 0 {
+			if err := capabilityNeeds(ctx, tx, l, env, caps, reg, add); err != nil {
+				return nil, err
+			}
+		}
+		if d.Trigger.Type == "capability_event" {
+			if err := eventNeeds(ctx, tx, l, env, d.Trigger.Config, reg, add); err != nil {
+				return nil, err
+			}
+		}
 		for n, steps := range vars {
 			var ok bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM variables WHERE environment = $1 AND name = $2)`, env, n).Scan(&ok); err != nil {
@@ -245,12 +302,16 @@ func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def
 				return nil, err
 			}
 			if !ok {
-				add(key{"table", u.name, "", env}, readyNeed{Problem: "missing", Blocking: true, Message: needMessage(l, "table", "missing", "", u.name)}, u.step)
+				n := readyNeed{Problem: "missing", Blocking: true, Message: needMessage(l, "table", "missing", "", u.name)}
+				if spec := builder.TableFor(d, u.name); len(spec.Columns) > 0 {
+					n.Table = &spec
+				}
+				add(key{"table", u.name, "", env}, n, u.step)
 			}
 		}
 	}
 	// Roles are the business's, not an environment's: reported once, for
-	// the environment that blocks (or the first).
+	// the environment that blocks (or the first). So are form fields.
 	if len(envs) > 0 {
 		roleEnv := envs[0]
 		for _, e := range envs {
@@ -258,6 +319,10 @@ func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def
 				roleEnv = e
 				break
 			}
+		}
+		// A form asking people for their chat id (N11): nobody knows it.
+		for _, f := range chatIDFields(d) {
+			add(key{"field", f.name, "", roleEnv}, readyNeed{Problem: "chat_id", Message: tr(l, "ready.chat_id", "field", f.label)}, f.step)
 		}
 		for _, u := range roles {
 			if u.name == "owner" {
@@ -278,6 +343,55 @@ func (s *Server) readiness(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Blocking && !out[j].Blocking })
 	return out, nil
+}
+
+// chatIDWords are what a field asking for a chat app's id or username is
+// called, its name or title in lower case with _ and - as spaces.
+var chatIDWords = regexp.MustCompile(`\b(chat ?id|telegram (chat |user ?)?(id|name|handle)|telegram username|tg (chat |user ?)?id|whatsapp id)\b`)
+
+type chatIDField struct {
+	name, label string
+	step        *wd.Step
+}
+
+// chatIDFields are the fields of a form trigger or form step that ask for
+// a chat id or a Telegram username: people do not know theirs, and a bot
+// cannot write to a username. Messages to them go by phone (notify@1
+// message), on the app they choose with the business's link.
+func chatIDFields(d *wd.Definition) []chatIDField {
+	var out []chatIDField
+	check := func(schema any, st *wd.Step) {
+		m, _ := schema.(map[string]any)
+		props, _ := m["properties"].(map[string]any)
+		names := make([]string, 0, len(props))
+		for n := range props {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			p, _ := props[n].(map[string]any)
+			title, _ := p["title"].(string)
+			text := strings.ToLower(strings.NewReplacer("_", " ", "-", " ").Replace(n + " " + title))
+			if !chatIDWords.MatchString(text) {
+				continue
+			}
+			label := title
+			if label == "" {
+				label = humanName(n)
+			}
+			out = append(out, chatIDField{name: n, label: label, step: st})
+		}
+	}
+	if d.Trigger.Type == "form" {
+		schema, _ := d.InputsSchema()
+		check(schema, nil)
+	}
+	d.Walk(func(st *wd.Step) {
+		if st.Form != nil {
+			check(st.Form.Schema, st)
+		}
+	})
+	return out
 }
 
 // stepTitle is a step's name, or its id.
@@ -384,7 +498,11 @@ func (s *Server) checkReady(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID
 	if err != nil {
 		return err
 	}
-	needs, err := s.readiness(ctx, tx, tenant, def, envs, blocking, lang.EN)
+	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, runtime.Callables(ctx, tx, templates.Default()))
+	if err != nil {
+		return err
+	}
+	needs, err := s.readinessWith(ctx, tx, tenant, def, find, envs, blocking, lang.EN)
 	if err != nil {
 		return err
 	}
@@ -412,7 +530,11 @@ func (s *Server) versionReadiness(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		needs, err = s.readiness(r.Context(), tx, p.TenantID, def, envs, blocking, lang.EN)
+		find, _, err := runtime.PinnedTemplates(r.Context(), tx, wf, v, runtime.Callables(r.Context(), tx, templates.Default()))
+		if err != nil {
+			return err
+		}
+		needs, err = s.readinessWith(r.Context(), tx, p.TenantID, def, find, envs, blocking, lang.EN)
 		return err
 	})
 	if err != nil {
@@ -517,4 +639,140 @@ func (s *Server) listApproverRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"roles": out, "members": members})
+}
+
+// capabilityNeeds finds what capability steps need in env: a connection
+// whose rail can do what they do, resolved as a run will resolve it
+// (engine/expansion).
+func capabilityNeeds(ctx context.Context, tx pgx.Tx, l lang.Tag, env string, steps []*wd.Step, reg connector.Lookup,
+	add func(k readyKey, n readyNeed, st *wd.Step)) error {
+	rows, err := tx.Query(ctx, `SELECT name, connector FROM connections WHERE environment = $1 AND status = 'active' ORDER BY name`, env)
+	if err != nil {
+		return err
+	}
+	conns, err := pgx.CollectRows(rows, pgx.RowToStructByPos[expansion.Connection])
+	if err != nil {
+		return err
+	}
+	resolve := expansion.ResolverFor(conns, reg)
+	for _, st := range steps {
+		rail, err := resolve(st.Connection, st.Uses)
+		if err == nil {
+			// Paystack's Pay with Transfer is turned on per business by its
+			// support: worth saying until a transfer has been collected.
+			if st.Uses == "collect_transfer" && strings.HasPrefix(rail.Ref, "paystack@") {
+				seen, err := transfersSeen(ctx, tx, "paystack", rail.Connection)
+				if err != nil {
+					return err
+				}
+				if !seen {
+					add(readyKey{"connection", rail.Connection, "paystack", env},
+						readyNeed{Service: rail.Name, Problem: "support", Message: tr(l, "ready.paystack_transfer"), Capability: st.Uses}, st)
+				}
+			}
+			continue
+		}
+		uses := st.Uses
+		problem, msg := "cannot", err.Error()
+		switch {
+		case errors.Is(err, expansion.ErrNoConnection):
+			problem = "missing"
+			msg = tr(l, "ready.connection_missing", "service", railService(uses))
+		case strings.HasPrefix(msg, "several connections"):
+			problem = "ambiguous"
+		}
+		msg = strings.TrimPrefix(msg, expansion.ErrNoConnection.Error()+": ")
+		if msg != "" {
+			msg = strings.ToUpper(msg[:1]) + msg[1:]
+		}
+		add(readyKey{"connection", st.Connection, "capability:" + uses, env},
+			readyNeed{Service: railService(uses), Problem: problem, Blocking: true, Message: msg, Capability: uses, Rails: railsFor(reg, uses)}, st)
+	}
+	return nil
+}
+
+// transfersSeen reports whether a connection has collected a payment by
+// transfer: a one-time account it opened for an invoice (status open or
+// later), the sign that the rail has turned the feature on for the
+// business.
+func transfersSeen(ctx context.Context, tx pgx.Tx, connector, name string) (bool, error) {
+	var seen bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_invoice_accounts WHERE connector = $1 AND connection = $2 AND kind = 'transfer' AND status IN ('open', 'paid', 'returned'))`,
+		connector, name).Scan(&seen)
+	return seen, err
+}
+
+// eventNeeds finds what a capability_event trigger needs in env: for each
+// of its events, a connection (the one it names, or any) whose rail sends
+// it. An event no connection sends is a need; it blocks when none of the
+// trigger's events can arrive.
+func eventNeeds(ctx context.Context, tx pgx.Tx, l lang.Tag, env string, cfg map[string]any, reg connector.Lookup,
+	add func(k readyKey, n readyNeed, st *wd.Step)) error {
+	named, _ := cfg["connection"].(string)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT split_part(connector, '@', 1) FROM connections
+		WHERE environment = $1 AND status = 'active' AND ($2 = '' OR name = $2)`, env, named)
+	if err != nil {
+		return err
+	}
+	have, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	var evs, missing []string
+	if list, ok := cfg["events"].([]any); ok {
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				evs = append(evs, s)
+			}
+		}
+	}
+	for _, ev := range evs {
+		if !slices.ContainsFunc(railsSending(reg, ev), func(id string) bool { return slices.Contains(have, id) }) {
+			missing = append(missing, ev)
+		}
+	}
+	for _, ev := range missing {
+		svc := "a payments account that tells Taskiem when " + strings.ToLower(capability.EventTitle(ev)[:1]) + capability.EventTitle(ev)[1:]
+		add(readyKey{"connection", named, "capability:" + ev, env},
+			readyNeed{Service: svc, Problem: "missing", Blocking: len(missing) == len(evs), Message: tr(l, "ready.connection_missing", "service", svc),
+				Capability: ev, Rails: railsSending(reg, ev)}, nil)
+	}
+	return nil
+}
+
+// railsSending are the connector ids of the rails that send the
+// normalised event.
+func railsSending(reg connector.Lookup, ev string) []string {
+	var out []string
+	for _, c := range reg.List() {
+		if _, ok := c.Manifest.Events[ev]; ok && c.Manifest.KindOf() == "rail" && !slices.Contains(out, c.Manifest.ID) {
+			out = append(out, c.Manifest.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// railService names, for a person, the service a capability needs.
+func railService(uses string) string {
+	if spec, ok := capability.Get(uses); ok {
+		return "a payments account that can " + strings.ToLower(spec.Title[:1]) + spec.Title[1:]
+	}
+	return "a payments account"
+}
+
+// railsFor are the connector ids of the rails that can do uses.
+func railsFor(reg connector.Lookup, uses string) []string {
+	var out []string
+	for _, c := range reg.List() {
+		_, ok := c.Manifest.Capabilities[uses]
+		if wd.IsWait(uses) {
+			ok = expansion.CanWait(c.Manifest, uses)
+		}
+		if ok && c.Manifest.KindOf() == "rail" && !slices.Contains(out, c.Manifest.ID) {
+			out = append(out, c.Manifest.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

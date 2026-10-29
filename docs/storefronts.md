@@ -10,14 +10,28 @@ It is built and off by default: pages are served only by the [public host](publi
 | --- | --- |
 | Business card | Name, tagline, about, logo, area and address, a link to directions (never an embedded map), a **Call** button, a **Chat on WhatsApp** button, opening hours with "Open now" or "Closed now" in Lagos time |
 | Catalogue | Items from one of the organisation's [data tables](data-tables.md), grouped by a category column: name, price in naira, description, photo, and "Unavailable" when its available column says so |
-| Template | **Classic**, a list that suits a menu or a price list; **bold**, a photo grid that suits a shop |
-| Accent | One of eight colours, each readable as text on white and as a button |
+| Look | The business's [look](#look): one of three themes, its colour, logo and cover photo. The same look draws its forms, status pages and hosted forms |
 
 Pages are rendered on the server and work without JavaScript. They send no cookies and allow no inline code. Each carries a short safety line. Shared links show the name, tagline and logo (Open Graph), so a link sent on WhatsApp shows a card.
 
+## Look
+
+How every public page of the business looks: the storefront, its order, booking, question and call-back forms, the status pages customers come back to, [hosted forms](forms.md), and the pages around them (closed, not found, report). It is set on **Storefront > Look** and belongs to the business, not to one page ([decision 0042](decisions/0042-public-page-themes.md)).
+
+| Choice | What it is |
+| --- | --- |
+| Theme | **Clean**: light cards, a cover photo with the logo over it, soft corners. **Bold**: the colour fills the top of every page, with big type, a photo grid and dark summary panels. **Editorial**: black and white with serif headings, fine rules and square corners. Each theme lays every page out its own way |
+| Colour | Any colour. Text on it is white, or near-black on a light colour; the colour as text is darkened until it reads at 4.5:1 |
+| Logo | Square works best. Without one, the business's initials are shown |
+| Cover photo | Shown across the top of the storefront (Clean and Editorial; behind the colour in Bold) |
+
+The tab previews the real pages (storefront, order form, booking, form) in the look being chosen, with sample products and times, before it is saved. Saved, pages show it within 30 seconds.
+
+A storefront that existed before themes kept its look: its classic layout became Clean, its bold layout Bold, its colour and logo the business's.
+
 ## Editing and publishing
 
-1. **Draft.** The owner edits the card, picks a template and accent, and chooses a **slug**: 3 to 30 letters, digits and hyphens, the page's address `<slug>.<preview domain>`.
+1. **Draft.** The owner edits the card and chooses a **slug**: 3 to 30 letters, digits and hyphens, the page's address `<slug>.<preview domain>`.
    - Reserved words and protected names (banks, payment providers, agencies, Taskiem, and look-alikes of them) are refused ([public host](public-host.md#building-blocks-for-the-next-milestones)).
    - Saving a draft changes nothing anyone sees.
 2. **Catalogue.** **Make my catalogue** (and **Make my services** for bookings; `POST /v1/storefront/catalogue/make`) makes the table and its mapping as chat does, and the owner then adds items in the editor with a name and a price in naira, and a photo, removing them there too: nobody opens the Tables page. A business that brings its own table picks it under **Use a table you already have** and maps its columns:
@@ -88,8 +102,8 @@ Under Storefront > Forms, **Set up** adds the form's default workflow from the t
   - after the owner accepts (the default);
   - when ordering;
   - no online payment.
-- **Fulfilment:** pickup and/or delivery, with a note.
-- **Paystack connection:** which of the organisation's connections takes payments (default `main`).
+- **Fulfilment:** pickup and/or delivery, with a note; with delivery, the **areas you deliver to**, each with its fee: the customer chooses one and its fee is added to the total ([dispatch](dispatch.md#delivery-areas)).
+- **Payments connection:** which of the organisation's connections takes payments (default `main`). A Paystack connection takes card payments and bank transfers; any other that opens account numbers for one payment (iswallet, including a business's wallet with Taskiem, Flutterwave, OPay) takes bank transfers only, named `connector/name` (`iswallet/taskiem`). With no other such rail, the page offers the Paystack connections as before.
 
 Saving a form re-publishes a published page, so its buttons match.
 
@@ -105,8 +119,9 @@ Saving a form re-publishes a published page, so its buttons match.
    - seals the customer's details under their personal-data subject (erasing the customer erases them);
    - records the order with a reference such as `AK-7QX4KD`;
    - deletes the inbox row.
-3. **Paid when ordering:** a Paystack checkout page is made at once. The customer's status page takes them to it, and Paystack sends them back.
-   - Taskiem asks Paystack about waiting payments every 30 seconds, so no webhook needs setting up in the organisation's Paystack account.
+3. **Paid when ordering:** on a Paystack form, a checkout page is made at once. The customer's status page takes them to it, and Paystack sends them back.
+   - Taskiem asks Paystack about waiting payments every 30 seconds, so no webhook needs setting up in the organisation's Paystack account. When the account does send its events, the payment is also in the [money log](money-log.md), and whichever Taskiem hears first marks the order paid: once ([payments and matching](#payments-and-matching)).
+   - **By bank transfer** ([below](#paying-by-bank-transfer)): the status page offers **Pay by bank transfer** beside the card page, or alone on another rail's form.
    - Once paid, the workflow starts. An order not paid within 30 minutes expires and starts nothing.
 4. **The workflow runs.** The default order workflow:
    - **Asks the owner to accept or decline**, in WhatsApp, Telegram or Approvals, showing the items, the total and how it is collected. No answer within a day declines it.
@@ -117,6 +132,7 @@ Saving a form re-publishes a published page, so its buttons match.
      - the workflow waits for the payment;
      - paid, the customer is told; not paid within a day, the order expires and the customer is told.
    - Then it **asks the owner to mark it delivered or collected**, which completes the order.
+   - **With riders of its own** ([dispatch](dispatch.md)), a business offers a confirmed order for delivery to a rider from its page or chat, or turns on deliveries so its workflow does. The rider's taps move the order to **With a rider**, **On the way** and **At the door**, tell the customer at each step, and their **Delivered** completes it. A customer may **pay at the door**, by an account number issued when the rider arrives, or in cash.
 
    The enquiry and call-back workflows acknowledge the customer by text, and ask the owner to mark them answered or called back.
 
@@ -154,13 +170,39 @@ The run's `trigger.body` holds:
 - `price_changed`: waiting for the customer to confirm new prices ([the price check](#the-price-check));
 - `declined`, `refund_due`, `refunded`, `expired`, `cancelled`, `completed`, and `no_show` for a booking.
 
+### Payments and matching
+
+An order's payment is [matched](matching.md) to it as an invoice's is, and listed on the order page under **Money matched**, with how it was matched.
+
+- **Through its checkout page:** matched exactly, with no one asked. The payment check and the Paystack event (in the money log) take one path: the money log entry, its match `order:AK-7QX4KD`, and the order moved to paid are written together, under the money's lock and the order's, so whichever comes first wins and the other finds it done. The order's paid flow (the workflow started, or the waiting workflow told it is paid, and the status page) happens once.
+- **Any other money** (a bank transfer naming the order, a POS sale, a statement line) is suggested for orders waiting for money, beside open invoices, under **Invoices > To match**: an order waiting for its checkout payment (`awaiting_payment`), or one taken with **no online payment** that is not yet paid, cancelled, expired or decided against. An order paid after acceptance is not suggested until its payment link is made (its workflow sends the link and waits for that payment). Confirmed, matched by hand or matched automatically, the money must be at least what is paid online (the deposit, or the total); the order is then paid exactly as by its checkout page. An order taken with no online payment keeps its status (`received`, or `accepted` becomes `paid`); its workflow is already running and waits for nothing.
+
+**Undoing a match** takes the money out of the order and puts it back to be matched. It is refused when the order went on with the payment:
+- the payment completed the order's checkout (it was `awaiting_payment`), so its workflow was started or told it was paid;
+- the order has been decided since (accepted, completed, declined, refund due).
+
+Then cancel or [refund](#refunds) the order instead. Otherwise the order goes back to unpaid: `received`, or `accepted` again. Money matched to an order that was already paid by its own check is undone without changing the order.
+
+Money that reached a paid order by bank transfer has no Paystack payment to refund: an order declined after it is left refund due, to be refunded by the business itself.
+
+### Paying by bank transfer
+
+An order or booking waiting for its payment can be paid by transfer into a one-time account number on the form's rail ([plan N3](spec/iswallet-account-numbers.md#103-pay-by-transfer-on-the-storefront-n3)), as an invoice's page offers one:
+
+- **On the status page**, **Pay by bank transfer** (`POST /o/{reference}/pay`) asks for the number. The public host only queues the request; within a second the `api` role checks the order is still waiting, lengthens its hold so the customer has time (at least an hour for an order, 30 minutes for a booking's time; the page says until when), and issues the number with the business's connection, keyed to the order so a retry is the same number. The page shows the number, bank, name, amount and minutes left, refreshing itself until the money arrives. At most 5 numbers an hour and 20 in all per order.
+- **The numbers are the invoices' accounts** (`customer_invoice_accounts`, holding an order instead of an invoice): the payment id is recorded before the rail is asked, rails that can be asked are checked every 30 seconds, and the rail's payment event (in the money log) is matched exactly. Either way the order is paid along the path its card payment takes, once, and its workflow starts (or the waiting one is told).
+- **Paid after acceptance** on another rail's form: the workflow's payment link is the order's status page, held for 24 hours.
+- **Late or wrong amounts** are each rail's to return or report, as for invoices. A payment that reaches an order no longer waiting (expired, or paid another way) stays in the money log for a person (To match).
+
 ### Refunds
 
 A paid order or booking that is declined or cancelled is left **refund due**. Taskiem never refunds unasked: the owner confirms, and then Taskiem refunds the payment in full through the business's own Paystack connection, from its Paystack balance.
 
+**Paid by bank transfer** (or by money matched to it; the order's `paid_by` is `transfer` or `other`), there is no card payment to refund and Taskiem cannot send money back on those rails: the owner sends it back from their own bank and marks the order refunded (**Mark refunded** on the order page, `refunded AK-7QX4KD` in chat, or `POST /v1/storefront/orders/{reference}/refunded`, with an optional note). The customer is told. The workflow's refund step answers `by_hand: true` with what to do, and the order says so until it is marked.
+
 - **In the default workflows:** after a paid order or booking is declined, the owner is asked "Refund the customer?": approve to refund now, reject to refund it yourself.
 - **In chat:** `refund AK-7QX4KD`, confirmed with **yes** (audited; `storefront.manage`). Cancelling a paid booking in chat says so.
-- **In the web app:** the order page's **Refund through Paystack**.
+- **In the web app:** the order page's **Refund through Paystack**, or **Mark refunded** for one refunded outside Taskiem.
 - **In a workflow of your own:** `storefront@1` `refund`, after an approval.
 
 The order becomes **refunded** and the customer is told the money reaches them in about 5 to 10 working days. If Paystack refuses (most often, too little balance), the order stays refund due with Paystack's reason; try again later, or refund in Paystack. A second refund of the same payment is never made.
@@ -283,6 +325,7 @@ The owner runs the storefront from WhatsApp or Telegram (spec [5.1](spec/storefr
 | `order AK-7QX4KD` | One order, the customer masked |
 | `order AK-7QX4KD ready` | For an accepted or paid order: texts the customer that it is ready (by SMS, and email when they gave one), and leaves its status: it is not done until it is collected |
 | `order AK-7QX4KD delivered` (or `collected`, `done`) | Completes it, as the order workflow's "mark it delivered or collected" step does. A run still waiting on that step finds it completed |
+| `order AK-7QX4KD to Musa`, `release AK-7QX4KD`, `deliveries`, `turn on deliveries` | A business's own riders ([dispatch](dispatch.md#in-chat)) |
 
 Photos are fetched from the chat (WhatsApp's media API, Telegram's `getFile`), at most 10 MB, held in memory only. A photo sent while something else is being answered is refused.
 
@@ -297,13 +340,15 @@ Customers' texts are in the business's language (its default chat language, Sett
 | `GET /v1/storefront`, `PUT /v1/storefront` | The storefront and its draft |
 | `POST /v1/storefront/publish`, `/close`, `/reopen` | Publish the draft; close and reopen |
 | `GET /v1/storefront/catalogue`, `POST /v1/storefront/catalogue/refresh` | The catalogue copy, and refreshing it |
-| `POST /v1/storefront/media` | Store a logo or photo (the image as the body) |
+| `POST /v1/storefront/media` | Store a logo, cover or photo (the image as the body) |
+| `GET /v1/settings/brand`, `PUT /v1/settings/brand` | The business's [look](#look): `theme`, `color`, `logo` and `cover` (media ids) |
+| `POST /v1/settings/brand/preview` | The addresses of the public pages drawn in a look not yet saved, for an hour |
 | `POST /v1/storefront/catalogue/rows/{row}/photo` | Store a photo and set it on a row |
 | `GET /v1/storefront/qr` | The address as a QR code |
 | `GET /v1/storefront/domains`, `POST /v1/storefront/domains` | The business's [own domains](#your-own-domain), and adding one |
 | `POST /v1/storefront/domains/{id}/verify`, `/primary`, `DELETE /v1/storefront/domains/{id}` | Checking a domain's TXT record, making it the primary, removing it |
 | `GET /v1/storefront/actions`, `PUT /v1/storefront/actions/{kind}` | The forms and their settings |
-| `GET /v1/storefront/orders`, `GET /v1/storefront/orders/{reference}` | Orders, questions, call-backs and bookings; `?reveal=true` with `pii.reveal` |
+| `GET /v1/storefront/orders`, `GET /v1/storefront/orders/{reference}` | Orders, questions, call-backs and bookings; `?reveal=true` with `pii.reveal`. One order comes with the money matched to it (`payments`; undone with `POST /v1/money/order-payments/{id}/undo`, [matching](matching.md)) |
 | `PUT /v1/storefront/bookings` | The services table, its mapping and when bookings are taken |
 | `GET /v1/storefront/services` | The services copy and the availability in effect |
 | `GET /v1/storefront/bookings?from=&to=` | The bookings holding their time (Lagos dates; today and the next 30 days by default) |

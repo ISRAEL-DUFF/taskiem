@@ -27,6 +27,10 @@ type Definition struct {
 		Schema json.RawMessage `json:"schema"`
 	} `json:"inputs,omitempty"`
 	RawTypes map[string]json.RawMessage `json:"types,omitempty"`
+	// Outputs make the workflow callable (decision 0048): what a template
+	// step using it gets back, each an expression over its top-level
+	// steps.
+	Outputs []Output `json:"outputs,omitempty"`
 
 	byID   map[string]*Step
 	parent map[string]*Step // nested step id -> enclosing control (or on_error owner) step
@@ -64,6 +68,20 @@ type Effect struct {
 	IdempotencySeed string `json:"idempotency_seed,omitempty"`
 }
 
+// Expanded is the rail's mapping a capability step was expanded with
+// (connector/v1 rule 16): Input maps the capability's input to the
+// action's (roots input, steps), Output the action's output back to the
+// capability's (roots input, output, steps). Steps names a composite's
+// earlier steps by their expanded ids.
+type Expanded struct {
+	Uses   string            `json:"uses"`
+	Input  map[string]any    `json:"-"`
+	Output map[string]any    `json:"-"`
+	Steps  map[string]string `json:"steps,omitempty"`
+	RawIn  json.RawMessage   `json:"input"`
+	RawOut json.RawMessage   `json:"output"`
+}
+
 type Compensate struct {
 	Action string          `json:"action"`
 	Input  map[string]any  `json:"-"`
@@ -88,6 +106,22 @@ type Step struct {
 	Compensate  *Compensate     `json:"compensate,omitempty"`
 	RawInput    json.RawMessage `json:"input,omitempty"`
 	RawConfig   json.RawMessage `json:"config,omitempty"`
+	// Uses is a capability step's capability (pay_bank, await_settlement).
+	Uses string `json:"uses,omitempty"`
+	// Capability marks a connector step expanded from a capability step:
+	// Input is then the capability's input, and Capability the rail's
+	// mapping between it and the action (engine/expansion).
+	Capability *Expanded `json:"capability,omitempty"`
+	// Template and Params are a template step's callable template and its
+	// parameters (decision 0047); its RawInput is the template's run
+	// inputs.
+	Template string         `json:"template,omitempty"`
+	Params   map[string]any `json:"params,omitempty"`
+	// Workflow is a template step's callable workflow of the business,
+	// instead of a library template (decision 0048).
+	Workflow string `json:"workflow,omitempty"`
+	// Origin marks a step expanded from a template step (engine/expansion).
+	Origin *Origin `json:"origin,omitempty"`
 
 	Input     map[string]any   `json:"-"`
 	HTTP      *HTTPConfig      `json:"-"`
@@ -101,6 +135,48 @@ type Step struct {
 	Approval  *ApprovalConfig  `json:"-"`
 	Form      *FormConfig      `json:"-"`
 	Transform *TransformConfig `json:"-"`
+	Callback  *CallbackConfig  `json:"-"`
+	Respond   *RespondConfig   `json:"-"`
+	Subflow   *SubflowConfig   `json:"-"`
+	AI        *AIConfig        `json:"-"`
+}
+
+// CallbackConfig is a callback step's wait: how long another system has
+// to call the run back at the step's address (run.callbacks.<id>), and
+// what happens when it does not.
+type CallbackConfig struct {
+	Timeout   string `json:"timeout,omitempty"`
+	OnTimeout string `json:"on_timeout,omitempty"` // fail (default) | continue
+}
+
+// AIConfig is an ai step's question (decision 0050): the prompt (text or
+// an expression), the answer's schema, an optional model, and the input
+// fields whose personal data may reach the model as it is.
+type AIConfig struct {
+	Prompt       string          `json:"prompt"`
+	OutputSchema json.RawMessage `json:"output_schema"`
+	Model        string          `json:"model,omitempty"`
+	PersonalData []string        `json:"personal_data,omitempty"`
+}
+
+// SubflowConfig is a subflow step's child run: which workflow of the
+// business, which version (0: the one published when the step starts),
+// and whether the step waits for the child to end (the default).
+type SubflowConfig struct {
+	Workflow string `json:"workflow"`
+	Version  int    `json:"version,omitempty"`
+	Wait     *bool  `json:"wait,omitempty"`
+}
+
+// Waits reports whether the step waits for the child run to end.
+func (c *SubflowConfig) Waits() bool { return c == nil || c.Wait == nil || *c.Wait }
+
+// RespondConfig is a respond step's answer to the webhook call that
+// started the run: a status, headers and a body, values or expressions.
+type RespondConfig struct {
+	Status  int            `json:"status,omitempty"`
+	Headers map[string]any `json:"headers,omitempty"`
+	Body    any            `json:"body"`
 }
 
 type HTTPConfig struct {
@@ -274,6 +350,18 @@ func (s *Step) parse() error {
 		}
 		s.Input, _ = v.(map[string]any)
 	}
+	if c := s.Capability; c != nil {
+		for _, f := range []struct {
+			raw json.RawMessage
+			dst *map[string]any
+		}{{c.RawIn, &c.Input}, {c.RawOut, &c.Output}} {
+			v, err := expr.DecodeJSON(f.raw)
+			if err != nil {
+				return err
+			}
+			*f.dst, _ = v.(map[string]any)
+		}
+	}
 	if s.Compensate != nil && len(s.Compensate.RawIn) > 0 {
 		v, err := expr.DecodeJSON(s.Compensate.RawIn)
 		if err != nil {
@@ -323,6 +411,27 @@ func (s *Step) parse() error {
 		}
 		s.Transform = &TransformConfig{Output: v.(map[string]any)["output"]}
 		return nil
+	case "callback":
+		s.Callback = &CallbackConfig{}
+		target = s.Callback
+	case "subflow":
+		s.Subflow = &SubflowConfig{}
+		target = s.Subflow
+	case "ai":
+		s.AI = &AIConfig{}
+		target = s.AI
+	case "respond":
+		v, err := expr.DecodeJSON(s.RawConfig)
+		if err != nil {
+			return err
+		}
+		m := v.(map[string]any)
+		s.Respond = &RespondConfig{Body: m["body"]}
+		if st, ok := m["status"].(int64); ok {
+			s.Respond.Status = int(st)
+		}
+		s.Respond.Headers, _ = m["headers"].(map[string]any)
+		return nil
 	default:
 		return nil
 	}
@@ -347,6 +456,27 @@ func (s *Step) parse() error {
 		s.Form.Prefill, _ = m["prefill"].(map[string]any)
 	}
 	return nil
+}
+
+// Origin is where an expanded step came from: the template, the template
+// step it replaced (its id in the expanded definition), and its own id
+// inside the template. ID is empty for a step the expansion added.
+type Origin struct {
+	Template string `json:"template"`
+	Step     string `json:"step"`
+	ID       string `json:"id,omitempty"`
+}
+
+// Key is the name a step's output has in its scope's results (a foreach
+// iteration, a branch's or parallel branch's steps, a handled step's
+// on_error outputs): its id, or for a step expanded from a template its id
+// inside the template, so the template's own expressions read it as they
+// were written.
+func (s *Step) Key() string {
+	if s.Origin != nil && s.Origin.ID != "" {
+		return s.Origin.ID
+	}
+	return s.ID
 }
 
 // Children returns the nested scopes of a step, in definition order.

@@ -3,9 +3,11 @@
 package history
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -31,6 +33,10 @@ const (
 	RunCompleted          = "RunCompleted"
 	RunFailed             = "RunFailed"
 	RunCancelled          = "RunCancelled"
+	// CancelRequested: a person cancelled the run with its effects reversed.
+	// Decide withdraws unfinished steps, waits for writes under way, runs the
+	// completed steps' compensations newest first, then cancels the run.
+	CancelRequested = "CancelRequested"
 )
 
 // Origins say which component wrote an event. Only "decide" events must be
@@ -60,6 +66,13 @@ func (e Event) IsTerminal() bool {
 	return e.Type == RunCompleted || e.Type == RunFailed || e.Type == RunCancelled
 }
 
+// CancelPayload is a CancelRequested or RunCancelled payload: who cancelled
+// the run and, once it ends, the steps whose compensations ran.
+type CancelPayload struct {
+	By       string   `json:"by"`
+	Reversed []string `json:"reversed,omitempty"`
+}
+
 // RunStartedPayload is recorded by ingest.
 type RunStartedPayload struct {
 	Run        RunInfo           `json:"run"`
@@ -84,6 +97,34 @@ type RunInfo struct {
 	Version     int    `json:"version"`
 	Environment string `json:"environment"`
 	StartedAt   string `json:"started_at"`
+	// CallbacksAt and CallbackKey are set for a workflow with callback
+	// steps (wd-v1 callback steps): the address its callbacks share
+	// (<hooks>/<tenant>/callbacks/<run>) and the key each step's token is
+	// derived from (CallbackToken). The key is sealed in history, as
+	// personal data is, and never shown to expressions.
+	CallbacksAt string `json:"callbacks_at,omitempty"`
+	CallbackKey string `json:"callback_key,omitempty"`
+}
+
+// CallbackEvent is the signal a callback step waits for, correlated by the
+// run and step instance (CallbackCorrelation).
+const CallbackEvent = "callback"
+
+// CallbackCorrelation is the correlation a callback step instance waits on.
+func CallbackCorrelation(run, inst string) string { return run + "/" + inst }
+
+// CallbackToken is the token in a callback step instance's address: an
+// HMAC of the instance under the run's key, so each step has its own and
+// none reveals the key.
+func CallbackToken(key, inst string) string {
+	m := hmac.New(sha256.New, []byte(key))
+	m.Write([]byte(inst))
+	return hex.EncodeToString(m.Sum(nil))[:32]
+}
+
+// CallbackURL is a callback step instance's address.
+func CallbackURL(at, key, inst string) string {
+	return at + "/" + CallbackToken(key, inst) + "/" + url.PathEscape(inst)
 }
 
 // Kinds of StepScheduled.
@@ -91,7 +132,28 @@ const (
 	KindTask   = "task"
 	KindTimer  = "timer"
 	KindSignal = "signal"
+	// KindSubflow starts another workflow as a child run (wd-v1 subflow
+	// steps) and, when the step waits, waits as a signal step does for
+	// SubflowEvent correlated by SubflowCorrelation.
+	KindSubflow = "subflow"
 )
+
+// SubflowEvent is the signal a child run delivers to the subflow step
+// that started it when it ends (or at once, for a step that does not
+// wait): {run_id, status, outputs, error}.
+const SubflowEvent = "subflow"
+
+// SubflowCorrelation is the correlation a subflow step instance waits on.
+func SubflowCorrelation(run, inst string) string { return run + "/" + inst }
+
+// SubflowScheduled is what a subflow step starts: the workflow, the
+// version (0: the one published when the step starts) and whether the
+// step waits for the run to end.
+type SubflowScheduled struct {
+	Workflow string `json:"workflow"`
+	Version  int    `json:"version,omitempty"`
+	Wait     bool   `json:"wait"`
+}
 
 // ScheduledPayload is written by decide when a step starts.
 type ScheduledPayload struct {
@@ -109,9 +171,23 @@ type ScheduledPayload struct {
 	Event       string `json:"event,omitempty"`
 	Correlation string `json:"correlation,omitempty"`
 	TimeoutAt   string `json:"timeout_at,omitempty"`
+	// Subflow is set for KindSubflow: Input is then the child's run inputs.
+	Subflow *SubflowScheduled `json:"subflow,omitempty"`
 	// Form is a form step's request, waited for as a signal (FormEvent,
 	// correlated by Form.Request).
 	Form *FormScheduled `json:"form,omitempty"`
+	// Capability is set for a step expanded from a capability step: the
+	// capability's input and the earlier steps' outputs the rail's mapping
+	// read, kept so the worker maps the action's output back the same way.
+	Capability *CapabilityScheduled `json:"capability,omitempty"`
+}
+
+// CapabilityScheduled is what an expanded step's output mapping reads
+// besides the action's output (wd-v1 capability steps).
+type CapabilityScheduled struct {
+	Uses  string         `json:"uses"`
+	Input any            `json:"input"`
+	Steps map[string]any `json:"steps,omitempty"`
 }
 
 // FormEvent is the signal a form step waits for: its answers.
@@ -134,7 +210,7 @@ type FormScheduled struct {
 
 // Error is a classified failure.
 type Error struct {
-	Kind    string `json:"kind"` // retryable | fatal | unknown_outcome | not_sent | timeout | expression | child_failed | unsupported
+	Kind    string `json:"kind"` // retryable | fatal | unknown_outcome | not_sent | timeout | expression | child_failed | subflow | unsupported
 	Message string `json:"message"`
 	Next    string `json:"next"` // retry | reconcile | park | fail
 	// MaybeApplied is set by the worker when a write failed in a way that
@@ -144,6 +220,10 @@ type Error struct {
 	// RetryAfterMS is how long the provider asked to wait (Retry-After) on
 	// a refusal; the next attempt waits at least this long.
 	RetryAfterMS int64 `json:"retry_after_ms,omitempty"`
+	// Reissue is set by an operator's retry of a parked step: the next
+	// attempt sends under a new key, the next attempt group (contract:
+	// idempotency.md), not the key the provider may have cached a failure for.
+	Reissue bool `json:"reissue,omitempty"`
 }
 
 // Failure kinds for a tenant key that could not be unwrapped (decision
@@ -157,10 +237,11 @@ const (
 	KindKeyRestoredReconcile = "key_restored_reconcile"
 )
 
-// Resumed reports whether a failure is a resumption after a parked key
-// failure, which does not count against the retry budget.
+// Resumed reports whether a failure resumes a parked step, after a parked
+// key failure or on an operator's retry, which does not count against the
+// retry budget: a person asked for the attempt.
 func (e Error) Resumed() bool {
-	return e.Kind == KindKeyRestored || e.Kind == KindKeyRestoredReconcile
+	return e.Kind == KindKeyRestored || e.Kind == KindKeyRestoredReconcile || e.Reissue
 }
 
 type FailedPayload struct {
@@ -168,9 +249,12 @@ type FailedPayload struct {
 }
 
 type CompletedPayload struct {
-	Output     any      `json:"output"`
-	Reconciled bool     `json:"reconciled,omitempty"`
-	Logs       []string `json:"logs,omitempty"` // code steps' console output, bounded
+	Output any `json:"output"`
+	// ProviderOutput is what the rail's action answered, for a step
+	// expanded from a capability step, whose Output is the capability's.
+	ProviderOutput any      `json:"provider_output,omitempty"`
+	Reconciled     bool     `json:"reconciled,omitempty"`
+	Logs           []string `json:"logs,omitempty"` // code steps' console output, bounded
 }
 
 type IntentPayload struct {
@@ -244,6 +328,13 @@ type ControlStartedPayload struct {
 
 type RunFailedPayload struct {
 	Error Error `json:"error"`
+}
+
+// RunCompletedPayload carries the workflow's outputs (wd-v1 callable
+// workflows), evaluated when the run completed, for the subflow step
+// that started it.
+type RunCompletedPayload struct {
+	Outputs map[string]any `json:"outputs,omitempty"`
 }
 
 // CompensationPrefix marks the instance id of a compensating action.

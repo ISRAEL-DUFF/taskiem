@@ -92,6 +92,10 @@ Usage:
                                      operator accounts for the operator console: passkey enrolment links (audited)
   taskiem messages test --sms NUMBER|--email ADDRESS
                                      send one test message through the platform's SMS or mail (docs/messages.md)
+  taskiem whatsapp templates [list | submit NAME|all | check]
+                                     the platform number's WhatsApp templates: their statuses, submit them to Meta, check now (docs/whatsapp.md)
+  taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]
+                                     Taskiem's own iswallet client's subscription: make it and print its secret, read its health, remove it (docs/runbooks/iswallet-platform.md)
   taskiem canary setup|probe|run     set up and run the synthetic end-to-end probe (docs/reliability.md)
   taskiem media check TENANT_ID      round trip through a tenant's Xenibase storage (docs/media.md)
   taskiem healthcheck [ADDR]         probe the local API, or ADDR's /readyz (container health checks)
@@ -169,6 +173,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return operatorsCmd(context.Background(), args[1:], stdout)
 	case "messages":
 		return messagesCmd(context.Background(), args[1:], stdout)
+	case "whatsapp":
+		return whatsappCmd(context.Background(), args[1:], stdout)
+	case "iswallet":
+		return iswalletCmd(context.Background(), args[1:], stdout)
 	case "canary":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -179,9 +187,17 @@ func run(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprint(stdout, usage)
 		return nil
 	}
+	if cmd, ok := testCommands[args[0]]; ok {
+		return cmd(context.Background(), args[1:], stdout)
+	}
 	fmt.Fprint(stderr, usage)
 	return fmt.Errorf("unknown command %q", args[0])
 }
+
+// testCommands are commands that exist only in a build with `-tags e2e`
+// (the browser tests' binary): fixtures no deployed Taskiem should carry.
+// A tagged file registers one from its init.
+var testCommands = map[string]func(context.Context, []string, io.Writer) error{}
 
 func migrate(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
@@ -192,7 +208,17 @@ func migrate(args []string, stdout io.Writer) error {
 	if *dsn == "" {
 		return errors.New("migrate: --dsn or TASKIEM_DATABASE_URL is required")
 	}
-	results, err := db.Migrate(context.Background(), *dsn)
+	// How long each statement may wait for a lock before the migration
+	// fails (and the Job retries): never long enough to stall live pods.
+	lockTimeout := db.DefaultLockTimeout
+	if v := os.Getenv("TASKIEM_MIGRATE_LOCK_TIMEOUT"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 || d > time.Hour {
+			return fmt.Errorf("TASKIEM_MIGRATE_LOCK_TIMEOUT must be a duration from 0 (no limit) to 1h, not %q", v)
+		}
+		lockTimeout = d
+	}
+	results, err := db.MigrateWith(context.Background(), *dsn, lockTimeout)
 	if err != nil {
 		return err
 	}
@@ -201,6 +227,16 @@ func migrate(args []string, stdout io.Writer) error {
 	}
 	for _, r := range results {
 		fmt.Fprintf(stdout, "migrate: applied %s (%s)\n", r.Source.Path, r.Duration.Round(1e6))
+	}
+	// The pods' own login (the Helm chart's migrate Job passes the pods'
+	// TASKIEM_DATABASE_URL here): made a member of taskiem_app, never the
+	// owner (docs/kubernetes.md#database-logins).
+	if appDSN := os.Getenv("TASKIEM_APP_DATABASE_URL"); appDSN != "" {
+		login, err := db.EnsureAppLogin(context.Background(), *dsn, appDSN)
+		if err != nil {
+			return fmt.Errorf("migrate: TASKIEM_APP_DATABASE_URL: %w", err)
+		}
+		fmt.Fprintf(stdout, "migrate: %s signs in as a member of taskiem_app\n", login)
 	}
 	return nil
 }

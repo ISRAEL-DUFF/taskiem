@@ -30,11 +30,14 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
+	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/httpsec"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/telemetry"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // Secrets reads an environment secret (webhook HMAC keys and tokens).
@@ -49,10 +52,15 @@ type Connections interface {
 
 // Handler receives webhooks (role "edge"), mounted at /hooks:
 //
-//	POST /hooks/{tenant}/{path...}                          webhook triggers
+//	POST /hooks/{tenant}/{path...}                          webhook triggers (and GET, PUT, PATCH,
+//	                                                        DELETE where the trigger takes them; OPTIONS for CORS)
+//	ANY  /hooks/{tenant}/_listen/{listen}/{token}           a test call, kept for the editor (listen.go)
 //	POST /hooks/{tenant}/connectors/{connector}/{trigger}   connector events
+//	POST /hooks/apps/{connector}/{trigger}                  events Taskiem's platform app receives for
+//	                                                        every business, routed by account (apps.go); GET checks
 //	POST /hooks/{tenant}/connectors/{connector}/{trigger}/{env}/{connection}/{token}
 //	                                                        the same, for providers whose callback URLs may not carry a query string (path_secret)
+//	POST /hooks/{tenant}/callbacks/{run}/{token}/{step}     a call back to a run's callback step (wd-v1 callback steps)
 //
 // Connector events are also taken as PUT (MTN MoMo calls back with PUT or
 // POST). A delivery names its environment with ?env= (default prod), or in
@@ -72,7 +80,17 @@ type Handler struct {
 	// Egress guards calls a connector's enricher makes to its provider
 	// before a run starts (a truncated event's row); nil refuses them.
 	Egress *egress.Guard
+	// MoneyLog records every normalised money event heard in prod (decision
+	// 0045); nil records none.
+	MoneyLog *moneylog.Log
+	// Apps are Taskiem's platform apps by client name (decision 0051), for
+	// triggers delivered to /hooks/apps/{connector}/{trigger}.
+	Apps map[string]App
+	// Platform is Taskiem's own clients by connector id (decision 0052),
+	// for deliveries to /hooks/platform/{connector}.
+	Platform map[string]Platform
 
+	apps    appGate
 	once    sync.Once
 	router  http.Handler
 	tenants tenantGate
@@ -93,17 +111,32 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.exprs = expr.MustNewTriggerEngine("body", "headers", "query", "item")
 		h.wdExprs = expr.MustNew()
 		rt := chi.NewRouter()
+		rt.Post("/apps/{connector}/{trigger}", h.appEvent)
+		rt.Get("/apps/{connector}/{trigger}", h.appHandshake)
+		rt.Post("/platform/{connector}", h.platformEvent)
 		rt.Post("/{tenant}/connectors/{connector}/{trigger}", h.connectorEvent)
 		rt.Put("/{tenant}/connectors/{connector}/{trigger}", h.connectorEvent)
 		rt.Post("/{tenant}/connectors/{connector}/{trigger}/{env}/{connection}/{token}", h.connectorEvent)
 		rt.Put("/{tenant}/connectors/{connector}/{trigger}/{env}/{connection}/{token}", h.connectorEvent)
 		rt.Get("/{tenant}/connectors/{connector}/{trigger}", h.connectorHandshake)
-		rt.Post("/{tenant}/*", h.webhook)
+		rt.Post("/{tenant}/callbacks/{run}/{token}/{inst}", h.callback)
+		rt.Put("/{tenant}/callbacks/{run}/{token}/{inst}", h.callback)
+		rt.HandleFunc("/{tenant}"+listenPrefix+"/{listen}/{token}", h.listen)
+		rt.Options("/{tenant}/*", h.webhookPreflight)
+		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+			rt.Method(m, "/{tenant}/*", http.HandlerFunc(h.webhook))
+		}
 		h.router = rt
 	})
 	kind := "webhook"
-	if strings.Contains(r.URL.Path, "/connectors/") {
+	if strings.HasPrefix(r.URL.Path, "/apps/") {
+		kind = "app"
+	} else if strings.HasPrefix(r.URL.Path, "/platform/") {
+		kind = "platform"
+	} else if strings.Contains(r.URL.Path, "/connectors/") {
 		kind = "connector"
+	} else if strings.Contains(r.URL.Path, "/callbacks/") {
+		kind = "callback"
 	}
 	ctx, span := telemetry.Tracer().Start(r.Context(), "ingest "+kind)
 	defer span.End()
@@ -429,6 +462,40 @@ type webhookTrigger struct {
 	version       int
 	auth          string
 	dedup, secret *string
+	options       webhookOptions
+}
+
+// lookupWebhook finds the webhook trigger at a path in an environment.
+func (h *Handler) lookupWebhook(ctx context.Context, tenant uuid.UUID, env, path string) (webhookTrigger, error) {
+	var t webhookTrigger
+	var opts []byte
+	err := db.InTenantTx(ctx, h.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT id, workflow_id, version, auth, dedup, secret_name, options FROM triggers WHERE type = 'webhook' AND environment = $1 AND path = $2`,
+			env, path).Scan(&t.id, &t.workflow, &t.version, &t.auth, &t.dedup, &t.secret, &opts)
+	})
+	t.options = loadWebhookOptions(opts)
+	return t, err
+}
+
+// webhookPreflight answers a browser's OPTIONS before calling a webhook
+// that allows web pages (cors).
+func (h *Handler) webhookPreflight(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), budget)
+	defer cancel()
+	d, ok := h.receive(w, r)
+	if !ok {
+		return
+	}
+	t, err := h.lookupWebhook(ctx, d.tenant, d.env, "/"+chi.URLParam(r, "*"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		replyErr(w, http.StatusNotFound, "no webhook at this path")
+		return
+	}
+	if err != nil {
+		h.unavailable(w, r, err)
+		return
+	}
+	t.options.preflight(w, r)
 }
 
 // webhook handles a webhook trigger delivery.
@@ -441,11 +508,7 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 	}
 	tenant, env, body := d.tenant, d.env, d.body
 	path := "/" + chi.URLParam(r, "*")
-	var t webhookTrigger
-	err := db.InTenantTx(ctx, h.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT id, workflow_id, version, auth, dedup, secret_name FROM triggers WHERE type = 'webhook' AND environment = $1 AND path = $2`,
-			env, path).Scan(&t.id, &t.workflow, &t.version, &t.auth, &t.dedup, &t.secret)
-	})
+	t, err := h.lookupWebhook(ctx, tenant, env, path)
 	if errors.Is(err, pgx.ErrNoRows) {
 		replyErr(w, http.StatusNotFound, "no webhook at this path")
 		return
@@ -454,23 +517,27 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 		h.unavailable(w, r, err)
 		return
 	}
-	if t.auth != "none" {
-		secret := ""
-		if t.secret != nil {
-			use := secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindWebhook, Purpose: secrets.PurposeIngestVerify})
-			secret, err = h.Secrets.Get(use, tenant, env, *t.secret)
-			if err != nil && !errors.Is(err, secrets.ErrNotFound) {
-				h.unavailable(w, r, err)
-				return
-			}
-		}
-		scheme := map[string]string{"hmac": "hmac_sha256", "bearer": "bearer"}[t.auth]
-		if err := connector.VerifyWebhook(&connector.VerifySpec{Scheme: scheme, Header: signatureHeader}, secret, r.Header, body); err != nil {
-			replyErr(w, http.StatusUnauthorized, "signature or token invalid")
+	if !slices.Contains(t.options.Methods, r.Method) {
+		w.Header().Set("Allow", strings.Join(t.options.Methods, ", "))
+		replyErr(w, http.StatusMethodNotAllowed, "this webhook takes "+strings.Join(t.options.Methods, ", "))
+		return
+	}
+	if !t.options.corsHeaders(w, r.Header.Get("Origin")) {
+		replyErr(w, http.StatusForbidden, "this webhook does not take calls from web pages at this origin")
+		return
+	}
+	if err := h.verifyCall(ctx, tenant, env, t.auth, t.secret, t.options, r.Header, body); err != nil {
+		if !errors.Is(err, errCallRefused) {
+			h.unavailable(w, r, err)
 			return
 		}
+		if t.auth == "basic" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="taskiem", charset="UTF-8"`)
+		}
+		replyErr(w, http.StatusUnauthorized, "signature or token invalid")
+		return
 	}
-	p := parse(r, body)
+	p := parseWebhookCall(r, body)
 	def, err := h.Store.Definition(ctx, tenant, t.workflow, t.version)
 	if err != nil {
 		h.unavailable(w, r, err)
@@ -481,8 +548,12 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusUnprocessableEntity, map[string]any{"error": "body does not match the workflow's inputs schema", "problems": msgs})
 		return
 	}
-	trigger := map[string]any{"type": "webhook", "body": p.body, "headers": p.headers, "query": p.query}
+	trigger := map[string]any{"type": "webhook", "method": r.Method, "body": p.body, "headers": p.headers, "query": p.query}
 	dedup := bodyHash(body)
+	if len(body) == 0 && wd.Bodiless(r.Method) {
+		// The query is the body: the same query is the same delivery.
+		dedup = bodyHash([]byte(r.Method + " " + callQuery(r)))
+	}
 	if t.dedup != nil {
 		// A WD expression: it sees the run's trigger root, as steps do.
 		if dedup, err = evalString(h.wdExprs, *t.dedup, map[string]any{"trigger": trigger}); err != nil || dedup == "" {
@@ -504,6 +575,10 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 		h.suspended(w, r, tenant)
 		return
 	}
+	if ce := (*runtime.CapabilityError)(nil); errors.As(err, &ce) {
+		replyErr(w, http.StatusConflict, ce.Error())
+		return
+	}
 	if err != nil {
 		h.unavailable(w, r, err)
 		return
@@ -512,7 +587,167 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 	if st.Queued {
 		out["queued"] = true
 	}
+	if def.Responds() && st.Created && !st.Queued {
+		h.respond(w, r, st.Ref, def, out)
+		return
+	}
 	reply(w, http.StatusAccepted, out)
+}
+
+// respondBudget is how long a synchronous webhook (respond: true) waits
+// for the run's respond step (spec 8.2).
+const respondBudget = 30 * time.Second
+
+// respondHeaders are the response headers a respond step may set, besides
+// X- headers; the rest are the server's.
+var respondHeaders = map[string]bool{"content-type": true, "location": true, "cache-control": true}
+
+// respond answers a synchronous webhook: it watches the run's history for
+// its first completed respond step and sends what it says, or the run's
+// end, or, when neither comes within respondBudget, the usual 202 with
+// the run id so the caller can follow it.
+func (h *Handler) respond(w http.ResponseWriter, r *http.Request, ref runtime.RunRef, def *wd.Definition, accepted map[string]any) {
+	ctx, cancel := context.WithTimeout(r.Context(), respondBudget)
+	defer cancel()
+	var after int64
+	wait := 50 * time.Millisecond
+	for {
+		events, err := h.Store.HistoryAfterOpened(ctx, ref, after, 500)
+		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			h.Logger.Warn("ingest: reading the run for its response", "run", ref.ID, "err", err)
+			break
+		}
+		for _, ev := range events {
+			after = ev.Seq
+			switch {
+			case ev.Type == history.StepCompleted && isRespondStep(def, ev.StepID):
+				var p history.CompletedPayload
+				if err := json.Unmarshal(ev.Payload, &p); err != nil {
+					break
+				}
+				writeResponse(w, p.Output, ref)
+				return
+			case ev.Type == history.RunCompleted:
+				reply(w, http.StatusOK, map[string]any{"run_id": ref.ID, "status": "completed"})
+				return
+			case ev.Type == history.RunFailed:
+				reply(w, http.StatusInternalServerError, map[string]any{"run_id": ref.ID, "status": "failed", "error": "the workflow failed before it answered"})
+				return
+			case ev.Type == history.RunCancelled:
+				reply(w, http.StatusConflict, map[string]any{"run_id": ref.ID, "status": "cancelled"})
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			reply(w, http.StatusAccepted, accepted)
+			return
+		case <-time.After(wait):
+		}
+		if wait < 500*time.Millisecond {
+			wait *= 2
+		}
+	}
+	reply(w, http.StatusAccepted, accepted)
+}
+
+func isRespondStep(def *wd.Definition, inst string) bool {
+	_, id := history.SplitInstance(inst)
+	st := def.Step(id)
+	return st != nil && st.Type == "respond"
+}
+
+// writeResponse sends a respond step's output: its status, the headers it
+// may set, and its body as JSON, or as text when it is a string.
+func writeResponse(w http.ResponseWriter, output any, ref runtime.RunRef) {
+	out, _ := output.(map[string]any)
+	status := http.StatusOK
+	if n, ok := out["status"].(float64); ok && n >= 200 && n < 600 {
+		status = int(n)
+	}
+	if hs, ok := out["headers"].(map[string]any); ok {
+		for k, v := range hs {
+			if lk := strings.ToLower(k); respondHeaders[lk] || strings.HasPrefix(lk, "x-") {
+				if sv, ok := v.(string); ok {
+					w.Header().Set(k, sv)
+				}
+			}
+		}
+	}
+	w.Header().Set("X-Taskiem-Run", ref.ID.String())
+	body := out["body"]
+	if text, ok := body.(string); ok {
+		if w.Header().Get("Content-Type") == "" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(text))
+		return
+	}
+	if w.Header().Get("Content-Type") == "" {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.WriteHeader(status)
+	if body == nil {
+		return
+	}
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// callback takes a call back to a run's callback step (wd-v1 callback
+// steps): the address names the run, a token derived from the run's key
+// and the step instance, and the instance. A good token delivers the
+// request as the step's signal; the run carries on from there.
+func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), budget)
+	defer cancel()
+	d, ok := h.receive(w, r)
+	if !ok {
+		return
+	}
+	run, err := uuid.Parse(chi.URLParam(r, "run"))
+	if err != nil {
+		replyErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	inst, err := url.PathUnescape(chi.URLParam(r, "inst"))
+	if err != nil {
+		replyErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	cr, err := h.Store.Callback(ctx, d.tenant, run)
+	if errors.Is(err, runtime.ErrNotFound) {
+		replyErr(w, http.StatusNotFound, "no run waits at this address")
+		return
+	}
+	if err != nil {
+		h.unavailable(w, r, err)
+		return
+	}
+	want, got := history.CallbackToken(cr.Key, inst), chi.URLParam(r, "token")
+	if subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
+		replyErr(w, http.StatusUnauthorized, "the callback token does not match")
+		return
+	}
+	switch cr.Status {
+	case "completed", "failed", "cancelled":
+		reply(w, http.StatusGone, map[string]any{"error": "the run has ended", "run_id": run, "status": cr.Status})
+		return
+	}
+	p := parse(r, d.body)
+	payload := map[string]any{"body": p.body, "query": p.query, "received_at": history.FormatTime(time.Now())}
+	woke, err := h.Store.DeliverSignal(ctx, d.tenant, cr.Env, history.CallbackEvent, history.CallbackCorrelation(run.String(), inst), payload)
+	if err != nil {
+		h.unavailable(w, r, err)
+		return
+	}
+	// Not waiting yet (the call came before the step began) is buffered
+	// for it; already called is kept too, and ignored when the step is
+	// done, so a repeated call never answers 5xx.
+	reply(w, http.StatusAccepted, map[string]any{"run_id": run, "step": inst, "delivered": len(woke) > 0})
 }
 
 // connectorEvent handles a provider webhook declared in a connector
@@ -555,10 +790,13 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 	// A remotely registered trigger (decision 0021) is delivered to the
 	// subscription Taskiem created, named in the URL it registered; it is
 	// verified with the secret the provider returned for it, and starts
-	// only the workflow that owns it.
+	// only the workflow that owns it. A connection's own subscription
+	// (registration: connection) is verified the same way and starts every
+	// workflow subscribed; a delivery naming none was set up by hand and is
+	// verified with the connection's secret.
 	var sub *remote.Subscription
 	secret := ""
-	if spec.Remote() {
+	if spec.Remote() || spec.PerConnection() && r.URL.Query().Has("subscription") {
 		id, err := uuid.Parse(r.URL.Query().Get("subscription"))
 		if err == nil {
 			err = db.InTenantTx(ctx, h.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -675,58 +913,23 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 	here := target{tenant: tenant, connection: connection, throttled: d.throttled, subs: subs}
 	// A partner holding a provider's one subscription for all its
 	// customers routes each event on to the sub-tenants it is about
-	// (decision 0031). Not for a provider's test, nor a remote trigger.
-	route := spec.Route != nil && sub == nil && !test
+	// (decision 0031). Not for a provider's test, nor a workflow's own
+	// remote subscription.
+	route := spec.Route != nil && (sub == nil || sub.WorkflowID == uuid.Nil) && !test
 
-	// A provider that batches events gets one delivery per item.
-	items := []any{nil}
-	if spec.Split != "" {
-		v, err := h.exprs.Eval(spec.Split, act)
-		list, ok := v.([]any)
-		if err != nil || !ok {
-			replyErr(w, http.StatusBadRequest, "unexpected payload for "+ref+" "+name)
-			return
-		}
-		items = list
+	items, err := h.itemsOf(spec, name, act, body)
+	if err != nil {
+		replyErr(w, http.StatusBadRequest, "unexpected payload for "+ref+" "+name)
+		return
 	}
 	results := []map[string]any{}
-	for i, item := range items {
-		ia := act
-		if spec.Split != "" {
-			ia = map[string]any{"body": act["body"], "headers": act["headers"], "query": act["query"], "item": item}
-		}
-		// The default dedup key hashes the verified body, so a replayed
-		// delivery is recognised even when the manifest's key comes out empty.
-		event, dedup, correlation := name, "", ""
-		fallback := bodyHash(body)
-		if spec.Split != "" {
-			fallback += ":" + strconv.Itoa(i)
-		}
-		bad := false
-		for _, f := range []struct {
-			src string
-			dst *string
-		}{{spec.EventType, &event}, {spec.Dedup, &dedup}, {spec.Correlation, &correlation}} {
-			if f.src == "" {
-				continue
-			}
-			if *f.dst, err = evalString(h.exprs, f.src, ia); err != nil {
-				bad = true
-			}
-		}
-		if bad {
-			replyErr(w, http.StatusBadRequest, "unexpected payload for "+ref+" "+name)
-			return
-		}
-		if dedup == "" {
-			dedup = fallback
-		}
-		if len(spec.Events) > 0 && !slices.Contains(spec.Events, event) {
-			results = append(results, map[string]any{"ignored": event})
+	for _, it := range items {
+		if it.ignored {
+			results = append(results, map[string]any{"ignored": it.event})
 			continue
 		}
-		ev := eventItem{conn: conn, ref: ref, name: name, env: env, event: event, dedup: dedup, correlation: correlation,
-			body: p.body, item: item, split: spec.Split != "", test: test}
+		ev := eventItem{conn: conn, ref: ref, name: name, env: env, event: it.event, dedup: it.dedup, correlation: it.correlation,
+			body: p.body, item: it.item, split: spec.Split != "", test: test}
 		out, ok := h.deliverInto(ctx, w, r, here, ev)
 		if !ok {
 			return
@@ -734,7 +937,7 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 		if route {
 			// An event without the key (or whose key expression fails)
 			// matches no sub-tenant: it is recorded as unrouted.
-			key, _ := evalString(h.exprs, spec.Route.Key, ia)
+			key, _ := evalString(h.exprs, spec.Route.Key, it.act)
 			n, ok := h.routeEvent(ctx, w, r, tenant, spec.Route.Field, key, ev)
 			if !ok {
 				return
@@ -764,6 +967,63 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusAccepted, results[0])
 }
 
+// deliveryItem is one event of a verified delivery, as the trigger's
+// expressions read it.
+type deliveryItem struct {
+	item                      any
+	act                       map[string]any // body, headers, query, and item
+	event, dedup, correlation string
+	ignored                   bool // an event the trigger does not send
+}
+
+// itemsOf reads a verified delivery's events: one, or one per element of
+// the trigger's split, each with its event, dedup key and correlation. The
+// default dedup key hashes the verified body (and the item's place), so a
+// replayed delivery is recognised even when the manifest's key comes out
+// empty. An expression that fails is an error: the payload is not what the
+// trigger expects.
+func (h *Handler) itemsOf(spec connector.TriggerSpec, name string, act map[string]any, body []byte) ([]deliveryItem, error) {
+	items := []any{nil}
+	if spec.Split != "" {
+		v, err := h.exprs.Eval(spec.Split, act)
+		list, ok := v.([]any)
+		if err != nil || !ok {
+			return nil, fmt.Errorf("split: %w", err)
+		}
+		items = list
+	}
+	out := make([]deliveryItem, 0, len(items))
+	for i, item := range items {
+		it := deliveryItem{item: item, act: act, event: name}
+		if spec.Split != "" {
+			it.act = map[string]any{"body": act["body"], "headers": act["headers"], "query": act["query"], "item": item}
+		}
+		fallback := bodyHash(body)
+		if spec.Split != "" {
+			fallback += ":" + strconv.Itoa(i)
+		}
+		for _, f := range []struct {
+			src string
+			dst *string
+		}{{spec.EventType, &it.event}, {spec.Dedup, &it.dedup}, {spec.Correlation, &it.correlation}} {
+			if f.src == "" {
+				continue
+			}
+			v, err := evalString(h.exprs, f.src, it.act)
+			if err != nil {
+				return nil, err
+			}
+			*f.dst = v
+		}
+		if it.dedup == "" {
+			it.dedup = fallback
+		}
+		it.ignored = len(spec.Events) > 0 && !slices.Contains(spec.Events, it.event)
+		out = append(out, it)
+	}
+	return out, nil
+}
+
 // connectorHandshake answers a provider's GET endpoint check (Meta's
 // hub.challenge): the token it sends must equal the connection's secret.
 func (h *Handler) connectorHandshake(w http.ResponseWriter, r *http.Request) {
@@ -787,6 +1047,12 @@ func (h *Handler) connectorHandshake(w http.ResponseWriter, r *http.Request) {
 	}
 	if hs == nil || hs.Method != "GET" {
 		replyErr(w, http.StatusNotFound, "no such connector trigger")
+		return
+	}
+	if hs.Open {
+		// Only whether the address answers: nothing is read or started.
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 	creds, err := h.Connections.Credentials(ctx, tenant, env, conn.Manifest.ID, r.URL.Query().Get("connection"))

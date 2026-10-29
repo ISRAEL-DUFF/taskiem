@@ -2,12 +2,33 @@
 
 Under **Alerts** (`alert.manage`), a tenant chooses where alerts go (channels) and what to watch (rules). The scheduler role checks rules every 30 seconds, records each finding once, and delivers it to the rule's channels.
 
+## Notifications, with nothing set up
+
+People hear about what concerns them without any rule (no-technical-steps N12). The **bell** in the web app lists each person's own notifications, and **Waiting for you** shows the approvals they may decide.
+
+| What happened | Who is told |
+| --- | --- |
+| A run failed, or waits for a person (an unknown outcome to reconcile) | The owners, the member who started it, and whoever published its workflow |
+| A run a member started finished | That member |
+| An owner alert: a domain no longer verified, a forwarding confirmation, a data tables token not renewed, a catalogue connector revoked | The owners |
+| A rule found something | The members its channels name (by email), else the owners, besides the channels |
+
+Repeats of one thing are one notification while it is unread, with a count ("Payroll failed 3 times"). Opening it marks it read; notifications are kept 90 days.
+
+**Beyond the app.** Owners also hear of failures and setup problems on the WhatsApp or Telegram they linked, at most once per workflow and hour, else by email (`TASKIEM_SMTP_URL`). Each person chooses under **Notifications** (`GET`, `PUT /v1/me/notification-settings`): chat and email for failed runs, setup problems, and their own runs that finish (off by default). The app always shows everything.
+
+People who can read invoices (`invoice.read`) also have a **Money summaries** row (group `money`): **Daily money summary (chat)** is its chat choice and **Monthly money email** its email choice, on by default for owners and off for everyone else, who may turn them on. People without `invoice.read` do not see it, cannot set it (`403`) and never get the summaries ([money reports](money-reports.md#who-gets-them)). The choices are per business. More groups may be added; the web app shows a group it does not know with plain labels, and API clients should accept or skip one too.
+
+Rules stay for everything else: other channels (Slack, a webhook, a shared inbox), thresholds (a slow run, an approval waiting a day), and watching one workflow or environment.
+
+**API:** `GET /v1/notifications` (`?unread=true`, `?before=` to page), `GET /v1/notifications/count` (unread, and approvals waiting), `POST /v1/notifications/read` (`{"ids": [...]}` or `{"all": true}`). A person's own only: an API key has none.
+
 ## Channels
 
 | Kind | Setup | What arrives |
 | --- | --- | --- |
 | Email | Recipients (up to 20). The deployment sets `TASKIEM_SMTP_URL` and `TASKIEM_ALERT_FROM` | A plain-text message: subject `[Taskiem] <title>`, the details, and a link to the run |
-| Slack | An [incoming webhook](https://api.slack.com/messaging/webhooks) URL (`https://hooks.slack.com/services/…`). It is a credential: it is kept encrypted in the vault and never shown again | The title in bold, the details and the link |
+| Slack | A channel of the business's Slack connection (`connection` and `channel`, its id), posted by its bot with nothing pasted ([Slack](integrations/slack.md#add-to-slack-one-click)); or an [incoming webhook](https://api.slack.com/messaging/webhooks) URL (`https://hooks.slack.com/services/…`), a credential kept encrypted in the vault and never shown again | The title in bold, the details and the link |
 | WhatsApp | Members, by email (up to 20). The deployment sets up the platform number ([WhatsApp](whatsapp.md)); each member links their own number under Account | To each member with a linked number: the title, details (personal data masked) and link as text if they wrote to Taskiem in the last 24 hours, otherwise the approved template for the rule's kind. Fails with a reason when no member has a number. Otherwise the delivery is done once queued in the [WhatsApp outbox](whatsapp.md#delivery-and-retries), which retries each member's message on its own (dead letters under `GET /v1/whatsapp/outbox`) |
 | Webhook | An HTTPS URL. Taskiem creates a signing key and shows it once | `POST` of the alert as JSON (`id`, `kind`, `rule`, `title`, `body`, `link`, `detail`, `created_at`) |
 

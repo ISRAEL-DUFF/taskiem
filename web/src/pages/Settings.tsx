@@ -5,8 +5,10 @@ import { useAdvanced, useAuth } from "../auth";
 import { EnvSelect, useEnvironments } from "../environments";
 import { ErrorBox, Field, JsonInput, PageHeader, fmtTime, useAction, useLoad } from "../ui";
 import { WhatsAppNumber } from "./WhatsAppNumber";
+import { PeopleYouMessage } from "./PeopleYouMessage";
 import { USSDChannels } from "./USSDChannels";
 import { Help } from "../onboarding";
+import { SchoolsSwitch } from "./Schools";
 
 interface Secret {
   environment: string;
@@ -34,7 +36,7 @@ function AdvancedSwitch() {
           type="checkbox"
           checked={!!me?.advanced}
           disabled={act.busy}
-          onChange={(e) => void act.run(async () => (await put("/v1/settings/advanced", { advanced: e.target.checked }), await refresh()))}
+          onChange={(e) => void act.run(async () => (await put("/v1/settings/advanced", { advanced: e.target.checked }), await refresh()), "Saved")}
         />{" "}
         Show the technical parts
       </label>
@@ -45,7 +47,7 @@ function AdvancedSwitch() {
 }
 
 export function Settings() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const advanced = useAdvanced();
   const [env, setEnv] = useState("prod");
   return (
@@ -56,11 +58,13 @@ export function Settings() {
         actions={<EnvSelect value={env} onChange={setEnv} />}
       />
       {can("member.manage") && <AdvancedSwitch />}
+      {me?.roles.includes("owner") && <SchoolsSwitch />}
       {advanced && <Environments editable={can("secret.manage")} />}
       {can("secret.manage") && <Secrets env={env} />}
       <Variables env={env} editable={can("secret.manage")} />
       {advanced && can("secret.manage") && <Egress env={env} />}
       {advanced && can("git.manage") && <Git env={env} />}
+      {can("workflow.read") && <PeopleYouMessage />}
       {can("secret.manage") && <WhatsAppNumber />}
       {can("secret.manage") && <USSDChannels />}
       <Governance />
@@ -182,7 +186,7 @@ function Environments({ editable }: { editable: boolean }) {
                   <select
                     aria-label={`Gate for ${e.name}`}
                     value={e.promotion_from ?? ""}
-                    onChange={(ev) => void act.run(async () => (await put(`/v1/environments/${e.name}`, { promotion_from: ev.target.value }), envs.reload()))}
+                    onChange={(ev) => void act.run(async () => (await put(`/v1/environments/${e.name}`, { promotion_from: ev.target.value }), envs.reload()), "Saved")}
                   >
                     <option value="">when published</option>
                     {list
@@ -217,7 +221,7 @@ function Environments({ editable }: { editable: boolean }) {
               setName("");
               setGate("");
               envs.reload();
-            });
+            }, "Environment added");
           }}
         >
           <Field label="New environment">
@@ -266,7 +270,7 @@ function Secrets({ env }: { env: string }) {
                 </td>
                 <td className="hint">{s.last_used_at ? `last used ${fmtTime(s.last_used_at)}` : "never used"}</td>
                 <td style={{ textAlign: "right" }}>
-                  <button className="danger" onClick={() => confirm(`Delete ${s.name}?`) && void act.run(async () => (await del(`/v1/secrets/${env}/${s.name}`), reload()))}>
+                  <button className="danger" onClick={() => confirm(`Delete ${s.name}?`) && void act.run(async () => (await del(`/v1/secrets/${env}/${s.name}`), reload()), "Secret deleted")}>
                     Delete
                   </button>
                 </td>
@@ -284,7 +288,7 @@ function Secrets({ env }: { env: string }) {
             setName("");
             setValue("");
             reload();
-          });
+          }, "Secret saved");
         }}
       >
         <input className="mono" placeholder="name" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -340,7 +344,7 @@ function Variables({ env, editable }: { env: string; editable: boolean }) {
               setText("");
               setValue("");
               reload();
-            });
+            }, "Saved");
           }}
         >
           <div className="row">
@@ -383,7 +387,7 @@ function Egress({ env }: { env: string }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => (await post("/v1/egress", { environment: env, host }), setHost(""), reload()));
+          void act.run(async () => (await post("/v1/egress", { environment: env, host }), setHost(""), reload()), "Host allowed");
         }}
       >
         <input className="mono" placeholder="api.example.com or *.example.com" value={host} onChange={(e) => setHost(e.target.value)} required />
@@ -424,7 +428,7 @@ function Git({ env }: { env: string }) {
       if (r.webhook_secret) setIssued({ secret: r.webhook_secret, url: location.origin + r.webhook_url });
       setForm({});
       reload();
-    });
+    }, "Connected");
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Git</h2>
@@ -487,12 +491,12 @@ function Git({ env }: { env: string }) {
           {conn ? "Save" : "Connect"}
         </button>
         {conn && (
-          <button className="danger" disabled={act.busy} onClick={() => confirm(`Disconnect ${conn.repo}?`) && void act.run(async () => (await del(`/v1/git/${env}`), reload()))}>
+          <button className="danger" disabled={act.busy} onClick={() => confirm(`Disconnect ${conn.repo}?`) && void act.run(async () => (await del(`/v1/git/${env}`), reload()), "Disconnected")}>
             Disconnect
           </button>
         )}
         {conn?.mode === "git_led" && (
-          <button disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/git/${env}/sync`), syncs.reload()))}>
+          <button disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/git/${env}/sync`), syncs.reload()), "Sync started")}>
             Deploy from {conn.branch} now
           </button>
         )}
@@ -538,13 +542,20 @@ function Git({ env }: { env: string }) {
 /** Four-eyes on change (spec 9.1); owners change it, everyone can see it. */
 function Governance() {
   const { me } = useAuth();
-  const { data, error, reload } = useLoad(() => get<{ four_eyes_publish: boolean; four_eyes_policies: boolean; default_retention: string }>("/v1/governance"), []);
+  const { data, error, reload } = useLoad(
+    () => get<{ four_eyes_publish: boolean; four_eyes_publish_environments?: string[]; four_eyes_policies: boolean; default_retention: string; ai_steps?: boolean }>("/v1/governance"),
+    [],
+  );
+  const envs = useEnvironments();
+  const ai = useLoad(() => get<{ enabled: boolean; provider?: string; model?: string; step_models?: string[]; retention?: string; steps_plan: boolean }>("/v1/ai/status"), []);
   const [retention, setRetention] = useState<string>();
   const act = useAction();
   const owner = me?.roles.includes("owner") ?? false;
   if (!data) return error ? <ErrorBox error={error} /> : null;
-  const set = (k: "four_eyes_publish" | "four_eyes_policies" | "default_retention", v: boolean | string) =>
-    act.run(async () => (await put("/v1/governance", { ...data, [k]: v }), reload()));
+  const set = (k: "four_eyes_publish" | "four_eyes_publish_environments" | "four_eyes_policies" | "default_retention" | "ai_steps", v: boolean | string | string[]) =>
+    act.run(async () => (await put("/v1/governance", { ...data, [k]: v }), reload()), "Saved");
+  const gated = data.four_eyes_publish_environments ?? [];
+  const toggleEnv = (env: string, on: boolean) => void set("four_eyes_publish_environments", on ? [...gated, env] : gated.filter((e) => e !== env));
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Four-eyes</h2>
@@ -552,13 +563,47 @@ function Governance() {
       <ErrorBox error={act.error} />
       <label>
         <input type="checkbox" checked={data.four_eyes_publish} disabled={!owner || act.busy} onChange={(e) => void set("four_eyes_publish", e.target.checked)} /> Publishing a
-        workflow needs a second publisher
+        workflow needs a second publisher, in every environment
       </label>
+      {!data.four_eyes_publish && (envs.data?.environments.length ?? 0) > 0 && (
+        <fieldset style={{ border: 0, padding: "4px 0 4px 24px", margin: 0 }} data-testid="four-eyes-environments">
+          <legend className="hint" style={{ padding: 0 }}>
+            Or only in these environments:
+          </legend>
+          {envs.data?.environments.map((e) => (
+            <label key={e.name} style={{ marginRight: 16 }}>
+              <input type="checkbox" checked={gated.includes(e.name)} disabled={!owner || act.busy} onChange={(ev) => toggleEnv(e.name, ev.target.checked)} /> {e.name}
+            </label>
+          ))}
+          <p className="hint" style={{ margin: "4px 0 0" }}>
+            A publish that reaches a ticked environment waits for a second person, and so does promoting into one. Let production take versions only by promotion from staging, and publishing to
+            the others is never held up.
+          </p>
+        </fieldset>
+      )}
       <br />
       <label>
         <input type="checkbox" checked={data.four_eyes_policies} disabled={!owner || act.busy} onChange={(e) => void set("four_eyes_policies", e.target.checked)} /> A new
         approval policy version needs a second person
       </label>
+      <h2>AI steps</h2>
+      <p className="hint">
+        Workflows can ask the AI model at run time: to sort a message, pull details out of text, or draft a reply. Personal data is hidden from the model behind placeholders unless a step lets a field
+        through, and every such step is recorded in the audit log when it is published.
+      </p>
+      <label>
+        <input type="checkbox" checked={data.ai_steps !== false} disabled={!owner || act.busy} onChange={(e) => void set("ai_steps", e.target.checked)} /> Let workflows ask the AI model
+      </label>
+      {ai.data && (
+        <p className="hint" data-testid="ai-provider">
+          {ai.data.enabled
+            ? `Model: ${ai.data.model} (${ai.data.provider})${(ai.data.step_models?.length ?? 0) > 1 ? `; steps may also use ${ai.data.step_models?.slice(1).join(", ")}` : ""}. ${
+                ai.data.retention ? `What the provider keeps: ${ai.data.retention}.` : "This deployment has not stated what the provider keeps; ask its operator."
+              }`
+            : "This deployment has no AI model, so AI steps cannot run."}
+          {ai.data.enabled && !ai.data.steps_plan && " Your plan does not include AI."}
+        </p>
+      )}
       <h2>Retention</h2>
       <p className="hint">How long run data is kept after a run ends, when its workflow sets no retention (default 90d). The audit log is kept regardless.</p>
       <div className="row">

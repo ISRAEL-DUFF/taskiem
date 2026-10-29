@@ -8,7 +8,7 @@ import { formWorkflow, type AfterAnswer } from "../lib/newform";
 import { get, patch, post } from "../api";
 import { useAuth } from "../auth";
 import { embedSnippet, linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
-import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { Badge, EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 export interface FormInfo {
   id: string;
@@ -58,7 +58,7 @@ const ACCESS: Record<FormInfo["access"], string> = { public: "Anyone with the li
 /** The address to open a form at: its own, or the app's for members forms. */
 export const formLink = (f: FormInfo) => f.url || (f.access === "members" ? `${window.location.origin}/forms/${f.id}` : "");
 
-function Copy({ text, label }: { text: string; label: string }) {
+export function Copy({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -91,7 +91,7 @@ function NewForm({ onClose }: { onClose: () => void }) {
           void act.run(async () => {
             const r = await post<{ id: string }>("/v1/workflows", { name: title.trim(), definition: formWorkflow(title, after) });
             nav(`/workflows/${r.id}?tab=settings`);
-          });
+          }, false);
         }}
       >
         <Field label="What the form is called" hint="People see it at the top of the form.">
@@ -162,7 +162,7 @@ function FormCard({ form: f, onChange }: { form: FormInfo; onChange: () => void 
   const [links, setLinks] = useState(false);
   const link = formLink(f);
   const headingId = `form-${f.id}`;
-  const setStatus = (status: string) => act.run(async () => (await patch(`/v1/forms/${f.id}`, { status }), onChange()));
+  const setStatus = (status: string) => act.run(async () => (await patch(`/v1/forms/${f.id}`, { status }), onChange()), "Saved");
   const publish = can("workflow.publish") && f.status !== "suspended";
   return (
     <article className="card form-card" aria-labelledby={headingId}>
@@ -285,7 +285,7 @@ function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; onClose: 
       if (clear.length) body.clear = clear;
       await patch(`/v1/forms/${f.id}`, body);
       onSaved();
-    });
+    }, "Saved");
   return (
     <Modal title={`Opening times: ${f.title}`} onClose={onClose}>
       <div className="row">
@@ -338,7 +338,7 @@ function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () => void }
       }
       const r = await post<{ links: MintedLink[] }>(`/v1/forms/${f.id}/links`, body);
       setMade(r.links);
-    });
+    }, false);
   const csv = made ? URL.createObjectURL(new Blob([linksCSV(made)], { type: "text/csv" })) : "";
   return (
     <Modal title={`One-time links: ${f.title}`} onClose={onClose}>
@@ -353,24 +353,14 @@ function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () => void }
               Download CSV
             </a>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Link</th>
-                <th>For</th>
-              </tr>
-            </thead>
-            <tbody>
-              {made.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    <code className="secret-once">{l.url}</code>
-                  </td>
-                  <td>{l.to ?? "Anyone holding it"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="link-list" aria-label="The links">
+            {made.map((l) => (
+              <li key={l.id}>
+                <code className="secret-once">{l.url}</code>
+                <span className="hint">For {l.to ?? "anyone holding it"}</span>
+              </li>
+            ))}
+          </ul>
           <div className="toolbar">
             <button onClick={onClose}>Done</button>
           </div>
@@ -432,35 +422,32 @@ export function FormSubmissions() {
       {!subs.data && !subs.error && <Skeleton rows={4} label="Loading the answers…" />}
       {subs.data?.submissions.length === 0 && <EmptyState icon="forms">No answers yet.</EmptyState>}
       {subs.data && subs.data.submissions.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Reference</th>
-              <th>Sent</th>
-              <th>Status</th>
-              <th>From</th>
-              <th>Run</th>
-            </tr>
-          </thead>
-          <tbody>
-            {subs.data.submissions.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <button type="button" className="link" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
-                    {s.reference}
-                  </button>
-                </td>
-                <td>{fmtTime(s.created_at)}</td>
-                <td>
-                  <Badge value={s.status} />
-                  {s.note && <div className="hint">{s.note}</div>}
-                </td>
-                <td>{respondentText(s.respondent, s.channel)}</td>
-                <td>{s.run_id ? <Link to={`/runs/${s.run_id}`}>Open the run</Link> : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Items label="Answers">
+          {subs.data.submissions.map((s) => (
+            <Row
+              key={s.id}
+              icon="forms"
+              title={s.reference}
+              side={<Badge value={s.status} />}
+              sub={
+                <span className="sub">
+                  {respondentText(s.respondent, s.channel)} · {fmtTime(s.created_at)}
+                  {s.note && <span className="block">{s.note}</span>}
+                </span>
+              }
+              testid="submission"
+            >
+              <button type="button" className="small" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+                See the answers<span className="sr-only"> to {s.reference}</span>
+              </button>
+              {s.run_id && (
+                <Link className="button small" to={`/runs/${s.run_id}`}>
+                  Open the run<span className="sr-only"> for {s.reference}</span>
+                </Link>
+              )}
+            </Row>
+          ))}
+        </Items>
       )}
       {open && <SubmissionDetail id={open} onClose={() => setOpen(null)} />}
     </>
@@ -492,7 +479,7 @@ function SubmissionDetail({ id, onClose }: { id: string; onClose: () => void }) 
     act.run(async () => {
       const r = await get<{ url: string; name: string }>(`/v1/form-files/${fileId}`);
       window.open(r.url, "_blank", "noopener");
-    });
+    }, false);
   return (
     <Modal title={s ? `Answers ${s.reference}` : "Answers"} onClose={onClose}>
       <ErrorBox error={error ?? act.error} />

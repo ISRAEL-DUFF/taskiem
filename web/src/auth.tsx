@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { get, post, type Me } from "./api";
 import { passkeyLogin } from "./passkeys";
+import { toast } from "./toast";
 
 interface Auth {
   me: Me | null | undefined; // undefined while loading
@@ -18,7 +19,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => get<Me>("/v1/me").then(setMe, () => setMe(null)), []);
   useEffect(() => {
     void refresh();
-    const onUnauthorised = () => setMe(null);
+    const onUnauthorised = () =>
+      setMe((was) => {
+        if (was) toast("You were signed out. Sign in again to carry on.", "info");
+        return null;
+      });
     window.addEventListener("taskiem:unauthorised", onUnauthorised);
     return () => window.removeEventListener("taskiem:unauthorised", onUnauthorised);
   }, [refresh]);
@@ -38,6 +43,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await post("/v1/auth/logout").catch(() => undefined);
       setMe(null);
     },
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** The embedded builder (src/embed) has no console session: the panels it
+ * shares with the console see the end user's permissions, with the
+ * technical parts shown (docs/embedding.md: end users build by hand). */
+export function EmbeddedAuth({ permissions, children }: { permissions: string[]; children: ReactNode }) {
+  const none = () => Promise.reject(new Error("not in the embedded builder"));
+  const value: Auth = {
+    me: { tenant_id: null, roles: [], permissions, advanced: true },
+    can: (perm) => permissions.includes(perm),
+    login: none,
+    loginWithPasskey: none,
+    logout: none,
+    refresh: none,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

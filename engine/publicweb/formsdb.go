@@ -34,6 +34,9 @@ type PublicForm struct {
 	// reference, as JSON values (expr.DecodeJSON).
 	Schema map[string]any
 	Types  map[string]any
+	// Reach are the fields holding phones the workflow messages
+	// (ingest.ReachFields): the thank-you page offers updates for them.
+	Reach []string
 }
 
 // FormLink is a one-time link to a link form.
@@ -53,6 +56,7 @@ type FormRequest struct {
 	Verify      bool
 	Status      string // pending, answered, cancelled or expired
 	Business    string
+	Tenant      uuid.UUID
 	PublicView  []byte // sealed forms.RequestView
 	ExpiresAt   time.Time
 }
@@ -125,11 +129,12 @@ func ParsePublicForm(publicID string, raw []byte) (PublicForm, error) {
 		Trigger       json.RawMessage `json:"trigger"`
 		Inputs        json.RawMessage `json:"inputs"`
 		Types         json.RawMessage `json:"types"`
+		Reach         []string        `json:"reach"`
 	}
 	if err := json.Unmarshal(raw, &x); err != nil {
 		return PublicForm{}, err
 	}
-	f := PublicForm{Endpoint: x.Endpoint, Tenant: x.Tenant, PublicID: publicID, Status: x.Status, Open: x.Open, Business: x.Business}
+	f := PublicForm{Endpoint: x.Endpoint, Tenant: x.Tenant, PublicID: publicID, Status: x.Status, Open: x.Open, Business: x.Business, Reach: x.Reach}
 	if x.ClosedMessage != nil {
 		f.ClosedMessage = *x.ClosedMessage
 	}
@@ -196,13 +201,14 @@ func (d dbForms) Request(ctx context.Context, tokenHash []byte) (FormRequest, bo
 		Verify      bool            `json:"verify"`
 		Status      string          `json:"status"`
 		Business    string          `json:"business"`
+		Tenant      uuid.UUID       `json:"tenant_id"`
 		PublicView  *string         `json:"public_view"`
 		ExpiresAt   time.Time       `json:"expires_at"`
 	}
 	if err := json.Unmarshal(raw, &x); err != nil {
 		return FormRequest{}, false, err
 	}
-	r := FormRequest{ID: x.ID, Title: x.Title, Verify: x.Verify, Status: x.Status, Business: x.Business, ExpiresAt: x.ExpiresAt}
+	r := FormRequest{ID: x.ID, Title: x.Title, Verify: x.Verify, Status: x.Status, Business: x.Business, Tenant: x.Tenant, ExpiresAt: x.ExpiresAt}
 	if x.Description != nil {
 		r.Description = *x.Description
 	}

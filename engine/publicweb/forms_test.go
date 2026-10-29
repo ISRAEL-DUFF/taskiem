@@ -400,7 +400,7 @@ func TestStatusPage(t *testing.T) {
 		refresh bool
 	}{
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, PaymentURL: "https://checkout.paystack.test/abc"},
-			[]string{`<a class="btn btn-primary btn-big" href="https://checkout.paystack.test/abc" rel="noopener noreferrer">Pay ₦4,502</a>`, "Your order is held for 30 minutes"}, false},
+			[]string{`href="https://checkout.paystack.test/abc" rel="noopener noreferrer">Pay ₦4,502</a>`, "Your order is held for 30 minutes"}, false},
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200}, []string{"preparing your payment"}, true},
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, PaymentURL: "javascript:alert(1)"}, []string{"preparing your payment"}, true},
 		{OrderState{Status: "received", Kind: "order", TotalKobo: 450200}, []string{"Order received", "Ada&#39;s &lt;Kitchen&gt; will confirm by SMS", "₦4,502"}, false},
@@ -516,8 +516,8 @@ func TestFormsNotOffered(t *testing.T) {
 func TestStorefrontOffersForms(t *testing.T) {
 	e := formServer(t, orderPage())
 	body := get(e.h, "GET", sfHost, "/").Body.String()
-	for _, want := range []string{`<a class="btn btn-primary" href="/a/order">Order now</a>`, `<a class="btn" href="/a/enquiry">Ask a question</a>`,
-		`href="/a/callback"`, `href="/a/order?item=2"`, `<a class="btn" href="https://wa.me/`} {
+	for _, want := range []string{`href="/a/order">Order now</a>`, `href="/a/enquiry">Ask a question</a>`,
+		`href="/a/callback"`, `href="/a/order?item=2"`, `href="https://wa.me/`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q", want)
 		}
@@ -579,10 +579,10 @@ func TestFormStock(t *testing.T) {
 	p.Items[1].Stock, p.Items[2].Stock = &one, &none // dishes 2 and 3
 	e := formServer(t, p)
 	body, _ := e.form(t, "/a/order")
-	if !strings.Contains(body, `name="q.2" value="0" min="0" max="1"`) || !strings.Contains(body, `<span>Dish number 3</span> <span class="sf-badge">Sold out</span>`) {
+	if !strings.Contains(body, `name="q.2" value="0" min="0" max="1"`) || !strings.Contains(body, `<span>Dish number 3</span> <span class="badge">Sold out</span>`) {
 		t.Fatalf("the form does not show the stock:\n%s", body)
 	}
-	if page := get(e.h, "GET", sfHost, "/").Body.String(); !strings.Contains(page, `<span class="sf-badge">Sold out</span>`) {
+	if page := get(e.h, "GET", sfHost, "/").Body.String(); !strings.Contains(page, `<span class="badge">Sold out</span>`) {
 		t.Fatalf("the page does not show sold out:\n%s", page)
 	}
 	for _, c := range []struct {
@@ -603,5 +603,107 @@ func TestFormStock(t *testing.T) {
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.msg) {
 			t.Fatalf("%s and %s: %d, want %d %q\n%s", c.q2, c.q3, w.Code, c.status, c.msg, w.Body.String())
 		}
+	}
+}
+
+// With delivery areas, the order form offers them with their fees (in
+// every theme); delivery needs one, and its fee is added to the total.
+// Pickup needs none.
+func TestOrderDeliveryArea(t *testing.T) {
+	for _, theme := range []string{"classic", "bold", "editorial"} {
+		p := samplePage(theme, 4)
+		p.Model.Actions = allForms()
+		p.Model.Actions[0].Zones = []storefront.Zone{{Name: "Yaba", FeeKobo: 150000}, {Name: "Akoka", FeeKobo: 0}}
+		e := formServer(t, p)
+		body, tok := e.form(t, "/a/order")
+		if !strings.Contains(body, `<option value="Yaba" data-fee="150000">Yaba, ₦1,500 delivery</option>`) || !strings.Contains(body, "Akoka, free delivery") {
+			t.Fatalf("%s: the areas are not offered: %s", theme, body)
+		}
+		*e.now = e.now.Add(20 * time.Second)
+		v := goodOrder(tok)
+		if w := e.post("/a/order", v); w.Code != 422 || !strings.Contains(w.Body.String(), "choose the area") {
+			t.Fatalf("%s: no area: %d %s", theme, w.Code, w.Body.String())
+		}
+		_, tok = e.form(t, "/a/order")
+		*e.now = e.now.Add(20 * time.Second)
+		v = goodOrder(tok)
+		v.Set("zone", "Yaba")
+		w := e.post("/a/order", v)
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("%s: %d %s", theme, w.Code, w.Body.String())
+		}
+		ref := regexp.MustCompile(`/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+		sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sub.Zone != "Yaba" || sub.DeliveryKobo != 150000 || sub.TotalKobo != 450200+150000 {
+			t.Fatalf("%s: %+v", theme, sub)
+		}
+		// Pickup: no area, no fee.
+		_, tok = e.form(t, "/a/order")
+		*e.now = e.now.Add(20 * time.Second)
+		v = goodOrder(tok)
+		v.Set("fulfilment", "pickup")
+		v.Set("zone", "Yaba")
+		w = e.post("/a/order", v)
+		ref = regexp.MustCompile(`/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+		if sub, _ := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload); sub.Zone != "" || sub.TotalKobo != 450200 {
+			t.Fatalf("%s: pickup %+v", theme, sub)
+		}
+	}
+}
+
+// Where a delivery goes beyond the address (dispatch D2), and paying at
+// the door (D4): a landmark and a map pin (a maps link, or the browser's
+// latitude and longitude); without areas, a typed area; pay when it
+// arrives where the business allows it.
+func TestOrderDropAndPayAtDoor(t *testing.T) {
+	p := orderPage()
+	p.Model.Actions[0].PayOnDelivery = true
+	e := formServer(t, p)
+	body, tok := e.form(t, "/a/order")
+	for _, want := range []string{`name="landmark"`, `name="pin"`, `name="area"`, `value="on_delivery"`, "When it arrives"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("the form lacks %s", want)
+		}
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	v := goodOrder(tok)
+	v.Set("area", "Akoka")
+	v.Set("landmark", "Opposite the bank")
+	v.Set("pin", "6.5164, 3.3891")
+	v.Set("pay", "on_delivery")
+	w := e.post("/a/order", v)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	ref := regexp.MustCompile(`/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub.Zone != "Akoka" || sub.Customer.Landmark != "Opposite the bank" || sub.Customer.Pin != "https://www.google.com/maps?q=6.516400,3.389100" ||
+		sub.Payment != "on_delivery" || sub.DeliveryKobo != 0 {
+		t.Fatalf("submission %+v", sub)
+	}
+	// A pin that is not a maps link is refused; a maps app's link is kept.
+	for _, c := range []struct {
+		pin string
+		ok  bool
+	}{{"https://evil.example/x", false}, {"91,3", false}, {"https://maps.app.goo.gl/abc123", true}} {
+		_, tok = e.form(t, "/a/order")
+		*e.now = e.now.Add(20 * time.Second)
+		v = goodOrder(tok)
+		v.Set("pin", c.pin)
+		w = e.post("/a/order", v)
+		if got := w.Code == http.StatusSeeOther; got != c.ok {
+			t.Errorf("pin %q: %d", c.pin, w.Code)
+		}
+	}
+	// Pay when it arrives is not offered where the business does not allow it.
+	e = formServer(t, orderPage())
+	if body, _ := e.form(t, "/a/order"); strings.Contains(body, `value="on_delivery"`) {
+		t.Error("pay at the door offered without the setting")
 	}
 }

@@ -25,6 +25,8 @@ describe("readiness", () => {
     expect(fixFor(need({ kind: "secret", name: "api_key" }))).toEqual({ kind: "set_secret", environment: "prod", name: "api_key" });
     expect(fixFor(need({ kind: "table", name: "leave_requests" }))).toEqual({ kind: "make_table", name: "leave_requests" });
     expect(fixFor(need({ kind: "role", name: "credit_officer", problem: "nobody" }))).toEqual({ kind: "give_role", role: "credit_officer" });
+    // A feature the service turns on for the business: nothing to do here but ask.
+    expect(fixFor(need({ problem: "support", blocking: false, capability: "collect_transfer" }))).toEqual({ kind: "ask_support", service: "Paystack" });
   });
 
   it("shows production first, and dev's gaps only when asked", () => {
@@ -55,5 +57,14 @@ describe("roles", () => {
     expect(roleLabel({ name: "credit_officer", builtin: false, holders: 2 })).toBe("credit officer (2)");
     expect(roleLabel({ name: "credit_officer", builtin: false, holders: 0 })).toBe("credit officer (nobody yet)");
     expect(roleLabel({ name: "owner", builtin: true, holders: 1 })).toBe("Owner (the business's owners)");
+  });
+});
+
+describe("capability needs", () => {
+  it("offers to connect any rail that can, or to choose among several", () => {
+    const base = { kind: "connection" as const, name: "", environment: "prod", steps: [], blocking: true, message: "", capability: "pay_bank", rails: ["paystack", "iswallet"] };
+    expect(fixFor({ ...base, problem: "missing" })).toEqual({ kind: "connect_rail", rails: ["paystack", "iswallet"], environment: "prod", name: "main" });
+    expect(fixFor({ ...base, problem: "cannot", name: "sheets" })).toEqual({ kind: "connect_rail", rails: ["paystack", "iswallet"], environment: "prod", name: "sheets" });
+    expect(fixFor({ ...base, problem: "ambiguous" }).kind).toBe("choose_connection");
   });
 });
