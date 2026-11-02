@@ -56,6 +56,12 @@ type Store struct {
 	// settled at once in the money log, with the step's outcome (prod
 	// only; docs/money-log.md); nil records nothing.
 	MoneyLog *moneylog.Log
+	// PayoutSent, when set, hears in the transaction that records a payout
+	// step's completion that the rail took the money (the step answered
+	// pending or settled), with the run and the rail's payout id: a bill's
+	// payment is marked sent (business links §6.2), whatever becomes of the
+	// run after. nil hears nothing.
+	PayoutSent PayoutSentHook
 	// Templates is the template library template steps are expanded from
 	// (decision 0047); nil is the embedded library.
 	Templates *templates.Library
@@ -69,6 +75,11 @@ type Store struct {
 	limits   sync.Map // tenant -> cachedLimits
 	hits     sync.Map // "tenant/limit" -> time recorded
 	hitCount atomic.Int64
+}
+
+// PayoutSentHook hears that a payout step's rail took the money.
+type PayoutSentHook interface {
+	PayoutSent(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID, payoutRef string) error
 }
 
 // settleStatus, appended to the UPDATE that ends a decision, sets a live
@@ -959,12 +970,32 @@ func signalLock(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env, event, co
 	return err
 }
 
+// CorrelationCategory is the pseudonym category runs.correlation_key is
+// kept under: a keyed hash of the correlation under the tenant's
+// pseudonymisation key, never the value. A correlation is often built from
+// personal data (a phone number, an account number), which the run's
+// history seals; the column must not keep it in the clear, past erasure,
+// for the run's whole retention. It is found only by someone who already
+// knows the value, which is what an exact search needs.
+const CorrelationCategory = "correlation"
+
 // registerWait records that a step waits for a signal, or delivers a
 // buffered one immediately. Only signals delivered to the run's own
-// environment match.
+// environment match. The run keeps the correlation it last waited on, as
+// its keyed hash, which GET /v1/runs?correlation_key= finds it by (spec
+// 15.1).
 func (s *Store) registerWait(ctx context.Context, tx pgx.Tx, ref RunRef, env, step, event, correlation string) (func() error, error) {
 	if err := signalLock(ctx, tx, ref.TenantID, env, event, correlation); err != nil {
 		return nil, err
+	}
+	if ss, ok := s.PII.(pii.SubjectSealer); ok {
+		key, err := ss.SubjectForTx(ctx, tx, ref.TenantID, CorrelationCategory, correlation)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE runs SET correlation_key = $2 WHERE id = $1 AND correlation_key IS DISTINCT FROM $2`, ref.ID, key); err != nil {
+			return nil, err
+		}
 	}
 	var id uuid.UUID
 	var payload []byte

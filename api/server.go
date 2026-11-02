@@ -38,6 +38,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/inmail"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/lru"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/media"
@@ -47,6 +48,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
@@ -73,6 +75,20 @@ type Server struct {
 	// may not sign up, besides the built-in throwaway services
 	// (TASKIEM_SIGNUP_BLOCKED_DOMAINS).
 	SignupBlockedDomains []string
+	// ChatSignup is signing up from chat (chat_signup.go); Terms the terms
+	// and privacy notice every way in asks people to agree to.
+	ChatSignup ChatSignupConfig
+	Terms      TermsConfig
+	// BindingDormantDays is how long a chat binding may be silent before it
+	// is dormant: sent nothing, acting on nothing until proven again, and
+	// removed after as long again (TASKIEM_BINDING_DORMANT_DAYS); 0 is off.
+	BindingDormantDays int
+	// ChatHistoryDays is how long the Taskiem conversation's history is
+	// kept (TASKIEM_CHAT_HISTORY_DAYS; DefaultChatHistoryDays when 0).
+	ChatHistoryDays int
+	// termsAsked are the people asked about, or agreed to, the current
+	// terms since start: chat does not look them up again.
+	termsAsked sync.Map
 	// DocsURL is where the web app's help links point (TASKIEM_DOCS_URL);
 	// empty shows the in-product help only.
 	DocsURL string
@@ -141,6 +157,9 @@ type Server struct {
 	Catalogue *catalogue.Checker
 	// PublicURL is where people reach the web app (TASKIEM_PUBLIC_URL);
 	// single sign-on and OAuth connection callbacks are built from it.
+	// BillBanks lists the banks a payments connection pays, for paying a
+	// linked supplier's bill (bills.go); nil asks the connection.
+	BillBanks func(ctx context.Context, tenant uuid.UUID, connection string) ([]map[string]any, error)
 	PublicURL string
 	// HooksURL is where providers reach /hooks (TASKIEM_HOOKS_URL); the
 	// addresses on the Connections page are built from it, or from
@@ -193,6 +212,12 @@ type Server struct {
 	// set, keeps a rider's proof photo instead of Media (tests).
 	Dispatch   *dispatch.Dispatch
 	ProofStore func(ctx context.Context, tenant uuid.UUID, data []byte) (string, error)
+	// Stock is the shops' stock movements (docs/spec/stock.md); nil: the
+	// catalogue's stock is changed as before, with no movements.
+	Stock *stock.Stock
+	// Purchases is the shops' suppliers and purchase orders (stock K3);
+	// nil: none.
+	Purchases *stock.Purchases
 	// ChatSigner signs approval decision and hand-off tokens when WhatsApp
 	// is off (with WhatsApp on, its signer is used for both channels).
 	ChatSigner whatsapp.Signer
@@ -238,8 +263,12 @@ type Server struct {
 	limiters     limiterSet                          // sign-in and other unauthenticated attempts
 	hosts        hostCache                           // custom domains: Host to embed app
 	defs         lru.Cache[string, *wd.Definition]   // "workflow/version"; versions are immutable, bounded (S34)
-	bg           sync.WaitGroup
-	bgActive     atomic.Int64 // work running after its request was answered (reset emails)
+	stockLow     lru.Cache[uuid.UUID, lowSeen]       // businesses' low items, for the evening and morning messages (stock_sales.go)
+	previews     lru.Cache[string, *links.Preview]   // link previews by URL (link_preview.go)
+	// previewAnyPort lets a link preview reach any port (tests' local pages).
+	previewAnyPort bool
+	bg             sync.WaitGroup
+	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
 }
 
 // Handler builds the router.
@@ -248,6 +277,7 @@ func (s *Server) Handler() http.Handler {
 		s.Logger = slog.Default()
 	}
 	s.initCodeLeases() // the per-tenant code share across replicas (codegate.go)
+	s.chatHooks()      // what the channels send is kept in the history (chat_history.go)
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, s.realIP, observe, s.recoverer, s.securityHeaders, s.hsts, s.customDomains)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
@@ -271,6 +301,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		if s.Slack != nil {
 			r.Post("/channels/slack/interactions", s.slackInteractions)
+			r.Post("/channels/slack/events", s.slackEvents) // DMs to the bot (slack_chat.go)
 		}
 		r.Mount("/channels/ussd", s.USSDHooks())
 	}
@@ -287,6 +318,18 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/auth/sso/{id}/start", s.ssoStart)
 		r.Get("/auth/sso/oidc/callback", s.oidcCallback)
 		r.Get("/connections/oauth/callback", s.oauthConnectionCallback) // providers send the browser back here (oauthconnections.go)
+		// Connect links sent from chat: the token is the authority, for one
+		// connection (connect_links.go).
+		r.Get("/connect/{token}", s.getConnectLink)
+		r.Post("/connect/{token}", s.connectWithKey)
+		r.Post("/connect/{token}/oauth", s.connectWithOAuth)
+		// Add to Slack from the website: a business made in Slack
+		// (slack_install.go).
+		r.Get("/slack/install", s.slackInstallStart)
+		r.Get("/slack/install/callback", s.slackInstallCallback)
+		// An email added to an account, confirmed from its link signed in
+		// or not (chat_doors.go).
+		r.Post("/auth/email/confirm", s.confirmEmailChange)
 		r.Post("/auth/sso/saml/acs", s.samlACSHandler)
 		r.Get("/auth/sso/saml/{id}/metadata", s.samlMetadata)
 		r.Get("/signup", s.signupOptions)
@@ -305,9 +348,12 @@ func (s *Server) Handler() http.Handler {
 			r.Route("/keys", s.keyRoutes)                            // encryption keys and BYOK (keys.go)
 			r.Post("/auth/logout", s.logout)
 			r.Get("/me", s.me)
+			r.Post("/me/terms", s.answerTerms) // agreeing to the terms (onboarding.go)
 			r.Post("/me/password", s.changePassword)
 			r.Post("/me/email/verify", s.verifyEmail)
 			r.Post("/me/email/verify/resend", s.resendVerification)
+			r.Post("/me/email", s.addEmail)       // Add your email (chat_doors.go)
+			r.Post("/me/chat-link", s.linkChat)   // a chat linked by an emailed link (chat_doors.go)
 			r.Get("/onboarding", s.getOnboarding) // the getting-started checklist (onboarding.go)
 			r.With(s.need(PermWorkflowEdit)).Post("/onboarding/dismiss", s.dismissOnboarding)
 			r.Route("/agent", s.agentRoutes) // field agents' own work (agents.go)
@@ -422,12 +468,27 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage)).Get("/storefront/image", s.storefrontImage)
 			r.With(s.need(PermStorefrontManage)).Get("/storefront/actions", s.listStorefrontActions)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/actions/{kind}", s.putStorefrontAction)
+			// Fronts (storefront_fronts.go, docs/spec/fronts.md F3).
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/fronts", s.listFronts)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/fronts", s.addFront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Patch("/storefront/fronts/{id}", s.patchFront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/storefront/fronts/{id}", s.deleteFront)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/fronts/{id}/actions", s.addFrontAction)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/actions/{id}/form", s.putActionForm)
+			r.With(s.need(PermStorefrontManage), s.need(PermWorkflowEdit), s.tenantWide).Post("/storefront/actions/{kind}/setup", s.setupAction)
 			s.invoiceRoutes(r)
-			s.schoolRoutes(r) // the Schools area (schools.go)
+			s.linkRoutes(r)        // business links (links.go)
+			s.billRoutes(r)        // their bills (bills.go)
+			s.linkOrderRoutes(r)   // their orders (link_orders.go)
+			s.linkChatRoutes(r)    // their conversations (link_chat.go)
+			s.taskiemChatRoutes(r) // the Taskiem conversation on the web (chat_history.go)
+			s.priceListRoutes(r)   // price lists and item links (price_lists.go)
+			s.schoolRoutes(r)      // the Schools area (schools.go)
 			r.With(s.need(PermStorefrontManage)).Get("/storefront/orders", s.listStorefrontOrders)
 			r.With(s.need(PermStorefrontManage)).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refund", s.refundStorefrontOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refunded", s.markStorefrontRefunded)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/quote", s.quoteStorefrontOrder)
 			// The business's own riders (riders.go, dispatch D1).
 			r.With(s.need(PermStorefrontManage)).Get("/riders", s.listRiders)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/riders", s.addRider)
@@ -441,6 +502,36 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/riders/{id}/bank", s.putRiderBank)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/riders/payouts/{id}/not-paid", s.payoutNotPaid)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/riders/{id}/remit", s.riderRemit)
+			// Stock by chat's web and API door (stock.go, docs/spec/stock.md).
+			r.With(s.need(PermTableRead)).Get("/stock", s.getStock)
+			r.With(s.need(PermTableRead)).Get("/stock/movements", s.listStockMovements)
+			r.With(s.need(PermStorefrontManage), s.need(PermTableEdit), s.tenantWide).Post("/stock/setup", s.setupStock)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/items", s.addStockItem)
+			r.With(s.need(PermTableEdit), s.tenantWide).Patch("/stock/items/{id}", s.patchStockItem)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/movements", s.moveStock)
+			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
+			// Counts and shrinkage (stock_counts.go, K4).
+			r.With(s.need(PermTableRead)).Get("/stock/counts", s.listCounts)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/counts", s.recordCount)
+			r.With(s.need(PermTableRead)).Get("/stock/shrinkage", s.getShrinkage)
+			// Suppliers and purchase orders (stock_purchases.go, K3).
+			r.With(s.need(PermStorefrontManage)).Get("/stock/suppliers", s.listSuppliers)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/suppliers", s.addSupplier)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Patch("/stock/suppliers/{id}", s.patchSupplier)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/suppliers/{id}/retire", s.retireSupplier)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/suppliers/{id}/invite", s.inviteSupplier)
+			r.With(s.need(PermStorefrontManage)).Get("/stock/settings", s.getStockSettings)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/stock/settings", s.putStockSettings)
+			r.With(s.need(PermTableRead)).Get("/stock/purchases", s.listPurchases)
+			r.With(s.need(PermTableRead)).Get("/stock/purchases/{id}", s.getPurchase)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/purchases", s.draftPurchase)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/purchases/low", s.draftLowPurchases)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/purchases/{id}/send", s.sendPurchase)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/purchases/{id}/confirm", s.confirmPurchase)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/purchases/{id}/cancel", s.cancelPurchase)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/purchases/{id}/receive", s.receivePurchase)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/stock/purchases/{id}/pay", s.payPurchase)
 			// Deliveries with riders (dispatch.go, D2 to D4).
 			r.With(s.need(PermStorefrontManage)).Get("/deliveries", s.listDeliveries)
 			r.With(s.need(PermStorefrontManage)).Get("/storefront/orders/{reference}/deliveries", s.orderDeliveries)
@@ -775,6 +866,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, http.StatusForbidden, strings.TrimPrefix(err.Error(), "forbidden: "))
 	case errors.Is(err, errConflict):
 		writeErr(w, http.StatusConflict, strings.TrimPrefix(err.Error(), "conflict: "))
+	case errors.Is(err, errGone):
+		writeErr(w, http.StatusGone, strings.TrimPrefix(err.Error(), "gone: "))
 	case errors.As(err, new(*runtime.CapabilityError)):
 		// A capability step its environment's connections cannot run.
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "capability"})
@@ -808,6 +901,9 @@ var (
 	errBadRequest = errors.New("bad request")
 	errForbidden  = errors.New("forbidden")
 	errConflict   = errors.New("conflict")
+	// errGone: something that was there and is used up or expired (a
+	// connect link): 410 with the message.
+	errGone = errors.New("gone")
 )
 
 func decodeBody(r *http.Request, v any) error {

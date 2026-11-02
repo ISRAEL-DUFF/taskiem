@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/templates"
@@ -138,6 +140,9 @@ func (s *Server) listTemplates(w http.ResponseWriter, r *http.Request) {
 			list = append(list, m.Template)
 		}
 	}
+	// The sheet-based stock and sales templates give way, for a business
+	// keeping stock in a table or recording sales, to stock's own (K5).
+	list = templates.For(list, s.templateHolds(r.Context(), principalFrom(r.Context()).TenantID))
 	if r.URL.Query().Get("callable") == "true" {
 		var kept []*templates.Template
 		for _, t := range list {
@@ -239,6 +244,7 @@ func (s *Server) templateTables(r *http.Request, p *Principal, t *templates.Temp
 		case err == nil:
 		case errors.Is(err, errConflict) && strings.Contains(err.Error(), "already exists"):
 			res.Status = "exists"
+			res.Missing = s.tableMissing(r.Context(), p.TenantID, tb.Name, req.Columns)
 		case !p.Can(PermTableEdit):
 			res.Status, res.Error = "skipped", "making tables needs table.edit: ask an owner or admin to create it on the Tables page"
 		default:
@@ -419,4 +425,69 @@ func addService(list [][]string, by []string) [][]string {
 		}
 	}
 	return append(list, by)
+}
+
+// templateHolds is which of the templates' replacement conditions hold
+// for a business.
+func (s *Server) templateHolds(ctx context.Context, tenant uuid.UUID) map[string]bool {
+	holds := map[string]bool{}
+	// No Google Sheets connection in any environment: the sheet templates'
+	// twins are offered instead (decision 0060). Worked out before stock,
+	// which a deployment may not have.
+	var sheets bool
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE tenant_id = $1 AND connector = 'googlesheets' AND status = 'active')`, tenant).Scan(&sheets)
+	}); err != nil {
+		s.Logger.Warn("templates: reading the Google Sheets connections", "tenant", tenant, "err", err)
+		return holds
+	}
+	holds[templates.WhenNoSheets] = !sheets
+	if !s.Stock.Ready() {
+		return holds
+	}
+	holds[templates.WhenNoSheetsStock] = !sheets
+	if _, err := s.stockShopOf(ctx, tenant); err == nil {
+		holds[templates.WhenKeepsStock] = true
+	}
+	var sales bool
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_sales WHERE tenant_id = $1)`, tenant).Scan(&sales)
+	}); err == nil && sales {
+		holds[templates.WhenRecordsSales] = true
+	}
+	return holds
+}
+
+// tableMissing is the columns of want that the business's table of that
+// name lacks (decision 0060: a table a template needs that exists already
+// is left as it is, and what it lacks is said). Nothing is said when the
+// tables cannot be read.
+func (s *Server) tableMissing(ctx context.Context, tenant uuid.UUID, name string, want []columnReq) []string {
+	var missing []string
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		tables, err := datatables.ListTables(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, t := range tables {
+			if t.Name != name {
+				continue
+			}
+			have := map[string]bool{}
+			for _, c := range t.Columns {
+				have[c.Name] = true
+			}
+			for _, c := range want {
+				if !have[c.Name] {
+					missing = append(missing, c.Name)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.Logger.Warn("templates: reading a table's columns", "tenant", tenant, "table", name, "err", err)
+		return nil
+	}
+	return missing
 }

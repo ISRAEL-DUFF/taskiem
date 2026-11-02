@@ -33,6 +33,13 @@ type Stock interface {
 	Change(ctx context.Context, tenant uuid.UUID, row string, from, to int64, key string) (applied bool, err error)
 }
 
+// Mover records an accepted order's lines as stock movements (reason
+// order) and sends them to the table, answering the items there were not
+// enough of (engine/stock). Lines of one row are one movement.
+type Mover interface {
+	OrderLines(ctx context.Context, tenant, order uuid.UUID, reference string, lines []Line) (short []string, err error)
+}
+
 // XenibaseStock is Stock over the tenant's data tables connection,
 // through the connector and the egress guard, so any role can use it.
 type XenibaseStock struct {
@@ -94,6 +101,89 @@ func (x *XenibaseStock) call(ctx context.Context, tenant uuid.UUID, action strin
 	return out, nil
 }
 
+// catalogue finds the tenant's catalogue table and its mapping; table is
+// empty when there is none.
+func (x *XenibaseStock) catalogue(ctx context.Context, tenant uuid.UUID) (table string, m Columns, err error) {
+	err = db.InTenantTx(ctx, x.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		sf, err := Get(ctx, tx, tenant)
+		if err != nil || sf.CatalogueTable == nil {
+			return err
+		}
+		t, err := datatables.GetTable(ctx, tx, *sf.CatalogueTable)
+		if err != nil {
+			return err
+		}
+		table, m = t.Name, sf.CatalogueColumns
+		return nil
+	})
+	return table, m, err
+}
+
+// Row reads one row of the tenant's catalogue table by its id (none when
+// it is gone), with its mapping.
+func (x *XenibaseStock) Row(ctx context.Context, tenant uuid.UUID, id string) ([]map[string]any, Columns, error) {
+	table, m, err := x.catalogue(ctx, tenant)
+	if err != nil || table == "" {
+		return nil, m, err
+	}
+	page, err := x.call(ctx, tenant, "read_rows", map[string]any{"table": table, "limit": 1,
+		"filters": []any{map[string]any{"column": "id", "op": "eq", "value": id}}}, "")
+	if err != nil {
+		return nil, m, err
+	}
+	var out []map[string]any
+	rows, _ := page["rows"].([]any)
+	for _, r := range rows {
+		if row, ok := r.(map[string]any); ok {
+			out = append(out, row)
+		}
+	}
+	return out, m, nil
+}
+
+// Rows reads every row of the tenant's catalogue table (up to MaxItems +
+// 1), with its mapping: what stock reads items from, outside the API.
+func (x *XenibaseStock) Rows(ctx context.Context, tenant uuid.UUID) ([]map[string]any, Columns, error) {
+	table, m, err := x.catalogue(ctx, tenant)
+	if err != nil || table == "" {
+		return nil, m, err
+	}
+	var out []map[string]any
+	cursor := ""
+	for len(out) <= MaxItems {
+		in := map[string]any{"table": table, "limit": min(200, MaxItems+1-len(out)), "order": []any{map[string]any{"column": "id"}}}
+		if cursor != "" {
+			in["cursor"] = cursor
+		}
+		page, err := x.call(ctx, tenant, "read_rows", in, "")
+		if err != nil {
+			return nil, m, err
+		}
+		rows, _ := page["rows"].([]any)
+		for _, r := range rows {
+			if row, ok := r.(map[string]any); ok {
+				out = append(out, row)
+			}
+		}
+		next, _ := page["next_cursor"].(string)
+		if next == "" || len(rows) == 0 {
+			break
+		}
+		cursor = next
+	}
+	return out, m, nil
+}
+
+// Tracks reports whether the tenant's catalogue keeps stock: a catalogue
+// table mapped with a stock column.
+func (x *XenibaseStock) Tracks(ctx context.Context, tenant uuid.UUID) (bool, error) {
+	_, col, err := x.target(ctx, tenant)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return col != "", err
+}
+
 func (x *XenibaseStock) Read(ctx context.Context, tenant uuid.UUID, row string) (int64, bool, error) {
 	table, col, err := x.target(ctx, tenant)
 	if err != nil || col == "" {
@@ -150,7 +240,18 @@ const stockAttempts = 5
 // same change with the same key: it lands once.
 func (o *Orders) lowerStock(ctx context.Context, tenant uuid.UUID, ord Order) ([]string, error) {
 	short := []string{}
-	if o.Stock == nil || ord.Kind != "order" || len(ord.Basket) == 0 {
+	if ord.Kind == "trade" {
+		// A linked business's order (business links §7): its lines matched
+		// to the catalogue's items are lowered, the rest are not ours.
+		var mine []Line
+		for _, l := range ord.Basket {
+			if l.ID != "" {
+				mine = append(mine, l)
+			}
+		}
+		ord.Basket = mine
+	}
+	if o.Stock == nil || (ord.Kind != "order" && ord.Kind != "trade") || len(ord.Basket) == 0 {
 		return short, nil
 	}
 	var rec map[string]stockStep
@@ -169,6 +270,28 @@ func (o *Orders) lowerStock(ctx context.Context, tenant uuid.UUID, ord Order) ([
 	}
 	if rec == nil {
 		rec = map[string]stockStep{}
+	}
+	if o.Moves != nil {
+		// Lines lowered before stock movements (recorded on the order) stay
+		// lowered; the rest are movements.
+		var lines []Line
+		for _, l := range ord.Basket {
+			if st, ok := rec[l.ID]; ok && st.Done {
+				if st.Short {
+					short = append(short, l.Name)
+				}
+				continue
+			}
+			lines = append(lines, l)
+		}
+		if len(lines) == 0 {
+			return short, nil
+		}
+		more, err := o.Moves.OrderLines(ctx, tenant, ord.ID, ord.Reference, lines)
+		if err != nil {
+			return nil, err
+		}
+		return append(short, more...), nil
 	}
 	save := func() error {
 		raw, _ := json.Marshal(rec)
@@ -234,8 +357,9 @@ func (o *Orders) lowerStock(ctx context.Context, tenant uuid.UUID, ord Order) ([
 // and forms show it at once rather than at the next refresh.
 func (o *Orders) copyStock(ctx context.Context, tenant, sf uuid.UUID, row string, n int64) error {
 	return db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE storefront_catalogue SET item = jsonb_set(item, '{stock}', to_jsonb($4::bigint))
-			WHERE tenant_id = $1 AND storefront_id = $2 AND row_id = $3`, tenant, sf, row, n)
+		// Stock is kept on the catalogue's table only (fronts §5.2).
+		_, err := tx.Exec(ctx, `UPDATE storefront_catalogue c SET item = jsonb_set(item, '{stock}', to_jsonb($4::bigint))
+			WHERE c.tenant_id = $1 AND c.storefront_id = $2 AND c.row_id = $3 AND c.table_name = `+catalogueTableSQL, tenant, sf, row, n)
 		return err
 	})
 }

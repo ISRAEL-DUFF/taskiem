@@ -5,12 +5,13 @@
   "part": "A",
   "order": 1,
   "summary": "What Taskiem is, the roles its one binary runs as, how the repository is laid out, and a map of every engine package.",
-  "verified": "c7f9f76faafcecb67ccde261b0f28f90af48808d",
+  "verified": "45717e9447fe77bcd11f93e6ae074052e2994fad",
   "sources": ["cmd/taskiem/serve.go", "cmd/taskiem/main.go", "engine/runtime/scheduler.go", "go.mod", "web/package.json", "docs/spec/architecture.md"]
 }
 -->
 <h2>What Taskiem is</h2>
 <p>Taskiem runs workflows for businesses whose workflows move money. A workflow is a versioned JSON document in the <code>wd/v1</code> format. It can be drawn on the canvas, written as TypeScript, drafted by the AI builder or built from WhatsApp, and all of these produce the same document. A run of that workflow is an append-only log of events in PostgreSQL. Workers carry out the steps: calling Paystack or Moniepoint, running sandboxed code, asking a model. Every call that moves money carries an idempotency key derived from the run, so a crash or a retry never pays twice.</p>
+<p>Around the engine sit the business modules: the money log and matching, invoices, storefronts and stock, riders, schools, data tables, and, since decision 0061, <strong>business links</strong>: two businesses on Taskiem trading as mirrored records under each one's own tenancy, with a WhatsApp-like conversation between them and workflows that start on what passes across the link (the <x-page id="business-modules">Business modules</x-page> page).</p>
 <p>The spec names four kinds of customer (<x-ref path="docs/spec/architecture.md" symbol="### 1.1 Target users">spec 1.1</x-ref>):</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Segment</th><th>Example</th><th>What they need from it</th></tr></thead>
@@ -54,7 +55,7 @@
 <p>This is how a worker process starts one loop per queue:</p>
 <x-code path="cmd/taskiem/serve.go" start="if is(&quot;worker&quot;) {" max="50"/>
 <div class="callout drift"><span class="callout-label">Spec and code differ</span>
-  <p>The spec lists five roles (<x-ref path="docs/spec/architecture.md" symbol="### 2.1 Components">spec 2.1</x-ref>). The code adds <code>public</code> and <code>mail</code>, which the spec only mentions as a proposal. The spec also says schedulers are leader-elected with a session advisory lock (<x-ref path="docs/spec/architecture.md" symbol="Scheduler instances use a session-level Postgres advisory lock">spec 2.3</x-ref>). The code has no leader election. Instead, <x-ref path="engine/runtime/scheduler.go" symbol="// Scheduler fires timers">the scheduler</x-ref> is written to be safe when several run at once: every claim uses <code>SKIP LOCKED</code> and every timer firing is guarded by <code>fired_at</code>. Running several schedulers costs some duplicated work and nothing worse.</p>
+  <p>The spec lists five roles (<x-ref path="docs/spec/architecture.md" symbol="### 2.1 Components">spec 2.1</x-ref>). The code adds <code>public</code> and <code>mail</code>, which the spec only mentions as a proposal. The spec also says schedulers are leader-elected with a session advisory lock (<x-ref path="docs/spec/architecture.md" symbol="Scheduler instances use a session-level Postgres advisory lock">spec 2.3</x-ref>). The code has no leader election. Instead, <x-ref path="engine/runtime/scheduler.go" symbol="// Scheduler fires timers">the scheduler</x-ref> is written to be safe when several run at once: every claim uses <code>SKIP LOCKED</code> and every timer firing is guarded by <code>fired_at</code>. Its database work is safe twice over, but its local archive and anchor directories are not, so a second scheduler needs the S3 archive and no local volume, which the chart enforces (<x-page id="operations--backups">Operations</x-page>).</p>
 </div>
 <h3>Starting and stopping</h3>
 <p><x-ref path="cmd/taskiem/serve.go" symbol="func runTasks("><code>runTasks</code></x-ref> runs every loop a role needs as a goroutine. If any loop returns an error, the whole process stops so its supervisor (systemd or Kubernetes) restarts it clean. On SIGTERM, <x-ref path="cmd/taskiem/serve.go" symbol="func drainOnShutdown("><code>drainOnShutdown</code></x-ref> fails readiness at once, keeps serving for a delay so load balancers stop sending traffic, and only then stops the loops. Workers let calls already in flight finish (<code>TASKIEM_WORKER_DRAIN</code>, 30 seconds by default) and hand their leases back, so their tasks can be claimed again at once. Every role serves <code>/metrics</code>, <code>/healthz</code> and <code>/readyz</code> on the metrics listener, so roles without an HTTP API can still be probed.</p>
@@ -109,7 +110,7 @@
 <x-packages names="moneylog,matching,invoicing,leaks,lookback,moneydigest,moneyreport,billing"/>
 
 <h3>Public pages and business products</h3>
-<x-packages names="storefront,dispatch,riders,publicweb,forms,formguard,publicnames,brand,moderation,media,embedsites,datatables,schools,pdf"/>
+<x-packages names="storefront,stock,dispatch,riders,links,publicweb,forms,formguard,publicnames,brand,moderation,media,embedsites,datatables,schools,pdf"/>
 
 <h3>Operations and the connector catalogue</h3>
 <x-packages names="telemetry,slo,alerts,status,canary,catalogue,connpkg,conntest,spike"/>

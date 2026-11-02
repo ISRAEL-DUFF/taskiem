@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -257,9 +258,26 @@ func (s *Server) SyncStorefront(ctx context.Context, tenant uuid.UUID) error {
 		}); err != nil {
 			return err
 		}
+		if err := s.syncLists(ctx, tenant); err != nil {
+			return err
+		}
 		return s.syncServices(ctx, tenant, sf)
 	}
+	// A catalogue keeping stock: counts changed in the table by hand are
+	// recorded as outside movements, against the database's clock read
+	// before the rows (docs/spec/stock.md §4).
+	var mark *time.Time
+	if s.Stock.Ready() && sf.CatalogueColumns.Stock != "" {
+		if t, err := s.Stock.ReadMark(ctx); err == nil {
+			mark = &t
+		}
+	}
 	rows, rerr := s.readAllRows(ctx, tenant, table, storefront.MaxItems+1)
+	if rerr == nil && mark != nil {
+		if _, err := s.Stock.Outside(ctx, tenant, stock.SeenRows(rows, sf.CatalogueColumns), *mark); err != nil {
+			s.Logger.Warn("stock: recording changes made in the table", "tenant", tenant, "err", err)
+		}
+	}
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if rerr != nil {
 			if err := storefront.CatalogueFailed(ctx, tx, tenant, rerr); err != nil {
@@ -281,7 +299,62 @@ func (s *Server) SyncStorefront(ctx context.Context, tenant uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if err := s.syncLists(ctx, tenant); err != nil {
+		return err
+	}
 	return s.syncServices(ctx, tenant, sf)
+}
+
+// syncLists refreshes the copies of the other fronts' lists (fronts F3,
+// §5.2), one per table, each item checked as the catalogue's are, and
+// drops the copies no list shows. A table that cannot be read keeps its
+// old copy.
+func (s *Server) syncLists(ctx context.Context, tenant uuid.UUID) error {
+	var lists []storefront.ListConfig
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		lists, err = storefront.Lists(ctx, tx, tenant)
+		return err
+	}); err != nil {
+		return err
+	}
+	keep := []string{}
+	var errs []error
+	for _, l := range lists {
+		keep = append(keep, l.TableName)
+		var table datatables.Table
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			table, err = datatables.GetTable(ctx, tx, *l.Table)
+			return err
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", l.TableName, err))
+			continue
+		}
+		rows, err := s.readAllRows(ctx, tenant, table, storefront.MaxItems+1)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", l.TableName, err))
+			continue
+		}
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			items, err := storefront.Items(ctx, tx, tenant, rows, l.Columns)
+			if err != nil {
+				return err
+			}
+			if items, err = s.moderateItems(ctx, tx, tenant, items); err != nil {
+				return err
+			}
+			return storefront.SyncList(ctx, tx, tenant, l.TableName, items)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", l.TableName, err))
+		}
+	}
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return storefront.PruneLists(ctx, tx, tenant, keep)
+	}); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // readAllRows reads a table's rows in pages, up to limit.
@@ -318,6 +391,7 @@ func (s *Server) readAllRows(ctx context.Context, tenant uuid.UUID, t datatables
 // RunStorefronts refreshes published storefronts' catalogue copies every
 // 15 minutes, catching changes made to the tables outside Taskiem.
 func (s *Server) RunStorefronts(ctx context.Context) error {
+	s.chatHooks()
 	for {
 		rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_storefronts_due($1)`, time.Now().Add(-15*time.Minute))
 		if err == nil {
