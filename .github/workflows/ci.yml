@@ -73,10 +73,11 @@ jobs:
           curl -sf -H "X-Vault-Token: dev" -X POST -d '{"type":"transit"}' http://127.0.0.1:8200/v1/sys/mounts/transit
           curl -sf -H "X-Vault-Token: dev" -X POST http://127.0.0.1:8200/v1/transit/keys/taskiem-root
           echo "TASKIEM_TEST_OPENBAO_ADDR=http://127.0.0.1:8200" >> "$GITHUB_ENV"
-      # The api package's database tests take close to Go's default
-      # 10-minute limit on a CI runner; a slow runner should not fail it.
+      # The api package's database tests take about 20 minutes on a CI
+      # runner (they hit 25 on a slow one, on 2 November 2026); the limit
+      # is there for a hung test, not a slow runner.
       - name: Unit and database tests
-        run: go test -count=1 -timeout 25m -tags e2e ./...
+        run: go test -count=1 -timeout 45m -tags e2e ./...
       # Each theme draws every public page with its own templates (decision
       # 0042): the public host's suite runs again in the other two.
       - name: Public pages in every theme
@@ -655,8 +656,17 @@ jobs:
   # commit whose run finishes last keeps its sha- tag and signature but does
   # not move staging servers back. (GitHub keeps one waiting run per group: a
   # third merge replaces the waiting one, whose image is then not tagged.)
+  #
+  # The condition names each gate's result, one by one. A plain `if:` gets
+  # success() added, and success() looks through the whole chain of needs:
+  # docker and vps need image-build-pr, which is skipped on a push, so
+  # success() was false and this job was skipped on every merge (staging did
+  # not move from 29 October to 2 November 2026). contains(needs.*.result,
+  # 'skipped') sees that skipped job too (tested: it skips the job as well);
+  # needs.<job>.result does not. The same goes for release-build and promote
+  # below, and the tagged job turns a skip here red.
   image:
-    if: github.event_name == 'push'
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.image-build.result == 'success' && needs.go.result == 'success' && needs.typescript.result == 'success' && needs.web.result == 'success' && needs.docker.result == 'success' && needs.licences.result == 'success' && needs.vps.result == 'success' && needs.deploy.result == 'success' }}
     needs: [image-build, go, typescript, web, docker, licences, vps, deploy]
     runs-on: ubuntu-latest
     concurrency:
@@ -725,13 +735,31 @@ jobs:
           done
           { echo "Signed and tagged \`$IMAGE@$DIGEST\`"; echo; echo "Tags: $(echo "$TAGS" | tr '\n' ' ')"; } >> "$GITHUB_STEP_SUMMARY"
 
+  # A merge to main whose image was not signed and tagged is a failed run.
+  # The image job above is the only thing that moves the staging tag, and a
+  # skipped job is grey, which nobody reads; this job is red in its place.
+  tagged:
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: The image job signed and tagged this merge
+        env:
+          RESULT: ${{ needs.image.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error title=staging not tagged::the image job ended '$RESULT', so this merge was not signed or tagged and staging servers will not upgrade to it"
+            exit 1
+          fi
+          echo "signed and tagged"
+
   # Production servers follow the "production" tag. A version tag (v1.2.0)
   # builds and signs its image above; this job moves "production" to it once
   # someone approves the deployment in the "production" GitHub environment
   # (Settings → Environments → production → required reviewers). Servers then
   # upgrade themselves inside their upgrade window, rolling back on failure.
   promote:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.image.result == 'success' }}
     needs: [image]
     runs-on: ubuntu-latest
     environment: production
@@ -758,7 +786,7 @@ jobs:
   # workflow artifact, for every merge to main and every v* tag (a release
   # has a signed binary as well as a signed image).
   release-build:
-    if: github.event_name == 'push'
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.go.result == 'success' && needs.typescript.result == 'success' && needs.web.result == 'success' && needs.docker.result == 'success' && needs.licences.result == 'success' && needs.vps.result == 'success' && needs.deploy.result == 'success' }}
     needs: [go, typescript, web, docker, licences, vps, deploy]
     runs-on: ubuntu-latest
     permissions:
