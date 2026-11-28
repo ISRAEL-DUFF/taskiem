@@ -28,6 +28,27 @@ import 'chats.dart';
 import 'discover.dart' show categoriesWords;
 import 'words.dart';
 
+/// A category's icon and its square's colour in the filters sheet
+/// (Discover's and Find a business's), as the app's rows are drawn.
+(String, Color) categoryLook(BuildContext context, String key) {
+  final look = TkLook.of(context);
+  return switch (key) {
+    'food' => ('b-cart', look.orange),
+    'building' => ('b-gate', look.blue),
+    'fashion' => ('b-bag', look.violet),
+    'phones' => ('b-device', look.blue),
+    'electrical' => ('b-bolt', look.orange),
+    'beauty' => ('b-heart', look.red),
+    'farm' => ('b-leaf', look.teal),
+    'health' => ('b-shield', look.teal),
+    'home' => ('b-home', look.violet),
+    'auto' => ('b-key', look.blue),
+    'logistics' => ('b-truck', look.orange),
+    'wholesale' => ('b-box', look.teal),
+    _ => ('b-tools', look.violet),
+  };
+}
+
 /// explore.ts cardOffer: what a card offers, from our link with it.
 String? cardOffer(String state) => switch (state) {
   'none' || 'ended' || 'not_accepted' => 'connect',
@@ -322,6 +343,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       context,
       choices: [for (final c in s.categoryList) (key: c.key, name: c.name, count: c.n)],
       chosen: {..._cats},
+      look: categoryLook,
     );
     if (picked != null && mounted) unawaited(_choose(picked));
   }

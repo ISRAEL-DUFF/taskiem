@@ -19,6 +19,9 @@ import 'tap_area.dart';
 /// it when the server says (Explore's categories).
 typedef TkFilterChoice = ({String key, String name, int? count});
 
+/// A choice's icon and its square's colour, as a row of the app's look.
+typedef TkFilterLook = (String icon, Color square) Function(BuildContext context, String key);
+
 /// "1 business", "12 businesses".
 String tkBusinesses(int n) => n == 1 ? '1 business' : '$n businesses';
 
@@ -32,13 +35,15 @@ Future<Set<String>?> pickFilters(
   String title = 'Filters',
   String section = 'Categories',
   String action = 'Show businesses',
+  TkFilterLook? look,
 }) => showTkSheet<Set<String>>(
   context,
-  (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action),
+  (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look),
 );
 
 class _FiltersSheet extends StatefulWidget {
-  const _FiltersSheet({required this.choices, required this.chosen, required this.title, required this.section, required this.action});
+  const _FiltersSheet({required this.choices, required this.chosen, required this.title, required this.section, required this.action, this.look});
+  final TkFilterLook? look;
   final List<TkFilterChoice> choices;
   final Set<String> chosen;
   final String title;
@@ -74,6 +79,8 @@ class _FiltersSheetState extends State<_FiltersSheet> {
                 checked: _picked.contains(c.key),
                 child: TkListRow(
                   key: ValueKey('filter ${c.key}'),
+                  icon: widget.look?.call(context, c.key).$1,
+                  square: widget.look?.call(context, c.key).$2,
                   title: c.name,
                   sub: c.count == null ? '' : tkBusinesses(c.count!),
                   subLines: 1,
@@ -126,6 +133,7 @@ class TkFilterBar extends StatelessWidget {
                   label: 'Filters',
                   icon: 'b-filter',
                   badge: n,
+                  raised: true,
                   semantics: n == 0 ? 'Filters: all categories' : 'Filters, $n on',
                   onPressed: onOpen,
                 ),

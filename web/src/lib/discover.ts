@@ -109,7 +109,8 @@ export interface DiscoverSettings {
 export interface DiscoverQuery {
   q: string;
   area: string;
-  category: string;
+  /** The categories chosen in Filters, in the list's order (none: all). */
+  categories: string[];
 }
 
 /** The body of POST /v1/discover/search: only what was given. The place
@@ -118,7 +119,7 @@ export function searchBody(s: DiscoverQuery, near: DiscoverLocation | null, offs
   const body: Record<string, unknown> = {};
   if (s.q.trim()) body.q = s.q.trim();
   if (s.area.trim()) body.area = s.area.trim();
-  if (s.category) body.category = s.category;
+  if (s.categories.length > 0) body.categories = s.categories;
   if (near) body.near = { lat: near.lat, lng: near.lng };
   if (offset > 0) body.offset = offset;
   return body;
@@ -158,12 +159,35 @@ export function foundWords(n: number, more: boolean): string {
   return more ? `${words} so far` : words;
 }
 
-/** What the person searched, in words, for the empty list. */
-export function nothingFound(s: DiscoverQuery, categoryName?: string, near?: boolean): string {
-  const what = [s.q.trim() && `“${s.q.trim()}”`, categoryName, s.area.trim() && `in ${s.area.trim()}`, near && "near you"].filter(Boolean).join(" ");
+/** Several categories' names in words: "Food and drinks", "Food and
+ * drinks or Fashion", "Food and drinks, Fashion or Beauty", and past three
+ * "Food and drinks, Fashion or 2 more" (the app's categoriesWords). */
+export function categoriesWords(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(", ")} or ${names.length - 2} more`;
+}
+
+/** The empty list's title: nothing in Discover at all, or nothing for this
+ * search (the app's nothingTitle). */
+export function nothingTitle(s: DiscoverQuery, near?: boolean): string {
+  return !s.q.trim() && !s.area.trim() && s.categories.length === 0 && !near ? "No businesses in Discover yet" : "No businesses found";
+}
+
+/** What the person searched, in words, for the empty list; with nothing
+ * asked, that no business is listed yet, and why (the app's nothingFound). */
+export function nothingFound(s: DiscoverQuery, categoryNames: string[] = [], near?: boolean): string {
+  const what = [
+    s.q.trim() && ` for “${s.q.trim()}”`,
+    categoryNames.length > 0 && ` in ${categoriesWords(categoryNames)}`,
+    s.area.trim() && ` in ${s.area.trim()}`,
+    near && " near you",
+  ]
+    .filter(Boolean)
+    .join("");
   return what
-    ? `No business found for ${what}. Try other words, or another area. Only businesses that chose to be found are listed.`
-    : "No business is listed here yet. Only businesses that chose to be found are listed.";
+    ? `No business found${what}. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.`
+    : "No business is listed in Discover yet. A business is listed once it chooses to be found and adds a category, an area, a photo and opening hours.";
 }
 
 /** A refused search, profile or report, in a person's words: the
@@ -192,10 +216,16 @@ export function canShowMore(more: boolean, received: number): boolean {
   return more && received > 0 && received <= DISCOVER_MAX_OFFSET;
 }
 
-/** The search as the address keeps it (?q=&area=&category=), so Back
- * returns to it. The person's place is never put there. */
+/** The search as the address keeps it (?q=&area=&categories=a,b; an old
+ * link's ?category= too), so Back returns to it. The person's place is
+ * never put there. */
 export function searchFromParams(p: URLSearchParams): DiscoverQuery {
-  return { q: p.get("q") ?? "", area: p.get("area") ?? "", category: p.get("category") ?? "" };
+  const categories: string[] = [];
+  for (const c of [p.get("category") ?? "", ...(p.get("categories") ?? "").split(",")]) {
+    const k = c.trim();
+    if (k && !categories.includes(k)) categories.push(k);
+  }
+  return { q: p.get("q") ?? "", area: p.get("area") ?? "", categories };
 }
 
 /** The address's part for a search: only what was given. */
@@ -203,12 +233,12 @@ export function searchToParams(s: DiscoverQuery): Record<string, string> {
   const out: Record<string, string> = {};
   if (s.q.trim()) out.q = s.q;
   if (s.area.trim()) out.area = s.area;
-  if (s.category) out.category = s.category;
+  if (s.categories.length > 0) out.categories = s.categories.join(",");
   return out;
 }
 
 /** The key a search's results are kept under: what was asked, trimmed. */
-export const searchKey = (s: DiscoverQuery) => JSON.stringify([s.q.trim(), s.area.trim(), s.category]);
+export const searchKey = (s: DiscoverQuery) => JSON.stringify([s.q.trim(), s.area.trim(), s.categories]);
 
 /** Rows put together: a business once, in the order they came. */
 export function addResults(cur: DiscoverResult[], page: DiscoverResult[]): DiscoverResult[] {

@@ -35,6 +35,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
 import 'door.dart' show BusinessFace, photoUrl;
+import 'explore.dart' show categoryLook;
 import 'my_chat.dart';
 import 'people_cards.dart' show shareWithPeople;
 import 'words.dart' show CardTone;
@@ -262,6 +263,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       context,
       choices: [for (final c in _categories) (key: c.key, name: c.name, count: null)],
       chosen: _cats,
+      look: categoryLook,
     );
     if (picked != null && mounted) _choose(picked);
   }

@@ -665,6 +665,14 @@ for (const scheme of ["light", "dark"] as const)
       await page.goto("/you/discover");
       await expect(page.getByTestId("discover-result")).toHaveCount(1);
       await check("/you/discover");
+      // Filters: the sheet of categories, then those chosen as chips.
+      await page.getByTestId("discover-filters-open").click();
+      await page.getByTestId("discover-filters-sheet-fashion").click();
+      await page.getByTestId("discover-filters-sheet-food").click();
+      await check("Discover's filters");
+      await page.getByTestId("discover-filters-sheet-done").click();
+      await expect(page.getByRole("button", { name: "Remove Fashion" })).toBeVisible();
+      await check("/you/discover with filters on");
       await page.goto(`/you/discover/${b1}`);
       await expect(page.getByTestId("discover-chat")).toBeVisible();
       await check("/you/discover/{business}");

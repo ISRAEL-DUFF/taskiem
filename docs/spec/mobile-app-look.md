@@ -13,7 +13,8 @@ same jobs, with the same server calls, in a phone's layout.
 | --- | --- |
 | `TkScreen` | The head: Back (or nothing on a tab), the title (large on a tab), icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
 | `TkHeadButton` | A round icon button in the head (Download on Money) |
-| `TkChips` | Chips across, scrolling sideways, one on (Money's period) |
+| `TkChips` | Chips across, scrolling sideways, one on (Money's period); a few short ones only: a long list of choices is Filters |
+| `TkFilterBar`, `pickFilters` | Filters (`lib/kit/filters.dart`): the Filters button with how many are on, the ones chosen as chips with ✕ under it, and Clear; the sheet of every choice as rows with an icon and a tick, several at once, Clear all and the main button |
 | `TkSummary` | The pine card: a label, the figure large and counting up, the figures beside it, a line under them |
 | `TkSection` | A title, an amber count of what waits, "See all ›", and its rows on a rounded panel |
 | `TkListRow` | One row: a round tile (initials or an icon, an amber dot when it waits), a title and a line under it, each on one line, the amount and its status at the end |
@@ -612,10 +613,25 @@ The other pages from Settings:
   and the next number. Then Getting paid (the connection, who pays the
   fee, part payments and automatic matching) and Credit terms.
 
+## Filters (Discover and Find a business)
+
+A long list of categories is never a row of chips that scrolls sideways.
+Under the search: **Filters** (a soft pill with the filter icon, and a
+round count in pine when some are on) and, at the row's end, **Clear** in
+bold pine when anything is asked. The categories chosen sit under it as
+small lime-tinted chips, each its name and ✕, wrapping onto more lines.
+Filters opens a sheet: "Filters", "2 chosen" (or "All categories") over
+it, then **Categories** as one panel of rows, each a coloured square with
+its icon (food a cart, building materials a house, fashion a bag, farm a
+leaf…), the name, Explore's count under it, and a tick at the end when
+chosen; at the foot **Clear all** and **Show businesses**. Nothing chosen
+is every category. On the web the same: `FilterBar` and `FilterSheet` in
+`web/src/kit.tsx`.
+
 ## Find a business and signing in
 
 Find a business (`lib/chat/explore.dart`) has ‹ Chats over a large title,
-then the search and the category chips. A card's logo carries how many
+then the search and Filters (as Discover's, below). A card's logo carries how many
 businesses it is linked with as a badge ("12+", three and more; read as
 "Linked with 12+ businesses"), and its categories are small chips under
 its line. A Featured card's cover runs to its edges, with the logo, name

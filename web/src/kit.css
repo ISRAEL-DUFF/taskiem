@@ -943,3 +943,33 @@ input.tk-switch:disabled { cursor: default; opacity: 0.7; }
 .xfer-way > svg:last-of-type { width: 18px; height: 18px; color: var(--muted); flex: none; }
 .xfer-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .xfer-way-name { font-weight: 700; }
+
+/* Filters (mobile-app-look.md "Filters"; FilterBar, FilterSheet): the
+   Filters button with its count, the filters on as chips with ✕, Clear;
+   the sheet's rows with ticks, wrapped down the sheet, never sideways. */
+.tk-filters { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.tk-filters-row { display: flex; align-items: center; gap: 12px; }
+button.tk-filters-open, button.tk-filters-open:hover:not(:disabled) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 14px; font-weight: 600; }
+button.tk-filters-open svg { width: 18px; height: 18px; }
+.tk-filters-n { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: #ffffff; font-size: 12px; font-weight: 800; }
+:root[data-theme="dark"] .tk-filters-n { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-filters-n { background: var(--brand-dark); color: var(--brand-dark-text); } }
+button.tk-filters-clear, button.tk-filters-clear:hover:not(:disabled) { margin: 0 0 0 auto; min-height: 44px; padding: 0 4px; border: 0; background: transparent; box-shadow: none; color: var(--brand); font-size: 14px; font-weight: 700; }
+:root[data-theme="dark"] button.tk-filters-clear { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] button.tk-filters-clear { color: var(--brand-dark); } }
+.tk-filters-on { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+button.tk-filter-chip, button.tk-filter-chip:hover:not(:disabled) { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; padding: 0 10px 0 14px; border-radius: 999px; border: 0; background: var(--tint); box-shadow: none; color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; }
+button.tk-filter-chip svg { width: 14px; height: 14px; flex: none; color: var(--tint-text); }
+.tk-filters-section { margin: 8px 20px 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; }
+.tk-filter-rows { margin: 0 16px 8px; padding: 0; list-style: none; border-radius: 16px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; }
+.tk-filter-rows li + li { border-top: 1px solid var(--border); }
+button.tk-filter-row, button.tk-filter-row:hover:not(:disabled) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 8px 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text); text-align: left; }
+.tk-filter-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tk-filter-row-name { font-size: 15px; font-weight: 600; }
+.tk-filter-row-n { font-size: 13px; color: var(--muted); }
+.tk-filter-tick { width: 22px; height: 22px; flex: none; color: var(--tint-text); }
+.tk-filter-tick svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.tk-filters-foot { display: flex; gap: 10px; align-items: center; }
+.tk-filters-foot .tk-cta { flex: 2; }
+button.tk-filters-clearall, button.tk-filters-clearall:hover:not(:disabled) { flex: 1; min-height: 56px; margin: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 15px; font-weight: 600; }
+button.tk-filters-clearall:disabled { opacity: 0.5; }

@@ -2514,6 +2514,7 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .discover-where .discover-near { flex: none; min-height: 44px; }
 .discover-where .discover-near svg { width: 16px; height: 16px; }
 .discover .tk-x-chip:disabled { opacity: 0.6; }
+.discover-nothing-title { display: block; margin-bottom: 4px; color: var(--text); font-size: 16px; }
 .discover-count { margin: 4px 2px 10px; font-size: 15px; }
 .discover-name { color: inherit; font-weight: 600; }
 .discover-name:hover { text-decoration: underline; }
