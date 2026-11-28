@@ -96,7 +96,7 @@ void main() {
     await press(t, find.text('Orders').first);
     expect(find.text('No orders yet'), findsOneWidget);
     await press(t, find.text('Discover').first);
-    expect(find.text('No businesses found'), findsOneWidget);
+    expect(find.text('No businesses in Discover yet'), findsOneWidget, reason: 'nothing asked and nothing listed: said plainly');
     await drain(t);
   });
 
@@ -231,13 +231,27 @@ void main() {
     expect(api.body(api.sent('POST', '/v1/discover/search').last), {'offset': 2}, reason: 'after the results given');
     expect(find.text('Zainab Cakes'), findsOneWidget);
 
+    // Filters: the categories in a sheet, several at once, in the list's
+    // order; the ones chosen as chips with ✕, paged through by Show more.
+    expect(find.text('Beauty and personal care'), findsNothing, reason: 'no row of chips that scrolls sideways');
+    await press(t, find.bySemanticsLabel('Filters: all categories'));
+    expect(find.text('All categories'), findsOneWidget);
     await press(t, find.text('Beauty and personal care'));
-    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'category': 'beauty'});
+    await press(t, find.text('Food and drinks'));
+    expect(find.text('2 chosen'), findsOneWidget);
+    await press(t, find.text('Show businesses'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food', 'beauty']});
+    expect(find.bySemanticsLabel('Filters, 2 on'), findsOneWidget);
+    await press(t, find.text('Show more businesses'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food', 'beauty'], 'offset': 2}, reason: 'the next page of the same filters');
+    await press(t, find.bySemanticsLabel('Remove Food and drinks'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['beauty']});
+    expect(find.bySemanticsLabel('Remove Beauty and personal care'), findsOneWidget);
 
     await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'rice');
     await settle(t);
     await settle(t);
-    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'q': 'rice', 'category': 'beauty'});
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'q': 'rice', 'categories': ['beauty']});
 
     fast = true;
     await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');

@@ -69,7 +69,7 @@ Kit notes that explain most tags:
 
 | Screen | File | Reached from | Holds | Look today |
 | --- | --- | --- | --- | --- |
-| Discover | `chat/discover.dart` `DiscoverTab` | You › Discover | Search, area, categories, businesses | [done 18 Nov] categories as Explore's chips; Show more businesses the app's small button (pages still on a tap: its races are tested) |
+| Discover | `chat/discover.dart` `DiscoverTab` | You › Discover | Search, area, Filters, businesses | [done 28 Nov] Filters (`kit/filters.dart`) in place of the chips: a sheet of every category as rows with ticks, several at once, Clear all and Show businesses; those chosen as chips with ✕, and Clear; the empty list says when nothing is listed yet. Show more businesses the app's small button (pages still on a tap: its races are tested) |
 | A business's profile | `chat/discover.dart` `DiscoverProfileScreen` | Discover | Chat, Their shop, Book, Share, Report | [done 18 Nov] Chat, Their shop and Book as a TkButtonRow of TkSmallButtons; sharing a link under them |
 | Report a listing | `chat/discover.dart` `DiscoverReportSheet` | A profile's ⋯ | Reason | [fine] |
 | Discover settings (business side) | `chat/discover_settings.dart` `DiscoverSettingsPage`, `DiscoverHoursSheet` | A business's Settings › Discover | Listing, category, hours, what you offer | [done 18 Nov] CardPills; the category from pickOneOf; notes tinted as callouts (whole words) |

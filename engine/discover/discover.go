@@ -121,6 +121,9 @@ type Listing struct {
 	HasBook bool `json:"has_book"`
 	// words is what the search reads.
 	words string
+	// categories are all it is found under: Category first, then the
+	// profile's other one (00800).
+	categories []string
 }
 
 // Settings are a business's Discover settings, and what follows from them.
@@ -268,6 +271,17 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	if l.Category == "" && len(p.Categories) > 0 {
 		l.Category = p.Categories[0]
 	}
+	// Found under its own choice alone, else under each the profile
+	// picked (one or two).
+	if st.category != "" {
+		l.categories = []string{st.category}
+	} else {
+		for _, c := range p.Categories {
+			if links.IsCategory(c) && !slices.Contains(l.categories, c) {
+				l.categories = append(l.categories, c)
+			}
+		}
+	}
 	l.Address = card.Address
 	if published {
 		l.MapLink = model.MapLink
@@ -392,6 +406,9 @@ func firstOf(s ...string) string {
 // category, area and the names and categories of what its page offers.
 func wordsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l *Listing, sf storefront.Storefront, published bool) (string, error) {
 	parts := []string{l.Name, l.Tagline, l.Category, CategoryName(l.Category), l.Area}
+	for _, c := range l.categoryKeys() {
+		parts = append(parts, c, CategoryName(c), strings.Join(categoryWords[c], " "))
+	}
 	if published {
 		rows, err := tx.Query(ctx, `SELECT COALESCE(item->>'name', ''), COALESCE(item->>'category', '') FROM storefront_catalogue
 			WHERE tenant_id = $1 AND storefront_id = $2 AND COALESCE((item->>'available')::boolean, true) ORDER BY position LIMIT $3`, tenant, sf.ID, maxItems)
@@ -431,6 +448,41 @@ func wordsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l *Listing, sf st
 }
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// categoryKeys are the categories a listing is found under: its
+// Category first, then any other its profile picked.
+func (l *Listing) categoryKeys() []string {
+	out := []string{}
+	if l.Category != "" {
+		out = append(out, l.Category)
+	}
+	for _, c := range l.categories {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// categoryWords are the everyday words people type for each category,
+// beside its name, so "restaurant" finds Food and drinks and "salon"
+// Beauty. A word of the search matches the start of these, as of any
+// word of the listing.
+var categoryWords = map[string][]string{
+	"food":       {"restaurant", "eatery", "buka", "canteen", "kitchen", "chops", "snacks", "catering", "caterer", "bakery", "grill", "suya", "drink", "meals"},
+	"building":   {"cement", "blocks", "tiles", "roofing", "plumbing", "hardware", "construction", "paint", "iron", "rods"},
+	"fashion":    {"clothes", "clothing", "boutique", "tailor", "fabrics", "ankara", "lace", "shoes", "bags", "wears", "wear"},
+	"phones":     {"phone", "gadget", "laptops", "computers", "accessories", "repairs"},
+	"electrical": {"electronics", "appliances", "solar", "inverter", "generator", "cables", "electrician"},
+	"beauty":     {"salon", "hair", "barber", "makeup", "spa", "nails", "cosmetics", "skincare", "perfume", "wigs"},
+	"farm":       {"farm", "produce", "vegetables", "fruits", "poultry", "fish", "livestock", "grains", "foodstuff"},
+	"health":     {"pharmacy", "chemist", "drugs", "medicine", "clinic", "hospital", "lab", "laboratory"},
+	"home":       {"furniture", "decor", "interior", "kitchenware", "mattress", "household"},
+	"auto":       {"car", "cars", "mechanic", "spare", "parts", "tyres", "tires", "vehicle", "motor"},
+	"logistics":  {"delivery", "dispatch", "courier", "rider", "haulage", "moving", "shipping"},
+	"wholesale":  {"distributor", "distribution", "bulk", "supplier", "supplies"},
+	"services":   {"cleaning", "laundry", "printing", "events", "photography", "repairs", "service"},
+}
 
 // CategoryName is a category's name, as people read it ("" for none).
 func CategoryName(key string) string {
@@ -509,14 +561,14 @@ func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain s
 		lat, lng = &l.Location.Lat, &l.Location.Lng
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO discover_index (tenant_id, name, tagline, category, area, address, map_link, photo, photos, hours, lat, lng, words, shop,
-		can_chat, has_shop, has_book, refreshed_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now())
+		can_chat, has_shop, has_book, categories, refreshed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now())
 		ON CONFLICT (tenant_id) DO UPDATE SET name = EXCLUDED.name, tagline = EXCLUDED.tagline, category = EXCLUDED.category, area = EXCLUDED.area,
 		  address = EXCLUDED.address, map_link = EXCLUDED.map_link, photo = EXCLUDED.photo, photos = EXCLUDED.photos, hours = EXCLUDED.hours,
 		  lat = EXCLUDED.lat, lng = EXCLUDED.lng, words = EXCLUDED.words, shop = EXCLUDED.shop, can_chat = EXCLUDED.can_chat,
-		  has_shop = EXCLUDED.has_shop, has_book = EXCLUDED.has_book, refreshed_at = now()`,
+		  has_shop = EXCLUDED.has_shop, has_book = EXCLUDED.has_book, categories = EXCLUDED.categories, refreshed_at = now()`,
 		tenant, l.Name, l.Tagline, l.Category, l.Area, l.Address, l.MapLink, photo, photos, hours, lat, lng, l.words, l.Shop,
-		l.CanChat, l.HasShop, l.HasBook)
+		l.CanChat, l.HasShop, l.HasBook, l.categoryKeys())
 	if err != nil {
 		return st, err
 	}
@@ -711,11 +763,29 @@ type Result struct {
 
 // Query is one search.
 type Query struct {
-	Words    string    `json:"q"`
-	Area     string    `json:"area"`
-	Category string    `json:"category"`
-	Near     *Location `json:"near"`
-	Offset   int       `json:"offset"`
+	Words string `json:"q"`
+	Area  string `json:"area"`
+	// Category is one category (the apps before Filters); Categories any
+	// of several. Neither is every category.
+	Category   string    `json:"category"`
+	Categories []string  `json:"categories"`
+	Near       *Location `json:"near"`
+	Offset     int       `json:"offset"`
+}
+
+// MaxCategories is how many categories one search may name.
+const MaxCategories = 13
+
+// Wanted is the search's categories, Category and Categories together,
+// trimmed and each once (nil for every category).
+func (in Query) Wanted() []string {
+	var out []string
+	for _, c := range append([]string{in.Category}, in.Categories...) {
+		if c = strings.TrimSpace(c); c != "" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // PageSize is how many results a search answers at once, and MaxOffset
@@ -739,7 +809,7 @@ func Search(ctx context.Context, q Querier, in Query, now time.Time) ([]Result, 
 		lat, lng = &in.Near.Lat, &in.Near.Lng
 	}
 	rows, err := q.Query(ctx, `SELECT business, name, category, area, photo, hours, can_chat, km FROM taskiem_discover_search($1, $2, $3, $4, $5, $6, $7)`,
-		in.Words, in.Area, in.Category, lat, lng, PageSize+1, in.Offset)
+		in.Words, in.Area, in.Wanted(), lat, lng, PageSize+1, in.Offset)
 	if err != nil {
 		return nil, false, err
 	}

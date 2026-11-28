@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -114,6 +115,22 @@ func TestExploreSections(t *testing.T) {
 		t.Fatalf("a category: %v", got)
 	}
 	ada.must(400, "GET", "/v1/explore?section=category&category=rockets", nil)
+	// Several categories (Filters): any of them, each business once; the
+	// one category of older apps still works beside them.
+	if got := names(browse(ada, "/v1/explore?section=category&categories=food,building")["in_category"]); fmt.Sprint(got) != "[Cherry Blocks Dangote Stores]" {
+		t.Fatalf("food or building: %v", got)
+	}
+	if got := names(browse(ada, "/v1/explore?section=category&categories=food,farm")["in_category"]); fmt.Sprint(got) != "[Cherry Blocks]" {
+		t.Fatalf("food or farm: %v", got)
+	}
+	if got := names(browse(ada, "/v1/explore?section=category&category=farm&categories=building")["in_category"]); len(got) != 2 {
+		t.Fatalf("category and categories together: %v", got)
+	}
+	if out := browse(ada, "/v1/explore?section=category&categories=building&offset=1"); fmt.Sprint(names(out["in_category"])) != "[Dangote Stores]" || out["category_more"] != false {
+		t.Fatalf("the next page of building: %v", out)
+	}
+	ada.must(400, "GET", "/v1/explore?section=category&categories=food,rockets", nil)
+	ada.must(400, "GET", "/v1/explore?section=category", nil)
 	if c := page["trusted"].([]any)[0].(map[string]any); len(c["categories"].([]any)) != 1 || c["categories"].([]any)[0] != "building" {
 		t.Errorf("a card's categories: %v", c["categories"])
 	}

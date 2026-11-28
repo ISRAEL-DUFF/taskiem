@@ -18,6 +18,8 @@ import {
   listedWords,
   missingWords,
   nothingFound,
+  nothingTitle,
+  categoriesWords,
   photoAt,
   placeProblem,
   resultLine,
@@ -28,9 +30,14 @@ import {
 
 describe("Discover's search", () => {
   it("sends only what was given, the place in the body", () => {
-    expect(searchBody({ q: "  rice ", area: "", category: "" }, null, 0)).toEqual({ q: "rice" });
-    expect(searchBody({ q: "", area: "Yaba", category: "food" }, { lat: 6.5, lng: 3.37 }, 20)).toEqual({ area: "Yaba", category: "food", near: { lat: 6.5, lng: 3.37 }, offset: 20 });
-    expect(searchBody({ q: "", area: "", category: "" }, null, 0)).toEqual({});
+    expect(searchBody({ q: "  rice ", area: "", categories: [] }, null, 0)).toEqual({ q: "rice" });
+    expect(searchBody({ q: "", area: "Yaba", categories: ["food", "beauty"] }, { lat: 6.5, lng: 3.37 }, 20)).toEqual({
+      area: "Yaba",
+      categories: ["food", "beauty"],
+      near: { lat: 6.5, lng: 3.37 },
+      offset: 20,
+    });
+    expect(searchBody({ q: "", area: "", categories: [] }, null, 0)).toEqual({});
   });
 
   it("picks a photo near the width asked for", () => {
@@ -54,9 +61,19 @@ describe("Discover's search", () => {
   it("counts and says when nothing was found", () => {
     expect(foundWords(1, false)).toBe("1 business");
     expect(foundWords(20, true)).toBe("20 businesses so far");
-    expect(nothingFound({ q: "cakes", area: "Ikeja", category: "" })).toMatch(/^No business found for “cakes” in Ikeja\./);
-    expect(nothingFound({ q: "", area: "", category: "food" }, "Food and drinks", true)).toMatch(/^No business found for Food and drinks near you\./);
-    expect(nothingFound({ q: "", area: "", category: "" })).toMatch(/^No business is listed here yet/);
+    expect(nothingFound({ q: "cakes", area: "Ikeja", categories: [] })).toMatch(/^No business found for “cakes” in Ikeja\./);
+    expect(nothingFound({ q: "", area: "", categories: ["food"] }, ["Food and drinks"], true)).toMatch(/^No business found in Food and drinks near you\./);
+    expect(nothingFound({ q: "jollof", area: "Yaba", categories: ["food", "fashion"] }, ["Food and drinks", "Fashion"])).toBe(
+      "No business found for “jollof” in Food and drinks or Fashion in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.",
+    );
+    expect(nothingFound({ q: "", area: "", categories: [] })).toMatch(/^No business is listed in Discover yet\. A business is listed once/);
+    expect(nothingTitle({ q: "", area: "", categories: [] })).toBe("No businesses in Discover yet");
+    expect(nothingTitle({ q: "", area: "", categories: [] }, true)).toBe("No businesses found");
+    expect(nothingTitle({ q: "", area: "", categories: ["food"] })).toBe("No businesses found");
+    expect(categoriesWords(["A"])).toBe("A");
+    expect(categoriesWords(["A", "B"])).toBe("A or B");
+    expect(categoriesWords(["A", "B", "C"])).toBe("A, B or C");
+    expect(categoriesWords(["A", "B", "C", "D", "E"])).toBe("A, B or 3 more");
   });
 
   it("says a refusal plainly", () => {
@@ -87,12 +104,14 @@ describe("Discover's search", () => {
   });
 
   it("keeps the search in the address, never the place", () => {
-    const p = new URLSearchParams(searchToParams({ q: "rice ", area: "", category: "food" }));
-    expect(p.toString()).toBe("q=rice+&category=food");
-    expect(searchFromParams(p)).toEqual({ q: "rice ", area: "", category: "food" });
-    expect(searchFromParams(new URLSearchParams(""))).toEqual({ q: "", area: "", category: "" });
-    expect(searchToParams({ q: "  ", area: "", category: "" })).toEqual({});
-    expect(searchKey({ q: " rice", area: "Yaba ", category: "" })).toBe(searchKey({ q: "rice", area: "Yaba", category: "" }));
+    const p = new URLSearchParams(searchToParams({ q: "rice ", area: "", categories: ["food", "beauty"] }));
+    expect(p.toString()).toBe("q=rice+&categories=food%2Cbeauty");
+    expect(searchFromParams(p)).toEqual({ q: "rice ", area: "", categories: ["food", "beauty"] });
+    // An old link's one category still opens its search.
+    expect(searchFromParams(new URLSearchParams("category=food"))).toEqual({ q: "", area: "", categories: ["food"] });
+    expect(searchFromParams(new URLSearchParams(""))).toEqual({ q: "", area: "", categories: [] });
+    expect(searchToParams({ q: "  ", area: "", categories: [] })).toEqual({});
+    expect(searchKey({ q: " rice", area: "Yaba ", categories: [] })).toBe(searchKey({ q: "rice", area: "Yaba", categories: [] }));
   });
 
   it("asks the next page from the rows received, and stops at the server's last page", () => {

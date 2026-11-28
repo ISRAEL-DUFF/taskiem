@@ -345,8 +345,9 @@ func TestSearchAtScale(t *testing.T) {
 	if _, err := d.Admin.Exec(ctx, `
 		WITH t AS (INSERT INTO tenants (id, name, plan_id) SELECT gen_random_uuid(), 'Shop ' || g, gen_random_uuid() FROM generate_series(1, $1::int) g
 		           RETURNING id, name)
-		INSERT INTO discover_index (tenant_id, name, category, area, photo, hours, lat, lng, words, can_chat, has_shop, has_book)
+		INSERT INTO discover_index (tenant_id, name, category, categories, area, photo, hours, lat, lng, words, can_chat, has_shop, has_book)
 		SELECT t.id, t.name, (ARRAY['food', 'fashion', 'beauty', 'farm'])[1 + abs(hashtext(t.id::text)) % 4],
+		       ARRAY[(ARRAY['food', 'fashion', 'beauty', 'farm'])[1 + abs(hashtext(t.id::text)) % 4]],
 		       (ARRAY['Yaba', 'Ikeja GRA', 'Lekki Phase 1', 'Surulere'])[1 + abs(hashtext(t.name)) % 4],
 		       '{"512": "x"}', '{"days": [[{"open": "00:00", "close": "23:59"}], [], [], [], [], [], []]}',
 		       CASE WHEN abs(hashtext(t.name)) % 2 = 0 THEN 6.4 + (abs(hashtext(t.id::text)) % 300) / 1000.0 END,
@@ -365,7 +366,7 @@ func TestSearchAtScale(t *testing.T) {
 		t.Fatal(err)
 	}
 	var def string
-	if err := d.Admin.QueryRow(ctx, `SELECT pg_get_functiondef('taskiem_discover_search(text, text, text, double precision, double precision, int, int)'::regprocedure)`).
+	if err := d.Admin.QueryRow(ctx, `SELECT pg_get_functiondef('taskiem_discover_search(text, text, text[], double precision, double precision, int, int)'::regprocedure)`).
 		Scan(&def); err != nil {
 		t.Fatal(err)
 	}
@@ -379,6 +380,8 @@ func TestSearchAtScale(t *testing.T) {
 	for _, q := range []Query{
 		{},
 		{Category: "food"},
+		{Categories: []string{"food", "farm"}},
+		{Categories: []string{"fashion", "beauty"}, Area: "yaba", Offset: 20},
 		{Area: "ikeja"},
 		{Words: "jollof"},
 		{Words: "cakes", Category: "beauty", Area: "lekki"},

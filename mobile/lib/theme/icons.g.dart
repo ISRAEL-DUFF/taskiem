@@ -24,6 +24,7 @@ const tkIconPaths = <String, String>{
   'keys': 'M15 7a4 4 0 11-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0115 7zm1 3h.01',
   'menu': 'M4 6h16M4 12h16M4 18h16',
   'close': 'M6 6l12 12M18 6L6 18',
+  'filter': 'M4 7h16M7 12h10M10 17h4',
   'search': 'M11 18a7 7 0 100-14 7 7 0 000 14zm9 2l-4.3-4.3',
   'plus': 'M12 5v14M5 12h14',
   'forms': 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
