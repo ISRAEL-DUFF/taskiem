@@ -104,11 +104,12 @@ func ExploreTx(ctx context.Context, tx pgx.Tx, section, q string, limit, offset 
 }
 
 // ExploreMoreTx lists businesses for the sections of migration 00427:
-// SectionTrusted, SectionPopular, SectionFeatured (category is ignored) or
-// SectionCategory (the businesses in category, by name).
-func ExploreMoreTx(ctx context.Context, tx pgx.Tx, section, category string, limit, offset int) ([]ExploreCard, error) {
+// SectionTrusted, SectionPopular, SectionFeatured (categories are
+// ignored) or SectionCategory (the businesses in any of categories, by
+// name).
+func ExploreMoreTx(ctx context.Context, tx pgx.Tx, section string, categories []string, limit, offset int) ([]ExploreCard, error) {
 	rows, err := tx.Query(ctx, `SELECT business, name, COALESCE(slug, ''), COALESCE(area, ''), COALESCE(tagline, ''), COALESCE(about, ''), has_logo, photos, state, ver,
-		delivers, COALESCE(vehicle, ''), delivery_areas, categories, links FROM taskiem_link_explore_more($1, $2, $3, $4)`, section, category, limit, offset)
+		delivers, COALESCE(vehicle, ''), delivery_areas, categories, links FROM taskiem_link_explore_more($1, $2, $3, $4)`, section, categories, limit, offset)
 	if err != nil {
 		return nil, pgErr(err)
 	}

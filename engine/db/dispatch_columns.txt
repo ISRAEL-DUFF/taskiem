@@ -1621,6 +1621,7 @@ discover_index.state_until
 discover_index.notice_tried_at
 discover_index.area_search
 discover_index.place
+discover_index.categories
 page_reports.seasoned
 storefront_snapshots.created_at
 storefront_catalogue.tenant_id

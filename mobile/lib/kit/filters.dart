@@ -1,0 +1,193 @@
+// Filters (docs/spec/mobile-app-look.md, "Filters"): in place of a long
+// row of chips that scrolls sideways, a Filters button (with how many are
+// on) beside the search, the ones chosen as small chips under it, each
+// with ✕, and Clear; the button opens a sheet of every choice as rows with
+// ticks, several at once, with Clear all and the main button. Discover and
+// Find a business (Explore) both use it, as the web's Filters do
+// (web/src/kit.tsx FilterBar, FilterSheet).
+
+import 'package:flutter/widgets.dart';
+
+import '../theme/theme.dart';
+import 'icon.dart';
+import 'kit.dart';
+import 'mobile.dart';
+import 'sheet.dart';
+import 'tap_area.dart';
+
+/// One choice of a filters sheet: its key, its name, and how many are in
+/// it when the server says (Explore's categories).
+typedef TkFilterChoice = ({String key, String name, int? count});
+
+/// "1 business", "12 businesses".
+String tkBusinesses(int n) => n == 1 ? '1 business' : '$n businesses';
+
+/// Opens the filters sheet over the page, with [chosen] ticked: it answers
+/// the choices ticked when its main button is pressed (none is every
+/// one), or null when it is closed another way.
+Future<Set<String>?> pickFilters(
+  BuildContext context, {
+  required List<TkFilterChoice> choices,
+  required Set<String> chosen,
+  String title = 'Filters',
+  String section = 'Categories',
+  String action = 'Show businesses',
+}) => showTkSheet<Set<String>>(
+  context,
+  (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action),
+);
+
+class _FiltersSheet extends StatefulWidget {
+  const _FiltersSheet({required this.choices, required this.chosen, required this.title, required this.section, required this.action});
+  final List<TkFilterChoice> choices;
+  final Set<String> chosen;
+  final String title;
+  final String section;
+  final String action;
+
+  @override
+  State<_FiltersSheet> createState() => _FiltersSheetState();
+}
+
+class _FiltersSheetState extends State<_FiltersSheet> {
+  late final _picked = {...widget.chosen};
+
+  void _flip(String key) => setState(() => _picked.contains(key) ? _picked.remove(key) : _picked.add(key));
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _picked.length;
+    return TkFormSheet(
+      title: widget.title,
+      crumb: n == 0 ? 'All categories' : '$n chosen',
+      second: 'Clear all',
+      onSecond: n == 0 ? null : () => setState(_picked.clear),
+      action: widget.action,
+      // In the order of the list, whatever order they were ticked in.
+      onAction: () => Navigator.of(context).pop({for (final c in widget.choices) if (_picked.contains(c.key)) c.key}),
+      children: [
+        TkSection(
+          title: widget.section,
+          children: [
+            for (final c in widget.choices)
+              Semantics(
+                checked: _picked.contains(c.key),
+                child: TkListRow(
+                  key: ValueKey('filter ${c.key}'),
+                  title: c.name,
+                  sub: c.count == null ? '' : tkBusinesses(c.count!),
+                  subLines: 1,
+                  chevron: false,
+                  trailing: TkTick(_picked.contains(c.key)),
+                  semanticsLabel: [c.name, if (c.count != null) tkBusinesses(c.count!), if (_picked.contains(c.key)) 'chosen'].join(', '),
+                  onTap: () => _flip(c.key),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The Filters button (with how many are on), and under it the filters
+/// chosen, each a chip with ✕ that takes it off, and Clear when [onClear]
+/// is given (it puts back everything: the words and the area too where the
+/// page has them). Drawn in the app's own look wherever it is.
+class TkFilterBar extends StatelessWidget {
+  const TkFilterBar({
+    super.key,
+    required this.chosen,
+    required this.onOpen,
+    required this.onRemove,
+    this.onClear,
+    this.padding = EdgeInsets.zero,
+  });
+
+  /// The filters on, as their keys and names, in the list's order.
+  final List<(String, String)> chosen;
+  final VoidCallback? onOpen;
+  final ValueChanged<String> onRemove;
+  final VoidCallback? onClear;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = chosen.length;
+    return TkAppLook(
+      child: Padding(
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                TkSmallButton(
+                  label: 'Filters',
+                  icon: 'b-filter',
+                  badge: n,
+                  semantics: n == 0 ? 'Filters: all categories' : 'Filters, $n on',
+                  onPressed: onOpen,
+                ),
+                const Spacer(),
+                if (onClear != null) Semantics(label: 'Clear the search and filters', excludeSemantics: true, link: true, onTap: onClear, child: TkLink(label: 'Clear', bold: true, onTap: onClear)),
+              ],
+            ),
+            if (n > 0) ...[
+              const SizedBox(height: 10),
+              Semantics(
+                container: true,
+                label: 'Filters on',
+                explicitChildNodes: true,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [for (final (key, name) in chosen) TkFilterChip(label: name, onRemove: () => onRemove(key))],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A filter that is on: its name and ✕, which takes it off.
+class TkFilterChip extends StatelessWidget {
+  const TkFilterChip({super.key, required this.label, required this.onRemove});
+  final String label;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    return TapArea(
+      child: Semantics(
+        button: true,
+        label: 'Remove $label',
+        excludeSemantics: true,
+        onTap: onRemove,
+        child: TkPress(
+          onTap: onRemove,
+          scale: 0.95,
+          child: Container(
+            // Grows with large text; as wide as its words.
+            constraints: const BoxConstraints(minHeight: 34),
+            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(999)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: Text(label, style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text))),
+                const SizedBox(width: 6),
+                TkIcon('b-x', size: 14, stroke: 2.4, color: dark ? t.brandDark : t.brand),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

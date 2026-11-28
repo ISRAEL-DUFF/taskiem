@@ -655,8 +655,8 @@ class TaskiemApi {
   }
 
   /// Businesses to browse (`GET /v1/explore`)
-  Future<ExploreResult> explore({String? q, String? section, String? category, String? ids, String? offset}) async {
-    final j = await _t.send('GET', '/v1/explore', query: {'q': ?q, 'section': ?section, 'category': ?category, 'ids': ?ids, 'offset': ?offset});
+  Future<ExploreResult> explore({String? q, String? section, String? category, String? categories, String? ids, String? offset}) async {
+    final j = await _t.send('GET', '/v1/explore', query: {'q': ?q, 'section': ?section, 'category': ?category, 'categories': ?categories, 'ids': ?ids, 'offset': ?offset});
     return ExploreResult.fromJson(j as Map<String, dynamic>);
   }
 
@@ -7912,9 +7912,12 @@ class PressMyChatToolButtonResponse {
 }
 
 class DiscoverSearchRequest {
-  const DiscoverSearchRequest({this.area, this.category, this.near, this.offset, this.q});
+  const DiscoverSearchRequest({this.area, this.categories, this.category, this.near, this.offset, this.q});
 
   final String? area;
+  /// Categories' keys; a listing in any of them
+  final List<String>? categories;
+  /// One category's key (older apps); taken with categories
   final String? category;
   final DiscoverSearchRequestNear? near;
   final int? offset;
@@ -7922,6 +7925,7 @@ class DiscoverSearchRequest {
 
   factory DiscoverSearchRequest.fromJson(Map<String, dynamic> j) => DiscoverSearchRequest(
         area: j['area'] == null ? null : j['area'] as String,
+        categories: j['categories'] == null ? null : (j['categories'] as List).map((e) => e as String).toList(),
         category: j['category'] == null ? null : j['category'] as String,
         near: j['near'] == null ? null : DiscoverSearchRequestNear.fromJson(j['near'] as Map<String, dynamic>),
         offset: j['offset'] == null ? null : (j['offset'] as num).toInt(),
@@ -7930,6 +7934,7 @@ class DiscoverSearchRequest {
 
   Map<String, dynamic> toJson() => {
         'area': ?area,
+        'categories': ?categories?.map((e) => e).toList(),
         'category': ?category,
         'near': ?near?.toJson(),
         'offset': ?offset,

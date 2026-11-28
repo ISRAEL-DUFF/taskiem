@@ -295,7 +295,7 @@ func TestDiscoverNarrowFunctions(t *testing.T) {
 	other.must(200, "PUT", "/v1/settings/discover", map[string]any{"listed": false})
 
 	for fn, want := range map[string]string{
-		"taskiem_discover_search(text,text,text,double precision,double precision,integer,integer)": "TABLE(business uuid, name text, category text, area text, photo jsonb, hours jsonb, can_chat boolean, km double precision)",
+		"taskiem_discover_search(text,text,text[],double precision,double precision,integer,integer)": "TABLE(business uuid, name text, category text, area text, photo jsonb, hours jsonb, can_chat boolean, km double precision)",
 		"taskiem_discover_profile(uuid)": "TABLE(business uuid, name text, tagline text, category text, area text, address text, map_link text, photo jsonb, photos jsonb, " +
 			"hours jsonb, shop text, can_chat boolean, has_shop boolean, has_book boolean)",
 	} {

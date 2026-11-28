@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -84,8 +85,8 @@ func (s *Server) exploreSection(r *http.Request, tx pgx.Tx, section string, offs
 }
 
 // moreSection is exploreSection for the sections of migration 00427.
-func (s *Server) moreSection(r *http.Request, tx pgx.Tx, section, category string, offset int) ([]links.ExploreCard, bool, error) {
-	cards, err := links.ExploreMoreTx(r.Context(), tx, section, category, explorePage+1, offset)
+func (s *Server) moreSection(r *http.Request, tx pgx.Tx, section string, categories []string, offset int) ([]links.ExploreCard, bool, error) {
+	cards, err := links.ExploreMoreTx(r.Context(), tx, section, categories, explorePage+1, offset)
 	if err != nil {
 		return nil, false, err
 	}
@@ -93,6 +94,27 @@ func (s *Server) moreSection(r *http.Request, tx pgx.Tx, section, category strin
 		return cards[:explorePage], true, nil
 	}
 	return cards, false, nil
+}
+
+// exploreCategories are section=category's categories: category (one,
+// as the apps before Filters send it) and categories (several, comma
+// separated), together; at least one, each one of Explore's.
+func exploreCategories(r *http.Request) ([]string, error) {
+	var out []string
+	for _, raw := range append([]string{r.URL.Query().Get("category")}, strings.Split(r.URL.Query().Get("categories"), ",")...) {
+		c := strings.TrimSpace(raw)
+		if c == "" || slices.Contains(out, c) {
+			continue
+		}
+		if !links.IsCategory(c) {
+			return nil, fmt.Errorf("%w: no such category", links.ErrInvalid)
+		}
+		out = append(out, c)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%w: no such category", links.ErrInvalid)
+	}
+	return out, nil
 }
 
 func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
@@ -132,19 +154,19 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Known, err = links.ExploreKnownTx(r.Context(), tx, ids)
 		case section == links.SectionAcross:
-			out.Across, out.AcrossMore, err = s.moreSection(r, tx, links.SectionAcross, "", offset)
+			out.Across, out.AcrossMore, err = s.moreSection(r, tx, links.SectionAcross, nil, offset)
 		case section == links.SectionTrusted:
-			out.Trusted, out.TrustedMore, err = s.moreSection(r, tx, links.SectionTrusted, "", offset)
+			out.Trusted, out.TrustedMore, err = s.moreSection(r, tx, links.SectionTrusted, nil, offset)
 		case section == links.SectionPopular:
-			out.Popular, out.PopularMore, err = s.moreSection(r, tx, links.SectionPopular, "", offset)
+			out.Popular, out.PopularMore, err = s.moreSection(r, tx, links.SectionPopular, nil, offset)
 		case section == links.SectionFeatured:
-			out.Featured, err = links.ExploreMoreTx(r.Context(), tx, links.SectionFeatured, "", 6, 0)
+			out.Featured, err = links.ExploreMoreTx(r.Context(), tx, links.SectionFeatured, nil, 6, 0)
 		case section == links.SectionCategory:
-			category := r.URL.Query().Get("category")
-			if !links.IsCategory(category) {
-				return fmt.Errorf("%w: no such category", links.ErrInvalid)
+			cats, cerr := exploreCategories(r)
+			if cerr != nil {
+				return cerr
 			}
-			out.InCategory, out.CategoryMore, err = s.moreSection(r, tx, links.SectionCategory, category, offset)
+			out.InCategory, out.CategoryMore, err = s.moreSection(r, tx, links.SectionCategory, cats, offset)
 		default:
 			if out.Area, err = links.OwnAreaTx(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
 				return err
@@ -159,17 +181,17 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if len(out.Near) == 0 {
-				if out.Across, out.AcrossMore, err = s.moreSection(r, tx, links.SectionAcross, "", 0); err != nil {
+				if out.Across, out.AcrossMore, err = s.moreSection(r, tx, links.SectionAcross, nil, 0); err != nil {
 					return err
 				}
 			}
-			if out.Featured, err = links.ExploreMoreTx(r.Context(), tx, links.SectionFeatured, "", 6, 0); err != nil {
+			if out.Featured, err = links.ExploreMoreTx(r.Context(), tx, links.SectionFeatured, nil, 6, 0); err != nil {
 				return err
 			}
-			if out.Trusted, out.TrustedMore, err = s.moreSection(r, tx, links.SectionTrusted, "", 0); err != nil {
+			if out.Trusted, out.TrustedMore, err = s.moreSection(r, tx, links.SectionTrusted, nil, 0); err != nil {
 				return err
 			}
-			if out.Popular, out.PopularMore, err = s.moreSection(r, tx, links.SectionPopular, "", 0); err != nil {
+			if out.Popular, out.PopularMore, err = s.moreSection(r, tx, links.SectionPopular, nil, 0); err != nil {
 				return err
 			}
 			out.Categories, err = links.ExploreCategoriesTx(r.Context(), tx)

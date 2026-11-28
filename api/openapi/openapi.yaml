@@ -14255,7 +14255,7 @@ paths:
       tags:
       - Links
       summary: Businesses to browse
-      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
+      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -14278,6 +14278,12 @@ paths:
         schema:
           type: string
         description: With section=category, the category's key (one of categories)
+      - name: categories
+        in: query
+        required: false
+        schema:
+          type: string
+        description: With section=category, several categories' keys, comma-separated (the businesses in any of them); beside category or in its place
       - name: ids
         in: query
         required: false
@@ -27520,7 +27526,10 @@ paths:
       description: 'Businesses the public may find in Discover (taskiem-for-everyone §10): by name, what they sell (`q`:
         "rice", "hair", "cakes"; each word must match the start of a word of the listing, as typed or as a singular:
         "cakes" finds "cake", "dresses" finds "dress", "buses" finds "bus"), `area` (the start of a word of the listing''s
-        area: "ikeja" finds "Ikeja GRA") and `category` (a key of GET /v1/discover/categories). Words that are all left
+        area: "ikeja" finds "Ikeja GRA") and `categories` (keys of GET /v1/discover/categories, up to 13: a listing in any of them; a listing is in the
+        category its Discover settings chose, else in each its profile picked; `category`, one key, is still taken
+        beside them for older apps). Each word also matches everyday words for the listing''s categories
+        ("restaurant" finds Food and drinks, "salon" Beauty and personal care). Words that are all left
         out ("the", "near me", single letters) find nothing. With `near`, the person''s place for this search only, the
         nearest businesses that gave a place come first, each with `km`. A POST so the place travels in the body: nothing
         of a search is kept or logged. Only businesses listed in Discover with a category, an area, a photo and hours,
@@ -27548,6 +27557,13 @@ paths:
                   maxLength: 80
                 category:
                   type: string
+                  description: One category's key (older apps); taken with categories
+                categories:
+                  type: array
+                  maxItems: 13
+                  items:
+                    type: string
+                  description: Categories' keys; a listing in any of them
                 near:
                   type: object
                   required: [lat, lng]

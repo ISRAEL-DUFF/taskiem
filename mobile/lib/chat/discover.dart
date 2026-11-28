@@ -1,8 +1,11 @@
 // Discover on You (docs/spec/taskiem-for-everyone.md §10; "As built: stage
 // 3, Discover"): businesses a person can find, apart from Explore (which is
 // businesses finding businesses). A search by name or what they want, an
-// area, Explore's categories as chips (`GET /v1/discover/categories`), and
-// the results (`POST /v1/discover/search`, 20 a page by `offset`): each with
+// area, and Filters: Explore's categories (`GET /v1/discover/categories`) in
+// a sheet, several at once (`kit/filters.dart`), those chosen as chips under
+// the search with Clear; then the results (`POST /v1/discover/search`
+// with `categories`, 20 a page by `offset`, Show more through the same
+// filters): each with
 // its photo, name, category, area, open now and **Chat**. A business's
 // profile (`GET /v1/discover/{business}`): its photos, hours, address and
 // map link, what it says of itself, **Their shop**, **Book** and **Chat**
@@ -19,6 +22,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
+import '../kit/filters.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
 import '../kit/look.dart';
@@ -66,16 +70,32 @@ String kmWords(double? km) {
 /// A result's line under its name: "Food and drinks · Yaba · 2.4 km away".
 String resultLine(DiscoverResult r) => [r.categoryName, r.area, kmWords(r.km)].where((x) => x.isNotEmpty).join(' · ');
 
-/// What the person searched, for the empty list (the web's nothingFound).
-String nothingFound({String q = '', String area = '', String? categoryName}) {
+/// Several categories' names in words: "Food and drinks", "Food and
+/// drinks or Fashion", "Food and drinks, Fashion or Beauty", and past three
+/// "Food and drinks, Fashion or 2 more" (the web's categoriesWords).
+String categoriesWords(List<String> names) {
+  if (names.isEmpty) return '';
+  if (names.length == 1) return names.first;
+  if (names.length <= 3) return '${names.sublist(0, names.length - 1).join(', ')} or ${names.last}';
+  return '${names.take(2).join(', ')} or ${names.length - 2} more';
+}
+
+/// The empty list's title: nothing in Discover at all, or nothing for this
+/// search (the web's nothingTitle).
+String nothingTitle({String q = '', String area = '', List<String> categoryNames = const []}) =>
+    q.trim().isEmpty && area.trim().isEmpty && categoryNames.isEmpty ? 'No businesses in Discover yet' : 'No businesses found';
+
+/// What the person searched, for the empty list (the web's nothingFound);
+/// with nothing asked, that no business is listed yet, and why.
+String nothingFound({String q = '', String area = '', List<String> categoryNames = const []}) {
   final what = [
-    if (q.trim().isNotEmpty) '“${q.trim()}”',
-    ?categoryName,
-    if (area.trim().isNotEmpty) 'in ${area.trim()}',
-  ].join(' ');
+    if (q.trim().isNotEmpty) ' for “${q.trim()}”',
+    if (categoryNames.isNotEmpty) ' in ${categoriesWords(categoryNames)}',
+    if (area.trim().isNotEmpty) ' in ${area.trim()}',
+  ].join();
   return what.isNotEmpty
-      ? 'No business found for $what. Try other words, or another area. Only businesses that chose to be found are listed.'
-      : 'No business is listed here yet. Only businesses that chose to be found are listed.';
+      ? 'No business found$what. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'
+      : 'No business is listed in Discover yet. A business is listed once it chooses to be found and adds a category, an area, a photo and opening hours.';
 }
 
 /// A refused search, profile or report in a person's words (the web's
@@ -108,7 +128,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
   final _q = TextEditingController();
   final _area = TextEditingController();
   List<DiscoverCategoriesResponseCategoriesItem> _categories = const [];
-  String? _category;
+
+  /// The categories chosen in Filters (none is every one).
+  Set<String> _cats = const {};
   List<DiscoverResult>? _results;
   bool _more = false;
   bool _loadingMore = false;
@@ -152,7 +174,18 @@ class _DiscoverTabState extends State<DiscoverTab> {
     }
   }
 
-  String get _shape => '${_q.text.trim()}|${_area.text.trim()}|$_category';
+  String get _shape => '${_q.text.trim()}|${_area.text.trim()}|${_chosen.join(',')}';
+
+  /// The categories chosen, in the list's order.
+  List<String> get _chosen => [
+    for (final c in _categories)
+      if (_cats.contains(c.key)) c.key,
+    // Chosen before the list came (none yet), kept.
+    for (final k in _cats)
+      if (!_categories.any((c) => c.key == k)) k,
+  ];
+
+  String _nameOf(String key) => _categories.where((c) => c.key == key).firstOrNull?.name ?? key;
 
   void _typed() {
     if (_shape == _was) return;
@@ -163,7 +196,8 @@ class _DiscoverTabState extends State<DiscoverTab> {
   /// The search as typed now: only what was given.
   DiscoverSearchRequest _request() {
     final q = _q.text.trim(), area = _area.text.trim();
-    return DiscoverSearchRequest(q: q.isEmpty ? null : q, area: area.isEmpty ? null : area, category: _category);
+    final cats = _chosen;
+    return DiscoverSearchRequest(q: q.isEmpty ? null : q, area: area.isEmpty ? null : area, categories: cats.isEmpty ? null : cats);
   }
 
   Future<void> _search() async {
@@ -191,7 +225,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     setState(() => _loadingMore = true);
     try {
       final r = await widget.auth.api.discoverSearch(
-        body: DiscoverSearchRequest(q: ask.q, area: ask.area, category: ask.category, offset: _got),
+        body: DiscoverSearchRequest(q: ask.q, area: ask.area, categories: ask.categories, offset: _got),
       );
       if (!mounted || n != _asked) return;
       final seen = {for (final x in have) x.business};
@@ -209,16 +243,39 @@ class _DiscoverTabState extends State<DiscoverTab> {
     }
   }
 
-  /// The empty list's words: what the shown search asked for.
-  String _nothingFound() {
+  /// The empty list's title and words: what the shown search asked for.
+  (String, String) _nothing() {
     final ask = _shown;
-    final cat = ask?.category == null ? null : _categories.where((c) => c.key == ask!.category).firstOrNull?.name;
-    return nothingFound(q: ask?.q ?? '', area: ask?.area ?? '', categoryName: cat);
+    final names = [for (final k in ask?.categories ?? const <String>[]) _nameOf(k)];
+    final q = ask?.q ?? '', area = ask?.area ?? '';
+    return (nothingTitle(q: q, area: area, categoryNames: names), nothingFound(q: q, area: area, categoryNames: names));
   }
 
-  void _pick(String? key) {
-    setState(() => _category = key);
+  /// The categories chosen now: searched at once.
+  void _choose(Set<String> cats) {
+    setState(() => _cats = cats);
     unawaited(_search());
+  }
+
+  Future<void> _openFilters() async {
+    final picked = await pickFilters(
+      context,
+      choices: [for (final c in _categories) (key: c.key, name: c.name, count: null)],
+      chosen: _cats,
+    );
+    if (picked != null && mounted) _choose(picked);
+  }
+
+  /// Clear: the words, the area and the filters, all at once.
+  void _clear() {
+    _wait?.cancel();
+    _q.removeListener(_typed);
+    _area.removeListener(_typed);
+    _q.clear();
+    _area.clear();
+    _q.addListener(_typed);
+    _area.addListener(_typed);
+    _choose(const {});
   }
 
   Future<void> _chat(DiscoverResult r) =>
@@ -241,18 +298,20 @@ class _DiscoverTabState extends State<DiscoverTab> {
         children: [
           TkSearchBox(controller: _q, hint: 'Search by name or what you want', margin: const EdgeInsets.fromLTRB(16, 4, 16, 8)),
           TkSearchBox(controller: _area, hint: 'Area (Yaba, Lekki…)', margin: const EdgeInsets.fromLTRB(16, 0, 16, 8)),
-          if (_categories.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: _CategoryChips(chips: [for (final c in _categories) (c.key, c.name)], on: _category, onPick: _pick),
-            ),
+          TkFilterBar(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            chosen: [for (final k in _chosen) (k, _nameOf(k))],
+            onOpen: _categories.isEmpty ? null : _openFilters,
+            onRemove: (k) => _choose({..._cats}..remove(k)),
+            onClear: _cats.isEmpty && _q.text.trim().isEmpty && _area.text.trim().isEmpty ? null : _clear,
+          ),
         ],
       ),
       children: [
         if (_error != null) Semantics(liveRegion: true, child: TkErrorBox(_error!)),
         if (results == null && _error == null) const TkSkeleton(rows: 4, label: 'Finding businesses…'),
         if (results != null && results.isEmpty && _error == null)
-          TkPanel(children: [TkEmpty(icon: 'search', title: 'No businesses found', line: _nothingFound())]),
+          TkPanel(children: [TkEmpty(icon: 'search', title: _nothing().$1, line: _nothing().$2)]),
         if (results != null && results.isNotEmpty)
           TkSection(
             children: [
@@ -590,59 +649,6 @@ class _DiscoverReportSheetState extends State<DiscoverReportSheet> {
             ),
             TkFormGroup(children: [TkKitField(label: 'What happened', hint: 'Optional', child: TkTextBox(controller: _note, lines: 3, max: 500))]),
             if (_error != null) TkErrorBox(_error!),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The categories as Explore draws them (explore.dart's chips): filled,
-/// rounded, in a row that scrolls; the one chosen dark, tapped again it
-/// goes back to all.
-class _CategoryChips extends StatelessWidget {
-  const _CategoryChips({required this.chips, required this.on, required this.onPick});
-  final List<(String, String)> chips;
-  final String? on;
-  final ValueChanged<String?> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return Semantics(
-      container: true,
-      label: 'Categories',
-      explicitChildNodes: true,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: Row(
-          children: [
-            for (final (i, (key, name)) in chips.indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Semantics(
-                button: true,
-                selected: key == on,
-                label: name,
-                excludeSemantics: true,
-                onTap: () => onPick(key == on ? null : key),
-                child: TkPress(
-                  onTap: () => onPick(key == on ? null : key),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    constraints: const BoxConstraints(minHeight: 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: key == on ? (dark ? t.brandDark : t.text) : (dark ? const Color(0xFF1A1B1A) : t.panel),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(name, maxLines: 1, style: tkText(size: 13, weight: 600, color: key == on ? (dark ? t.brandDarkText : t.bg) : t.text)),
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),
