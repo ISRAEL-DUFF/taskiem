@@ -147,7 +147,7 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await biz.goto("/settings/discover");
   await expect(biz.getByTestId("discover-tag")).toHaveText("Listed");
   await expect(biz.getByTestId("discover-listed")).toBeChecked();
-  await expect(biz.getByTestId("discover-default")).toHaveText("On by default, because your shop's page is published.");
+  await expect(biz.getByTestId("discover-default")).toHaveText("On by default, because other businesses can find you in Explore or your shop's page is published.");
   await expect(biz.getByTestId("discover-preview-row")).toContainText(name);
   await expect(biz.getByTestId("discover-preview-chat")).toBeVisible();
   await check(biz, "/settings/discover", 1280);

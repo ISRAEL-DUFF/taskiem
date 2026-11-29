@@ -646,7 +646,10 @@ for (const scheme of ["light", "dark"] as const)
       );
       await page.route("**/v1/discover/categories", (r) => r.fulfill(json({ categories: [{ key: "food", name: "Food and drinks" }, { key: "fashion", name: "Fashion" }] })));
       await page.route("**/v1/discover/search", (r) =>
-        r.fulfill(json({ results: [{ business: b1, name: "Mama's Kitchen", photo: {}, category: "food", category_name: "Food and drinks", area: "Yaba", open_now: true, line: "Open now, closes at 18:00", can_chat: true }], more: true })),
+        r.fulfill(json({ results: [{ business: b1, name: "Mama's Kitchen", photo: {}, category: "food", category_name: "Food and drinks", area: "Yaba", open_now: true, line: "Open now, closes at 18:00", can_chat: true },
+          // Found only through Explore: no photo, category, area or hours (00810).
+          { business: "0192e2e0-0000-7000-8000-00000000b202", name: "Dayo Cement Depot", photo: {}, category: "", category_name: "", area: "", open_now: false, line: "", can_chat: true },
+        ], more: true })),
       );
       await page.route(`**/v1/discover/${b1}`, (r) =>
         r.fulfill(
@@ -663,7 +666,7 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("you-order-earlier")).toBeVisible();
       await check("an earlier order");
       await page.goto("/you/discover");
-      await expect(page.getByTestId("discover-result")).toHaveCount(1);
+      await expect(page.getByTestId("discover-result")).toHaveCount(2);
       await check("/you/discover");
       // Filters: the sheet of categories, then those chosen as chips.
       await page.getByTestId("discover-filters-open").click();

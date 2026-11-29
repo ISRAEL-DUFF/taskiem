@@ -69,10 +69,10 @@ Kit notes that explain most tags:
 
 | Screen | File | Reached from | Holds | Look today |
 | --- | --- | --- | --- | --- |
-| Discover | `chat/discover.dart` `DiscoverTab` | You › Discover | Search, area, Filters, businesses | [done 28 Nov] Filters (`kit/filters.dart`) in place of the chips: a sheet of every category as rows with ticks, several at once, Clear all and Show businesses; those chosen as chips with ✕, and Clear; the empty list says when nothing is listed yet. Show more businesses the app's small button (pages still on a tap: its races are tested) |
+| Discover | `chat/discover.dart` `DiscoverTab` | You › Discover | Search, area, Filters, businesses | [done 28 Nov] Filters (`kit/filters.dart`) in place of the chips: a sheet of every category as rows with ticks, several at once, Clear all and Show businesses; those chosen as chips with ✕, and Clear; the empty list says when nothing is listed yet. Show more businesses the app's small button (pages still on a tap: its races are tested); [29 Nov] a business found only through Explore shows with what it has: its initials without a photo, no category line, no Open/Closed mark without hours (list and profile) |
 | A business's profile | `chat/discover.dart` `DiscoverProfileScreen` | Discover | Chat, Their shop, Book, Share, Report | [done 18 Nov] Chat, Their shop and Book as a TkButtonRow of TkSmallButtons; sharing a link under them |
 | Report a listing | `chat/discover.dart` `DiscoverReportSheet` | A profile's ⋯ | Reason | [fine] |
-| Discover settings (business side) | `chat/discover_settings.dart` `DiscoverSettingsPage`, `DiscoverHoursSheet` | A business's Settings › Discover | Listing, category, hours, what you offer | [done 18 Nov] CardPills; the category from pickOneOf; notes tinted as callouts (whole words) |
+| Discover settings (business side) | `chat/discover_settings.dart` `DiscoverSettingsPage`, `DiscoverHoursSheet` | A business's Settings › Discover | Listing, category, hours, what you offer | [done 18 Nov] CardPills; the category from pickOneOf; notes tinted as callouts (whole words); [29 Nov] what is missing is a suggestion (teal, "Add a photo and your hours so customers can see more."), not a warning; the default follows Explore |
 | Your orders | `chat/your_orders.dart` `YourOrdersTab` | You › Orders | Every order and booking | [done 18 Nov] Show older orders the app's small button |
 | An order | `chat/your_orders.dart` `YourOrderPage` | Your orders | Lines, state, Pay, Chat, Share | [done 18 Nov] Pay and Chat as a TkButtonRow; sharing a link under them |
 

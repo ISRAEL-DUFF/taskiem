@@ -187,7 +187,7 @@ export function nothingFound(s: DiscoverQuery, categoryNames: string[] = [], nea
     .join("");
   return what
     ? `No business found${what}. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.`
-    : "No business is listed in Discover yet. A business is listed once it chooses to be found and adds a category, an area, a photo and opening hours.";
+    : "No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.";
 }
 
 /** A refused search, profile or report, in a person's words: the
@@ -283,20 +283,24 @@ export function chatPath(p: Pick<DiscoverProfile, "business" | "chat">, tool?: "
 /** The switch's line under it: the default, or the business's choice. */
 export function listedWords(s: Pick<DiscoverSettings, "listed" | "chosen" | "default" | "workspace">): string {
   if (s.workspace) return "A workflows workspace is not listed in Discover.";
-  if (s.chosen === null) return s.default ? "On by default, because your shop's page is published." : "Off until you turn it on.";
+  if (s.chosen === null)
+    return s.default ? "On by default, because other businesses can find you in Explore or your shop's page is published." : "Off until you turn it on.";
   if (s.chosen === s.default) return s.listed ? "On, as you chose." : "Off, as you chose.";
-  return s.listed ? "On, as you chose. Without your choice it would be off, because your shop's page is not published." : "Off, as you chose. Without your choice it would be on, because your shop's page is published.";
+  return s.listed
+    ? "On, as you chose. Without your choice it would be off: other businesses can't find you in Explore and your shop's page is not published."
+    : "Off, as you chose. Without your choice it would be on, because other businesses can find you in Explore or your shop's page is published.";
 }
 
-const MISSING_WORDS: Record<Missing, string> = { category: "a category", area: "an area", photo: "a photo", hours: "opening hours" };
+const MISSING_WORDS: Record<Missing, string> = { category: "your category", area: "your area", photo: "a photo", hours: "your hours" };
 
-/** What the listing lacks, in words (the server's line, else ours). */
+/** What the listing could still add, as a suggestion (the server's line,
+ * else ours): a listing is shown without them. */
 export function missingWords(s: Pick<DiscoverSettings, "missing" | "missing_line">): string {
   if (s.missing_line) return s.missing_line;
   if (s.missing.length === 0) return "";
   const parts = s.missing.map((m) => MISSING_WORDS[m]);
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Customers can't find you in Discover until you add ${list}.`;
+  return `Add ${list} so customers can see more.`;
 }
 
 /** Why the listing is hidden, in words. */
@@ -324,9 +328,10 @@ export function chatOffWords(off: DiscoverSettings["chat_off"]): string {
 export function standing(s: Pick<DiscoverSettings, "listed" | "shown" | "hidden" | "missing">): { tag: string; line: string } {
   if (!s.listed) return { tag: "Off", line: "Customers can't find you in Discover." };
   if (s.hidden) return { tag: "Hidden", line: "Your listing is hidden for now." };
-  if (!s.shown || s.missing.length > 0) return { tag: "Not shown yet", line: "Your listing needs a little more before customers see it." };
+  if (!s.shown) return { tag: "Not shown yet", line: "Your listing shows in Discover in a minute or so." };
   return { tag: "Listed", line: "Customers can find you in Discover." };
 }
+
 
 /** A map link for a place: opens the phone's map app. */
 export const mapLink = (p: DiscoverLocation) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;

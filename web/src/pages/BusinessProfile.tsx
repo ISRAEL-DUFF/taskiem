@@ -98,10 +98,10 @@ function ProfileCard({
 function foundLine(s: LinkSettings): string {
   if (s.findable === null)
     return s.findable_now
-      ? "On while your storefront is published. Businesses near you can find you and connect."
+      ? "On while your storefront is published. Businesses near you can find you and connect, and customers find you in Discover."
       : "Hidden until you publish your storefront or turn this on.";
   return s.findable
-    ? "Businesses near you can find you and connect."
+    ? "Businesses near you can find you and connect, and customers find you in Discover."
     : "Hidden. Only businesses you are linked with see this.";
 }
 

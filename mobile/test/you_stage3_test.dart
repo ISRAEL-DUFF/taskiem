@@ -197,6 +197,42 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Discover: a business found only through Explore shows with what it has (no photo, category, area or hours)', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/me/orders'] = (_) => {'orders': <Object>[], 'next': null, 'waiting_count': 0};
+    api.routes['GET /v1/discover/categories'] = (_) => {'categories': <Object>[]};
+    api.routes['POST /v1/discover/search'] = (_) => {
+      'results': [
+        {'business': 'b5', 'name': 'Dayo Cement Depot', 'photo': <String, dynamic>{}, 'category': '', 'category_name': '', 'area': '', 'open_now': false, 'line': '', 'can_chat': true},
+      ],
+      'more': false,
+    };
+    api.routes['GET /v1/discover/b5'] = (_) => {
+      'business': 'b5',
+      'name': 'Dayo Cement Depot',
+      'category_name': '',
+      'photos': <Object>[],
+      'hours': {'days': List.filled(7, null)},
+      'open_now': false,
+      'line': '',
+      'can_chat': true,
+      'has_shop': false,
+      'has_book': false,
+    };
+    await openYou(t, api);
+    await press(t, find.text('Discover').first);
+    expect(find.text('Dayo Cement Depot'), findsOneWidget);
+    expect(find.text('DC'), findsOneWidget, reason: 'no photo: its initials');
+    expect(find.text('Closed now'), findsNothing, reason: 'no hours: no open or closed mark');
+    expect(find.text('Open now'), findsNothing);
+    await press(t, find.text('Dayo Cement Depot'));
+    expect(find.text('Closed now'), findsNothing, reason: 'the profile: no hours, no pill');
+    expect(find.text('Opening hours'), findsNothing, reason: 'no week of "Closed"');
+    expect(find.bySemanticsLabel('Chat with Dayo Cement Depot'), findsWidgets);
+    await drain(t);
+  });
+
   testWidgets('Discover: categories, a search and more, too fast said plainly, Chat from a row', (t) async {
     phone(t);
     final api = you();
@@ -474,8 +510,8 @@ void main() {
       'category': category,
       'hours': hours,
       'missing': category == null ? ['category'] : <String>[],
-      'missing_line': category == null ? 'Customers can\'t find you in Discover until you add a category.' : null,
-      'shown': listed && category != null && !hidden,
+      'missing_line': category == null ? 'Add your category so customers can see more.' : null,
+      'shown': listed && !hidden, // shown without a category (00810)
       'hidden': hidden ? 'reported' : null,
       'chat_off': 'orders_off',
       'listing': {
@@ -506,7 +542,7 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
     await settle(t);
-    expect(find.text('Customers can\'t find you in Discover until you add a category.'), findsOneWidget);
+    expect(find.text('Add your category so customers can see more.'), findsOneWidget);
     expect(find.text('Your Orders area is off, so your listing shows without Chat.'), findsOneWidget);
     expect(find.text('Their shop'), findsOneWidget, reason: 'the listing\'s preview');
 

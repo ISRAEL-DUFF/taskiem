@@ -126,7 +126,7 @@ void main() {
     await t.tap(find.byType(TkSwitch));
     await settle(t);
     expect(sent.single, 'PUT /v1/link-settings {"findable":true}');
-    expect(find.text('Businesses near you can find you and connect.'), findsOneWidget);
+    expect(find.text('Businesses near you can find you and connect, and customers find you in Discover.'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
 

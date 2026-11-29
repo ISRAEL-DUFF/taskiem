@@ -27532,8 +27532,9 @@ paths:
         ("restaurant" finds Food and drinks, "salon" Beauty and personal care). Words that are all left
         out ("the", "near me", single letters) find nothing. With `near`, the person''s place for this search only, the
         nearest businesses that gave a place come first, each with `km`. A POST so the place travels in the body: nothing
-        of a search is kept or logged. Only businesses listed in Discover with a category, an area, a photo and hours,
-        not hidden. A number that could be a phone finds nothing. 20 a page (`offset`, 0 to 200, else 400; `more` is true
+        of a search is kept or logged. Every business listed in Discover (findable in Explore or listed there, and
+        not turned off) that is not hidden, with what it has: `photo` is `{}` without one (show its initials),
+        `category` and `area` are "" without, `line` is "" without hours. A number that could be a phone finds nothing. 20 a page (`offset`, 0 to 200, else 400; `more` is true
         only while another page waits within 200). Each result keeps `line`, the hours line under its name. A personal
         session reaches it, and so does a business session for its person; API keys are refused (403). 30 searches a
         minute per person (429).'
@@ -27722,9 +27723,10 @@ paths:
       - Customers
       summary: The business's listing in Discover
       description: '"Found by the public in the Taskiem app" (taskiem-for-everyone §10): whether the business is listed
-        (`listed`: its own choice `chosen`, else the `default`, on with a published storefront; never for a workflows
-        workspace), what the listing lacks to be shown (`missing`: `category`, `area`, `photo`, `hours`, and
-        `missing_line` in words), whether it is shown, why not when it is hidden (`hidden`: `removed` by Taskiem''s
+        (`listed`: its own choice `chosen`, else the `default`, on while the business is findable in Explore or its
+        storefront is published; never for a workflows workspace), what the listing could still add so customers see
+        more (`missing`: `category`, `area`, `photo`, `hours`, and `missing_line`, a suggestion in words; a listing is
+        shown without them), whether it is shown, why not when it is hidden (`hidden`: `removed` by Taskiem''s
         moderators with `removed_note`, `reported` by several people until a moderator looks, `suspended` with its
         page), why it has no Chat button (`chat_off`: `orders_off` or `chats_off`), and the listing as it shows. Reading
         it writes the listing to the index again.'
@@ -54806,7 +54808,7 @@ components:
           description: The business's own choice; null leaves it to the default.
         default:
           type: boolean
-          description: On with a published storefront.
+          description: On while the business is findable in Explore or its storefront is published.
         workspace:
           type: boolean
           description: A workflows workspace, never listed.
@@ -54822,13 +54824,17 @@ components:
           $ref: '#/components/schemas/DiscoverLocation'
         missing:
           type: array
+          description: What the listing could still add so customers see more; it is shown without them.
           items:
             type: string
             enum: [category, area, photo, hours]
         missing_line:
           type: string
+          description: The suggestion in words ("Add a photo and your hours so customers can see more.").
         shown:
           type: boolean
+          description: Listed and not hidden, so the public find it.
+
         hidden:
           type: string
           enum: [removed, reported, suspended]
