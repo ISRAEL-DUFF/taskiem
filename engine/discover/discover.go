@@ -3,11 +3,16 @@
 // Taskiem app, kept apart from Explore (businesses finding businesses).
 //
 // A business is listed when its switch, "Found by the public in the
-// Taskiem app", is on: on by default for a business with a published
-// storefront, off for every other, never for a workflows workspace. Its
-// listing (a name, a category, an area, a photo and hours, mostly from its
-// published storefront and its profile) is shown only when it has all of
-// these; its settings say what is missing.
+// Taskiem app", is on. Left to the default, it is on for a business that
+// is findable in Explore (taskiem_link_findable: its own "findable"
+// choice, else a published storefront) or has a published storefront,
+// and off for every other; a business that turned it off is never listed,
+// nor is a workflows workspace (migration 00810, the founder's rule of
+// November 2026). Its listing (a name, and a category, an area, a photo
+// and hours where it has them, mostly from its profile and its published
+// storefront) is shown with what it has: a listing without a photo shows
+// the business's initials, one without hours no open-now line. Its
+// settings suggest what to add (Missing).
 //
 // The listing is written to a search index (discover_index) from the
 // business's own transaction (RefreshTx), whenever its settings change and,
@@ -53,8 +58,8 @@ var ErrInvalid = errors.New("discover: invalid")
 // are listed.
 var ErrWorkspace = errors.New("discover: a workflows workspace is never listed in Discover")
 
-// What a listing can be missing (Settings.Missing), in the order they are
-// asked for.
+// What a listing can still add (Settings.Missing), in the order they are
+// suggested. None of them keeps a listing out of Discover (00810).
 const (
 	MissingCategory = "category"
 	MissingArea     = "area"
@@ -62,7 +67,7 @@ const (
 	MissingHours    = "hours"
 )
 
-// Why a listing is not shown although it is on and complete.
+// Why a listing is not shown although it is on.
 const (
 	// HiddenRemoved: Taskiem's moderators took it out of Discover.
 	HiddenRemoved = "removed"
@@ -133,8 +138,8 @@ type Settings struct {
 	Listed bool `json:"listed"`
 	// Chosen is the business's own choice; nil leaves it to the default.
 	Chosen *bool `json:"chosen"`
-	// Default is what applies with no choice: on with a published
-	// storefront.
+	// Default is what applies with no choice: on while the business is
+	// findable in Explore or its storefront is published.
 	Default bool `json:"default"`
 	// Workspace: a workflows workspace, never listed.
 	Workspace bool `json:"workspace,omitempty"`
@@ -144,13 +149,14 @@ type Settings struct {
 	Area     string            `json:"area,omitempty"`
 	Hours    *storefront.Hours `json:"hours,omitempty"`
 	Location *Location         `json:"location,omitempty"`
-	// Missing is what the listing lacks to be shown (category, area,
-	// photo, hours); MissingLine says it in words.
+	// Missing is what the listing could still add (category, area,
+	// photo, hours) so customers see more; MissingLine suggests it in
+	// words. A listing is shown without them.
 	Missing     []string `json:"missing"`
 	MissingLine string   `json:"missing_line,omitempty"`
-	// Shown: listed, complete and not hidden, so the public find it.
+	// Shown: listed and not hidden, so the public find it.
 	Shown bool `json:"shown"`
-	// Hidden says why a listing that is on and complete is not shown.
+	// Hidden says why a listing that is on is not shown.
 	Hidden string `json:"hidden,omitempty"`
 	// RemovedNote is the moderators' reason, when they took it out.
 	RemovedNote string `json:"removed_note,omitempty"`
@@ -248,7 +254,15 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 			return out, err
 		}
 	}
-	out.Default = published
+	// The default (00810): on while findable in Explore (the business's
+	// own "findable" choice, else a published storefront, as
+	// taskiem_link_findable says, through taskiem_discover_findable) or with
+	// a published storefront.
+	var findable bool
+	if err := tx.QueryRow(ctx, `SELECT taskiem_discover_findable($1)`, tenant).Scan(&findable); err != nil {
+		return out, err
+	}
+	out.Default = published || findable
 	out.Listed = out.Default
 	if st.listed != nil {
 		out.Listed = *st.listed
@@ -364,7 +378,7 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	case suspended:
 		out.Hidden = HiddenSuspended
 	}
-	if out.Listed && len(out.Missing) == 0 && out.Hidden == "" {
+	if out.Listed && out.Hidden == "" {
 		l.words, err = wordsTx(ctx, tx, tenant, l, sf, published)
 		if err != nil {
 			return out, err
@@ -373,15 +387,17 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	return out, nil
 }
 
-// complete says the listing can go into the index.
-func (s Settings) complete() bool { return s.Listed && len(s.Missing) == 0 && s.Hidden == "" }
+// indexed says the listing goes into the index: listed and not hidden,
+// whatever it is missing (00810).
+func (s Settings) indexed() bool { return s.Listed && s.Hidden == "" }
 
-// MissingWords says what a listing lacks, in plain words ("" for nothing).
+// MissingWords suggests what a listing could add, in plain words ("" for
+// nothing): "Add a photo and your hours so customers can see more."
 func MissingWords(missing []string) string {
 	if len(missing) == 0 {
 		return ""
 	}
-	words := map[string]string{MissingCategory: "a category", MissingArea: "an area", MissingPhoto: "a photo", MissingHours: "opening hours"}
+	words := map[string]string{MissingCategory: "your category", MissingArea: "your area", MissingPhoto: "a photo", MissingHours: "your hours"}
 	parts := []string{}
 	for _, m := range missing {
 		parts = append(parts, words[m])
@@ -390,7 +406,7 @@ func MissingWords(missing []string) string {
 	if len(parts) > 1 {
 		list = strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 	}
-	return "Customers can't find you in Discover until you add " + list + "."
+	return "Add " + list + " so customers can see more."
 }
 
 func firstOf(s ...string) string {
@@ -533,7 +549,7 @@ func tryLockTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
 var afterRead func(tenant uuid.UUID) error
 
 // RefreshTx writes the business's listing to the index, or takes it out
-// when it is not listed, not complete or hidden, in its own scope (tx),
+// when it is not listed or hidden, in its own scope (tx),
 // holding its Discover lock. It answers the settings as they stand.
 func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain string) (Settings, error) {
 	if err := lockTx(ctx, tx, tenant); err != nil {
@@ -548,12 +564,16 @@ func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain s
 			return st, err
 		}
 	}
-	if !st.complete() {
+	if !st.indexed() {
 		_, err = tx.Exec(ctx, `DELETE FROM discover_index WHERE tenant_id = $1`, tenant)
 		return st, err
 	}
 	l := st.Listing
-	photo, _ := json.Marshal(l.Photo.URLs)
+	// No photo is an empty one: the apps draw the business's initials.
+	photo := []byte(`{}`)
+	if l.Photo != nil && len(l.Photo.URLs) > 0 {
+		photo, _ = json.Marshal(l.Photo.URLs)
+	}
 	photos, _ := json.Marshal(l.Photos)
 	hours, _ := json.Marshal(l.Hours)
 	var lat, lng *float64
@@ -820,6 +840,9 @@ func Search(ctx context.Context, q Querier, in Query, now time.Time) ([]Result, 
 			return x, err
 		}
 		_ = json.Unmarshal(photo, &x.Photo)
+		if x.Photo == nil {
+			x.Photo = map[string]string{} // none: the initials
+		}
 		_ = json.Unmarshal(hours, &x.hours)
 		x.CategoryName = CategoryName(x.Category)
 		x.OpenNow, x.Line = HoursLine(x.hours, now)
@@ -863,8 +886,11 @@ func ProfileOf(ctx context.Context, q Querier, business uuid.UUID, now time.Time
 	if err != nil {
 		return p, err
 	}
-	p.Photo = &Photo{}
-	_ = json.Unmarshal(photo, &p.Photo.URLs)
+	var urls map[string]string
+	if _ = json.Unmarshal(photo, &urls); len(urls) > 0 {
+		p.Photo = &Photo{URLs: urls}
+	}
+
 	p.Photos = []Photo{}
 	_ = json.Unmarshal(photos, &p.Photos)
 	_ = json.Unmarshal(hours, &p.Hours)

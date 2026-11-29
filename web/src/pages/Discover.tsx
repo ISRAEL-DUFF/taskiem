@@ -70,6 +70,8 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
   return (
     <Row
       icon="store"
+      // No photo: the business's initial, as its chat's face.
+      letter={r.name}
       image={photoAt(r.photo, 160)}
       title={
         preview ? (
@@ -80,7 +82,8 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
           </Link>
         )
       }
-      side={<span className={`badge sf-status ${r.open_now ? "ok" : "muted"}`}>{openNow(r.open_now)}</span>}
+      // Open or closed only with hours; no hours, no mark.
+      side={r.line ? <span className={`badge sf-status ${r.open_now ? "ok" : "muted"}`}>{openNow(r.open_now)}</span> : undefined}
       sub={
         <span className="sub">
           {resultLine(r) || (preview ? "No category or area yet" : "")}
@@ -473,7 +476,9 @@ export function DiscoverBusiness() {
 
 function ProfileHours({ p }: { p: DiscoverProfile }) {
   const lines = hoursLines(p.hours as ChatLinkCard["hours"]);
-  if (lines.length === 0) return null;
+  // No line: the business keeps no hours (a listing shows without them).
+  if (lines.length === 0 || !p.line) return null;
+
   const note = (p.hours as { note?: string }).note;
   return (
     <section className="card" aria-labelledby="discover-hours">

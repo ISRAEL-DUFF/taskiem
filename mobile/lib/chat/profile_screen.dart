@@ -48,10 +48,10 @@ String foundLine(Map<String, dynamic> s) {
   final f = s['findable'];
   if (f == null) {
     return s['findable_now'] == true
-        ? 'On while your storefront is published. Businesses near you can find you and connect.'
+        ? 'On while your storefront is published. Businesses near you can find you and connect, and customers find you in Discover.'
         : 'Hidden until you publish your storefront or turn this on.';
   }
-  return f == true ? 'Businesses near you can find you and connect.' : 'Hidden. Only businesses you are linked with see this.';
+  return f == true ? 'Businesses near you can find you and connect, and customers find you in Discover.' : 'Hidden. Only businesses you are linked with see this.';
 }
 
 /// A photo's address through the API (businessProfile.ts photoSrc).

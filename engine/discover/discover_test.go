@@ -13,10 +13,10 @@ func TestMissingWords(t *testing.T) {
 		want string
 	}{
 		{nil, ""},
-		{[]string{MissingPhoto}, "Customers can't find you in Discover until you add a photo."},
-		{[]string{MissingArea, MissingHours}, "Customers can't find you in Discover until you add an area and opening hours."},
+		{[]string{MissingPhoto}, "Add a photo so customers can see more."},
+		{[]string{MissingPhoto, MissingHours}, "Add a photo and your hours so customers can see more."},
 		{[]string{MissingCategory, MissingArea, MissingPhoto, MissingHours},
-			"Customers can't find you in Discover until you add a category, an area, a photo and opening hours."},
+			"Add your category, your area, a photo and your hours so customers can see more."},
 	} {
 		if got := MissingWords(c.in); got != c.want {
 			t.Errorf("%v: %q, want %q", c.in, got, c.want)

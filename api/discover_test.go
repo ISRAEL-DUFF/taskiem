@@ -52,9 +52,9 @@ func (w *doorShopWorld) discoverTick(t *testing.T) {
 }
 
 // Discover (taskiem-for-everyone §10): the setting and its defaults, a
-// listing that lacks a category, an area, a photo or hours is not shown
-// (and the settings say what is missing), a workflows workspace is never
-// listed; search by name, by what a business sells and by area, the
+// listing that lacks a category, an area, a photo or hours is shown with
+// what it has (and the settings suggest what to add, 00810), a workflows
+// workspace is never listed; search by name, by what a business sells and by area, the
 // nearest first when the person gives their place (kept nowhere); a
 // business with chats off is listed without Chat; Chat from Discover
 // opens a business with no shop or link through the customer door.
@@ -64,23 +64,27 @@ func TestDiscover(t *testing.T) {
 	withChatLinks(w.world)
 	mamas := w.owner
 
-	// A business with a published storefront is listed by default, but
-	// its listing lacks a category, an area and a photo: not shown.
+	// A business with a published storefront is listed by default; its
+	// listing lacks a category, an area and a photo, and is shown all the
+	// same, with a suggestion of what to add.
 	st := mamas.must(200, "GET", "/v1/settings/discover", nil)
-	if st["listed"] != true || st["default"] != true || st["chosen"] != nil || st["shown"] != false {
+	if st["listed"] != true || st["default"] != true || st["chosen"] != nil || st["shown"] != true {
 		t.Fatalf("a published storefront's default: %v", st)
 	}
 	if fmt.Sprint(st["missing"]) != "[category area photo]" ||
-		st["missing_line"] != "Customers can't find you in Discover until you add a category, an area and a photo." {
+		st["missing_line"] != "Add your category, your area and a photo so customers can see more." {
 		t.Fatalf("what is missing: %v %v", st["missing"], st["missing_line"])
 	}
 	tolu, _ := w.personIn(t, "+2348031110031")
-	if got := discoverNames(t, tolu, map[string]any{"q": "Mama"}); len(got) != 0 {
-		t.Fatalf("an incomplete listing was found: %v", got)
+	if got := discoverNames(t, tolu, map[string]any{"q": "Mama"}); !sameNames(got, "Mama's Kitchen") {
+		t.Fatalf("a listing without a category, an area or a photo: %v", got)
+	}
+	if r := discoverResults(t, tolu, map[string]any{"q": "Mama"})[0]; r["category"] != "" || r["area"] != "" || fmt.Sprint(r["photo"]) != "map[]" {
+		t.Fatalf("what a bare result says: %v", r)
 	}
 
 	// The profile gives the area and the category, the logo the photo;
-	// the hours are the published page's. Now it is shown.
+	// the hours are the published page's. Nothing is left to suggest.
 	mamas.must(200, "PUT", "/v1/business-profile", map[string]any{"area": "Yaba", "categories": []string{"food"}})
 	if s, out := mamas.rawPost(t, "/v1/business-profile/logo", "image/jpeg", photoN(t, 0)); s != 200 {
 		t.Fatalf("logo: %d %v", s, out)
@@ -91,8 +95,8 @@ func TestDiscover(t *testing.T) {
 		t.Fatalf("a complete listing: %v", st)
 	}
 
-	// Another business with no storefront: off until it turns it on, and
-	// it gives its own category, area and hours.
+	// Another business with no storefront, not findable in Explore: off
+	// until it turns it on, and it gives its own category, area and hours.
 	bola := w.tenant(t, "Bola Bakes", "bola@bola.test")
 	bolaID := tenantUUID(t, bola)
 	bola.must(200, "PUT", "/v1/business-profile", map[string]any{"tagline": "Birthday cake, party dress and bus hire"})
@@ -102,7 +106,7 @@ func TestDiscover(t *testing.T) {
 	}
 	bola.must(400, "PUT", "/v1/settings/discover", map[string]any{"category": "cakes"})
 	st = bola.must(200, "PUT", "/v1/settings/discover", map[string]any{"listed": true, "category": "food", "area": "Ikeja GRA", "hours": hoursOpen(true)})
-	if st["listed"] != true || fmt.Sprint(st["missing"]) != "[photo]" || st["shown"] != false {
+	if st["listed"] != true || fmt.Sprint(st["missing"]) != "[photo]" || st["shown"] != true || st["missing_line"] != "Add a photo so customers can see more." {
 		t.Fatalf("Bola's listing without a photo: %v", st)
 	}
 	if s, out := bola.rawPost(t, "/v1/business-profile/logo", "image/jpeg", photoN(t, 1)); s != 200 {
@@ -255,13 +259,17 @@ func TestDiscover(t *testing.T) {
 	tolu.must(404, "POST", "/v1/me/chats", map[string]any{"business_id": bolaID, "from": "discover"})
 	bola.must(200, "PUT", "/v1/settings/discover", map[string]any{"listed": true})
 
-	// A listing that loses its area is hidden, and its settings say why.
+	// A listing that loses its area is still shown (00810); its settings
+	// suggest adding one, and a search by area leaves it out.
 	st = bola.must(200, "PUT", "/v1/settings/discover", map[string]any{"area": ""})
-	if st["shown"] != false || fmt.Sprint(st["missing"]) != "[area]" {
+	if st["shown"] != true || fmt.Sprint(st["missing"]) != "[area]" {
 		t.Fatalf("no area: %v", st)
 	}
-	if got := discoverNames(t, tolu, map[string]any{"q": "bola"}); len(got) != 0 {
-		t.Fatalf("no area, still found: %v", got)
+	if got := discoverNames(t, tolu, map[string]any{"q": "bola"}); !sameNames(got, "Bola Bakes") {
+		t.Fatalf("no area, not found: %v", got)
+	}
+	if got := discoverNames(t, tolu, map[string]any{"area": "ikeja"}); len(got) != 0 {
+		t.Fatalf("no area, found by area: %v", got)
 	}
 	bola.must(200, "PUT", "/v1/settings/discover", map[string]any{"area": "Ikeja GRA"})
 
@@ -369,18 +377,16 @@ func TestDiscoverReportsAndNotice(t *testing.T) {
 		return n
 	}
 
-	// Mama's page was published when Discover shipped; while its listing
-	// is not shown (no category, area or photo), it is not told.
+	// Mama's page was published when Discover shipped; its listing is
+	// shown with what it has (00810, no category, area or photo yet):
+	// told once, however often the sweep runs.
 	w.shipNow(t)
 	w.discoverTick(t)
-	if n := told(w.biz); n != 0 {
-		t.Fatalf("told while not shown: %d", n)
-	}
-	// Shown: told once, however often the sweep runs.
 	w.owner.must(200, "PUT", "/v1/business-profile", map[string]any{"area": "Yaba", "categories": []string{"food"}})
 	w.owner.rawPost(t, "/v1/business-profile/logo", "image/jpeg", photoN(t, 0))
 	w.discoverTick(t)
 	w.discoverTick(t)
+
 	if told(w.biz) != 1 {
 		t.Fatalf("told %d times", told(w.biz))
 	}

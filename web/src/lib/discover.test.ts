@@ -66,7 +66,9 @@ describe("Discover's search", () => {
     expect(nothingFound({ q: "jollof", area: "Yaba", categories: ["food", "fashion"] }, ["Food and drinks", "Fashion"])).toBe(
       "No business found for “jollof” in Food and drinks or Fashion in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.",
     );
-    expect(nothingFound({ q: "", area: "", categories: [] })).toMatch(/^No business is listed in Discover yet\. A business is listed once/);
+    expect(nothingFound({ q: "", area: "", categories: [] })).toBe(
+      "No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.",
+    );
     expect(nothingTitle({ q: "", area: "", categories: [] })).toBe("No businesses in Discover yet");
     expect(nothingTitle({ q: "", area: "", categories: [] }, true)).toBe("No businesses found");
     expect(nothingTitle({ q: "", area: "", categories: ["food"] })).toBe("No businesses found");
@@ -157,16 +159,18 @@ describe("the hours line, as the server words it", () => {
 
 describe("a business's listing", () => {
   it("says the default or the choice", () => {
-    expect(listedWords({ listed: true, chosen: null, default: true })).toBe("On by default, because your shop's page is published.");
+    expect(listedWords({ listed: true, chosen: null, default: true })).toBe(
+      "On by default, because other businesses can find you in Explore or your shop's page is published.",
+    );
     expect(listedWords({ listed: false, chosen: null, default: false })).toBe("Off until you turn it on.");
     expect(listedWords({ listed: false, chosen: false, default: true })).toMatch(/^Off, as you chose\. Without your choice it would be on/);
     expect(listedWords({ listed: true, chosen: true, default: true })).toBe("On, as you chose.");
     expect(listedWords({ listed: false, chosen: null, default: false, workspace: true })).toBe("A workflows workspace is not listed in Discover.");
   });
 
-  it("says what is missing", () => {
-    expect(missingWords({ missing: ["category", "area", "photo"] })).toBe("Customers can't find you in Discover until you add a category, an area and a photo.");
-    expect(missingWords({ missing: ["hours"] })).toBe("Customers can't find you in Discover until you add opening hours.");
+  it("suggests what to add, never that it keeps the listing out", () => {
+    expect(missingWords({ missing: ["category", "area", "photo"] })).toBe("Add your category, your area and a photo so customers can see more.");
+    expect(missingWords({ missing: ["photo", "hours"] })).toBe("Add a photo and your hours so customers can see more.");
     expect(missingWords({ missing: ["photo"], missing_line: "The server's words." })).toBe("The server's words.");
     expect(missingWords({ missing: [] })).toBe("");
   });
@@ -184,7 +188,10 @@ describe("a business's listing", () => {
 
   it("says where it stands", () => {
     expect(standing({ listed: false, shown: false, missing: [] }).tag).toBe("Off");
-    expect(standing({ listed: true, shown: false, missing: ["photo"] }).tag).toBe("Not shown yet");
+    expect(standing({ listed: true, shown: false, missing: [] }).tag).toBe("Not shown yet");
+    // Shown with what it has (00810): a suggestion is not "not shown".
+    expect(standing({ listed: true, shown: true, missing: ["photo", "hours"] }).tag).toBe("Listed");
+
     expect(standing({ listed: true, shown: false, hidden: "reported", missing: [] }).tag).toBe("Hidden");
     expect(standing({ listed: true, shown: true, missing: [] })).toEqual({ tag: "Listed", line: "Customers can find you in Discover." });
   });

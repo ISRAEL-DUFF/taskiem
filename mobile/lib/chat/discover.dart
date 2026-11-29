@@ -96,7 +96,7 @@ String nothingFound({String q = '', String area = '', List<String> categoryNames
   ].join();
   return what.isNotEmpty
       ? 'No business found$what. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'
-      : 'No business is listed in Discover yet. A business is listed once it chooses to be found and adds a category, an area, a photo and opening hours.';
+      : 'No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.';
 }
 
 /// A refused search, profile or report in a person's words (the web's
@@ -324,9 +324,10 @@ class _DiscoverTabState extends State<DiscoverTab> {
                   // The category, area and how far; the hours' line under it.
                   sub: [resultLine(r), if (r.line.isNotEmpty) r.line].join('\n'),
                   face: BusinessFace(name: r.name, urls: r.photo, size: 40),
-                  status: openNowWords(r.openNow),
-                  statusAccent: r.openNow ? (fill: look.lime, ink: look.limeInk) : null,
-                  semanticsLabel: '${r.name}, ${resultLine(r)}, ${r.line.isNotEmpty ? r.line : openNowWords(r.openNow)}',
+                  // Open or closed only with hours: none, no mark.
+                  status: r.line.isEmpty ? null : openNowWords(r.openNow),
+                  statusAccent: r.line.isNotEmpty && r.openNow ? (fill: look.lime, ink: look.limeInk) : null,
+                  semanticsLabel: [r.name, resultLine(r), r.line].where((x) => x.isNotEmpty).join(', '),
                   trailing: r.canChat ? TkSmallButton(label: 'Chat', primary: true, semantics: 'Chat with ${r.name}', onPressed: () => _chat(r)) : null,
                   onTap: () => _profile(r),
                 ),
@@ -440,13 +441,18 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
                 Semantics(header: true, child: Text(p.name, textAlign: TextAlign.center, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
                 if ((p.tagline ?? '').isNotEmpty)
                   Padding(padding: const EdgeInsets.only(top: 4), child: Text(p.tagline!, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text([p.categoryName, if ((p.area ?? '').isNotEmpty) p.area!].join(' · '), textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted)),
-                ),
-                const SizedBox(height: 10),
-                Center(child: CardPill(openNowWords(p.openNow), p.openNow ? CardTone.lime : CardTone.plain)),
-                if (p.line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(p.line, textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted))),
+                // No category or area: no line.
+                if (p.categoryName.isNotEmpty || (p.area ?? '').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text([p.categoryName, p.area ?? ''].where((x) => x.isNotEmpty).join(' · '), textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted)),
+                  ),
+                // Open or closed, and when, only for a business with hours.
+                if (p.line.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Center(child: CardPill(openNowWords(p.openNow), p.openNow ? CardTone.lime : CardTone.plain)),
+                  Padding(padding: const EdgeInsets.only(top: 6), child: Text(p.line, textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted))),
+                ],
                 const SizedBox(height: 16),
                 // As a top card's (TkButtonRow): Chat, Their shop, Book side
                 // by side; sharing a link under them.
@@ -489,9 +495,10 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
             ),
           ),
           if (photos.isNotEmpty) _Photos(photos: photos, name: p.name),
-          if (hours.isNotEmpty)
+          if (hours.isNotEmpty && p.line.isNotEmpty)
             TkSection(
               title: 'Opening hours',
+
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),

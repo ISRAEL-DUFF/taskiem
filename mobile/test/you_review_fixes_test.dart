@@ -145,7 +145,7 @@ void main() {
       await openDiscover(t, api);
       expect(find.text('No businesses in Discover yet'), findsOneWidget);
       expect(
-        find.text('No business is listed in Discover yet. A business is listed once it chooses to be found and adds a category, an area, a photo and opening hours.'),
+        find.text('No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.'),
         findsOneWidget,
       );
       await press(t, find.bySemanticsLabel('Filters: all categories'));

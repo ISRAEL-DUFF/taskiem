@@ -8192,7 +8192,8 @@ class DiscoverSettings {
   final String? chatOff;
   /// The business's own choice; null leaves it to the default.
   final Object? chosen;
-  /// On with a published storefront.
+  /// On while the business is findable in Explore or its storefront is
+  /// published.
   final bool default_;
   final String? hidden;
   final Map<String, dynamic>? hours;
@@ -8200,9 +8201,14 @@ class DiscoverSettings {
   final bool listed;
   final DiscoverListing listing;
   final DiscoverLocation? location;
+  /// What the listing could still add so customers see more; it is shown
+  /// without them.
   final List<String> missing;
+  /// The suggestion in words ("Add a photo and your hours so customers can see
+  /// more.").
   final String? missingLine;
   final String? removedNote;
+  /// Listed and not hidden, so the public find it.
   final bool shown;
   /// A workflows workspace, never listed.
   final bool? workspace;
