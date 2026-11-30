@@ -1,8 +1,8 @@
 # Marketing kit
 
-Date: 2026-10-26 · For the team: marketing, sales, QA, product, and investors
+Date: 2026-10-26, updated 2026-11-30 · For the team: marketing, sales, QA, product, and investors
 
-Four documents in the relay brand ([brand](../../brand/README.md)), written from the repository on 26 October 2026. Each fact in them comes from the specs, decisions and code, and each figure from outside is sourced.
+Four documents in the relay brand ([brand](../../brand/README.md)), written from the repository on 26 October 2026 and brought up to date on 30 November 2026: Taskiem as one system that runs a business from the chat, customers in the app (decision 0068), the phone app, paying and getting paid, payroll, business links, riders, schools, storefronts, saved things, made tools and pages. Each fact in them comes from the specs, decisions and code, and each figure from outside is sourced.
 
 | Document | For | File |
 | --- | --- | --- |
@@ -23,5 +23,5 @@ The editable originals are Claude artifacts owned by the founder's account: the 
 
 - **Fill the deck's placeholders.** The team slide, the ask and the closing contacts have `[brackets]`.
 - **Check the claims register.** The documents follow [the website's claims register](../website.md#claims-register). The deck's cover and notes say "Hosted in Nigeria", which needs the Nigerian region (P4-C1) before it is said in public.
-- **Recheck figures as the product grows.** Counts are as of 26 October 2026: 58 templates, 37 connectors (32 outside services plus Taskiem's own), 15 money rails. Market figures: 39.6 million MSMEs and about 46% of GDP (SMEDAN/NBS National MSME Survey, 2020 data); 95%+ of Nigerian internet users on WhatsApp (Statista, Q3 2024).
+- **Recheck figures as the product grows.** Counts are as of 30 November 2026: 105 templates and 48 services on the website's count (52 connector folders with Taskiem's own). Production is not deployed yet (staging is), so the documents say "built", never "live with customers". Market figures: 39.6 million MSMEs and about 46% of GDP (SMEDAN/NBS National MSME Survey, 2020 data); 95%+ of Nigerian internet users on WhatsApp (Statista, Q3 2024).
 - **Taskiem is a working name**, pending the trademark search ([decision 0006](../../decisions/0006-working-name.md)).
