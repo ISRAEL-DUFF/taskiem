@@ -288,10 +288,10 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                                               ],
                                             ],
                                           ),
-                                          // The app's titles: Inter Tight (docs/spec/mobile-app-look.md).
+                                          // The app's titles: Inter, semibold, 20 (docs/spec/mobile-app-look.md).
                                           style: lead != null || crumb != null
-                                              ? tkDisplay(size: 22, lineHeight: 1.15, letterSpacing: -0.6, color: t.text)
-                                              : tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.8, color: t.text),
+                                              ? tkDisplay(size: 20, lineHeight: 1.15, letterSpacing: -0.6, color: t.text)
+                                              : tkDisplay(size: 20, lineHeight: 1.2, letterSpacing: -0.8, color: t.text),
                                         ),
                                         if (sub != null) ...[
                                           const SizedBox(height: 2),

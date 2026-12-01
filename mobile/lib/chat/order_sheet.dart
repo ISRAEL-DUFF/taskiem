@@ -896,7 +896,7 @@ class QtyStepper extends StatelessWidget {
     // A soft track, − and + on round card buttons, the number lime-inked
     // and the track lime-tinted once something is picked
     // (docs/spec/mobile-app-look.md, "The chat").
-    final bg = on ? look.lime.withValues(alpha: 0.22) : look.ground;
+    final bg = on ? look.lime.withValues(alpha: 0.22) : look.soft;
     final ink = on ? look.limeInk : t.text;
     Widget step(String sign, String label, VoidCallback? onTap) => TapArea(child: Semantics(
       button: true,

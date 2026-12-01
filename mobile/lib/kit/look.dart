@@ -98,8 +98,8 @@ class TkEyebrow extends StatelessWidget {
 }
 
 /// A figure large, as the top card and the tiles set it.
-TextStyle tkFigure(BuildContext context, {double size = 40, Color? color}) =>
-    tkDisplay(size: size, lineHeight: 1.1, letterSpacing: -size * 0.04, color: color ?? TkTheme.tokens(context).text).copyWith(fontFeatures: tkTabular);
+TextStyle tkFigure(BuildContext context, {double size = 28, Color? color}) =>
+    tkDisplay(size: size, weight: 700, lineHeight: 1.1, color: color ?? TkTheme.tokens(context).text).copyWith(fontFeatures: tkTabular);
 
 /// Figures in columns of equal width (`font-variant-numeric: tabular-nums`),
 /// with Inter's letter features kept.
@@ -736,7 +736,12 @@ class TkCallout extends StatelessWidget {
     );
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+      // Calm: a quiet grey note; only a red one (a leak, a failure) keeps
+      // its colour.
+      decoration: BoxDecoration(
+        color: _isRed(context, color) ? color.withValues(alpha: 0.1) : TkLook.of(context).soft,
+        borderRadius: BorderRadius.circular(14),
+      ),
       // With large text, the button under the words.
       child: press != null && large
           ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [words, const SizedBox(height: 8), press])
@@ -745,8 +750,15 @@ class TkCallout extends StatelessWidget {
   }
 }
 
-/// An icon white on a small square of an accent, as a row's or a
-/// callout's tile.
+bool _isRed(BuildContext context, Color c) {
+  final look = TkLook.of(context);
+  final t = TkTheme.tokens(context);
+  return c == look.red || c == look.redInk || c == t.danger;
+}
+
+/// A row's or a callout's icon. Calm (docs/spec/mobile-app-look.md): a
+/// grey line icon with no square; [color] is kept only for red (a leak, a
+/// failure), which stays red.
 class TkSquare extends StatelessWidget {
   const TkSquare(this.icon, {super.key, required this.color, this.size = 34});
   final String icon;
@@ -755,12 +767,12 @@ class TkSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
+    child: SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.32)),
-      alignment: Alignment.center,
-      child: TkIcon(icon, size: size * 0.55, stroke: 2.2, color: const Color(0xFFFFFFFF)),
+      child: Center(
+        child: TkIcon(icon, size: math.min(24, size * 0.68), stroke: 1.8, color: _isRed(context, color) ? TkLook.of(context).redInk : TkLook.of(context).icon),
+      ),
     ),
   );
 }
@@ -949,7 +961,7 @@ class TkPersonCard extends StatelessWidget {
                           onTap: actions[i].onTap,
                           child: Container(
                             padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-                            decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(14)),
+                            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
                             child: Column(
                               children: [
                                 TkIcon(actions[i].icon, size: 20, stroke: 2, color: ink),
@@ -1058,7 +1070,7 @@ class TkMiniTile extends StatelessWidget {
     return MergeSemantics(
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1161,7 +1173,7 @@ class TkFaceRow extends StatelessWidget {
                 width: 44,
                 height: 44,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: look.ground, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
                 child: Text('+$rest', style: tkText(size: 13, weight: 700, color: t.text)),
               ),
               'more',
@@ -1196,7 +1208,7 @@ class TkDayMarks extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
                 decoration: BoxDecoration(
-                  color: days[i].color == null ? look.ground : days[i].color!.withValues(alpha: 0.16),
+                  color: days[i].color == null ? look.soft : days[i].color!.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(

@@ -139,7 +139,7 @@ class TkBalanceCard extends StatelessWidget {
               child: Text(
                 hidden ? tkHiddenAmount : amount,
                 maxLines: 1,
-                style: tkDisplay(size: 36, lineHeight: 1.15, letterSpacing: -1.2, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                style: tkDisplay(size: 30, weight: 700, lineHeight: 1.15, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             ),
           ),

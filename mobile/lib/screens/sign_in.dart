@@ -566,7 +566,7 @@ class AuthCard extends StatelessWidget {
           child: TkAppLook(
             child: TkTheme.recolour(
               context,
-              (x) => x.copyWith(field: look.ground, panel: look.card),
+              (x) => x.copyWith(field: look.soft, panel: look.card),
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ),

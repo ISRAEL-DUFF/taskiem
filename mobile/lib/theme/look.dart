@@ -33,11 +33,26 @@ class TkLook {
     required this.bar,
     required this.on,
     required this.chatPicked,
+    required this.soft,
+    required this.icon,
+    required this.chipOn,
+    required this.chipOnInk,
   });
 
-  /// The page's ground, the cards on it (no border: the ground sets them
-  /// apart), the hairline between rows, the bottom bar's frosted colour,
-  /// and the open tab's colour.
+  /// A shade on the page (calm, docs/spec/mobile-app-look.md): a field's
+  /// box, the search pill, a chip, a shortcut's square, a quiet note.
+  final Color soft;
+
+  /// A row's grey line icon, and the head's plain icons.
+  final Color icon;
+
+  /// The chosen chip and the open tab's pill, and the words on it.
+  final Color chipOn, chipOnInk;
+
+  /// The page's ground and the cards on it, one colour in the calm look
+  /// (WhatsApp's flat pages: no card sets rows apart, a hairline does),
+  /// the hairline between rows, the bottom bar's colour, and the open
+  /// tab's colour.
   final Color ground, card, line, bar, on;
 
   final Color lime, teal, orange, red, blue, violet;
@@ -74,12 +89,16 @@ const tkLookLight = TkLook(
   blueInk: Color(0xFF2559C9),
   violetInk: Color(0xFF5B45C9),
   glow: Color(0x00000000),
-  ground: Color(0xFFF2F3F0),
+  ground: Color(0xFFFFFFFF),
   card: Color(0xFFFFFFFF),
-  line: Color(0x12000000),
-  bar: Color(0xDBF8F9F7),
+  line: Color(0xFFE9EDEF),
+  bar: Color(0xFFFFFFFF),
   on: Color(0xFF0D3B2E),
   chatPicked: Color(0x2E13C2A3),
+  soft: Color(0xFFF0F2F5),
+  icon: Color(0xFF54656F),
+  chipOn: Color(0xFFD8FDD2),
+  chipOnInk: Color(0xFF0D3B2E),
 );
 
 /// The light look on pine (your own bubble in the light): the dark look's
@@ -106,6 +125,10 @@ const tkLookOnPine = TkLook(
   bar: Color(0xDBF8F9F7),
   on: Color(0xFFC8F169),
   chatPicked: Color(0x332FE0C0),
+  soft: Color(0x29FFFFFF),
+  icon: Color(0xFFC8F169),
+  chipOn: Color(0xFF1D3A2D),
+  chipOnInk: Color(0xFFC8F169),
 );
 
 const tkLookDark = TkLook(
@@ -121,13 +144,17 @@ const tkLookDark = TkLook(
   redInk: Color(0xFFFF7A8E),
   blueInk: Color(0xFF8DB6FF),
   violetInk: Color(0xFFBDB2FF),
-  glow: Color(0x14B6F23A),
-  ground: Color(0xFF000000),
-  card: Color(0xFF1A1B1A),
-  line: Color(0x14FFFFFF),
-  bar: Color(0xDB121212),
+  glow: Color(0x00000000),
+  ground: Color(0xFF0B0D0C),
+  card: Color(0xFF0B0D0C),
+  line: Color(0xFF1F2622),
+  bar: Color(0xFF0B0D0C),
   on: Color(0xFFC8F169),
   chatPicked: Color(0x332FE0C0),
+  soft: Color(0xFF1F2622),
+  icon: Color(0xFFAEBAC1),
+  chipOn: Color(0xFF1D3A2D),
+  chipOnInk: Color(0xFFC8F169),
 );
 
 /// A person's or a business's letters on one of these, chosen by the name,

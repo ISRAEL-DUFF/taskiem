@@ -217,8 +217,10 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final ink = on ? TkLook.of(context).on : t.muted;
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final look = TkLook.of(context);
+    // Calm, as WhatsApp's bar: the open tab's icon on a green pill, its
+    // word in the text's colour; the others grey.
+    final ink = on ? t.text : look.icon;
     return Semantics(
       button: true,
       selected: on,
@@ -229,7 +231,7 @@ class _Tab extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.only(top: 9, bottom: 8),
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -242,18 +244,18 @@ class _Tab extends StatelessWidget {
                   AnimatedContainer(
                     duration: still ? Duration.zero : const Duration(milliseconds: 200),
                     curve: Curves.easeOut,
-                    width: 56,
-                    height: 26,
+                    width: 60,
+                    height: 30,
                     decoration: BoxDecoration(
-                      color: on ? (TkLook.of(context).on).withValues(alpha: dark ? 0.16 : 0.12) : const Color(0x00000000),
+                      color: on ? look.chipOn : const Color(0x00000000),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Center(
                       child: AnimatedScale(
-                        scale: on ? 1.08 : 1,
+                        scale: 1,
                         duration: still ? Duration.zero : const Duration(milliseconds: 260),
                         curve: Curves.easeOutBack,
-                        child: TkIcon(tab.icon, size: 24, stroke: 2, color: ink),
+                        child: TkIcon(tab.icon, size: 23, stroke: 1.9, color: on ? look.chipOnInk : ink),
                       ),
                     ),
                   ),
@@ -265,7 +267,7 @@ class _Tab extends StatelessWidget {
                 tab.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: tkText(size: 10.5, weight: on ? 800 : 600, lineHeight: 1.2, color: ink),
+                style: tkText(size: 12.5, weight: on ? 600 : 500, lineHeight: 1.2, color: ink),
               ),
             ],
           ),

@@ -1,8 +1,11 @@
 # The phone app: how its screens are built
 
-The app has its own look ("Direction B"), settled with the founder in
-November 2026 and written up in `docs/spec/mobile-app-look.md`. Every screen
-away from the web-matched chat is built in it. A screen that works but looks
+The app has its own look, written up in `docs/spec/mobile-app-look.md`.
+Since 1 December 2026 it is **calm**, as WhatsApp's (the section "Calm" at
+the top of that file): white pages, flat rows with grey line icons, small
+grey section labels, one green accent, Inter only, titles 20–22. It wins
+over the older "Direction B" sections further down, which are being redone
+page by page. Every screen away from the web-matched chat is built in it. A screen that works but looks
 like the old app (a paragraph under the title, full-width grey buttons,
 cards of long wrapped lines, underlined links) is **not done**.
 

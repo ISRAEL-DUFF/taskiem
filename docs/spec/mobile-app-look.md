@@ -7,6 +7,60 @@ width buttons, cards of long wrapped lines) is hard for a business to read.
 The chat still matches the web chat (mobile-app.md §9); these pages do the
 same jobs, with the same server calls, in a phone's layout.
 
+## Calm (December 2026): this wins over Direction B below
+
+Settled with the founder on 1 December 2026, from the before/after drawings
+of the chats list, You, Settings and Today: every page away from the chat
+looks as calm as WhatsApp's. Where a section further down (Direction B, its
+cards, coloured squares and large Inter Tight titles) says otherwise, this
+section wins; those sections are rewritten page by page as each batch is
+done (plan: Phase 0 the kit, Phase 1 the four drawn screens, Phase 2 every
+business page, Phase 3 this guide).
+
+**Colours** (`lib/theme/look.dart`):
+
+| | Light | Dark |
+| --- | --- | --- |
+| Page and "cards" (one colour: no card sets rows apart) | `#FFFFFF` | `#0B0D0C` |
+| Hairline between rows | `#E9EDEF` | `#1F2622` |
+| `soft`: a field, the search pill, a chip, a shortcut's square, a note | `#F0F2F5` | `#1F2622` |
+| `icon`: a row's line icon, the head's icons | `#54656F` | `#AEBAC1` |
+| `chipOn` / `chipOnInk`: the chosen chip, the open tab's pill | `#D8FDD2` / `#0D3B2E` | `#1D3A2D` / `#C8F169` |
+
+One accent: the green (pine in the light, lime in the dark). Lime, teal,
+orange, blue and violet are for charts and a status word, not for icons,
+squares or cards. Red is only for danger (a leak, a failure, Delete).
+
+**Type**: Inter only (Inter Tight is gone).
+
+| What | Size |
+| --- | --- |
+| A tab's title | 22, semibold |
+| A page's title (in the head, after the back arrow) | 20, semibold |
+| A row's title | 16.5, regular |
+| A row's line under it | 14, grey |
+| A section's or a form group's label | 13.5, grey, medium |
+| Times, small notes | 12.5, grey |
+| A big money figure (`tkFigure`, the pine card) | 28–30, bold, only where it is the page's point |
+| Buttons | 15, medium |
+
+**The kit, calm:**
+
+- `TkScreen`, `TkPageScreen`: the head is one row on the page's colour: the
+  back arrow, the title, plain grey icons (`TkHeadButton`; only `primary`
+  keeps its pine round). `titleSize` no longer makes a second, large title.
+- `TkSection`, `TkFormGroup`: a small grey label, the rows or fields flat on
+  the page; fields on `soft`.
+- `TkListRow`: a place to go (`square:`) is a 23 px grey line icon, no
+  coloured square; a thing with an icon, or a person's letters, sits on a
+  grey round, as WhatsApp's empty photo; the hairline starts under the words.
+- `TkSquare`: the grey line icon alone (red stays red).
+- `TkCallout`: a quiet `soft` note (red stays red).
+- `TkChips`, `TkChipRow`: pills apart, the chosen one `chipOn`.
+- `TkSearchBox`: a 44 px `soft` pill.
+- `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
+- The bottom bar: the open tab's icon on a `chipOn` pill.
+
 ## The kit (`lib/kit/mobile.dart`)
 
 | Part | What it is |

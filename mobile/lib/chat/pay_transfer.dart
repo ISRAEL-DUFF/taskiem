@@ -411,7 +411,7 @@ class _Account extends StatelessWidget {
       if (s.name.isNotEmpty) row('Account name', s.name, s.name, 'account name'),
     ];
     return Container(
-      decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

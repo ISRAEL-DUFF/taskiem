@@ -561,7 +561,7 @@ class _ClassFeesSheetState extends State<ClassFeesSheet> {
             decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
             child: TkTheme.recolour(
               context,
-              (x) => x.copyWith(field: look.ground),
+              (x) => x.copyWith(field: look.soft),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
