@@ -4,10 +4,11 @@ import { get } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
-import { exportFileName, exportPath, periodWords } from "../lib/money";
+import { periodWords } from "../lib/money";
 import {
   DIRECTIONS,
   MATCHED,
+  STATUSES,
   TX_PERIODS,
   byDay,
   countPath,
@@ -22,6 +23,8 @@ import {
   totalsHero,
   txAmount,
   txEntryPath,
+  txExportName,
+  txExportPath,
   txFilter,
   txHero,
   txParams,
@@ -149,6 +152,16 @@ export function MoneyTransactions() {
           </select>
         </label>
         <label>
+          <span className="sr-only">Status</span>
+          <select aria-label="Status" value={f.status} onChange={(e) => set({ status: e.target.value as TxFilter["status"] })}>
+            {STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           <span className="sr-only">Where</span>
           <select aria-label="Where" value={f.channel} onChange={(e) => set({ channel: e.target.value })}>
             <option value="">Every account</option>
@@ -228,10 +241,17 @@ export function MoneyTransactions() {
       {period && !problem && (
         <section className="card" aria-labelledby="tx-csv-h" data-testid="tx-csv">
           <h2 id="tx-csv-h">Download</h2>
-          <p className="hint">Every transaction of {periodWords(period)} as a CSV file, for your accountant or a spreadsheet, whatever the filters.</p>
-          <a className="button" href={exportPath("log", period)} download={exportFileName("log", period)}>
-            Download the period
-          </a>
+          <p className="hint">
+            {narrowed(f) ? "What the filters show" : "Every transaction"} of {periodWords(period)}: a PDF statement to send or print, or a CSV file for your accountant or a spreadsheet.
+          </p>
+          <p className="toolbar">
+            <a className="button primary" href={txExportPath(f, period, "pdf")} download={txExportName(period, "pdf")}>
+              PDF statement
+            </a>{" "}
+            <a className="button" href={txExportPath(f, period, "csv")} download={txExportName(period, "csv")}>
+              CSV spreadsheet
+            </a>
+          </p>
         </section>
       )}
     </>

@@ -116,6 +116,96 @@ day's figures and "See the figures" for a screen reader; Orders has no
 "Delivered" stage (a customer's order keeps no time it was delivered) and
 no search or + in its head (the tab has neither yet).
 
+### The wallet and transactions
+
+Asked by the founder, 1 December 2026: the transactions page was "hidden
+from plain sight" and did not look or behave "like a fintech transactions
+listing page"; the wallet's balance was "difficult to view" and its
+account details "relegated to the bottom of the page". Both are now drawn
+as a phone bank (OPay, Moniepoint, Kuda) draws them, in the app's own
+look.
+
+**The wallet's card** (`TkBalanceCard`, `kit/balance.dart`), on pine in
+both themes, white words, lime for what can be pressed:
+
+```
+┌──────────────────────────────────────────┐
+│ 🏛 TASKIEM WALLET               [Wallet →]│  ← Money only: opens the Wallet
+│ Available balance  👁                     │  ← the eye hides it (₦ ••••••),
+│ ₦125,340.50                               │    remembered on this phone
+│ Ledger ₦129,840.50 · Updated 09:58        │  ← the ledger only when it differs
+│ ┌──────────────────────────────────────┐ │
+│ │ Wema Bank · Ada's Kitchen            │ │
+│ │ 9900 000 001               (⧉) (⇪)   │ │  ← Copy, Share ("Bank, number, name")
+│ └──────────────────────────────────────┘ │
+│   (+)        (➤)        (⇄)        (⤓)    │  ← lime circles, pine icons
+│ Add money    Send   Transactions Statement│
+└──────────────────────────────────────────┘
+```
+
+Send is dimmed for someone without `money.pay`. With large text the
+actions wrap and Copy and Share go under the number. A business with no
+wallet sees, in its place, a top card: "Open a Taskiem wallet" with
+**Open a wallet** and **I have an account** (an owner where this Taskiem
+offers it), "No wallet yet" with **Connect an account** (not offered), or
+who to ask (anyone else). A business paid through another account
+(Paystack…) sees that account's balance, when it says one, on the card.
+
+**Money** opens on that card, then a **Transactions** row, then the
+period's chips (now in the page, not pinned under the head) and the
+period's figures as before. Its old Get paid rows and the account
+number's card at the foot are gone: the card says both.
+
+**The Wallet** (`chat/wallet_page.dart`): "‹ Money", **Wallet** large;
+the card; **Recent transactions** (the last eight of the wallet, as
+Transactions draws them) with See all; **Your wallet**: Withdraw to your
+bank and Automatic transfers (both set on the web), Statement. **Add
+money** is a sheet: the bank, number and name as lines, "It arrives in a
+minute or two" as a teal callout, **Copy** and **Share details**.
+
+**Transactions** (`chat/transactions_page.dart`):
+
+```
+‹ Money                         (i) [⤓ Export]
+Transactions
+┌ 🔍 Name, reference or amount ────────────┐   ← stays in view
+[≡ Filters ②]                          Clear
+(This month ✕) (Taskiem wallet ✕)
+┌MONEY IN──┐┌MONEY OUT─┐┌NET───────┐
+│+₦217,345 ││−₦3,456   ││+₦213,889 │
+│Successful││₦375 fees ││7 transact│
+└──────────┘└──────────┘└──────────┘
+Today                               +₦37,345   ← the day's net
+┌───────────────────────────────────────────┐
+│ [↙] Bola Ade                    +₦25,000  │   ← money in in the lime's ink
+│     09:00 · Payment · Taskiem w…  Successful│
+│ [↗] Chidi Okafor                −₦45,000  │
+│     07:10 · Paid out · …            Pending │
+└───────────────────────────────────────────┘
+```
+
+The arrow's square is teal for money in, orange for out; an amber dot on
+it when matching left it for a person ("To match" in the line). The pill
+is the money's status: Successful (lime), Pending (orange), Failed (red),
+Reversed (grey). It opens on all time and loads more as it is scrolled.
+**Filters** opens a sheet: Date as wrapping pills (`TkChoiceChips`: All
+time, Today, This week, This month, Last month) and From and To pickers
+(a date picked makes the range its own), Type and Status as pills,
+Account as rows with ticks, Matched as pills; **Clear all** and
+**Apply**. **Export** opens a sheet: the period as pills, the filters on
+as a line, PDF statement or CSV spreadsheet as rows with ticks, **Share
+the statement** (or **Share the CSV**). Nothing found says the filters
+("Last month · Cash") with **Clear filters**.
+
+**One transaction**: on its top card the arrow in a soft circle, "Money
+in", the amount large, the status pill, the date and time; Details with
+the reference first, **Copy reference** and **Share receipt**; What it
+paid for and What happened as before.
+
+**Today** has **Wallet** and **Transactions** as two buttons under its
+money card; **Search** finds both ("balance", "transactions") under
+Pages.
+
 ### Invoices and bills
 
 Drawn and agreed with the founder, 15 November 2026, in the same look.
