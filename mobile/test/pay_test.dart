@@ -611,12 +611,17 @@ void main() {
     expect(find.text('Nothing without your OK'), findsOneWidget);
     await looks(t, 'payments');
 
-    // A filter: asked of the server.
+    // A filter: asked of the server (the chips scroll sideways: brought
+    // into view first, as a person would).
+    await t.ensureVisible(find.text('Paid').first);
+    await settle(t);
     await t.tap(find.text('Paid').first);
     await settle(t);
     expect(api.calls.lastWhere((c) => c.url.path == '/v1/payments').url.queryParameters['status'], 'paid');
     expect(find.text('Musa Bello'), findsOneWidget);
     expect(find.text('Adebayo Musa'), findsNothing);
+    await t.ensureVisible(find.text('All').first);
+    await settle(t);
     await t.tap(find.text('All').first);
     await settle(t);
 
