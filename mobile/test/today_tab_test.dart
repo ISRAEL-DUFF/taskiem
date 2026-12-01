@@ -119,7 +119,7 @@ void main() {
     ], _now)[11], 500000);
   });
 
-  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light}) async {
+  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;
@@ -229,7 +229,7 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: mode,
-        home: TodayTab(auth: chats.auth, now: () => _now),
+        home: TodayTab(auth: chats.auth, now: () => _now, onWallet: onWallet),
       ),
     );
     await settle(t);
@@ -250,6 +250,15 @@ void main() {
     });
   }
 
+  testWidgets('the Wallet button brings the Wallet tab to the front', (t) async {
+    var shown = 0;
+    await open(t, onWallet: () => shown++);
+    await t.tap(find.bySemanticsLabel('Open the wallet'));
+    await settle(t);
+    expect(shown, 1);
+    expect(find.byType(TodayTab), findsOneWidget, reason: 'nothing pushed over Today');
+  });
+
   testWidgets('the day: money, orders, what needs you, activity, set-up, workflows', (t) async {
     final opened = <String>[];
     final was = openInBrowser;
@@ -260,6 +269,8 @@ void main() {
     addTearDown(() => openInBrowser = was);
     final asked = await open(t);
     await looks(t, 'today');
+    expect(find.bySemanticsLabel('Open the wallet'), findsOneWidget, reason: 'the wallet one press from Today');
+    expect(find.bySemanticsLabel('Open transactions'), findsOneWidget);
     expect(asked, contains('GET /v1/money/summary?from=2026-11-12&to=2026-11-12'));
     for (final d in ['2026-11-05', '2026-10-29', '2026-10-22', '2026-10-15']) {
       expect(asked, contains('GET /v1/money/summary?from=$d&to=$d'), reason: 'a usual Thursday: the last four');

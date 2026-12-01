@@ -27,6 +27,7 @@ import 'api/api.g.dart';
 import 'chat/bills_page.dart' show openBill;
 import 'chat/invoices_page.dart' show openInvoice;
 import 'chat/money_page.dart' show MoneyPage;
+import 'chat/wallet_page.dart' show WalletPage;
 import 'chat/payments_page.dart' show SentPaymentsPage;
 import 'chat/payroll_page.dart' show PayrollPage, PayrollRunPage;
 import 'chat/pages_page.dart' show PageScreen, PagesPage;
@@ -665,6 +666,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         if (c != null && mounted) _openConv(context, c);
       case RouteScreen.taskiem:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => _OpenTaskiem(chats: _chats)));
+      case RouteScreen.money:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyPage(auth: auth)));
       case RouteScreen.invoice:
         openInvoice(context, auth, id);
       case RouteScreen.bill:
@@ -753,11 +756,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and
         // channels) is planned for later: docs/spec/mobile-app-updates.md.
-        (label: 'Today', icon: 'b-home', build: (context) => TodayTab(auth: _chats.auth, onSearch: () => _searchAll(context))),
+        (label: 'Today', icon: 'b-home', build: (context) => TodayTab(auth: _chats.auth, onSearch: () => _searchAll(context), onWallet: () => _tabs.currentState?.show(tabWallet))),
+        // The Wallet in Money's old place (the founder, 1 December 2026):
+        // the balance and recent transactions, and Money (the period's
+        // money in and out, invoices, bills, fees) from its card's button.
         (
-          label: 'Money',
-          icon: 'b-money',
-          build: (_) => MoneyPage(auth: _chats.auth, tab: true),
+          label: 'Wallet',
+          icon: 'b-bank',
+          build: (_) => WalletPage(auth: _chats.auth, tab: true),
         ),
         if (_school)
           (label: 'School', icon: 'b-school', build: (_) => SchoolTab(auth: _chats.auth))

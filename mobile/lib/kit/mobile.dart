@@ -808,7 +808,12 @@ class TkListRow extends StatelessWidget {
     this.leading,
     this.subLines = 2,
     this.titleLines,
+    this.amountColor,
   });
+
+  /// The amount's own colour (money in, in the lime's ink, as a bank's
+  /// list draws it); the text's colour unless given.
+  final Color? amountColor;
 
   /// A tile of its own, 40 px round (a business's photo), in place of the
   /// letters or the icon.
@@ -1013,7 +1018,7 @@ class TkListRow extends StatelessWidget {
                             amount!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tkText(size: 15, weight: 650, color: t.text).copyWith(fontFeatures: tkTabular),
+                            style: tkText(size: 15, weight: 650, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular),
                           ),
                         if (status != null) ...[
                           if (amount != null) const SizedBox(height: 4),

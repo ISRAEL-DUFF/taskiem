@@ -1,0 +1,500 @@
+// The Wallet (docs/spec/transactions-page.md, "The wallet"; the founder,
+// 1 December 2026: "a dedicated wallet page that works like a proper
+// fintech app"): the business's Taskiem wallet as a phone bank shows an
+// account. At the top its balance card (what is available, large, with an
+// eye that hides it on this phone; the ledger when it differs; when it was
+// read), the wallet's own account number with Copy and Share, and four
+// actions: Add money (the number, to transfer to), Send (the Pay sheet),
+// Money (the Money page: invoices, bills, statements, fees…) and Statement
+// (a PDF or CSV). Under it the last few transactions with See all, and the
+// wallet's settings (withdrawals, automatic transfers) on the web. A
+// business with no wallet is offered one (Open a Taskiem wallet) or an
+// account it already has. Since 1 December 2026 (the founder) this is the
+// bottom bar's Wallet tab, in Money's old place; Money (the period's
+// figures, invoices, bills…) is pushed from the card's Money button.
+//
+// Only a business has a wallet: a person's own Taskiem (taskiem-for-
+// everyone) holds no money, so You has no Wallet.
+
+import 'dart:async';
+
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart' show GetPayBalanceResponse, GetReceiveMoneyBalanceResponse, ReceiveMoney, SavedProviderResponse;
+import '../app/auth.dart';
+import '../app/links.dart' show openInBrowser;
+import '../kit/balance.dart';
+import '../kit/forms.dart' show errorWords;
+import '../kit/kit.dart' show TkSmallButton;
+import '../kit/list.dart' show TkLoading;
+import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkSquare, TkTopCard;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoute, TkSection;
+import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/page.dart' show TkPageScreen;
+import '../kit/sheet.dart' show TkLines, showTkSheet;
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'chat_link_page.dart' show shareWords;
+import 'money_page.dart' show openMoney;
+import 'pay_chip.dart' show payFormsOf;
+import 'pay_sheet.dart' show PaySheet;
+import 'saved_accounts.dart' show OpenWalletSheet;
+import 'things_page.dart' show ThingsPage, thingsOnly;
+import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
+import 'words.dart' show naira;
+
+/// The Taskiem wallet's channel in the money log.
+const walletChannel = 'iswallet/taskiem';
+
+/// What the wallet card and page read: the Taskiem wallet's setting and
+/// balance (invoice.read), what people are paid from (money.pay), and the
+/// offer of a wallet for a business without one.
+class WalletRead {
+  const WalletRead({this.receive, this.balance, this.balanceFailed = false, this.pay, this.provider});
+  final ReceiveMoney? receive;
+  final GetReceiveMoneyBalanceResponse? balance;
+  final bool balanceFailed;
+  final GetPayBalanceResponse? pay;
+  final SavedProviderResponse? provider;
+
+  /// The business's own Taskiem wallet is open.
+  bool get hasWallet => receive?.on == true;
+
+  /// Another payments account people are paid from (Paystack…), no wallet.
+  bool get otherAccount => !hasWallet && (pay?.from ?? '').isNotEmpty && pay?.wallet != true;
+
+  /// The account to pay into: the wallet's own number.
+  TkAccount? get account {
+    final a = receive?.account;
+    if (a != null && a.accountNumber.isNotEmpty) return (bank: a.bankName ?? '', number: a.accountNumber, name: a.accountName ?? '');
+    final m = pay?.addMoney;
+    if (m != null && hasWallet) return (bank: m.bankName, number: m.accountNumber, name: m.accountName);
+    return null;
+  }
+
+  /// What is available, in kobo, when known.
+  int? get available {
+    if (balance != null) return balance!.availableKobo;
+    final p = pay?.availableKobo;
+    return p is num ? p.toInt() : null;
+  }
+}
+
+/// Reads the wallet; what cannot be read is left out.
+Future<WalletRead> readWallet(Auth auth) async {
+  Future<T?> maybe<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on Object {
+      return null;
+    }
+  }
+
+  final got = await Future.wait<Object?>([
+    maybe(auth.api.getReceiveMoney),
+    if (auth.can('money.pay')) maybe(auth.api.getPayBalance) else Future.value(),
+    maybe(auth.api.savedProvider),
+  ]);
+  final receive = got[0] as ReceiveMoney?;
+  GetReceiveMoneyBalanceResponse? balance;
+  var failed = false;
+  if (receive?.on == true) {
+    balance = await maybe(auth.api.getReceiveMoneyBalance);
+    failed = balance == null;
+  }
+  return WalletRead(receive: receive, balance: balance, balanceFailed: failed, pay: got[1] as GetPayBalanceResponse?, provider: got[2] as SavedProviderResponse?);
+}
+
+// --- the balance hidden, on this phone ---
+
+/// Whether the balance is hidden: kept on this phone, the same on Money
+/// and the Wallet.
+final walletHidden = ValueNotifier<bool>(false);
+bool _hiddenRead = false;
+
+Future<void> _readHidden(Auth auth) async {
+  if (_hiddenRead) return;
+  _hiddenRead = true;
+  try {
+    walletHidden.value = await auth.store.keys.read('wallet-balance-hidden') == 'yes';
+  } on Object {
+    // Shown, as it starts.
+  }
+}
+
+Future<void> _toggleHidden(Auth auth) async {
+  walletHidden.value = !walletHidden.value;
+  try {
+    await auth.store.keys.write('wallet-balance-hidden', walletHidden.value ? 'yes' : null);
+  } on Object {
+    // Kept only while the app runs.
+  }
+}
+
+/// Forgets what was read of the phone (a test starts again).
+void forgetWalletHidden() {
+  _hiddenRead = false;
+  walletHidden.value = false;
+}
+
+// --- the actions ---
+
+/// "Wema Bank, 9900000001, Ada's Kitchen", to send someone who will pay.
+String accountWords(TkAccount a) => ['Bank: ${a.bank}', 'Account number: ${a.number}', if (a.name.isNotEmpty) 'Name: ${a.name}'].join('\n');
+
+Future<void> copyAccount(BuildContext context, TkAccount a) async {
+  await Clipboard.setData(ClipboardData(text: a.number));
+  if (context.mounted) showTkToast(context, 'Account number copied');
+}
+
+/// Add money: the wallet's number to transfer to, from any bank.
+Future<void> showAddMoney(BuildContext context, WalletRead w) {
+  final a = w.account;
+  if (a == null) {
+    showTkToast(context, (w.receive?.accountProblem ?? '').isNotEmpty ? w.receive!.accountProblem! : 'Your account number is on its way. Try again in a minute.');
+    return Future.value();
+  }
+  return showTkSheet<void>(context, (sheet) {
+    final look = TkLook.of(sheet);
+    return TkFormSheet(
+      title: 'Add money',
+      crumb: 'To your Taskiem wallet',
+      second: 'Copy',
+      onSecond: () => copyAccount(sheet, a),
+      action: 'Share details',
+      actionIcon: 'b-share',
+      onAction: () => shareWords(accountWords(a)),
+      children: [
+        TkFormGroup(
+          title: 'Transfer to it from any bank',
+          children: [
+            TkLines([('Bank', a.bank), ('Account number', tkSpacedNumber(a.number)), if (a.name.isNotEmpty) ('Name', a.name)]),
+          ],
+        ),
+        TkCallout(
+          leading: TkSquare('b-clock', color: look.teal),
+          title: 'It arrives in a minute or two',
+          sub: 'It shows in Transactions. Customers can pay into it too.',
+          color: look.teal,
+        ),
+      ],
+    );
+  });
+}
+
+/// Send: the Pay sheet, by account number for an owner, by a saved account
+/// for staff (the same form the chat's Pay uses).
+Future<bool> walletSend(BuildContext context, Auth auth) async {
+  final forms = await payFormsOf(auth);
+  if (!context.mounted) return false;
+  final action = forms.account ?? forms.person;
+  if (action == null) {
+    showTkToast(context, 'Sending money is not set up for you. Ask an owner.');
+    return false;
+  }
+  final paid = await showTkSheet<Object>(context, (_) => PaySheet(auth: auth, action: action, from: 'tools'));
+  return paid != null;
+}
+
+void _web(BuildContext context, Auth auth, String path) {
+  final u = Uri.parse('${auth.transport.base}$path');
+  unawaited(openOrSay(context, () => openInBrowser(u), 'That page could not be opened.'));
+}
+
+// --- the card ---
+
+/// The wallet's card: its balance, number and actions; with no wallet, the
+/// offer of one. [onOpen], where given, puts "Wallet →" on it.
+class WalletCard extends StatefulWidget {
+  const WalletCard({super.key, required this.auth, required this.read, this.onOpen, this.onChanged, this.now});
+  final Auth auth;
+
+  /// Null while it is read.
+  final WalletRead? read;
+  final VoidCallback? onOpen;
+
+  /// Something changed (a wallet opened, money sent): read again.
+  final VoidCallback? onChanged;
+  final DateTime Function()? now;
+
+  @override
+  State<WalletCard> createState() => _WalletCardState();
+}
+
+class _WalletCardState extends State<WalletCard> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readHidden(widget.auth));
+  }
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+
+  String _updated(DateTime at) {
+    final l = at.toUtc().add(const Duration(hours: 1));
+    return 'Updated ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _open() async {
+    final opened = await showTkSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
+    if (opened == true && mounted) {
+      showTkToast(context, 'Your Taskiem wallet is open');
+      widget.onChanged?.call();
+    }
+  }
+
+  List<TkBalanceAction> _actions(WalletRead w) {
+    final auth = widget.auth;
+    return [
+      if (w.hasWallet) (icon: 'b-plus', label: 'Add money', semantics: 'Add money: your account number', onTap: () => showAddMoney(context, w)),
+      (
+        icon: 'b-send',
+        label: 'Send',
+        semantics: auth.can('money.pay') ? 'Send money' : 'Send money: only for those who may pay people',
+        onTap: auth.can('money.pay')
+            ? () async {
+                if (await walletSend(context, auth)) widget.onChanged?.call();
+              }
+            : null,
+      ),
+      // Money: the period's money in and out, and where to go for the
+      // rest (invoices, bills, a statement, fees); Transactions is the
+      // Wallet's See all.
+      (
+        icon: 'b-money',
+        label: 'Money',
+        semantics: 'Money: money in and out, invoices, bills',
+        onTap: () => openMoney(context, auth, now: widget.now),
+      ),
+      (
+        icon: 'b-download',
+        label: 'Statement',
+        semantics: 'Statement: a PDF or CSV',
+        onTap: () => showTxExport(context, auth, TxFilter(period: 'month', channel: w.hasWallet ? walletChannel : ''), now: _now),
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.read;
+    if (w == null) {
+      return const TkBalanceCard(label: 'Wallet', caption: 'Available balance', amount: '₦ …', line: 'Reading your balance…');
+    }
+    if (!w.hasWallet && !w.otherAccount) return _NoWallet(auth: widget.auth, read: w, onOpenWallet: _open, onWeb: (p) => _web(context, widget.auth, p));
+    return ValueListenableBuilder<bool>(
+      valueListenable: walletHidden,
+      builder: (context, hidden, _) {
+        final available = w.available;
+        final b = w.balance;
+        final a = w.account;
+        final amount = available != null ? naira(available) : (w.balanceFailed ? 'Not read' : 'In ${w.pay?.from ?? 'your account'}');
+        final line = w.balanceFailed
+            ? 'The balance could not be read just now. Pull down to try again.'
+            : b != null
+            ? [if (b.ledgerKobo != b.availableKobo) 'Ledger ${hidden ? '••••' : naira(b.ledgerKobo)}', _updated(b.at)].join(' · ')
+            : (w.otherAccount ? 'Paid from ${w.pay!.from}' : null);
+        return TkBalanceCard(
+          label: w.hasWallet ? 'Taskiem wallet' : w.pay!.from,
+          caption: 'Available balance',
+          amount: amount,
+          hidden: hidden && available != null,
+          onToggle: available == null ? null : () => _toggleHidden(widget.auth),
+          line: line,
+          account: a,
+          accountLine: a != null
+              ? null
+              : w.hasWallet
+              ? ((w.receive?.accountProblem ?? '').isNotEmpty ? w.receive!.accountProblem! : 'Your account number is on its way.')
+              : 'Your money is held in ${w.pay!.from}, connected on the web.',
+          onCopy: a == null ? null : () => copyAccount(context, a),
+          onShare: a == null ? null : () => shareWords(accountWords(a)),
+          actions: _actions(w),
+          onOpen: widget.onOpen,
+          openLabel: 'Wallet',
+        );
+      },
+    );
+  }
+}
+
+/// No wallet yet: for an owner, Open a Taskiem wallet (where this Taskiem
+/// offers it and the plan includes it) or an account the business already
+/// has, on the web; for anyone else, who to ask.
+class _NoWallet extends StatelessWidget {
+  const _NoWallet({required this.auth, required this.read, required this.onOpenWallet, required this.onWeb});
+  final Auth auth;
+  final WalletRead read;
+  final VoidCallback onOpenWallet;
+  final ValueChanged<String> onWeb;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final p = read.provider;
+    final owner = p?.owner ?? false;
+    final offered = (p?.wallet?.available ?? read.receive?.available) ?? false;
+    final plan = (p?.wallet?.plan ?? read.receive?.plan) ?? false;
+    final names = [for (final x in p?.providers ?? const []) x.name].join(', ');
+    return TkTopCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkEyebrow('Wallet', color: look.limeInk, icon: 'b-bank'),
+          const SizedBox(height: 8),
+          Text(owner && offered ? 'Open a Taskiem wallet' : 'No wallet yet', style: tkDisplay(size: 22, letterSpacing: -0.5, color: t.text)),
+          const SizedBox(height: 4),
+          Text(
+            !owner
+                ? 'Ask an owner to open the business’s Taskiem wallet or connect a payments account.'
+                : offered
+                ? 'An account number of your own for customers to pay into, a balance you can see here, and money sent from it.'
+                : 'Connect the payments account you already have${names.isEmpty ? '' : ' ($names)'} to get paid and pay people.',
+            style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
+          ),
+          if (owner) ...[
+            const SizedBox(height: 14),
+            TkButtonRow([
+              if (offered && plan) TkSmallButton(label: 'Open a wallet', primary: true, onPressed: onOpenWallet),
+              if (offered && !plan) TkSmallButton(label: 'See plans', primary: true, semantics: p?.wallet?.planNote ?? 'Your plan does not include it: see plans on the web', onPressed: () => onWeb('/settings/billing')),
+              TkSmallButton(label: offered ? 'I have an account' : 'Connect an account', semantics: names.isEmpty ? null : '${offered ? 'I already have an account' : 'Connect a payments account'}: $names, on the web', onPressed: () => onWeb('/connections')),
+            ]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// --- the page ---
+
+/// Opens the Wallet over [context] (the bottom bar's Wallet tab is the
+/// usual way there).
+void openWallet(BuildContext context, Auth auth, {String backLabel = 'Back', DateTime Function()? now}) =>
+    Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => WalletPage(auth: auth, backLabel: backLabel, now: now)));
+
+class WalletPage extends StatefulWidget {
+  const WalletPage({super.key, required this.auth, this.backLabel = 'Back', this.now, this.tab = false});
+  final Auth auth;
+  final String backLabel;
+
+  /// The bottom bar's Wallet tab: no Back.
+  final bool tab;
+  final DateTime Function()? now;
+
+  @override
+  State<WalletPage> createState() => _WalletPageState();
+}
+
+class _WalletPageState extends State<WalletPage> {
+  WalletRead? _w;
+  List<Movement>? _recent;
+  String? _error;
+
+  /// Someone who may see stock but not the money (table.read without
+  /// invoice.read): only Things we have, as on the web, and nothing of the
+  /// money is read.
+  bool get _thingsOnly => thingsOnly(widget.auth);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_thingsOnly) return;
+    _load();
+  }
+
+  Future<void> _load() async {
+    final w = await readWallet(widget.auth);
+    if (!mounted) return;
+    setState(() => _w = w);
+    try {
+      final r = await widget.auth.api.listMoneyEntries(movements: 'true', limit: '8', channel: w.hasWallet ? walletChannel : null);
+      if (mounted) setState(() => (_recent = r.entries, _error = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = errorWords(e));
+    }
+  }
+
+  String _sweepWords(ReceiveMoney r) {
+    final s = r.sweep;
+    if (s == null || s.mode == 'off') return 'Off';
+    final day = s.day == null || s.day!.isEmpty ? 'week' : '${s.day![0].toUpperCase()}${s.day!.substring(1)}';
+    if (s.mode == 'weekly') return 'Every $day${(s.time ?? '').isEmpty ? '' : ' at ${s.time}'}';
+    return 'When it holds more than ${naira(s.aboveKobo)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final w = _w;
+    final recent = _recent;
+    final r = w?.receive;
+    final to = r?.withdrawTo;
+    final channel = w?.hasWallet ?? false ? walletChannel : '';
+    if (_thingsOnly) {
+      final t = TkTheme.tokens(context);
+      return TkPageScreen(
+        title: 'Wallet',
+        titleSize: 30,
+        back: !widget.tab,
+        backLabel: widget.backLabel,
+        children: [
+          TkSection(
+            title: 'Go to',
+            inset: 56,
+            children: [
+              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth)))),
+            ],
+          ),
+          Text('The money itself is for those who manage it.', style: tkText(size: 13, color: t.muted)),
+        ],
+      );
+    }
+    return TkPageScreen(
+      title: 'Wallet',
+      titleSize: 30,
+      back: !widget.tab,
+      backLabel: widget.backLabel,
+      description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it; Money, for the period’s money in and out, invoices, bills, statements and fees. Withdrawals and automatic transfers to your bank are set on the web, under Settings, Payments.',
+      onRefresh: _load,
+      children: [
+        WalletCard(auth: widget.auth, read: w, onChanged: _load, now: widget.now),
+        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (recent == null && _error == null) const TkLoading(rows: 3, label: 'Loading the transactions…'),
+        if (recent != null)
+          TkSection(
+            title: 'Recent transactions',
+            inset: 56,
+            onSeeAll: () => openTransactions(context, widget.auth, channel: channel, backLabel: 'Back to Wallet', now: widget.now),
+            seeAllLabel: 'See all transactions',
+            empty: 'No money has moved yet. It shows here as it comes in and goes out.',
+            children: [for (final m in recent.take(8)) txRow(context, m, now: (widget.now ?? DateTime.now)(), onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+          ),
+        if (w != null && w.hasWallet && r != null)
+          TkSection(
+            title: 'Your wallet',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Withdraw to your bank',
+                sub: to == null ? 'Choose your bank account, on the web' : '${to.bankName ?? 'Your bank'} ••${to.accountNumber.length > 4 ? to.accountNumber.substring(to.accountNumber.length - 4) : to.accountNumber} · on the web',
+                icon: 'b-bank',
+                square: look.violet,
+                onTap: () => _web(context, widget.auth, '/settings/payments'),
+              ),
+              TkListRow(title: 'Automatic transfers', sub: '${_sweepWords(r)} · on the web', icon: 'b-clock', square: look.blue, onTap: () => _web(context, widget.auth, '/settings/payments')),
+              TkListRow(
+                title: 'Statement',
+                sub: 'A PDF or CSV of the wallet, for any period',
+                icon: 'b-download',
+                square: look.teal,
+                onTap: () => showTxExport(context, widget.auth, const TxFilter(period: 'month', channel: walletChannel), now: (widget.now ?? DateTime.now)()),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}

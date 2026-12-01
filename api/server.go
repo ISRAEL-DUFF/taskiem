@@ -300,6 +300,10 @@ type Server struct {
 	CodeSMS interface {
 		SendCode(ctx context.Context, number, text string) error
 	}
+	// PhoneCodesToChat is staging's test mode for phone codes
+	// (TASKIEM_PHONE_CODES_TO_CHAT=staging, phone_codes_to_chat.go): no code
+	// goes by WhatsApp or SMS. Testing only, never production.
+	PhoneCodesToChat bool
 	// ChatLinks are businesses' chat links (customer_links.go,
 	// engine/chatlinks); nil or without a key: none.
 	ChatLinks *chatlinks.Links

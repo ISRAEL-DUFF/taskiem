@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { ApiError, post } from "../api";
 import { useAuth } from "../auth";
-import { CODE_EXPIRED, codeProblem, NOT_A_PHONE, plainly, sentWords, showPhone, toE164 } from "../lib/phone";
+import { CODE_EXPIRED, codeProblem, NOT_A_PHONE, plainly, sentWords, showPhone, testModeVia, toE164 } from "../lib/phone";
 import { toast } from "../toast";
 import { ErrorBox, Field, Modal, useAction } from "../ui";
 import { ProofStep } from "./Switch";
-import { CodeField, codeDigits, useCountdown } from "./WayIn";
+import { CodeField, codeDigits, TestCode, useCountdown } from "./WayIn";
 
 // Settings > Phone > Change number (docs/spec/taskiem-for-everyone.md §5.5):
 // a code to the new number, and where this device has not proved itself, a
@@ -15,6 +15,9 @@ import { CodeField, codeDigits, useCountdown } from "./WayIn";
 interface Started {
   sent_via: string;
   old_sent_via?: string;
+  /** Staging's test mode: the codes themselves. */
+  test_code?: string;
+  old_test_code?: string;
   needs_old_code: boolean;
 }
 
@@ -171,7 +174,13 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
           >
             <p role="status">
               {sentWords(sent.sent_via, phone)}
-              {needsOld && old && sent.old_sent_via ? ` And one to your old number, ${showPhone(old)}.` : ""}
+              {needsOld && old && sent.old_sent_via
+                ? sent.old_sent_via === "taskiem_chat"
+                  ? " The code for your old number is there too."
+                  : sent.old_sent_via === "test"
+                    ? ""
+                    : ` And one to your old number, ${showPhone(old)}.`
+                : ""}
             </p>
             <CodeField
               label="Code sent to your new number"
@@ -179,9 +188,11 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
               setCode={setCode}
               left={left}
               busy={act.busy}
-              sms={sent.sent_via !== "sms"}
+              sms={sent.sent_via !== "sms" && !testModeVia(sent.sent_via)}
+              testCode={sent.test_code}
               onResend={(via) => void act.run(() => start(phone, needsOld, via), false)}
             />
+            {needsOld && sent.old_test_code && <TestCode code={sent.old_test_code} which="for your old number" onFill={() => setOldCode(sent.old_test_code ?? "")} />}
             {needsOld && (
               <Field label="Code sent to your old number">
                 <input inputMode="numeric" autoComplete="off" value={oldCode} onChange={(e) => setOldCode(codeDigits(e.target.value))} required />

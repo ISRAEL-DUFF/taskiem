@@ -115,6 +115,14 @@ void main() {
     expect(find.byKey(const ValueKey('search-action')), findsOneWidget);
     expect(find.text('Add a rider'), findsOneWidget);
     expect(asked.last, contains('q=rider'));
+    // The Wallet and Transactions, by their names or what they hold.
+    await t.enterText(find.byType(EditableText), 'balance');
+    await settle(t);
+    expect(find.byKey(const ValueKey('search-page')), findsOneWidget);
+    expect(find.text('Wallet'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), 'transac');
+    await settle(t);
+    expect(find.text('Transactions'), findsOneWidget);
     // "ada": the invoices from the server, three of nine, and Show more.
     await t.enterText(find.byType(EditableText), 'ada');
     await settle(t);

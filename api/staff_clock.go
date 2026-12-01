@@ -469,7 +469,10 @@ func (s *Server) staffTickTenant(ctx context.Context, tenant uuid.UUID, now time
 // --- the web ---
 
 // staffClockDay is GET /v1/staff/clock?day=YYYY-MM-DD: the shifts of a
-// day (Lagos; today when none), who is in now and who is late.
+// day (Lagos; today when none), who is in now and who is late. A day's
+// shifts are those that overlap it: begun that day, or begun before and
+// still open or ended after midnight (an evening shift stays on the new
+// day's list, "In now", past 00:00).
 func (s *Server) staffClockDay(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	now := s.staffNow()
@@ -492,7 +495,7 @@ func (s *Server) staffClockDay(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT c.id, c.user_id, CASE WHEN u.name = '' THEN 'Someone' ELSE u.name END, c.in_at, c.out_at, COALESCE(c.out_how, ''), COALESCE(c.in_where, '')
 			FROM staff_clock c JOIN users u ON u.id = c.user_id
-			WHERE c.tenant_id = $1 AND c.in_at >= $2 AND c.in_at < $3 ORDER BY c.in_at`, p.TenantID, from, from.AddDate(0, 0, 1))
+			WHERE c.tenant_id = $1 AND c.in_at < $3 AND (c.in_at >= $2 OR c.out_at IS NULL OR c.out_at > $2) ORDER BY c.in_at`, p.TenantID, from, from.AddDate(0, 0, 1))
 		if err != nil {
 			return err
 		}

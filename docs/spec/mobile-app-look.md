@@ -65,7 +65,7 @@ for words that keeps 4.5:1 on a card.
 | Page | Head | Top card |
 | --- | --- | --- |
 | Today | The greeting, the date and the business; the person's initials | Money in today counting up, its line through the day over a dashed usual day (the same weekday, the last four weeks, averaged hour by hour from `/v1/money/summary`), and how far ahead or behind that is at the same time of day. With no history, today's line alone. A shop without Money draws its paid orders |
-| Money | "Money" small, the period's chips; then the kept figure as the page's headline, set against an earlier stretch (a day against the same weekday a week before, this week and this month against last week's and last month's same days, last month against the month before, chosen dates against as many days before them) | Money in rising and money out dropping from one line, a pair a day (or an hour), on one scale; pressed, a pair's figures |
+| Money | "Money" small, the period's chips; then the net (money in less money out; "Kept" until 1 December 2026: "Net today", "Net in November") as the page's headline, set against an earlier stretch (a day against the same weekday a week before, this week and this month against last week's and last month's same days, last month against the month before, chosen dates against as many days before them) | Money in rising and money out dropping from one line, a pair a day (or an hour), on one scale; pressed, a pair's figures |
 | Orders | "Orders" large; chips for All, Customers, Businesses, Suppliers when the person sees more than one | The open orders to the business in three stages, New, Getting ready, On the way (orders to suppliers: To answer, Sent, Coming), and the order that has waited longest, with Open |
 
 The parts (`lib/kit/look.dart`):
@@ -104,7 +104,8 @@ of the mockup, on every page away from the chat, not only these three.
 - **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`), a stroke of 2.
 - **Switches.** Periods and kinds as a phone's segmented switch: a soft
   track, the one chosen on a card; wider than the screen, it scrolls.
-- **The bottom bar.** As a phone's own: the ground's colour and a hairline,
+- **The bottom bar.** Chats, Today, Wallet (Money until 1 December
+  2026), Orders. As a phone's own: the ground's colour and a hairline,
   no pill, the open tab's icon and word in pine (lime in the dark).
 - **Tiles.** Today has the day's sales by hour, its best hour picked out;
   Orders the next booking and the busiest hour.
@@ -115,6 +116,108 @@ white); Money keeps its six periods and its bar chart keeps the picked
 day's figures and "See the figures" for a screen reader; Orders has no
 "Delivered" stage (a customer's order keeps no time it was delivered) and
 no search or + in its head (the tab has neither yet).
+
+### The wallet and transactions
+
+Asked by the founder, 1 December 2026: the transactions page was "hidden
+from plain sight" and did not look or behave "like a fintech transactions
+listing page"; the wallet's balance was "difficult to view" and its
+account details "relegated to the bottom of the page". Both are now drawn
+as a phone bank (OPay, Moniepoint, Kuda) draws them, in the app's own
+look.
+
+**The wallet's card** (`TkBalanceCard`, `kit/balance.dart`), on pine in
+both themes, white words, lime for what can be pressed:
+
+```
+┌──────────────────────────────────────────┐
+│ 🏛 TASKIEM WALLET                         │
+│ Available balance  👁                     │  ← the eye hides it (₦ ••••••),
+│ ₦125,340.50                               │    remembered on this phone
+│ Ledger ₦129,840.50 · Updated 09:58        │  ← the ledger only when it differs
+│ ┌──────────────────────────────────────┐ │
+│ │ Wema Bank · Ada's Kitchen            │ │
+│ │ 9900 000 001               (⧉) (⇪)   │ │  ← Copy, Share ("Bank, number, name")
+│ └──────────────────────────────────────┘ │
+│   (+)        (➤)        (▣)        (⤓)    │  ← lime circles, pine icons
+│ Add money    Send      Money     Statement│  ← Money: the Money page
+└──────────────────────────────────────────┘
+```
+
+Send is dimmed for someone without `money.pay`. With large text the
+actions wrap and Copy and Share go under the number. A business with no
+wallet sees, in its place, a top card: "Open a Taskiem wallet" with
+**Open a wallet** and **I have an account** (an owner where this Taskiem
+offers it), "No wallet yet" with **Connect an account** (not offered), or
+who to ask (anyone else). A business paid through another account
+(Paystack…) sees that account's balance, when it says one, on the card.
+
+**The Wallet is the bottom bar's tab** (the founder, 1 December 2026), in
+Money's old place: Chats, Today, **Wallet** (the bank icon), Orders (or
+School). It is the tab's home, with no Back: **Wallet** large; the card;
+**Recent transactions** (the last eight of the wallet, as Transactions
+draws them) with See all, the way to Transactions; **Your wallet**:
+Withdraw to your bank and Automatic transfers (both set on the web),
+Statement. Nothing of a period's figures: those are on Money. With no
+wallet, the offer of one (above) in the card's place, then Recent
+transactions. Someone with `table.read` and no `invoice.read` finds the
+tab a **Go to** of Things we have only, as Money was. **Add money** is a
+sheet: the bank, number and name as lines, "It arrives in a minute or
+two" as a teal callout, **Copy** and **Share details**. Today's **Wallet**
+button brings the tab to the front; Search finds it ("balance"), pushed.
+
+**Money** is pushed from the card's **Money** button ("‹ Money", Back to
+Wallet): the period's chips (now in the page, not pinned under the head)
+and the period's figures as before (the **Net** headline with "Money in −
+money out" small under it, the comparison, In and out, Leaks, To match,
+Where it came from), Go to, Settings, In this period, Spending by label,
+By channel, Riders; the head's download. No wallet card and no
+Transactions row: both are the Wallet's. Today's money card, a tool's or
+a menu's Money, Search ("money", "invoices", "net") and a link to
+`/money`, `/invoices` or `/bills` open it (a link over the Wallet tab).
+
+**Transactions** (`chat/transactions_page.dart`):
+
+```
+‹ Money                         (i) [⤓ Export]
+Transactions
+┌ 🔍 Name, reference or amount ────────────┐   ← stays in view
+[≡ Filters ②]                          Clear
+(This month ✕) (Taskiem wallet ✕)
+┌MONEY IN──┐┌MONEY OUT─┐┌NET───────┐
+│+₦217,345 ││−₦3,456   ││+₦213,889 │
+│Successful││₦375 fees ││7 transact│
+└──────────┘└──────────┘└──────────┘
+Today                               +₦37,345   ← the day's net
+┌───────────────────────────────────────────┐
+│ [↙] Bola Ade                    +₦25,000  │   ← money in in the lime's ink
+│     09:00 · Payment · Taskiem w…  Successful│
+│ [↗] Chidi Okafor                −₦45,000  │
+│     07:10 · Paid out · …            Pending │
+└───────────────────────────────────────────┘
+```
+
+The arrow's square is teal for money in, orange for out; an amber dot on
+it when matching left it for a person ("To match" in the line). The pill
+is the money's status: Successful (lime), Pending (orange), Failed (red),
+Reversed (grey). It opens on all time and loads more as it is scrolled.
+**Filters** opens a sheet: Date as wrapping pills (`TkChoiceChips`: All
+time, Today, This week, This month, Last month) and From and To pickers
+(a date picked makes the range its own), Type and Status as pills,
+Account as rows with ticks, Matched as pills; **Clear all** and
+**Apply**. **Export** opens a sheet: the period as pills, the filters on
+as a line, PDF statement or CSV spreadsheet as rows with ticks, **Share
+the statement** (or **Share the CSV**). Nothing found says the filters
+("Last month · Cash") with **Clear filters**.
+
+**One transaction**: on its top card the arrow in a soft circle, "Money
+in", the amount large, the status pill, the date and time; Details with
+the reference first, **Copy reference** and **Share receipt**; What it
+paid for and What happened as before.
+
+**Today** has **Wallet** and **Transactions** as two buttons under its
+money card; **Search** finds both ("balance", "transactions") under
+Pages.
 
 ### Invoices and bills
 
@@ -246,7 +349,7 @@ orders to suppliers leave the Stock screen for one of their own, Supplies.
   opening `pickOneOf` of the suppliers with Not said first. Add something
   we have pre-selects the label suggested by its name, with "Suggested from
   its name" under the field until one is picked. Someone with `table.read`
-  and no `invoice.read` finds the Money tab a **Go to** of Things we have
+  and no `invoice.read` finds the Wallet tab (and Money) a **Go to** of Things we have
   only, with a muted line that the money is for those who manage it. The
   Stock page has a section **Kept, not counted** with a Things we have row.
   On an order's question, Add to stock into a stock item counted in another
@@ -837,7 +940,7 @@ Built 21 November 2026 in the same look, from the payments flow's part 1
 
 A school's people get the school on the phone as it was drawn (drawn first, then built to the drawing, each screen compared at 340 px in light and dark). Nothing here is new on the server except the three chat additions at the end; every screen reads and sends what the web's Schools pages do (`docs/spec/schools.md`).
 
-- **Where it lives.** With schools on and `school.read`, **School** takes Orders' place in the bottom bar (Chats, Today, Money, School). The school's orders open from Today's Orders tile; anyone without `school.read` keeps Orders. A gate session (`gateOnly`) opens on the gate screen and nothing else.
+- **Where it lives.** With schools on and `school.read`, **School** takes Orders' place in the bottom bar (Chats, Today, Wallet, School). The school's orders open from Today's Orders tile; anyone without `school.read` keeps Orders. A gate session (`gateOnly`) opens on the gate screen and nothing else.
 - **The School tab** (`lib/school/school_tab.dart`): the term on its eyebrow, the gate button; collected of expected with its bar, still owed and due by today; this week, owed, matched, cleared, how parents paid; owing by how late (each bucket opens Debtors on it), owing the most, the day's close (and the close page, each item with Fix it to where it is fixed), and Go to.
 - **Students** (`students_page.dart`): search, class pills, status chips, Import and Add. **One student**: what is still to pay with the term's invoice, Record cash, Remind, A promise, Receipts; their account number (Copy, Send to the family); the family, with the family page link sent (the page itself stays on the web); the term's fees, optional items and discounts; chasing (plans, promises, reminders); clearance; claims; class history. Names are masked unless the person may reveal (`pii.reveal`), and then revealed and audited, as on the web.
 - **Money at the desk** (`school_money.dart`): Record a payment (an Idempotency-Key; at or above the owner's amount it waits for a second person, said before posting); Payments and cash (All, Waiting, Posted, Declined), each waiting one the person may decide opening Approve; Receipts, each PDF handed to the phone.

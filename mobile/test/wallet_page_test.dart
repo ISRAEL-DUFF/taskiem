@@ -1,0 +1,225 @@
+// The Wallet (docs/spec/transactions-page.md, "The wallet"): the balance
+// on its card with an eye that hides it on this phone, the wallet's own
+// number with Copy and Share, Add money, Send (for those who may pay),
+// Money and Statement; the last transactions with See all; with no
+// wallet, the offer of one; a balance that could not be read said so.
+
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/chat_link_page.dart' show shareWords;
+import 'package:taskiem/chat/money_page.dart' show MoneyPage;
+import 'package:taskiem/chat/transactions_page.dart' show TxExportSheet;
+import 'package:taskiem/chat/wallet_page.dart';
+import 'package:taskiem/kit/balance.dart' show tkHiddenAmount, tkSpacedNumber;
+import 'package:taskiem/main.dart';
+import 'package:taskiem/theme/theme.dart';
+
+import 'guidelines.dart';
+import 'looks.dart';
+import 'support.dart';
+
+final _now = DateTime.utc(2026, 11, 25, 9);
+
+const _receive = {
+  'available': true,
+  'plan': true,
+  'on': true,
+  'default_owner_type': 'client_end_business',
+  'two_approvers_above_kobo': 0,
+  'account': {'account_number': '9900000001', 'bank_name': 'Wema Bank', 'account_name': 'Ada’s Kitchen'},
+  'withdraw_to': {'bank_code': '058', 'bank_name': 'GTBank', 'account_number': '0123456789', 'account_name': 'Ada Obi'},
+  'sweep': {'mode': 'weekly', 'day': 'friday', 'time': '18:00', 'above_kobo': 0, 'keep_kobo': 0, 'fee_allowance_kobo': 0, 'minimum_kobo': 0},
+};
+
+final _rows = [
+  {'id': 'E1', 'movement': 'E1', 'kind': 'account_credit', 'direction': 'in', 'amount_kobo': 18000000, 'status': 'settled', 'channel': 'iswallet/taskiem', 'reference': 'T998877', 'when': '2026-11-25T08:00:00Z', 'vendor': 'Kemi Stores', 'to_match': false, 'statuses': 1},
+  {'id': 'E2', 'movement': 'E2', 'kind': 'payout', 'direction': 'out', 'amount_kobo': 4500000, 'status': 'pending', 'channel': 'iswallet/taskiem', 'reference': 'PAY-77', 'when': '2026-11-24T08:00:00Z', 'description': 'Chidi Okafor', 'to_match': false, 'statuses': 1},
+];
+
+void main() {
+  setUpAll(loadFonts);
+  setUp(forgetWalletHidden);
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+  }
+
+  Auth signIn(List<String> sent, {bool wallet = true, bool balance = true}) {
+    final f = Fixture('chats');
+    http.Response ok(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
+    return f.auth(
+      also: (req) async {
+        if (req.method != 'GET') return null;
+        sent.add('GET ${req.url.path} ${req.url.query}');
+        return switch (req.url.path) {
+          '/v1/settings/receive-money' => ok(wallet ? _receive : {'available': true, 'plan': true, 'on': false, 'default_owner_type': 'client_end_business', 'two_approvers_above_kobo': 0}),
+          '/v1/receive-money/balance' => balance ? ok({'available_kobo': 12534050, 'ledger_kobo': 12984050, 'currency': 'NGN', 'at': '2026-11-25T08:58:00Z'}) : ok({'error': 'the wallet did not answer'}, 502),
+          '/v1/saved/provider' => ok({
+            'owner': true,
+            'wallet': {'available': true, 'plan': true},
+            'providers': [
+              {'id': 'paystack', 'name': 'Paystack'},
+            ],
+          }),
+          '/v1/money/entries' => ok({
+            'entries': wallet ? _rows : [],
+            'totals': {'count': 2, 'in_settled_kobo': 18000000, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 4500000, 'fees_kobo': 0, 'other_currencies': 0},
+            'channels': ['iswallet/taskiem'],
+          }),
+          _ => null,
+        };
+      },
+    );
+  }
+
+  Future<(List<String>, Auth)> open(WidgetTester t, {bool wallet = true, bool balance = true, double height = 1400}) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = Size(390, height);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <String>[];
+    final auth = signIn(sent, wallet: wallet, balance: balance);
+    // As the bottom bar's tab shows it.
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now, tab: true)));
+    await settle(t);
+    return (sent, auth);
+  }
+
+  test('the account in words to share, the number spaced', () {
+    expect(accountWords((bank: 'Wema Bank', number: '9900000001', name: 'Ada’s Kitchen')), 'Bank: Wema Bank\nAccount number: 9900000001\nName: Ada’s Kitchen');
+    expect(tkSpacedNumber('9900000001'), '9900 000 001');
+    expect(tkSpacedNumber('12345'), '12345');
+  });
+
+  testWidgets('the wallet: its balance, number, actions and the last transactions', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    final words = <String>[];
+    final was = shareWords;
+    shareWords = (w) async => words.add(w);
+    addTearDown(() => shareWords = was);
+    final (sent, _) = await open(t);
+    expect(find.text('₦125,340.50'), findsOneWidget);
+    expect(find.text('Ledger ₦129,840.50 · Updated 09:58'), findsOneWidget);
+    expect(find.text('9900 000 001'), findsOneWidget);
+    expect(find.text('Wema Bank · Ada’s Kitchen'), findsOneWidget);
+    expect(sent, contains('GET /v1/money/entries limit=8&movements=true&channel=iswallet%2Ftaskiem'), reason: 'the wallet’s own transactions');
+    expect(find.text('Kemi Stores'), findsOneWidget);
+    expect(find.text('+₦180,000'), findsOneWidget);
+    expect(find.text('GTBank ••6789 · on the web'), findsOneWidget);
+    expect(find.text('Every Friday at 18:00 · on the web'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send money: only for those who may pay people'), findsOneWidget, reason: 'the fixture’s person may not pay people');
+    await looks(t, 'wallet');
+
+    await t.tap(find.bySemanticsLabel('Copy the account number'));
+    await t.pump();
+    expect(copied, '9900000001');
+    await t.pump(const Duration(seconds: 4));
+    await t.tap(find.bySemanticsLabel('Share the account details'));
+    await t.pump();
+    expect(words.single, 'Bank: Wema Bank\nAccount number: 9900000001\nName: Ada’s Kitchen');
+
+    // Add money: the number to transfer to.
+    await t.tap(find.bySemanticsLabel('Add money: your account number'));
+    await t.pumpAndSettle();
+    expect(find.text('Transfer to it from any bank'), findsOneWidget);
+    await t.tap(find.text('Share details'));
+    await t.pump();
+    expect(words.length, 2);
+    await t.tap(find.bySemanticsLabel('Close'));
+    await t.pumpAndSettle();
+
+    // Statement: the export, of the wallet, this month.
+    await t.tap(find.bySemanticsLabel('Statement: a PDF or CSV'));
+    await t.pumpAndSettle();
+    expect(find.byType(TxExportSheet), findsOneWidget);
+    expect(find.text('Taskiem wallet'), findsWidgets);
+    await t.tap(find.bySemanticsLabel('Close'));
+    await t.pumpAndSettle();
+
+    // Transactions: the list, of the wallet, from See all.
+    expect(find.bySemanticsLabel('Transactions'), findsNothing, reason: 'Money in its place on the card');
+    await t.tap(find.bySemanticsLabel('See all transactions'));
+    await settle(t);
+    expect(sent.last, 'GET /v1/money/entries movements=true&channel=iswallet%2Ftaskiem');
+    expect(find.bySemanticsLabel('Remove Taskiem wallet'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Back to Wallet').last);
+    await settle(t);
+
+    // Money: pushed over the Wallet, Back to Wallet.
+    await t.tap(find.bySemanticsLabel('Money: money in and out, invoices, bills'));
+    await settle(t);
+    expect(find.byType(MoneyPage), findsOneWidget);
+    expect(find.text('Bank statement'), findsOneWidget, reason: 'Money’s Go to');
+    await t.tap(find.bySemanticsLabel('Back to Wallet').last);
+    await settle(t);
+    expect(find.byType(MoneyPage), findsNothing);
+  });
+
+  testWidgets('the Wallet as the bottom bar’s tab: no Back', (t) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = const Size(390, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: signIn([]), now: () => _now, tab: true)));
+    await settle(t);
+    expect(find.bySemanticsLabel('Back'), findsNothing);
+    expect(find.text('Wallet'), findsWidgets);
+    expect(find.text('₦125,340.50'), findsOneWidget);
+  });
+
+  testWidgets('the eye hides the balance, and this phone remembers', (t) async {
+    final (_, auth) = await open(t);
+    await t.tap(find.bySemanticsLabel('Hide the balance'));
+    await t.pump();
+    expect(find.text(tkHiddenAmount), findsOneWidget);
+    expect(find.text('₦125,340.50'), findsNothing);
+    expect(find.text('Ledger •••• · Updated 09:58'), findsOneWidget);
+    expect(await auth.store.keys.read('wallet-balance-hidden'), 'yes');
+    await snap(t, 'wallet-hidden');
+
+    // Read again by a page opened afresh.
+    forgetWalletHidden();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: WalletPage(auth: auth, now: () => _now)));
+    await settle(t);
+    expect(find.text(tkHiddenAmount), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Show the balance'));
+    await t.pump();
+    expect(find.text('₦125,340.50'), findsOneWidget);
+    expect(await auth.store.keys.read('wallet-balance-hidden'), isNull);
+  });
+
+  testWidgets('no wallet: Open a wallet offered at the top', (t) async {
+    await open(t, wallet: false);
+    expect(find.text('Open a Taskiem wallet'), findsOneWidget);
+    expect(find.text('Open a wallet'), findsOneWidget);
+    expect(find.text('No money has moved yet. It shows here as it comes in and goes out.'), findsOneWidget);
+    await snap(t, 'wallet-none');
+  });
+
+  testWidgets('a balance not read: said, the rest still there', (t) async {
+    await open(t, balance: false);
+    expect(find.text('Not read'), findsOneWidget);
+    expect(find.text('The balance could not be read just now. Pull down to try again.'), findsOneWidget);
+    expect(find.text('9900 000 001'), findsOneWidget);
+  });
+
+  testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
+    final auth = signIn([]);
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now)), drive: settle);
+    await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: WalletPage(auth: signIn([], wallet: false), now: () => _now)), drive: settle);
+  });
+}

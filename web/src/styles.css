@@ -1271,13 +1271,13 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .period-bar label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
 .period-bar select { width: auto; }
 
-/* Money: in, out and kept; the bars; where it came from. */
+/* Money: in, out and net (money in less money out); the bars; where it came from. */
 .money-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 24px; padding: 18px 20px; margin-bottom: 16px; }
 .money-panel > h2 { margin: 0 0 14px; font-size: 16px; font-weight: 700; }
 .money-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
 .money-sum dt { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .money-sum dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.money-sum .kept dd { color: var(--accent); }
+.money-sum .net dd { color: var(--accent); }
 .money-sum .pending { display: block; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .swatch.in { background: var(--chart-in); }
@@ -1319,7 +1319,7 @@ button.money-bar:active:not(:disabled) { transform: none; }
   .approval-actions .grow, .approval-actions .hint, .approval-actions a { grid-column: 1 / -1; }
   .money-panel { padding: 18px; }
   .money-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .money-sum .kept { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--border); padding-top: 10px; }
+  .money-sum .net { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--border); padding-top: 10px; }
   .money-sum dd { font-size: 19px; }
   .segmented { display: flex; }
   .segmented button { flex: 1; }
@@ -1394,6 +1394,9 @@ th { background: var(--panel-2); }
 .notice.ok { background: color-mix(in srgb, var(--ok) 8%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 28%, transparent); }
 /* Add a way to sign in on a new phone (SignInWay.tsx): the reason beside its button. */
 .notice.sign-in-way { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+/* Staging's test mode for phone codes (WayIn.tsx TestCode): the code, and Fill in. */
+.notice.test-code { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.notice.test-code strong { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .notice.sign-in-way > svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
 .notice.sign-in-way .grow { flex: 1 1 200px; min-width: 0; }
 .notice.sign-in-way .sub { color: var(--muted); font-size: 0.92em; }

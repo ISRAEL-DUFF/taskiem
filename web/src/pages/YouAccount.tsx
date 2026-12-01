@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ApiError, del, get, post, put, putForm, type ProofWays } from "../api";
 import { useAuth } from "../auth";
 import { dateLabel } from "../lib/invoices";
-import { showPhone } from "../lib/phone";
+import { sentWords, showPhone, testModeVia } from "../lib/phone";
 import { browserEnv, enableYouPush, findYouDevice, previewWords, pushSupport, serverKey, setYouPreview, type PushDevice } from "../lib/push";
 import {
   accountDeletedPath,
@@ -364,7 +364,7 @@ export function DeleteAccountPage() {
   const { me, gone } = useAuth();
   const ways = deleteProofs(me?.user?.phone, me?.factors, passkeysSupported());
   const [way, setWay] = useState<DeleteProof | undefined>(ways[0]);
-  const [sent, setSent] = useState<{ sent_via: string }>();
+  const [sent, setSent] = useState<{ sent_via: string; test_code?: string }>();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [sure, setSure] = useState(false);
@@ -379,7 +379,7 @@ export function DeleteAccountPage() {
 
   const sendCode = (via?: "whatsapp" | "sms") =>
     void act.run(async () => {
-      const r = await post<{ sent_via: string }>("/v1/me/delete/start", via === "sms" ? { via } : {});
+      const r = await post<{ sent_via: string; test_code?: string }>("/v1/me/delete/start", via === "sms" ? { via } : {});
       setSent(r);
       setCode("");
       wait(60);
@@ -467,8 +467,17 @@ export function DeleteAccountPage() {
           {way === "code" &&
             (sent ? (
               <>
-                <p role="status">{sent.sent_via === "sms" ? `We sent a 6-digit code by SMS to ${showPhone(phone)}.` : `We sent a 6-digit code to WhatsApp on ${showPhone(phone)}.`}</p>
-                <CodeField label="Code to delete your account" code={code} setCode={setCode} left={left} busy={act.busy} sms={sent.sent_via !== "sms"} onResend={sendCode} />
+                <p role="status">{sentWords(sent.sent_via, phone)}</p>
+                <CodeField
+                  label="Code to delete your account"
+                  code={code}
+                  setCode={setCode}
+                  left={left}
+                  busy={act.busy}
+                  sms={sent.sent_via !== "sms" && !testModeVia(sent.sent_via)}
+                  testCode={sent.test_code}
+                  onResend={sendCode}
+                />
               </>
             ) : (
               <p>

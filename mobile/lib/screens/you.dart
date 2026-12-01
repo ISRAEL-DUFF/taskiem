@@ -66,6 +66,7 @@ import 'you_account.dart';
 import '../chat/composer.dart' show Pickers;
 import '../app/route.dart' show youRouteOf;
 import 'switcher.dart';
+import 'test_code.dart';
 
 /// The words for an error, as the sign-in screens say them.
 String _say(Object e) => switch (e) {
@@ -1134,10 +1135,18 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
           Semantics(
             liveRegion: true,
             child: Text(
-              '${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? ' And one to your old number, ${showPhone(old)}.' : ''}',
+              '${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? switch (sent?.oldSentVia) {
+                    'taskiem_chat' => ' The code for your old number is there too.',
+                    'test' => '',
+                    _ => ' And one to your old number, ${showPhone(old)}.',
+                  } : ''}',
               style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
             ),
           ),
+          if (sent?.testCode case final code?)
+            TestCodeCallout(code: code, which: _needsOld ? 'for your new number' : null, onFill: _busy ? null : () => setState(() => _code.text = code)),
+          if (sent?.oldTestCode case final oldCode? when _needsOld)
+            TestCodeCallout(code: oldCode, which: 'for your old number', onFill: _busy ? null : () => setState(() => _old.text = oldCode)),
           TkFormGroup(
             children: [
               TkKitField(label: 'Code sent to your new number', field: false, child: CodeBoxes(key: const ValueKey('new-code'), controller: _code)),
@@ -1145,7 +1154,7 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
                 Text('You can ask for a new code in ${countdown(_left)}.', style: tkHint(t))
               else
                 Center(child: TkLink(bold: true, label: 'Send a new code', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld)))),
-              if (sent?.sentVia != 'sms')
+              if (sent?.sentVia != 'sms' && !testModeVia(sent?.sentVia))
                 Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld, sms: true)))),
             ],
           ),

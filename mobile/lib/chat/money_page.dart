@@ -1,5 +1,8 @@
-// Money (web Money.tsx, MoneyParts.tsx, ReceiveMoney.tsx ReceiveMoneyCard;
-// lib/money.ts, lib/moneyChart.ts): a period's money in and out, settled
+// Money (web Money.tsx, MoneyParts.tsx; lib/money.ts, lib/moneyChart.ts),
+// pushed from the Wallet card's Money button (the Wallet is the bottom
+// bar's tab since 1 December 2026; the balance and Transactions are
+// there): a period's money in and out, its net (money in less money out,
+// once "Kept"), settled
 // and pending, its bars and where it came from, what to look at (money to
 // match, leaks, fees, invoices paid, money collected for others), by
 // channel and by rider, and its CSV exports through the phone's share
@@ -14,14 +17,11 @@ import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart' show showDatePicker;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
 import '../app/lock.dart' show stepOut;
 import '../api/transport.dart' show ApiError;
-import '../api/api.g.dart' show SavedProviderResponse;
 import '../app/auth.dart';
-import '../app/links.dart' show openInBrowser;
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkPill;
@@ -42,13 +42,11 @@ import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'labels_page.dart' show LabelsPage;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
-import 'transactions_page.dart' show MoneyTransactionsPage, txPeriodFrom;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
 import 'stock_page.dart' show feeInput;
 import 'pages_page.dart' show PlacedPages;
-import 'saved_accounts.dart' show OpenWalletSheet;
 import 'words.dart' show CardTone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -57,8 +55,9 @@ String _str(Object? v) => v as String? ?? '';
 
 void _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
 
-/// Opens Money.
-void openMoney(BuildContext context, Auth auth) => _push(context, MoneyPage(auth: auth));
+/// Opens Money over [context] (the Wallet's Money button).
+void openMoney(BuildContext context, Auth auth, {String backLabel = 'Back to Wallet', DateTime Function()? now}) =>
+    _push(context, MoneyPage(auth: auth, backLabel: backLabel, now: now));
 
 /// money.ts counted.
 String counted(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
@@ -201,18 +200,19 @@ int openBucket(List<Map<String, dynamic>> buckets, DateTime now) {
   }
 }
 
-/// The headline's words: "Kept in November", "Kept this week".
-String keptWords(String choice, Period p) => switch (choice) {
-  'today' => 'Kept today',
-  'yesterday' => 'Kept yesterday',
-  'week' => 'Kept this week',
-  'month' || 'last_month' => 'Kept in ${_monthsLong[int.parse(p.from.substring(5, 7)) - 1]}',
-  _ => 'Kept · ${periodWords(p)}',
+/// The headline's words: "Net in November", "Net this week": money in
+/// less money out (called "Kept" until December 2026).
+String netWords(String choice, Period p) => switch (choice) {
+  'today' => 'Net today',
+  'yesterday' => 'Net yesterday',
+  'week' => 'Net this week',
+  'month' || 'last_month' => 'Net in ${_monthsLong[int.parse(p.from.substring(5, 7)) - 1]}',
+  _ => 'Net · ${periodWords(p)}',
 };
 
-/// The money kept against what was kept then: "₦196,000 more than
-/// October, same days", up; null when nothing moved then.
-({String words, bool? up})? keptAgainst(Map<String, dynamic> now, Map<String, dynamic>? then, String thenWords) {
+/// The net against the net then: "₦196,000 more than October, same days",
+/// up; null when nothing moved then.
+({String words, bool? up})? netAgainst(Map<String, dynamic> now, Map<String, dynamic>? then, String thenWords) {
   if (then == null || (_int(then['in_settled_kobo']) == 0 && _int(then['out_settled_kobo']) == 0)) return null;
   final a = _int(now['in_settled_kobo']) - _int(now['out_settled_kobo']);
   final b = _int(then['in_settled_kobo']) - _int(then['out_settled_kobo']);
@@ -251,11 +251,12 @@ Widget _problemText(TkTokens t, String text) => Semantics(
 
 /// Money > Overview: a period's money.
 class MoneyPage extends StatefulWidget {
-  const MoneyPage({super.key, required this.auth, this.now, this.tab = false});
+  const MoneyPage({super.key, required this.auth, this.now, this.tab = false, this.backLabel = 'Back to Wallet'});
   final Auth auth;
 
-  /// The bottom bar's Money tab: no Back.
+  /// Shown as a tab's home: no Back.
   final bool tab;
+  final String backLabel;
 
   /// The clock (a test sets it).
   final DateTime Function()? now;
@@ -275,11 +276,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
   String? _thenFor;
   String? _error;
   List<Map<String, dynamic>> _waiting = const [];
-  Map<String, dynamic>? _receive;
 
-  /// For an owner of a business with no payments account: the way to get
-  /// paid (GET /v1/saved/provider, as Saved's step to connect).
-  SavedProviderResponse? _provider;
   int _asked = 0;
 
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -350,18 +347,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     } on Object {
       // Nothing waiting, as far as is known.
     }
-    try {
-      final r = (await t.send('GET', '/v1/settings/receive-money') as Map).cast<String, dynamic>();
-      if (mounted) setState(() => _receive = r);
-    } on Object {
-      // No card.
-    }
-    try {
-      final p = await widget.auth.api.savedProvider();
-      if (mounted) setState(() => _provider = p);
-    } on Object {
-      // No offer.
-    }
   }
 
   void _choose(String v) {
@@ -403,6 +388,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
       return TkScreen(
         title: 'Money',
         back: !widget.tab,
+        backLabel: widget.backLabel,
         compact: true,
         children: [
           TkSection(
@@ -429,19 +415,21 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     return TkScreen(
       title: 'Money',
       back: !widget.tab,
+      backLabel: widget.backLabel,
       compact: true,
       actions: [if (problem == null) TkHeadButton(icon: 'file', label: 'Download as a spreadsheet', onTap: _exports)],
-      under: TkChips<String>(
-        label: 'Period',
-        chips: [for (final (v, words) in periodChoices) (v, v == 'custom' ? 'Pick dates' : words)],
-        on: _choice,
-        onPick: _choose,
-      ),
       onRefresh: () async {
         await _load();
         await _loadSide();
       },
       children: [
+        TkChips<String>(
+          label: 'Period',
+          chips: [for (final (v, words) in periodChoices) (v, v == 'custom' ? 'Pick dates' : words)],
+          on: _choice,
+          onPick: _choose,
+          padding: EdgeInsets.zero,
+        ),
         if (_choice == 'custom')
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -545,22 +533,10 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               }(),
           ],
         ),
-        if (_receive?['on'] != true && _provider != null && _provider!.connected == null && _provider!.owner)
-          _GetPaid(p: _provider!, onOpenWallet: _openWallet, onOpenWeb: _openWeb),
         TkSection(
           title: 'Go to',
           inset: 56,
           children: [
-            TkListRow(
-              title: 'Transactions',
-              sub: 'Every payment in and out',
-              icon: 'b-swap',
-              square: look.teal,
-              onTap: () {
-                final x = txPeriodFrom(_choice, p);
-                _push(context, MoneyTransactionsPage(auth: widget.auth, period: x.period, custom: x.custom, now: widget.now));
-              },
-            ),
             TkListRow(title: 'Invoices', sub: 'What customers owe you', icon: 'b-receipt', square: look.blue, onTap: () => _push(context, InvoicesPage(auth: widget.auth, backLabel: 'Back to Money'))),
             TkListRow(title: 'Bills', sub: 'What you owe linked suppliers', icon: 'b-receipt', square: look.orange, onTap: () => _push(context, BillsPage(auth: widget.auth, backLabel: 'Back to Money', now: widget.now))),
             TkListRow(title: 'Bank statement', sub: 'Upload one, see what waits', icon: 'b-bank', square: look.violet, onTap: () => _push(context, MoneyStatementsPage(auth: widget.auth))),
@@ -651,37 +627,23 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 ),
             ],
           ),
-        if (_receive?['on'] == true) _ReceiveCard(r: _receive!),
         PlacedPages(auth: widget.auth, areas: const ['money'], backLabel: 'Back to Money'),
       ],
     );
   }
 
-  Future<void> _openWallet() async {
-    final opened = await showTkSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
-    if (opened == true && mounted) {
-      showTkToast(context, 'Your Taskiem wallet is open');
-      setState(() => _provider = null);
-      await _loadSide();
-    }
-  }
-
-  void _openWeb(String path) {
-    final u = Uri.parse('${widget.auth.transport.base}$path');
-    unawaited(openOrSay(context, () => openInBrowser(u), 'That page could not be opened.'));
-  }
-
-  /// The period's figure as the page's headline: what was kept, counting
-  /// up, what it is set against, and what is still on its way.
+  /// The period's figure as the page's headline: the net (money in less
+  /// money out), counting up, what it is set against, and what is still on its way.
   Widget _headline(BuildContext context, Period p, Map<String, dynamic> s, int inPending, int outPending) {
     final t = TkTheme.tokens(context);
     final c = comparedWith(_choice, p);
-    final vs = c == null || _thenFor != '${c.period.from} ${c.period.to}' ? null : keptAgainst(s, _then, c.words);
+    final vs = c == null || _thenFor != '${c.period.from} ${c.period.to}' ? null : netAgainst(s, _then, c.words);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Column(
         children: [
-          Text(keptWords(_choice, p), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
+          Text(netWords(_choice, p), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
+          Text('Money in − money out', semanticsLabel: 'Money in less money out', textAlign: TextAlign.center, style: tkText(size: 12, color: t.muted)),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: TkCountUp(
@@ -775,50 +737,6 @@ class _ExportsState extends State<_Exports> {
             label: Text('Invoices with customers’ names (the access is recorded)', style: tkText(size: 15, color: t.text)),
             onTap: () => setState(() => _reveal = !_reveal),
           ),
-      ],
-    );
-  }
-}
-
-/// ReceiveMoneyCard: the business's own account number, with Taskiem.
-class _ReceiveCard extends StatelessWidget {
-  const _ReceiveCard({required this.r});
-  final Map<String, dynamic> r;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final a = r['account'] is Map ? (r['account'] as Map).cast<String, dynamic>() : null;
-    final number = _str(a?['account_number']);
-    final spaced = number.length == 10 ? '${number.substring(0, 4)} ${number.substring(4, 7)} ${number.substring(7)}' : number;
-    final sub = a == null
-        ? (_str(r['account_problem']).isNotEmpty ? _str(r['account_problem']) : 'Asking the bank for your number…')
-        : [_str(a['bank_name']), _str(a['account_name'])].where((x) => x.isNotEmpty).join(' · ');
-    return TkSection(
-      title: 'Your account number',
-      trailing: a == null
-          ? null
-          : TkHeadButton(
-              icon: 'copy',
-              label: 'Copy your account number',
-              onTap: () async {
-                await Clipboard.setData(ClipboardData(text: number));
-                if (context.mounted) showTkToast(context, 'Copied');
-              },
-            ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(a == null ? 'Not ready yet' : spaced, style: tkText(size: 24, weight: 700, letterSpacing: 0.5, color: t.text)),
-              if (sub.isNotEmpty) Text(sub, style: tkText(size: 14, color: t.muted)),
-              const SizedBox(height: 8),
-              Text('Your balance and withdrawals are on the web, under Settings, Payments.', style: tkHint(t)),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -2506,54 +2424,4 @@ class _Dashes extends CustomPainter {
 
   @override
   bool shouldRepaint(_Dashes old) => old.color != color;
-}
-
-
-/// Getting paid, for an owner of a business with no payments account: a
-/// Taskiem wallet where this Taskiem offers it (an account number of the
-/// business's own, the existing Open a Taskiem wallet sheet), and always an
-/// account the business already has, connected on the web. Where the wallet
-/// is not offered, connecting one is the only way, said so.
-class _GetPaid extends StatelessWidget {
-  const _GetPaid({required this.p, required this.onOpenWallet, required this.onOpenWeb});
-  final SavedProviderResponse p;
-  final VoidCallback onOpenWallet;
-  final void Function(String path) onOpenWeb;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    final w = p.wallet;
-    final offered = w?.available ?? false;
-    final names = [for (final x in p.providers ?? const []) x.name].join(', ');
-    return TkSection(
-      title: 'Get paid',
-      inset: 56,
-      children: [
-        if (offered && (w?.plan ?? false))
-          TkListRow(
-            title: 'Receive money with Taskiem',
-            sub: 'An account number of your own for customers to pay into',
-            icon: 'b-bank',
-            square: look.lime,
-            onTap: onOpenWallet,
-          ),
-        if (offered && !(w?.plan ?? false))
-          TkListRow(
-            title: 'Receive money with Taskiem',
-            sub: w?.planNote ?? 'Your plan does not include it: see plans on the web',
-            icon: 'b-bank',
-            square: look.lime,
-            onTap: () => onOpenWeb('/settings/billing'),
-          ),
-        TkListRow(
-          title: offered ? 'I already have an account' : 'Connect a payments account',
-          sub: names.isEmpty ? 'On the web, in Connections' : '$names, on the web',
-          icon: 'b-tools',
-          square: look.teal,
-          onTap: () => onOpenWeb('/connections'),
-        ),
-      ],
-    );
-  }
 }

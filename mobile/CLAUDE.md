@@ -35,6 +35,7 @@ render and compare.
 | The card at the top | `TkTopCard`; `MyPhotoCard` for the person |
 | Fields | `TkFormGroup(title:, children: [TkKitField(label:, child:)])` |
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
+| A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
@@ -42,6 +43,9 @@ render and compare.
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
 | Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |
+| A choice of a few inside a filters sheet (a date range, a status) | `TkChoiceChips` (`kit/filters.dart`): pills that wrap, not a row that scrolls |
+| A wallet's balance (the Wallet tab) | `TkBalanceCard` (`kit/balance.dart`): pine, the figure with an eye, the account number with Copy and Share, round actions; `WalletCard` (`chat/wallet_page.dart`) reads and fills it |
+| A list of money movements | `txRow` (`chat/transactions_page.dart`): which way, who, time and reference, the signed amount (money in in the lime's ink), the status pill |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |
 | A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |

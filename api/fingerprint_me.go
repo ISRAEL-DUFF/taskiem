@@ -92,7 +92,7 @@ func (s *Server) fingerprintProofs(r *http.Request, p *Principal) ([]string, str
 		ways = append(ways, "pin")
 	}
 	number := ""
-	if phone != nil && (s.WhatsApp != nil || s.CodeSMS != nil) {
+	if phone != nil && s.canSendPhoneCodes() {
 		ways, number = append(ways, "code"), *phone
 	}
 	return ways, number, nil
@@ -158,10 +158,12 @@ func (s *Server) fingerprintCode(w http.ResponseWriter, r *http.Request) {
 	}
 	user := p.UserID
 	sent := s.issuePhoneCode(w, r, *phone, payKeyCodePurpose, &user, req.Via)
-	if sent == "" {
+	if !sent.ok() {
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"sent_via": sent, "expires_in": int(phoneCodeTTL.Seconds())})
+	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds())}
+	sent.put(out, "")
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // fingerprintProof checks what proves turning the fingerprint on: a fresh

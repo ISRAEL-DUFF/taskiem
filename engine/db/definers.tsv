@@ -378,6 +378,7 @@ taskiem_auth_session_end(bytea)	@ISRAEL-DUFF (identity)	Ends one session by its 
 taskiem_auth_session_move(bytea,bytea,uuid,text)	@ISRAEL-DUFF (identity)	Switching: a live session's twin in a business the person is an active member of, or on their own side; answers whether it moved (00448)
 taskiem_auth_phone_user(text)	@ISRAEL-DUFF (identity)	Who a phone number signs in: the account whose phone it is, else a live WhatsApp or Telegram binding; status and setting only (00448)
 taskiem_auth_phone_of(uuid)	@ISRAEL-DUFF (identity)	A person's own phone number, for their account (00448)
+taskiem_auth_live_session(uuid)	@ISRAEL-DUFF (identity)	Whether a person has a live session anywhere, only a yes or no: staging's phone codes test mode answers a sign-in code for an account signed in nowhere (00820)
 taskiem_auth_phone_claim(uuid,text)	@ISRAEL-DUFF (identity)	Makes a free number the phone of a person who has none (found by their binding) (00448)
 taskiem_auth_phone_code_issue(text,text,uuid,text,text,interval,integer)	@ISRAEL-DUFF (identity)	Issues a phone code, kept as a hash; hourly cap and lock (00448)
 taskiem_auth_phone_code_check(text,text,uuid,text,integer,bytea)	@ISRAEL-DUFF (identity)	Checks a phone code; five wrong lock the number for an hour; a right sign-in code keeps a ticket for a new account (00448)

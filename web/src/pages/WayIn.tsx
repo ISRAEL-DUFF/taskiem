@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, type Business, type Me, type TermsAsked } from "../api";
-import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, toE164 } from "../lib/phone";
+import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, testModeVia, toE164 } from "../lib/phone";
 import { safeNext } from "../lib/safePath";
 import { ErrorBox, Field, useAction } from "../ui";
 import { SwitchList, SwitchStep, useSwitch } from "./Switch";
@@ -30,6 +30,22 @@ export function useCountdown(): [number, (s: number) => void] {
   return [Math.max(0, (until - now) / 1000), (s) => (setNow(Date.now()), setUntil(Date.now() + s * 1000))];
 }
 
+/** Staging's test mode (docs/messages.md): the code the server answered
+ * (`test_code`), shown with Fill in. */
+export function TestCode({ code, which, onFill }: { code: string; which?: string; onFill: () => void }) {
+  const w = which ? ` ${which}` : "";
+  return (
+    <div className="notice test-code" role="note" data-testid="test-code">
+      <span>
+        Test mode: your code{w} is <strong>{code}</strong>
+      </span>
+      <button type="button" onClick={onFill} aria-label={`Fill in the code${w}`}>
+        Fill in
+      </button>
+    </div>
+  );
+}
+
 /** The code's field, its new-code timer and Send by SMS instead. */
 export function CodeField({
   code,
@@ -39,6 +55,7 @@ export function CodeField({
   onResend,
   label = "6-digit code",
   sms = true,
+  testCode,
 }: {
   code: string;
   setCode: (c: string) => void;
@@ -47,9 +64,12 @@ export function CodeField({
   onResend: (via: "whatsapp" | "sms") => void;
   label?: string;
   sms?: boolean;
+  /** Staging's test mode: the code itself. */
+  testCode?: string;
 }) {
   return (
     <>
+      {testCode && <TestCode code={testCode} onFill={() => setCode(testCode)} />}
       <Field label={label}>
         <input
           inputMode="numeric"
@@ -126,6 +146,7 @@ export function WayIn() {
   const [typed, setTyped] = useState("");
   const [phone, setPhone] = useState("");
   const [via, setVia] = useState("whatsapp");
+  const [testCode, setTestCode] = useState<string>();
   const [code, setCode] = useState("");
   const [ticket, setTicket] = useState("");
   const [name, setName] = useState("");
@@ -180,12 +201,13 @@ export function WayIn() {
 
   const send = (number: string, how?: "whatsapp" | "sms") =>
     plainly(async () => {
-      const r = await post<{ sent_via: string }>("/v1/auth/phone/start", {
+      const r = await post<{ sent_via: string; test_code?: string }>("/v1/auth/phone/start", {
         phone: number,
         ...(how === "sms" ? { via: "sms" } : {}),
         ...(chatCode ? { chat_code: chatCode } : {}),
       });
       setVia(r.sent_via);
+      setTestCode(r.test_code);
       setCode("");
       wait(RESEND_AFTER);
     });
@@ -310,7 +332,7 @@ export function WayIn() {
             });
           }}
         >
-          <CodeField code={code} setCode={setCode} left={left} busy={act.busy || done} onResend={(how) => void act.run(() => send(phone, how), false)} sms={via !== "sms"} />
+          <CodeField code={code} setCode={setCode} left={left} busy={act.busy || done} onResend={(how) => void act.run(() => send(phone, how), false)} sms={via !== "sms" && !testModeVia(via)} testCode={testCode} />
           <ErrorBox error={act.error} />
           <button className="primary" type="submit" disabled={act.busy || done || code.length !== 6}>
             {act.busy || done ? "Checking…" : "Continue"}
