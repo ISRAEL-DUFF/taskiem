@@ -1,7 +1,7 @@
 // Transactions (docs/spec/transactions-page.md; the web's
 // pages/Transactions.tsx, lib/transactions.ts), as a phone bank's list:
 // every movement of the business's money log, in and out, newest first,
-// by day with the day's net; a search box always in view (a name, a
+// in one run like the Wallet's recent ones, each row with its own day and time; a search box always in view (a name, a
 // reference, an amount) and Filters beside it (when, money in or out, a
 // status, an account, matched or not), the filters on as chips with ✕
 // and Clear; what is shown summed up (in, out, net); more as the list is
@@ -203,11 +203,11 @@ String shownReference(String? ref) => ref == null || _internalReference.hasMatch
 
 /// A row's line: the time, the account, the reference, what it counts
 /// towards: "10:00 · Paystack (main) · P-1 · invoice INV-0104".
-String txSub(Movement m) {
+String txSub(Movement m, DateTime now) {
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final ref = shownReference(m.reference);
   final parts = <String>[
-    lagosTime(m.when.toUtc().toIso8601String()),
+    txStamp(m.when, now),
     if (title != kindWords(m.kind)) kindWords(m.kind),
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
@@ -233,6 +233,19 @@ String txSub(Movement m) {
   if ((towards ?? '').isNotEmpty) return (word: 'Matched', tone: CardTone.lime);
   if (direction == 'in' && (currency ?? '').isEmpty) return (word: 'Not matched', tone: CardTone.plain);
   return (word: direction == 'in' ? 'Received' : 'Paid', tone: CardTone.lime);
+}
+
+/// When a row was, on the row itself (the list runs on, with no day
+/// headings, as the Wallet's recent ones do): "Today 09:00", "Yesterday
+/// 16:00", "24 Nov 11:00", and the year when it is not this one.
+String txStamp(DateTime when, DateTime now) {
+  final iso = when.toUtc().toIso8601String();
+  final time = lagosTime(iso);
+  final day = txDay(when, now);
+  if (day == 'Today' || day == 'Yesterday') return '$day $time';
+  final label = dateLabel(lagosDay(iso));
+  final year = ' ${lagosDate(now).substring(0, 4)}';
+  return '${label.endsWith(year) ? label.substring(0, label.length - year.length) : label} $time';
 }
 
 /// The day a row falls on: "Today", "Yesterday", "24 Nov 2026".
@@ -305,12 +318,12 @@ String txWhen(DateTime when) {
 /// One transaction as a row of a list (Transactions, the Wallet's
 /// recent ones): which way it went, who or what, the time and reference,
 /// the amount signed (money in in the lime's ink) and its status.
-Widget txRow(BuildContext context, Movement m, {required VoidCallback onTap}) {
+Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap}) {
   final look = TkLook.of(context);
   final s = txMoneyStatus(m.status);
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
-  final sub = txSub(m);
+  final sub = txSub(m, now);
   final into = m.direction == 'in';
   return TkListRow(
     key: ValueKey('tx ${m.movement ?? m.id}'),
@@ -515,14 +528,11 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
                   : 'Money in and out shows here as it moves.',
               action: _f.narrowed || _f.period != 'all' ? TkSmallButton(label: 'Clear filters', raised: true, onPressed: _clear) : null,
             ),
-          if (rows != null)
-            for (final g in txByDay(rows, now))
-              TkSection(
-                title: g.day,
-                inset: 56,
-                trailing: Text(signedNaira(txNet(g.rows)), semanticsLabel: 'Net ${signedNaira(txNet(g.rows))}', style: tkText(size: 13, weight: 600, color: t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                children: [for (final m in g.rows) txRow(context, m, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
-              ),
+          if (rows != null && rows.isNotEmpty)
+            TkSection(
+              inset: 56,
+              children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+            ),
           if (_next != null && rows != null)
             Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
           if (rows != null && rows.isNotEmpty && _next == null)

@@ -433,7 +433,7 @@ class _WalletPageState extends State<WalletPage> {
             onSeeAll: () => openTransactions(context, widget.auth, channel: channel, backLabel: 'Back to Wallet', now: widget.now),
             seeAllLabel: 'See all transactions',
             empty: 'No money has moved yet. It shows here as it comes in and goes out.',
-            children: [for (final m in recent.take(8)) txRow(context, m, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+            children: [for (final m in recent.take(8)) txRow(context, m, now: (widget.now ?? DateTime.now)(), onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
           ),
         if (w != null && w.hasWallet && r != null)
           TkSection(

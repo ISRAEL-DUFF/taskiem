@@ -1,6 +1,6 @@
 // Transactions (docs/spec/transactions-page.md; the web's
 // pages/Transactions.tsx), as a phone bank's list: every payment in and
-// out, by day with the day's net, in, out and net for what is shown; the
+// out, in one run with each row's day, in, out and net for what is shown; the
 // search always in view and Filters beside it (when, in or out, status,
 // account, matched), the filters on as chips with ✕ and Clear; more on a
 // tap; Export as a PDF statement or a CSV of exactly what is shown; one
@@ -109,9 +109,9 @@ void main() {
     expect(txAmount(amountKobo: null, direction: 'in'), 'No amount');
     expect(signedNaira(-120000), '−₦1,200');
     expect(signedNaira(0), '₦0');
-    expect(txSub(e1), '09:00 · Paystack (main) · P-1 · invoice INV-0104');
-    expect(txSub(e2), '08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
-    expect(txSub(e3), '16:00 · Expense · Cash · x');
+    expect(txSub(e1, _now), 'Today 09:00 · Paystack (main) · P-1 · invoice INV-0104');
+    expect(txSub(e2, _now), 'Today 08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
+    expect(txSub(e3, _now), 'Yesterday 16:00 · Expense · Cash · x');
     // Taskiem's own references never show; a payments account's do.
     for (final r in ['entered:87a17496', 'sale:k', 'posting:p', 'chat:n', 'tnt:x', 'purchase:y', 'thing-sale:z', 'withdraw:w']) {
       expect(shownReference(r), '', reason: r);
@@ -197,15 +197,18 @@ void main() {
 
   List<String> lists(List<String> sent) => [for (final s in sent) if (s.startsWith('GET /v1/money/entries ')) s.substring('GET /v1/money/entries '.length)];
 
-  testWidgets('the list: everything, by day, in, out and net; more on a tap', (t) async {
+  testWidgets('the list: everything in one run, each row with its day, in, out and net; more on a tap', (t) async {
     final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
     expect(lists(sent).first, 'movements=true', reason: 'all time, as a bank’s list opens');
-    expect(find.text('+₦37,345'), findsNWidgets(2), reason: 'money in, and today’s net');
+    expect(find.text('+₦37,345'), findsOneWidget, reason: 'money in; no day headings with their nets');
     expect(find.text('−₦3,456'), findsWidgets, reason: 'money out, and Diesel');
     expect(find.text('+₦33,889'), findsOneWidget, reason: 'the net');
     expect(find.text('₦500 out still pending'), findsOneWidget);
-    expect(find.text('Today'), findsWidgets);
-    expect(find.text('Yesterday'), findsOneWidget);
+    // No day headings: each row says its own day.
+    expect(find.text('Today'), findsNothing);
+    expect(find.text('Yesterday'), findsNothing);
+    expect(find.textContaining('Today 09:00'), findsOneWidget);
+    expect(find.textContaining('Yesterday 16:00'), findsOneWidget);
     expect(find.text('Cash from Bisi'), findsOneWidget);
     expect(find.text('+₦12,345'), findsOneWidget);
     expect(find.text('Successful'), findsWidgets);
