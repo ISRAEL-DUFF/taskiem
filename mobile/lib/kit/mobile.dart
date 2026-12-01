@@ -19,7 +19,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'look.dart' show tkTabular;
+import 'look.dart' show tkTabular, tkFaceGrey;
 import 'list.dart' show TkLoading;
 import 'sheet.dart' show TkCta, TkGhostButton, TkSheet;
 import 'tap_area.dart';
@@ -860,7 +860,6 @@ class TkListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     // Calm (docs/spec/mobile-app-look.md, "Rows"): a place to go has its
     // grey line icon, no coloured square ([square] says only that it is
     // one); a thing with an icon has it on a grey round; a person or a
@@ -877,7 +876,7 @@ class TkListRow extends StatelessWidget {
       final (bg, ink) = switch (tone) {
         CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
         CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
-        _ => (dark ? const Color(0xFF2A3A33) : const Color(0xFFDFE5E7), look.icon),
+        _ => (tkFaceGrey(context), look.icon),
       };
       face = Container(
         width: size,

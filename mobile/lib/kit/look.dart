@@ -610,7 +610,9 @@ class TkFace extends StatelessWidget {
   final String initials;
   final double size;
 
-  /// The gradient (a name's own, [tkFaceFor]); else a warm one.
+  /// Kept for the callers that pass a name's gradient ([tkFaceFor]); the
+  /// calm look (docs/spec/mobile-app-look.md) draws every face on the grey
+  /// of WhatsApp's empty photo, the letters in the icons' grey.
   final List<Color>? colors;
 
   @override
@@ -619,14 +621,14 @@ class TkFace extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors ?? const [Color(0xFFFFB199), Color(0xFFE8634A)]),
-      ),
-      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.34, weight: 700, color: const Color(0xFFFFFFFF))),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceGrey(context)),
+      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: TkLook.of(context).icon)),
     ),
   );
 }
+
+/// The grey of a face with no photo (calm).
+Color tkFaceGrey(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? const Color(0xFF2A3A33) : const Color(0xFFDFE5E7);
 
 /// Small bars, one a stretch (an hour), the one picked out full and the
 /// rest soft: a tile's chart.
