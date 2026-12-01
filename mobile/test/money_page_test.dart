@@ -174,12 +174,17 @@ void main() {
               }),
               '/v1/settings/receive-money' => ok(
                 provider != null
-                    ? {'on': false, 'available': true, 'plan': true, 'default_owner_type': 'client_end_business'}
+                    ? {'on': false, 'available': provider['wallet']?['available'] ?? true, 'plan': true, 'default_owner_type': 'client_end_business', 'two_approvers_above_kobo': 0}
                     : {
                         'on': true,
+                        'available': true,
+                        'plan': true,
+                        'default_owner_type': 'client_end_business',
+                        'two_approvers_above_kobo': 0,
                         'account': {'account_number': '9900000001', 'bank_name': 'Wema Bank', 'account_name': 'Ada’s Kitchen'},
                       },
               ),
+              '/v1/receive-money/balance' => ok({'available_kobo': 12534050, 'ledger_kobo': 12534050, 'currency': 'NGN', 'at': '2026-11-12T10:58:00Z'}),
               '/v1/saved/provider' => provider == null ? null : ok(provider),
               '/v1/money/exports/log' => http.Response('date,amount\n', 200, headers: {'content-type': 'text/csv'}),
               '/v1/money/leaks' => ok({
@@ -233,7 +238,8 @@ void main() {
     expect(find.text('₦1,000 more coming in'), findsOneWidget);
     expect(find.text('₦38,000'), findsOneWidget, reason: 'kept');
     expect(find.text('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
-    expect(find.text('9900 000 001'), findsOneWidget);
+    expect(find.text('9900 000 001'), findsOneWidget, reason: 'the wallet’s number at the top');
+    expect(find.text('₦125,340.50'), findsOneWidget, reason: 'its balance');
     expect(find.text('1 payment not matched'), findsOneWidget);
     expect(find.text('Fees taken'), findsOneWidget);
     expect(find.text('₦750'), findsOneWidget);
@@ -413,9 +419,8 @@ void main() {
     expect(from.controller.text, '2026-11-01', reason: 'this month’s first day, not 1 October');
   });
 
-  testWidgets('M8 fixes 26, 27, 28: the account card says where withdrawals are; names used before offered; the tab has no Back', (t) async {
+  testWidgets('M8 fixes 27, 28: names used before offered; the tab has no Back', (t) async {
     await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now, tab: true));
-    expect(find.text('Your balance and withdrawals are on the web, under Settings, Payments.'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing);
     await open(t, (c) => MoneyEntriesPage(auth: c.auth, now: () => _now));
     expect(find.text('Used before:'), findsOneWidget);
@@ -424,24 +429,22 @@ void main() {
     expect(find.text('paystack/main'), findsWidgets);
   });
 
-  testWidgets('Get paid: an owner with no payments account opens a Taskiem wallet, or connects one on the web', (t) async {
+  testWidgets('no wallet: an owner is offered a Taskiem wallet at the top, or connects an account on the web', (t) async {
     const providers = [
       {'id': 'paystack', 'name': 'Paystack'},
       {'id': 'flutterwave', 'name': 'Flutterwave'},
     ];
-    // The wallet offered: Receive money with Taskiem opens its sheet.
+    // The wallet offered: Open a wallet opens its sheet.
     await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
       'connected': null,
       'owner': true,
       'wallet': {'available': true, 'plan': true},
       'providers': providers,
     });
-    expect(find.text('Get paid'), findsOneWidget);
-    expect(find.text('I already have an account'), findsOneWidget);
-    expect(find.text('Paystack, Flutterwave, on the web'), findsOneWidget);
-    await looks(t, 'money-get-paid');
-    await t.ensureVisible(find.text('Receive money with Taskiem'));
-    await t.tap(find.text('Receive money with Taskiem'));
+    expect(find.text('Open a Taskiem wallet'), findsOneWidget);
+    expect(find.bySemanticsLabel('I already have an account: Paystack, Flutterwave, on the web'), findsOneWidget);
+    await looks(t, 'money-no-wallet');
+    await t.tap(find.text('Open a wallet'));
     await settle(t);
     expect(find.text('Open a Taskiem wallet'), findsWidgets, reason: 'the wallet sheet opens');
 
@@ -452,18 +455,14 @@ void main() {
       'wallet': {'available': false, 'plan': true},
       'providers': providers,
     });
-    expect(find.text('Get paid'), findsOneWidget);
-    expect(find.text('Receive money with Taskiem'), findsNothing);
-    expect(find.text('Connect a payments account'), findsOneWidget);
+    expect(find.text('No wallet yet'), findsOneWidget);
+    expect(find.text('Open a wallet'), findsNothing);
+    expect(find.text('Connect an account'), findsOneWidget);
 
-    // A business with a payments account, or someone not an owner: nothing.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
-      'connected': {'channel': 'paystack/main', 'name': 'Paystack', 'wallet': false},
-      'owner': true,
-    });
-    expect(find.text('Get paid'), findsNothing);
+    // Someone not an owner: who to ask, no buttons.
     await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {'connected': null, 'owner': false});
-    expect(find.text('Get paid'), findsNothing);
+    expect(find.textContaining('Ask an owner'), findsOneWidget);
+    expect(find.text('Connect an account'), findsNothing);
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -474,6 +473,15 @@ void main() {
         also: (req) async => switch (req.url.path) {
           '/v1/money/summary' => ok(_summary),
           '/v1/money/unmatched' => ok({'payments': []}),
+          '/v1/settings/receive-money' => ok({
+            'on': true,
+            'available': true,
+            'plan': true,
+            'default_owner_type': 'client_end_business',
+            'two_approvers_above_kobo': 0,
+            'account': {'account_number': '9900000001', 'bank_name': 'Wema Bank', 'account_name': 'Ada’s Kitchen'},
+          }),
+          '/v1/receive-money/balance' => ok({'available_kobo': 12534050, 'ledger_kobo': 12984050, 'currency': 'NGN', 'at': '2026-11-12T10:58:00Z'}),
           '/v1/money/leaks' => ok({
             'leaks': [
               {'id': 'K1', 'kind': 'overdue', 'amount_kobo': 50000, 'detail': 'overdue', 'status': 'open', 'opened_at': '2026-11-10T09:00:00Z'},

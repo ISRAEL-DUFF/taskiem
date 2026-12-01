@@ -109,7 +109,11 @@ class TkFilterBar extends StatelessWidget {
     required this.onRemove,
     this.onClear,
     this.padding = EdgeInsets.zero,
+    this.allWords = 'all categories',
   });
+
+  /// What "Filters" is said as when none is on ("Filters: all categories").
+  final String allWords;
 
   /// The filters on, as their keys and names, in the list's order.
   final List<(String, String)> chosen;
@@ -134,7 +138,7 @@ class TkFilterBar extends StatelessWidget {
                   icon: 'b-filter',
                   badge: n,
                   raised: true,
-                  semantics: n == 0 ? 'Filters: all categories' : 'Filters, $n on',
+                  semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on',
                   onPressed: onOpen,
                 ),
                 const Spacer(),
@@ -195,6 +199,55 @@ class TkFilterChip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One of a few choices inside a filters sheet (a date range, money in or
+/// out, a status), as pills that wrap onto more lines rather than scroll:
+/// the one chosen pine (lime in the dark), the rest soft.
+class TkChoiceChips<T> extends StatelessWidget {
+  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick});
+
+  /// What a screen reader hears the group as.
+  final String label;
+  final List<(T, String)> chips;
+  final T on;
+  final ValueChanged<T> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      container: true,
+      label: label,
+      explicitChildNodes: true,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (v, words) in chips)
+            TapArea(
+              child: Semantics(
+                button: true,
+                selected: v == on,
+                label: words,
+                excludeSemantics: true,
+                onTap: () => onPick(v),
+                child: TkPress(
+                  onTap: () => onPick(v),
+                  scale: 0.95,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(color: v == on ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(words, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: v == on ? t.primaryText : t.text)),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

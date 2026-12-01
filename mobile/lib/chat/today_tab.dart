@@ -33,6 +33,8 @@ import 'money_page.dart' show MoneyPage, hourWords, lagosDate;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'pages_page.dart' show pinnedPageRows;
 import 'team_pages.dart' show StaffPage, TasksPage;
+import 'transactions_page.dart' show MoneyTransactionsPage;
+import 'wallet_page.dart' show WalletPage;
 import 'words.dart' show naira;
 import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers;
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkInitials;
@@ -660,6 +662,19 @@ class _TodayTabState extends State<TodayTab> with Polling {
         // No way to sign in on a new phone yet (sign_in_way.dart): until one is added.
         if (needsSignInWay(_auth)) SignInWayCallout(auth: _auth, backLabel: 'Back to Today'),
         ?top,
+        // The wallet and its transactions, one press from Today (founder,
+        // 1 December 2026), for those who see the money.
+        if (day != null && _auth.can('invoice.read'))
+          TkButtonRow([
+            TkSmallButton(label: 'Wallet', icon: 'b-bank', raised: true, semantics: 'Open the wallet', onPressed: () => _go(WalletPage(auth: _auth, backLabel: 'Back to Today', now: widget.now))),
+            TkSmallButton(
+              label: 'Transactions',
+              icon: 'b-swap',
+              raised: true,
+              semantics: 'Open transactions',
+              onPressed: () => _go(MoneyTransactionsPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)),
+            ),
+          ]),
         if (tiles.isNotEmpty) TkHighlights(tiles: tiles),
         // What would you like to do? (menus-everywhere.md §5): the topics
         // used most, two rows of tiles; a tile's rows in a sheet, done
