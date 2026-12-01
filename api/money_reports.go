@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -92,7 +93,9 @@ func (s *Server) moneySummary(w http.ResponseWriter, r *http.Request) {
 
 // moneyExport serves GET /v1/money/exports/{log|invoices|journal} as a
 // CSV download. The invoices export names customers only for people with
-// pii.reveal who ask with ?reveal=true, which is audited.
+// pii.reveal who ask with ?reveal=true, which is audited. The log takes
+// the Transactions page's filters (direction, channel, status, matched,
+// q), and ?format=pdf makes it a statement (money_statement.go).
 func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 	kind := chi.URLParam(r, "kind")
 	switch kind {
@@ -106,18 +109,46 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	q := r.URL.Query()
+	format := q.Get("format")
+	if format != "" && format != "csv" && (format != "pdf" || kind != "log") {
+		s.fail(w, r, fmt.Errorf("%w: format is csv, or pdf for the log", errBadRequest))
+		return
+	}
+	var f moneyreport.Filter
+	if kind == "log" {
+		f = moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status")}
+	} else {
+		for _, k := range []string{"direction", "channel", "matched", "q", "status"} {
+			if q.Has(k) {
+				s.fail(w, r, fmt.Errorf("%w: %s is for the log", errBadRequest, k))
+				return
+			}
+		}
+	}
 	p := principalFrom(r.Context())
-	reveal := kind == "invoices" && r.URL.Query().Get("reveal") == "true"
+	reveal := kind == "invoices" && q.Get("reveal") == "true"
 	if reveal && !p.Can(PermPIIReveal) {
 		writeErr(w, http.StatusForbidden, "requires "+PermPIIReveal)
 		return
 	}
 	var buf bytes.Buffer
+	var out []byte
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		switch kind {
-		case "log":
-			err = moneyreport.ExportLog(r.Context(), tx, p.TenantID, from, to, &buf)
-		case "journal":
+		switch {
+		case kind == "log" && format == "pdf":
+			sf := f
+			sf.From, sf.To = &from, &to
+			business, totals, rows, err := statementOf(r.Context(), tx, p.TenantID, sf)
+			if err != nil {
+				return err
+			}
+			if out, err = renderMoneyStatement(business, from, to, f, totals, rows, time.Now()); err != nil {
+				return err
+			}
+		case kind == "log":
+			err = moneyreport.ExportLogOf(r.Context(), tx, p.TenantID, from, to, f, &buf)
+		case kind == "journal":
 			err = moneyreport.ExportJournal(r.Context(), tx, p.TenantID, from, to, &buf)
 		default:
 			var name func(uuid.UUID) string
@@ -135,15 +166,29 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return auditTx(r, tx, "money.export", kind, map[string]any{"from": from.Format("2006-01-02"), "to": to.AddDate(0, 0, -1).Format("2006-01-02"), "reveal": reveal})
+		detail := map[string]any{"from": from.Format("2006-01-02"), "to": to.AddDate(0, 0, -1).Format("2006-01-02"), "reveal": reveal}
+		if format == "pdf" {
+			detail["format"] = "pdf"
+		}
+		if f.Narrowed() {
+			// What narrowed it, never the words searched (they may name someone).
+			detail["filtered"] = map[string]any{"direction": f.Direction, "channel": f.Channel, "status": f.Status, "matched": f.Matched, "search": strings.TrimSpace(f.Search) != ""}
+		}
+		return auditTx(r, tx, "money.export", kind, detail)
 	}); err != nil {
-		s.fail(w, r, err)
+		s.fail(w, r, badFilter(err))
 		return
 	}
-	name := fmt.Sprintf("%s-%s-to-%s.csv", kind, from.Format("2006-01-02"), to.AddDate(0, 0, -1).Format("2006-01-02"))
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	stem := fmt.Sprintf("%s-to-%s", from.Format("2006-01-02"), to.AddDate(0, 0, -1).Format("2006-01-02"))
 	w.Header().Set("Cache-Control", "no-store")
+	if format == "pdf" {
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `attachment; filename="statement-`+stem+`.pdf"`)
+		_, _ = w.Write(out) //nolint:gosec // a PDF made here from the business's own money log, sent as application/pdf with nosniff
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+kind+"-"+stem+`.csv"`)
 	_, _ = w.Write(buf.Bytes())
 }
 

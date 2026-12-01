@@ -2204,8 +2204,8 @@ class TaskiemApi {
   }
 
   /// The money log, newest first (`GET /v1/money/entries`)
-  Future<ListMoneyEntriesResponse> listMoneyEntries({String? limit, String? before, String? movements, String? direction, String? channel, String? from, String? to, String? matched, String? q, String? cursor}) async {
-    final j = await _t.send('GET', '/v1/money/entries', query: {'limit': ?limit, 'before': ?before, 'movements': ?movements, 'direction': ?direction, 'channel': ?channel, 'from': ?from, 'to': ?to, 'matched': ?matched, 'q': ?q, 'cursor': ?cursor});
+  Future<ListMoneyEntriesResponse> listMoneyEntries({String? limit, String? before, String? movements, String? direction, String? channel, String? from, String? to, String? matched, String? status, String? q, String? cursor}) async {
+    final j = await _t.send('GET', '/v1/money/entries', query: {'limit': ?limit, 'before': ?before, 'movements': ?movements, 'direction': ?direction, 'channel': ?channel, 'from': ?from, 'to': ?to, 'matched': ?matched, 'status': ?status, 'q': ?q, 'cursor': ?cursor});
     return ListMoneyEntriesResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -2470,6 +2470,18 @@ class TaskiemApi {
   Future<FingerprintPayConfirmResponse> fingerprintPayConfirm({required FingerprintPayConfirmRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/payments/${Uri.encodeComponent(id)}/fingerprint/confirm', body: body.toJson());
     return FingerprintPayConfirmResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Receiving money with Taskiem (`GET /v1/settings/receive-money`)
+  Future<ReceiveMoney> getReceiveMoney() async {
+    final j = await _t.send('GET', '/v1/settings/receive-money');
+    return ReceiveMoney.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// What the business's Taskiem wallet holds now (`GET /v1/receive-money/balance`)
+  Future<GetReceiveMoneyBalanceResponse> getReceiveMoneyBalance() async {
+    final j = await _t.send('GET', '/v1/receive-money/balance');
+    return GetReceiveMoneyBalanceResponse.fromJson(j as Map<String, dynamic>);
   }
 }
 
@@ -23707,5 +23719,184 @@ class FingerprintPayConfirmResponse {
 
   Map<String, dynamic> toJson() => {
         'payment': payment.toJson(),
+      };
+}
+
+/// Receiving money with Taskiem (decision 0052).
+class ReceiveMoney {
+  const ReceiveMoney({this.account, this.accountProblem, required this.available, this.connection, required this.defaultOwnerType, this.mode, required this.on, this.ownerType, required this.plan, this.planNote, this.sweep, required this.twoApproversAboveKobo, this.withdrawTo, this.withdrawWaiting, this.withdrawWorkflowId});
+
+  /// The business's own account number; transfers to it reach To match.
+  final ReceiveMoneyAccount? account;
+  /// Why iswallet has not issued the number yet, in its words.
+  final String? accountProblem;
+  /// This Taskiem holds its own iswallet client.
+  final bool available;
+  /// iswallet/taskiem.
+  final String? connection;
+  final String defaultOwnerType;
+  final String? mode;
+  final bool on;
+  final String? ownerType;
+  /// The business's plan includes it.
+  final bool plan;
+  final String? planNote;
+  final ReceiveMoneySweep? sweep;
+  final int twoApproversAboveKobo;
+  final ReceiveMoneyWithdrawTo? withdrawTo;
+  /// What a change to withdrawals still waits for (a second person under
+  /// four-eyes, a promotion to a gated prod); the account and rule before stay
+  /// in force until then.
+  final String? withdrawWaiting;
+  final String? withdrawWorkflowId;
+
+  factory ReceiveMoney.fromJson(Map<String, dynamic> j) => ReceiveMoney(
+        account: j['account'] == null ? null : ReceiveMoneyAccount.fromJson(j['account'] as Map<String, dynamic>),
+        accountProblem: j['account_problem'] == null ? null : j['account_problem'] as String,
+        available: j['available'] as bool,
+        connection: j['connection'] == null ? null : j['connection'] as String,
+        defaultOwnerType: j['default_owner_type'] as String,
+        mode: j['mode'] == null ? null : j['mode'] as String,
+        on: j['on'] as bool,
+        ownerType: j['owner_type'] == null ? null : j['owner_type'] as String,
+        plan: j['plan'] as bool,
+        planNote: j['plan_note'] == null ? null : j['plan_note'] as String,
+        sweep: j['sweep'] == null ? null : ReceiveMoneySweep.fromJson(j['sweep'] as Map<String, dynamic>),
+        twoApproversAboveKobo: (j['two_approvers_above_kobo'] as num).toInt(),
+        withdrawTo: j['withdraw_to'] == null ? null : ReceiveMoneyWithdrawTo.fromJson(j['withdraw_to'] as Map<String, dynamic>),
+        withdrawWaiting: j['withdraw_waiting'] == null ? null : j['withdraw_waiting'] as String,
+        withdrawWorkflowId: j['withdraw_workflow_id'] == null ? null : j['withdraw_workflow_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account': ?account?.toJson(),
+        'account_problem': ?accountProblem,
+        'available': available,
+        'connection': ?connection,
+        'default_owner_type': defaultOwnerType,
+        'mode': ?mode,
+        'on': on,
+        'owner_type': ?ownerType,
+        'plan': plan,
+        'plan_note': ?planNote,
+        'sweep': ?sweep?.toJson(),
+        'two_approvers_above_kobo': twoApproversAboveKobo,
+        'withdraw_to': ?withdrawTo?.toJson(),
+        'withdraw_waiting': ?withdrawWaiting,
+        'withdraw_workflow_id': ?withdrawWorkflowId,
+      };
+}
+
+/// The business's own account number; transfers to it reach To match.
+class ReceiveMoneyAccount {
+  const ReceiveMoneyAccount({this.accountName, required this.accountNumber, this.bankName});
+
+  final String? accountName;
+  final String accountNumber;
+  final String? bankName;
+
+  factory ReceiveMoneyAccount.fromJson(Map<String, dynamic> j) => ReceiveMoneyAccount(
+        accountName: j['account_name'] == null ? null : j['account_name'] as String,
+        accountNumber: j['account_number'] as String,
+        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': ?accountName,
+        'account_number': accountNumber,
+        'bank_name': ?bankName,
+      };
+}
+
+/// Sending what the wallet holds to the saved bank account automatically:
+/// weekly, or whenever the wallet holds more than an amount (checked hourly).
+/// No approval: the money only goes to the account written into the sweep's
+/// workflow, which changes with the withdrawal one.
+class ReceiveMoneySweep {
+  const ReceiveMoneySweep({required this.aboveKobo, this.day, required this.feeAllowanceKobo, required this.keepKobo, required this.minimumKobo, required this.mode, this.time, this.waiting, this.workflowId});
+
+  final int aboveKobo;
+  final String? day;
+  /// What each sweep leaves for the bank's fee on the transfer
+  final int feeAllowanceKobo;
+  final int keepKobo;
+  /// The least one sweep sends
+  final int minimumKobo;
+  final String mode;
+  /// HH:MM, Lagos time
+  final String? time;
+  /// What a change to the sweep still waits for (a second person under
+  /// four-eyes, a promotion to a gated prod).
+  final String? waiting;
+  final String? workflowId;
+
+  factory ReceiveMoneySweep.fromJson(Map<String, dynamic> j) => ReceiveMoneySweep(
+        aboveKobo: (j['above_kobo'] as num).toInt(),
+        day: j['day'] == null ? null : j['day'] as String,
+        feeAllowanceKobo: (j['fee_allowance_kobo'] as num).toInt(),
+        keepKobo: (j['keep_kobo'] as num).toInt(),
+        minimumKobo: (j['minimum_kobo'] as num).toInt(),
+        mode: j['mode'] as String,
+        time: j['time'] == null ? null : j['time'] as String,
+        waiting: j['waiting'] == null ? null : j['waiting'] as String,
+        workflowId: j['workflow_id'] == null ? null : j['workflow_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'above_kobo': aboveKobo,
+        'day': ?day,
+        'fee_allowance_kobo': feeAllowanceKobo,
+        'keep_kobo': keepKobo,
+        'minimum_kobo': minimumKobo,
+        'mode': mode,
+        'time': ?time,
+        'waiting': ?waiting,
+        'workflow_id': ?workflowId,
+      };
+}
+
+class ReceiveMoneyWithdrawTo {
+  const ReceiveMoneyWithdrawTo({required this.accountName, required this.accountNumber, required this.bankCode, this.bankName});
+
+  final String accountName;
+  final String accountNumber;
+  final String bankCode;
+  final String? bankName;
+
+  factory ReceiveMoneyWithdrawTo.fromJson(Map<String, dynamic> j) => ReceiveMoneyWithdrawTo(
+        accountName: j['account_name'] as String,
+        accountNumber: j['account_number'] as String,
+        bankCode: j['bank_code'] as String,
+        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': accountName,
+        'account_number': accountNumber,
+        'bank_code': bankCode,
+        'bank_name': ?bankName,
+      };
+}
+
+class GetReceiveMoneyBalanceResponse {
+  const GetReceiveMoneyBalanceResponse({required this.at, required this.availableKobo, required this.currency, required this.ledgerKobo});
+
+  final DateTime at;
+  final int availableKobo;
+  final String currency;
+  final int ledgerKobo;
+
+  factory GetReceiveMoneyBalanceResponse.fromJson(Map<String, dynamic> j) => GetReceiveMoneyBalanceResponse(
+        at: DateTime.parse(j['at'] as String),
+        availableKobo: (j['available_kobo'] as num).toInt(),
+        currency: j['currency'] as String,
+        ledgerKobo: (j['ledger_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'available_kobo': availableKobo,
+        'currency': currency,
+        'ledger_kobo': ledgerKobo,
       };
 }

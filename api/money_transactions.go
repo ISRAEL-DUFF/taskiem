@@ -21,10 +21,11 @@ import (
 
 // movementFilter reads the Transactions page's filters: direction (in,
 // out), channel, from and to (Lagos days, to inclusive), matched (yes,
-// no) and q (words or an amount).
+// no), status (settled, pending, failed, reversed) and q (words or an
+// amount).
 func movementFilter(r *http.Request) (moneyreport.Filter, error) {
 	q := r.URL.Query()
-	f := moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q")}
+	f := moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status")}
 	if v := q.Get("from"); v != "" {
 		t, err := moneyreport.ParseDay(v)
 		if err != nil {

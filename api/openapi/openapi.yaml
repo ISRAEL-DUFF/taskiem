@@ -3205,6 +3205,13 @@ paths:
         schema:
           type: string
           enum: ["yes", "no"]
+      - name: status
+        in: query
+        required: false
+        description: "With movements. The movement's latest status only: settled (successful), pending, failed or reversed."
+        schema:
+          type: string
+          enum: [settled, pending, failed, reversed]
       - name: q
         in: query
         required: false
@@ -3627,7 +3634,7 @@ paths:
       tags:
       - Invoices
       summary: Export the money log, invoices or a journal
-      description: "A CSV of the period: log (one line per movement, its latest status), invoices (sent in the period; customers named only with reveal), or journal (double-entry postings, debits equal to credits). Audited."
+      description: "A CSV of the period: log (one line per movement, its latest status), invoices (sent in the period; customers named only with reveal), or journal (double-entry postings, debits equal to credits). The log takes the Transactions page's filters (direction, channel, status, matched, q, as GET /v1/money/entries?movements=true; refused for the others), and with format=pdf it is a statement: the business, the period and the filters, money in, out, net and fees, then each movement oldest first, at most 2,000 (400 beyond, to choose a shorter period or take the CSV). Who paid is on neither. Audited (money.export, with the filters used but not the words searched)."
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -3663,13 +3670,52 @@ paths:
         schema:
           type: boolean
         description: invoices only, with pii.reveal - the customers' names
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum: [in, out]
+        description: log only - money in or out only
+      - name: channel
+        in: query
+        schema:
+          type: string
+        description: log only - one channel ("paystack/main", "cash")
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [settled, pending, failed, reversed]
+        description: log only - the movement's latest status
+      - name: matched
+        in: query
+        schema:
+          type: string
+          enum: ["yes", "no"]
+        description: log only - counted towards an invoice, order or sale, or settled naira money in counted towards none
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+        description: log only - words or an amount, as the Transactions page's search
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [csv, pdf]
+        description: csv unless given; pdf (the log only) - a statement
       responses:
         '200':
-          description: The CSV
+          description: The CSV, or the log's statement as a PDF
           content:
             text/csv:
               schema:
                 type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/classes:
