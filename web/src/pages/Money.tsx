@@ -259,8 +259,8 @@ export function MoneyOverview() {
                   {!!s.out_pending_kobo && <span className="pending">{naira(s.out_pending_kobo)} more pending</span>}
                 </dd>
               </div>
-              <div className="kept">
-                <dt>Kept</dt>
+              <div className="net">
+                <dt>Net</dt>
                 <dd>{naira(s.in_settled_kobo - s.out_settled_kobo)}</dd>
               </div>
             </dl>

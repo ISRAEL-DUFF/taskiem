@@ -97,7 +97,7 @@ void main() {
     );
   });
 
-  test('what a period is set against, and the money kept against it', () {
+  test('what a period is set against, and the net against it', () {
     String at(String choice, [Period custom = (from: '', to: '')]) {
       final c = comparedWith(choice, periodFor(choice, _now, custom))!;
       return '${c.period.from} ${c.period.to} ${c.words}';
@@ -112,15 +112,15 @@ void main() {
     expect(comparedWith('month', periodFor('month', DateTime.utc(2026, 3, 31, 12)))!.period, (from: '2026-02-01', to: '2026-02-28'), reason: 'a shorter month: to its end');
     expect(comparedWith('custom', (from: '2026-11-05', to: '2026-11-01')), isNull);
     Map<String, dynamic> kept(int inK, int outK) => {'in_settled_kobo': inK, 'out_settled_kobo': outK};
-    expect(keptAgainst(kept(5000000, 1000000), kept(2000000, 500000), 'October, same days'), (words: '₦25,000 more than October, same days', up: true));
-    expect(keptAgainst(kept(1000000, 0), kept(3000000, 0), 'last Thursday'), (words: '₦20,000 less than last Thursday', up: false));
-    expect(keptAgainst(kept(1000000, 0), kept(1005000, 0), 'last Thursday'), (words: 'About the same as last Thursday', up: null));
-    expect(keptAgainst(kept(1000000, 0), kept(0, 0), 'last Thursday'), isNull, reason: 'nothing moved then');
-    expect(keptAgainst(kept(1000000, 0), null, 'last Thursday'), isNull);
-    expect(keptWords('month', periodFor('month', _now)), 'Kept in November');
-    expect(keptWords('last_month', periodFor('last_month', _now)), 'Kept in October');
-    expect(keptWords('week', periodFor('week', _now)), 'Kept this week');
-    expect(keptWords('custom', (from: '2026-11-03', to: '2026-11-05')), startsWith('Kept · '));
+    expect(netAgainst(kept(5000000, 1000000), kept(2000000, 500000), 'October, same days'), (words: '₦25,000 more than October, same days', up: true));
+    expect(netAgainst(kept(1000000, 0), kept(3000000, 0), 'last Thursday'), (words: '₦20,000 less than last Thursday', up: false));
+    expect(netAgainst(kept(1000000, 0), kept(1005000, 0), 'last Thursday'), (words: 'About the same as last Thursday', up: null));
+    expect(netAgainst(kept(1000000, 0), kept(0, 0), 'last Thursday'), isNull, reason: 'nothing moved then');
+    expect(netAgainst(kept(1000000, 0), null, 'last Thursday'), isNull);
+    expect(netWords('month', periodFor('month', _now)), 'Net in November');
+    expect(netWords('last_month', periodFor('last_month', _now)), 'Net in October');
+    expect(netWords('week', periodFor('week', _now)), 'Net this week');
+    expect(netWords('custom', (from: '2026-11-03', to: '2026-11-05')), startsWith('Net · '));
   });
 
   test('leaks, statements, entries and fees in words', () {
@@ -236,7 +236,8 @@ void main() {
     expect(sent.where((s) => s.startsWith('GET /v1/money/summary')).first, 'GET /v1/money/summary from=2026-11-12&to=2026-11-12');
     expect(find.text('₦50,000'), findsWidgets);
     expect(find.text('₦1,000 more coming in'), findsOneWidget);
-    expect(find.text('₦38,000'), findsOneWidget, reason: 'kept');
+    expect(find.text('₦38,000'), findsOneWidget, reason: 'the net');
+    expect(find.text('Net today'), findsOneWidget, reason: 'once "Kept today"');
     expect(find.text('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
     expect(find.text('9900 000 001'), findsOneWidget, reason: 'the wallet’s number at the top');
     expect(find.text('₦125,340.50'), findsOneWidget, reason: 'its balance');

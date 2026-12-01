@@ -200,18 +200,19 @@ int openBucket(List<Map<String, dynamic>> buckets, DateTime now) {
   }
 }
 
-/// The headline's words: "Kept in November", "Kept this week".
-String keptWords(String choice, Period p) => switch (choice) {
-  'today' => 'Kept today',
-  'yesterday' => 'Kept yesterday',
-  'week' => 'Kept this week',
-  'month' || 'last_month' => 'Kept in ${_monthsLong[int.parse(p.from.substring(5, 7)) - 1]}',
-  _ => 'Kept · ${periodWords(p)}',
+/// The headline's words: "Net in November", "Net this week": money in
+/// less money out (called "Kept" until December 2026).
+String netWords(String choice, Period p) => switch (choice) {
+  'today' => 'Net today',
+  'yesterday' => 'Net yesterday',
+  'week' => 'Net this week',
+  'month' || 'last_month' => 'Net in ${_monthsLong[int.parse(p.from.substring(5, 7)) - 1]}',
+  _ => 'Net · ${periodWords(p)}',
 };
 
-/// The money kept against what was kept then: "₦196,000 more than
-/// October, same days", up; null when nothing moved then.
-({String words, bool? up})? keptAgainst(Map<String, dynamic> now, Map<String, dynamic>? then, String thenWords) {
+/// The net against the net then: "₦196,000 more than October, same days",
+/// up; null when nothing moved then.
+({String words, bool? up})? netAgainst(Map<String, dynamic> now, Map<String, dynamic>? then, String thenWords) {
   if (then == null || (_int(then['in_settled_kobo']) == 0 && _int(then['out_settled_kobo']) == 0)) return null;
   final a = _int(now['in_settled_kobo']) - _int(now['out_settled_kobo']);
   final b = _int(then['in_settled_kobo']) - _int(then['out_settled_kobo']);
@@ -647,17 +648,17 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     );
   }
 
-  /// The period's figure as the page's headline: what was kept, counting
-  /// up, what it is set against, and what is still on its way.
+  /// The period's figure as the page's headline: the net (money in less
+  /// money out), counting up, what it is set against, and what is still on its way.
   Widget _headline(BuildContext context, Period p, Map<String, dynamic> s, int inPending, int outPending) {
     final t = TkTheme.tokens(context);
     final c = comparedWith(_choice, p);
-    final vs = c == null || _thenFor != '${c.period.from} ${c.period.to}' ? null : keptAgainst(s, _then, c.words);
+    final vs = c == null || _thenFor != '${c.period.from} ${c.period.to}' ? null : netAgainst(s, _then, c.words);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Column(
         children: [
-          Text(keptWords(_choice, p), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
+          Text(netWords(_choice, p), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: TkCountUp(
