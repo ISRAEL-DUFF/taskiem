@@ -64,6 +64,12 @@ async function editFromMenu(page: Page, words: string) {
   await bubble.hover();
   await bubble.getByRole("button", { name: /^More for/ }).click();
   await bubble.getByTestId("chat-more").getByRole("button", { name: "Edit" }).click();
+  // The edit has begun once its words are in the box and the box has the
+  // focus (a frame later, the cursor put at the end). Typing before that
+  // frame had the cursor moved mid-fill and the new words added to the old.
+  const box = page.getByTestId("chat-pane").getByLabel("Message");
+  await expect(box).toHaveValue(words);
+  await expect(box).toBeFocused();
 }
 
 test("Edit from the menu, Enter saves, Escape cancels, the up arrow, and Edited on both sides", async ({ browser }) => {
