@@ -130,7 +130,7 @@ func statementWhat(m moneyreport.Movement) string {
 	return what
 }
 
-// statementRef is the reference as a person sees it ('' for Taskiem's own
+// statementRef is the reference as a person sees it (empty for Taskiem's own
 // keys, as the app's shownReference).
 func statementRef(ref string) string {
 	if k, _, ok := strings.Cut(ref, ":"); ok {
