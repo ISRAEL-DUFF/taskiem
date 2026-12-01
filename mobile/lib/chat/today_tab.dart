@@ -252,8 +252,12 @@ String usualWords(({int kobo, bool? up}) v, DateTime now) {
 }
 
 class TodayTab extends StatefulWidget {
-  const TodayTab({super.key, required this.auth, this.now, this.onSearch});
+  const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet});
   final Auth auth;
+
+  /// The Wallet tab brought to the front (the home's bar); without it the
+  /// Wallet is pushed over Today.
+  final VoidCallback? onWallet;
 
   /// Search everywhere (menus-everywhere.md §6): its button in the head.
   final VoidCallback? onSearch;
@@ -471,6 +475,13 @@ class _TodayTabState extends State<TodayTab> with Polling {
     );
   }
 
+  /// The Wallet: its tab, else pushed over Today.
+  void _wallet() {
+    final tab = widget.onWallet;
+    if (tab != null) return tab();
+    unawaited(_go(WalletPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)));
+  }
+
   Future<void> _go(Widget page) async {
     await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
     await _load();
@@ -536,7 +547,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
       final vs = versusUsual(kobo, usual, hour);
       top = TkTopCard(
         semanticsLabel: day != null ? 'Money in today. Open Money' : 'Money in today. Open orders',
-        onTap: () => _go(day != null ? MoneyPage(auth: _auth, now: widget.now) : StorefrontOrdersPage(auth: _auth, now: widget.now)),
+        onTap: () => _go(day != null ? MoneyPage(auth: _auth, backLabel: 'Back to Today', now: widget.now) : StorefrontOrdersPage(auth: _auth, now: widget.now)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -666,7 +677,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
         // 1 December 2026), for those who see the money.
         if (day != null && _auth.can('invoice.read'))
           TkButtonRow([
-            TkSmallButton(label: 'Wallet', icon: 'b-bank', raised: true, semantics: 'Open the wallet', onPressed: () => _go(WalletPage(auth: _auth, backLabel: 'Back to Today', now: widget.now))),
+            TkSmallButton(label: 'Wallet', icon: 'b-bank', raised: true, semantics: 'Open the wallet', onPressed: _wallet),
             TkSmallButton(
               label: 'Transactions',
               icon: 'b-swap',

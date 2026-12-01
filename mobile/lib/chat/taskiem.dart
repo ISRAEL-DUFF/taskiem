@@ -667,7 +667,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
     final Widget? page = switch (path) {
       '/bills' => BillsPage(auth: auth),
       '/invoices' => InvoicesPage(auth: auth),
-      '/money' => MoneyPage(auth: auth),
+      '/money' => MoneyPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/schools' || '/schools/payments' => StudentsPage(auth: auth),
       '/schools/debtors' => DebtorsPage(auth: auth),
       '/schools/clearance' => ClearancePage(auth: auth),

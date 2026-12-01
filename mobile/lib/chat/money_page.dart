@@ -1,7 +1,8 @@
-// Money (web Money.tsx, MoneyParts.tsx, ReceiveMoney.tsx ReceiveMoneyCard;
-// lib/money.ts, lib/moneyChart.ts): the wallet's card at the top (its
-// balance, number and actions, opening the Wallet) and Transactions under
-// it; then a period's money in and out, settled
+// Money (web Money.tsx, MoneyParts.tsx; lib/money.ts, lib/moneyChart.ts),
+// pushed from the Wallet card's Money button (the Wallet is the bottom
+// bar's tab since 1 December 2026; the balance and Transactions are
+// there): a period's money in and out, its net (money in less money out,
+// once "Kept"), settled
 // and pending, its bars and where it came from, what to look at (money to
 // match, leaks, fees, invoices paid, money collected for others), by
 // channel and by rider, and its CSV exports through the phone's share
@@ -41,8 +42,6 @@ import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'labels_page.dart' show LabelsPage;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
-import 'transactions_page.dart' show openTransactions;
-import 'wallet_page.dart' show WalletCard, WalletRead, openWallet, readWallet;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
@@ -56,8 +55,9 @@ String _str(Object? v) => v as String? ?? '';
 
 void _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
 
-/// Opens Money.
-void openMoney(BuildContext context, Auth auth) => _push(context, MoneyPage(auth: auth));
+/// Opens Money over [context] (the Wallet's Money button).
+void openMoney(BuildContext context, Auth auth, {String backLabel = 'Back to Wallet', DateTime Function()? now}) =>
+    _push(context, MoneyPage(auth: auth, backLabel: backLabel, now: now));
 
 /// money.ts counted.
 String counted(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
@@ -251,11 +251,12 @@ Widget _problemText(TkTokens t, String text) => Semantics(
 
 /// Money > Overview: a period's money.
 class MoneyPage extends StatefulWidget {
-  const MoneyPage({super.key, required this.auth, this.now, this.tab = false});
+  const MoneyPage({super.key, required this.auth, this.now, this.tab = false, this.backLabel = 'Back to Wallet'});
   final Auth auth;
 
-  /// The bottom bar's Money tab: no Back.
+  /// Shown as a tab's home: no Back.
   final bool tab;
+  final String backLabel;
 
   /// The clock (a test sets it).
   final DateTime Function()? now;
@@ -276,8 +277,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
   String? _error;
   List<Map<String, dynamic>> _waiting = const [];
 
-  /// The wallet's card: its balance and number, or the offer of one.
-  WalletRead? _wallet;
   int _asked = 0;
 
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -348,8 +347,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     } on Object {
       // Nothing waiting, as far as is known.
     }
-    final w = await readWallet(widget.auth);
-    if (mounted) setState(() => _wallet = w);
   }
 
   void _choose(String v) {
@@ -391,6 +388,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
       return TkScreen(
         title: 'Money',
         back: !widget.tab,
+        backLabel: widget.backLabel,
         compact: true,
         children: [
           TkSection(
@@ -417,6 +415,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     return TkScreen(
       title: 'Money',
       back: !widget.tab,
+      backLabel: widget.backLabel,
       compact: true,
       actions: [if (problem == null) TkHeadButton(icon: 'file', label: 'Download as a spreadsheet', onTap: _exports)],
       onRefresh: () async {
@@ -424,21 +423,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         await _loadSide();
       },
       children: [
-        // The wallet first, as a bank's app opens on the account; then
-        // Transactions, one press away.
-        WalletCard(auth: widget.auth, read: _wallet, onOpen: () => openWallet(context, widget.auth, now: widget.now), onChanged: _loadSide, now: widget.now),
-        TkSection(
-          inset: 56,
-          children: [
-            TkListRow(
-              title: 'Transactions',
-              sub: 'Every payment in and out: search, filter, export',
-              icon: 'b-swap',
-              square: look.teal,
-              onTap: () => openTransactions(context, widget.auth, now: widget.now),
-            ),
-          ],
-        ),
         TkChips<String>(
           label: 'Period',
           chips: [for (final (v, words) in periodChoices) (v, v == 'custom' ? 'Pick dates' : words)],
@@ -659,6 +643,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
       child: Column(
         children: [
           Text(netWords(_choice, p), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
+          Text('Money in − money out', semanticsLabel: 'Money in less money out', textAlign: TextAlign.center, style: tkText(size: 12, color: t.muted)),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: TkCountUp(

@@ -5,11 +5,13 @@
 // eye that hides it on this phone; the ledger when it differs; when it was
 // read), the wallet's own account number with Copy and Share, and four
 // actions: Add money (the number, to transfer to), Send (the Pay sheet),
-// Transactions and Statement (a PDF or CSV). Under it the last few
-// transactions with See all, and the wallet's settings (withdrawals,
-// automatic transfers) on the web. A business with no wallet is offered
-// one (Open a Taskiem wallet) or an account it already has. Money shows
-// the same card at its top (WalletCard), opening this page.
+// Money (the Money page: invoices, bills, statements, fees…) and Statement
+// (a PDF or CSV). Under it the last few transactions with See all, and the
+// wallet's settings (withdrawals, automatic transfers) on the web. A
+// business with no wallet is offered one (Open a Taskiem wallet) or an
+// account it already has. Since 1 December 2026 (the founder) this is the
+// bottom bar's Wallet tab, in Money's old place; Money (the period's
+// figures, invoices, bills…) is pushed from the card's Money button.
 //
 // Only a business has a wallet: a person's own Taskiem (taskiem-for-
 // everyone) holds no money, so You has no Wallet.
@@ -34,9 +36,11 @@ import '../kit/sheet.dart' show TkLines, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chat_link_page.dart' show shareWords;
+import 'money_page.dart' show openMoney;
 import 'pay_chip.dart' show payFormsOf;
 import 'pay_sheet.dart' show PaySheet;
 import 'saved_accounts.dart' show OpenWalletSheet;
+import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
 import 'words.dart' show naira;
 
@@ -201,7 +205,7 @@ void _web(BuildContext context, Auth auth, String path) {
 // --- the card ---
 
 /// The wallet's card: its balance, number and actions; with no wallet, the
-/// offer of one. On Money, [onOpen] opens the Wallet.
+/// offer of one. [onOpen], where given, puts "Wallet →" on it.
 class WalletCard extends StatefulWidget {
   const WalletCard({super.key, required this.auth, required this.read, this.onOpen, this.onChanged, this.now});
   final Auth auth;
@@ -254,11 +258,14 @@ class _WalletCardState extends State<WalletCard> {
               }
             : null,
       ),
+      // Money: the period's money in and out, and where to go for the
+      // rest (invoices, bills, a statement, fees); Transactions is the
+      // Wallet's See all.
       (
-        icon: 'b-swap',
-        label: 'Transactions',
-        semantics: 'Transactions',
-        onTap: () => openTransactions(context, auth, channel: w.hasWallet ? walletChannel : '', backLabel: widget.onOpen == null ? 'Back to Wallet' : 'Back to Money', now: widget.now),
+        icon: 'b-money',
+        label: 'Money',
+        semantics: 'Money: money in and out, invoices, bills',
+        onTap: () => openMoney(context, auth, now: widget.now),
       ),
       (
         icon: 'b-download',
@@ -363,14 +370,18 @@ class _NoWallet extends StatelessWidget {
 
 // --- the page ---
 
-/// Opens the Wallet.
-void openWallet(BuildContext context, Auth auth, {String backLabel = 'Back to Money', DateTime Function()? now}) =>
+/// Opens the Wallet over [context] (the bottom bar's Wallet tab is the
+/// usual way there).
+void openWallet(BuildContext context, Auth auth, {String backLabel = 'Back', DateTime Function()? now}) =>
     Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => WalletPage(auth: auth, backLabel: backLabel, now: now)));
 
 class WalletPage extends StatefulWidget {
-  const WalletPage({super.key, required this.auth, this.backLabel = 'Back to Money', this.now});
+  const WalletPage({super.key, required this.auth, this.backLabel = 'Back', this.now, this.tab = false});
   final Auth auth;
   final String backLabel;
+
+  /// The bottom bar's Wallet tab: no Back.
+  final bool tab;
   final DateTime Function()? now;
 
   @override
@@ -382,9 +393,15 @@ class _WalletPageState extends State<WalletPage> {
   List<Movement>? _recent;
   String? _error;
 
+  /// Someone who may see stock but not the money (table.read without
+  /// invoice.read): only Things we have, as on the web, and nothing of the
+  /// money is read.
+  bool get _thingsOnly => thingsOnly(widget.auth);
+
   @override
   void initState() {
     super.initState();
+    if (_thingsOnly) return;
     _load();
   }
 
@@ -416,11 +433,31 @@ class _WalletPageState extends State<WalletPage> {
     final r = w?.receive;
     final to = r?.withdrawTo;
     final channel = w?.hasWallet ?? false ? walletChannel : '';
+    if (_thingsOnly) {
+      final t = TkTheme.tokens(context);
+      return TkPageScreen(
+        title: 'Wallet',
+        titleSize: 30,
+        back: !widget.tab,
+        backLabel: widget.backLabel,
+        children: [
+          TkSection(
+            title: 'Go to',
+            inset: 56,
+            children: [
+              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth)))),
+            ],
+          ),
+          Text('The money itself is for those who manage it.', style: tkText(size: 13, color: t.muted)),
+        ],
+      );
+    }
     return TkPageScreen(
       title: 'Wallet',
       titleSize: 30,
+      back: !widget.tab,
       backLabel: widget.backLabel,
-      description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it. Withdrawals and automatic transfers to your bank are set on the web, under Settings, Payments.',
+      description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it; Money, for the period’s money in and out, invoices, bills, statements and fees. Withdrawals and automatic transfers to your bank are set on the web, under Settings, Payments.',
       onRefresh: _load,
       children: [
         WalletCard(auth: widget.auth, read: w, onChanged: _load, now: widget.now),

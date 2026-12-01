@@ -1,7 +1,7 @@
 // The Wallet (docs/spec/transactions-page.md, "The wallet"): the balance
 // on its card with an eye that hides it on this phone, the wallet's own
 // number with Copy and Share, Add money, Send (for those who may pay),
-// Transactions and Statement; the last transactions with See all; with no
+// Money and Statement; the last transactions with See all; with no
 // wallet, the offer of one; a balance that could not be read said so.
 
 import 'dart:convert';
@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chat_link_page.dart' show shareWords;
+import 'package:taskiem/chat/money_page.dart' show MoneyPage;
 import 'package:taskiem/chat/transactions_page.dart' show TxExportSheet;
 import 'package:taskiem/chat/wallet_page.dart';
 import 'package:taskiem/kit/balance.dart' show tkHiddenAmount, tkSpacedNumber;
@@ -87,7 +88,8 @@ void main() {
     addTearDown(t.view.reset);
     final sent = <String>[];
     final auth = signIn(sent, wallet: wallet, balance: balance);
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now)));
+    // As the bottom bar's tab shows it.
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now, tab: true)));
     await settle(t);
     return (sent, auth);
   }
@@ -147,11 +149,35 @@ void main() {
     await t.tap(find.bySemanticsLabel('Close'));
     await t.pumpAndSettle();
 
-    // Transactions: the list, of the wallet.
-    await t.tap(find.bySemanticsLabel('Transactions').first);
+    // Transactions: the list, of the wallet, from See all.
+    expect(find.bySemanticsLabel('Transactions'), findsNothing, reason: 'Money in its place on the card');
+    await t.tap(find.bySemanticsLabel('See all transactions'));
     await settle(t);
     expect(sent.last, 'GET /v1/money/entries movements=true&channel=iswallet%2Ftaskiem');
     expect(find.bySemanticsLabel('Remove Taskiem wallet'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Back to Wallet').last);
+    await settle(t);
+
+    // Money: pushed over the Wallet, Back to Wallet.
+    await t.tap(find.bySemanticsLabel('Money: money in and out, invoices, bills'));
+    await settle(t);
+    expect(find.byType(MoneyPage), findsOneWidget);
+    expect(find.text('Bank statement'), findsOneWidget, reason: 'Money’s Go to');
+    await t.tap(find.bySemanticsLabel('Back to Wallet').last);
+    await settle(t);
+    expect(find.byType(MoneyPage), findsNothing);
+  });
+
+  testWidgets('the Wallet as the bottom bar’s tab: no Back', (t) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = const Size(390, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: signIn([]), now: () => _now, tab: true)));
+    await settle(t);
+    expect(find.bySemanticsLabel('Back'), findsNothing);
+    expect(find.text('Wallet'), findsWidgets);
+    expect(find.text('₦125,340.50'), findsOneWidget);
   });
 
   testWidgets('the eye hides the balance, and this phone remembers', (t) async {

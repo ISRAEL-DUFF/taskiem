@@ -3,7 +3,7 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, pages }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, pages, money }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
 enum YouPage { chats, chat, newChat, orders, order, discover, business, person, requests, request, standing, group, groupInvites }
@@ -101,8 +101,12 @@ YouRoute? _youRouteOf(String path) {
   return (name: uri.path, filters: filtersOf(uri.queryParameters['filters']));
 }
 
-/// The tabs: Chats, Today, Money, Orders.
-const tabChats = 0, tabToday = 1, tabMoney = 2, tabOrders = 3;
+/// The tabs: Chats, Today, Wallet, Orders.
+const tabChats = 0, tabToday = 1, tabWallet = 2, tabOrders = 3;
+
+/// The Wallet tab, in Money's old place (1 December 2026): what a link to
+/// Money, its invoices, bills, payments or payroll opens under.
+const tabMoney = tabWallet;
 
 typedef AppRoute = ({int tab, RouteScreen screen, String id});
 
@@ -187,6 +191,7 @@ AppRoute routeOf(String path) {
   if (p.startsWith('/trade-orders') || p.startsWith('/storefront/orders') || p.startsWith('/purchases')) {
     return (tab: tabOrders, screen: RouteScreen.none, id: '');
   }
-  if (p.startsWith('/bills') || p.startsWith('/invoices') || p.startsWith('/money')) return (tab: tabMoney, screen: RouteScreen.none, id: '');
+  // Money (its figures, invoices and bills) is pushed over the Wallet tab.
+  if (p.startsWith('/bills') || p.startsWith('/invoices') || p.startsWith('/money')) return (tab: tabWallet, screen: RouteScreen.money, id: '');
   return (tab: tabToday, screen: RouteScreen.none, id: '');
 }

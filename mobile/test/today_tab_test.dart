@@ -119,7 +119,7 @@ void main() {
     ], _now)[11], 500000);
   });
 
-  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light}) async {
+  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;
@@ -229,7 +229,7 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: mode,
-        home: TodayTab(auth: chats.auth, now: () => _now),
+        home: TodayTab(auth: chats.auth, now: () => _now, onWallet: onWallet),
       ),
     );
     await settle(t);
@@ -249,6 +249,15 @@ void main() {
       await snap(t, 'sign-in-way-page-${mode.name}');
     });
   }
+
+  testWidgets('the Wallet button brings the Wallet tab to the front', (t) async {
+    var shown = 0;
+    await open(t, onWallet: () => shown++);
+    await t.tap(find.bySemanticsLabel('Open the wallet'));
+    await settle(t);
+    expect(shown, 1);
+    expect(find.byType(TodayTab), findsOneWidget, reason: 'nothing pushed over Today');
+  });
 
   testWidgets('the day: money, orders, what needs you, activity, set-up, workflows', (t) async {
     final opened = <String>[];

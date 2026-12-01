@@ -152,8 +152,9 @@ account details "relegated to the bottom of the page". What changed:
   balance (`GET /v1/receive-money/balance`: available, the ledger when it
   differs, when it was read), its own account number
   (`GET /v1/settings/receive-money`) with Copy and Share, Add money,
-  Send (the Pay sheet, `money.pay`), Transactions and Statement (both of
-  the wallet's account, `iswallet/taskiem`), the last eight transactions,
+  Send (the Pay sheet, `money.pay`), Money (the Money page; Transactions
+  until 1 December 2026) and Statement (of the wallet's account,
+  `iswallet/taskiem`), the last eight transactions with See all,
   and withdrawals and automatic transfers (set on the web). A business
   with no wallet is offered one (`OpenWalletSheet`) or an account it
   has. Only a business has a wallet: a person's own Taskiem (Taskiem for
@@ -166,9 +167,11 @@ account details "relegated to the bottom of the page". What changed:
   for a period, with the filters) through the share sheet; a row's pill
   is the money's status (Successful, Pending, Failed, Reversed), To match
   in its line. One transaction adds Copy reference and Share receipt.
-- **Where they are**: Money opens on the wallet's card (its Wallet ›, and
-  the four actions) with Transactions under it; Today has Wallet and
-  Transactions under its money card; Search everywhere finds both.
+- **Where they are**: the Wallet is the bottom bar's tab, in Money's old
+  place (the founder, 1 December 2026), Transactions its See all; Money
+  is pushed from the card's Money button, without the card or a
+  Transactions row; Today has Wallet (bringing the tab up) and
+  Transactions under its money card; Search everywhere finds all three.
 - **The web**: a Status filter beside the others, and the download is a
   PDF statement or a CSV of what the filters show (it was the period's
   whole log). Its Money already opens on the wallet's card

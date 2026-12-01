@@ -17,7 +17,7 @@ import 'package:taskiem/api/api.g.dart' show ListMoneyEntriesResponseEntriesItem
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/attachments.dart' show handOffFile;
 import 'package:taskiem/chat/chat_link_page.dart' show shareWords;
-import 'package:taskiem/chat/money_page.dart' show MoneyPage;
+import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/chat/transactions_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
 import 'package:taskiem/main.dart';
@@ -348,11 +348,11 @@ void main() {
     expect(find.text('Show who paid'), findsNothing);
   });
 
-  testWidgets('Money: Transactions near the top, every transaction', (t) async {
-    final sent = await open(t, (a) => MoneyPage(auth: a, now: () => _now), height: 3200);
-    await t.tap(find.text('Transactions').first);
+  testWidgets('the Wallet tab: See all is every transaction', (t) async {
+    final sent = await open(t, (a) => WalletPage(auth: a, now: () => _now, tab: true), height: 3200);
+    await t.tap(find.bySemanticsLabel('See all transactions'));
     await settle(t);
-    expect(lists(sent).first, 'movements=true');
+    expect(lists(sent).last, 'movements=true');
     expect(find.text('Cash from Bisi'), findsOneWidget);
   });
 

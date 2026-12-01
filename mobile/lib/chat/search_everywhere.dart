@@ -33,6 +33,7 @@ import 'stock_page.dart' show StockPage;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'tags.dart';
 import 'transactions_page.dart' show MoneyTransactionsPage;
+import 'money_page.dart' show MoneyPage;
 import 'wallet_page.dart' show WalletPage;
 import 'ref_card.dart' show refStatusWords, shortDate;
 import '../kit/mobile.dart' show TkRoute;
@@ -183,14 +184,23 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
     return out;
   }
 
-  /// The app's own pages a person looks for by name (the Wallet,
+  /// The app's own pages a person looks for by name (the Wallet, Money,
   /// Transactions), for those who see the money.
   List<(TagSuggestion, String, Widget Function())> _pages() {
     final auth = widget.chats.auth;
     if (!auth.can('invoice.read')) return const [];
     final now = widget.chats.now;
     final all = [
-      (TagSuggestion(kind: 'page', id: 'wallet', name: 'Wallet', sub: 'Balance, account number, add money, send', words: 'balance account number add money fund send statement'), 'b-bank', () => WalletPage(auth: auth, backLabel: 'Back to Search', now: now)),
+      (
+        TagSuggestion(kind: 'page', id: 'wallet', name: 'Wallet', sub: 'Balance, account number, add money, send', words: 'balance account number add money fund send statement'),
+        'b-bank',
+        () => WalletPage(auth: auth, backLabel: 'Back to Search', now: now),
+      ),
+      (
+        TagSuggestion(kind: 'page', id: 'money', name: 'Money', sub: 'Money in and out, invoices, bills, fees', words: 'money in out net kept period leaks match invoices bills bank statement cash expenses fees labels riders channel'),
+        'b-money',
+        () => MoneyPage(auth: auth, backLabel: 'Back to Search', now: now),
+      ),
       (
         TagSuggestion(kind: 'page', id: 'transactions', name: 'Transactions', sub: 'Every payment in and out: search, filter, export', words: 'payments history statement export money in out'),
         'b-swap',

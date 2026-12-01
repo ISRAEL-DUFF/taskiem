@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/attachments.dart' show handOffFile;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/money_page.dart';
+import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -167,6 +168,11 @@ void main() {
             return switch (p) {
               '/v1/money/summary' => ok(_summary),
               '/v1/money/spending' => ok(spending),
+              '/v1/money/entries' => ok({
+                'entries': [],
+                'totals': {'count': 0, 'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'other_currencies': 0},
+                'channels': [],
+              }),
               '/v1/money/unmatched' => ok({
                 'payments': [
                   {'entry_id': 'E1', 'amount_kobo': 300000},
@@ -224,7 +230,7 @@ void main() {
     return sent;
   }
 
-  testWidgets('the overview: today’s figures, a bar pressed, a period chosen, a CSV shared', (t) async {
+  testWidgets('the overview, over the Wallet: today’s figures, a bar pressed, a period chosen, a CSV shared', (t) async {
     final shared = <String>[];
     final was = handOffFile;
     handOffFile = (Uint8List bytes, String name, String type, Rect? from) async => shared.add('$name $type ${utf8.decode(bytes)}');
@@ -238,9 +244,12 @@ void main() {
     expect(find.text('₦1,000 more coming in'), findsOneWidget);
     expect(find.text('₦38,000'), findsOneWidget, reason: 'the net');
     expect(find.text('Net today'), findsOneWidget, reason: 'once "Kept today"');
+    expect(find.text('Money in − money out'), findsOneWidget);
+    expect(find.bySemanticsLabel('Back to Wallet'), findsOneWidget, reason: 'pushed from the Wallet’s Money button');
     expect(find.text('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
-    expect(find.text('9900 000 001'), findsOneWidget, reason: 'the wallet’s number at the top');
-    expect(find.text('₦125,340.50'), findsOneWidget, reason: 'its balance');
+    expect(find.text('9900 000 001'), findsNothing, reason: 'the wallet’s card is on the Wallet');
+    expect(find.text('₦125,340.50'), findsNothing);
+    expect(find.text('Transactions'), findsNothing, reason: 'the Wallet’s See all');
     expect(find.text('1 payment not matched'), findsOneWidget);
     expect(find.text('Fees taken'), findsOneWidget);
     expect(find.text('₦750'), findsOneWidget);
@@ -430,13 +439,13 @@ void main() {
     expect(find.text('paystack/main'), findsWidgets);
   });
 
-  testWidgets('no wallet: an owner is offered a Taskiem wallet at the top, or connects an account on the web', (t) async {
+  testWidgets('no wallet: the Wallet tab offers an owner a Taskiem wallet at the top, or an account on the web', (t) async {
     const providers = [
       {'id': 'paystack', 'name': 'Paystack'},
       {'id': 'flutterwave', 'name': 'Flutterwave'},
     ];
     // The wallet offered: Open a wallet opens its sheet.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
+    await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {
       'connected': null,
       'owner': true,
       'wallet': {'available': true, 'plan': true},
@@ -444,13 +453,13 @@ void main() {
     });
     expect(find.text('Open a Taskiem wallet'), findsOneWidget);
     expect(find.bySemanticsLabel('I already have an account: Paystack, Flutterwave, on the web'), findsOneWidget);
-    await looks(t, 'money-no-wallet');
+    await looks(t, 'wallet-no-wallet');
     await t.tap(find.text('Open a wallet'));
     await settle(t);
     expect(find.text('Open a Taskiem wallet'), findsWidgets, reason: 'the wallet sheet opens');
 
     // Not offered on this Taskiem: connecting an account is the only way.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
+    await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {
       'connected': null,
       'owner': true,
       'wallet': {'available': false, 'plan': true},
@@ -461,7 +470,7 @@ void main() {
     expect(find.text('Connect an account'), findsOneWidget);
 
     // Someone not an owner: who to ask, no buttons.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {'connected': null, 'owner': false});
+    await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {'connected': null, 'owner': false});
     expect(find.textContaining('Ask an owner'), findsOneWidget);
     expect(find.text('Connect an account'), findsNothing);
   });
