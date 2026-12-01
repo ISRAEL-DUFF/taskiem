@@ -33,6 +33,7 @@ import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
+import 'test_code.dart';
 import 'you.dart' show ChangeNumberScreen;
 
 /// How many digits a PIN is.
@@ -144,6 +145,9 @@ class _PinFormState extends State<PinForm> {
   String? _sentTo;
   String? _sentVia;
 
+  /// Staging's test mode: the code itself (TestCodeCallout).
+  String? _testCode;
+
   @override
   void dispose() {
     _pin.dispose();
@@ -174,7 +178,7 @@ class _PinFormState extends State<PinForm> {
       final r = await widget.auth.api.mePinCode(body: const MePinCodeRequest());
       if (!mounted) return;
       _code.clear();
-      setState(() => (_sentTo = r.codeTo, _sentVia = r.sentVia));
+      setState(() => (_sentTo = r.codeTo, _sentVia = r.sentVia, _testCode = r.testCode));
     } on Object catch (e) {
       if (mounted) setState(() => _problem = _say(e));
     }
@@ -270,13 +274,14 @@ class _PinFormState extends State<PinForm> {
         ),
         if (sent) ...[
           const SizedBox(height: 14),
+          if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
           TkFormGroup(
             title: 'The code we sent',
             children: [
               TkKitField(
                 label: 'Code',
                 field: false,
-                hint: 'Sent to $_sentTo${_sentVia == 'sms' ? ' by SMS' : ' on WhatsApp'}. It works for 10 minutes, for your PIN only.',
+                hint: '${sentToWords(_sentVia, _sentTo ?? 'your phone')}. It works for 10 minutes, for your PIN only.',
                 child: CodeBoxes(key: const ValueKey('pin-code'), controller: _code, hint: 'Code', onChanged: (_) => setState(() => _problem = null), onSubmitted: (_) => _save()),
               ),
             ],

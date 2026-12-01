@@ -32,6 +32,7 @@ import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
+import 'test_code.dart';
 import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
 
 /// The PIN's length, as the PIN screen's (you_pin.dart).
@@ -73,6 +74,9 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
   final _code = TextEditingController();
   final _totp = TextEditingController();
   bool _sent = false;
+
+  /// How the code went, and in staging's test mode the code itself.
+  String? _sentVia, _testCode;
   bool _busy = false;
   String? _error;
 
@@ -113,8 +117,8 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
   Future<void> _sendCode() async {
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.api.fingerprintCode(body: const FingerprintCodeRequest());
-      if (mounted) setState(() => _sent = true);
+      final r = await widget.auth.api.fingerprintCode(body: const FingerprintCodeRequest());
+      if (mounted) setState(() => (_sent = true, _sentVia = r.sentVia, _testCode = r.testCode));
     } on Object catch (e) {
       if (mounted) setState(() => _error = _say(e));
     }
@@ -207,6 +211,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
             ),
           ],
         ),
+      if (_way == 'code' && _sent && _testCode != null) TestCodeCallout(code: _testCode!, onFill: _busy ? null : () => setState(() => _code.text = _testCode!)),
       if (_way == 'code')
         TkFormGroup(
           title: 'Confirm it is you',
@@ -214,6 +219,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
             if (_sent)
               TkKitField(
                 label: 'The code sent to your phone',
+                hint: testModeVia(_sentVia) ? '${sentToWords(_sentVia, 'your phone')}. It works for 10 minutes.' : null,
                 field: false,
                 child: CodeBoxes(key: const ValueKey('fingerprint-code'), controller: _code),
               )

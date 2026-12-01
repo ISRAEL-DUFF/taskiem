@@ -8,6 +8,8 @@ import { ChangePassword } from "./Password";
 import { FingerprintPhones } from "./PayFingerprint";
 import { savedTheme, setTheme, type Theme } from "../theme";
 import { pinProblem } from "../lib/pin";
+import { sentToWords, testModeVia } from "../lib/phone";
+import { TestCode } from "./WayIn";
 import { SignInWayCallout } from "./SignInWay";
 
 interface Passkey {
@@ -245,6 +247,9 @@ function YourPin() {
   const [typed, setTyped] = useState("");
   // The code sent to the phone, and where it went.
   const [sentTo, setSentTo] = useState<string | null>(null);
+  // How the code went, and in staging's test mode the code itself.
+  const [sentVia, setSentVia] = useState<string>();
+  const [testCode, setTestCode] = useState<string>();
   const [code, setCode] = useState("");
   // The passkey put aside for a code.
   const [byCode, setByCode] = useState(false);
@@ -266,13 +271,16 @@ function YourPin() {
     setTyped("");
     setCode("");
     setSentTo(null);
+    setTestCode(undefined);
   };
   const sendCode = () =>
     act.run(async () => {
       const problem = pinProblem(value, again, digits);
       if (problem) throw new Error(problem);
-      const r = await post<{ code_to: string }>("/v1/me/pin/code", {});
+      const r = await post<{ code_to: string; sent_via?: string; test_code?: string }>("/v1/me/pin/code", {});
       setSentTo(r.code_to);
+      setSentVia(r.sent_via);
+      setTestCode(r.test_code);
       setCode("");
     }, "Code sent");
   const save = () =>
@@ -356,8 +364,9 @@ function YourPin() {
               />
             </Field>
           )}
+          {way === "code" && sentTo !== null && testCode && <TestCode code={testCode} onFill={() => setCode(testCode)} />}
           {way === "code" && sentTo !== null && (
-            <Field label="The code we sent" hint={`Sent to ${sentTo}. It works for 10 minutes.`}>
+            <Field label="The code we sent" hint={`${testModeVia(sentVia) ? sentToWords(sentVia, sentTo) : `Sent to ${sentTo}`}. It works for 10 minutes.`}>
               <input
                 inputMode="numeric"
                 autoComplete="one-time-code"

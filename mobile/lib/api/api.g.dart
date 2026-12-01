@@ -3379,19 +3379,25 @@ class PhoneStartRequest {
 }
 
 class PhoneStartResponse {
-  const PhoneStartResponse({required this.expiresIn, required this.sentVia});
+  const PhoneStartResponse({required this.expiresIn, required this.sentVia, this.testCode});
 
   final int expiresIn;
   final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
 
   factory PhoneStartResponse.fromJson(Map<String, dynamic> j) => PhoneStartResponse(
         expiresIn: (j['expires_in'] as num).toInt(),
         sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'expires_in': expiresIn,
         'sent_via': sentVia,
+        'test_code': ?testCode,
       };
 }
 
@@ -3596,25 +3602,37 @@ class PhoneChangeStartRequest {
 }
 
 class PhoneChangeStartResponse {
-  const PhoneChangeStartResponse({required this.expiresIn, required this.needsOldCode, this.oldSentVia, required this.sentVia});
+  const PhoneChangeStartResponse({required this.expiresIn, required this.needsOldCode, this.oldSentVia, this.oldTestCode, required this.sentVia, this.testCode});
 
   final int expiresIn;
   final bool needsOldCode;
   final String? oldSentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? oldTestCode;
   final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
 
   factory PhoneChangeStartResponse.fromJson(Map<String, dynamic> j) => PhoneChangeStartResponse(
         expiresIn: (j['expires_in'] as num).toInt(),
         needsOldCode: j['needs_old_code'] as bool,
         oldSentVia: j['old_sent_via'] == null ? null : j['old_sent_via'] as String,
+        oldTestCode: j['old_test_code'] == null ? null : j['old_test_code'] as String,
         sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'expires_in': expiresIn,
         'needs_old_code': needsOldCode,
         'old_sent_via': ?oldSentVia,
+        'old_test_code': ?oldTestCode,
         'sent_via': sentVia,
+        'test_code': ?testCode,
       };
 }
 
@@ -11148,19 +11166,25 @@ class DeleteAccountStartRequest {
 }
 
 class DeleteAccountStartResponse {
-  const DeleteAccountStartResponse({required this.expiresIn, required this.sentVia});
+  const DeleteAccountStartResponse({required this.expiresIn, required this.sentVia, this.testCode});
 
   final int expiresIn;
   final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
 
   factory DeleteAccountStartResponse.fromJson(Map<String, dynamic> j) => DeleteAccountStartResponse(
         expiresIn: (j['expires_in'] as num).toInt(),
         sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'expires_in': expiresIn,
         'sent_via': sentVia,
+        'test_code': ?testCode,
       };
 }
 
@@ -16463,23 +16487,29 @@ class MePinCodeRequest {
 }
 
 class MePinCodeResponse {
-  const MePinCodeResponse({required this.codeTo, required this.expiresIn, required this.sentVia});
+  const MePinCodeResponse({required this.codeTo, required this.expiresIn, required this.sentVia, this.testCode});
 
   /// The phone the code went to, masked
   final String codeTo;
   final int expiresIn;
   final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
 
   factory MePinCodeResponse.fromJson(Map<String, dynamic> j) => MePinCodeResponse(
         codeTo: j['code_to'] as String,
         expiresIn: (j['expires_in'] as num).toInt(),
         sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'code_to': codeTo,
         'expires_in': expiresIn,
         'sent_via': sentVia,
+        'test_code': ?testCode,
       };
 }
 
@@ -23621,19 +23651,25 @@ class FingerprintCodeRequest {
 }
 
 class FingerprintCodeResponse {
-  const FingerprintCodeResponse({required this.expiresIn, required this.sentVia});
+  const FingerprintCodeResponse({required this.expiresIn, required this.sentVia, this.testCode});
 
   final int expiresIn;
   final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
 
   factory FingerprintCodeResponse.fromJson(Map<String, dynamic> j) => FingerprintCodeResponse(
         expiresIn: (j['expires_in'] as num).toInt(),
         sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'expires_in': expiresIn,
         'sent_via': sentVia,
+        'test_code': ?testCode,
       };
 }
 

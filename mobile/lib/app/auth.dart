@@ -268,11 +268,10 @@ class Auth extends ChangeNotifier {
 
   /// The phone way in (§5.1): a 6-digit code to [phone], by WhatsApp where
   /// the number is on it, else by SMS; [sms] asks for SMS. Answers how it
-  /// went (`whatsapp` or `sms`).
-  Future<String> sendPhoneCode(String phone, {bool sms = false, String? chatCode}) async {
-    final r = await api.phoneStart(body: PhoneStartRequest(phone: phone, via: sms ? 'sms' : null, chatCode: chatCode));
-    return r.sentVia;
-  }
+  /// went (`whatsapp` or `sms`; staging's test mode: `taskiem_chat`, or
+  /// `test` with the code itself).
+  Future<PhoneStartResponse> sendPhoneCode(String phone, {bool sms = false, String? chatCode}) =>
+      api.phoneStart(body: PhoneStartRequest(phone: phone, via: sms ? 'sms' : null, chatCode: chatCode));
 
   /// Checks the code: a number with an account signs in to it (null comes
   /// back); a new number answers the ticket that makes its account.

@@ -79,7 +79,7 @@ func (s *Server) pinWays(ctx context.Context, p *Principal) ([]string, string, e
 	}
 	ways := []string{}
 	number := s.pinPhone(ctx, p.UserID)
-	if number != "" && (s.WhatsApp != nil || s.CodeSMS != nil) {
+	if number != "" && s.canSendPhoneCodes() {
 		ways = append(ways, "code")
 	}
 	if hasPasskey {
@@ -194,10 +194,12 @@ func (s *Server) mePinCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent := s.issuePhoneCode(w, r, number, "pin", &p.UserID, req.Via)
-	if sent == "" {
+	if !sent.ok() {
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"sent_via": sent, "expires_in": int(phoneCodeTTL.Seconds()), "code_to": whatsapp.MaskNumber(number)})
+	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds()), "code_to": whatsapp.MaskNumber(number)}
+	sent.put(out, "")
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // getMePin is GET /v1/me/pin.
