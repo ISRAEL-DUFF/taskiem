@@ -94,12 +94,12 @@ func statementFilterWords(f moneyreport.Filter) string {
 
 // statementChannel is an account as an owner says it.
 func statementChannel(ch string) string {
-	switch {
-	case ch == "":
+	switch ch {
+	case "":
 		return ""
-	case ch == "iswallet/taskiem":
+	case "iswallet/taskiem":
 		return "Taskiem wallet"
-	case ch == "cash":
+	case "cash":
 		return "Cash"
 	}
 	service, name, _ := strings.Cut(ch, "/")
