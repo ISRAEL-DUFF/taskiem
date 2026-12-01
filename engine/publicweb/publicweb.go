@@ -16,12 +16,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/time/rate"
 
 	"github.com/israel-duff/taskiem/engine/formguard"
 	"github.com/israel-duff/taskiem/engine/forms"
@@ -150,9 +152,11 @@ type Server struct {
 	// changes from it and PriceChange reads new prices waiting on them.
 	// Without Services, Busy and Book the booking form is not open;
 	// without Change the status page offers no changes.
-	Services    Services
-	Busy        BusyTimes
-	Book        Book
+	Services Services
+	Busy     BusyTimes
+	Book     Book
+	// Claim takes a hire's claim with its submission (fronts F5).
+	Claim       Claim
 	Booking     BookingStatus
 	Change      Change
 	PriceChange PriceChange
@@ -172,12 +176,37 @@ type Server struct {
 	// FormSubmissions limits form submissions and code requests per
 	// client address; nil uses FormSubmissionsPerIP (50 an hour).
 	FormSubmissions *formguard.Limiter
+	// FormPerForm limits one form's submissions from every address
+	// together; nil uses FormSubmissionsPerForm (500 an hour).
+	FormPerForm *formguard.Limiter
+	// FormCodes limits verification codes asked for per client address;
+	// nil uses FormCodesPerIP.
+	FormCodes *formguard.Limiter
+	// FormUploads limits bodies with files to forms that take files, per
+	// client address, before they are read; nil uses FormUploadsPerIP.
+	// UploadsAtOncePerIP and UploadsAtOncePerForm cap those arriving at
+	// once (0: FormUploadsAtOncePerIP, FormUploadsAtOncePerForm).
+	FormUploads          *formguard.Limiter
+	UploadsAtOncePerIP   int
+	UploadsAtOncePerForm int
+	uploads              uploadGauge
 	// Invoices reads the invoices businesses send their customers, for
 	// their pages on the form host, /i/{token} (invoice.go); nil: none.
 	Invoices Invoices
 	// InvoicePay offers ways to pay on invoice pages (T4); nil: the pages
 	// only show the invoice.
 	InvoicePay InvoicePay
+	// Customers reads customers' pages, /c/{token}: what a customer owes
+	// across their open invoices (customer.go); CustomerPay offers ways
+	// to pay it. Nil: none.
+	Customers   Customers
+	CustomerPay InvoicePay
+	// OrderPay offers Pay by bank transfer on an order's status page (N3);
+	// nil: the page offers the card page only.
+	OrderPay OrderPay
+	// OrderRate asks how a delivered order's delivery was, on its status
+	// page (dispatch D5); nil: it does not ask.
+	OrderRate OrderRate
 	// Receipts reads a school receipt for its verification page (receipt.go);
 	// nil: /r/<token> is a form link only.
 	Receipts Receipts
@@ -187,6 +216,7 @@ type Server struct {
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]
+	tripNotes     *formguard.Limiter // a tripped form recorded once a minute
 	fguard, fstep *formguard.Guard
 	origins       *lru.Cache[uuid.UUID, []string]
 	pages         *lru.Cache[uuid.UUID, pageEntry]
@@ -234,6 +264,21 @@ func (s *Server) Handler() http.Handler {
 	if s.FormSubmissions == nil {
 		b := FormSubmissionsPerIP
 		s.FormSubmissions = formguard.NewLimiter(b.Rate, b.Burst, SubmissionLimiterSize, 2*time.Hour)
+	}
+	if s.FormCodes == nil {
+		b := FormCodesPerIP
+		s.FormCodes = formguard.NewLimiter(b.Rate, b.Burst, SubmissionLimiterSize, 2*time.Hour)
+	}
+	if s.FormUploads == nil {
+		b := FormUploadsPerIP
+		s.FormUploads = formguard.NewLimiter(b.Rate, b.Burst, SubmissionLimiterSize, 2*time.Hour)
+	}
+	if s.FormPerForm == nil {
+		b := FormSubmissionsPerForm
+		s.FormPerForm = formguard.NewLimiter(b.Rate, b.Burst, formLimiterSize, 2*time.Hour)
+	}
+	if s.tripNotes == nil {
+		s.tripNotes = formguard.NewLimiter(rate.Every(time.Minute), 1, formLimiterSize, 2*time.Minute)
 	}
 	s.FormHost = strings.ToLower(strings.TrimSuffix(s.FormHost, "."))
 	if s.fguard == nil && s.FormKeys != nil {
@@ -309,16 +354,19 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Static files are immutable and cheap, so only pages are counted.
-	if !s.Views.Allow(s.ClientIP(r)) {
+	if !s.Views.Allow(s.clientKey(r)) {
 		w.Header().Set("Retry-After", "60")
 		s.page(w, r, http.StatusTooManyRequests, "unavailable", pageData{Title: "Too many requests"})
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, previewPrefix) {
+	host := hostOf(r)
+	// A brand preview is a page of the form host only: on a business's
+	// own address it would show another member's name and look as if it
+	// were that business's (the sealed preview is not bound to a host).
+	if strings.HasPrefix(r.URL.Path, previewPrefix) && s.FormHost != "" && host == s.FormHost {
 		s.servePreview(w, r)
 		return
 	}
-	host := hostOf(r)
 	if s.FormHost != "" && host == s.FormHost {
 		s.routeForms(w, r)
 		return
@@ -368,10 +416,18 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
 	switch {
 	case site.Kind == "storefront" && path == "/report" && !embed:
 		s.serveReport(w, r, site)
-	case site.Kind == "storefront" && strings.HasPrefix(path, "/a/") && formKinds[path[len("/a/"):]]:
+	case site.Kind == "storefront" && strings.HasPrefix(path, "/a/") && actionRef.MatchString(path[len("/a/"):]):
 		s.serveForm(w, r, site, path[len("/a/"):], embed)
+	case site.Kind == "storefront" && frontActionPath.MatchString(path):
+		// An action on a front, /<front>/a/<ref> (fronts F3).
+		m := frontActionPath.FindStringSubmatch(path)
+		s.serveFrontForm(w, r, site, m[1], m[2], embed)
 	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && !strings.Contains(path[len("/o/"):], "/"):
 		s.serveStatus(w, r, site, path[len("/o/"):], embed)
+	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && strings.HasSuffix(path, "/pay") && strings.Count(path, "/") == 3:
+		s.serveOrderPay(w, r, site, path[len("/o/"):len(path)-len("/pay")], embed)
+	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && strings.HasSuffix(path, "/rate") && strings.Count(path, "/") == 3:
+		s.serveOrderRate(w, r, site, path[len("/o/"):len(path)-len("/rate")], embed)
 	case site.Kind == "storefront" && strings.HasPrefix(path, "/o/") && changePages[path[strings.LastIndex(path, "/")+1:]] &&
 		strings.Count(path, "/") == 3:
 		s.serveChange(w, r, site, path[len("/o/"):strings.LastIndex(path, "/")], path[strings.LastIndex(path, "/")+1:], embed)
@@ -383,6 +439,16 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
 	case embed:
 		// The other embedded views arrive with S6.
 		s.page(w, r, http.StatusOK, "embedsetup", pageData{Title: "Coming soon"})
+	case site.Kind == "storefront" && !embed && itemPath.MatchString(path):
+		// An item's page on the home page, /i/<id>.
+		s.serveItem(w, r, site, "", itemPath.FindStringSubmatch(path)[1])
+	case site.Kind == "storefront" && !embed && frontItemPath.MatchString(path):
+		// An item's page on a front, /<front>/i/<id> (fronts F3).
+		m := frontItemPath.FindStringSubmatch(path)
+		s.serveItem(w, r, site, m[1], m[2])
+	case site.Kind == "storefront" && !embed && frontPath.MatchString(path):
+		// A front's page, /<front> (fronts F3).
+		s.serveFront(w, r, site, path[1:])
 	case path != "/":
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 	case site.Kind == "storefront":
@@ -405,8 +471,18 @@ func redirects(r *http.Request, host string, site Site) bool {
 	return r.URL.Path != "/embed" && !strings.HasPrefix(r.URL.Path, "/embed/")
 }
 
-// formKinds are the storefront forms served under /a/.
-var formKinds = map[string]bool{"order": true, "enquiry": true, "callback": true, "booking": true}
+// actionRef is how /a/ names a storefront action: a built-in form's kind,
+// or another action's slug (fronts F2); the page answers 404 for one the
+// storefront does not have on.
+var actionRef = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
+
+// frontPath and frontActionPath are a front's page and one of its
+// actions; a front's address never takes one of the page's own routes
+// (storefront.ReservedFrontSlugs).
+var (
+	frontPath       = regexp.MustCompile(`^/([a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)$`)
+	frontActionPath = regexp.MustCompile(`^/([a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)/a/([a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)$`)
+)
 
 // changePages are a status link's pages for changing what was sent:
 // /o/{reference}/{page}.
@@ -472,6 +548,12 @@ func hostOf(r *http.Request) string {
 		host = h
 	}
 	return strings.TrimSuffix(host, ".")
+}
+
+// clientKey is the client's address for limits and identities: an IPv6
+// address cut to its /64, which one subscriber holds whole (F69).
+func (s *Server) clientKey(r *http.Request) string {
+	return formguard.ClientKey(s.ClientIP(r))
 }
 
 // ClientIP is the request's client address: the last X-Forwarded-For

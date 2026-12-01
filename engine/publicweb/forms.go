@@ -6,10 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -33,6 +35,8 @@ const (
 	maxFormBody   = 32 << 10
 	maxName       = 80
 	maxAddress    = 200
+	maxArea       = 40
+	maxLandmark   = 120
 	maxOrderNote  = 500
 	maxEnquiry    = 1000
 	maxBestTime   = 60
@@ -78,9 +82,18 @@ func (s *Server) ipHashKey() []byte {
 
 // formData is the form template's input.
 type formData struct {
+	// products are the page's products sold in sizes and colours, whose
+	// picks become their sizes' lines (sizes.go).
+	products []storefront.Item
+	// pickError is why a product's pick was not taken into the bag (a
+	// size sold out, or none of those values): kept so a submission is
+	// refused with it rather than sent without the line.
+	pickError string
 	pageData
 	Business string
 	Kind     string
+	// Hire is a hire's dates-and-quantity field (fronts F5).
+	Hire     *hireView
 	Label    string
 	Action   string // where the form posts
 	Home     string // the storefront page; empty when embedded
@@ -96,11 +109,58 @@ type formData struct {
 	Pickup       bool
 	Delivery     bool
 	DeliveryNote string
+	// Zones are the delivery areas to choose from, with fees; Zone the
+	// one chosen (dispatch D1).
+	Zones []zoneItem
+	Zone  string
+	// Area (no areas set), Landmark and Pin say where a delivery goes;
+	// PayOnDelivery offers paying at the door, PayLater is it chosen
+	// (dispatch D2, D4).
+	Area, Landmark, Pin     string
+	PayOnDelivery, PayLater bool
+	// Questions are the action's own questions (fronts F1): its form's
+	// fields but the basket and time, drawn as hosted forms' fields.
+	Questions []*field
+	// Step is where an order is in its two pages: "bag" (what is in it,
+	// to change or confirm), "details" (who and where, with the bag as a
+	// summary), or empty (one page, with the whole menu to choose from).
+	// Nothing is kept between them: the bag travels in the address and
+	// the form, so the page has no cookies and works without a script.
+	Step     string
+	Bag      []bagLine
+	BagCount int
+	Subtotal string
+	// DepositPercent is the part of an order paid online when it takes a
+	// deposit; Deposit and Balance are that part of the bag and the rest.
+	DepositPercent   int
+	Deposit, Balance string
+	// MoreHref is where to add more to the bag, ChangeHref where the
+	// bag is changed from the details page.
+	MoreHref, ChangeHref string
+	// PayNow is true when the order is paid as it is sent (the details
+	// step's button says how much); Whats is the business's WhatsApp.
+	PayNow bool
+	Whats  string
+}
+
+type zoneItem struct {
+	Name     string
+	Fee      string // "₦1,500 delivery", or "free delivery"
+	FeeKobo  int64
+	Selected bool
 }
 
 type formItem struct {
-	N         int
-	ID        string
+	N  int
+	ID string
+	// Size is a line of a product's size or colour, shown once it is in
+	// the bag; Choose is, on a product sold in sizes and colours, its own
+	// page, where they are picked.
+	Size   bool
+	Choose string
+	// Key names the line's fields: the item's id for its first line in a
+	// bag, <id>~2 to ~9 for the same item with other choices.
+	Key       string
 	Name      string
 	Price     string
 	PriceKobo int64
@@ -108,6 +168,60 @@ type formItem struct {
 	Max       int // the most one order may take: maxQuantity, or the stock left
 	Orderable bool
 	SoldOut   bool
+	// Small is the item's thumbnail, for the bag.
+	Small string
+	// Options are a Food dish's groups, a choice each (fronts F3).
+	Options []formOption
+	// More are the bag's other lines of this item, each with its own
+	// choices (Key <id>~2 and on).
+	More []formItem
+}
+
+// maxVariants is how many lines one item may have in a bag, each with
+// different choices.
+const maxVariants = 9
+
+// lineKey is the key of an item's k-th line in a bag (k from 1).
+func lineKey(id string, k int) string {
+	if k <= 1 {
+		return id
+	}
+	return id + "~" + strconv.Itoa(k)
+}
+
+// formOption is one group of a dish's choices as the form asks it.
+type formOption struct {
+	Input, Name string
+	Choices     []formChoice
+}
+
+type formChoice struct {
+	Value, Label string
+	// Name is the choice on its own, PriceKobo what it adds.
+	Name      string
+	PriceKobo int64
+	Selected  bool
+}
+
+// optionInput is the name of a dish's choice in one of its groups.
+func optionInput(id string, group int) string { return fmt.Sprintf("o.%s.%d", id, group) }
+
+// formOptions are an item's groups for the form, under the line's key,
+// the first choice of each taken.
+func formOptions(it storefront.Item, key string) []formOption {
+	var out []formOption
+	for gi, g := range it.Options {
+		o := formOption{Input: optionInput(key, gi), Name: g.Name}
+		for ci, c := range g.Choices {
+			label := c.Name
+			if c.PriceKobo > 0 {
+				label += " (+" + storefront.FormatNaira(c.PriceKobo) + ")"
+			}
+			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0})
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // closedData is the page a form answers with when it takes nothing.
@@ -118,11 +232,12 @@ type closedData struct {
 	Home     string
 }
 
-var purposes = map[string]string{"order": "handle your order", "enquiry": "answer your question", "callback": "call you back", "booking": "handle your booking"}
+var purposes = map[string]string{"order": "handle your order", "enquiry": "answer your question", "callback": "call you back", "booking": "handle your booking",
+	"hire": "handle your hire", "space": "handle your booking", "tickets": "send your tickets", "class": "handle your enrolment", "quote": "send you a price"}
 
-func findAction(list []storefront.PublicAction, kind string) (storefront.PublicAction, bool) {
+func findAction(list []storefront.PublicAction, ref string) (storefront.PublicAction, bool) {
 	for _, a := range list {
-		if a.Kind == kind {
+		if a.Ref() == ref {
 			return a, true
 		}
 	}
@@ -130,9 +245,11 @@ func findAction(list []storefront.PublicAction, kind string) (storefront.PublicA
 }
 
 // orderable reports whether an item can be put in a basket: available,
-// priced and not sold out.
+// priced and not sold out. A product with sizes and colours is not, until
+// the page lets a customer pick one (phase 4 of the variants plan): an
+// order on the product itself would take stock from a row that keeps none.
 func orderable(it storefront.Item) bool {
-	return it.Available && it.PriceKobo != nil && it.ID != "" && !it.SoldOut()
+	return it.Available && it.PriceKobo != nil && it.ID != "" && !it.SoldOut() && it.Variants == 0
 }
 
 // most is how many of an item one order may take.
@@ -143,13 +260,19 @@ func most(it storefront.Item) int {
 	return maxQuantity
 }
 
-func (s *Server) serveForm(w http.ResponseWriter, r *http.Request, site Site, kind string, embed bool) {
+// serveForm serves an action's form: one of the home page's at /a/<ref>,
+// or one of a front's at /<front>/a/<ref> (fronts F3).
+func (s *Server) serveForm(w http.ResponseWriter, r *http.Request, site Site, ref string, embed bool) {
+	s.serveFrontForm(w, r, site, "", ref, embed)
+}
+
+func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Site, frontSlug, ref string, embed bool) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, HEAD, POST")
 		s.page(w, r, http.StatusMethodNotAllowed, "notfound", pageData{Title: "Page not found"})
 		return
 	}
-	p, ok, err := s.storefrontPage(r.Context(), site.ID)
+	p, ok, err := s.storefrontPage(r.Context(), site)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			s.Logger.Error("public host: storefront", "storefront", site.ID, "err", err)
@@ -157,12 +280,35 @@ func (s *Server) serveForm(w http.ResponseWriter, r *http.Request, site Site, ki
 		s.page(w, r, http.StatusServiceUnavailable, "unavailable", pageData{Title: "Try again shortly"})
 		return
 	}
-	act, enabled := findAction(p.Model.Actions, kind)
-	if !ok || !enabled || (kind == "booking" && !p.Model.HasServices) {
+	actions, base := p.Model.Home().Actions, ""
+	var cal *storefront.Calendar
+	if frontSlug != "" {
+		f, found := frontOf(p, frontSlug)
+		if !found {
+			s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+			return
+		}
+		// A front's basket draws on its own list.
+		actions, base = f.Actions, "/"+f.Slug
+		cal = f.ListCalendar()
+		p.Items = p.Lists[f.ListTable()]
+		p.Model.HasServices = false
+	}
+	act, enabled := findAction(actions, ref)
+	kind := act.Kind
+	if !ok || !enabled || (kind == "booking" && !p.Model.HasServices) || (kind == "space" && cal == nil) {
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 		return
 	}
-	f := formView(p, act, site, embed)
+	f := formView(p, act, site, embed, base)
+	switch act.Kind {
+	case "hire":
+		f.Hire = hireField(p.Items, s.now(), act.DepositPercent)
+	case "space":
+		f.Hire = spaceField(p.Items, *cal, s.now(), act.DepositPercent)
+	case "tickets", "class":
+		f.Hire = countField(p.Items, act, s.now())
+	}
 	f.Look = s.lookFor(r.Context(), site.Tenant, f.Business)
 	refuse := http.StatusOK
 	if r.Method == http.MethodPost {
@@ -196,6 +342,7 @@ func (s *Server) serveForm(w http.ResponseWriter, r *http.Request, site Site, ki
 		return
 	}
 	if r.Method != http.MethodPost {
+		f.stepFor(r.URL.Query())
 		if item := r.URL.Query().Get("item"); item != "" {
 			for i := range f.Items {
 				if f.Items[i].ID == item && f.Items[i].Orderable {
@@ -214,36 +361,61 @@ func (s *Server) formsOpen() bool {
 	return s.guard != nil && len(s.InboxKey) == 32 && s.Submit != nil
 }
 
-func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool) formData {
+func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool, base string) formData {
 	c := p.Model.Card
 	f := formData{pageData: pageData{Title: act.Label, Lang: c.Language}, Business: c.Name, Kind: act.Kind, Label: act.Label,
-		Action: "/a/" + act.Kind, Home: "/", Honeypot: formguard.HoneypotField, Purpose: purposes[act.Kind],
-		form: formID(site.ID, act.Kind)}
+		Action: base + "/a/" + act.Ref(), Home: "/", Honeypot: formguard.HoneypotField, Purpose: purposes[act.Kind],
+		form: formID(site.ID, strings.TrimPrefix(base+"/"+act.Ref(), "/"))}
+	if base != "" {
+		f.Home = base
+	}
 	if f.Lang == "" {
 		f.Lang = "en"
 	}
 	if embed {
-		f.Action, f.Home = "/embed/a/"+act.Kind, ""
+		f.Action, f.Home = "/embed"+base+"/a/"+act.Ref(), ""
 	}
+	// The page is drawn from the action's form (fronts F1): the basket
+	// where it has one, then its questions.
+	form := storefront.EffectiveForm(act.Form, act.Kind)
+	f.Questions = questions(form)
 	if act.Kind == "order" {
 		f.Pickup, f.Delivery, f.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
+		f.PayOnDelivery = act.Delivery && act.PayOnDelivery && act.Payment != "none"
+		f.PayNow, f.Whats = act.Payment == "at_order", p.Model.WhatsLink
+		if !embed {
+			f.BagHref = f.Action
+		}
+		if act.Payment != "none" && act.DepositPercent > 0 && act.DepositPercent < 100 {
+			f.DepositPercent = act.DepositPercent
+		}
+		if act.Delivery {
+			for _, z := range act.Zones {
+				fee := "free delivery"
+				if z.FeeKobo > 0 {
+					fee = storefront.FormatNaira(z.FeeKobo) + " delivery"
+				}
+				f.Zones = append(f.Zones, zoneItem{Name: z.Name, Fee: fee, FeeKobo: z.FeeKobo})
+			}
+		}
 		switch {
 		case f.Pickup && !f.Delivery:
 			f.Fulfilment = "pickup"
 		case f.Delivery && !f.Pickup:
 			f.Fulfilment = "delivery"
 		}
-		seen := map[string]bool{}
-		for _, it := range p.Items {
-			if seen[it.ID] {
-				continue
+		if storefront.HasWidget(form, "basket") {
+			f.Items = basketItems(storefront.WithSizes(p.Items))
+			for _, it := range p.Items {
+				if len(it.Sizes) > 0 {
+					f.products = append(f.products, it)
+				}
 			}
-			seen[it.ID] = true
-			x := formItem{N: len(f.Items), ID: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut()}
-			if it.PriceKobo != nil {
-				x.PriceKobo, x.Price = *it.PriceKobo, storefront.FormatNaira(*it.PriceKobo)
+			for i := range f.Items {
+				if f.Items[i].Choose != "" {
+					f.Items[i].Choose = base + "/i/" + f.Items[i].ID
+				}
 			}
-			f.Items = append(f.Items, x)
 		}
 	}
 	return f
@@ -263,6 +435,9 @@ func (s *Server) showForm(w http.ResponseWriter, r *http.Request, status int, f 
 		token = string(t)
 	}
 	f.Token = token
+	if r.Method == http.MethodPost {
+		f.detailsAgain()
+	}
 	s.renderPrivate(w, r, status, "form.html", f)
 }
 
@@ -287,7 +462,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		s.showForm(w, r, http.StatusBadRequest, f, "")
 		return
 	}
-	claims, err := s.guard.Verify(v.Get(tokenField), formID(site.ID, act.Kind), s.now())
+	claims, err := s.guard.Verify(v.Get(tokenField), f.form, s.now())
 	switch {
 	case errors.Is(err, formguard.ErrTooFast):
 		// A fast typist must not lose an order: the same token works in a
@@ -304,7 +479,16 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		s.showForm(w, r, http.StatusBadRequest, f, "")
 		return
 	}
-	sub, msg := f.check(v, p.Items)
+	sub, msg := f.check(v, storefront.WithSizes(p.Items))
+	switch {
+	case msg != "":
+	case act.Kind == "hire":
+		msg = checkHire(v, p.Items, act, s.now(), &sub)
+	case act.Kind == "space" && f.Hire != nil:
+		msg = checkSpace(v, p.Items, act, f.Hire.cal, s.now(), &sub)
+	case act.Kind == "tickets" || act.Kind == "class":
+		msg = checkCount(v, p.Items, act, s.now(), &sub)
+	}
 	if msg != "" {
 		f.Error = msg
 		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
@@ -312,13 +496,44 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	}
 	idem := claims.IdempotencyKey()
 	sub.StatusKey = s.statusKey(idem)
-	sub.Payment = act.Payment
+	if sub.Payment != "on_delivery" {
+		sub.Payment = act.Payment
+	}
+	// An order that takes a deposit pays that part online, the rest being
+	// the order's balance (paid in parts, fronts F5).
+	// One under a naira is not taken: the order is paid in full.
+	if act.Kind == "order" && sub.Payment != "on_delivery" && sub.Payment != "none" {
+		sub.DepositKobo = storefront.ActionOptions{DepositPercent: act.DepositPercent}.OrderDeposit(sub.TotalKobo)
+	}
 	sub.Channel = "direct"
 	if embed {
 		sub.Channel = "embed"
 	}
 	sub.Submitted = s.now().UTC()
-	ref, ok, err := s.record(r.Context(), site.ID, p.Model.Slug, act.Kind, idem, sub)
+	record := s.record
+	// A name on a full class's waiting list holds no place, so it is
+	// sent as a plain submission.
+	if (act.Kind == "hire" || act.Kind == "space" || act.Kind == "tickets" || act.Kind == "class") && !sub.Waitlist {
+		record = s.recordHire
+	}
+	ref, ok, err := record(r.Context(), site.ID, p.Model.Slug, act, idem, sub)
+	if errors.Is(err, ErrNotFree) {
+		f.Error = "Not that many are free for those days. Choose other days, or fewer."
+		switch act.Kind {
+		case "space":
+			f.Error = "That space is booked for some of that time. Choose another time."
+		case "tickets":
+			f.Error = "Not that many tickets are left. Choose fewer, or another event."
+		case "class":
+			f.Error = "Not that many places are left in that class. Choose fewer, or another class."
+			if act.WaitingList && f.Hire != nil {
+				f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
+				f.Hire.Waitlist = true
+			}
+		}
+		s.showForm(w, r, http.StatusConflict, f, v.Get(tokenField))
+		return
+	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			s.Logger.Error("public host: submit", "storefront", site.ID, "kind", act.Kind, "err", err)
@@ -342,7 +557,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 
 // record seals a submission and records it, with a new reference if the
 // one drawn is taken. A repeat of idem answers with its first reference.
-func (s *Server) record(ctx context.Context, sf uuid.UUID, slug, kind string, idem [32]byte, sub storefront.Submission) (string, bool, error) {
+func (s *Server) record(ctx context.Context, sf uuid.UUID, slug string, act storefront.PublicAction, idem [32]byte, sub storefront.Submission) (string, bool, error) {
 	hash := storefront.StatusHash(sub.StatusKey)
 	for range 3 {
 		ref := storefront.NewReference(slug)
@@ -350,7 +565,7 @@ func (s *Server) record(ctx context.Context, sf uuid.UUID, slug, kind string, id
 		if err != nil {
 			return "", false, err
 		}
-		got, ok, err := s.Submit(ctx, sf, kind, ref, idem[:], hash, payload)
+		got, ok, err := s.Submit(ctx, sf, act.ID, act.Kind, ref, idem[:], hash, payload)
 		if errors.Is(err, ErrReferenceTaken) {
 			continue
 		}
@@ -362,16 +577,99 @@ func (s *Server) record(ctx context.Context, sf uuid.UUID, slug, kind string, id
 // keep copies what was sent back into the form, so a refusal loses
 // nothing the customer typed.
 func (f *formData) keep(v url.Values) {
+	if f.Hire != nil {
+		f.Hire.keep(v)
+		f.Hire.keepCount(v)
+	}
 	f.Name, f.Phone, f.Email = v.Get("name"), v.Get("phone"), v.Get("email")
 	f.Message, f.BestTime, f.Address = v.Get("message"), v.Get("best_time"), v.Get("address")
 	if fl := v.Get("fulfilment"); f.Pickup && f.Delivery && (fl == "pickup" || fl == "delivery") {
 		f.Fulfilment = fl
 	}
-	for i := range f.Items {
-		if n, err := strconv.Atoi(strings.TrimSpace(v.Get(quantityField + f.Items[i].ID))); err == nil && n > 0 && n <= f.Items[i].Max && f.Items[i].Orderable {
-			f.Items[i].Qty = n
+	f.chooseZone(v.Get("zone"))
+	f.Area, f.Landmark, f.Pin = v.Get("area"), v.Get("landmark"), v.Get("pin")
+	f.PayLater = f.PayOnDelivery && v.Get("pay") == "on_delivery"
+	for _, q := range f.Questions {
+		q.show(v)
+	}
+	f.keepBasket(v)
+}
+
+// keepBasket takes the quantities and the choices a form (or an address)
+// names: an item's first line under its id, its others under <id>~k.
+// A product's pick becomes its size's line first, once: what it could
+// not take is kept in pickError for check.
+func (f *formData) keepBasket(v url.Values) {
+	if msg := f.takeSizePicks(v); msg != "" {
+		f.pickError = msg
+		if f.Error == "" {
+			f.Error = msg
 		}
 	}
+	for i := range f.Items {
+		it := &f.Items[i]
+		base := *it
+		base.Qty, base.More = 0, nil
+		it.More = nil
+		f.keepLine(it, v)
+		for k := 2; k <= maxVariants; k++ {
+			key := lineKey(it.ID, k)
+			if v.Get(quantityField+key) == "" {
+				continue
+			}
+			x := base
+			x.Key = key
+			x.Options = make([]formOption, len(base.Options))
+			for gi, o := range base.Options {
+				x.Options[gi] = formOption{Input: optionInput(key, gi), Name: o.Name, Choices: append([]formChoice(nil), o.Choices...)}
+				for c := range x.Options[gi].Choices {
+					x.Options[gi].Choices[c].Selected = c == 0
+				}
+			}
+			if f.keepLine(&x, v) {
+				it.More = append(it.More, x)
+			}
+		}
+	}
+}
+
+// keepLine takes one line's quantity and choices; false when it has none.
+// A choice the item no longer offers takes the line out, saying so,
+// rather than putting another choice in its place. More than one order
+// may take is brought down to the most, saying so, rather than the line
+// left out.
+func (f *formData) keepLine(x *formItem, v url.Values) bool {
+	n, err := strconv.Atoi(strings.TrimSpace(v.Get(quantityField + x.Key)))
+	if err != nil || n <= 0 || x.Max <= 0 || !x.Orderable {
+		return false
+	}
+	if n > x.Max {
+		if f.Error == "" {
+			f.Error = tooMany(x.Max, x.Name)
+		}
+		n = x.Max
+	}
+	for _, o := range x.Options {
+		picked := v.Get(o.Input)
+		if picked == "" {
+			continue
+		}
+		found := false
+		for c := range o.Choices {
+			if o.Choices[c].Value == picked {
+				found = true
+			}
+		}
+		if !found {
+			f.Error = "The choices for " + x.Name + " have changed. Please choose again."
+			return false
+		}
+		for c := range o.Choices {
+			o.Choices[c].Selected = o.Choices[c].Value == picked
+		}
+	}
+	x.Qty = n
+	return true
 }
 
 // check validates a submission and builds it, pricing the basket from the
@@ -403,6 +701,11 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 			f.Message = ""
 			return sub, "Please keep your message to 500 characters."
 		}
+		// keep took the picks into the bag; one it could not take
+		// refuses the order, never leaves the line out unsaid.
+		if f.pickError != "" {
+			return sub, f.pickError
+		}
 		if msg := f.basket(v, items, &sub); msg != "" {
 			return sub, msg
 		}
@@ -416,13 +719,40 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 			sub.Fulfilment = f.Fulfilment
 		}
 		if sub.Fulfilment == "delivery" {
+			if len(f.Zones) > 0 {
+				z, ok := f.chooseZone(v.Get("zone"))
+				if !ok {
+					return sub, "Please choose the area you want it delivered to."
+				}
+				sub.Zone, sub.DeliveryKobo = z.Name, z.FeeKobo
+				sub.TotalKobo += z.FeeKobo
+			}
 			if c.Address, bad = text(v.Get("address"), maxAddress, true); bad || c.Address == "" {
 				f.Address = ""
 				return sub, "Please enter the delivery address (up to 200 characters)."
 			}
+			if len(f.Zones) == 0 {
+				if sub.Zone, bad = text(v.Get("area"), maxArea, false); bad {
+					f.Area = ""
+					return sub, "Please keep the area to 40 characters."
+				}
+			}
+			if c.Landmark, bad = text(v.Get("landmark"), maxLandmark, false); bad {
+				f.Landmark = ""
+				return sub, "Please keep the landmark to 120 characters."
+			}
+			if c.Pin, bad = mapsPin(v.Get("pin")); bad {
+				f.Pin = ""
+				return sub, "Please paste a link from your maps app, or leave the map pin empty."
+			}
+			if f.PayOnDelivery && v.Get("pay") == "on_delivery" {
+				sub.Payment = "on_delivery"
+			}
 		}
 	case "enquiry":
-		if c.Message, bad = text(v.Get("message"), maxEnquiry, true); bad || c.Message == "" {
+		// A form with questions of its own (a blank form, fronts F7) asks
+		// those; the message is then optional.
+		if c.Message, bad = text(v.Get("message"), maxEnquiry, true); bad || (c.Message == "" && len(f.Questions) == 0) {
 			if bad {
 				f.Message = ""
 			}
@@ -437,17 +767,65 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 	for _, x := range []struct {
 		val   string
 		clear *string
-	}{{c.Name, &f.Name}, {c.Message, &f.Message}, {c.Address, &f.Address}, {c.BestTime, &f.BestTime}} {
+	}{{c.Name, &f.Name}, {c.Message, &f.Message}, {c.Address, &f.Address}, {c.BestTime, &f.BestTime}, {c.Landmark, &f.Landmark}} {
 		if sensitive(x.val) {
 			*x.clear = ""
 			return sub, "Please do not put card numbers, BVNs or NINs in this form. " + f.Business + " will never ask for them here."
 		}
 	}
+	answers, msg := readAnswers(f.Questions, v)
+	if msg != "" {
+		return sub, msg
+	}
+	sub.Answers = answers
 	return sub, ""
 }
 
+// questions are a form's questions as fields, in order.
+func questions(form []byte) []*field {
+	var schema map[string]any
+	if json.Unmarshal(form, &schema) != nil {
+		return nil
+	}
+	all := fields(schema)
+	var out []*field
+	for _, name := range storefront.FormFields(form) {
+		if f, ok := all[name]; ok && !f.Hidden && f.Widget != "file" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// readAnswers reads the questions' answers; msg is the first refusal, the
+// field at fault marked.
+func readAnswers(qs []*field, v url.Values) (map[string]any, string) {
+	var answers map[string]any
+	for _, q := range qs {
+		q.show(v)
+		val, present, msg := q.parse(v)
+		if msg != "" {
+			q.Error = msg
+			return nil, msg
+		}
+		if present {
+			if s, ok := val.(string); ok && sensitive(s) {
+				q.Value, q.Error = "", "Please do not put card numbers, BVNs or NINs here."
+				return nil, q.Error
+			}
+			if answers == nil {
+				answers = map[string]any{}
+			}
+			answers[q.Name] = val
+		}
+	}
+	return answers, ""
+}
+
 // basket builds the order's lines. Quantities come from the form; ids,
-// names and prices from the catalogue copy, never from the browser.
+// names and prices from the catalogue copy, never from the browser. An
+// item may have several lines (<id>~k), each with its own choices; their
+// quantities together are held to what is left.
 func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront.Submission) string {
 	seen := map[string]bool{}
 	for _, it := range items {
@@ -455,36 +833,54 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			continue
 		}
 		seen[it.ID] = true
-		raw := strings.TrimSpace(v.Get(quantityField + it.ID))
-		if raw == "" || raw == "0" {
-			continue
+		taken := 0
+		for k := 1; k <= maxVariants; k++ {
+			key := lineKey(it.ID, k)
+			raw := strings.TrimSpace(v.Get(quantityField + key))
+			if raw == "" || raw == "0" {
+				continue
+			}
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 0 {
+				f.clearQty(it.ID)
+				return fmt.Sprintf("Please choose from 0 to %d of %s.", maxQuantity, it.Name)
+			}
+			if n == 0 {
+				continue
+			}
+			if it.SoldOut() {
+				f.clearQty(it.ID)
+				return it.Name + " is sold out. Please choose something else."
+			}
+			if !orderable(it) {
+				f.clearQty(it.ID)
+				return it.Name + " is not available right now. Please choose something else."
+			}
+			if taken += n; taken > most(it) {
+				f.clearQty(it.ID)
+				return tooMany(most(it), it.Name)
+			}
+			if len(sub.Basket) == maxLines {
+				return fmt.Sprintf("An order can have up to %d different items.", maxLines)
+			}
+			// A dish's choices, one per group, priced from the copy.
+			picked := make([]int, len(it.Options))
+			for gi := range it.Options {
+				if raw := v.Get(optionInput(key, gi)); raw != "" {
+					if picked[gi], err = strconv.Atoi(raw); err != nil {
+						picked[gi] = -1
+					}
+				}
+			}
+			opts, add, ok := it.Choose(picked)
+			if !ok {
+				return "Please choose from the options for " + it.Name + "."
+			}
+			unit := *it.PriceKobo + add
+			line := storefront.Line{ID: it.ID, Name: it.Name, Quantity: n, PriceKobo: unit, LineKobo: unit * int64(n), Options: opts}
+			sub.Basket = append(sub.Basket, line)
+			sub.TotalKobo += line.LineKobo
 		}
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n > maxQuantity {
-			f.clearQty(it.ID)
-			return fmt.Sprintf("Please choose from 0 to %d of %s.", maxQuantity, it.Name)
-		}
-		if n == 0 {
-			continue
-		}
-		if it.SoldOut() {
-			f.clearQty(it.ID)
-			return it.Name + " is sold out. Please choose something else."
-		}
-		if !orderable(it) {
-			f.clearQty(it.ID)
-			return it.Name + " is not available right now. Please choose something else."
-		}
-		if n > most(it) {
-			f.clearQty(it.ID)
-			return fmt.Sprintf("Only %d of %s left. Please choose fewer.", most(it), it.Name)
-		}
-		if len(sub.Basket) == maxLines {
-			return fmt.Sprintf("An order can have up to %d different items.", maxLines)
-		}
-		line := storefront.Line{ID: it.ID, Name: it.Name, Quantity: n, PriceKobo: *it.PriceKobo, LineKobo: *it.PriceKobo * int64(n)}
-		sub.Basket = append(sub.Basket, line)
-		sub.TotalKobo += line.LineKobo
 	}
 	if len(sub.Basket) == 0 {
 		return "Please choose at least one item."
@@ -492,10 +888,95 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 	return ""
 }
 
+// tooMany says an order asked more of an item than it may take: the
+// stock left, or the most one order takes.
+func tooMany(most int, name string) string {
+	if most < maxQuantity {
+		return fmt.Sprintf("Only %d of %s left. Please choose fewer.", most, name)
+	}
+	return fmt.Sprintf("Please choose from 0 to %d of %s.", maxQuantity, name)
+}
+
+// mapsPin reads a map pin: a link from a maps app, or "latitude,longitude"
+// (what the browser's location gives), as a maps link; "" for none. bad
+// when it is neither.
+func mapsPin(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", false
+	}
+	if m := latLong.FindStringSubmatch(s); m != nil {
+		lat, err1 := strconv.ParseFloat(m[1], 64)
+		lng, err2 := strconv.ParseFloat(m[2], 64)
+		if err1 != nil || err2 != nil || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+			return "", true
+		}
+		return fmt.Sprintf("https://www.google.com/maps?q=%.6f,%.6f", lat, lng), false
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || len(s) > 300 || u.User != nil || u.Port() != "" {
+		return "", true
+	}
+	// The exact host of a maps app, and on a host that serves other
+	// things too only its maps paths: staff and riders open this link,
+	// so it must not be any page (sites.google.com) or a redirect
+	// (google.com/url?q=) that happens to be Google's.
+	paths, ok := mapHosts[strings.ToLower(u.Hostname())]
+	if !ok {
+		return "", true
+	}
+	if len(paths) == 0 {
+		return u.String(), false
+	}
+	for _, p := range paths {
+		if p == "/" && (u.Path == "" || u.Path == "/") || p != "/" && (u.Path == p || strings.HasPrefix(u.Path, p+"/")) {
+			return u.String(), false
+		}
+	}
+	return "", true
+}
+
+var latLong = regexp.MustCompile(`^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$`)
+
+// mapHosts are the hosts a map pin's link may be on, each with the paths
+// taken there (none: any path). What the maps apps' own Share gives:
+// maps.app.goo.gl and goo.gl/maps (Google Maps), www.google.com/maps
+// (its address bar, and what Taskiem makes of a shared location),
+// maps.google.com, maps.apple.com, and OpenStreetMap's and Waze's links.
+var mapHosts = map[string][]string{
+	"maps.app.goo.gl":       nil,
+	"goo.gl":                {"/maps"},
+	"www.google.com":        {"/maps"},
+	"google.com":            {"/maps"},
+	"maps.google.com":       {"/", "/maps", "/place", "/dir", "/search"},
+	"maps.apple.com":        nil,
+	"www.openstreetmap.org": nil,
+	"openstreetmap.org":     nil,
+	"osm.org":               nil,
+	"waze.com":              {"/ul", "/live-map"},
+	"www.waze.com":          {"/ul", "/live-map"},
+	"ul.waze.com":           {"/ul"},
+}
+
+// chooseZone marks the delivery area named (exactly as offered) chosen;
+// false when it is none of them.
+func (f *formData) chooseZone(name string) (zoneItem, bool) {
+	var got zoneItem
+	ok := false
+	f.Zone = ""
+	for i := range f.Zones {
+		f.Zones[i].Selected = name != "" && f.Zones[i].Name == name
+		if f.Zones[i].Selected {
+			got, ok, f.Zone = f.Zones[i], true, name
+		}
+	}
+	return got, ok
+}
+
 func (f *formData) clearQty(id string) {
 	for i := range f.Items {
 		if f.Items[i].ID == id {
-			f.Items[i].Qty = 0
+			f.Items[i].Qty, f.Items[i].More = 0, nil
 		}
 	}
 }
@@ -533,4 +1014,26 @@ func sensitive(s string) bool {
 		}
 	}
 	return false
+}
+
+// basketItems are the catalogue's items as the basket shows them, each once.
+func basketItems(items []storefront.Item) []formItem {
+	var out []formItem
+	seen := map[string]bool{}
+	for _, it := range items {
+		if seen[it.ID] {
+			continue
+		}
+		seen[it.ID] = true
+		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), Options: formOptions(it, it.ID), Small: it.Photo["320"],
+			Size: it.VariantOf != ""}
+		if len(it.Sizes) > 0 && it.Available && !it.SoldOut() {
+			x.Choose = it.ID
+		}
+		if it.PriceKobo != nil {
+			x.PriceKobo, x.Price = *it.PriceKobo, storefront.FormatNaira(*it.PriceKobo)
+		}
+		out = append(out, x)
+	}
+	return out
 }

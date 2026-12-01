@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -477,5 +479,410 @@ func TestReceiptNumbersUnderConcurrency(t *testing.T) {
 	}
 	if top := w.count(`SELECT max(next) FROM school_receipt_counters`); top != 13 {
 		t.Fatalf("counter at %d", top)
+	}
+}
+
+// Money a person entered on Money (cash, or a statement line) is the same
+// money as cash posted at the desk: matched by hand to a school's invoice
+// at or above the cash threshold, it waits for a second person, and
+// automatic matching never counts it on its own.
+func TestEnteredMoneyMatchedByHandNeedsASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	tn := w.env.Tenant
+	fifty := int64(5_000_000)
+	w.setCashThreshold(&fifty)
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	m := &matching.Matcher{Invoices: w.s.Invoices, PII: w.env.Vault}
+	enter := func(kobo int64) uuid.UUID {
+		t.Helper()
+		id, _, err := log.Enter(ctx, tn, "user:ada", moneylog.Entered{Kind: "cash", Direction: "in", AmountKobo: kobo, Description: "School fees"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	big := enter(6_000_000)
+	_, err := m.Match(ctx, tn, big, w.invA.Number, "user:ada")
+	var held *matching.Held
+	if !errors.As(err, &held) || held.AmountKobo != 6_000_000 {
+		t.Fatalf("matched by hand at the threshold: %v", err)
+	}
+	if x := w.invoiceOf(w.invA.ID); x.PaidKobo != 0 {
+		t.Fatalf("held money reached the fees: %+v", x)
+	}
+	if _, err := m.Match(ctx, tn, big, w.invA.Number, "user:ada"); !errors.Is(err, invoicing.ErrState) {
+		t.Fatalf("matched again while it waits: %v", err)
+	}
+	var req schools.Posting
+	w.in(func(tx pgx.Tx) error {
+		list, err := w.s.Postings(ctx, tx, tn, schools.PostingFilter{Status: schools.StatePending, Kind: schools.KindCashMatch})
+		if err != nil || len(list) != 1 || list[0].ID != held.RequestID || list[0].InvoiceNumber != w.invA.Number || list[0].StudentID == nil || *list[0].StudentID != w.a.ID {
+			t.Fatalf("pending %v %+v", err, list)
+		}
+		req = list[0]
+		return nil
+	})
+	if _, err := w.decide(req.ID, true, "", "user:ada"); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("self-approval: %v", err)
+	}
+	d, err := w.decide(req.ID, true, "", "user:bola")
+	if err != nil || d.Request.Status != schools.StatePosted || d.Request.Result == nil || len(d.Request.Result.Parts) != 1 {
+		t.Fatalf("approved %v %+v", err, d.Request)
+	}
+	if x := w.invoiceOf(w.invA.ID); x.PaidKobo != 6_000_000 || x.Payments[0].By != "user:ada" {
+		t.Fatalf("after approval %+v", x)
+	}
+	// An invoice made to the student as the school's customer, outside
+	// any term (an excursion fee), is the student's too: held.
+	var extra invoicing.Invoice
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		extra, err = w.s.Invoices.Create(ctx, tx, tn, invoicing.Draft{Customer: invoicing.Customer{Name: "Ngozi Eze", Phone: "+2348031234567", Key: schools.StudentKey(w.a.ID)},
+			AmountKobo: 25_000_000}, "user:ada")
+		return err
+	})
+	if _, err := w.s.Invoices.Send(ctx, tn, extra.Number, "user:ada", "send:"+extra.Number); err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Match(ctx, tn, enter(25_000_000), extra.Number, "user:ada")
+	held = nil
+	if !errors.As(err, &held) || held.AmountKobo != 25_000_000 {
+		t.Fatalf("a student's own invoice, matched by hand at the threshold: %v", err)
+	}
+	if x := w.invoiceOf(extra.ID); x.PaidKobo != 0 {
+		t.Fatalf("held money reached the extra fee: %+v", x)
+	}
+	w.in(func(tx pgx.Tx) error {
+		p, err := w.s.Posting(ctx, tx, tn, held.RequestID)
+		if err != nil || p.StudentID == nil || *p.StudentID != w.a.ID || p.InvoiceNumber != extra.Number {
+			t.Fatalf("the extra fee's request %v %+v", err, p)
+		}
+		return nil
+	})
+	if _, err := w.decide(held.RequestID, true, "", "user:bola"); err != nil {
+		t.Fatal(err)
+	}
+	if x := w.invoiceOf(extra.ID); x.PaidKobo != 25_000_000 {
+		t.Fatalf("the extra fee after approval %+v", x)
+	}
+	// Another of the business's invoices, not a student's: not held.
+	var shop invoicing.Invoice
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		shop, err = w.s.Invoices.Create(ctx, tx, tn, invoicing.Draft{Customer: invoicing.Customer{Name: "Tuck shop", Phone: "+2348031234567"}, AmountKobo: 9_000_000}, "user:ada")
+		return err
+	})
+	if _, err := w.s.Invoices.Send(ctx, tn, shop.Number, "user:ada", "send:"+shop.Number); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Match(ctx, tn, enter(9_000_000), shop.Number, "user:ada"); err != nil {
+		t.Fatalf("a shop's invoice was held: %v", err)
+	}
+	// Under the threshold: matched at once.
+	if _, err := m.Match(ctx, tn, enter(100_000), w.invA.Number, "user:ada"); err != nil {
+		t.Fatalf("under the threshold: %v", err)
+	}
+	// Suggested by matching: not confirmed on its own; a person's
+	// confirmation waits for a second person.
+	enter(11_800_000)
+	if err := m.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var sug uuid.UUID
+	w.in(func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT s.id FROM money_suggestions s JOIN money_entries e ON e.id = s.entry_id WHERE e.amount_kobo = 11800000 AND s.invoice_id = $1`, w.invB.ID).Scan(&sug)
+	})
+	if _, err := m.Confirm(ctx, tn, sug, "system:matching", true); !errors.Is(err, invoicing.ErrState) {
+		t.Fatalf("confirmed on its own: %v", err)
+	}
+	if _, err := m.Confirm(ctx, tn, sug, "user:ada", false); !errors.As(err, &held) {
+		t.Fatalf("confirmed by a person: %v", err)
+	}
+	if x := w.invoiceOf(w.invB.ID); x.PaidKobo != 0 {
+		t.Fatalf("held money reached the fees: %+v", x)
+	}
+}
+
+// A line taken out lowers the invoice as a discount does, and waits for a
+// second person the same way, by the line's amount. Reductions of one
+// invoice add up: amendments split under the threshold are weighed with
+// those the invoice took already without a second person.
+func TestRemovalsAndSplitReductionsNeedASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	tn := w.env.Tenant
+	w.in(func(tx pgx.Tx) error {
+		_, err := schools.SetDiscountThreshold(ctx, tx, tn, 2_000_000, "user:owner")
+		return err
+	})
+	line := 0
+	amend := func(in invoicing.AmendmentIn) *schools.ApprovalNeeded {
+		t.Helper()
+		var needs *schools.ApprovalNeeded
+		err := w.try(func(tx pgx.Tx) error {
+			err := w.s.RequestDiscountAmendment(ctx, tx, tn, w.invA.Number, in, "user:ada")
+			if errors.As(err, &needs) {
+				return nil // the request commits
+			}
+			if err != nil {
+				return err
+			}
+			_, err = w.s.Invoices.Amend(ctx, tx, tn, w.invA.Number, in, "user:ada")
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return needs
+	}
+	// Taking out the ₦100,000 tuition line: a request for its amount.
+	needs := amend(invoicing.AmendmentIn{Kind: invoicing.AmendRemove, Line: &line, Reason: "Scholarship"})
+	if needs == nil || needs.Request.Kind != schools.KindDiscountAmendment || needs.Request.AmountKobo != 10_000_000 {
+		t.Fatalf("removal: %+v", needs)
+	}
+	if x := w.invoiceOf(w.invA.ID); x.TotalKobo != 11_800_000 {
+		t.Fatalf("removed before approval: %d", x.TotalKobo)
+	}
+	// ₦15,000 then ₦6,000: the second brings the invoice's reductions to
+	// the threshold.
+	if n := amend(invoicing.AmendmentIn{Kind: invoicing.AmendDiscount, AmountKobo: 1_500_000, Reason: "Sibling"}); n != nil {
+		t.Fatalf("under the threshold: %+v", n.Request)
+	}
+	split := amend(invoicing.AmendmentIn{Kind: invoicing.AmendDiscount, AmountKobo: 600_000, Reason: "Sibling, again"})
+	if split == nil || split.Request.AmountKobo != 600_000 {
+		t.Fatal("a reduction split under the threshold was not held")
+	}
+	// An added line lowers nothing.
+	if n := amend(invoicing.AmendmentIn{Kind: invoicing.AmendAdd, Description: "Lost textbook", AmountKobo: 300_000, Reason: "Lost it"}); n != nil {
+		t.Fatalf("an added line: %+v", n.Request)
+	}
+	// Approved reductions are the second person's: not weighed again.
+	if _, err := w.decide(split.Request.ID, true, "", "user:bola"); err != nil {
+		t.Fatal(err)
+	}
+	if n := amend(invoicing.AmendmentIn{Kind: invoicing.AmendDiscount, AmountKobo: 400_000, Reason: "Small"}); n != nil {
+		t.Fatalf("after approval: %+v", n.Request)
+	}
+	if _, err := w.decide(needs.Request.ID, false, "No scholarship this term", "user:bola"); err != nil {
+		t.Fatal(err)
+	}
+	if x := w.invoiceOf(w.invA.ID); x.TotalKobo != 11_800_000-1_500_000-600_000+300_000-400_000 {
+		t.Fatalf("amended %d", x.TotalKobo)
+	}
+}
+
+// Cash split under the threshold adds up per invoice: entered money
+// matched twice to one invoice, and desk postings for one student.
+func TestSplitCashNeedsASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	tn := w.env.Tenant
+	fifty := int64(5_000_000)
+	w.setCashThreshold(&fifty)
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	m := &matching.Matcher{Invoices: w.s.Invoices, PII: w.env.Vault}
+	match := func(kobo int64) error {
+		t.Helper()
+		id, _, err := log.Enter(ctx, tn, "user:ada", moneylog.Entered{Kind: "cash", Direction: "in", AmountKobo: kobo, Description: "School fees"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = m.Match(ctx, tn, id, w.invA.Number, "user:ada")
+		return err
+	}
+	if err := match(3_000_000); err != nil {
+		t.Fatalf("the first part: %v", err)
+	}
+	if err := match(3_000_000); !errors.Is(err, matching.ErrHeld) {
+		t.Fatalf("the second part: %v", err)
+	}
+	if p, err := w.post("GCA/002", 3_000_000, "cash", "user:ada"); err != nil || p.Status != schools.StatePosted {
+		t.Fatalf("the first posting: %v %+v", err, p)
+	}
+	if _, err := w.post("GCA/002", 3_000_000, "cash", "user:ada"); !errors.Is(err, schools.ErrNeedsApproval) {
+		t.Fatalf("the second posting: %v", err)
+	}
+}
+
+// The cash threshold weighs a student's entered money together across
+// their invoices, within the window (the current term, and at least the
+// last day): money split over two of a student's invoices adds up, and
+// another student's money does not count towards theirs.
+func TestCashSplitOverAStudentsInvoicesNeedsASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	tn := w.env.Tenant
+	fifty := int64(5_000_000)
+	w.setCashThreshold(&fifty)
+	// The second term started and invoiced: Ebube has two open invoices.
+	w.start(w.second)
+	w.setFees(w.second, w.j1, []schools.FeeItemIn{{Name: "Tuition", AmountKobo: 10_000_000, Kind: schools.Required}})
+	var second uuid.UUID
+	w.in(func(tx pgx.Tx) error {
+		if _, err := w.s.InvoiceTerm(ctx, tx, tn, w.second.ID, "", false, "user:ada"); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT invoice_id FROM school_term_invoices WHERE term_id = $1 AND student_id = $2`, w.second.ID, w.a.ID).Scan(&second)
+	})
+	if _, failed, err := w.s.SendTerm(ctx, tn, w.second.ID, "user:ada"); err != nil || len(failed) != 0 {
+		t.Fatalf("sending the second term: %v %v", err, failed)
+	}
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	m := &matching.Matcher{Invoices: w.s.Invoices, PII: w.env.Vault}
+	match := func(kobo int64, invoice string) error {
+		t.Helper()
+		id, _, err := log.Enter(ctx, tn, "user:ada", moneylog.Entered{Kind: "cash", Direction: "in", AmountKobo: kobo, Description: "School fees"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = m.Match(ctx, tn, id, invoice, "user:ada")
+		return err
+	}
+	// Chidi's money is his: it does not count towards Ebube's.
+	if err := match(3_000_000, w.invB.Number); err != nil {
+		t.Fatalf("Chidi's part: %v", err)
+	}
+	if err := match(3_000_000, w.invA.Number); err != nil {
+		t.Fatalf("Ebube's first part: %v", err)
+	}
+	// Ebube's second part, on his other invoice, brings his money to the
+	// threshold.
+	if err := match(3_000_000, second.String()); !errors.Is(err, matching.ErrHeld) {
+		t.Fatalf("Ebube's second part, on another invoice: %v", err)
+	}
+	if x := w.invoiceOf(second); x.PaidKobo != 0 {
+		t.Fatalf("held money reached the fees: %+v", x)
+	}
+}
+
+// The discount threshold weighs a student's standing discounts and the
+// reductions of their invoices together, within the window: discounts
+// split under it add up, another student's do not count, nor do those a
+// second person approved or those given before the window.
+func TestSplitDiscountsNeedASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	tn := w.env.Tenant
+	w.in(func(tx pgx.Tx) error {
+		_, err := schools.SetDiscountThreshold(ctx, tx, tn, 2_000_000, "user:owner")
+		return err
+	})
+	c := w.student("Nkem Eze", "GCA/003", w.j1, &w.fam.ID)
+	d := w.student("Tobi Ade", "GCA/004", w.j1, nil)
+	give := func(student uuid.UUID, kobo int64) *schools.ApprovalNeeded {
+		t.Helper()
+		var needs *schools.ApprovalNeeded
+		err := w.try(func(tx pgx.Tx) error {
+			_, _, err := w.s.AddDiscount(ctx, tx, tn, student, schools.DiscountIn{Kind: "other", AmountKobo: &kobo, Reason: "Help"}, "user:ada")
+			if errors.As(err, &needs) {
+				return nil // the request commits
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return needs
+	}
+	if n := give(c.ID, 1_500_000); n != nil {
+		t.Fatalf("Nkem's first discount: %+v", n.Request)
+	}
+	if n := give(d.ID, 1_500_000); n != nil {
+		t.Fatalf("Tobi's discount counted Nkem's: %+v", n.Request)
+	}
+	split := give(c.ID, 1_500_000)
+	if split == nil || split.Request.Kind != schools.KindDiscount || split.Request.AmountKobo != 1_500_000 {
+		t.Fatalf("a discount split under the threshold was not held: %+v", split)
+	}
+	// Approved, it is the second person's: not weighed again.
+	if _, err := w.decide(split.Request.ID, true, "", "user:bola"); err != nil {
+		t.Fatal(err)
+	}
+	if n := give(c.ID, 400_000); n != nil {
+		t.Fatalf("after approval: %+v", n.Request)
+	}
+	// Given before the window, a discount no longer counts.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE school_discounts SET created_at = now() - interval '2 days' WHERE student_id = $1`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := give(c.ID, 1_900_000); n != nil {
+		t.Fatalf("a discount before the window counted: %+v", n.Request)
+	}
+	// A standing discount and an amendment of the student's invoice add up.
+	if n := give(w.a.ID, 1_000_000); n != nil {
+		t.Fatalf("Ebube's discount: %+v", n.Request)
+	}
+	var needs *schools.ApprovalNeeded
+	err := w.try(func(tx pgx.Tx) error {
+		err := w.s.RequestDiscountAmendment(ctx, tx, tn, w.invA.Number, invoicing.AmendmentIn{Kind: invoicing.AmendDiscount, AmountKobo: 1_000_000, Reason: "Hardship"}, "user:ada")
+		if errors.As(err, &needs) {
+			return nil
+		}
+		return err
+	})
+	if err != nil || needs == nil || needs.Request.AmountKobo != 1_000_000 {
+		t.Fatalf("an amendment with a standing discount: %v %+v", err, needs)
+	}
+}
+
+// Money that becomes credit is weighed too: with no invoice open, cash
+// posted in parts under the threshold adds up for the student, and the
+// part that brings it to the threshold waits for a second person.
+func TestCashThatBecomesCreditNeedsASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	fifty := int64(5_000_000)
+	w.setCashThreshold(&fifty)
+	// Enrolled after the term was invoiced: nothing is open for her.
+	n := w.student("Ngozi Obi", "GCA/003", w.j1, nil)
+	if p, err := w.post("GCA/003", 4_500_000, "cash", "user:ada"); err != nil || p.Status != schools.StatePosted {
+		t.Fatalf("the first posting: %v %+v", err, p)
+	}
+	for i := 2; i <= 5; i++ {
+		if _, err := w.post("GCA/003", 4_500_000, "cash", "user:ada"); !errors.Is(err, schools.ErrNeedsApproval) {
+			t.Fatalf("posting %d went in without a second person: %v", i, err)
+		}
+	}
+	var credit int64
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		credit, err = invoicing.CreditOf(ctx, tx, w.env.Tenant, "key:"+schools.StudentKey(n.ID))
+		return err
+	})
+	if credit != 4_500_000 {
+		t.Fatalf("credit without a second person = %d, want 4500000", credit)
+	}
+	// Backdated cash is weighed by when it was posted, not the date given.
+	if _, _, err := w.s.PostPayment(ctx, w.env.Tenant, schools.PostingIn{Student: "GCA/003", AmountKobo: 400_000, How: "cash", Date: "2026-01-05"}, "user:ada"); err != nil {
+		t.Fatalf("a small backdated posting: %v", err)
+	}
+	if _, _, err := w.s.PostPayment(ctx, w.env.Tenant, schools.PostingIn{Student: "GCA/003", AmountKobo: 100_000, How: "cash", Date: "2026-01-05"}, "user:ada"); !errors.Is(err, schools.ErrNeedsApproval) {
+		t.Fatalf("a backdated posting that reaches the threshold went in without a second person: %v", err)
+	}
+}
+
+// Postings made at the same moment for one student are weighed one after
+// another: together at the threshold, only those under it go in.
+func TestCashPostedAtOnceNeedsASecondPerson(t *testing.T) {
+	w := newCashWorld(t)
+	fifty := int64(5_000_000)
+	w.setCashThreshold(&fifty)
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, errs[i] = w.s.PostPayment(ctx, w.env.Tenant, schools.PostingIn{Student: "GCA/001", AmountKobo: 3_000_000, How: "cash"}, "user:ada")
+		}()
+	}
+	wg.Wait()
+	posted := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			posted++
+		case !errors.Is(err, schools.ErrNeedsApproval):
+			t.Fatalf("a posting: %v", err)
+		}
+	}
+	if posted != 1 {
+		t.Fatalf("%d postings of ₦30,000 went in at once without a second person, want 1", posted)
 	}
 }

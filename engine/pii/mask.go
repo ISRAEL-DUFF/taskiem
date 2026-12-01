@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Masker swaps personal data for placeholders before a value leaves for
@@ -34,20 +36,20 @@ type Masker struct {
 // are masked instead.
 func NewMasker(taint Taint) *Masker {
 	atoms := Taint{}
-	for k, cat := range taint {
+	for k, mk := range taint {
 		if !strings.HasPrefix(k, "s:") {
-			atoms[k] = cat
+			atoms[k] = mk
 			continue
 		}
 		v, composite := k[2:], false
 		for k2 := range taint {
-			if v2 := k2[2:]; k2 != k && len(v2) >= MinRedact && len(v2) < len(v) && strings.Contains(v, v2) {
+			if v2 := k2[2:]; k2 != k && len(v2) < len(v) && containsValue(v, v2) {
 				composite = true
 				break
 			}
 		}
 		if !composite {
-			atoms[k] = cat
+			atoms[k] = mk
 		}
 	}
 	return &Masker{taint: atoms, byKey: map[string]string{}, values: map[string]any{}, cats: map[string]string{}, counts: map[string]int{}, restored: Taint{}}
@@ -106,27 +108,41 @@ func (m *Masker) Mask(v any) any {
 func (m *Masker) maskKnown(v any) any {
 	switch t := v.(type) {
 	case map[string]any:
-		for k, x := range t {
-			t[k] = m.maskKnown(x)
+		// Keys too: an input built as {name: balance} carries the name in
+		// its key, and the key reaches the model like any value.
+		// In key order, so a value's placeholder number is the same each
+		// time the same input is masked.
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
 		}
-		return t
+		sort.Strings(keys)
+		out := make(map[string]any, len(t))
+		for _, k := range keys {
+			out[m.maskString(k)] = m.maskKnown(t[k])
+		}
+		return out
 	case []any:
 		for i, x := range t {
 			t[i] = m.maskKnown(x)
 		}
 		return t
 	case string:
-		if cat, ok := m.taint["s:"+t]; ok && t != "" && !isPlaceholder(t) {
-			return m.placeholder(t, cat)
-		}
-		return m.MaskText(t)
+		return m.maskString(t)
 	}
 	if k, ok := scalarKey(v); ok {
-		if cat, hit := m.taint[k]; hit {
-			return m.placeholder(v, cat)
+		if mk, hit := m.taint[k]; hit {
+			return m.placeholder(v, mk.Category)
 		}
 	}
 	return v
+}
+
+func (m *Masker) maskString(s string) string {
+	if cat, ok := m.taint["s:"+s]; ok && s != "" && !isPlaceholder(s) {
+		return m.placeholder(s, cat.Category)
+	}
+	return m.MaskText(s)
 }
 
 var placeholderRe = regexp.MustCompile(`\[\[[a-z0-9_]+_[0-9]+\]\]`)
@@ -135,19 +151,27 @@ func isPlaceholder(s string) bool {
 	return placeholderRe.MatchString(s) && placeholderRe.FindString(s) == s
 }
 
+// MinMaskWord is the shortest known value MaskText looks for inside text.
+// Values shorter than MinRedact ("Ada", a 4-digit PIN) are masked only as
+// whole words, so "Ada" is masked in "Call Ada" but not in "Adaeze"; a
+// value of one or two characters is masked only when it is the whole
+// value, never inside text, where it would hide unrelated words.
+const MinMaskWord = 3
+
 // MaskText swaps the personal values in free text for placeholders: the
-// run's known values (at least MinRedact long, whole matches only, longest
-// first) and what the text patterns recognise.
+// run's known values (whole matches only, longest first: at least
+// MinRedact long anywhere, shorter ones from MinMaskWord as whole words)
+// and what the text patterns recognise.
 func (m *Masker) MaskText(s string) string {
 	if s == "" {
 		return s
 	}
 	type hit struct{ val, cat string }
 	var hits []hit
-	for k, cat := range m.taint {
+	for k, mk := range m.taint {
 		v := k[2:]
-		if len(v) >= MinRedact && strings.Contains(s, v) {
-			hits = append(hits, hit{v, cat})
+		if utf8.RuneCountInString(v) >= MinMaskWord && strings.Contains(s, v) {
+			hits = append(hits, hit{v, mk.Category})
 		}
 	}
 	sort.Slice(hits, func(i, j int) bool {
@@ -157,13 +181,19 @@ func (m *Masker) MaskText(s string) string {
 		return hits[i].val < hits[j].val
 	})
 	for _, h := range hits {
-		s = strings.ReplaceAll(s, h.val, m.placeholder(h.val, h.cat))
+		if len(h.val) >= MinRedact {
+			s = strings.ReplaceAll(s, h.val, m.placeholder(h.val, h.cat))
+		} else {
+			s = replaceWord(s, h.val, func() string { return m.placeholder(h.val, h.cat) })
+		}
 	}
 	s = textEmail.ReplaceAllStringFunc(s, func(x string) string { return m.placeholder(x, "email") })
-	s = textPhone.ReplaceAllStringFunc(s, func(x string) string { return m.placeholder(x, "phone") })
+	s = replacePhones(s, func(x string) string { return m.placeholder(x, "phone") })
 	return textDigit.ReplaceAllStringFunc(s, func(x string) string {
 		d := strings.NewReplacer(" ", "", "-", "").Replace(x)
 		switch {
+		case isPhone(d):
+			return m.placeholder(x, "phone")
 		case len(d) == 11 && strings.HasPrefix(d, "22"):
 			return m.placeholder(x, "bvn")
 		case len(d) == 11:
@@ -174,6 +204,43 @@ func (m *Masker) MaskText(s string) string {
 		return x
 	})
 }
+
+// replaceWord replaces each occurrence of w in s that is a whole word:
+// neither side touches a letter, a digit or an underscore (so a value is
+// never found inside a placeholder such as [[name_12]]).
+func replaceWord(s, w string, repl func() string) string {
+	var b strings.Builder
+	last := 0 // s[:last] is written
+	for from := 0; ; {
+		i := strings.Index(s[from:], w)
+		if i < 0 {
+			break
+		}
+		i += from
+		end := i + len(w)
+		before, _ := utf8.DecodeLastRuneInString(s[:i])
+		after, _ := utf8.DecodeRuneInString(s[end:])
+		if (i == 0 || !wordRune(before)) && (end == len(s) || !wordRune(after)) {
+			b.WriteString(s[last:i])
+			b.WriteString(repl())
+			last, from = end, end
+			continue
+		}
+		from = i + 1
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// containsValue reports whether MaskText would find the known value w in s.
+func containsValue(s, w string) bool {
+	if len(w) >= MinRedact {
+		return strings.Contains(s, w)
+	}
+	return utf8.RuneCountInString(w) >= MinMaskWord && replaceWord(s, w, func() string { return "" }) != s
+}
+
+func wordRune(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // Unmask returns a copy of v with every placeholder this masker made
 // swapped back for its value: a string that is exactly a placeholder
@@ -188,7 +255,7 @@ func (m *Masker) Unmask(v any) any {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, x := range t {
-			out[k] = m.Unmask(x)
+			out[m.unmaskText(k)] = m.Unmask(x)
 		}
 		return out
 	case []any:
@@ -202,20 +269,25 @@ func (m *Masker) Unmask(v any) any {
 			m.restored.Add(orig, m.cats[t])
 			return orig
 		}
-		cat := ""
-		out := placeholderRe.ReplaceAllStringFunc(t, func(p string) string {
-			if orig, ok := m.values[p]; ok {
-				if cat == "" {
-					cat = m.cats[p]
-				}
-				return toString(orig)
-			}
-			return p
-		})
-		if out != t {
-			m.restored.Add(out, cat)
-		}
-		return out
+		return m.unmaskText(t)
 	}
 	return v
+}
+
+// unmaskText puts the values back into a text (or an object key).
+func (m *Masker) unmaskText(t string) string {
+	cat := ""
+	out := placeholderRe.ReplaceAllStringFunc(t, func(p string) string {
+		if orig, ok := m.values[p]; ok {
+			if cat == "" {
+				cat = m.cats[p]
+			}
+			return toString(orig)
+		}
+		return p
+	})
+	if out != t {
+		m.restored.Add(out, cat)
+	}
+	return out
 }

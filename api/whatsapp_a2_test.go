@@ -237,24 +237,24 @@ func TestWhatsAppPin(t *testing.T) {
 	const an = "+2348010000001"
 
 	// Setting a PIN needs a bound number and a passkey or authenticator.
-	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915", "password": testPassword})
+	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825", "password": testPassword})
 	w.bind(t, alice, an)
 	w.say(t, an, "hi")
-	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915", "password": testPassword})
+	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825", "password": testPassword})
 	secret := enrol(t, alice)
-	if st, body := alice.do("PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915"}); st != 403 || body["reauth"] == nil {
+	if st, body := alice.do("PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825"}); st != 403 || body["reauth"] == nil {
 		t.Errorf("without proof: %d %v", st, body)
 	}
-	alice.must(400, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "123456", "totp": codeAfter(secret, 1)})
 	alice.must(400, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "1234", "totp": codeAfter(secret, 1)})
-	if got := alice.must(200, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915", "totp": codeAfter(secret, 1)}); got["set"] != true {
+	alice.must(400, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "1234", "totp": codeAfter(secret, 1)})
+	if got := alice.must(200, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825", "totp": codeAfter(secret, 1)}); got["set"] != true {
 		t.Fatalf("set: %v", got)
 	}
 	if p := alice.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["set"] != true {
 		t.Errorf("binding view: %v", p)
 	}
 	var hash string
-	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT pin_hash FROM whatsapp_pins`).Scan(&hash); err != nil || !strings.HasPrefix(hash, "$argon2id$") || strings.Contains(hash, "482915") {
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT pin_hash FROM whatsapp_pins`).Scan(&hash); err != nil || !strings.HasPrefix(hash, "$argon2id$") || strings.Contains(hash, "4825") {
 		t.Errorf("stored: %v %q", err, hash)
 	}
 
@@ -285,15 +285,15 @@ func TestWhatsAppPin(t *testing.T) {
 	if f.Flow != whatsapp.FlowPin || f.FlowScreen != "PIN" || f.FlowData["title"] != "Approve ok" {
 		t.Fatalf("PIN form: %+v", f)
 	}
-	st, resp := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "000000"})
+	st, resp := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "0000"})
 	if st != 200 || !strings.Contains(fmt.Sprint(screenData(t, resp)["error"]), "4 tries left") {
 		t.Fatalf("wrong PIN: %d %v", st, resp)
 	}
-	st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "482915"})
+	st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"})
 	if st != 200 || flowToken(t, resp) != f.FlowToken {
 		t.Fatalf("right PIN: %d %v", st, resp)
 	}
-	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "482915"}); st != 427 {
+	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"}); st != 427 {
 		t.Errorf("replayed: %d", st)
 	}
 	if got := w.send(t, an, whatsapptest.FlowCompleted(f.FlowToken)); len(got) != 1 || !strings.Contains(got[0].Text, "Recorded with your PIN: you approved ok") {
@@ -327,7 +327,7 @@ func TestWhatsAppPin(t *testing.T) {
 	start(pinWF)
 	f = tapApprove()
 	for i := range 5 {
-		st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": fmt.Sprintf("00000%d", i)})
+		st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": fmt.Sprintf("000%d", i)})
 		if st != 200 {
 			t.Fatalf("wrong %d: %d", i, st)
 		}
@@ -335,7 +335,7 @@ func TestWhatsAppPin(t *testing.T) {
 	if e := fmt.Sprint(screenData(t, resp)["error"]); !strings.Contains(e, "locked") {
 		t.Errorf("locked: %v", resp)
 	}
-	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "482915"}); st != 427 {
+	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"}); st != 427 {
 		t.Errorf("a locked form still works: %d", st)
 	}
 	if p := alice.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["locked_until"] == nil {
@@ -389,6 +389,11 @@ func TestWhatsAppOwnNumbers(t *testing.T) {
 		t.Error("the Flows key was not uploaded")
 	}
 	gamma.must(409, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnA, "waba_id": "300000000000009", "access_token": tokA, "app_secret": secA, "verify_token": vtA})
+	// The shared number's account is the platform's: its template registry
+	// is not an own number's to write (F36).
+	w.wa.WABA = "300000000000777"
+	beta.must(409, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnB, "waba_id": "300000000000777", "access_token": tokB, "own_app": false})
+	w.wa.WABA = ""
 	// Beta's number is on Taskiem's app (as after embedded signup).
 	beta.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnB, "waba_id": "300000000000002", "access_token": tokB, "own_app": false})
 	var raw string
@@ -432,8 +437,10 @@ func TestWhatsAppOwnNumbers(t *testing.T) {
 	if len(got) != 1 || got[0].From != pnB || strings.HasPrefix(got[0].Text, "[") {
 		t.Fatalf("beta's number: %+v", got)
 	}
-	// Someone not in Alpha writing to Alpha's number.
-	if got := w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, nc, whatsapptest.Text("status")); len(got) != 1 || !strings.Contains(got[0].Text, "not a member") {
+	// Someone not in Alpha writing to Alpha's number is its customer
+	// there, like any other number: no answer from Taskiem, and nothing
+	// of their own business (TestSomeoneOnTaskiemIsACustomerElsewhere).
+	if got := w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, nc, whatsapptest.Text("status")); len(got) != 0 {
 		t.Errorf("gamma on alpha's number: %+v", got)
 	}
 	// The shared number still works, with the prefix.
@@ -542,7 +549,13 @@ func TestWhatsAppTemplateCosts(t *testing.T) {
 	}
 }
 
-func TestWhatsAppPublicMenu(t *testing.T) {
+// The menu on a business's own number is its customers' tools (build plan
+// H6: the separate public menu retired). Publishing a tool for customers
+// is what offers it: no list, no switch. A workflow that is no customers'
+// tool is never on it; a business with none answers nothing to "menu"; the
+// shared number has no menu; and a flood from one number is mostly
+// dropped.
+func TestWhatsAppCustomerMenu(t *testing.T) {
 	w := newWAWorld(t)
 	w.flows()
 	w.graph.AddNumber(pnA, tokA, "+234 800 000 0001")
@@ -551,24 +564,24 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 	beta := w.tenant(t, "Beta", "owner@beta.test")
 	pay := alpha.must(201, "POST", "/v1/workflows", map[string]any{"name": "Pay supplier", "definition": json.RawMessage(waPayFlow)})["id"].(string)
 	alpha.must(200, "POST", "/v1/workflows/"+pay+"/versions/1/publish", nil)
-	hidden := publishFlow(t, alpha, waLoanFlow)
-
-	// Only with the tenant's own number; workflow.publish.
-	menu := map[string]any{"enabled": true, "workflows": []any{map[string]any{"workflow_id": pay, "label": "Pay a supplier"}}}
-	alpha.must(409, "PUT", "/v1/whatsapp/public-menu", menu)
+	publishFlow(t, alpha, waLoanFlow)
+	publishFlow(t, alpha, custTrackDef)
 	alpha.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnA, "waba_id": "300000000000001", "access_token": tokA, "own_app": false})
 	beta.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnB, "waba_id": "300000000000002", "access_token": tokB, "own_app": false})
-	w.member(t, alpha, "viewer@alpha.test", "viewer").must(403, "PUT", "/v1/whatsapp/public-menu", menu)
-	if v := alpha.must(200, "PUT", "/v1/whatsapp/public-menu", menu); v["public_menu"] != true || len(v["public_workflows"].([]any)) != 1 {
-		t.Fatalf("menu: %v", v)
-	}
+	// The old menu's route is gone.
+	alpha.must(404, "PUT", "/v1/whatsapp/public-menu", map[string]any{"enabled": true})
 
 	const stranger = "+2348099990001"
 	say := func(pnid, from, text string) []whatsapptest.Sent {
 		return w.sendTo(t, "/channels/whatsapp", pnid, waSecret, from, whatsapptest.Text(text))
 	}
-	got := say(pnA, stranger, "hello")
-	if len(got) != 1 || got[0].From != pnA || !strings.Contains(got[0].Text, "1. Pay a supplier") || strings.Contains(got[0].Text, "loan") {
+	// "hello" is the customer's conversation with the business
+	// (customer_chat.go); the menu answers its word.
+	if got := say(pnA, stranger, "hello"); len(got) != 0 {
+		t.Fatalf("hello answered: %+v", got)
+	}
+	got := say(pnA, stranger, "menu")
+	if len(got) != 1 || got[0].From != pnA || !strings.Contains(got[0].Text, "1. Track an order") || strings.Contains(got[0].Text, "Pay supplier") || strings.Contains(got[0].Text, "2.") {
 		t.Fatalf("menu: %+v", got)
 	}
 	got = say(pnA, stranger, "1")
@@ -577,16 +590,16 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 	}
 	tok := got[0].FlowToken
 	// The form's answers through the endpoint of Taskiem's app.
-	st, resp := w.flowCall(t, "/channels/whatsapp/flows", waSecret, "data_exchange", "INPUTS", tok, map[string]any{"n1": "700", "t2": "0123456789", "c3": "1"})
+	st, resp := w.flowCall(t, "/channels/whatsapp/flows", waSecret, "data_exchange", "INPUTS", tok, map[string]any{"t1": "A-77"})
 	if st != 200 || flowToken(t, resp) != tok {
 		t.Fatalf("answers: %d %v", st, resp)
 	}
 	got = w.sendTo(t, "/channels/whatsapp", pnA, waSecret, stranger, whatsapptest.FlowCompleted(tok))
-	if len(got) != 1 || len(got[0].Buttons) != 2 || !strings.Contains(got[0].Text, "••••6789") {
+	if len(got) != 1 || len(got[0].Buttons) != 2 || !strings.Contains(got[0].Text, "A-77") {
 		t.Fatalf("confirmation: %+v", got)
 	}
 	got = say(pnA, stranger, "yes")
-	if len(got) != 1 || !strings.Contains(got[0].Text, "has started") {
+	if len(got) != 1 || !strings.Contains(got[0].Text, "The answer comes here") {
 		t.Fatalf("start: %+v", got)
 	}
 	runs := alpha.must(200, "GET", "/v1/runs", nil)["runs"].([]any)
@@ -594,24 +607,35 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 		t.Fatalf("runs: %s", toJSON(runs))
 	}
 	if !strings.Contains(toJSON(alpha.must(200, "GET", "/v1/audit", nil)), `"whatsapp_public:+234•`) {
-		t.Error("the public start is not audited with the number masked")
+		t.Error("the customer's start is not audited with the number masked")
 	}
-	// Only the public workflows: "2" is not on the menu.
+	// Its answer comes back to the number.
+	w.env.Drain(t)
+	before := len(w.graph.Sent(stranger))
+	w.tick(t)
+	if got := w.graph.Sent(stranger)[before:]; len(got) != 1 || !strings.Contains(got[0].Text, "Tracking A-77") {
+		t.Fatalf("answer: %+v", got)
+	}
+	// Only the customers' tools: "2" is not on the menu.
+	say(pnA, stranger, "menu")
 	if got := say(pnA, stranger, "2"); len(got) != 1 || !strings.Contains(got[0].Text, "Reply with a number") {
 		t.Errorf("not on the menu: %+v", got)
 	}
-	_ = hidden
 
-	// Beta offers no menu: the stranger is told how to link.
-	if got := say(pnB, stranger, "hello"); len(got) != 1 || !strings.Contains(got[0].Text, "not linked") || got[0].From != pnB {
+	// Beta offers its customers no tools: what the stranger writes is
+	// their conversation with Beta, "menu" too.
+	if got := say(pnB, stranger, "menu"); len(got) != 0 {
 		t.Errorf("beta: %+v", got)
 	}
-	// Alpha's form token is not Beta's.
-	got = say(pnA, stranger, "1")
+	// Alpha's form token is not Beta's. (Another customer: the menu
+	// answers one number a few times, then one message in ten seconds.)
+	const other = "+2348099990004"
+	say(pnA, other, "menu")
+	got = say(pnA, other, "1")
 	if len(got) != 1 || got[0].Flow == "" {
 		t.Fatalf("second form: %+v", got)
 	}
-	if got := w.sendTo(t, "/channels/whatsapp", pnB, waSecret, stranger, whatsapptest.FlowCompleted(got[0].FlowToken)); len(got) != 0 && !strings.Contains(got[0].Text, "not linked") {
+	if got := w.sendTo(t, "/channels/whatsapp", pnB, waSecret, other, whatsapptest.FlowCompleted(got[0].FlowToken)); len(got) != 0 && !strings.Contains(got[0].Text, "not linked") {
 		t.Errorf("alpha's form completed on beta's number: %+v", got)
 	}
 	// The shared number offers no menu.
@@ -623,9 +647,94 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 	const flooder = "+2348099990002"
 	n := 0
 	for range 12 {
-		n += len(say(pnA, flooder, "hi"))
+		n += len(say(pnA, flooder, "menu"))
 	}
 	if n > 6 {
 		t.Errorf("%d replies to 12 messages", n)
+	}
+}
+
+// A number on a tenant's own Meta app is verified with a secret the tenant
+// chose, so who sent a delivery to it is only as sure as that secret
+// (F2): only an owner connects one, and what is said on it never brings
+// people in, makes businesses or exercises the rights over who holds
+// which rights, whoever it claims to come from.
+func TestWhatsAppOwnAppSendersCapped(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	chatSignupOn(w.world, "whatsapp")
+	w.graph.AddNumber(pnA, tokA, "+234 800 000 0001")
+	alpha := w.tenant(t, "Alpha", "owner@alpha.test")
+	beta := w.tenant(t, "Beta", "owner@beta.test")
+	admin := w.member(t, alpha, "admin@alpha.test", "admin")
+	const ownerNum, adaNum, attacker = "+2348011110001", "+2348011110002", "+2348099990009"
+	ada := w.member(t, alpha, "ada@alpha.test", "operator")
+	w.bind(t, alpha, ownerNum)
+	w.bind(t, ada, adaNum)
+	w.bind(t, beta, "+2348011110003")
+
+	// Only an owner connects a number on the tenant's own app; an admin may
+	// still connect one through Taskiem's app.
+	connectA := map[string]any{"phone_number_id": pnA, "waba_id": "300000000000001", "access_token": tokA, "app_secret": secA, "verify_token": vtA}
+	admin.must(403, "PUT", "/v1/whatsapp/number", connectA)
+	admin.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnA, "waba_id": "300000000000001", "access_token": tokA, "own_app": false})
+	alpha.must(200, "PUT", "/v1/whatsapp/number", connectA)
+
+	// Ordinary work still answers on the own number.
+	if got := w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, ownerNum, whatsapptest.Text("status")); len(got) != 1 || !strings.HasPrefix(got[0].Text, "No runs") {
+		t.Fatalf("status on the own number: %+v", got)
+	}
+	// An invitation "from" the owner: refused, nothing kept.
+	got := w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, ownerNum, whatsapptest.Text("invite "+attacker+" as owner"))
+	if len(got) != 1 || !strings.Contains(got[0].Text, "Only someone who manages the people") {
+		t.Fatalf("invite on the own number: %+v", got)
+	}
+	w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, ownerNum, whatsapptest.Text("yes"))
+	var n int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM chat_invites WHERE address = $1`, attacker).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("invitations kept: %d %v", n, err)
+	}
+	// A new business from the own number: not started.
+	if got := w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, ownerNum, whatsapptest.Text("new business")); len(got) == 1 && strings.Contains(got[0].Text, "What is your business called") {
+		t.Fatalf("sign-up on the own number: %+v", got)
+	}
+	// Beta invites Ada on the shared number; a "join" said on Alpha's own
+	// number does not answer it.
+	if got := w.say(t, "+2348011110003", "invite "+adaNum+" as viewer"); !strings.Contains(got, "Invite "+adaNum+" to Beta") {
+		t.Fatalf("beta's invitation: %q", got)
+	}
+	w.say(t, "+2348011110003", "yes")
+	w.sendTo(t, "/channels/whatsapp/n/"+pnA, pnA, secA, adaNum, whatsapptest.Text("join"))
+	if r := memberRoles(t, w.world, userID(t, ada), "Beta"); r != "" {
+		t.Fatalf("joined Beta from Alpha's own number: %q", r)
+	}
+	// The same word on the shared number is Ada's own.
+	w.say(t, adaNum, "join")
+	if got := w.say(t, adaNum, "yes"); memberRoles(t, w.world, userID(t, ada), "Beta") != "viewer" {
+		t.Fatalf("join on the shared number: %q", got)
+	}
+}
+
+// The PIN goes with the number (F53): linking a different number removes
+// it, audited, as unlinking does; linking the same number again keeps it.
+func TestWhatsAppPinGoesWithTheNumber(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	const n1, n2 = "+2348031235601", "+2348031235602"
+	w.bind(t, owner, n1)
+	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), "$argon2id$v=19$m=65536,t=1,p=4$c2FsdHNhbHQ$aGFzaGhhc2g"); err != nil {
+		t.Fatal(err)
+	}
+	w.bind(t, owner, n1)
+	if p := owner.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["set"] != true {
+		t.Fatalf("after linking the same number again: %v", p)
+	}
+	w.bind(t, owner, n2)
+	if p := owner.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["set"] != false {
+		t.Fatalf("after linking another number: %v", p)
+	}
+	if !strings.Contains(toJSON(owner.must(200, "GET", "/v1/audit", nil)), `"whatsapp.pin.remove"`) {
+		t.Error("the removal is not audited")
 	}
 }

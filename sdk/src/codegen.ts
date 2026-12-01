@@ -30,11 +30,11 @@ export function generate(def: WorkflowDefinition, opts: CodegenOptions = {}): st
   header.name = def.name;
   if (def.description !== undefined) header.description = def.description;
   header.trigger = new Raw(g.trigger(def.trigger, "  "));
-  for (const k of ["inputs", "types", "settings", "outputs"] as const) {
+  for (const k of ["inputs", "types", "settings", "outputs", "roles", "tool"] as const) {
     if (def[k] !== undefined) header[k] = def[k];
   }
   for (const k of Object.keys(def)) {
-    if (!["schema", "id", "version", "name", "description", "trigger", "inputs", "steps", "types", "settings", "outputs"].includes(k)) {
+    if (!["schema", "id", "version", "name", "description", "trigger", "inputs", "steps", "types", "settings", "outputs", "roles", "tool"].includes(k)) {
       throw new Error(`codegen: unknown top-level field "${k}"`);
     }
   }
@@ -76,7 +76,7 @@ class Gen {
   }
 
   trigger(t: WorkflowDefinition["trigger"], indent: string): string {
-    const helper = { webhook: "webhook", schedule: "schedule", connector_event: "connectorEvent", manual: "manual", ussd: "ussd", form: "formTrigger", invoice: "invoiceTrigger" }[t.type as string];
+    const helper = { webhook: "webhook", schedule: "schedule", connector_event: "connectorEvent", manual: "manual", ussd: "ussd", form: "formTrigger", invoice: "invoiceTrigger", link: "linkTrigger" }[t.type as string];
     if (helper !== undefined && (t.config !== undefined || helper === "manual")) {
       this.use(helper);
       return `${helper}(${t.config === undefined ? "" : this.value(t.config, indent)})`;

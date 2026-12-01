@@ -47,7 +47,7 @@
       },
       "targets": [
         {
-          "expr": "1 - taskiem:slo_errors:ratio_avg30d{slo=\"api_availability\"}",
+          "expr": "1 - taskiem:slo_errors:ratio_rate30d{slo=\"api_availability\"}",
           "refId": "A"
         }
       ],
@@ -190,7 +190,7 @@
       },
       "targets": [
         {
-          "expr": "1 - taskiem:slo_errors:ratio_avg30d{slo=\"api_latency\"}",
+          "expr": "1 - taskiem:slo_errors:ratio_rate30d{slo=\"api_latency\"}",
           "refId": "A"
         }
       ],
@@ -333,7 +333,7 @@
       },
       "targets": [
         {
-          "expr": "1 - taskiem:slo_errors:ratio_avg30d{slo=\"webhook_ingest\"}",
+          "expr": "1 - taskiem:slo_errors:ratio_rate30d{slo=\"webhook_ingest\"}",
           "refId": "A"
         }
       ],
@@ -476,7 +476,7 @@
       },
       "targets": [
         {
-          "expr": "1 - taskiem:slo_errors:ratio_avg30d{slo=\"run_start\"}",
+          "expr": "1 - taskiem:slo_errors:ratio_rate30d{slo=\"run_start\"}",
           "refId": "A"
         }
       ],
@@ -595,7 +595,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Share of connector and sandbox steps claimed within 50 ms of becoming ready (spec 15.3: p95 under 50 ms).",
+      "description": "Share of steps, on every queue and in every worker pool, claimed within 50 ms of becoming ready (spec 15.3: p95 under 50 ms).",
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit"
@@ -619,7 +619,7 @@
       },
       "targets": [
         {
-          "expr": "1 - taskiem:slo_errors:ratio_avg30d{slo=\"step_dispatch\"}",
+          "expr": "1 - taskiem:slo_errors:ratio_rate30d{slo=\"step_dispatch\"}",
           "refId": "A"
         }
       ],
@@ -762,7 +762,7 @@
       },
       "targets": [
         {
-          "expr": "1 - taskiem:slo_errors:ratio_avg30d{slo=\"scheduler_timeliness\"}",
+          "expr": "1 - taskiem:slo_errors:ratio_rate30d{slo=\"scheduler_timeliness\"}",
           "refId": "A"
         }
       ],
@@ -944,7 +944,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Age of the oldest task waiting in each queue.",
+      "description": "Age of the oldest task waiting in each worker pool and queue.",
       "fieldConfig": {
         "defaults": {
           "unit": "s"
@@ -960,8 +960,8 @@
       "id": 28,
       "targets": [
         {
-          "expr": "max by (queue) (taskiem_queue_oldest_ready_seconds)",
-          "legendFormat": "{{queue}}",
+          "expr": "max by (pool, queue) (taskiem_pool_oldest_ready_seconds)",
+          "legendFormat": "{{pool}}/{{queue}}",
           "refId": "A"
         }
       ],
@@ -1058,6 +1058,226 @@
         }
       ],
       "title": "Scheduler lateness (p99)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 59
+      },
+      "id": 32,
+      "panels": [],
+      "title": "Retention",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Runs past their retention date not yet archived and deleted, and those whose purge has failed (retried after a backoff).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 60
+      },
+      "id": 33,
+      "targets": [
+        {
+          "expr": "max(taskiem_retention_purge_backlog_runs)",
+          "legendFormat": "waiting",
+          "refId": "A"
+        },
+        {
+          "expr": "max(taskiem_retention_purge_failing_runs)",
+          "legendFormat": "failing",
+          "refId": "B"
+        }
+      ],
+      "title": "Purge backlog",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long the oldest run past retention has waited; over 6 hours opens a ticket.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 60
+      },
+      "id": 34,
+      "targets": [
+        {
+          "expr": "max(taskiem_retention_purge_oldest_overdue_seconds)",
+          "legendFormat": "oldest",
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest overdue run",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Runs archived and deleted, and purge failures, per 10 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 60
+      },
+      "id": 35,
+      "targets": [
+        {
+          "expr": "sum(increase(taskiem_runs_purged_total[10m]))",
+          "legendFormat": "purged",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(increase(taskiem_retention_purge_failures_total[10m]))",
+          "legendFormat": "failed",
+          "refId": "B"
+        }
+      ],
+      "title": "Runs purged and failed",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 68
+      },
+      "id": 36,
+      "panels": [],
+      "title": "People chats' storage",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Bytes of the people chats' and groups' tables, with indexes and TOAST (decision 0069: kept until the people delete them). Over 150 GiB, or over 8 GiB more in a day, opens a ticket.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 69
+      },
+      "id": 37,
+      "targets": [
+        {
+          "expr": "max by (table) (taskiem_people_storage_bytes)",
+          "legendFormat": "{{table}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(max by (table) (taskiem_people_storage_bytes))",
+          "legendFormat": "all",
+          "refId": "B"
+        }
+      ],
+      "title": "People chats and groups on disk",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Bytes of groups' one copy of their messages and files (5b), and their growth over a day.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 69
+      },
+      "id": 38,
+      "targets": [
+        {
+          "expr": "max by (table) (taskiem_people_storage_bytes{table=~\"group_.*\"})",
+          "legendFormat": "{{table}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(max by (table) (taskiem_people_storage_bytes{table=~\"group_.*\"})) - sum(max by (table) (taskiem_people_storage_bytes{table=~\"group_.*\"} offset 1d))",
+          "legendFormat": "grew in a day",
+          "refId": "B"
+        }
+      ],
+      "title": "Groups on disk",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Rows of the people chats' and groups' tables (Postgres's estimate).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 69
+      },
+      "id": 39,
+      "targets": [
+        {
+          "expr": "max by (table) (taskiem_people_storage_rows)",
+          "legendFormat": "{{table}}",
+          "refId": "A"
+        }
+      ],
+      "title": "People chats' and groups' rows",
       "type": "timeseries"
     }
   ],

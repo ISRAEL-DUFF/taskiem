@@ -58,7 +58,11 @@ var (
 var wantBuckets = []bucketInfo{
 	{ID: PublicBucket, Public: true, FileSizeLimit: ptr(int64(MaxImageBytes)), AllowedMIMETypes: []string{"image/jpeg", "image/png"},
 		CacheSeconds: ptr(int64(365 * 24 * 3600))},
-	{ID: PrivateBucket, Public: false, FileSizeLimit: ptr(int64(MaxFileBytes)), AllowedMIMETypes: []string{"image/jpeg", "image/png", "application/pdf"},
+	{ID: PrivateBucket, Public: false, FileSizeLimit: ptr(int64(MaxFileBytes)), AllowedMIMETypes: append([]string{"image/jpeg", "image/png", "application/pdf",
+		"audio/ogg", "audio/webm", "audio/mpeg", "audio/mp4",
+		// The pictures of PDFs' first pages, and the documents a chat
+		// accepts (docs/spec/chat-previews-and-editing.md §1).
+		"image/webp"}, DocumentTypes()...),
 		CacheSeconds: ptr(int64(0))},
 }
 
@@ -70,6 +74,9 @@ type Service struct {
 	Credentials func(ctx context.Context, tenant uuid.UUID) (map[string]string, error)
 	Guard       *egress.Guard
 	Logger      *slog.Logger
+	// Scanner checks files sent in conversations for malware; nil refuses
+	// them (ErrNoScanner), as hosted forms refuse files without one.
+	Scanner Scanner
 
 	ready *lru.Cache[uuid.UUID, bool]
 }
@@ -160,6 +167,227 @@ func (s *Service) PutFile(ctx context.Context, tenant uuid.UUID, data []byte) (F
 		size = int64(len(data))
 	}
 	return File{Path: path, Type: ctype, Size: size}, nil
+}
+
+// MaxVoiceBytes caps a voice note (several minutes of speech).
+const MaxVoiceBytes = 16 << 20
+
+// voiceType is an audio file's type, by its container and what it holds
+// (audio.go): Ogg Vorbis or Opus (WhatsApp's and Telegram's voice notes,
+// Firefox's recordings), WebM (Chrome's), MP3, or MP4/M4A (Safari's);
+// "" for anything else, a container with a video track included.
+func voiceType(data []byte) string {
+	ctype, _, err := cleanVoice(data)
+	if err != nil {
+		return ""
+	}
+	return ctype
+}
+
+// AudioType is an audio file's type by its header (Ogg, WebM, MP3 or
+// MP4), "" for anything else.
+func AudioType(data []byte) string { return voiceType(data) }
+
+// ChatKind is what a file sent in a conversation is: a photo, a PDF, or a
+// voice note.
+func ChatKind(ctype string) string {
+	switch {
+	case strings.HasPrefix(ctype, "image/"):
+		return "photo"
+	case strings.HasPrefix(ctype, "audio/"):
+		return "voice"
+	}
+	return "file"
+}
+
+// Scanner checks a file for malware: the name of the threat found, or
+// "". It is what forms.Scanner is (clamd), named here so files sent in
+// conversations are scanned before either business keeps a copy.
+type Scanner interface {
+	Scan(ctx context.Context, data []byte) (string, error)
+}
+
+// ErrNoScanner refuses a file where no scanner is configured, as hosted
+// forms refuse files then.
+var ErrNoScanner = errors.New("media: no malware scanner is configured (TASKIEM_CLAMD_ADDR), so files cannot be sent")
+
+// ErrThreat says the scanner found something.
+var ErrThreat = errors.New("media: the file did not pass the malware check")
+
+// ScanChatFile runs the malware scanner over a file sent in a
+// conversation, before any copy of it is stored: ErrNoScanner without
+// one (the policy hosted forms' files follow), and ErrThreat when it
+// finds something.
+func (s *Service) ScanChatFile(ctx context.Context, data []byte) error {
+	if s.Scanner == nil {
+		return ErrNoScanner
+	}
+	threat, err := s.Scanner.Scan(ctx, data)
+	if err != nil {
+		return err
+	}
+	if threat != "" {
+		s.logger().Warn("media: a chat file failed the malware scan", "threat", threat)
+		return ErrThreat
+	}
+	return nil
+}
+
+// PutChatFile checks and stores a file sent in a conversation between
+// businesses (business links L3) in the tenant's private bucket: a photo
+// (cleaned as PutImage cleans it), a PDF (refused with scripts or
+// actions), a document (Word, Excel, PowerPoint, OpenDocument or text,
+// checked as CheckChatUpload checks it), or a voice note (Ogg, WebM, MP3 or MP4 audio, by its
+// container, with its tags stripped; one with a video track is refused).
+// Each business keeps its own copy, in its own storage. The caller scans
+// it first (ScanChatFile).
+func (s *Service) PutChatFile(ctx context.Context, tenant uuid.UUID, data []byte) (File, error) {
+	ctype, clean, err := cleanVoice(data)
+	if err != nil {
+		return File{}, err
+	}
+	if ctype == "" {
+		if len(data) > MaxFileBytes {
+			return File{}, fmt.Errorf("%w: larger than %d MB", ErrFile, MaxFileBytes>>20)
+		}
+		doc, err := checkDocument(data)
+		if err != nil {
+			return File{}, err
+		}
+		if doc == "" {
+			return s.PutFile(ctx, tenant, data)
+		}
+		return s.putPrivate(ctx, tenant, "chat/", extsOf(doc)[0], doc, data)
+	}
+	data = clean
+	if len(data) > MaxVoiceBytes {
+		return File{}, fmt.Errorf("%w: a voice note larger than %d MB", ErrFile, MaxVoiceBytes>>20)
+	}
+	c, _, err := s.client(ctx, tenant)
+	if err != nil {
+		return File{}, err
+	}
+	ext := map[string]string{"audio/ogg": ".ogg", "audio/webm": ".webm", "audio/mpeg": ".mp3", "audio/mp4": ".m4a"}[ctype]
+	return s.putPrivateWith(ctx, c, "chat/", ext, ctype, data)
+}
+
+// putPrivate stores bytes already checked in the tenant's private bucket,
+// under prefix, a fresh name and ext.
+func (s *Service) putPrivate(ctx context.Context, tenant uuid.UUID, prefix, ext, ctype string, data []byte) (File, error) {
+	c, _, err := s.client(ctx, tenant)
+	if err != nil {
+		return File{}, err
+	}
+	return s.putPrivateWith(ctx, c, prefix, ext, ctype, data)
+}
+
+func (s *Service) putPrivateWith(ctx context.Context, c *storage, prefix, ext, ctype string, data []byte) (File, error) {
+	path := prefix + uuid.Must(uuid.NewV7()).String() + ext
+	o, err := c.put(ctx, PrivateBucket, path, ctype, data)
+	if err != nil {
+		return File{}, err
+	}
+	size := o.Size
+	if size == 0 {
+		size = int64(len(data))
+	}
+	return File{Path: path, Type: ctype, Size: size}, nil
+}
+
+// PutPDFPreview stores the picture of a PDF's first page (a WebP drawn by
+// PDFRenderer) in the tenant's private bucket, next to the file: each
+// business keeps its own copy, as it keeps the file.
+func (s *Service) PutPDFPreview(ctx context.Context, tenant uuid.UUID, webp []byte) (string, error) {
+	if http.DetectContentType(webp) != "image/webp" {
+		return "", fmt.Errorf("%w: a PDF's picture is a WebP", ErrImage)
+	}
+	f, err := s.putPrivate(ctx, tenant, "chat/preview-", ".webp", "image/webp", webp)
+	return f.Path, err
+}
+
+// PutLinkImage stores a link preview's picture, already cleaned
+// (CleanLinkImage), in the tenant's private bucket: each business keeps
+// its own copy, as it keeps a chat's files, and the picture is shown
+// through the API, never from the page's own site.
+func (s *Service) PutLinkImage(ctx context.Context, tenant uuid.UUID, data []byte, ctype string) (string, error) {
+	if ctype != "image/jpeg" && ctype != "image/png" {
+		return "", fmt.Errorf("%w: a link's picture is a JPEG or a PNG", ErrImage)
+	}
+	c, _, err := s.client(ctx, tenant)
+	if err != nil {
+		return "", err
+	}
+	ext := ".jpg"
+	if ctype == "image/png" {
+		ext = ".png"
+	}
+	path := "chat/link-" + uuid.Must(uuid.NewV7()).String() + ext
+	if _, err := c.put(ctx, PrivateBucket, path, ctype, data); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// GetFile downloads one of the tenant's private files, for the web app to
+// show through the API (its Content-Security-Policy allows images and
+// sound from its own origin only): through a signed URL a minute long,
+// from the tenant's own project host, through the egress guard.
+func (s *Service) GetFile(ctx context.Context, tenant uuid.UUID, path string) ([]byte, string, error) {
+	c, creds, err := s.client(ctx, tenant)
+	if err != nil {
+		return nil, "", err
+	}
+	signed, _, err := c.sign(ctx, PrivateBucket, path, time.Minute)
+	if err != nil {
+		return nil, "", err
+	}
+	u, err := url.Parse(signed)
+	if err != nil {
+		return nil, "", err
+	}
+	if !u.IsAbs() {
+		base, _ := url.Parse(strings.TrimRight(creds["api_url"], "/"))
+		u = base.ResolveReference(u)
+	}
+	hosts := []string{}
+	for _, k := range []string{"api_url", "base_url"} {
+		if h, err := url.Parse(creds[k]); err == nil && h.Hostname() != "" {
+			hosts = append(hosts, h.Hostname())
+		}
+	}
+	if !slices.Contains(hosts, u.Hostname()) || u.User != nil {
+		return nil, "", ErrNotOurs
+	}
+	hc := s.guard().Client(egress.Policy{Tenant: tenant.String(), Hosts: []string{u.Hostname()}, Purpose: "xenibase:storage"}, 60*time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	resp, err := hc.Do(req) //nolint:gosec // the tenant's own project host, checked above, through the egress guard
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("media: the file answered %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxFileBytes+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) > MaxFileBytes {
+		return nil, "", ErrNotOurs
+	}
+	ctype := voiceType(data)
+	if ctype == "" {
+		ctype = http.DetectContentType(data)
+	}
+	if !strings.HasPrefix(ctype, "image/") && ctype != "application/pdf" {
+		if doc, err := checkDocument(data); err == nil && doc != "" {
+			ctype = doc
+		}
+	}
+	return data, ctype, nil
 }
 
 // SignURL returns a URL that downloads a private file until it expires.

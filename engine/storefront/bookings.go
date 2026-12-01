@@ -18,7 +18,7 @@ import (
 )
 
 // Bookings (docs/spec/storefronts.md 6.9) are orders of kind booking with
-// a service and a time, holding their slot in storefront_holds. A run
+// a service and a time, holding their slot in storefront_claims. A run
 // takes a booking to its appointment: the owner's decision (or automatic
 // confirmation), the customer's confirmation, reminders the day before and
 // two hours before as timer steps, and attended or no-show after. Moving a
@@ -39,6 +39,9 @@ var liveBooking = []string{"received", "accepted", "awaiting_payment", "paid"}
 
 // When is a booking's time as customers read it: "Sat 24 Oct, 10:30".
 func When(t time.Time) string { return t.In(Lagos).Format("Mon 2 Jan, 15:04") }
+
+// Day is a day as customers read it, in Lagos: "Mon 2 Jan".
+func Day(t time.Time) string { return t.In(Lagos).Format("Mon 2 Jan") }
 
 // bookingBody is trigger.body.booking: the service and time, and when the
 // reminders fall (now, when already past: remind_day and remind_hours say
@@ -62,6 +65,24 @@ func (o *Orders) bookingBody(ord Order, autoConfirm bool) map[string]any {
 
 // linkOf is the customer's status link for an order (the storefront's page
 // when the key is not there).
+// StatusLink is an order's status page, with its key: where its customer
+// rates its delivery (dispatch D5); "" when it cannot be made.
+func (o *Orders) StatusLink(ctx context.Context, tenant uuid.UUID, reference string) string {
+	var link string
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		ord, err := o.GetOrder(ctx, tx, tenant, reference)
+		if err != nil {
+			return err
+		}
+		link, err = o.linkOf(ctx, tx, tenant, ord)
+		return err
+	})
+	if err != nil {
+		return ""
+	}
+	return link
+}
+
 func (o *Orders) linkOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ord Order) (string, error) {
 	var env map[string]any
 	var slug string
@@ -97,11 +118,12 @@ func (o *Orders) statusKeyOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 	return key, err
 }
 
-// endBooking ends a booking's run, if it has one, and tells the customer
-// (text empty: nobody).
+// endBooking ends a booking's run, if it has one, reversing what it did as
+// any cancel does (decision 0054), and tells the customer (text empty:
+// nobody).
 func (o *Orders) endBooking(ctx context.Context, tenant uuid.UUID, reference string, run *uuid.UUID, text, key string) error {
 	if run != nil && o.Cancel != nil {
-		if err := o.Cancel(ctx, runtime.RunRef{ID: *run, TenantID: tenant}, "storefront"); err != nil {
+		if err := o.Cancel(ctx, runtime.RunRef{ID: *run, TenantID: tenant}, "storefront", true); err != nil {
 			return err
 		}
 	}
@@ -186,14 +208,14 @@ func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, a
 			return err
 		}
 		next := "cancelled"
-		if ord.PaidAt != nil {
+		if ord.PaidAt != nil || ord.PaidKobo > 0 {
 			next = "refund_due"
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $3, decided_by = COALESCE(decided_by, $4), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 			tenant, ord.ID, next, actor); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM storefront_holds WHERE reference = $1`, reference); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, reference); err != nil {
 			return err
 		}
 		ord.Status = next
@@ -235,7 +257,7 @@ func (o *Orders) OwnerMove(ctx context.Context, tenant uuid.UUID, reference stri
 			return ErrSlotTaken
 		}
 		from := *ord.StartsAt
-		if _, err := tx.Exec(ctx, `UPDATE storefront_holds SET starts_at = $2, until_at = $3 WHERE reference = $1`, reference, start, until); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET starts_at = $2, until_at = $3 WHERE reference = $1`, reference, start, until); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET starts_at = $3, ends_at = $4, version = version + 1, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
@@ -319,7 +341,7 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(s.published_slug, s.slug), COALESCE(a.options->>'connection', '') FROM storefronts s
-			LEFT JOIN storefront_actions a ON a.storefront_id = s.id AND a.kind = $2 WHERE s.id = $1`, ord.storefront, ord.Kind).Scan(&slug, &connection); err != nil {
+			LEFT JOIN storefront_actions a ON a.storefront_id = s.id AND a.id = $2 WHERE s.id = $1`, ord.storefront, ord.action).Scan(&slug, &connection); err != nil {
 			return err
 		}
 		if c.action == "price_accept" {
@@ -388,7 +410,7 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	}
 	pc := ord.PriceChange
 	basket := ord.Basket
-	if ord.Kind == "order" {
+	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" {
 		basket = pc.Basket
 	}
 	raw, _ := json.Marshal(basket)
@@ -412,7 +434,7 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return err
 	}
 	if ord.Kind == "booking" {
-		if _, err := tx.Exec(ctx, `UPDATE storefront_holds SET expires_at = $2 WHERE reference = $1`, ord.Reference, expires); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = $2 WHERE reference = $1`, ord.Reference, expires); err != nil {
 			return err
 		}
 	}
@@ -477,7 +499,7 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 			return err
 		}
 		for _, g := range gone {
-			if _, err := tx.Exec(ctx, `DELETE FROM storefront_holds WHERE reference = $1`, g.reference); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, g.reference); err != nil {
 				return err
 			}
 			if err := audit(ctx, tx, tenant, "storefront.order_expired", g.reference, nil); err != nil {
@@ -530,3 +552,74 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 	}
 	return errors.Join(errs...)
 }
+
+// RecentCustomers are the customers who ordered or booked in the last days
+// (saved objects S3: "send @price-list to the customers who ordered last
+// week"): each once, the newest first, with their name, phone and email
+// and how many orders were theirs, up to MaxRecentCustomers (truncated
+// says more were left out). An order is one that went ahead (not
+// declined, cancelled, expired, or waiting on a price or a payment) of a
+// kind a customer orders or books (not an enquiry, a callback, a quote, a
+// chat or a linked business's); a customer the business blocked, one
+// erased, and orders forgotten under the retention rules are left out.
+func (o *Orders) RecentCustomers(ctx context.Context, tenant uuid.UUID, days int) ([]map[string]any, bool, error) {
+	days = max(1, min(days, 31))
+	var out []map[string]any
+	truncated := false
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		const which = ` FROM storefront_orders o WHERE o.tenant_id = $1
+			AND o.created_at >= now() - make_interval(days => $2)
+			AND o.kind IN ('order', 'booking', 'hire', 'space', 'tickets', 'class', 'app')
+			AND o.status NOT IN ('declined', 'cancelled', 'expired', 'proposed', 'price_changed', 'awaiting_payment')
+			AND o.subject_id NOT LIKE 'retention:%'
+			AND NOT EXISTS (SELECT 1 FROM customer_conversations c WHERE c.tenant_id = o.tenant_id AND c.subject_id = o.subject_id AND c.blocked_at IS NOT NULL)`
+		counts := map[string]int{}
+		rows, err := tx.Query(ctx, `SELECT o.subject_id, count(*)::int`+which+` GROUP BY o.subject_id`, tenant, days)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var sub string
+			var n int
+			if err := rows.Scan(&sub, &n); err != nil {
+				rows.Close()
+				return err
+			}
+			counts[sub] = n
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		truncated = len(counts) > MaxRecentCustomers
+		// Each customer's newest order, the newest customers first.
+		rows, err = tx.Query(ctx, `SELECT `+orderCols+` FROM (SELECT DISTINCT ON (o.subject_id) o.*`+which+`
+			ORDER BY o.subject_id, o.created_at DESC) storefront_orders ORDER BY storefront_orders.created_at DESC LIMIT $3`, tenant, days, MaxRecentCustomers)
+		if err != nil {
+			return err
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
+		if err != nil {
+			return err
+		}
+		for i := range list {
+			x := &list[i]
+			if err := o.open(ctx, tx, tenant, x); err != nil {
+				return err
+			}
+			if x.Customer.Phone == "" && x.Customer.Email == "" {
+				continue
+			}
+			out = append(out, map[string]any{"name": x.Customer.Name, "phone": x.Customer.Phone, "email": x.Customer.Email,
+				"orders": counts[x.subject], "last_reference": x.Reference, "last_order_at": x.CreatedAt.UTC().Format(time.RFC3339)})
+		}
+		return nil
+	})
+	if out == nil {
+		out = []map[string]any{}
+	}
+	return out, truncated, err
+}
+
+// MaxRecentCustomers is the most customers RecentCustomers lists.
+const MaxRecentCustomers = 500

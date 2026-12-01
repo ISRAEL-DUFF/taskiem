@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,9 +47,11 @@ type SlackApp struct {
 const (
 	slackConnector = "slack@1"
 	// slackDecide and slackLink are the action ids of Taskiem's own
-	// buttons; any other action is a workflow's.
+	// buttons, and slackReply a conversation's (Yes, No, a template to
+	// start: slack_chat.go); any other action is a workflow's.
 	slackDecide = "taskiem.decide"
 	slackLink   = "taskiem.link"
+	slackReply  = "taskiem.reply"
 )
 
 var slackAddrRe = regexp.MustCompile(`^sl:([A-Z0-9]{1,24}):([A-Z0-9]{1,24})$`)
@@ -93,23 +96,66 @@ func (c *slackChannel) Touch(context.Context, string, bool, bool, *uuid.UUID) er
 // payloads (a decision token fits Slack's 2,000 characters). It returns the
 // message's ts.
 func (c *slackChannel) Send(ctx context.Context, addr string, m whatsapp.Message) (string, error) {
+	team, input, err := slackMessage(addr, m)
+	if err != nil {
+		return "", err
+	}
+	out, err := c.s.slackCall(ctx, c.tenant, team, "post_message", input)
+	if err != nil {
+		return "", err
+	}
+	if m.Tenant == uuid.Nil {
+		m.Tenant = c.tenant
+	}
+	c.s.recordSent(ctx, "slack", addr, m)
+	ts, _ := out["ts"].(string)
+	return ts, nil
+}
+
+// Edit changes a direct message the business's bot sent to the Slack user
+// (its ts, as Send answered it) to m's words in place (chat.update), in
+// the conversation it was sent in.
+func (c *slackChannel) Edit(ctx context.Context, addr, id string, m whatsapp.Message) error {
+	team, input, err := slackMessage(addr, m)
+	if err != nil {
+		return err
+	}
+	_, user, _ := parseSlackAddr(addr)
+	open, err := c.s.slackCall(ctx, c.tenant, team, "open_conversation", map[string]any{"users": user})
+	if err != nil {
+		return err
+	}
+	channel, _ := open["channel"].(string)
+	if channel == "" {
+		return errors.New("slack: no conversation with the user")
+	}
+	input["channel"], input["ts"] = channel, id
+	_, err = c.s.slackCall(ctx, c.tenant, team, "update_message", input)
+	return err
+}
+
+// slackMessage is m as post_message's input, for the workspace addr is in.
+func slackMessage(addr string, m whatsapp.Message) (team string, input map[string]any, err error) {
 	team, user, ok := parseSlackAddr(addr)
 	if !ok {
-		return "", errors.New("slack: not a Slack address")
+		return "", nil, errors.New("slack: not a Slack address")
 	}
 	text := strings.TrimSpace(m.Text)
 	if text == "" {
-		return "", fmt.Errorf("%w: nothing to say", whatsapp.ErrNothingToSend)
+		return "", nil, fmt.Errorf("%w: nothing to say", whatsapp.ErrNothingToSend)
 	}
 	blocks := []any{map[string]any{"type": "section", "text": map[string]any{"type": "plain_text", "text": clip(text, 3000)}}}
 	if len(m.Buttons) > 0 {
 		var els []any
 		for i, b := range m.Buttons {
 			if b.ID == "" || len(b.ID) > 2000 {
-				return "", errors.New("slack: a button's payload must be 1-2000 characters")
+				return "", nil, errors.New("slack: a button's payload must be 1-2000 characters")
 			}
-			id := slackDecide
-			if strings.HasPrefix(b.ID, "taskiem-link:") {
+			id := slackReply
+			switch {
+			case strings.HasPrefix(b.ID, "tk1."):
+				id = slackDecide
+			case strings.HasPrefix(b.ID, "taskiem-link:"):
 				id = slackLink
 			}
 			el := map[string]any{"type": "button", "action_id": fmt.Sprintf("%s.%d", id, i), "value": b.ID,
@@ -121,12 +167,12 @@ func (c *slackChannel) Send(ctx context.Context, addr string, m whatsapp.Message
 		}
 		blocks = append(blocks, map[string]any{"type": "actions", "elements": els})
 	}
-	out, err := c.s.slackCall(ctx, c.tenant, team, "post_message", map[string]any{"channel": user, "text": clip(text, 3000), "blocks": blocks})
-	if err != nil {
-		return "", err
+	if l := m.Link; l != nil && strings.HasPrefix(l.URL, "https://") {
+		// A page to open (a connect link): a button with its URL.
+		blocks = append(blocks, map[string]any{"type": "actions", "elements": []any{map[string]any{"type": "button", "action_id": "taskiem.open",
+			"url": l.URL, "text": map[string]any{"type": "plain_text", "text": clip(l.Title, 75)}}}})
 	}
-	ts, _ := out["ts"].(string)
-	return ts, nil
+	return team, map[string]any{"channel": user, "text": clip(text, 3000), "blocks": blocks}, nil
 }
 
 func clip(s string, n int) string {
@@ -140,6 +186,17 @@ func clip(s string, n int) string {
 // one made through Taskiem's app for it, else its only active connection
 // in prod (an own app). team may be empty: any workspace.
 func (s *Server) slackConnection(ctx context.Context, tenant uuid.UUID, team string) (env, name string, err error) {
+	return s.slackConnectionOf(ctx, tenant, team, true)
+}
+
+// slackAppConnection is only the business's connection made through
+// Taskiem's app for the workspace, never an own app's pasted token: the
+// only one another business may be given (F19).
+func (s *Server) slackAppConnection(ctx context.Context, tenant uuid.UUID, team string) (env, name string, err error) {
+	return s.slackConnectionOf(ctx, tenant, team, false)
+}
+
+func (s *Server) slackConnectionOf(ctx context.Context, tenant uuid.UUID, team string, ownApp bool) (env, name string, err error) {
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if team != "" {
 			err := tx.QueryRow(ctx, `SELECT a.environment, a.connection FROM connection_app_accounts a JOIN connections c ON c.id = a.connection_id AND c.status = 'active'
@@ -147,6 +204,9 @@ func (s *Server) slackConnection(ctx context.Context, tenant uuid.UUID, team str
 			if !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
+		}
+		if !ownApp {
+			return fmt.Errorf("%w: no Slack connection through Taskiem's app for this workspace", whatsapp.ErrNothingToSend)
 		}
 		rows, err := tx.Query(ctx, `SELECT environment, name FROM connections WHERE connector = 'slack' AND environment = 'prod' AND status = 'active' LIMIT 2`)
 		if err != nil {
@@ -379,6 +439,10 @@ type slackPayload struct {
 // Served on the edge role, and on the api role when it runs every role.
 func (s *Server) SlackHooks() http.Handler { return http.HandlerFunc(s.slackInteractions) }
 
+// SlackEvents receives the events of Taskiem's Slack app: POST
+// /channels/slack/events (slack_chat.go), on the same roles.
+func (s *Server) SlackEvents() http.Handler { return http.HandlerFunc(s.slackEvents) }
+
 func (s *Server) slackInteractions(w http.ResponseWriter, r *http.Request) {
 	if s.Slack == nil {
 		writeErr(w, http.StatusNotFound, "not found")
@@ -401,6 +465,23 @@ func (s *Server) slackInteractions(w http.ResponseWriter, r *http.Request) {
 	if pl.Type == "block_actions" && len(pl.Actions) > 0 {
 		action, value = pl.Actions[0].ActionID, pl.Actions[0].Value
 	}
+	// A click on one of Taskiem's own buttons is read once: the same
+	// signed request sent again inside the signature's time window is a
+	// replay (Slack does not send a click twice), claimed as an event's id
+	// is (slack_chat.go). Two presses of one button differ in what Slack
+	// signs, so each is its own click.
+	if strings.HasPrefix(action, slackLink+".") || strings.HasPrefix(action, slackDecide+".") || strings.HasPrefix(action, slackReply+".") {
+		sum := sha256.Sum256([]byte(r.Header.Get("X-Slack-Request-Timestamp") + ":" + r.Header.Get("X-Slack-Signature")))
+		var fresh bool
+		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_slack_event_claim($1)`, "click:"+hex.EncodeToString(sum[:])).Scan(&fresh); err != nil {
+			writeErr(w, http.StatusInternalServerError, "try again")
+			return
+		}
+		if !fresh {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
 	switch {
 	case strings.HasPrefix(action, slackLink+"."):
 		w.WriteHeader(http.StatusOK)
@@ -408,6 +489,16 @@ func (s *Server) slackInteractions(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(action, slackDecide+"."):
 		w.WriteHeader(http.StatusOK)
 		s.background(r.Context(), "slack decision", func(ctx context.Context) { s.slackDecision(ctx, pl, value) })
+	case strings.HasPrefix(action, slackReply+"."):
+		// A conversation's button, read as the person's answer (slack_chat.go).
+		w.WriteHeader(http.StatusOK)
+		s.background(r.Context(), "slack reply", func(ctx context.Context) {
+			s.slackDM(ctx, pl.Team.ID, pl.User.ID, whatsapp.Inbound{ID: uuid.NewString(), Type: "interactive", Reply: value})
+			s.slackReplace(ctx, pl, "")
+		})
+	case action == "taskiem.open":
+		// A link button: Slack opens the page; nothing to do here.
+		w.WriteHeader(http.StatusOK)
 	default:
 		// A workflow's button, modal or shortcut: the slack@1 interactions
 		// trigger of Taskiem's app, routed by workspace (rule 18).
@@ -531,7 +622,9 @@ func (s *Server) slackReplace(ctx context.Context, pl slackPayload, note string)
 // slackAddrsTx are the Slack addresses of users who linked Slack in the
 // tenant tx is scoped to.
 func slackAddrsTx(ctx context.Context, tx pgx.Tx, users []uuid.UUID) (map[uuid.UUID]string, error) {
-	rows, err := tx.Query(ctx, `SELECT user_id, 'sl:' || team_id || ':' || slack_user_id FROM slack_bindings WHERE verified_at IS NOT NULL AND user_id = ANY ($1)`, users)
+	rows, err := tx.Query(ctx, `SELECT b.user_id, 'sl:' || b.team_id || ':' || b.slack_user_id FROM slack_bindings b
+		WHERE b.verified_at IS NOT NULL AND b.user_id = ANY ($1)
+		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = b.user_id AND m.tenant_id = b.tenant_id)`, users)
 	if err != nil {
 		return nil, err
 	}

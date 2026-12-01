@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/access"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -277,12 +278,25 @@ func (s *Server) putSchoolSettings(w http.ResponseWriter, r *http.Request) {
 	var issuing schools.Issuing
 	var wording map[int]string
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if req.Enabled {
+			if err := schoolsNeedMoney(r, tx, p); err != nil {
+				return err
+			}
+		}
 		changed, err := schools.SetEnabled(r.Context(), tx, p.TenantID, req.Enabled, p.Actor())
 		if err != nil {
 			return err
 		}
 		if changed {
 			if err := auditTx(r, tx, "settings.schools", p.TenantID.String(), map[string]any{"enabled": req.Enabled}); err != nil {
+				return err
+			}
+			// Schools is an area: the tenant's kind follows (areas.go).
+			st, err := areas.Load(r.Context(), tx, p.TenantID)
+			if err != nil {
+				return err
+			}
+			if err := followKindTx(r, tx, p.TenantID, st); err != nil {
 				return err
 			}
 		}

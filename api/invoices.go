@@ -37,6 +37,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(read).Get("/invoices", s.listInvoices)
 	r.With(manage, s.tenantWide).Post("/invoices", s.createInvoice)
 	r.With(read).Get("/invoices/{id}", s.getCustomerInvoice)
+	r.With(read).Get("/invoices/{id}/pdf", s.getInvoicePDF)
 	r.With(manage, s.tenantWide).Put("/invoices/{id}", s.updateInvoice)
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/send", s.sendInvoice)
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/void", s.voidInvoice)
@@ -44,9 +45,11 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/payments/{payment}/undo", s.undoInvoicePayment)
 	r.With(read).Get("/invoice-settings", s.getInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
+	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
+	s.moneyLabelRoutes(r)
 }
 
 func invoiceErr(err error) error {
@@ -82,17 +85,21 @@ func (s *Server) listInvoices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	status := r.URL.Query().Get("status")
+	status, kind := r.URL.Query().Get("status"), r.URL.Query().Get("kind")
 	switch status {
-	case "", "draft", "sent", "part_paid", "paid", "overdue", "void":
+	case "", "draft", "recorded", "sent", "part_paid", "paid", "overdue", "void":
 	default:
 		s.fail(w, r, fmt.Errorf("%w: unknown status %q", errBadRequest, status))
+		return
+	}
+	if kind != "" && kind != "invoice" && kind != "credit" {
+		s.fail(w, r, fmt.Errorf("%w: kind is invoice or credit", errBadRequest))
 		return
 	}
 	var list []invoicing.Invoice
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		list, err = s.Invoices.List(r.Context(), tx, principalFrom(r.Context()).TenantID, status, limit)
+		list, err = s.Invoices.ListOf(r.Context(), tx, principalFrom(r.Context()).TenantID, status, kind, limit)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -134,6 +141,54 @@ func (s *Server) getCustomerInvoice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"invoice": x, "revealed": reveal})
 }
 
+// getInvoicePDF is an invoice as a PDF (build plan H6): its business, who
+// it is to with their address, its lines and what is due. The customer's
+// details are masked unless the caller holds pii.reveal and asks with
+// ?reveal=true, which is audited, as the invoice itself is.
+func (s *Server) getInvoicePDF(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	p := principalFrom(r.Context())
+	reveal := r.URL.Query().Get("reveal") == "true"
+	if reveal && !p.Can(PermPIIReveal) {
+		writeErr(w, http.StatusForbidden, "requires "+PermPIIReveal)
+		return
+	}
+	var x invoicing.Invoice
+	var business string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = s.Invoices.Get(r.Context(), tx, p.TenantID, chi.URLParam(r, "id")); err != nil {
+			return invoiceErr(err)
+		}
+		if err := tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err != nil {
+			return err
+		}
+		if !reveal {
+			return nil
+		}
+		return auditTx(r, tx, "pii.reveal", "customer_invoice:"+x.Number, map[string]any{"as": "pdf"})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !reveal {
+		maskInvoice(&x)
+	}
+	out, err := invoicing.PDF(business, x, time.Now())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `inline; filename="`+x.Number+`.pdf"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out) //nolint:gosec // a PDF made here from the business's own record, sent as application/pdf with nosniff
+}
+
 // maskInvoice leaves enough to recognise the customer, as for orders.
 func maskInvoice(x *invoicing.Invoice) {
 	if r := []rune(x.Customer.Name); len(r) > 0 {
@@ -145,6 +200,20 @@ func maskInvoice(x *invoicing.Invoice) {
 	if at := strings.IndexByte(x.Customer.Email, '@'); at > 0 {
 		x.Customer.Email = x.Customer.Email[:1] + "•••" + x.Customer.Email[at:]
 	}
+	x.Customer.Address = maskPlace(x.Customer.Address)
+}
+
+// maskPlace leaves an address's last part (the area, the town) to
+// recognise it by: "4 Creek Road, Apapa" is "••• Apapa".
+func maskPlace(a string) string {
+	a = strings.TrimSpace(a)
+	if a == "" {
+		return ""
+	}
+	if i := strings.LastIndexAny(a, ",\n"); i >= 0 && strings.TrimSpace(a[i+1:]) != "" {
+		return "••• " + strings.TrimSpace(a[i+1:])
+	}
+	return "•••"
 }
 
 func (s *Server) createInvoice(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +235,7 @@ func (s *Server) createInvoice(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.diaryChange(r.Context(), p, "Made invoice "+x.Number+" for "+naira(x.TotalKobo))
 	maskInvoice(&x)
 	writeJSON(w, http.StatusCreated, x)
 }
@@ -204,10 +274,22 @@ func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request) {
 	if key == "" {
 		key = "api:" + uuid.NewString()
 	}
+	// Sent before: this send is a reminder (the diary says which).
+	var again bool
+	_ = s.tx(r, func(tx pgx.Tx) error {
+		cur, err := s.Invoices.Get(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"))
+		again = err == nil && cur.SentAt != nil
+		return nil
+	})
 	out, err := s.Invoices.Send(r.Context(), p.TenantID, chi.URLParam(r, "id"), p.Actor(), key)
 	if err != nil {
 		s.fail(w, r, invoiceErr(err))
 		return
+	}
+	if again {
+		s.diaryChange(r.Context(), p, "Sent a reminder for invoice "+out.Invoice.Number)
+	} else {
+		s.diaryChange(r.Context(), p, "Sent invoice "+out.Invoice.Number)
 	}
 	maskInvoice(&out.Invoice)
 	writeJSON(w, http.StatusOK, out)
@@ -234,6 +316,7 @@ func (s *Server) voidInvoice(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.diaryChange(r.Context(), p, "Cancelled invoice "+x.Number)
 	maskInvoice(&x)
 	writeJSON(w, http.StatusOK, x)
 }
@@ -298,14 +381,61 @@ func (s *Server) putInvoiceSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
+// putCreditTerms serves PUT /v1/invoice-settings/credit-terms: how long
+// customers have to pay a notebook debt ({"credit_days": 14}, or null for
+// no fixed time), for lines recorded from now on; with "apply_open": true,
+// the open notebook debts are dated by it too, each from the day it was
+// recorded (decision 0060, R5).
+func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		CreditDays *int `json:"credit_days"`
+		ApplyOpen  bool `json:"apply_open"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var st invoicing.Settings
+	applied := 0
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := invoicing.SetCreditTerms(r.Context(), tx, p.TenantID, req.CreditDays, p.Actor()); err != nil {
+			return invoiceErr(err)
+		}
+		if req.ApplyOpen {
+			var err error
+			if applied, err = invoicing.ApplyCreditTerms(r.Context(), tx, p.TenantID, p.Actor()); err != nil {
+				return err
+			}
+		}
+		var err error
+		st, err = invoicing.GetSettings(r.Context(), tx, p.TenantID)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": st, "applied": applied})
+}
+
 // RunInvoices moves invoices past their due date to overdue, hourly (the
 // check is cheap and the date turns at midnight in Lagos).
 func (s *Server) RunInvoices(ctx context.Context) error {
+	s.chatHooks()
+	// Explore's scores (explore.go), whatever else runs here.
+	go s.runExploreScores(ctx)
+	// The queued pushes (push.go), to browsers and the app.
+	go s.RunPush(ctx)
+	// Approvals waiting, in the bell (whatsapp_approvals.go).
+	go s.RunApprovalBell(ctx)
+	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).
+	go s.runPayrollFunds(ctx)
 	if s.Invoices == nil {
 		<-ctx.Done()
 		return nil
 	}
 	go s.runInvoicePayments(ctx)
+	go s.runLinkMirrors(ctx) // linked invoices into their buyers' bills (bills.go)
 	go s.runSchoolAccounts(ctx)
 	go s.runSchoolFamilyInbox(ctx)
 	tick := time.NewTicker(time.Hour)
@@ -332,42 +462,58 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 
 // runInvoicePayments issues the accounts and links invoice pages and
 // chat ask for and starts the runs invoices being paid queued (every
-// second), looks their payments up (every 30
-// seconds), matches the money that came in (every 10 seconds) and looks
-// for leaks (every 15 minutes).
+// second), looks their payments up (every 30 seconds), matches the money
+// that came in (every 10 seconds) and looks for leaks (every 15
+// minutes). Each runs in a loop of its own: the provider lookups can take
+// a while, and must not hold back a customer waiting for an account
+// number or a paid invoice's run.
 func (s *Server) runInvoicePayments(ctx context.Context) {
-	drain, check, match, leak := time.NewTicker(time.Second), time.NewTicker(30*time.Second), time.NewTicker(10*time.Second), time.NewTicker(15*time.Minute)
-	defer drain.Stop()
-	defer check.Stop()
-	defer match.Stop()
-	defer leak.Stop()
 	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger}
+	if s.Invoices.LinkReceived == nil {
+		// A payment through a customer's link is the customer's money.
+		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {
+			return s.matcher().LinkPaid(ctx, tenant, link, r)
+		}
+	}
+	go every(ctx, 30*time.Second, func() {
+		if err := s.Invoices.CheckPayments(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: payments", "err", err)
+		}
+	})
+	go every(ctx, 10*time.Second, func() {
+		if err := s.matcher().Tick(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: matching", "err", err)
+		}
+	})
+	go every(ctx, 15*time.Minute, func() {
+		if err := detector.Tick(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: leaks", "err", err)
+		}
+	})
+	every(ctx, time.Second, func() {
+		if err := s.Invoices.Drain(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: requests", "err", err)
+		}
+		if err := s.Invoices.StartPaid(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: runs on paid", "err", err)
+		}
+		if err := s.Invoices.StartPayments(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: runs on payments", "err", err)
+		}
+	})
+}
+
+// every calls fn each interval, after the first interval, until ctx ends.
+// A slow call delays only its own loop.
+func every(ctx context.Context, interval time.Duration, fn func()) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-drain.C:
-			if err := s.Invoices.Drain(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("invoices: requests", "err", err)
-			}
-			if err := s.Invoices.StartPaid(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("invoices: runs on paid", "err", err)
-			}
-			if err := s.Invoices.StartPayments(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("invoices: runs on payments", "err", err)
-			}
-		case <-check.C:
-			if err := s.Invoices.CheckPayments(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("invoices: payments", "err", err)
-			}
-		case <-match.C:
-			if err := s.matcher().Tick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("invoices: matching", "err", err)
-			}
-		case <-leak.C:
-			if err := detector.Tick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("invoices: leaks", "err", err)
-			}
+		case <-t.C:
+			fn()
 		}
 	}
 }

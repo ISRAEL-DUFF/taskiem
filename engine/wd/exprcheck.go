@@ -30,6 +30,23 @@ func checkExpressions(d *Definition) []Problem {
 	for _, id := range ids {
 		c.step(d.byID[id])
 	}
+	// Saved things are read for steps and outputs when a run starts (saved
+	// objects S3): a trigger's config and the concurrency key are read
+	// before, without them.
+	noSaved := func(where string, v any) {
+		walkExprs(v, func(src string) {
+			if refs, err := engine.References(src); err == nil && refs.Roots["saved"] {
+				c.problems = append(c.problems, Problem{Path: where, Message: "saved things are read by steps, not here: " + src})
+			}
+		})
+	}
+	if len(d.Trigger.RawCfg) > 0 {
+		raw, _ := expr.DecodeJSON(d.Trigger.RawCfg)
+		noSaved("trigger.config", raw)
+	}
+	if d.Settings.ConcurrencyKey != "" {
+		noSaved("settings.concurrency_key", d.Settings.ConcurrencyKey)
+	}
 	return c.problems
 }
 
@@ -116,6 +133,9 @@ func (c *exprChecker) step(s *Step) {
 			if refs.Roots["secrets"] && len(refs.Roots) > 1 {
 				c.add(s, where, "an expression that reads secrets may not read anything else: %s", src)
 			}
+			if refs.SavedUnnamed {
+				c.add(s, where, "a saved thing is read by its name, as saved.price_list or saved[\"price-list\"], so it can be read when the run starts: %s", src)
+			}
 			if (refs.Roots["item"] || refs.Roots["index"]) && !c.inForeach(s) {
 				c.add(s, where, "item and index are only available inside a foreach: %s", src)
 			}
@@ -136,6 +156,7 @@ func (c *exprChecker) step(s *Step) {
 	check("input", s.Input, allowed)
 	if s.Effect != nil {
 		check("effect", s.Effect.IdempotencySeed, allowed)
+		c.seedPerItem(s)
 	}
 	if s.Compensate != nil {
 		check("compensate", s.Compensate.Input, selfOK)
@@ -160,6 +181,23 @@ func (c *exprChecker) step(s *Step) {
 			check("config."+k, v, allowed)
 		}
 	}
+}
+
+// seedPerItem refuses a seed inside a foreach that is the same for every
+// item. A seeded key leaves out the loop position (idempotency contract), so
+// such a seed gives every item one key, and the provider answers all but the
+// first as duplicates while each step reports success.
+func (c *exprChecker) seedPerItem(s *Step) {
+	seed := s.Effect.IdempotencySeed
+	if seed == "" || !c.inForeach(s) {
+		return
+	}
+	refs, err := engine.References(seed) // the schema makes a seed an expression
+	if err != nil || refs.Roots["item"] || refs.Roots["index"] {
+		return // a bad expression is reported by check
+	}
+	c.add(s, "effect", "idempotency_seed inside a foreach must read item or index, or every item gets the same idempotency key and the provider pays only the first; for example %s",
+		"=trigger.body.payroll_id + '/' + item.employee_id")
 }
 
 func (c *exprChecker) add(s *Step, where, format string, args ...any) {

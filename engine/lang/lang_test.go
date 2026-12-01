@@ -268,6 +268,18 @@ func TestMatchIntent(t *testing.T) {
 		{"wá nínú debtors Ada", []lang.Tag{lang.YO, lang.EN}, lang.IntentFind, "debtors Ada"},
 		// The person's language first, English still understood.
 		{"abeg run payroll", []lang.Tag{lang.PCM, lang.EN}, lang.IntentRun, "payroll"},
+		// Fronts (fronts F4): the list, adding one, switching one, its orders.
+		{"fronts", all, lang.IntentFronts, ""},
+		{"my fronts", []lang.Tag{lang.PCM, lang.EN}, lang.IntentFronts, ""},
+		{"make new front Snacks", []lang.Tag{lang.PCM, lang.EN}, lang.IntentAddFront, "Snacks"},
+		{"orders for Snacks", []lang.Tag{lang.PCM, lang.EN}, lang.IntentOrders, "Snacks"},
+		{"off front Snacks", []lang.Tag{lang.PCM, lang.EN}, lang.IntentFrontOff, "Snacks"},
+		{"fi front kún Ìpanu", []lang.Tag{lang.YO, lang.EN}, lang.IntentAddFront, "Ìpanu"},
+		{"tan front Ìpanu", []lang.Tag{lang.YO, lang.EN}, lang.IntentFrontOn, "Ìpanu"},
+		{"kunna front Abinci", []lang.Tag{lang.HA, lang.EN}, lang.IntentFrontOn, "Abinci"},
+		{"ƙara front Abinci", []lang.Tag{lang.HA, lang.EN}, lang.IntentAddFront, "Abinci"},
+		{"gbanyụọ front Nri", []lang.Tag{lang.IG, lang.EN}, lang.IntentFrontOff, "Nri"},
+		{"tinye front Nri", []lang.Tag{lang.IG, lang.EN}, lang.IntentAddFront, "Nri"},
 		{"wetin fail today", []lang.Tag{lang.PCM, lang.EN}, lang.IntentStatus, ""},
 		{"status", []lang.Tag{lang.PCM, lang.EN}, lang.IntentStatus, ""},
 		{"Fagilé", []lang.Tag{lang.YO, lang.EN}, lang.IntentCancel, ""},
@@ -294,6 +306,11 @@ func TestMatchIntent(t *testing.T) {
 		{"owo wole 20000", []lang.Tag{lang.YO, lang.EN}, lang.IntentCashIn, "20000"},
 		{"invoice Ada 25000", []lang.Tag{lang.YO, lang.EN}, lang.IntentNone, ""},
 		{"ìwé owó Ada 25000", all, lang.IntentNone, ""},
+		// A table made in chat (decision 0060, R3).
+		{"new table", all, lang.IntentNewTable, ""},
+		{"new table Debtors", all, lang.IntentNewTable, "Debtors"},
+		{"tábìlì tuntun Àwọn olùpèsè", []lang.Tag{lang.YO, lang.EN}, lang.IntentNewTable, "Àwọn olùpèsè"},
+		{"sabon tebur", []lang.Tag{lang.HA, lang.EN}, lang.IntentNewTable, ""},
 		// Another language's words mean nothing unless it is that person's.
 		{"fagilé", all, lang.IntentNone, ""},
 		{"please pay salaries every friday", all, lang.IntentNone, ""},
@@ -368,5 +385,71 @@ func TestMessagesUseNoTechnicalWords(t *testing.T) {
 				t.Errorf("%s says %q: %q", id, g.FindString(text), e.Text)
 			}
 		}
+	}
+}
+
+// The answers to how a purchase line is treated, typed or spoken
+// (what-a-business-buys §6): the longest words first, what follows them as
+// the rest, the person's language first and English always; every
+// language has words for each answer.
+func TestMatchTreat(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		tags []lang.Tag
+		want lang.TreatAnswer
+		rest string
+	}{
+		{"keep track of it, machines", []lang.Tag{lang.EN}, lang.TreatTrack, "machines"},
+		{"Keep track of it", []lang.Tag{lang.EN}, lang.TreatTrack, ""},
+		{"track", []lang.Tag{lang.EN}, lang.TreatTrack, ""},
+		{"add to stock", []lang.Tag{lang.EN}, lang.TreatStock, ""},
+		{"add to stock, ankara fabric", []lang.Tag{lang.EN}, lang.TreatStock, "ankara fabric"},
+		{"Just record it.", []lang.Tag{lang.EN}, lang.TreatRecord, ""},
+		{"just record it, Staff welfare", []lang.Tag{lang.EN}, lang.TreatRecord, "Staff welfare"},
+		{"no label", []lang.Tag{lang.EN}, lang.TreatNoLabel, ""},
+		{"another", []lang.Tag{lang.EN}, lang.TreatAnother, ""},
+		{"dey track am, machines", []lang.Tag{lang.PCM, lang.EN}, lang.TreatTrack, "machines"},
+		{"fi si oja", []lang.Tag{lang.YO, lang.EN}, lang.TreatStock, ""}, // typed without tone marks
+		{"keep track", []lang.Tag{lang.HA, lang.EN}, lang.TreatTrack, ""},
+		{"machines", []lang.Tag{lang.EN}, "", ""},
+		{"trackers", []lang.Tag{lang.EN}, "", ""},
+	} {
+		got, rest, ok := lang.MatchTreat(c.text, c.tags)
+		if got != c.want || rest != c.rest || ok != (c.want != "") {
+			t.Errorf("%q: %q %q %v, want %q %q", c.text, got, rest, ok, c.want, c.rest)
+		}
+	}
+	words, err := lang.LoadWords()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tag, w := range words {
+		for _, a := range lang.TreatAnswers {
+			if len(w.Treat[a]) == 0 {
+				t.Errorf("%s has no words for %s", tag, a)
+			}
+		}
+	}
+}
+
+// A translation still in English is caught unless it says it is the same
+// on purpose (build-plan-gaps H8).
+func TestEnglishLeftInATranslationIsCaught(t *testing.T) {
+	en := &lang.File{Language: lang.EN, Reviewed: true, Messages: map[string]lang.Entry{
+		"a.save": {Text: "Save", Reviewed: true}, "a.left": {Text: "Saved {name}.", Reviewed: true}}}
+	pcm := &lang.File{Language: lang.PCM, Messages: map[string]lang.Entry{
+		"a.save": {Text: "Save", Same: true}, "a.left": {Text: "Saved {name}."}}}
+	c, err := lang.FromFiles(en, pcm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range c.Check() {
+		if p.Language == lang.PCM && p.Kind == "english" {
+			got = append(got, p.ID)
+		}
+	}
+	if !slices.Equal(got, []string{"a.left"}) {
+		t.Errorf("english left: %v", got)
 	}
 }

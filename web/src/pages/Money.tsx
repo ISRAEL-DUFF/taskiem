@@ -1,10 +1,16 @@
+import { AreaPageTabs } from "./AreaPageTabs";
+import { thingsOnly } from "../lib/things";
 import { useId, useMemo, useState } from "react";
+import { ReceiveMoneyCard } from "./ReceiveMoney";
+import { SavedFill } from "./SavedFill";
 import { Link, NavLink, Navigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { MoneyBars, MoneySources } from "./MoneyParts";
+import { SpendingCard } from "./MoneySpending";
+import { transactionsLink } from "../lib/transactions";
 import { UNMATCHED_PATH, channelWords, dateLabel, naira, newRequestKey, plainMessage, type UnmatchedMoney } from "../lib/invoices";
 import {
   CLOSE_CHOICES,
@@ -19,9 +25,11 @@ import {
   NOTE_LIMIT,
   PERIOD_CHOICES,
   STATEMENTS_PATH,
+  WAITING_PATH,
   addedLine,
   bpToPercent,
   collectedForLine,
+  riderDayLine,
   channelProblem,
   closeProblem,
   closeRequest,
@@ -64,6 +72,8 @@ import {
   statementFormatPath,
   statementRefusal,
   statementRequest,
+  waitingDecision,
+  waitingPath,
   whoWords,
   type CloseForm,
   type ColumnsForm,
@@ -75,6 +85,8 @@ import {
   type StatementAdded,
   type StatementColumns,
   type StatementRefusal,
+  type WaitingLine,
+  otherCurrenciesLine,
 } from "../lib/money";
 
 /** Runs a request and words the server's refusal as a sentence. */
@@ -90,17 +102,30 @@ async function plainly<T>(p: Promise<T>): Promise<T> {
 /** The periods one press away; the rest are under "Other". */
 const QUICK_PERIODS = PERIOD_CHOICES.filter((c) => c.value === "today" || c.value === "week" || c.value === "month");
 
-/** Overview, Leaks, Upload statement, Cash and expenses, Fees. */
-function MoneyTabs() {
+/** Overview, Leaks, Upload statement, Cash and expenses, Fees; Things we
+ * have for those who may see stock; Labels for those who manage money. */
+export function MoneyTabs() {
+  const { can } = useAuth();
+  // Someone who may see stock but not the money: Things we have only.
+  if (thingsOnly(can))
+    return (
+      <nav className="tabs" aria-label="Money">
+        <NavLink to="/money/things">Things we have</NavLink>
+      </nav>
+    );
   return (
     <nav className="tabs" aria-label="Money">
       <NavLink to="/money" end>
         Overview
       </NavLink>
+      <NavLink to="/money/transactions">Transactions</NavLink>
       <NavLink to="/money/leaks">Leaks</NavLink>
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
       <NavLink to="/money/fees">Fees</NavLink>
+      <AreaPageTabs areas={["money"]} />
+      {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
+      {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}
     </nav>
   );
 }
@@ -154,6 +179,8 @@ export function MoneyOverview() {
   const fromId = useId();
   const toId = useId();
   if (oldLeaks !== null) return <Navigate to={`/money/leaks?${new URLSearchParams({ status: oldLeaks })}`} replace />;
+  // Money is only Things we have for those who may see stock, not money.
+  if (thingsOnly(can)) return <Navigate to="/money/things" replace />;
   const choose = (v: PeriodChoice) => {
     if (v === "today") setParams({}, { replace: true });
     else if (v === "custom") setParams({ period: v, from: custom.from || p.from, to: custom.to || p.to }, { replace: true });
@@ -168,6 +195,7 @@ export function MoneyOverview() {
     <>
       <PageHeader title="Money" description="Your business's money for a period: what came in and went out, settled and pending, the fees taken, invoices paid and leaks." />
       <MoneyTabs />
+      <ReceiveMoneyCard />
       <div className="period-bar">
         <div className="segmented" role="group" aria-label="Period">
           {QUICK_PERIODS.map((c) => (
@@ -239,6 +267,7 @@ export function MoneyOverview() {
             {s.unit && s.buckets && s.buckets.length > 1 && <MoneyBars key={key} buckets={s.buckets} unit={s.unit} caption={`Money in and out, ${periodWords(p)}`} />}
           </section>
           <MoneySources channels={channels} total={s.in_settled_kobo} />
+          <SpendingCard period={p} />
           <section className="money-panel to-look" aria-labelledby="look-h" data-testid="overview-leaks">
             <h2 id="look-h">To look at</h2>
             {waiting.length > 0 && (
@@ -253,6 +282,16 @@ export function MoneyOverview() {
                 <span className="button">Match</span>
               </Link>
             )}
+            <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
+              <span className="list-icon">
+                <Icon name="transactions" />
+              </span>
+              <span className="grow">
+                <span className="title">Transactions</span>
+                <span className="sub">Every payment in and out, {periodWords(p)}</span>
+              </span>
+              <Icon name="chevron" className="go" />
+            </Link>
             <Link className="list-row" to="/money/leaks">
               <span className={s.leaks_open > 0 ? "list-icon warn" : "list-icon"}>
                 <Icon name="alerts" />
@@ -286,6 +325,11 @@ export function MoneyOverview() {
               </span>
               <Icon name="chevron" className="go" />
             </Link>
+            {otherCurrenciesLine(s.other_currencies) && (
+              <p className="hint" data-testid="other-currencies">
+                {otherCurrenciesLine(s.other_currencies)}
+              </p>
+            )}
             {!!s.collected_for_others_kobo && (
               <div className="list-row" data-testid="collected-for-others">
                 <span className="list-icon">
@@ -345,6 +389,23 @@ export function MoneyOverview() {
                 ))}
               </tbody>
             </table>
+          )}
+          {s.riders && s.riders.length > 0 && (
+            <>
+              <h2>Riders</h2>
+              <Items label={`Riders, ${periodWords(p)}`}>
+                {s.riders.map((r) => (
+                  <Row
+                    key={r.rider_id}
+                    letter={r.rider}
+                    title={r.rider}
+                    side={r.owed_kobo > 0 ? <span className="badge warn">owes {naira(r.owed_kobo)}</span> : undefined}
+                    sub={<span className="sub">{riderDayLine(r)}</span>}
+                    testid="rider-day"
+                  />
+                ))}
+              </Items>
+            </>
           )}
         </>
       )}
@@ -669,8 +730,10 @@ export function MoneyStatements() {
   const send = (text: string, columns?: StatementColumns) => plainly(post<StatementAdded>(STATEMENTS_PATH, statementRequest(channel, text, columns)));
   const refusalOf = (e: unknown) => (e instanceof ApiError ? statementRefusal(e.status, e.body, e.message) : null);
 
+  const waiting = useLoad(() => get<{ lines: WaitingLine[] | null }>(WAITING_PATH).catch(() => ({ lines: [] })), []);
   const done = (r: StatementAdded) => {
     setSaid(addedLine(r));
+    if (r.waiting) waiting.reload();
     setCols(null);
     setHeaders(null);
     setFile(null);
@@ -730,6 +793,7 @@ export function MoneyStatements() {
       <div role="status" data-testid="statement-status">
         {said && <div className="notice">{said}</div>}
       </div>
+      <WaitingLines lines={waiting.data?.lines ?? []} reload={waiting.reload} />
       <form
         className="card"
         noValidate
@@ -822,6 +886,49 @@ export function MoneyStatements() {
   );
 }
 
+/** Statement lines that may be a transfer someone entered by hand in chat ("Ada paid 2,000 transfer"): each waits for Same money or Different money. */
+function WaitingLines({ lines, reload }: { lines: WaitingLine[]; reload: () => void }) {
+  const act = useAction();
+  if (lines.length === 0) return null;
+  const decide = (id: string, entry: string | null) =>
+    act.run(async () => {
+      await plainly(post(waitingPath(id), waitingDecision(entry)));
+      reload();
+    }, false);
+  return (
+    <section className="card" aria-labelledby="waiting-h" data-testid="statement-waiting">
+      <h2 id="waiting-h">Transfers to confirm</h2>
+      <p className="hint">
+        These lines of your statement may be money someone already recorded by hand. Same money counts it once; Different money adds it as new money.
+      </p>
+      <ErrorBox error={act.error} />
+      <Items label="Transfers to confirm">
+        {lines.map((l) => (
+          <Row
+            key={l.id}
+            icon="money"
+            tone="warn"
+            title={`${naira(l.amount_kobo)} on ${dateLabel(l.occurred_at)}`}
+            side={<span className="hint">{l.channel}</span>}
+            sub={<span className="sub">{l.description || "No description"}</span>}
+            testid="waiting-line"
+          >
+            {l.candidates.map((c) => (
+              <button key={c.entry_id} type="button" disabled={act.busy} onClick={() => void decide(l.id, c.entry_id)}>
+                Same money: {naira(c.amount_kobo)} on {dateLabel(c.occurred_at)}
+                {c.description ? `, ${c.description}` : ""}
+              </button>
+            ))}
+            <button type="button" disabled={act.busy} onClick={() => void decide(l.id, null)}>
+              Different money
+            </button>
+          </Row>
+        ))}
+      </Items>
+    </section>
+  );
+}
+
 // --- cash and expenses ---
 
 /** Money > Cash and expenses (POST /v1/money/entries): what the money log cannot hear from a connection. */
@@ -880,6 +987,9 @@ export function MoneyEntries() {
             </label>
           ))}
         </fieldset>
+        <div className="saved-fill-line">
+          <SavedFill kind="date" label="the date" onPick={(_, d) => set({ date: d })} />
+        </div>
         <div className="row">
           <Field label="Amount (₦)">
             <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="12000" />

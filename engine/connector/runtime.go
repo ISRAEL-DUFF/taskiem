@@ -24,9 +24,21 @@ type Request struct {
 	// to be sent (database clock), for providers whose duplicate protection
 	// expires; zero for reads.
 	KeyFirstSent time.Time
-	Attempt      int
-	Logger       *slog.Logger
-	HTTP         *http.Client
+	// Reconciling is set when the engine runs the action as another
+	// action's reconcile (contract: action-classes.md), with the key in
+	// Input. A not-found answer then has the engine send the effect again,
+	// so a connector whose lookup by the key is not confirmed with the
+	// provider answers effects.ErrIndeterminate instead of ErrNotFound: the
+	// step parks for a person.
+	Reconciling bool
+	Attempt     int
+	// Secrets are the secret values this call was given (the connection's
+	// secret fields, the step's secrets): a runtime that writes what an
+	// action logs (the WebAssembly host) takes them out of each line
+	// before it is cut or written. The worker's Logger scrubs them too.
+	Secrets []string
+	Logger  *slog.Logger
+	HTTP    *http.Client
 	// Dial opens egress-guarded TCP connections for connectors that do not
 	// speak HTTP (databases, SFTP).
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
@@ -115,11 +127,17 @@ type Connector struct {
 	// describes (fields inside the body, for example). Keyed by trigger.
 	Verifiers map[string]WebhookVerifier
 	// Registrars set up the provider's subscriptions for triggers whose
-	// manifest says registration: remote (decision 0021). Keyed by trigger.
+	// manifest says registration: remote or connection (decision 0021).
+	// Keyed by trigger.
 	Registrars map[string]Registrar
 	// Enrichers complete a verified delivery before its runs start (a
 	// record the provider left out). Keyed by trigger; optional.
 	Enrichers map[string]Enricher
+	// Keyers give a verified delivery's dedup key, for triggers whose
+	// manifest dedup cannot read the event itself (an encrypted body).
+	// Keyed by trigger; optional. Deliveries to a tenant's own address
+	// only.
+	Keyers map[string]Keyer
 	// CheckCredentials, when set, refuses a connection's credentials
 	// before they are saved (a combination of fields the connector cannot
 	// use safely). Its error is shown to whoever saves them.
@@ -182,16 +200,28 @@ const TenantPrefix = "x_"
 // tenants' own x_ connectors.
 const CataloguePrefix = "p_"
 
+// BuiltIn says whether id is one of Taskiem's own connectors: neither a
+// tenant's (x_) nor a publisher's in the catalogue (p_).
+func BuiltIn(id string) bool {
+	return !strings.HasPrefix(id, TenantPrefix) && !strings.HasPrefix(id, CataloguePrefix)
+}
+
 // TenantSource returns a tenant's own connectors and the catalogue
 // connectors it installed.
 type TenantSource func(ctx context.Context, tenant string) ([]*Connector, error)
 
+// VersionSource loads one exact version of an uploaded connector (x_ or
+// p_) for a tenant, or returns nil when that version can no longer run
+// there (uninstalled, revoked, or no longer shared).
+type VersionSource func(ctx context.Context, tenant, id, version string) (*Connector, error)
+
 // Registry holds the connectors compiled into this binary, and reaches
 // tenants' own connectors through its TenantSource.
 type Registry struct {
-	mu     sync.RWMutex
-	m      map[string]*Connector
-	tenant TenantSource
+	mu       sync.RWMutex
+	m        map[string]*Connector
+	tenant   TenantSource
+	versions VersionSource
 }
 
 // SetTenantSource makes For include each tenant's own connectors.
@@ -199,6 +229,46 @@ func (r *Registry) SetTenantSource(f TenantSource) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tenant = f
+}
+
+// SetVersionSource lets Pinned load a version older than the newest.
+func (r *Registry) SetVersionSource(f VersionSource) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.versions = f
+}
+
+// Pinned is the connector a run's step calls: the version of ref the run
+// recorded when it started (RunStarted, spec 6.4), so uploading a newer
+// minor version does not change a run already under way. An uploaded
+// connector's pinned version is loaded even when a newer one is enabled,
+// or the pinned one was disabled for new runs. A built-in has only the
+// version in this binary, and a version that can no longer run (revoked,
+// uninstalled, unshared) gives way to the newest: repinned reports both.
+func (r *Registry) Pinned(ctx context.Context, tenant, ref, version string) (c *Connector, repinned bool, err error) {
+	lk, err := r.For(ctx, tenant)
+	if err != nil {
+		return nil, false, err
+	}
+	cur, ok := lk.Get(ref)
+	if version == "" || ok && cur.Manifest.Version == version {
+		return cur, false, nil
+	}
+	id, _, _ := strings.Cut(ref, "@")
+	r.mu.RLock()
+	src := r.versions
+	r.mu.RUnlock()
+	if src == nil || !strings.HasPrefix(id, TenantPrefix) && !strings.HasPrefix(id, CataloguePrefix) {
+		return cur, ok, nil
+	}
+	old, err := src(ctx, tenant, id, version)
+	if err != nil {
+		return nil, false, fmt.Errorf("connector %s %s: %w", id, version, err)
+	}
+	if old == nil || old.Ref() != ref {
+		return cur, ok, nil
+	}
+	return old, false, nil
 }
 
 // For is the connectors tenant can use: the built-ins and its own.
@@ -255,7 +325,7 @@ func (v *view) Pins() map[string]string {
 func NewRegistry() *Registry { return &Registry{m: map[string]*Connector{}} }
 
 // Register checks that every manifest action has a handler, then adds the
-// connector. A newer minor version of the same major replaces an older one.
+// connector, replacing one already registered under the same id@major.
 func (r *Registry) Register(c *Connector) error {
 	if err := c.Check(); err != nil {
 		return err
@@ -285,18 +355,29 @@ func (c *Connector) Check() error {
 		}
 	}
 	for name, t := range c.Manifest.Triggers {
-		if t.Remote() && c.Registrars[name] == nil {
+		if t.Registered() && c.Registrars[name] == nil {
 			return fmt.Errorf("connector %s: trigger %q is registered remotely but has no registrar", c.Manifest.ID, name)
 		}
 	}
 	for name := range c.Registrars {
-		if !c.Manifest.Triggers[name].Remote() {
+		if !c.Manifest.Triggers[name].Registered() {
 			return fmt.Errorf("connector %s: registrar %q is not a remote trigger in the manifest", c.Manifest.ID, name)
 		}
 	}
 	for name := range c.Enrichers {
 		if _, ok := c.Manifest.Triggers[name]; !ok {
 			return fmt.Errorf("connector %s: enricher %q is not a trigger in the manifest", c.Manifest.ID, name)
+		}
+	}
+	for name := range c.Keyers {
+		t, ok := c.Manifest.Triggers[name]
+		if !ok {
+			return fmt.Errorf("connector %s: keyer %q is not a trigger in the manifest", c.Manifest.ID, name)
+		}
+		if t.Split != "" {
+			// A keyer reads the whole delivery: it would give every item
+			// one key.
+			return fmt.Errorf("connector %s: keyer %q is for a trigger that splits its deliveries", c.Manifest.ID, name)
 		}
 	}
 	if o := c.Manifest.Auth.OAuth2; o != nil && (len(o.LinkedFields) > 0) != (c.Link != nil) {

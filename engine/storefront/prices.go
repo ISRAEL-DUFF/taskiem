@@ -17,10 +17,19 @@ import (
 // a price moved or an item went, the order waits (price_changed) for the
 // customer to confirm the new total from their status link.
 
-// Live reads rows of a tenant's catalogue table (services false) or
-// services table at Xenibase, mapped to items by id. A row gone is absent.
+// Live reads rows of a tenant's table at Xenibase, mapped to items by id:
+// the catalogue's, the services', or a front's list's (fronts F3). A row
+// gone is absent.
 type Live interface {
-	Items(ctx context.Context, tenant uuid.UUID, services bool, ids []string) (map[string]Item, error)
+	Items(ctx context.Context, tenant uuid.UUID, from Source, ids []string) (map[string]Item, error)
+}
+
+// Source is where a submission's items come from: a front's list's table
+// and mapping when set, else the services (Services) or the catalogue.
+type Source struct {
+	Services bool
+	Table    *uuid.UUID
+	Columns  Columns
 }
 
 // PriceChange is an order at the table's prices: Gone names what can no
@@ -68,7 +77,13 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions) (PriceCha
 			continue
 		}
 		n := l
-		n.PriceKobo = *it.PriceKobo
+		add, ok := it.rechoose(l.Options)
+		if !ok {
+			pc.Gone = append(pc.Gone, l.LineName())
+			changed = true
+			continue
+		}
+		n.PriceKobo = *it.PriceKobo + add
 		n.LineKobo = n.PriceKobo * int64(n.Quantity)
 		if n.PriceKobo != l.PriceKobo {
 			changed = true
@@ -76,21 +91,61 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions) (PriceCha
 		pc.Basket = append(pc.Basket, n)
 		pc.TotalKobo += n.LineKobo
 	}
+	if len(pc.Basket) > 0 {
+		pc.TotalKobo += sub.DeliveryKobo
+	}
+	// An order with a deposit keeps one at the new prices: without it, the
+	// customer accepting the change would be asked for the whole total.
+	if sub.DepositKobo > 0 && len(pc.Basket) > 0 {
+		pc.DepositKobo = repricedDeposit(sub, pc.TotalKobo, opts)
+	}
 	return pc, changed
+}
+
+// repricedDeposit is an order's deposit at a new total: the action's
+// percentage when it has one, else the share of the total the order's
+// deposit was, rounded up to whole kobo as Deposit rounds.
+func repricedDeposit(sub Submission, total int64, opts ActionOptions) int64 {
+	if opts.DepositPercent > 0 && opts.DepositPercent < 100 {
+		return opts.OrderDeposit(total)
+	}
+	if sub.TotalKobo <= 0 || sub.DepositKobo >= sub.TotalKobo {
+		return 0
+	}
+	if d := (total*sub.DepositKobo + sub.TotalKobo - 1) / sub.TotalKobo; d >= MinDepositKobo && d < total {
+		return d
+	}
+	return 0
+}
+
+// countedFrom reports whether rows read from are the catalogue's, whose
+// products are counted by stock items: the catalogue itself, or a front's
+// list of the catalogue's own table. Another table's rows are no
+// products, whatever their ids.
+func countedFrom(from Source, catalogue *uuid.UUID) bool {
+	if from.Services {
+		return false
+	}
+	return from.Table == nil || catalogue != nil && *from.Table == *catalogue
 }
 
 // Items reads rows of the catalogue or services table through the
 // tenant's data tables connection, mapped as the copy is (without photos).
-func (x *XenibaseStock) Items(ctx context.Context, tenant uuid.UUID, services bool, ids []string) (map[string]Item, error) {
+func (x *XenibaseCatalogue) Items(ctx context.Context, tenant uuid.UUID, from Source, ids []string) (map[string]Item, error) {
 	var table string
 	var m Columns
+	var catalogue bool
 	err := db.InTenantTx(ctx, x.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		sf, err := Get(ctx, tx, tenant)
 		if err != nil {
 			return err
 		}
+		catalogue = countedFrom(from, sf.CatalogueTable)
 		id, cols := sf.CatalogueTable, sf.CatalogueColumns
-		if services {
+		switch {
+		case from.Table != nil:
+			id, cols = from.Table, from.Columns
+		case from.Services:
 			id, cols = sf.ServicesTable, sf.ServicesColumns
 		}
 		if id == nil {
@@ -122,8 +177,19 @@ func (x *XenibaseStock) Items(ctx context.Context, tenant uuid.UUID, services bo
 			rows = append(rows, row)
 		}
 	}
-	m.Photo = "" // no photos: Items needs no transaction
-	items, err := Items(ctx, nil, tenant, rows, m)
+	m.Photo = "" // no photos: only the catalogue's counts are read
+	var items []Item
+	if catalogue {
+		// The catalogue's, or a front's list of its table: with how many
+		// are left of each product counted.
+		err = db.InTenantTx(ctx, x.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			items, err = CatalogueItems(ctx, tx, tenant, rows, m)
+			return err
+		})
+	} else {
+		items, err = Items(ctx, nil, tenant, rows, m)
+	}
 	if err != nil {
 		return nil, err
 	}

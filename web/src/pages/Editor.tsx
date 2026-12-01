@@ -6,15 +6,22 @@ import { useAdvanced, useAuth } from "../auth";
 import { Icon } from "../icons";
 import { SchedulePicker } from "../canvas/PlainPickers";
 import { FormTriggerEditor } from "../canvas/FormEditor";
+import { StartRolesPicker } from "../forms/RolePicker";
+import { UseFromChat } from "./UseFromChat";
+import { sourcesFor, type Source } from "../lib/plaincanvas";
+import { toolProblemWords } from "../lib/toolbuild";
+import { reloadMadeTools } from "../lib/useMadeTools";
 import { EmailAddressCard, EmailTriggerSettings } from "../canvas/EmailTrigger";
 import { WebhookListener, WebhookTriggerSettings } from "../canvas/WebhookTrigger";
-import { connectIn, disconnectIn, emptyPaths, forSaving, insertStep, placed, removeAnywhere, renameAnywhere, updateAnywhere, type InsertAt } from "../lib/flow";
+import { connectIn, definitionProblem, disconnectIn, emptyPaths, forSaving, insertStep, placed, removeAnywhere, renameAnywhere, updateAnywhere, type InsertAt } from "../lib/flow";
 import { merge } from "../lib/schema";
-import { triggerWords } from "../lib/home";
+import { LINK_EVENTS, triggerWords } from "../lib/home";
 import { runLook } from "../lib/lists";
 import { EnvSelect, useEnvironments, type Deployment } from "../environments";
 import { Badge, ErrorBox, Field, Item, Items, JsonInput, Modal, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { toast } from "../toast";
 import { AIBuilder } from "./AIBuild";
+import { MergeDialog } from "./MergeDialog";
 import { resolveSchema } from "../lib/values";
 import { SchemaForm } from "../forms/SchemaForm";
 import { NeedsList } from "./Readiness";
@@ -29,6 +36,9 @@ import { catalog, idFrom } from "../builder/catalog";
 import { TRIGGER_CHOICES } from "../builder/triggers";
 import { stepTitle } from "../builder/look";
 import { sourcesAnywhere, withStarted } from "../builder/sources";
+import { loadSavedSources } from "../lib/savedSources";
+import { useLeaveWarning } from "../lib/leave";
+import { dropDraft, keepDraft, keptDraft, type KeptDraft } from "../lib/keep";
 
 interface Loaded {
   workflow: WorkflowSummary;
@@ -44,6 +54,8 @@ interface VersionDoc {
   definition: WorkflowDefinition;
   layout?: Record<string, unknown>;
   problems: Problem[];
+  /** A published tool's care (made tools §8), worked out from its steps. */
+  tool_care?: { level: string; because?: string[] };
 }
 
 /** Maps validator paths (/steps/2/..., /steps/<id>) to top-level step ids. */
@@ -76,12 +88,39 @@ export function Editor() {
   const [def, setDef] = useState<WorkflowDefinition>();
   const [layout, setLayout] = useState<Record<string, unknown>>({});
   const [problems, setProblems] = useState<Problem[]>([]);
+  // A publish refused for a command another workflow has (made tools §12):
+  // kept apart, since the saved version's own problems are read again.
+  const [takenCommand, setTaken] = useState<Problem>();
   // A publish refused for what the version still needs.
   const [needs, setNeeds] = useState<{ version: number; needs: ReadyNeed[] }>();
+  // A publish refused because the storefront form it starts on already
+  // starts another workflow (one workflow per form): Replace offers to
+  // swap them in one change, unless four-eyes publishing refuses it.
+  const [held, setHeld] = useState<{ version: number; words: string; name: string; canReplace: boolean; canNewAction: boolean; refused: string }>();
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // The business's saved things as values, read once when a step is first
+  // opened and kept while the editor is open.
+  const [savedWanted, setSavedWanted] = useState(false);
+  useEffect(() => {
+    if (open) setSavedWanted(true);
+  }, [open]);
+  const saved = useLoad(() => (savedWanted ? loadSavedSources(get) : Promise.resolve(undefined)), [savedWanted]);
   const [picking, setPicking] = useState<{ at: InsertAt; where: string } | null>(null);
   const [dirty, setDirty] = useState(false);
+  // What keeps the JSON tab's text from being a definition the builder can draw.
+  const [jsonProblem, setJsonProblem] = useState<string>();
+  // Warn before leaving with unsaved changes (the tab, or another page).
+  useLeaveWarning(dirty);
+  // Edits kept in the tab from an earlier visit (Back, a sign-out, a closed
+  // page), offered back on opening; and the version the edits on the page
+  // were made on, which a save names so the server merges.
+  const [offer, setOffer] = useState<KeptDraft<WorkflowDefinition>>();
+  const base = useRef<{ version: number; digest?: string }>(undefined);
+  // The version this page just saved: when it loads, the definition in
+  // hand already is it (and holds whatever was typed since the save), so
+  // it is not put back over those edits.
+  const savedAs = useRef<number>(undefined);
   // ?tab=settings opens on when it runs (a new form opens on its questions).
   const [tab, setTab] = useState<"build" | "runs" | "settings" | "code" | "json">(() => (params.get("tab") === "settings" ? "settings" : "build"));
   const [notice, setNotice] = useState("");
@@ -101,13 +140,45 @@ export function Editor() {
 
   useEffect(() => {
     if (!doc.data) return;
-    setDef(doc.data.definition);
+    if (savedAs.current === doc.data.version.version) {
+      savedAs.current = undefined;
+      base.current = { version: doc.data.version.version, digest: doc.data.version.digest };
+      return;
+    }
+    // A draft saved without a trigger (drafts may be incomplete) opens as
+    // a manual one rather than leaving the builder nothing to draw.
+    const loaded = doc.data.definition;
+    setDef(loaded.trigger && typeof loaded.trigger === "object" ? loaded : { ...loaded, trigger: { type: "manual" } });
     setLayout((doc.data.layout ?? {}) as Record<string, unknown>);
     setProblems(doc.data.problems);
     setDirty(false);
     past.current = [];
     future.current = [];
-  }, [doc.data]);
+    base.current = { version: doc.data.version.version, digest: doc.data.version.digest };
+    const kept = keptDraft<WorkflowDefinition>(id);
+    setOffer(kept && !definitionProblem(kept.definition) ? kept : undefined);
+  }, [doc.data, id]);
+  // While there are unsaved edits, keep them in the tab.
+  useEffect(() => {
+    if (!dirty || !def || !base.current) return;
+    keepDraft(id, { definition: def, layout, version: base.current.version, digest: base.current.digest, at: new Date().toISOString() });
+  }, [dirty, def, layout, id]);
+  const restore = () => {
+    if (!offer || !def) return;
+    past.current = [...past.current.slice(-49), { def, layout }];
+    future.current = [];
+    base.current = { version: offer.version, digest: offer.digest };
+    setDef(offer.definition);
+    setLayout(offer.layout);
+    setDirty(true);
+    setOffer(undefined);
+  };
+  const throwAway = () => {
+    dropDraft(id);
+    setOffer(undefined);
+  };
+  // The JSON tab starts from the definition each time it opens.
+  useEffect(() => setJsonProblem(undefined), [tab]);
 
   const remember = () => {
     if (!def) return;
@@ -115,8 +186,10 @@ export function Editor() {
     future.current = [];
   };
   const edit = useCallback((next: WorkflowDefinition) => {
+    setTaken(undefined);
     setDef(next);
     setDirty(true);
+    setOffer(undefined);
   }, []);
   const change = (next: WorkflowDefinition) => {
     remember();
@@ -169,7 +242,7 @@ export function Editor() {
   };
 
   // An email trigger's card shows the address mail starts it at.
-  const emailTrigger = doc.data?.definition.trigger.type === "email";
+  const emailTrigger = doc.data?.definition.trigger?.type === "email";
   const emailEndpoints = useLoad(
     () => (emailTrigger ? get<{ endpoints: EmailEndpoint[] }>(`/v1/workflows/${id}/email`) : Promise.resolve({ endpoints: [] })),
     [id, emailTrigger],
@@ -186,7 +259,7 @@ export function Editor() {
     if (!dirty) return version;
     let r: { version: number; problems: Problem[]; merged: boolean };
     try {
-      r = await post(`/v1/workflows/${id}/versions`, { definition: forSaving(def), layout, parent_digest: doc.data?.version.digest, resolutions });
+      r = await post(`/v1/workflows/${id}/versions`, { definition: forSaving(def), layout, parent_digest: base.current?.digest ?? doc.data?.version.digest, resolutions });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && Array.isArray(e.body.conflicts)) {
         setMerge({ conflicts: e.body.conflicts as MergeConflict[], latest: Number(e.body.latest_version) });
@@ -195,9 +268,13 @@ export function Editor() {
       throw e;
     }
     setMerge(undefined);
+    dropDraft(id);
     if (r.merged) setNotice(`Saved as version ${r.version}, merged with changes saved since you started.`);
     setProblems(r.problems);
     setDirty(false);
+    // A save merged with changes saved meanwhile is not what is in hand:
+    // that one loads as usual.
+    savedAs.current = r.merged ? undefined : r.version;
     setParams({ v: String(r.version) }, { replace: true });
     wf.reload();
     return r.version;
@@ -210,34 +287,68 @@ export function Editor() {
       setNotice(r.valid ? "Valid: this version can be published." : "");
     }, false);
 
-  const publish = () =>
+  // How a publish deals with a storefront action another workflow holds:
+  // take it over (replace), or make a new action for this one (fronts F2).
+  const publish = (how?: "replace" | "new_action") =>
     act.run(async () => {
-      const v = await save();
-      let r: { state: string; git?: Record<string, { url?: string; error?: string }> };
+      let v = await save();
+      let r: {
+        state: string;
+        version?: number;
+        new_action?: { label: string; slug: string };
+        git?: Record<string, { url?: string; error?: string }>;
+      };
       try {
-        r = await post(`/v1/workflows/${id}/versions/${v}/publish`);
+        r = await post(`/v1/workflows/${id}/versions/${v}/publish`, how ? { [how]: true } : undefined);
       } catch (e) {
         // Not ready: what it needs, each with its fix, instead of an error.
         if (e instanceof ApiError && e.status === 422 && e.body.code === "not_ready") {
           setNeeds({ version: v, needs: (e.body.needs as ReadyNeed[] | undefined) ?? [] });
           return;
         }
+        // The storefront form already starts another workflow.
+        if (e instanceof ApiError && e.status === 409 && e.body.code === "action_taken") {
+          const other = e.body.workflow as { name?: string } | undefined;
+          setHeld({
+            version: v,
+            words: typeof e.body.action_words === "string" ? e.body.action_words : "form",
+            name: other?.name ?? "another workflow",
+            canReplace: e.body.can_replace === true,
+            canNewAction: e.body.can_new_action === true,
+            refused: typeof e.body.refused === "string" ? e.body.refused : "",
+          });
+          return;
+        }
         if (e instanceof ApiError && e.status === 422) setProblems(e.problems as Problem[]);
+        // A command another workflow has (made tools §12): said with the tool.
+        if (e instanceof ApiError && /the command \//.test(e.message)) {
+          setTaken({ path: "/tool/command", message: e.message, plain: toolProblemWords(e.message) });
+          throw new Error(toolProblemWords(e.message), { cause: e });
+        }
         throw e;
       }
       setNeeds(undefined);
+      setHeld(undefined);
+      setTaken(undefined);
+      // A new action is made with a new version that names it.
+      if (typeof r.version === "number") v = r.version;
+      const made = r.new_action
+        ? ` It starts on a new form, “${r.new_action.label}”, which is off: switch it on under Storefront → Forms.`
+        : "";
       if (r.state === "pending_approval") {
-        setNotice(`Version ${v} is waiting for a second person to publish it (Approvals → Publishing to review).`);
+        setNotice(`Version ${v} is waiting for a second person to publish it (Approvals → Publishing to review).${made}`);
         wf.reload();
         return;
       }
       const git = Object.entries(r.git ?? {})
         .map(([env, g]) => (g.url ? `Pull request for ${env}: ${g.url}` : `The pull request for ${env} could not be opened: ${g.error ?? "unknown error"}`))
         .join(" ");
-      setNotice(`Version ${v} is published; new runs use it.${git ? " " + git : ""}`);
+      setNotice(`Version ${v} is published; new runs use it.${how === "replace" ? " The form starts this workflow now." : ""}${made}${git ? " " + git : ""}`);
+      toast("Published");
       wf.reload();
       doc.reload();
-    }, "Published");
+      if (def?.tool) void reloadMadeTools();
+    }, false);
 
   // Test with sample data: the draft as it is now, nothing sent.
   const test = () =>
@@ -251,6 +362,10 @@ export function Editor() {
 
   if (wf.error || doc.error) return <ErrorBox error={wf.error ?? doc.error} />;
   if (!wf.data || !def) return <Skeleton />;
+  const sourcesOf = (stepId: string) => [
+    ...withStarted(sourcesAnywhere(def, stepId, conns, [...(callables.data?.templates ?? []), ...(ownCallables.data?.workflows ?? [])] as Parameters<typeof sourcesAnywhere>[3]), def.trigger, result),
+    ...(saved.data ?? []),
+  ];
   const current = wf.data.versions.find((v) => v.version === version);
   const managed = wf.data.workflow.git_path;
   const readOnly = !can("workflow.edit") || !!managed;
@@ -319,6 +434,7 @@ export function Editor() {
             value={version}
             onChange={(e) => {
               if (dirty && !confirm("Discard unsaved changes?")) return;
+              dropDraft(id);
               setParams({ v: e.target.value });
             }}
           >
@@ -349,6 +465,64 @@ export function Editor() {
 
       <div className="builder-notes">
         <ErrorBox error={act.error ?? testing.error} />
+        {current?.changes && current.changes.length > 0 && !dirty && (
+          <details className="notice version-changes" data-testid="version-changes">
+            <summary>
+              What changed in version {current.version} ({current.changes.length})
+            </summary>
+            <ul className="plain-list">
+              {current.changes.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {offer && !dirty && !readOnly && (
+          <div className="notice" role="status" data-testid="kept-draft">
+            <p>
+              You have changes to this workflow that were not saved{offer.at ? `, from ${fmtTime(offer.at)}` : ""}
+              {offer.version !== version ? ` (made on version ${offer.version})` : ""}. Bring them back?
+            </p>
+            <div className="row">
+              <button type="button" className="primary" onClick={restore}>
+                Bring them back
+              </button>
+              <button type="button" onClick={throwAway}>
+                Throw them away
+              </button>
+            </div>
+          </div>
+        )}
+        {held && (
+          <div className="notice" data-testid="action-taken">
+            <p>
+              This action already runs <strong>{held.name}</strong>: your storefront&apos;s {held.words} starts one workflow. Version {held.version} is saved, but not published yet.
+            </p>
+            {held.canReplace ? (
+              <p>Replace it with this one: {held.name} stops taking the form&apos;s submissions and this workflow starts on them instead, in one change. Runs already started carry on.</p>
+            ) : (
+              <p>{held.refused}</p>
+            )}
+            {held.canNewAction && (
+              <p>Or make a new action for this workflow: a second {held.words} like it, off until you switch it on, and {held.name} keeps its own.</p>
+            )}
+            <div className="row">
+              {held.canReplace && (
+                <button type="button" className="primary" disabled={act.busy} onClick={() => void publish("replace")}>
+                  Replace it with this one
+                </button>
+              )}
+              {held.canNewAction && (
+                <button type="button" disabled={act.busy} onClick={() => void publish("new_action")}>
+                  Make a new action for this workflow
+                </button>
+              )}
+              <button type="button" onClick={() => setHeld(undefined)}>
+                Keep {held.name}
+              </button>
+            </div>
+          </div>
+        )}
         {needs && (
           <div className="notice">
             <p>Version {needs.version} is saved, but not published yet: fix these, then publish again.</p>
@@ -495,7 +669,15 @@ export function Editor() {
               </button>
             </p>
           )}
-          <SettingsTab workflow={id} def={def} onChange={change} connectors={conns} problems={problems} />
+          <SettingsTab
+            workflow={id}
+            def={def}
+            onChange={change}
+            connectors={conns}
+            problems={takenCommand ? [...problems, takenCommand] : problems}
+            stepSources={stepSources(def, conns, [...(callables.data?.templates ?? []), ...(ownCallables.data?.workflows ?? [])])}
+            toolCare={current?.state === "published" && !dirty ? doc.data?.tool_care?.level : undefined}
+          />
           <Endpoints workflow={id} />
           {current && (
             <p className="hint">
@@ -536,7 +718,20 @@ export function Editor() {
         <div className="builder-page">
           <div className="card">
             <p className="hint">The whole definition (wd/v1). Edits apply as you type, once the JSON is valid.</p>
-            <JsonInput value={def} onChange={(v) => v && typeof v === "object" && change(v as WorkflowDefinition)} rows={30} />
+            <JsonInput
+              value={def}
+              onChange={(v) => {
+                const problem = v === undefined ? "The definition is empty." : definitionProblem(v);
+                setJsonProblem(problem);
+                if (!problem) change(v as WorkflowDefinition);
+              }}
+              rows={30}
+            />
+            {jsonProblem && (
+              <div className="error" role="alert" data-testid="json-problem">
+                {jsonProblem} The last definition that worked is kept.
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -545,7 +740,7 @@ export function Editor() {
           key={openStep.id}
           step={openStep}
           connectors={conns}
-          sources={withStarted(sourcesAnywhere(def, openStep.id, conns, [...(callables.data?.templates ?? []), ...(ownCallables.data?.workflows ?? [])] as Parameters<typeof sourcesAnywhere>[3]), def.trigger, result)}
+          sources={sourcesOf(openStep.id)}
           problems={stepProblemsOf(def, problems, openStep.id)}
           result={result}
           testing={testing.busy}
@@ -661,7 +856,31 @@ function stepProblemsOf(def: WorkflowDefinition, problems: Problem[], id: string
   return out;
 }
 
-function SettingsTab({ workflow, def, onChange, connectors, problems }: { workflow: string; def: WorkflowDefinition; onChange: (d: WorkflowDefinition) => void; connectors: ConnectorInfo[]; problems: Problem[] }) {
+/** What the workflow's steps give, for what it gives back: values of its
+ * top-level steps only (an output reads nothing else). */
+function stepSources(def: WorkflowDefinition, connectors: ConnectorInfo[], callables: unknown[]): Source[] {
+  const end = { id: "tool_end", type: "transform", needs: def.steps.map((s) => s.id) };
+  const all = sourcesFor({ trigger: def.trigger, inputs: def.inputs, steps: [...def.steps, end] as Parameters<typeof sourcesFor>[0]["steps"] }, "tool_end", connectors as Parameters<typeof sourcesFor>[2], callables as Parameters<typeof sourcesFor>[3]);
+  return all.filter((s) => s.expr.startsWith("=steps."));
+}
+
+function SettingsTab({
+  workflow,
+  def,
+  onChange,
+  connectors,
+  problems,
+  stepSources,
+  toolCare,
+}: {
+  workflow: string;
+  def: WorkflowDefinition;
+  onChange: (d: WorkflowDefinition) => void;
+  connectors: ConnectorInfo[];
+  problems: Problem[];
+  stepSources: Source[];
+  toolCare?: string;
+}) {
   const t = def.trigger;
   const cfg = (t.config ?? {}) as Record<string, unknown>;
   const setCfg = (patch: Record<string, unknown>) => onChange({ ...def, trigger: { ...t, config: merge(cfg, patch) } });
@@ -681,6 +900,11 @@ function SettingsTab({ workflow, def, onChange, connectors, problems }: { workfl
       <Field label="Description">
         <textarea rows={2} value={def.description ?? ""} onChange={(e) => onChange({ ...def, description: e.target.value || undefined } as WorkflowDefinition)} />
       </Field>
+      <StartRolesPicker
+        value={def.roles ?? []}
+        onChange={(roles) => onChange({ ...def, roles: roles.length ? roles : undefined } as WorkflowDefinition)}
+      />
+      <UseFromChat def={def} onChange={onChange} problems={problems} sources={stepSources} care={toolCare} />
       <h2>{advanced ? "Trigger" : "When it runs"}</h2>
       <Field label={advanced ? "Type" : "It runs"}>
         <select
@@ -691,6 +915,7 @@ function SettingsTab({ workflow, def, onChange, connectors, problems }: { workfl
             if (choice) return onChange(choice.apply(def));
             if (type === "connector_event") onChange({ ...def, trigger: { type, config: { connector: "paystack@1", trigger: "transfer_event" } } });
             else if (type === "invoice") onChange({ ...def, trigger: { type, config: { event: "paid" } } });
+            else if (type === "link") onChange({ ...def, trigger: { type, config: { event: "order.received" } } });
           }}
         >
           {TRIGGER_CHOICES.map((c) => (
@@ -699,10 +924,22 @@ function SettingsTab({ workflow, def, onChange, connectors, problems }: { workfl
             </option>
           ))}
           <option value="invoice">{advanced ? "An invoice is paid (invoice)" : "An invoice is paid"}</option>
+          <option value="link">{advanced ? "A linked business does something (link)" : "A linked business does something"}</option>
           <option value="connector_event">{advanced ? "Something happens in a service (connector_event)" : "Something happens in a service"}</option>
-          {![...TRIGGER_CHOICES.map((c) => c.type), "invoice", "connector_event"].includes(t.type) && <option value={t.type}>{triggerWords(t)}</option>}
+          {![...TRIGGER_CHOICES.map((c) => c.type), "invoice", "link", "connector_event"].includes(t.type) && <option value={t.type}>{triggerWords(t)}</option>}
         </select>
       </Field>
+      {t.type === "link" && (
+        <Field label="When">
+          <select value={String(cfg.event ?? "order.received")} onChange={(e) => setCfg({ event: e.target.value })}>
+            {LINK_EVENTS.map((e) => (
+              <option key={e.value} value={e.value}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       {t.type === "webhook" && !advanced && <p className="hint">Another system starts it at its web address (under Web addresses). Turn on Advanced in Settings to change how.</p>}
       {t.type === "webhook" && advanced && (
         <>
@@ -1042,53 +1279,5 @@ function CodeTab({ def, onApply }: { def: WorkflowDefinition; onApply: (def: Wor
         </button>
       </div>
     </div>
-  );
-}
-
-/** Lets an editor choose, for each conflict, their edit or the newer version's. */
-function MergeDialog({
-  conflicts,
-  latest,
-  busy,
-  onClose,
-  onResolve,
-}: {
-  conflicts: MergeConflict[];
-  latest: number;
-  busy: boolean;
-  onClose: () => void;
-  onResolve: (res: Record<string, "ours" | "theirs">) => void;
-}) {
-  const [choice, setChoice] = useState<Record<string, "ours" | "theirs">>({});
-  const show = (v: unknown) => (v === undefined ? "(removed)" : JSON.stringify(v, null, 2));
-  const label = (c: MergeConflict) => (c.path.startsWith("steps/") ? `Step ${c.path.slice(6)}` : `Workflow ${c.path}`);
-  return (
-    <Modal title="Resolve conflicting edits" onClose={onClose}>
-      <p className="hint">
-        Version {latest} changed these parts too. Everything else is merged. Choose which version of each to keep, then save.
-      </p>
-      {conflicts.map((c) => (
-        <fieldset key={c.path} className="card" data-testid={`conflict-${c.path}`}>
-          <legend>
-            {label(c)} {c.kind === "changed_and_deleted" && "(changed on one side, removed on the other)"}
-          </legend>
-          <div className="row">
-            {(["ours", "theirs"] as const).map((side) => (
-              <label key={side} className="grow">
-                <input type="radio" name={c.path} checked={choice[c.path] === side} onChange={() => setChoice({ ...choice, [c.path]: side })} />{" "}
-                {side === "ours" ? "Yours" : `Version ${latest}`}
-                <pre className="mono">{show(c[side])}</pre>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      <div className="row">
-        <button className="primary" disabled={busy || conflicts.some((c) => !choice[c.path])} onClick={() => onResolve(choice)}>
-          Save merged version
-        </button>
-        <button onClick={onClose}>Cancel</button>
-      </div>
-    </Modal>
   );
 }

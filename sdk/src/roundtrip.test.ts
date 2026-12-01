@@ -146,6 +146,41 @@ describe("round trip edge cases", () => {
     expect(evaluate(code)).toEqual(def);
   });
 
+  it("writes who may start it, and back", () => {
+    const def = { ...base([{ id: "total", type: "transform", config: { output: { kobo: 1 } } }]), roles: ["staff", "shift_manager"] } as WorkflowDefinition;
+    const code = sdk.generate(def, opts);
+    expect(code).toContain(`roles: ["staff", "shift_manager"]`);
+    expect(evaluate(code)).toEqual(def);
+  });
+
+  it("writes a tool, and back", () => {
+    const def = {
+      ...base([{ id: "total", type: "transform", config: { output: { left: 3 } } }]),
+      outputs: [{ name: "left", type: "integer", title: "Left", description: "Days left", value: "=steps.total.output.left", public: true }],
+      tool: { name: "Leave left", command: "leave-left", about: "Days of leave left", says: ["days left"], answer: { type: "text", text: "=string(outputs.left) + ' days'" } },
+    } as WorkflowDefinition;
+    const code = sdk.generate(def, opts);
+    expect(code).toContain("tool:");
+    expect(evaluate(code)).toEqual(def);
+  });
+
+  // A list answer's rows read item, written as a function in code (the
+  // recipes' lists, build plan M6).
+  it("writes a list answer, and back", () => {
+    const def = {
+      ...base([{ id: "find", type: "transform", config: { output: { rows: [] } } }]),
+      outputs: [{ name: "rows", type: "list", title: "Rows", description: "Open rows", value: "=steps.find.output.rows" }],
+      tool: {
+        name: "Open",
+        command: "open-rows",
+        about: "The open rows",
+        answer: { type: "list", from: "rows", title: "Open", item: { title: "=item.title", sub: "=item.amount" }, actions: [{ label: "Done", tool: "open-rows", inputs: { done: "=item.id" } }] },
+      },
+    } as WorkflowDefinition;
+    const code = sdk.generate(def, opts);
+    expect(evaluate(code)).toEqual(def);
+  });
+
   it("writes ai steps, and back", () => {
     const def = base([
       { id: "sort", type: "ai", input: { text: "=trigger.body.text", phone: "=trigger.body.phone" },
@@ -292,6 +327,20 @@ describe("invoice trigger", () => {
     expect(def.trigger).toEqual({ type: "invoice", config: { event: "paid" } });
     const code = sdk.generate(def);
     expect(code).toContain("invoiceTrigger(");
+    expect(evaluate(code)).toEqual(def);
+    expect(sdk.generate(evaluate(code))).toBe(code);
+  });
+});
+
+describe("link trigger", () => {
+  it("builds a workflow that starts on a linked customer's order and prints back to it", () => {
+    const def = sdk
+      .workflow({ id: "wf_linked", name: "linked", trigger: sdk.linkTrigger({ event: "order.received" }) })
+      .step("accept", sdk.connector("link@1", "order_step", { reference: "=trigger.body.reference", step: "accept" }))
+      .build();
+    expect(def.trigger).toEqual({ type: "link", config: { event: "order.received" } });
+    const code = sdk.generate(def);
+    expect(code).toContain("linkTrigger(");
     expect(evaluate(code)).toEqual(def);
     expect(sdk.generate(evaluate(code))).toBe(code);
   });

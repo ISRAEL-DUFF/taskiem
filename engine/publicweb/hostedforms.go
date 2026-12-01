@@ -1,6 +1,7 @@
 package publicweb
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -13,12 +14,14 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +34,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
 
@@ -55,6 +59,14 @@ import (
 // Defaults for form submissions per client address (forms 7.3): 50 an
 // hour, generous because mobile networks share addresses.
 var FormSubmissionsPerIP = formguard.Bucket{Rate: rate.Every(time.Hour / 50), Burst: 20}
+
+// FormSubmissionsPerForm caps one form's submissions from every address
+// together (forms 7.3, storefronts 7.5: per page per hour): 500 an hour
+// after a burst of 100, per public host process.
+var FormSubmissionsPerForm = formguard.Bucket{Rate: rate.Every(time.Hour / 500), Burst: 100}
+
+// formLimiterSize bounds the forms tracked by the per-form limit.
+const formLimiterSize = 20000
 
 // maxCarried is what files on earlier pages may hold together: they are
 // carried, sealed, in the page through the later ones.
@@ -161,6 +173,9 @@ type hformData struct {
 	Report      string
 	Home        string // none: a form has no page behind it
 	Purpose     string // the description, as the privacy notice's purpose
+	// Device: the form asks a device, and the page loads its script
+	// (formdevice.go, static/form-device.js).
+	Device bool
 }
 
 // hdoneData is the thank-you, result and status pages' input.
@@ -200,6 +215,11 @@ func (s *Server) routeForms(w http.ResponseWriter, r *http.Request) {
 	// An invoice's page needs none of the forms' keys.
 	if !embed && head == "i" {
 		s.serveInvoice(w, r, key, sub)
+		return
+	}
+	// So does a customer's page (customer.go).
+	if !embed && head == "c" {
+		s.serveCustomer(w, r, key, sub)
 		return
 	}
 	// A school receipt's verification page (receipt.go) shares /r/ with
@@ -345,6 +365,23 @@ func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, su
 	s.serveHosted(w, r, hf, sub, s.prefillFromQuery(hf, r.URL.Query()))
 }
 
+// tripped notes a form over its submission limit: logged and counted for
+// operators (TaskiemFormUnderAttack), and recorded once a minute from this
+// process, which guards the form for an hour (a phone code first) and
+// alerts its owners (forms 7.3). The form is read again here at once.
+func (s *Server) tripped(ctx context.Context, pub PublicForm) {
+	telemetry.FormLimitTrips.Inc()
+	if !s.tripNotes.Allow(pub.Endpoint.String()) {
+		return
+	}
+	s.Logger.Warn("form host: a form's hourly submission limit tripped", "tenant", pub.Tenant, "endpoint", pub.Endpoint)
+	if err := s.Forms.Tripped(ctx, pub.Endpoint); err != nil {
+		s.Logger.Error("form host: recording a tripped form", "endpoint", pub.Endpoint, "err", err)
+		return
+	}
+	s.formCache.Delete(pub.PublicID)
+}
+
 // triggerForm is a live form's hform.
 func (s *Server) triggerForm(pub PublicForm, base, guardID string) *hform {
 	t := pub.Trigger
@@ -356,6 +393,11 @@ func (s *Server) triggerForm(pub PublicForm, base, guardID string) *hform {
 		hf.verify = "sms"
 	case "email":
 		hf.verify = "email"
+	}
+	// A public form under attack (it tripped its submission limit within
+	// the hour) asks for a phone code first (forms 7.3, storefronts 7.5).
+	if hf.verify == "" && pub.Guarded && (t.Access == "" || t.Access == "public") {
+		hf.verify = "sms"
 	}
 	return hf
 }
@@ -486,6 +528,11 @@ func (s *Server) serveFormRequest(w http.ResponseWriter, r *http.Request, token,
 			hf.hint = "the phone or email this link was sent to"
 		}
 	}
+	if hf.hasScan() {
+		// A code may be scanned with the camera, at the tap, where the
+		// browser has a barcode reader (formdevice.go).
+		httpsec.SetPublicCamera(w.Header())
+	}
 	s.serveHosted(w, r, hf, sub, hf.reqView.Prefill)
 }
 
@@ -508,10 +555,34 @@ func (s *Server) serveHosted(w http.ResponseWriter, r *http.Request, hf *hform, 
 		s.showHosted(w, r, http.StatusOK, hf, st, "", "", "")
 		return
 	}
+	multi := strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+	if multi && hf.hasFiles() {
+		// Files are large, and anyone can post to a public form: how
+		// often an address may send them, and how many at once, is
+		// checked before a byte of the body is read.
+		leave, ok := s.uploadEnter(r, hf)
+		if !ok {
+			st := &hstate{}
+			hf.seed(st, prefill)
+			if hf.verify == "" {
+				st.Path = []int{0}
+			}
+			w.Header().Set("Retry-After", "60")
+			w.Header().Set("Connection", "close")
+			s.showHosted(w, r, http.StatusTooManyRequests, hf, st, "", "Too many files are being sent from this connection, or to this form. Please wait a minute and send again.", "")
+			return
+		}
+		defer leave()
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, hf.bodyLimit())
 	var perr error
-	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		perr = r.ParseMultipartForm(32 << 20) //nolint:gosec // G120: bounded by http.MaxBytesReader just above; gosec's rule knows no sanitiser
+	if multi {
+		// The token and the honeypot come first in the page's form: they
+		// are checked from the start of the body, before any file in it
+		// is read.
+		if perr = s.uploadStart(r, hf); perr == nil {
+			perr = r.ParseMultipartForm(32 << 20) //nolint:gosec // G120: bounded by http.MaxBytesReader just above; gosec's rule knows no sanitiser
+		}
 	} else {
 		perr = r.ParseForm()
 	}
@@ -521,12 +592,22 @@ func (s *Server) serveHosted(w http.ResponseWriter, r *http.Request, hf *hform, 
 		if hf.verify == "" {
 			st.Path = []int{0}
 		}
+		status := http.StatusBadRequest
 		msg := "This form could not be read. Please check your answers and send again."
 		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
+		switch {
+		case errors.As(err, &mbe):
 			msg = "What you sent is too large. Please send smaller files."
+		case errors.Is(err, formguard.ErrExpired):
+			status, msg = http.StatusUnprocessableEntity, "This page was open for a long time. Please fill it in again."
+		case errors.Is(err, errUploadStart):
+			status, msg = http.StatusUnprocessableEntity, "This form could not be read. Please fill it in again."
 		}
-		s.showHosted(w, r, http.StatusBadRequest, hf, st, "", msg, "")
+		if errors.Is(err, errUploadStart) || errors.Is(err, formguard.ErrExpired) {
+			// The rest of the body is not read: the connection ends.
+			w.Header().Set("Connection", "close")
+		}
+		s.showHosted(w, r, status, hf, st, "", msg, "")
 		return
 	}
 	v := r.PostForm
@@ -585,6 +666,126 @@ func (s *Server) serveHosted(w http.ResponseWriter, r *http.Request, hf *hform, 
 	default:
 		s.formNext(w, r, hf, st, token, v)
 	}
+}
+
+// errUploadStart: a multipart body did not start with a good token and an
+// empty honeypot.
+var errUploadStart = errors.New("form host: a file form's body did not start with its token")
+
+// uploadStartMax is the most a multipart body may hold before its token
+// and honeypot have both arrived.
+const uploadStartMax = 16 << 10
+
+// uploadStart reads the start of a multipart body, as far as the token
+// and the honeypot, which the page's form sends first, and checks them:
+// a file, or anything large, arriving before them, a filled honeypot or
+// a token that does not verify is refused there, with the rest of the
+// body unread. When they are good, the body is put back whole for
+// ParseMultipartForm.
+func (s *Server) uploadStart(r *http.Request, hf *hform) error {
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || params["boundary"] == "" {
+		return fmt.Errorf("%w: no boundary", errUploadStart)
+	}
+	body := r.Body
+	var seen bytes.Buffer
+	mr := multipart.NewReader(io.TeeReader(body, &seen), params["boundary"])
+	vals := url.Values{}
+	left := uploadStartMax
+	for !vals.Has(tokenField) || !vals.Has(formguard.HoneypotField) {
+		p, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			return fmt.Errorf("%w: no token", errUploadStart)
+		}
+		if err != nil {
+			return err
+		}
+		if p.FileName() != "" || p.FormName() == "" {
+			return fmt.Errorf("%w: a file before the token", errUploadStart)
+		}
+		b, err := io.ReadAll(io.LimitReader(p, int64(left)+1))
+		if err != nil {
+			return err
+		}
+		if left -= len(b); left < 0 {
+			return fmt.Errorf("%w: too much before the token", errUploadStart)
+		}
+		vals.Add(p.FormName(), string(b))
+	}
+	if formguard.HoneypotTripped(vals) {
+		return fmt.Errorf("%w: the honeypot", errUploadStart)
+	}
+	if _, err := s.fstep.Verify(vals.Get(tokenField), hf.guardID, s.now()); err != nil {
+		return fmt.Errorf("%w: %w", errUploadStart, err)
+	}
+	// What was read (and read ahead), then the rest.
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(seen.Bytes()), body), body}
+	return nil
+}
+
+// Defaults for bodies with files (multipart) to forms that take files:
+// how often one address may send them, and how many may be arriving at
+// once from one address and to one form, per public host process.
+var (
+	FormUploadsPerIP         = formguard.Bucket{Rate: rate.Every(time.Hour / 120), Burst: 30}
+	FormUploadsAtOncePerIP   = 3
+	FormUploadsAtOncePerForm = 12
+)
+
+// uploadGauge counts the uploads arriving now, by key.
+type uploadGauge struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (g *uploadGauge) enter(key string, max int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.n == nil {
+		g.n = map[string]int{}
+	}
+	if g.n[key] >= max {
+		return false
+	}
+	g.n[key]++
+	return true
+}
+
+func (g *uploadGauge) leave(key string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.n[key]--; g.n[key] <= 0 {
+		delete(g.n, key)
+	}
+}
+
+// uploadEnter lets a body with files in, or not: the address's rate, then
+// the uploads arriving now from the address and to the form. leave is
+// called when the request is done.
+func (s *Server) uploadEnter(r *http.Request, hf *hform) (leave func(), ok bool) {
+	ip := s.ipKey(r)
+	if !s.FormUploads.Allow(ip) {
+		return nil, false
+	}
+	perIP, perForm := s.UploadsAtOncePerIP, s.UploadsAtOncePerForm
+	if perIP <= 0 {
+		perIP = FormUploadsAtOncePerIP
+	}
+	if perForm <= 0 {
+		perForm = FormUploadsAtOncePerForm
+	}
+	a, f := "a:"+ip, "f:"+hf.guardID
+	if !s.uploads.enter(a, perIP) {
+		return nil, false
+	}
+	if !s.uploads.enter(f, perForm) {
+		s.uploads.leave(a)
+		return nil, false
+	}
+	return func() { s.uploads.leave(f); s.uploads.leave(a) }, true
 }
 
 func channelWord(c string) string {
@@ -721,7 +922,7 @@ func (hf *hform) shownAnswers(st *hstate, upTo int) map[string]any {
 			break
 		}
 		for _, f := range hf.pageFields(p) {
-			if v, ok := st.Answers[f.Name]; ok && f.Widget != "file" {
+			if v, ok := st.Answers[f.Name]; ok && (f.Widget != "file" || f.Device != "") {
 				out[f.Name] = v
 			}
 		}
@@ -798,7 +999,7 @@ func (s *Server) showHosted(w http.ResponseWriter, r *http.Request, status int, 
 	d := hformData{pageData: pageData{Title: hf.title, Lang: "en", Look: s.lookFor(r.Context(), hf.tenant, hf.business)}, Business: hf.business, Description: hf.description,
 		Action: hf.base, CodeAction: hf.base + "/code", Token: token, State: base64.RawURLEncoding.EncodeToString(sealed), Honeypot: formguard.HoneypotField,
 		Error: errMsg, Notice: notice, Channel: hf.verify, Hint: hf.hint, Fixed: hf.fixed, Embed: hf.embed, Origins: strings.Join(hf.origins, " "),
-		Report: hf.report, Multipart: hf.hasFiles(), Purpose: strings.TrimRight(strings.TrimSpace(hf.description), ".")}
+		Report: hf.report, Multipart: hf.hasFiles(), Purpose: strings.TrimRight(strings.TrimSpace(hf.description), "."), Device: hf.hasDevice()}
 	switch {
 	case hf.verify != "" && st.Verified == nil && st.Pending == nil:
 		d.Step = "verify"
@@ -825,6 +1026,9 @@ func (s *Server) showHosted(w http.ResponseWriter, r *http.Request, status int, 
 			}
 			if h, ok := st.Files[f.Name]; ok {
 				g.Held = h.Name
+			}
+			if g.Device != "" {
+				g.deviceShow(st.Answers[f.Name])
 			}
 			d.Fields = append(d.Fields, &g)
 		}
@@ -874,9 +1078,13 @@ func (s *Server) formCode(w http.ResponseWriter, r *http.Request, hf *hform, st 
 			return
 		}
 	}
-	if !s.formLimiter().Allow(s.ipKey(r)) {
-		w.Header().Set("Retry-After", "60")
-		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "Too many requests from this connection. Please wait a few minutes and try again.", "")
+	// A code is a text or an email to whoever's number was typed: an
+	// address may ask for few (FormCodesPerIP), fewer than it may send
+	// forms.
+	ipKey := s.ipKey(r)
+	if !s.FormCodes.Allow(ipKey) {
+		w.Header().Set("Retry-After", "600")
+		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "Too many codes have been asked for from this connection. Please wait a few minutes and try again.", "")
 		return
 	}
 	code, err := sixDigits()
@@ -890,18 +1098,56 @@ func (s *Server) formCode(w http.ResponseWriter, r *http.Request, hf *hform, st 
 		s.tryLater(w, r, "seal code", err)
 		return
 	}
-	ok, err := s.Forms.Code(r.Context(), hf.scope, hf.addressHash(a), s.FormKeys.CodeHash(scope, code), payload)
+	// Who asks, and the number across every form: the database counts
+	// both, for every replica of the form host (migration 00444).
+	asker := sha256.Sum256([]byte("form code asker\x00" + ipKey))
+	var number []byte
+	if hf.req == nil && a.Address != "" {
+		number = hf.keys.AddressHash(anyFormScope, a.Address)
+	}
+	out, err := s.Forms.Code(r.Context(), hf.scope, hf.addressHash(a), s.FormKeys.CodeHash(scope, code), payload, asker[:], number)
 	if err != nil {
 		s.tryLater(w, r, "code", err)
 		return
 	}
-	if !ok {
+	switch out {
+	case CodeSent:
+	case CodePressed:
+		// Many codes no one confirmed: the form's owners hear of it, and
+		// people who have not asked yet are still served.
+		if hf.pub.Endpoint != uuid.Nil {
+			s.tripped(r.Context(), hf.pub)
+		}
+	case CodeBusy:
+		if hf.pub.Endpoint != uuid.Nil {
+			s.tripped(r.Context(), hf.pub)
+		}
+		w.Header().Set("Retry-After", "600")
+		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "This form is busy. Please wait 10 minutes and ask for a code again.", "")
+		return
+	case CodeAsker:
+		w.Header().Set("Retry-After", "600")
+		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "Too many codes have been asked for from this connection. Please wait 10 minutes and try again.", "")
+		return
+	case CodeNumber:
+		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "Too many codes have been sent to this "+channelWord(a.Channel)+" today. Please try again tomorrow.", "")
+		return
+	default:
 		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "Too many codes have been asked for. Please wait 10 minutes and try again.", "")
 		return
 	}
 	st.Pending = a
 	s.showHosted(w, r, http.StatusOK, hf, st, token, "", "We sent a code to "+hf.hintFor(a)+". It works for 10 minutes.")
 }
+
+// anyFormScope is the scope a number or email is hashed under to count
+// its codes across every form.
+const anyFormScope = "any form"
+
+// FormCodesPerIP is how many verification codes one client address may
+// ask for: six an hour after a burst of four, per public host process.
+// The database counts askers too, across processes (migration 00444).
+var FormCodesPerIP = formguard.Bucket{Rate: rate.Every(time.Hour / 6), Burst: 4}
 
 // addressHash is a code's address under its scope: none for a request,
 // whose code goes to its recipient.
@@ -966,6 +1212,17 @@ func (hf *hform) readPage(st *hstate, v url.Values, r *http.Request, now time.Ti
 	for _, f := range hf.pageFields(st.current()) {
 		g := *f
 		g.Options = slices.Clone(f.Options)
+		if g.Device != "" {
+			// A location, a photo, a signature or a code (formdevice.go).
+			if msg := hf.readDevice(st, &g, v, r, &carried); msg != "" && strict {
+				g.Error = msg
+				if first == "" {
+					first = msg
+				}
+			}
+			out = append(out, &g)
+			continue
+		}
 		if g.Widget == "file" {
 			msg := hf.readFile(st, &g, r, &carried)
 			if h, ok := st.Files[g.Name]; ok {
@@ -1176,6 +1433,14 @@ func (s *Server) formSubmit(w http.ResponseWriter, r *http.Request, hf *hform, s
 		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "Too many forms have been sent from this connection. Please wait a few minutes and send again.", "")
 		return
 	}
+	// Addresses are many (carrier-grade NAT, or someone renting them), so
+	// a form also has a ceiling of its own across all of them (F68).
+	if hf.pub.Endpoint != uuid.Nil && !s.FormPerForm.Allow(hf.pub.Endpoint.String()) {
+		s.tripped(r.Context(), hf.pub)
+		w.Header().Set("Retry-After", "300")
+		s.showHosted(w, r, http.StatusTooManyRequests, hf, st, token, "This form is busy. Please wait a few minutes and send again.", "")
+		return
+	}
 	answers := hf.shownAnswers(st, -1)
 	if msg := hf.validate(st, answers); msg != "" {
 		s.showHosted(w, r, http.StatusUnprocessableEntity, hf, st, token, msg, "")
@@ -1357,13 +1622,25 @@ func (hf *hform) validate(st *hstate, answers map[string]any) string {
 		if f.Hidden {
 			onShown[name] = true
 		}
-		if _, ok := st.Files[name]; ok && f.Widget == "file" && onShown[name] {
+		if _, ok := st.Files[name]; ok && f.Widget == "file" && onShown[name] && probe[name] == nil {
 			probe[name] = "file"
 		}
 	}
 	root := map[string]any{}
 	for k, v := range hf.schema {
 		root[k] = v
+	}
+	if props, ok := hf.schema["properties"].(map[string]any); ok && hf.hasDevice() {
+		// A device field is read by engine/forms; here it must only be
+		// there when it is required (its widget checked its shape).
+		np := map[string]any{}
+		for k, p := range props {
+			if wd.DeviceKind(p) != "" {
+				p = map[string]any{}
+			}
+			np[k] = p
+		}
+		root["properties"] = np
 	}
 	if req, ok := hf.schema["required"].([]any); ok {
 		var keep []any
@@ -1469,7 +1746,10 @@ func (s *Server) serveFormDone(w http.ResponseWriter, r *http.Request, id, ref s
 		s.tryLater(w, r, "form status", err)
 		return
 	}
-	if !ok {
+	// Another form's submission answers as unknown here, as another
+	// storefront's order does (statusOf): the page shows the workflow's
+	// message under this form's business and look.
+	if !ok || st.Endpoint != pub.Endpoint {
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 		return
 	}

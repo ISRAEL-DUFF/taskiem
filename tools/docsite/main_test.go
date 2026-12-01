@@ -207,7 +207,7 @@ func TestBuild(t *testing.T) {
 				t.Errorf("%s: the integrations page does not link Instagram's page", cfg.Base)
 			}
 			home := string(files["index.html"])
-			for _, want := range []string{"Tell Taskiem what to do in your own words", cfg.Base + "docs/", "Paystack", cfg.Base + "img/logo.png", "material-symbols-outlined"} {
+			for _, want := range []string{"Run your business from WhatsApp", "Tell Taskiem what to do in your own words", cfg.Base + "docs/", "Paystack", cfg.Base + "img/mark-small.svg", cfg.Base + "www.css"} {
 				if !strings.Contains(home, want) {
 					t.Errorf("%s: home page lacks %q", cfg.Base, want)
 				}
@@ -367,8 +367,8 @@ func TestTemplateRails(t *testing.T) {
 		"pay_bank,balance,resolve_account":          "Paystack, Moniepoint (Monnify), iswallet, Flutterwave or Anchor",
 		"refund,get_payment":                        "Paystack",
 		"virtual_account":                           "Paystack, Moniepoint (Monnify), iswallet or Flutterwave",
-		"virtual_account.credited":                  "Paystack, Moniepoint (Monnify) or Flutterwave",
-		"payment.received,virtual_account.credited": "Paystack, Moniepoint (Monnify) or Flutterwave",
+		"virtual_account.credited":                  "Paystack, Moniepoint (Monnify), iswallet or Flutterwave",
+		"payment.received,virtual_account.credited": "Paystack, Moniepoint (Monnify), iswallet or Flutterwave",
 	} {
 		if got := railsFor(strings.Split(uses, ","), conns); got != want {
 			t.Errorf("%s: %q, want %q", uses, got, want)

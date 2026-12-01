@@ -9,7 +9,17 @@
 import { dateLabel, koboInput, naira, plainMessage, toKobo } from "./invoices";
 import type { MoneyBucket } from "./moneyChart";
 
-export type LeakKind = "unmatched" | "overdue" | "duplicate" | "overpaid" | "void_paid" | "fee";
+export type LeakKind =
+  | "unmatched"
+  | "overdue"
+  | "duplicate"
+  | "overpaid"
+  | "void_paid"
+  | "fee"
+  | "rider_owes"
+  | "stock_short"
+  | "stock_negative"
+  | "stock_count";
 export type LeakStatus = "open" | "recovered" | "written_off" | "not_a_leak" | "resolved";
 export type CloseStatus = "recovered" | "written_off" | "not_a_leak";
 
@@ -68,7 +78,31 @@ export interface StatementAdded {
   channel: string;
   added: number;
   skipped: number;
+  /** Lines recorded as the bank's confirmation of a transfer entered by hand. */
+  paired?: number;
+  /** Lines waiting for a person to say whether each is such a transfer. */
+  waiting?: number;
   columns: StatementColumns;
+}
+
+/** A transfer entered by hand that a waiting statement line may be. */
+export interface WaitingCandidate {
+  entry_id: string;
+  amount_kobo: number;
+  occurred_at: string;
+  description?: string;
+  entered_by?: string;
+}
+
+/** A statement line waiting for Same money or Different money (GET /v1/money/statement-waiting). */
+export interface WaitingLine {
+  id: string;
+  channel: string;
+  occurred_at: string;
+  amount_kobo: number;
+  description?: string;
+  candidates: WaitingCandidate[];
+  created_at: string;
 }
 
 /** A line of the file Taskiem could not read. */
@@ -88,6 +122,13 @@ export const LEAKS_PATH = "/v1/money/leaks";
 export const FEE_RATES_PATH = "/v1/money/fee-rates";
 export const STATEMENTS_PATH = "/v1/money/statements";
 export const ENTRIES_PATH = "/v1/money/entries";
+export const WAITING_PATH = "/v1/money/statement-waiting";
+export const waitingPath = (id: string) => `${WAITING_PATH}/${encodeURIComponent(id)}`;
+
+/** The decision for a waiting line: the transfer it is, or money of its own. */
+export function waitingDecision(entryID: string | null): { decision: "same" | "different"; entry_id?: string } {
+  return entryID ? { decision: "same", entry_id: entryID } : { decision: "different" };
+}
 export const leakPath = (id: string, action: "assign" | "close") => `${LEAKS_PATH}/${encodeURIComponent(id)}/${action}`;
 export const statementFormatPath = (channel: string) => `/v1/money/statement-format?${new URLSearchParams({ channel })}`;
 
@@ -108,6 +149,10 @@ const LEAK_KINDS: Record<LeakKind, string> = {
   overpaid: "Invoice paid too much",
   void_paid: "Paid for a void invoice",
   fee: "Fee above the agreed rate",
+  rider_owes: "Cash a rider owes",
+  stock_short: "Sold more than the stock",
+  stock_negative: "Stock below zero",
+  stock_count: "Missing at a count",
 };
 
 /** A leak's kind in words. */
@@ -361,8 +406,11 @@ export function statementRefusal(status: number, body: Record<string, unknown> |
 const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
 /** What an upload did, in words. */
-export function addedLine(r: Pick<StatementAdded, "added" | "skipped">): string {
-  return `Added ${lines(r.added)}, skipped ${r.skipped} already in the log.`;
+export function addedLine(r: Pick<StatementAdded, "added" | "skipped" | "paired" | "waiting">): string {
+  let s = `Added ${lines(r.added)}, skipped ${r.skipped} already in the log.`;
+  if (r.paired) s += ` ${lines(r.paired)} confirmed ${r.paired === 1 ? "a transfer" : "transfers"} entered by hand.`;
+  if (r.waiting) s += ` ${lines(r.waiting)} ${r.waiting === 1 ? "waits" : "wait"} for you below.`;
+  return s;
 }
 
 // --- cash and expenses ---
@@ -546,9 +594,38 @@ export interface MoneySummary {
   collected_for_others_kobo?: number;
   collected_for?: { body: string; kobo: number }[] | null;
   own_in_settled_kobo?: number;
+  /** The period's money that is not naira, by currency: in the log, in none of the sums. */
+  other_currencies?: { currency: string; movements: number }[] | null;
   /** The period in stretches, for charts: hours for one day, days for up to 92, none beyond. */
   unit?: "hour" | "day" | "";
   buckets?: MoneyBucket[];
+  /** Each rider's period (dispatch D4), for a business with riders. */
+  riders?: RiderDay[];
+}
+
+/** A rider's deliveries, money at the door and what they owe, in a period. */
+export interface RiderDay {
+  rider_id: string;
+  rider: string;
+  delivered: number;
+  door_transfer_kobo: number;
+  cash_kobo: number;
+  remitted_kobo: number;
+  owed_kobo: number;
+  fees_kobo: number;
+  rating?: number | null;
+  ratings: number;
+}
+
+/** A rider's period in words: "4 delivered · ₦8,500 paid at the door · ₦3,000 cash · fees ₦4,000 · rated 4.5". */
+export function riderDayLine(r: RiderDay): string {
+  const parts = [`${r.delivered} delivered`];
+  if (r.door_transfer_kobo) parts.push(`${naira(r.door_transfer_kobo)} paid at the door`);
+  if (r.cash_kobo) parts.push(`${naira(r.cash_kobo)} cash`);
+  if (r.remitted_kobo) parts.push(`${naira(r.remitted_kobo)} handed in`);
+  if (r.fees_kobo) parts.push(`fees ${naira(r.fees_kobo)}`);
+  if (r.rating != null) parts.push(`rated ${r.rating.toFixed(1)}`);
+  return parts.join(" · ");
 }
 
 /** The money collected for others, in words: "₦36,000 for WAEC, ₦5,000 for NECO"; empty for none. */
@@ -680,3 +757,12 @@ export function feeRatePercent(bp: number | null | undefined): string {
 
 /** A count with its noun: "1 invoice", "3 invoices". */
 export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "2 payments in USD are not in these totals: Taskiem counts naira only." or "" with none. */
+export function otherCurrenciesLine(list: { currency: string; movements: number }[] | null | undefined): string {
+  const rows = (list ?? []).filter((c) => c.movements > 0);
+  if (rows.length === 0) return "";
+  const n = rows.reduce((t, c) => t + c.movements, 0);
+  const names = rows.map((c) => c.currency).join(", ");
+  return `${n} payment${n === 1 ? "" : "s"} in ${names} ${n === 1 ? "is" : "are"} not in these totals: Taskiem counts naira only.`;
+}

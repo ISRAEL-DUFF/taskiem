@@ -24,6 +24,8 @@ type noFiles struct{}
 func (noFiles) PutFile(context.Context, uuid.UUID, []byte) (media.File, error) {
 	return media.File{Path: "files/x.pdf", Type: "application/pdf", Size: 1}, nil
 }
+func (noFiles) Delete(context.Context, uuid.UUID, string, []string) error { return nil }
+
 func (noFiles) SignURL(_ context.Context, _ uuid.UUID, p string, ttl time.Duration) (string, time.Time, error) {
 	return "https://storage.test/" + p, time.Now().Add(ttl), nil
 }
@@ -31,7 +33,7 @@ func (noFiles) SignURL(_ context.Context, _ uuid.UUID, p string, ttl time.Durati
 func formsWorld(t *testing.T) *world {
 	w := newWorld(t)
 	keys, _ := forms.NewKeys(bytes.Repeat([]byte{5}, 32))
-	w.srv.Forms = &forms.Service{Pool: w.env.DB.App, Vault: w.env.Vault, Keys: keys, Files: noFiles{}, Start: w.env.Store.Start,
+	w.srv.Forms = &forms.Service{Pool: w.env.DB.App, Vault: w.env.Vault, Keys: keys, Files: noFiles{}, Start: w.env.Store.Start, Retention: w.env.Store.Retention,
 		Signal: w.env.Store.DeliverSignalOnce, FormHost: "forms.shops.taskiem.test", AppURL: "https://app.taskiem.test"}
 	if err := w.env.Registry.Register(formconn.New(w.srv.Forms)); err != nil {
 		t.Fatal(err)
@@ -152,11 +154,21 @@ func TestForms(t *testing.T) {
 	run := owner.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{}})
 	w.env.Drain(t)
 	finance := addMember(t, w, owner, "fin", "finance")
+	// More than a page of newer requests waiting for another role do not
+	// hide finance's.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO form_requests (id, tenant_id, run_id, step_id, environment, recipient, title, schema, expires_at, created_at)
+		SELECT gen_random_uuid(), $1, gen_random_uuid(), 'ask', 'prod', '{"role": "approver"}', 'Other', '{}', now() + interval '1 day', now() + interval '1 minute'
+		FROM generate_series(1, 120)`, tenantIDNamed(t, w, "Acme")); err != nil {
+		t.Fatal(err)
+	}
 	reqs := finance.must(200, "GET", "/v1/form-requests", nil)["requests"].([]any)
 	if len(reqs) != 1 {
 		t.Fatalf("requests: %v", reqs)
 	}
 	rid := reqs[0].(map[string]any)["id"].(string)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE form_requests SET status = 'cancelled' WHERE title = 'Other'`); err != nil {
+		t.Fatal(err)
+	}
 	if len(approver.must(200, "GET", "/v1/form-requests", nil)["requests"].([]any)) != 0 {
 		t.Fatal("an approver sees finance's request")
 	}

@@ -332,7 +332,7 @@ func TestHeadlessFlow(t *testing.T) {
 	w := newWorld(t)
 	p := w.partner(t, "Wagely", "owner@wagely.test")
 	sub := p.sub(t, "Customer", nil)
-	app, _ := p.app(t, map[string]any{"name": "api", "headless": true, "allowed_connectors": []string{}, "allowed_templates": []string{"payroll-reminder"},
+	app, _ := p.app(t, map[string]any{"name": "api", "headless": true, "allowed_connectors": []string{}, "allowed_templates": []string{"daily-reminder"},
 		"end_user_permissions": []string{"workflow.read", "workflow.edit", "workflow.publish", "run.read", "run.start", "run.cancel"}})
 	u := p.endUser(t, w, app, sub, "cust-42", "", "workflow.read", "workflow.edit", "workflow.publish", "run.read", "run.start")
 
@@ -349,6 +349,13 @@ func TestHeadlessFlow(t *testing.T) {
 		u.call(403, "POST", "/validate", map[string]any{"definition": json.RawMessage(doc)})
 	}
 	u.call(403, "POST", "/workflows", map[string]any{"name": "x", "template": "other", "definition": json.RawMessage(transformFlow)})
+	// The handlers match field names regardless of case, so the check must
+	// not be passed by spelling a field another way.
+	for _, key := range []string{"Definition", "DEFINITION", "defInition"} {
+		u.call(400, "POST", "/workflows", map[string]any{"name": "x", key: json.RawMessage(httpFlow)})
+		u.call(400, "POST", "/validate", map[string]any{key: json.RawMessage(httpFlow)})
+	}
+	u.call(400, "POST", "/workflows", map[string]any{"name": "x", "Template": "other", "definition": json.RawMessage(transformFlow)})
 	// A template step uses its template's connectors, and its template
 	// must be one the app lists (decision 0047).
 	tplStep := `{"schema":"wd/v1","id":"wf_t","version":1,"name":"t","trigger":{"type":"manual"},"steps":[{"id":"inv","type":"template","template":"send-invoice","input":{"name":"A","amount_naira":1,"for":"x"}}]}`
@@ -358,7 +365,7 @@ func TestHeadlessFlow(t *testing.T) {
 	}
 
 	// Create (from an allowed template), validate, save, lay out, publish.
-	created := u.call(201, "POST", "/workflows", map[string]any{"name": "hello", "template": "payroll-reminder", "definition": json.RawMessage(transformFlow)})
+	created := u.call(201, "POST", "/workflows", map[string]any{"name": "hello", "template": "daily-reminder", "definition": json.RawMessage(transformFlow)})
 	wf := created["id"].(string)
 	if probs := created["problems"].([]any); len(probs) != 0 {
 		t.Fatalf("problems: %v", probs)
@@ -651,4 +658,18 @@ func TestPartnerWebhooks(t *testing.T) {
 		t.Errorf("retry: %v", out)
 	}
 	p.key.must(404, "POST", "/v1/partner/webhook-deliveries/"+done+"/retry", nil)
+}
+
+// A partner the operator set no cap for reports its plan's: what creating
+// a sub-tenant enforces (migration 00255).
+func TestPartnerReportsThePlansSubtenantCap(t *testing.T) {
+	w := billingWorld(t)
+	p := w.partner(t, "Wagely", "owner@wagely.test")
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE subscriptions SET plan_id = 'business' WHERE tenant_id = $1`, p.id); err != nil {
+		t.Fatal(err)
+	}
+	info := p.key.must(200, "GET", "/v1/partner", nil)
+	if toJSON(info["caps"].(map[string]any)["max_subtenants"]) != "50" {
+		t.Errorf("partner info: %v", info)
+	}
 }

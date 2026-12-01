@@ -17,6 +17,7 @@ import type { Source } from "../lib/plaincanvas";
 import { DurationPicker, RulesBuilder, ValuePicker } from "./PlainPickers";
 import { ParamField } from "../pages/Templates";
 import { effectWords, toParams, type CallableWorkflow, type Template } from "../lib/templates";
+import { stepFromJson } from "../lib/flow";
 
 const ID = /^[a-z][a-z0-9_]{0,62}$/;
 
@@ -64,6 +65,7 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
   const advanced = useAdvanced();
   const [id, setId] = useState(step.id);
   const [idError, setIdError] = useState("");
+  const [jsonError, setJsonError] = useState("");
   const set = (patch: Any) => onChange(merge(step, patch));
   const cfg = ((step as { config?: Any }).config ?? {}) as Any;
   const setCfg = (patch: Any) => set({ config: merge(cfg, patch) });
@@ -147,7 +149,6 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
               <select value={String(cfg.class ?? "")} onChange={(e) => setCfg({ class: e.target.value })}>
                 <option value="">read (GET/HEAD only)</option>
                 <option value="idempotent_write">idempotent write</option>
-                <option value="reconcilable_write">reconcilable write</option>
                 <option value="unsafe_write">unsafe write</option>
               </select>
             </Field>
@@ -187,8 +188,8 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
             label="Source"
             hint={
               cfg.language === "python"
-                ? "Define main(input, host). print() goes to the logs; host.secret, host.now and host.fetch are available. Standard library only."
-                : "Export a default function of the step input. host.log, host.secret, host.now and host.fetch are available."
+                ? "Define main(input, host). print() goes to the logs; host.secret, host.now and host.fetch (GET and HEAD only; send writes from an http or connector step) are available. Standard library only."
+                : "Export a default function of the step input. host.log, host.secret, host.now and host.fetch (GET and HEAD only; send writes from an http or connector step) are available."
             }
           >
             <textarea className="mono" rows={12} spellCheck={false} value={String(cfg.source ?? "")} onChange={(e) => setCfg({ source: e.target.value })} />
@@ -307,7 +308,20 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
           </Field>
           <details>
             <summary>Edit this step as JSON</summary>
-            <JsonInput value={step} onChange={(v) => v && typeof v === "object" && onChange(v as Step)} rows={14} />
+            <JsonInput
+              value={step}
+              onChange={(v) => {
+                const next = stepFromJson(step, v);
+                setJsonError(typeof next === "string" ? next : "");
+                if (typeof next !== "string") onChange(next);
+              }}
+              rows={14}
+            />
+            {jsonError && (
+              <div className="error" role="alert" data-testid="step-json-problem">
+                {jsonError}
+              </div>
+            )}
           </details>
         </>
       )}

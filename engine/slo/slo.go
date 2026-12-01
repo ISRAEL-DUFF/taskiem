@@ -72,9 +72,9 @@ var SLOs = []SLO{
 	},
 	{
 		Name: "step_dispatch", Title: "Step dispatch latency", Target: 0.95, Alert: "TaskiemStepDispatchBudgetBurn",
-		Description: "Share of connector and sandbox steps claimed within 50 ms of becoming ready (spec 15.3: p95 under 50 ms).",
-		Good:        `taskiem_step_dispatch_delay_seconds_bucket{queue=~"connector|sandbox",le="0.05"}`,
-		Total:       `taskiem_step_dispatch_delay_seconds_count{queue=~"connector|sandbox"}`,
+		Description: "Share of steps, on every queue and in every worker pool, claimed within 50 ms of becoming ready (spec 15.3: p95 under 50 ms).",
+		Good:        `taskiem_step_dispatch_delay_seconds_bucket{le="0.05"}`,
+		Total:       `taskiem_step_dispatch_delay_seconds_count`,
 	},
 	{
 		Name: "scheduler_timeliness", Title: "Scheduler timeliness", Target: 0.99, Alert: "TaskiemSchedulerTimelinessBudgetBurn",
@@ -152,14 +152,35 @@ var Alerts = []Alert{
 	{
 		Name: "TaskiemQueueBacklog", Severity: "page", For: "5m",
 		Summary:     "Steps have waited over 10 minutes in a queue",
-		Description: "The oldest ready task in a connector or sandbox queue is over 10 minutes old: workers are down, stuck or saturated. The dispatch SLO only sees steps that are claimed, so this catches a queue nobody serves.",
-		Expr:        `max by (queue) (taskiem_queue_oldest_ready_seconds{queue=~"connector|sandbox"}) > 600`,
+		Description: "The oldest ready task in a queue of a worker pool is over 10 minutes old: that pool's workers for the queue are down, stuck, saturated or were never started. The dispatch SLO only sees steps that are claimed, so this catches a queue or pool nobody serves.",
+		Expr:        `max by (pool, queue) (taskiem_pool_oldest_ready_seconds) > 600`,
 	},
 	{
 		Name: "TaskiemLeaseExpiries", Severity: "ticket", For: "15m",
 		Summary:     "Task leases are expiring",
 		Description: "More than 10 task or timer leases were recovered after expiring in 15 minutes: processes are dying or being killed before they drain.",
 		Expr:        `sum(increase(taskiem_lease_expiries_total[15m])) > 10`,
+	},
+	{
+		Name: "TaskiemRetentionPurgeBehind", Severity: "ticket", For: "30m",
+		Summary:     "Runs past retention have waited over 6 hours to be purged",
+		Description: "The oldest run past its retention date has not been archived and deleted for over 6 hours (a healthy purge takes minutes): the archive is refusing writes, a run keeps failing to purge, or purging cannot keep up. Personal data is kept past its retention, and run_events grows.",
+		Expr:        `max(taskiem_retention_purge_oldest_overdue_seconds) > 21600`,
+	},
+	{
+		Name: "TaskiemFormUnderAttack", Severity: "ticket", For: "0m",
+		Summary:     "A form is over its own submission limit",
+		Description: "The form host turned away submissions because a form went over its limit for every address together (500 an hour after a burst of 100): someone may be flooding it. The form now asks for a phone code first for an hour, and its business's owners are alerted.",
+		Expr:        `sum(increase(taskiem_form_limit_trips_total[15m])) > 0`,
+	},
+	// Every pod measures the same tables (taskiem_people_storage_bytes is a
+	// gauge of the database, not of the pod): one figure a table, however
+	// many pods are scraped.
+	{
+		Name: "TaskiemPeopleStorageLarge", Severity: "ticket", For: "1h",
+		Summary:     "People chats and groups take over 150 GiB, or grew over 8 GiB in a day",
+		Description: "People chats and groups are kept until the people delete them (decision 0069), so their tables only grow; a group keeps one copy of its messages and files (5b). Together they take over 150 GiB on disk, or grew by over 8 GiB in a day: plan the database's disk, and whether photos and files leave Postgres for object storage.",
+		Expr:        `sum(max by (table) (taskiem_people_storage_bytes)) > 161061273600 or (sum(max by (table) (taskiem_people_storage_bytes)) - sum(max by (table) (taskiem_people_storage_bytes offset 1d))) > 8589934592`,
 	},
 	{
 		Name: "TaskiemTargetDown", Severity: "ticket", For: "10m",

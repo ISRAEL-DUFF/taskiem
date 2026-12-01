@@ -46,6 +46,13 @@ const (
 	IntentQR        Intent = "qr"
 	IntentReady     Intent = "order_ready"
 	IntentDelivered Intent = "order_delivered"
+	// Fronts from chat (docs/spec/fronts.md §7.2): the list, adding one by
+	// its name, and switching one on or off by its name. IntentOrders also
+	// takes a front's name ("orders Snacks").
+	IntentFronts   Intent = "fronts"
+	IntentAddFront Intent = "add_front"
+	IntentFrontOn  Intent = "front_on"
+	IntentFrontOff Intent = "front_off"
 	// Invoices and the money log from chat (docs/invoices.md#from-chat,
 	// docs/money-log.md#from-chat) in the other languages. English's own
 	// words ("invoice", "bill", "spent", "expense", "cash in", "cash out")
@@ -54,12 +61,49 @@ const (
 	IntentExpense Intent = "expense"
 	IntentCashIn  Intent = "cash_in"
 	IntentCashOut Intent = "cash_out"
+	// A sale at the counter (docs/stock.md): the words before what was
+	// sold, in the other languages. English's ("sold", "sell") are read by
+	// the API, so en.json lists none.
+	IntentSold Intent = "sold"
+	// Goods received from a supplier (stock K3): the words before what
+	// came, in the other languages; English's "received" is read by the
+	// API.
+	IntentReceived Intent = "received"
+	// A count of the shelf (stock K4): the words before what was counted.
+	IntentCount Intent = "count"
+	// An item's stock, or alone what is low (stock K5): "how many" and
+	// "stock" in the other languages.
+	IntentStock Intent = "stock"
+	// Stock taken off with why ("comot rice 2 spoilt", stock K5).
+	IntentTakeOff Intent = "take_off"
+	// The ways in (docs/spec/chat-way-in.md 11): starting a business,
+	// connecting a service, inviting someone, the plan.
+	// A data table made in chat (decision 0060, R3).
+	IntentNewTable Intent = "new_table"
+	// A row of the list just found changed or removed (R4), by its number
+	// ("change 2"): English's words are read by the API, so en.json lists
+	// none (R6).
+	IntentChangeRow Intent = "change_row"
+	IntentDeleteRow Intent = "delete_row"
+	// The debtor book (R5) and questions over the tables (R6), as the model
+	// routes them: their words in each language are read by the API
+	// (chat_debtors.go, chat_tables_ask.go), so no list names them.
+	IntentOwes Intent = "owes"
+	IntentPaid Intent = "paid"
+	IntentAsk  Intent = "ask"
+
+	IntentSignup  Intent = "signup"
+	IntentConnect Intent = "connect"
+	IntentInvite  Intent = "invite"
+	IntentPlan    Intent = "plan"
 )
 
 // Intents are every intent, in a fixed order.
 var Intents = []Intent{IntentHelp, IntentStatus, IntentApprovals, IntentCancel, IntentYes, IntentNo, IntentSwitch, IntentRun, IntentBuild, IntentLanguage,
 	IntentTables, IntentAdd, IntentFind, IntentPublish, IntentMakePage, IntentMyPage, IntentOrders, IntentOpenShop, IntentCloseShop, IntentQR, IntentReady, IntentDelivered,
-	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut}
+	IntentFronts, IntentAddFront, IntentFrontOn, IntentFrontOff,
+	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut, IntentSold, IntentReceived, IntentCount, IntentStock, IntentTakeOff,
+	IntentSignup, IntentConnect, IntentInvite, IntentPlan, IntentNewTable, IntentChangeRow, IntentDeleteRow, IntentOwes, IntentPaid, IntentAsk}
 
 // Word lists live in intents/<tag>.json: whole messages that mean an
 // intent (phrases), words that start one and are followed by what it is
@@ -85,11 +129,22 @@ type Words struct {
 	// Ada 25,000 fún ìrẹsì"), besides English's "for" and "on", which
 	// every language keeps.
 	ForWords []string `json:"for_words,omitempty"`
+	// Treat are the answers to how a purchase line is treated, in words
+	// (what-a-business-buys §6, In chat): each answer's words.
+	Treat map[TreatAnswer][]string `json:"treat,omitempty"`
+	// Topics are the words a message about one of the chat menus' topics
+	// tends to have, by the topic's id (docs/spec/chat-menus.md §8.3):
+	// each matched as the start of a word ("rider" finds "riders"), or,
+	// with a space in it, anywhere in the message. The api's catalogue
+	// holds the topics; its test holds these to it.
+	Topics map[string][]string `json:"topics,omitempty"`
 }
 
 // prefixIntents take what follows them; the others are whole messages.
 var prefixIntents = []Intent{IntentSwitch, IntentRun, IntentBuild, IntentLanguage, IntentAdd, IntentFind, IntentPublish, IntentCloseShop, IntentReady, IntentDelivered,
-	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut}
+	IntentAddFront, IntentFrontOn, IntentFrontOff, IntentOrders,
+	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut, IntentSold, IntentReceived, IntentCount, IntentStock, IntentTakeOff, IntentConnect, IntentInvite, IntentNewTable,
+	IntentChangeRow, IntentDeleteRow}
 
 var (
 	wordsOnce sync.Once
@@ -135,6 +190,16 @@ func LoadWords() (map[Tag]*Words, error) {
 				}
 				w.Prefixes[i] = foldAll(ps)
 			}
+			for a, ps := range w.Treat {
+				if !slices.Contains(TreatAnswers, a) {
+					wordsErr = fmt.Errorf("lang: intents/%s: unknown treat answer %q", e.Name(), a)
+					return
+				}
+				w.Treat[a] = foldAll(ps)
+			}
+			for t, ps := range w.Topics {
+				w.Topics[t] = foldAll(ps)
+			}
 			w.Markers = foldAll(w.Markers)
 			w.Fillers = foldAll(w.Fillers)
 			w.ForWords = foldAll(w.ForWords)
@@ -171,6 +236,15 @@ func mustWords() map[Tag]*Words {
 func ForWords(t Tag) []string {
 	if w := mustWords()[t]; w != nil {
 		return w.ForWords
+	}
+	return nil
+}
+
+// TopicWords are a language's words for the chat menus' topics, by topic
+// id, folded (see Fold); nil for a language with none.
+func TopicWords(t Tag) map[string][]string {
+	if w := mustWords()[t]; w != nil {
+		return w.Topics
 	}
 	return nil
 }
@@ -311,4 +385,83 @@ var letterHints = map[Tag]string{
 	YO: "ẹṣ",
 	IG: "ịụṅ",
 	HA: "ɓɗƙƴ",
+}
+
+// Tags are every language's tag, English first.
+func Tags() []Tag {
+	out := []Tag{EN}
+	for _, i := range All() {
+		if i.Tag != EN {
+			out = append(out, i.Tag)
+		}
+	}
+	return out
+}
+
+// CommandWord reports whether a folded word is the first word of one of
+// Taskiem's own commands in any language's word lists: a business's own
+// tool may not take it (decision 0073).
+func CommandWord(word string) bool {
+	for _, w := range mustWords() {
+		for _, lists := range []map[Intent][]string{w.Phrases, w.Prefixes} {
+			for _, ps := range lists {
+				for _, p := range ps {
+					if first, _, _ := strings.Cut(p, " "); first == word {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// TreatAnswer is an answer to the chat's questions on a purchase line
+// (what-a-business-buys §6): a treatment, or a label's Another or No
+// label.
+type TreatAnswer string
+
+// The answers.
+const (
+	TreatRecord  TreatAnswer = "record"
+	TreatStock   TreatAnswer = "stock"
+	TreatTrack   TreatAnswer = "track"
+	TreatAnother TreatAnswer = "another"
+	TreatNoLabel TreatAnswer = "no_label"
+)
+
+// TreatAnswers are every answer, in a fixed order.
+var TreatAnswers = []TreatAnswer{TreatRecord, TreatStock, TreatTrack, TreatAnother, TreatNoLabel}
+
+// MatchTreat reads an answer to the questions on a purchase line in the
+// given languages (the person's first, then English), as yes and no are
+// read: without case, accents or tone marks. The answer's words start the
+// message; rest is what follows them, without a comma ("keep track of it,
+// machines" is track, "machines"). The longest words win.
+func MatchTreat(text string, tags []Tag) (TreatAnswer, string, bool) {
+	ws := mustWords()
+	fields := strings.Fields(Fold(text))
+	for i, f := range fields {
+		fields[i] = strings.Trim(f, ",;:.")
+	}
+	best, bestLen := TreatAnswer(""), 0
+	for _, t := range tags {
+		w := ws[t]
+		if w == nil {
+			continue
+		}
+		for _, a := range TreatAnswers {
+			for _, p := range w.Treat[a] {
+				pf := strings.Fields(p)
+				if len(pf) > len(fields) || len(pf) <= bestLen || !slices.Equal(fields[:len(pf)], pf) {
+					continue
+				}
+				best, bestLen = a, len(pf)
+			}
+		}
+	}
+	if bestLen == 0 {
+		return "", "", false
+	}
+	return best, strings.Trim(after(text, bestLen), " ,;:-"), true
 }

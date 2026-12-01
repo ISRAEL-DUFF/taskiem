@@ -63,6 +63,51 @@ const (
 	SchoolManage  = "school.manage"
 	SchoolApprove = "school.approve"
 	SchoolGate    = "school.gate"
+	// LinkManage requests, accepts, declines, blocks and ends links with
+	// other businesses on Taskiem (decision 0061; docs/spec/business-links.md).
+	LinkManage = "link.manage"
+	// ChatTrade writes in the conversations with linked businesses (their
+	// messages are readable by every member).
+	ChatTrade = "chat.trade"
+	// OrderHandle is working the shop's orders (chat tools phase 5, a
+	// cashier's or shift manager's): seeing them, accepting or declining,
+	// readying and sending them out, and offering them to riders; not the
+	// storefront's settings, prices, refunds or riders' pay
+	// (StorefrontManage).
+	OrderHandle = "order.handle"
+	// SavedManage adds, changes and removes the business's saved things
+	// (docs/spec/saved-objects.md §5.2): its saved accounts, and later its
+	// places, texts and the rest. Everyone in the business uses them.
+	SavedManage = "saved.manage"
+	// MoneyPay pays people from the business's payments account (P1;
+	// docs/spec/chat-pay-people.md): each payment confirmed with a passkey,
+	// within the limits the owner sets for the role (pay_limits); over them,
+	// the owner's OK. The owner's alone unless given to a role.
+	MoneyPay = "money.pay"
+	// PayrollRead sees the business's payroll as Payrolla keeps it (P4a;
+	// payroll is Payrolla's): its runs, each person's net pay and whether
+	// it arrived, and links staff to Payrolla's employees. The owner's
+	// alone unless given to a role: it shows what people earn.
+	PayrollRead = "payroll.read"
+	// PayrollApprove approves, rejects, locks and pays the payroll as the
+	// person's linked Payrolla user, each step that commits money with
+	// Payrolla's own code (P4b; decision 0074), and links the person to
+	// their Payrolla user (P4b-1). Payrolla's role must allow it too. The
+	// owner's alone unless given to a role.
+	PayrollApprove = "payroll.approve"
+	// PayrollPrepare prepares the payroll in Payrolla as Taskiem: adds,
+	// changes and ends employees and their pay, asks for a salary account
+	// change (P4b-2); prepares a run, adds a bonus or a deduction, leaves
+	// someone out, recalculates and cancels before approval (P4b-3). It
+	// comes with seeing the payroll. The owner's alone unless given to a
+	// role.
+	PayrollPrepare = "payroll.prepare"
+	// PageEdit makes and changes the business's pages as drafts, and pins
+	// them; PagePublish shows a draft to those its roles let open it
+	// (decision 0072; docs/spec/pages.md §12). Opening a page needs neither:
+	// the page's roles say who may.
+	PageEdit    = "page.edit"
+	PagePublish = "page.publish"
 )
 
 // All are every permission, in the order the role editor lists them.
@@ -70,7 +115,7 @@ var All = []string{WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStar
 	RunResolve, ApprovalDecide, PIIReveal, PIIErase, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage, ConnectorManage, RoleManage, SCIM, AlertManage,
 	TableRead, TableEdit, StorefrontManage, FormLinks,
 	BillingManage, InvoiceRead, InvoiceManage, KeyManage, PartnerRead, PartnerManage,
-	SchoolRead, SchoolManage, SchoolApprove, SchoolGate}
+	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish}
 
 // Descriptions say what each permission lets a person do, for the role
 // editor.
@@ -106,6 +151,16 @@ var Descriptions = map[string]string{
 	SchoolManage:     "Schools: add and change students, families, classes, sessions and terms; import students; promote classes",
 	SchoolApprove:    "Schools: approve cash postings and discounts above the thresholds, decide payment plans, override clearance",
 	SchoolGate:       "Schools: the gate screen only (cleared or see the bursar, never an amount)",
+	LinkManage:       "Link with other businesses on Taskiem: ask, accept, decline, block and end links (audited in both businesses)",
+	ChatTrade:        "Write to linked businesses in their conversations, as the business",
+	OrderHandle:      "Work the orders: see them, accept or decline, ready and send them out, and offer them to riders (not the storefront's settings, prices or refunds)",
+	SavedManage:      "Manage saved things: add, change and remove the business's saved accounts (changing an account number needs a passkey)",
+	MoneyPay:         "Pay people from the business's payments account, each payment with a passkey, within the limits the owner sets (over them, the owner's OK)",
+	PayrollRead:      "See the payroll from Payrolla: each run, what each person is paid and whether it arrived (it shows what people earn)",
+	PayrollPrepare:   "Prepare payroll: add and change staff and pay, prepare runs",
+	PayrollApprove:   "Approve and pay the payroll in Taskiem as their own Payrolla account, linked once with a code Payrolla sends them",
+	PageEdit:         "Make and change the business's pages as drafts, and pin them to the menu",
+	PagePublish:      "Publish pages: show a page to the people allowed to open it",
 }
 
 // Gate is the built-in role of the person at the school gate: the gate
@@ -117,13 +172,19 @@ const Gate = "gate"
 var Roles = map[string][]string{
 	"owner": All,
 	"admin": {WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStart, RunCancel, RunResolve, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage,
-		ConnectorManage, RoleManage, SCIM, AlertManage, TableRead, TableEdit, StorefrontManage, FormLinks, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage},
-	"builder":  {WorkflowRead, WorkflowEdit, RunRead, RunStart, TableRead, TableEdit},
-	"operator": {WorkflowRead, RunRead, RunStart, RunCancel, RunResolve, TableRead, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage},
-	"approver": {WorkflowRead, RunRead, ApprovalDecide},
-	"auditor":  {WorkflowRead, RunRead, AuditRead, TableRead, InvoiceRead, SchoolRead},
-	"viewer":   {WorkflowRead, RunRead, TableRead, InvoiceRead, SchoolRead},
-	Gate:       {SchoolGate},
+		ConnectorManage, RoleManage, SCIM, AlertManage, TableRead, TableEdit, StorefrontManage, FormLinks, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, LinkManage, ChatTrade,
+		OrderHandle, SavedManage, PageEdit, PagePublish},
+	// Staff who work from chat (chat tools phase 5): a cashier sells, keeps
+	// the stock and works the orders; a shift manager also takes payments,
+	// writes to linked businesses and hands the shift over.
+	"cashier":       {TableRead, TableEdit, OrderHandle, InvoiceRead},
+	"shift_manager": {RunRead, TableRead, TableEdit, OrderHandle, InvoiceRead, InvoiceManage, ChatTrade},
+	"builder":       {WorkflowRead, WorkflowEdit, RunRead, RunStart, TableRead, TableEdit},
+	"operator":      {WorkflowRead, RunRead, RunStart, RunCancel, RunResolve, TableRead, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, ChatTrade},
+	"approver":      {WorkflowRead, RunRead, ApprovalDecide},
+	"auditor":       {WorkflowRead, RunRead, AuditRead, TableRead, InvoiceRead, SchoolRead},
+	"viewer":        {WorkflowRead, RunRead, TableRead, InvoiceRead, SchoolRead},
+	Gate:            {SchoolGate},
 }
 
 // Builtin reports whether role is a built-in role.

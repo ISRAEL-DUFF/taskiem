@@ -15,7 +15,6 @@ func (m *Columns) CheckServices(known func(string) (typ string, ok bool)) error 
 	if m.Duration == "" {
 		return fmt.Errorf("%w: the services need a duration column (minutes)", ErrInvalid)
 	}
-	m.Stock = "" // services have availability, not stock
 	return m.Check(known)
 }
 
@@ -31,6 +30,9 @@ func SaveBookings(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, table *uuid.
 		WHERE tenant_id = $1 RETURNING `+cols, tenant, table, c, a))
 	if err == nil && table == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM storefront_services WHERE storefront_id = $1`, s.ID)
+	}
+	if err == nil {
+		err = syncFirstFront(ctx, tx, s)
 	}
 	return s, err
 }

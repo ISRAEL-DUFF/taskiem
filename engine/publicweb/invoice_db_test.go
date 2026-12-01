@@ -244,4 +244,52 @@ func TestInvoicePayThroughTheDatabase(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT taskiem_public_invoice_request($1, 'transfer', 0)`, invoicing.TokenHash(tok)).Scan(&sixth); err != nil || sixth != nil {
 		t.Errorf("a sixth request: %v %v", err, sixth)
 	}
+
+	// A customer with a number of their own sees it on every invoice's
+	// page (W3); another customer's invoice does not.
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.inv.RegisterAccount(ctx, tx, env.Tenant, invoicing.AccountIn{Customer: invoiceCustomer, Channel: "iswallet/taskiem",
+			AccountNumber: "8800000042", Reference: "tsk_chiamaka", BankName: "Wema Bank"}, "user:ada")
+		return err
+	})
+	if body := get(h, "GET", formHost, "/i/"+tok).Body.String(); !strings.Contains(body, "your own account number") || !strings.Contains(body, "8800000042") {
+		t.Errorf("own account: %s", body)
+	}
+	other := invoicing.Draft{AmountKobo: 500000}
+	other.Customer = invoicing.Customer{Name: "Bola Ade", Phone: "+2348031112222"}
+	var x invoicing.Invoice
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		x, err = w.inv.Create(ctx, tx, env.Tenant, other, "user:ada")
+		return err
+	})
+	sent, err := w.inv.Send(ctx, env.Tenant, x.Number, "user:ada", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := get(h, "GET", formHost, strings.TrimPrefix(sent.Link, "https://"+formHost)).Body.String(); strings.Contains(body, "8800000042") {
+		t.Errorf("another customer sees the number: %s", body)
+	}
+}
+
+// TestInvoiceLinkCodeThroughTheDatabase: the public role reads the
+// business's link code for its invoice's page (business links), and
+// nothing before the business has one.
+func TestInvoiceLinkCodeThroughTheDatabase(t *testing.T) {
+	env := rt.New(t)
+	ctx := context.Background()
+	w := &invoiceWorld{t: t, env: env, tokens: map[string]string{}, inv: &invoicing.Invoices{Pool: env.DB.App, Vault: env.Vault, PageBase: "https://" + formHost,
+		Messages: &sender.Queue{Vault: env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: env.Store.DeliverSignalOnce}}
+	w.make("sent", invoicing.Draft{AmountKobo: 150000, Description: "Rice"}, true)
+	read := DBInvoices(env.DB.PublicPool(t, 1))
+	p, ok, err := read(ctx, invoicing.TokenHash(w.tokens["sent"]))
+	if err != nil || !ok || p.LinkCode != "" {
+		t.Fatalf("before a code: %+v %v %v", p.LinkCode, ok, err)
+	}
+	if _, err := env.DB.Admin.Exec(ctx, `INSERT INTO link_settings (tenant_id, code, updated_by) VALUES ($1, 'abcd2345', 'test')`, env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if p, _, err = read(ctx, invoicing.TokenHash(w.tokens["sent"])); err != nil || p.LinkCode != "abcd2345" {
+		t.Errorf("the code: %q %v", p.LinkCode, err)
+	}
 }

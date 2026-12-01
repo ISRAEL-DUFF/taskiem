@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -54,6 +55,38 @@ type Inbound struct {
 	// arrives; the file is fetched from the Graph API, as a recording is.
 	// Telegram's photos arrive here too.
 	Image *Media
+	// Document is a file (type document), its caption in Text: a list
+	// brought into a table (CSV or Excel). Only its id and name arrive;
+	// the file is fetched from the Graph API. Telegram's arrive here too.
+	Document *Media
+	// Location is a shared location (type location), as a maps link: a
+	// rider's at the door (dispatch). Telegram's arrive here too.
+	Location string
+	// Quoted is the id of the message this one replies to, quoting it
+	// (WhatsApp's context.id; Telegram's reply_to_message): a reply in a
+	// linked business's conversation (business links L3).
+	Quoted string
+	// QuotedText is the quoted message's own words, where the channel
+	// sends them with the reply (Telegram's reply_to_message); "" where it
+	// sends only the id.
+	QuotedText string
+	// Forwarded: the person forwarded this message to Taskiem (WhatsApp's
+	// context.forwarded, Telegram's forward_origin, Slack's shared
+	// message): its words are someone else's, such as account details to
+	// pay (paying people H7).
+	Forwarded bool
+	// Ref is the id a reply to this message names (Quoted), when it is not
+	// ID: Slack's message ts; "" means ID.
+	Ref string
+	// ProfileName is the name the sender gave WhatsApp (contacts.profile),
+	// as WhatsApp sends it with the message: what a business's customer is
+	// called until its own book names them.
+	ProfileName string
+}
+
+// MapsLink is a latitude and longitude as a maps link.
+func MapsLink(lat, lng float64) string {
+	return fmt.Sprintf("https://www.google.com/maps?q=%.6f,%.6f", lat, lng)
 }
 
 // Media is an audio message's or a photo's reference.
@@ -62,6 +95,7 @@ type Media struct {
 	MimeType string
 	SHA256   string // as Meta reports it (base64 or hex); checked on download when set
 	Voice    bool   // recorded in WhatsApp as a voice note
+	Name     string // a document's file name, as sent
 }
 
 // FlowToken is the flow token of a completed Flow's response.
@@ -88,10 +122,21 @@ func Parse(body []byte) ([]Inbound, error) {
 					Metadata struct {
 						PhoneNumberID string `json:"phone_number_id"`
 					} `json:"metadata"`
+					Contacts []struct {
+						Profile struct {
+							Name string `json:"name"`
+						} `json:"profile"`
+						WaID string `json:"wa_id"`
+					} `json:"contacts"`
 					Messages []struct {
-						ID   string `json:"id"`
-						From string `json:"from"`
-						Type string `json:"type"`
+						ID      string `json:"id"`
+						From    string `json:"from"`
+						Type    string `json:"type"`
+						Context struct {
+							ID                  string `json:"id"`
+							Forwarded           bool   `json:"forwarded"`
+							FrequentlyForwarded bool   `json:"frequently_forwarded"`
+						} `json:"context"`
 						Text struct {
 							Body string `json:"body"`
 						} `json:"text"`
@@ -127,6 +172,17 @@ func Parse(body []byte) ([]Inbound, error) {
 							SHA256   string `json:"sha256"`
 							Caption  string `json:"caption"`
 						} `json:"image"`
+						Document struct {
+							ID       string `json:"id"`
+							MimeType string `json:"mime_type"`
+							SHA256   string `json:"sha256"`
+							Filename string `json:"filename"`
+							Caption  string `json:"caption"`
+						} `json:"document"`
+						Location *struct {
+							Latitude  float64 `json:"latitude"`
+							Longitude float64 `json:"longitude"`
+						} `json:"location"`
 					} `json:"messages"`
 				} `json:"value"`
 			} `json:"changes"`
@@ -142,7 +198,13 @@ func Parse(body []byte) ([]Inbound, error) {
 				continue
 			}
 			for _, m := range c.Value.Messages {
-				in := Inbound{ID: m.ID, From: m.From, PhoneNumberID: c.Value.Metadata.PhoneNumberID, Type: m.Type}
+				in := Inbound{ID: m.ID, From: m.From, PhoneNumberID: c.Value.Metadata.PhoneNumberID, Type: m.Type, Quoted: m.Context.ID,
+					Forwarded: m.Context.Forwarded || m.Context.FrequentlyForwarded}
+				for _, k := range c.Value.Contacts {
+					if k.WaID == m.From {
+						in.ProfileName = k.Profile.Name
+					}
+				}
 				switch m.Type {
 				case "text":
 					in.Text = m.Text.Body
@@ -165,6 +227,15 @@ func Parse(body []byte) ([]Inbound, error) {
 					if m.Image.ID != "" {
 						in.Image = &Media{ID: m.Image.ID, MimeType: m.Image.MimeType, SHA256: m.Image.SHA256}
 						in.Text = m.Image.Caption
+					}
+				case "document":
+					if m.Document.ID != "" {
+						in.Document = &Media{ID: m.Document.ID, MimeType: m.Document.MimeType, SHA256: m.Document.SHA256, Name: m.Document.Filename}
+						in.Text = m.Document.Caption
+					}
+				case "location":
+					if m.Location != nil {
+						in.Location = MapsLink(m.Location.Latitude, m.Location.Longitude)
 					}
 				}
 				out = append(out, in)
@@ -224,6 +295,70 @@ func ParseTemplateStatuses(body []byte) ([]TemplateStatusUpdate, error) {
 				why = append(why, strings.TrimSpace(v.Other.Title+": "+v.Other.Description))
 			}
 			out = append(out, TemplateStatusUpdate{WABA: e.ID, Event: v.Event, MetaID: anyID(v.ID), Name: v.Name, Language: v.Language, Reason: strings.Join(why, "; ")})
+		}
+	}
+	return out, nil
+}
+
+// StatusUpdate is WhatsApp's word on a message a number sent: sent,
+// delivered, read or failed (with its reason).
+type StatusUpdate struct {
+	PhoneNumberID string
+	ID            string // the wamid of the message sent
+	Status        string
+	Failure       string
+}
+
+// ParseStatuses reads the statuses of messages a number sent, from a
+// messages webhook (value.statuses); none when it carries none.
+func ParseStatuses(body []byte) ([]StatusUpdate, error) {
+	var d struct {
+		Entry []struct {
+			Changes []struct {
+				Field string `json:"field"`
+				Value struct {
+					Metadata struct {
+						PhoneNumberID string `json:"phone_number_id"`
+					} `json:"metadata"`
+					Statuses []struct {
+						ID     string `json:"id"`
+						Status string `json:"status"`
+						Errors []struct {
+							Code    int    `json:"code"`
+							Title   string `json:"title"`
+							Message string `json:"message"`
+						} `json:"errors"`
+					} `json:"statuses"`
+				} `json:"value"`
+			} `json:"changes"`
+		} `json:"entry"`
+	}
+	if err := json.Unmarshal(body, &d); err != nil {
+		return nil, err
+	}
+	var out []StatusUpdate
+	for _, e := range d.Entry {
+		for _, c := range e.Changes {
+			if c.Field != "messages" {
+				continue
+			}
+			for _, st := range c.Value.Statuses {
+				switch st.Status {
+				case "sent", "delivered", "read", "failed":
+				default:
+					continue
+				}
+				u := StatusUpdate{PhoneNumberID: c.Value.Metadata.PhoneNumberID, ID: st.ID, Status: st.Status}
+				if len(st.Errors) > 0 {
+					u.Failure = st.Errors[0].Title
+					if st.Errors[0].Message != "" {
+						u.Failure = st.Errors[0].Message
+					}
+				}
+				if u.ID != "" {
+					out = append(out, u)
+				}
+			}
 		}
 	}
 	return out, nil

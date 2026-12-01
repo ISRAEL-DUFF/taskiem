@@ -12,6 +12,11 @@
 # `taskiem tenants limits` (0: no limit; a key left out takes the platform
 # default, TASKIEM_DEFAULT_*). Operator overrides (taskiem tenants limits
 # --set) still apply on top of a tenant's plan.
+#
+# receive_money (decision 0052) is on every plan so a business with no
+# payments account receives money from day one; which plans keep it, and
+# any margin over iswallet's fee, are the founder's to set (spec
+# iswallet-account-numbers §6). A plan without it says so on the Start page.
 placeholder_prices: false
 currency: NGN
 vat_percent: 7.5          # Nigerian VAT, shown separately on invoices (finance to confirm, B1)
@@ -55,12 +60,15 @@ plans:
       whatsapp_templates_monthly: 300
       container_minutes_monthly: 0
       max_data_tables: 3
+      max_pages: 10
       storefront_items: 50
       storefront_orders_monthly: 300
       storefront_bookings_monthly: 300
       sms_monthly: 100
+      link_messages_daily: 200
+      max_saved_objects: 2000
       embed_sites: 1
-    features: {}
+    features: {receive_money: true}
 
   - id: shop_plus
     name: Shop Plus
@@ -85,12 +93,15 @@ plans:
       whatsapp_templates_monthly: 500
       container_minutes_monthly: 0
       max_data_tables: 5
+      max_pages: 10
       storefront_items: 500
       storefront_orders_monthly: 1500
       storefront_bookings_monthly: 1500
       sms_monthly: 500
+      link_messages_daily: 500
+      max_saved_objects: 3000
       embed_sites: 3
-    features: {storefront_pay_on_order: true}
+    features: {receive_money: true, storefront_pay_on_order: true}
   - id: starter
     name: Starter Trader
     tier: starter
@@ -114,9 +125,12 @@ plans:
       whatsapp_templates_monthly: 500
       container_minutes_monthly: 0   # PLACEHOLDER (CS3): 0 = container steps off
       max_data_tables: 10
+      max_pages: 10
       storefront_items: 2000
       sms_monthly: 1000
-    features: {storefront_pay_on_order: true, ai: true}
+      link_messages_daily: 1000
+      max_saved_objects: 5000
+    features: {receive_money: true, storefront_pay_on_order: true, ai: true}
 
   - id: growth
     name: Growing Business
@@ -141,9 +155,12 @@ plans:
       whatsapp_templates_monthly: 2000
       container_minutes_monthly: 0   # PLACEHOLDER (CS3): 0 = container steps off
       max_data_tables: 50
+      max_pages: 50
       storefront_items: 2000
       sms_monthly: 1000
-    features: {storefront_pay_on_order: true, ai: true, git: true}
+      link_messages_daily: 2000
+      max_saved_objects: 10000
+    features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true}
 
   - id: business
     name: Business
@@ -168,9 +185,12 @@ plans:
       whatsapp_templates_monthly: 10000
       container_minutes_monthly: 600   # PLACEHOLDER (CS3): 0 = container steps off
       max_data_tables: 0
+      max_pages: 0
       storefront_items: 2000
       sms_monthly: 1000
-    features: {storefront_pay_on_order: true, ai: true, git: true, sso: true, embedded: true}
+      link_messages_daily: 5000
+      max_saved_objects: 25000
+    features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true, sso: true, embedded: true}
     partner:
       max_subtenants: 50
       subtenant_runs_per_month: 200000
@@ -186,13 +206,19 @@ plans:
     limits:
       max_running_runs: 0
       worker_concurrency: 0
+      ingest_rate: 250
+      ingest_burst: 1250
+      ingest_ceiling: 500
+      ingest_ceiling_burst: 2000
       max_queued_runs: 100000
       max_workflows: 0
       max_retention_days: 2555   # up to 7 years (spec 16.1)
       ai_monthly_tokens: 50000000
       whatsapp_templates_monthly: 100000
       container_minutes_monthly: 3000   # PLACEHOLDER (CS3): 0 = container steps off
-    features: {storefront_pay_on_order: true, ai: true, git: true, sso: true, scim: true, custom_roles: true, white_label: true, byok: true, embedded: true}
+      max_saved_objects: 100000
+      max_pages: 0
+    features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true, sso: true, scim: true, custom_roles: true, white_label: true, byok: true, embedded: true}
     partner:
       max_subtenants: 0
     overage:

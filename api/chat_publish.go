@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -71,7 +70,11 @@ func (s *Server) publishFromChat(ctx context.Context, c *chat, wf uuid.UUID, v i
 		if err != nil {
 			return err
 		}
-		if g.FourEyesPublish {
+		wait, err := publishNeedsApproval(ctx, tx, g, nil)
+		if err != nil {
+			return err
+		}
+		if wait {
 			state = publishWaiting
 			if _, err := tx.Exec(ctx, `INSERT INTO publish_requests (tenant_id, workflow_id, version, requested_by) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (workflow_id, version) DO UPDATE SET requested_by = EXCLUDED.requested_by, requested_at = now(), status = 'pending', decided_by = NULL, decided_at = NULL`,
@@ -143,18 +146,21 @@ func (s *Server) needLines(c *chat, needs []readyNeed) string {
 	var lines []string
 	for _, n := range needsShown(needs) {
 		if n.Capability != "" {
-			// Any rail that can: named, and connected on the Connections page.
+			// Any rail that can: named, and connected from the chat.
 			line := "• " + n.Message
 			if len(n.Rails) > 0 {
-				line += " (" + strings.Join(s.railNames(c, n.Rails), ", ") + ")"
+				line += " (" + strings.Join(s.railNames(c, n.Rails), ", ") + "). " + c.t("connect.hint", "service", n.Rails[0])
+			} else {
+				line += " " + s.waLink(c, "/connections")
 			}
-			lines = append(lines, line+" "+s.waLink(c, "/connections"))
+			lines = append(lines, line)
 			continue
 		}
 		line := "• " + needMessage(c.lang.Tag, n.Kind, n.Problem, n.Service, n.Name)
 		switch n.Kind {
 		case "connection":
-			line += " " + s.waLink(c, "/connections?connect="+n.Connector)
+			// Connected from the chat (connect_links.go).
+			line += " " + c.t("connect.hint", "service", n.Connector)
 		case "secret":
 			line += " " + s.waLink(c, "/settings")
 		}
@@ -190,6 +196,12 @@ func (s *Server) waBuildFinish(ctx context.Context, c *chat, b *waBuild, specs [
 			for _, t := range specs {
 				failed = append(failed, t.Name)
 			}
+		} else if s.tablesProvisioning(ctx, c.tenant.ID) {
+			// The first table makes the business's records project, which
+			// takes a minute or two: say so first (decision 0060, §9.1).
+			if err := c.say(ctx, s, c.t("wa.build.tables_setting_up")); err != nil {
+				return "", err
+			}
 		}
 		for _, spec := range specs {
 			if !c.p.Can(PermTableEdit) {
@@ -201,7 +213,12 @@ func (s *Server) waBuildFinish(ctx context.Context, c *chat, b *waBuild, specs [
 			case err == nil:
 				made = append(made, spec.Name)
 			case errors.Is(err, datatables.ErrConflict):
-				// It exists already: the draft uses it as it is.
+				// It exists already: the draft uses it as it is, and what
+				// it lacks is said.
+				if missing := s.tableMissing(ctx, c.tenant.ID, spec.Name, tableReqOf(spec).Columns); len(missing) > 0 {
+					notes = append(notes, c.t("wa.build.table_lacks", "table", whatsapp.SafeText(spec.Name),
+						"columns", whatsapp.SafeText(strings.Join(missing, ", ")), "link", s.waLink(c, "/tables")))
+				}
 			default:
 				s.Logger.Warn("chat: making a draft's table", "tenant", c.tenant.ID, "table", spec.Name, "err", err)
 				failed = append(failed, spec.Name)
@@ -275,7 +292,9 @@ func (s *Server) waBuildNext(ctx context.Context, c *chat, b *waBuild) (string, 
 		return "", err
 	}
 	if blocking := blockingNeeds(needs); len(blocking) > 0 {
-		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+		// What it waits for may be connected from here: "connect ..." then
+		// carries on with it.
+		if err := s.connectWaiting(ctx, c, b); err != nil {
 			return "", err
 		}
 		return c.t("wa.build.before_publish") + "\n" + s.needLines(c, blocking) + "\n\n" + c.t("wa.build.publish_later", "name", whatsapp.SafeText(b.Name)), nil
@@ -363,6 +382,12 @@ func (s *Server) waPublishWorkflow(ctx context.Context, c *chat, name string) (b
 	if err != nil {
 		return true, c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(plainError(err))))
 	}
+	if state == publishNotReady {
+		// What it waits for may be connected from here (connect_links.go).
+		if err := s.connectWaiting(ctx, c, &waBuild{Workflow: wf, Version: v, Name: real}); err != nil {
+			return true, err
+		}
+	}
 	return true, c.say(ctx, s, s.publishReply(ctx, c, state, real, needs, wf))
 }
 
@@ -433,7 +458,7 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 	for _, f := range forms {
 		var have *uuid.UUID
 		for _, a := range actions {
-			if a.Kind == f.kind {
+			if a.Builtin && a.Kind == f.kind {
 				have = a.Workflow
 			}
 		}
@@ -489,38 +514,9 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 		msg += " " + c.t("wa.shop.bookings_on")
 	}
 	if !paystack {
-		msg += "\n" + c.t("wa.shop.orders_no_paystack", "link", s.waLink(c, "/connections?connect=paystack"))
+		msg += "\n" + c.t("wa.shop.orders_no_paystack", "link", c.t("connect.hint", "service", "paystack"))
 	}
 	return c.say(ctx, s, msg)
-}
-
-// waSignInLink answers "sign in" in chat (N6): a one-time link, good for
-// an hour, to choose a password and sign in on the web. The owner of a
-// business a field agent made has none yet; the chat's number or account
-// is already bound to them, so the link goes only where they are.
-func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
-	if s.PublicURL == "" {
-		return c.say(ctx, s, c.t("wa.signin.unavailable"))
-	}
-	if ok, err := s.passwordUsable(ctx, c.p.UserID); err != nil || !ok {
-		if err != nil {
-			return err
-		}
-		return c.say(ctx, s, c.t("wa.signin.sso", "link", strings.TrimRight(s.PublicURL, "/")+"/login"))
-	}
-	if !s.limiter("wa-signin:"+c.p.UserID.String(), 10*time.Minute, 3).Allow() {
-		return c.say(ctx, s, c.t("wa.too_fast"))
-	}
-	token, selector, secretHash := newResetToken()
-	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_password_reset_issue($1, $2, $3, $4::interval, $5)`, c.p.UserID, selector, secretHash, time.Hour.String(), c.ch.Name()); err != nil {
-		return err
-	}
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		return waAudit(ctx, tx, c.ch.Name(), c.p, "auth.signin_link", c.p.UserID.String(), nil)
-	}); err != nil {
-		return err
-	}
-	return c.say(ctx, s, c.t("wa.signin.link", "link", strings.TrimRight(s.PublicURL, "/")+"/reset-password#token="+token))
 }
 
 // railNames are rails' display names, by connector id.
@@ -539,4 +535,16 @@ func (s *Server) railNames(c *chat, ids []string) []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// tablesProvisioning reports whether making a table now would first make
+// the business's records project: data tables are on, and the project is
+// not ready.
+func (s *Server) tablesProvisioning(ctx context.Context, tenant uuid.UUID) bool {
+	svc, err := s.tables()
+	if err != nil {
+		return false
+	}
+	st, err := svc.Status(ctx, tenant)
+	return err == nil && st.Available && !st.Ready()
 }

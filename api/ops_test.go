@@ -364,13 +364,47 @@ func TestOperatorConsoleWork(t *testing.T) {
 	if len(ts) != 1 || ts[0].(map[string]any)["id"] != acmeID.String() || ts[0].(map[string]any)["pool"] != "shared" {
 		t.Fatalf("tenants: %v", ts)
 	}
+	// The list pages: no limit lists every tenant (it once showed only the
+	// newest), and limit/offset walk the same order with has_more.
+	whole := c.must(200, "GET", "/v1/ops/tenants", nil)
+	tenantList := whole["tenants"].([]any)
+	if len(tenantList) > 1 {
+		if whole["has_more"] != false {
+			t.Errorf("tenants: has_more with the whole tenantList: %v", whole["has_more"])
+		}
+		first := c.must(200, "GET", "/v1/ops/tenants?limit=1", nil)
+		if len(first["tenants"].([]any)) != 1 || first["has_more"] != true || first["tenants"].([]any)[0].(map[string]any)["id"] != tenantList[0].(map[string]any)["id"] {
+			t.Errorf("tenants limit=1: %v", first)
+		}
+		next := c.must(200, "GET", "/v1/ops/tenants?limit=1&offset=1", nil)["tenants"].([]any)
+		if len(next) != 1 || next[0].(map[string]any)["id"] != tenantList[1].(map[string]any)["id"] {
+			t.Errorf("tenants offset=1: %v", next)
+		}
+	}
 	one := c.must(200, "GET", "/v1/ops/tenants/"+acmeID.String(), nil)
 	if one["limits"] == nil || one["tenant"].(map[string]any)["name"] != "Acme" {
 		t.Errorf("tenant: %v", one)
 	}
+	// Which parts of Taskiem the business uses are shown, read-only.
+	if parts, _ := one["areas"].([]any); len(parts) != 6 || parts[0].(map[string]any)["area"] != "storefront" || parts[0].(map[string]any)["enabled"] != true {
+		t.Errorf("tenant areas: %v", one["areas"])
+	}
 	c.must(404, "GET", "/v1/ops/tenants/"+uuid.NewString(), nil)
 	if st, _ := c.do("PUT", "/v1/ops/tenants/"+acmeID.String(), map[string]any{}); st != 405 {
 		t.Errorf("a write to tenants: %d", st)
+	}
+	// Suspending any tenant: a reason, a passkey for that tenant, both chains.
+	c.must(422, "POST", "/v1/ops/tenants/"+acmeID.String()+"/suspend", map[string]any{"step_up": c.stepUp(a, "ops.tenant.suspend", acmeID.String())})
+	c.must(403, "POST", "/v1/ops/tenants/"+acmeID.String()+"/suspend", map[string]any{"reason": "unpaid", "step_up": c.stepUp(a, "ops.tenant.suspend", uuid.NewString())})
+	c.must(200, "POST", "/v1/ops/tenants/"+acmeID.String()+"/suspend", map[string]any{"reason": "fraud report", "step_up": c.stepUp(a, "ops.tenant.suspend", acmeID.String())})
+	if st, _ := acme.do("GET", "/v1/me", nil); st != 401 {
+		t.Errorf("a suspended tenant's session still works: %d", st)
+	}
+	c.must(409, "POST", "/v1/ops/tenants/"+acmeID.String()+"/suspend", map[string]any{"reason": "again", "step_up": c.stepUp(a, "ops.tenant.suspend", acmeID.String())})
+	c.must(200, "POST", "/v1/ops/tenants/"+acmeID.String()+"/resume", map[string]any{"reason": "cleared", "step_up": c.stepUp(a, "ops.tenant.resume", acmeID.String())})
+	acme = w.login(t, "owner@acme.test", "correct horse battery")
+	if s := toJSON(acme.must(200, "GET", "/v1/audit?action=tenant.suspend", nil)); !strings.Contains(s, "fraud report") || !strings.Contains(s, "operator:reviewer@taskiem.test") {
+		t.Errorf("the tenant's own chain: %s", s)
 	}
 
 	// The platform chain records every write and view, verifies, and
@@ -378,9 +412,14 @@ func TestOperatorConsoleWork(t *testing.T) {
 	entries := c.must(200, "GET", "/v1/ops/audit?limit=500", nil)["entries"].([]any)
 	seen := map[string]bool{}
 	for _, e := range entries {
-		seen[e.(map[string]any)["action"].(string)] = true
+		e := e.(map[string]any)
+		seen[e["action"].(string)] = true
+		if e["action"] == "ops.view" {
+			seen["ops.view "+e["target"].(string)] = true
+		}
 	}
-	for _, want := range []string{"catalogue.publisher.verify", "catalogue.approve", "catalogue.publisher.suspend", "status.open", "status.update", "tenant.view"} {
+	for _, want := range []string{"catalogue.publisher.verify", "catalogue.approve", "catalogue.publisher.suspend", "status.open", "status.update", "tenant.view",
+		"ops.tenant.suspend", "ops.tenant.resume", "ops.view /v1/ops/tenants", "ops.view /v1/ops/catalogue/queue"} {
 		if !seen[want] {
 			t.Errorf("platform chain lacks %s: %v", want, seen)
 		}

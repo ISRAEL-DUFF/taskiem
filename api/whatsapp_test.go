@@ -305,7 +305,7 @@ func TestWhatsAppTenantsAndRateLimit(t *testing.T) {
 	if r := w.say(t, n, "status"); !strings.HasPrefix(r, "[Acme] ") || !strings.Contains(r, "No runs") {
 		t.Errorf("status in Acme: %q", r)
 	}
-	if r := w.say(t, n, "help"); !strings.Contains(r, "switch") {
+	if r := w.say(t, n, "help all"); !strings.Contains(r, "switch") {
 		t.Errorf("help for two tenants: %q", r)
 	}
 	if r := w.say(t, n, "switch"); !strings.Contains(r, "Beta") {
@@ -529,7 +529,7 @@ func TestWhatsAppStepUpHandoff(t *testing.T) {
 	if st != 403 || body["step_up"] == nil {
 		t.Errorf("without step-up: %d %v", st, body)
 	}
-	alice.must(403, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": "000000"})
+	alice.must(403, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": wrongCode(secret)})
 	res := alice.must(200, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": codeAfter(secret, 1)})
 	if res["status"] != "approved" {
 		t.Fatalf("decided: %v", res)

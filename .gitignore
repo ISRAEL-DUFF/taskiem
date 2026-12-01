@@ -8,6 +8,9 @@ bao
 bao.tgz
 bao.log
 web/dist/
+# Copied from node_modules before dev and build (web/scripts/ocr-assets.mjs).
+web/public/ocr/
+*.tsbuildinfo
 web/test-results/
 web/playwright-report/
 .taskiem/
@@ -28,3 +31,6 @@ connector.wasm
 deploy/vm/.env
 deploy/vm/*.env
 .DS_Store
+
+# Built by "go build ./tools/aieval" in the repository root.
+/aieval

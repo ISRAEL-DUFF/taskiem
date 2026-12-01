@@ -36,6 +36,8 @@ type tgBindingInfo struct {
 	VerifiedAt  *time.Time `json:"verified_at,omitempty"`
 	// PendingExpiresAt: a link made and not opened yet, until then.
 	PendingExpiresAt *time.Time `json:"pending_expires_at,omitempty"`
+	// Dormant: silent too long; a new link proves it again.
+	Dormant bool `json:"dormant"`
 }
 
 // getTelegram is the caller's Telegram link.
@@ -57,6 +59,12 @@ func (s *Server) getTelegram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Linked, out.Username, out.VerifiedAt, out.PendingExpiresAt = b.TelegramID != 0, b.Username, b.VerifiedAt, b.PendingExpires
+	if out.Linked {
+		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_binding_dormant('telegram', $1)`, p.UserID).Scan(&out.Dormant); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -164,7 +172,11 @@ func (s *Server) tgReceive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	ctx := r.Context()
+	// Once claimed, an update is handled to the end whether or not
+	// Telegram waits for the answer: its resend would be dropped as a
+	// duplicate. Bounded as WhatsApp's are (F52).
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+	defer cancel()
 	// At most once: an update is claimed before it is acted on.
 	fresh, err := tg.ClaimInbound(ctx, u.ID)
 	if err != nil {
@@ -207,17 +219,39 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 		return nil
 	}
 	in := whatsapp.Inbound{ID: strconv.FormatInt(u.ID, 10), Type: "text", Text: strings.TrimSpace(u.Text)}
+	if u.ReplyTo != 0 {
+		in.Quoted, in.QuotedText = strconv.FormatInt(u.ReplyTo, 10), u.ReplyText
+	}
+	in.Forwarded = u.Forwarded
 	user, err := tg.UserOf(ctx, u.FromID)
 	if err != nil {
 		return err
 	}
 	// Updates from a business for someone outside it (reach.go): its
 	// link's code, then the phone the bot asked for.
-	if code, ok := strings.CutPrefix(in.Text, "/start u_"); ok && u.Kind == "message" {
-		return s.reachStart(ctx, tg, reach.Telegram, addr, strings.TrimSpace(code))
+	if code, ok := reachStartCode(in.Text); ok && u.Kind == "message" {
+		return s.reachStart(ctx, tg, reach.Telegram, addr, code)
 	}
 	if u.Kind == "message" && u.Contact != nil {
 		if done, err := s.reachContact(ctx, u); done || err != nil {
+			return err
+		}
+	}
+	sc := &signupChat{ch: tg, addr: addr, user: user, lang: s.chooseLang(ctx, uuid.Nil, addr, "").Tag, tg: &u}
+	ic := &inviteChat{ch: tg, addr: addr, user: user, lang: sc.lang, tg: &u}
+	// An invitation's link, and the contact joining asked for
+	// (chat_invites.go).
+	if token, ok := strings.CutPrefix(in.Text, "/start inv_"); ok && u.Kind == "message" {
+		return s.inviteStart(ctx, ic, strings.TrimSpace(token))
+	}
+	if u.Kind == "message" && u.Contact != nil {
+		if done, err := s.inviteContact(ctx, ic, u.Contact); done || err != nil {
+			return err
+		}
+	}
+	// The contact a sign-up asked for (chat_signup.go), before an agent's.
+	if u.Kind == "message" && u.Contact != nil && user == uuid.Nil {
+		if done, err := s.chatSignupContact(ctx, sc, u.Contact); done || err != nil {
 			return err
 		}
 	}
@@ -227,31 +261,83 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 			return err
 		}
 	}
+	// The website's t.me/<bot>?start=signup link (chat_signup.go).
+	if strings.TrimSpace(strings.TrimPrefix(in.Text, "/start")) == "signup" && user == uuid.Nil {
+		if done, err := s.chatSignupMessage(ctx, sc, "start", ""); done || err != nil {
+			return err
+		}
+	}
 	// A link being opened: t.me/<bot>?start=<code> arrives as "/start <code>".
 	if code, ok := strings.CutPrefix(in.Text, "/start "); ok {
 		return s.tgRedeem(ctx, u, strings.TrimSpace(code))
 	}
 	// An invoice's buttons, which its customer may use (invoice_chat.go).
+	payload := ""
 	if u.Kind == "callback" {
-		payload, ok, err := tg.ResolveCallback(ctx, u.FromID, u.CallbackData)
+		p, ok, err := tg.ResolveCallback(ctx, u.FromID, u.CallbackData)
 		if err != nil {
 			return err
 		}
-		if ok {
+		if payload = p; ok {
 			if done, err := s.invoicePress(ctx, tg, reach.Telegram, addr, payload); done || err != nil {
+				return err
+			}
+			// A rider's buttons (dispatch.go).
+			if done, err := s.riderPress(ctx, tg, reach.Telegram, addr, payload); done || err != nil {
+				return err
+			}
+			if done, err := s.supplierPress(ctx, tg, reach.Telegram, addr, payload); done || err != nil {
 				return err
 			}
 		}
 	}
 	if user == uuid.Nil {
+		// A rider's photo or location at the door (dispatch.go).
+		if u.Photo != nil || u.Location != "" {
+			rin := whatsapp.Inbound{Type: "image", Location: u.Location}
+			if u.Photo != nil {
+				rin.Image = &whatsapp.Media{ID: u.Photo.FileID, MimeType: u.Photo.MimeType}
+			}
+			if done, err := s.riderMedia(ctx, &chat{ch: tg, addr: addr, in: rin}, reach.Telegram); done || err != nil {
+				return err
+			}
+		}
 		if done, err := s.reachStopStart(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderJobsWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderDeliveryWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.supplierWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.keyGuard(ctx, &chat{ch: tg, addr: addr, lang: langChoice{Tag: sc.lang}}, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.chatInviteMessage(ctx, ic, in.Text, payload); done || err != nil {
+			return err
+		}
+		if done, err := s.chatSignupMessage(ctx, sc, in.Text, payload); done || err != nil {
 			return err
 		}
 		if done, err := s.reachAbout(ctx, tg, reach.Telegram, addr); done || err != nil {
 			return err
 		}
+		if s.signupOn(tg) {
+			if !s.limiter("tg-unbound:"+addr, 10*time.Minute, 2).Allow() {
+				return nil
+			}
+			return s.signupOffer(ctx, sc, in.Text)
+		}
 		return s.tgUnbound(ctx, addr, in.Text)
 	}
+	start := false
 	switch {
 	case u.Kind == "callback":
 		payload, ok, err := tg.ResolveCallback(ctx, u.FromID, u.CallbackData)
@@ -269,13 +355,23 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 		// A photo, its caption as the text (a product to add, a logo).
 		in.Type = "image"
 		in.Image = &whatsapp.Media{ID: u.Photo.FileID, MimeType: u.Photo.MimeType}
+	case u.Document != nil:
+		// A file, its caption as the text (a list for a table).
+		in.Type = "document"
+		in.Document = &whatsapp.Media{ID: u.Document.FileID, MimeType: u.Document.MimeType, Name: u.Document.Name}
+	case u.Location != "":
+		// A location shared: a clock-in carries it (staff_clock.go), as
+		// on WhatsApp.
+		in.Type, in.Text, in.Location = "location", "", u.Location
 	case in.Text == "":
-		return nil // a sticker, a location: nothing to act on
+		return nil // a sticker: nothing to act on
 	default:
 		// Telegram's commands are /help, /approvals...: read as the words.
+		// "/start" is help, unless it brings back a business's updates.
+		start = strings.HasPrefix(in.Text, "/") && reachWord(in.Text) == "start"
 		in.Text = tgCommandWords(in.Text, tg.Config.BotUsername)
 	}
-	return s.converse(ctx, &chat{ch: tg, addr: addr, in: in}, user)
+	return s.converse(ctx, &chat{ch: tg, addr: addr, in: in, start: start}, user)
 }
 
 // tgCommandWords reads "/help" (or "/help@bot", or "/start" with nothing
@@ -443,4 +539,18 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 	m := whatsapp.AlertMessage(name, kind, title, body, l, detail)
 	_, err = s.Telegram.Send(ctx, addr, whatsapp.Message{Text: m.Text})
 	return err
+}
+
+// reachStartCode is the code of a business's updates link opened in
+// Telegram: "/start u_" and then the code, nothing else. A link code of
+// one's own account (IssueLinkCode) is 32 random base64url characters and
+// may itself begin "u_" (one in 4,096), so the prefix alone is not enough:
+// only "u_" and a whole updates code is one.
+func reachStartCode(text string) (string, bool) {
+	code, ok := strings.CutPrefix(text, "/start u_")
+	code = strings.TrimSpace(code)
+	if !ok || !reach.CodeRe.MatchString(code) {
+		return "", false
+	}
+	return code, true
 }

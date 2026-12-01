@@ -299,18 +299,25 @@ func parseKobo(s string) (int64, bool) {
 // Imported is what an upload added.
 type Imported struct {
 	Added   int `json:"added"`
-	Skipped int `json:"skipped"` // lines already in the log
+	Skipped int `json:"skipped"` // lines already in the log, or waiting
+	// Paired: lines recorded as the bank's confirmation of a transfer
+	// entered by hand (pairing.go); Waiting: lines that wait for a person
+	// to say whether they are one.
+	Paired  int `json:"paired"`
+	Waiting int `json:"waiting"`
 }
 
 // ImportStatement adds a statement's lines to the log as statement
 // entries on channel ("gtbank/current"), skipping lines already there,
-// and remembers the columns for the channel's next upload.
+// pairs money in with the transfers entered by hand on that channel
+// (pairing.go), and remembers the columns for the channel's next upload.
 func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by string, cols StatementFormat, lines []Line) (Imported, error) {
 	if !channelRe.MatchString(channel) {
 		return Imported{}, fmt.Errorf("%w: name the account the statement is for, such as gtbank/current", ErrInvalid)
 	}
 	var out Imported
 	err := db.InTenantTx(ctx, l.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		entries := make([]Entry, 0, len(lines))
 		for _, ln := range lines {
 			amount, dir := ln.AmountKobo, "in"
 			if amount < 0 {
@@ -326,6 +333,30 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 			if e.Reference == "" {
 				e.Reference = "-"
 			}
+			entries = append(entries, e)
+		}
+		plan, err := l.pair(ctx, tx, tenant, channel, entries)
+		if err != nil {
+			return err
+		}
+		for i, e := range entries {
+			switch p := plan[i]; {
+			case p.skip:
+				out.Skipped++
+				continue
+			case len(p.ask) > 0:
+				if err := l.wait(ctx, tx, tenant, channel, by, e, p.ask); err != nil {
+					return err
+				}
+				out.Waiting++
+				continue
+			case p.confirms != uuid.Nil:
+				if err := l.confirm(ctx, tx, tenant, &e, p.confirms); err != nil {
+					return err
+				}
+				out.Paired++
+				continue
+			}
 			_, fresh, err := l.RecordTx(ctx, tx, tenant, e)
 			if err != nil {
 				return err
@@ -336,7 +367,7 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 				out.Skipped++
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO money_statement_formats (tenant_id, channel, columns) VALUES ($1, $2, $3)
+		_, err = tx.Exec(ctx, `INSERT INTO money_statement_formats (tenant_id, channel, columns) VALUES ($1, $2, $3)
 			ON CONFLICT (tenant_id, channel) DO UPDATE SET columns = $3, updated_at = now()`, tenant, channel, cols)
 		return err
 	})
@@ -358,6 +389,11 @@ func StatementColumns(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel 
 // that cash moves through: "gtbank/current", "cash", "petty-cash".
 var channelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,40}(/[a-z0-9][a-z0-9_.-]{0,40})?$`)
 
+// ValidChannel reports whether a name may name an account statements are
+// uploaded for (gtbank/current), as a transfer entered by hand names the
+// account it went into.
+func ValidChannel(name string) bool { return channelRe.MatchString(name) }
+
 // Entered is cash or an expense a person enters.
 type Entered struct {
 	Kind        string    `json:"kind"`      // cash or expense
@@ -367,6 +403,11 @@ type Entered struct {
 	Description string    `json:"description"`
 	Vendor      string    `json:"vendor,omitempty"`
 	Category    string    `json:"category,omitempty"`
+	// LabelID is an expense's label (spend_labels), found or made by the
+	// caller; Category is then the label's name, kept as it is
+	// (docs/spec/what-a-business-buys.md §5.4). Without one an expense is
+	// Not labelled, and Category free words, lowered.
+	LabelID *uuid.UUID `json:"label_id,omitempty"`
 	// Channel is where the money moved: "cash" (the default) or an
 	// account ("gtbank/current").
 	Channel string `json:"channel,omitempty"`
@@ -375,7 +416,17 @@ type Entered struct {
 }
 
 // Enter writes cash or an expense a person entered, once per key.
-func (l *Log) Enter(ctx context.Context, tenant uuid.UUID, by string, in Entered) (uuid.UUID, bool, error) {
+func (l *Log) Enter(ctx context.Context, tenant uuid.UUID, by string, in Entered) (id uuid.UUID, fresh bool, err error) {
+	err = db.InTenantTx(ctx, l.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		id, fresh, err = l.EnterTx(ctx, tx, tenant, by, in)
+		return err
+	})
+	return id, fresh, err
+}
+
+// EnterTx is Enter in the caller's transaction, where an expense's label
+// was found or made.
+func (l *Log) EnterTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string, in Entered) (uuid.UUID, bool, error) {
 	switch in.Kind {
 	case "cash":
 		if in.Direction != "in" && in.Direction != "out" {
@@ -388,6 +439,9 @@ func (l *Log) Enter(ctx context.Context, tenant uuid.UUID, by string, in Entered
 	}
 	if in.AmountKobo <= 0 {
 		return uuid.Nil, false, fmt.Errorf("%w: the amount is more than zero", ErrInvalid)
+	}
+	if in.AmountKobo > MaxEnteredKobo {
+		return uuid.Nil, false, fmt.Errorf("%w: the amount is at most ₦1,000,000,000; check it and enter it again", ErrInvalid)
 	}
 	if strings.TrimSpace(in.Description) == "" {
 		return uuid.Nil, false, fmt.Errorf("%w: say what it was for", ErrInvalid)
@@ -410,7 +464,14 @@ func (l *Log) Enter(ctx context.Context, tenant uuid.UUID, by string, in Entered
 	}
 	amount := in.AmountKobo
 	when := in.When
-	return l.Record(ctx, tenant, Entry{Direction: in.Direction, Kind: in.Kind, Status: "settled", Channel: in.Channel, Reference: "entered:" + clip(ref, 180),
+	category := strings.ToLower(strings.TrimSpace(in.Category))
+	if in.LabelID != nil {
+		if in.Kind != "expense" {
+			return uuid.Nil, false, fmt.Errorf("%w: only an expense takes a label", ErrInvalid)
+		}
+		category = strings.TrimSpace(in.Category)
+	}
+	return l.RecordTx(ctx, tx, tenant, Entry{Direction: in.Direction, Kind: in.Kind, Status: "settled", Channel: in.Channel, Reference: "entered:" + clip(ref, 180),
 		AmountKobo: &amount, OccurredAt: &when, Source: "entered", Description: strings.TrimSpace(in.Description), Vendor: strings.TrimSpace(in.Vendor),
-		Category: strings.ToLower(strings.TrimSpace(in.Category)), EnteredBy: by})
+		Category: category, LabelID: in.LabelID, EnteredBy: by})
 }

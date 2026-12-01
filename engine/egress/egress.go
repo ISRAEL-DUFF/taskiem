@@ -8,12 +8,14 @@ package egress
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,12 +62,18 @@ type Guard struct {
 	// Blocked decides whether an address is off limits. Defaults to
 	// BlockedAddr; tests can loosen it to reach httptest servers.
 	Blocked func(netip.Addr) bool
-	// Loopback lets one purpose reach loopback on one port: an operator
+	// Loopback lets one purpose reach loopback on its ports: an operator
 	// pointing a connector at a fake provider on the same machine (browser
-	// tests; "connector:termii" -> "12727"). The policy's host allow-list
-	// still applies, and nothing else private becomes reachable.
+	// tests; "connector:termii" -> "12727", or "12828,12829" for a
+	// connector whose live and test hosts are both fakes). The policy's
+	// host allow-list still applies, and nothing else private becomes
+	// reachable.
 	Loopback map[string]string
 	Timeout  time.Duration
+	// TLS, when set, is the TLS configuration of Client's connections:
+	// tests trust their own httptest TLS server's certificate with it.
+	// Nil is Go's default (the system's roots).
+	TLS *tls.Config
 	// Upstream is the explicit CONNECT proxy this guard's connections
 	// leave through; nil uses the process-wide one (SetUpstream), if any.
 	// Loopback exceptions are dialled directly.
@@ -83,7 +91,7 @@ func (g *Guard) upstream() *Upstream {
 // port.
 func (g *Guard) loopbackOK(p Policy, a netip.Addr, port string) bool {
 	want, ok := g.Loopback[p.Purpose]
-	return ok && want != "" && want == port && a.Unmap().IsLoopback()
+	return ok && want != "" && port != "" && slices.Contains(strings.Split(want, ","), port) && a.Unmap().IsLoopback()
 }
 
 func (g *Guard) resolver() Resolver {
@@ -217,11 +225,17 @@ func (g *Guard) Client(p Policy, timeout time.Duration) *http.Client {
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			return g.DialContext(ctx, p, network, addr)
 		},
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          10,
-		IdleConnTimeout:       30 * time.Second,
+		ForceAttemptHTTP2: true,
+		// Callers build a client per call (a step, a host.fetch) and drop
+		// it, so a connection kept for reuse never is: it would only stay
+		// open, with its goroutines, until an idle timeout (F80). Each
+		// connection closes with its response instead.
+		DisableKeepAlives:     true,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: timeout,
+	}
+	if g.TLS != nil {
+		tr.TLSClientConfig = g.TLS.Clone()
 	}
 	return &http.Client{
 		Transport: tr,

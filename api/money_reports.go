@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 )
 
@@ -20,6 +21,7 @@ import (
 func (s *Server) moneyReportRoutes(r chi.Router) {
 	read := s.need(PermInvoiceRead)
 	r.With(read).Get("/money/summary", s.moneySummary)
+	r.With(read).Get("/money/spending", s.moneySpending)
 	r.With(read).Get("/money/exports/{kind}", s.moneyExport)
 }
 
@@ -65,16 +67,27 @@ func (s *Server) moneySummary(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var sum moneyreport.Summary
+	// Riders' days (dispatch D4): deliveries, cash at the door, what each
+	// owes; left out with no riders' activity.
+	var out struct {
+		moneyreport.Summary
+		Riders []dispatch.RiderDay `json:"riders,omitempty"`
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		tenant := principalFrom(r.Context()).TenantID
 		var err error
-		sum, err = moneyreport.Summarise(r.Context(), tx, principalFrom(r.Context()).TenantID, from, to)
+		if out.Summary, err = moneyreport.Summarise(r.Context(), tx, tenant, from, to); err != nil {
+			return err
+		}
+		if s.Dispatch != nil {
+			out.Riders, err = s.Dispatch.RiderDaysTx(r.Context(), tx, tenant, from, to)
+		}
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sum)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // moneyExport serves GET /v1/money/exports/{log|invoices|journal} as a
@@ -132,4 +145,26 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(buf.Bytes())
+}
+
+// moneySpending serves GET /v1/money/spending: a period's spending by
+// label, what it bought (to sell or make with, to keep, running costs),
+// and profit, which leaves out what was bought to keep
+// (docs/spec/what-a-business-buys.md §5.4).
+func (s *Server) moneySpending(w http.ResponseWriter, r *http.Request) {
+	from, to, err := period(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var out moneyreport.Spending
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		out, err = moneyreport.SpendingOf(r.Context(), tx, principalFrom(r.Context()).TenantID, from, to)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

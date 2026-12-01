@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
@@ -36,6 +37,10 @@ type PaymentIn struct {
 	// counts towards (moneylog.Counting.Add): the order's own rule then
 	// decides (one payment, so it is refused while that one stands).
 	Add bool
+	// Account is the one-time account number given for the order that
+	// the money was paid into (N3): marked paid with the payment, which
+	// also says the order was paid by bank transfer (refunds by hand).
+	Account *uuid.UUID
 }
 
 // Counted is what counting a payment towards an order did. Pass it to
@@ -47,9 +52,15 @@ type Counted struct {
 	PaymentID uuid.UUID
 	// Became is true when this payment moved the order to paid.
 	Became bool
+	// Step is true when this payment completed a later step (a balance, an
+	// instalment) on an order paid before (fronts F5): its run is told,
+	// with the step's number in the signal's key.
+	Step bool
 	// wake: the paid flow starts the order's run (start) or wakes the run
 	// waiting for its payment (!start).
 	wake, start bool
+	// stepKobo is what the completed step asked.
+	stepKobo int64
 }
 
 // OrderPayment is a payment counted towards an order, or the undoing of
@@ -75,13 +86,37 @@ type OrderPayment struct {
 // acceptance waits for its payment link to be made first: its workflow
 // sends the link and waits for it.
 func (x Order) Matchable() bool {
-	return x.PaidAt == nil && (x.Kind == "order" || x.Kind == "booking") && x.Payable() >= 100 &&
-		(x.Status == "awaiting_payment" || x.Payment == "none" && (x.Status == "received" || x.Status == "accepted"))
+	// A later step (a balance, an instalment) waits for its money while
+	// the order stands (fronts F5).
+	if x.PayToKobo != nil {
+		switch x.Status {
+		case "refunded", "refund_due", "cancelled", "declined", "expired":
+			return false
+		}
+		return true
+	}
+	if x.PaidAt != nil || x.Kind == "enquiry" || x.Kind == "callback" || x.Payable() < 100 {
+		return false
+	}
+	switch x.Payment {
+	case "none":
+		return x.Status == "received" || x.Status == "accepted"
+	case "on_delivery":
+		// Paid at the door (dispatch D4), or before: until it is completed.
+		switch x.Status {
+		case "received", "accepted", "awaiting_payment", "dispatched", "on_the_way", "arrived":
+			return true
+		}
+		return false
+	}
+	return x.Status == "awaiting_payment"
 }
 
 // matchableSQL is Matchable in SQL.
-const matchableSQL = `paid_at IS NULL AND kind IN ('order', 'booking') AND COALESCE(deposit_kobo, total_kobo) >= 100
-	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted'))`
+const matchableSQL = `(pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
+	OR pay_to_kobo IS NULL AND paid_at IS NULL AND kind NOT IN ('enquiry', 'callback') AND COALESCE(deposit_kobo, total_kobo) >= 100
+	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted')
+	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived')))`
 
 // CountPayment counts a payment towards the order with this reference, in
 // the caller's transaction, and moves the order to paid when it is not
@@ -117,6 +152,12 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return c, err
 	}
+	if p.Account != nil {
+		if _, err := tx.Exec(ctx, `UPDATE customer_invoice_accounts SET status = 'paid', updated_at = now() WHERE tenant_id = $1 AND id = $2 AND order_id = $3`,
+			tenant, *p.Account, c.Order.ID); err != nil {
+			return c, err
+		}
+	}
 	if k.Already {
 		return c, o.open(ctx, tx, tenant, &c.Order)
 	}
@@ -130,34 +171,46 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 // it moved from (nil when it was paid already).
 func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *Counted, p PaymentIn) (*string, error) {
 	ord := c.Order
-	if p.EntryID != nil {
-		paidBy, err := moneylog.OrderParts.Paid(ctx, tx, ord.ID)
-		if err != nil {
-			return nil, err
-		}
-		if paidBy {
-			var same bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = $1 AND p.entry_id = $2 AND p.undoes IS NULL
-				AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id))`, ord.ID, *p.EntryID).Scan(&same); err != nil {
-				return nil, err
-			}
-			if same {
-				return nil, fmt.Errorf("%w: %s is already paid by this payment; an order takes one payment", ErrDecision, ord.Reference)
-			}
-			return nil, fmt.Errorf("%w: %s is already paid by another payment", ErrDecision, ord.Reference)
-		}
-	}
-	if ord.Kind != "order" && ord.Kind != "booking" {
+	if ord.Kind == "enquiry" || ord.Kind == "callback" {
 		return nil, fmt.Errorf("%w: %s takes no payment", ErrDecision, ord.Reference)
 	}
-	if p.AmountKobo < ord.Payable() {
-		return nil, fmt.Errorf("%w: %s is less than the %s due on %s", ErrDecision, FormatNaira(p.AmountKobo), FormatNaira(ord.Payable()), ord.Reference)
+	// A later step on an order paid before (fronts F5): each payment is a
+	// part of it, and the one that reaches it completes it.
+	if ord.PayToKobo != nil {
+		if ord.Status == "refunded" || ord.Status == "refund_due" || ord.Status == "cancelled" || ord.Status == "declined" {
+			return nil, fmt.Errorf("%w: %s is not waiting for a payment (%s)", ErrDecision, ord.Reference, strings.ReplaceAll(ord.Status, "_", " "))
+		}
+		if ord.PaidKobo+p.AmountKobo < *ord.PayToKobo {
+			return nil, audit(ctx, tx, tenant, "storefront.order_part_paid", ord.Reference, map[string]any{"amount_kobo": p.AmountKobo, "how": p.How, "by": p.By})
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET pay_to_kobo = NULL, pay_step_kobo = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID); err != nil {
+			return nil, err
+		}
+		c.Step, c.wake = true, true
+		if ord.PayStepKobo != nil {
+			c.stepKobo = *ord.PayStepKobo
+		}
+		return nil, audit(ctx, tx, tenant, "storefront.order_step_paid", ord.Reference, map[string]any{"amount_kobo": p.AmountKobo, "step": ord.PaySeq, "how": p.How, "by": p.By})
 	}
 	if ord.PaidAt != nil {
-		return nil, nil
+		if p.EntryID == nil {
+			// Its own payment check came first.
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%w: %s is already paid, and asks for nothing more", ErrDecision, ord.Reference)
 	}
 	if !ord.Matchable() {
 		return nil, fmt.Errorf("%w: %s is not waiting for a payment (%s)", ErrDecision, ord.Reference, strings.ReplaceAll(ord.Status, "_", " "))
+	}
+	// An order paid in shares never takes more than is left: money over it
+	// is the payer's, to be sent back.
+	if ord.PaidInShares && ord.PaidKobo+p.AmountKobo > ord.Payable() {
+		return nil, fmt.Errorf("%w: %s has %s left to pay", ErrDecision, ord.Reference, FormatNaira(max(ord.Payable()-ord.PaidKobo, 0)))
+	}
+	// Less than the deposit or the total: a part, counted; the order waits
+	// for the rest.
+	if ord.PaidKobo+p.AmountKobo < ord.Payable() {
+		return nil, audit(ctx, tx, tenant, "storefront.order_part_paid", ord.Reference, map[string]any{"amount_kobo": p.AmountKobo, "how": p.How, "by": p.By})
 	}
 	decided := ord.DecidedAt != nil
 	next := ord.Status
@@ -183,7 +236,7 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 		tenant, ord.ID, next); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE storefront_holds SET expires_at = NULL WHERE reference = $1`, ord.Reference); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = NULL WHERE reference = $1`, ord.Reference); err != nil {
 		return nil, err
 	}
 	if err := audit(ctx, tx, tenant, "storefront.order_paid", ord.Reference, map[string]any{"total_kobo": ord.Payable(), "how": p.How, "by": p.By}); err != nil {
@@ -197,14 +250,44 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 // payment commits: its run starts, or the run waiting for its payment is
 // woken. Nothing when the payment did not move the order to paid.
 func (o *Orders) Paid(ctx context.Context, tenant uuid.UUID, c Counted) error {
-	if !c.Became || !c.wake {
+	if c.Became && o.AfterPaid != nil {
+		// Dispatch tells a rider at the door (D4).
+		if err := o.AfterPaid(ctx, tenant, c.Order); err != nil {
+			o.log().Warn("storefront: after a payment", "reference", c.Order.Reference, "err", err)
+		}
+	}
+	if c.Became && c.Order.Kind == "chat" {
+		// An order confirmed from a customer's message (phase 2): paid by
+		// transfer, its stock goes now, and the customer is told in their
+		// thread.
+		if _, err := o.LowerStock(ctx, tenant, c.Order.Reference); err != nil {
+			o.log().Warn("storefront: lowering a paid chat order's stock", "reference", c.Order.Reference, "err", err)
+		}
+		// Paid at the door, dispatch tells them (D4).
+		if o.ChatNotify != nil && c.Order.Payment != "on_delivery" {
+			text := lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.chat_paid", "reference", c.Order.Reference)
+			if err := o.ChatNotify(ctx, tenant, c.Order, text); err != nil {
+				o.log().Warn("storefront: telling a customer their order is paid", "reference", c.Order.Reference, "err", err)
+			}
+		}
+		return nil
+	}
+	if !c.Became && !c.Step || !c.wake {
 		return nil
 	}
 	if c.start {
 		return o.startRun(ctx, tenant, c.Order.Reference)
 	}
-	_, _, err := o.Signal(ctx, tenant, "prod", PaymentSignal, c.Order.Reference, "paid:"+c.Order.Reference,
-		map[string]any{"reference": c.Order.Reference, "status": "paid"})
+	// The signal says what this step asked and what is left (fronts F5):
+	// a workflow waits for a deposit, then later for the balance.
+	key := "paid:" + c.Order.Reference
+	asked := c.Order.Payable()
+	if c.Step {
+		key = fmt.Sprintf("paid:%s:%d", c.Order.Reference, c.Order.PaySeq)
+		asked = c.stepKobo
+	}
+	_, _, err := o.Signal(ctx, tenant, "prod", PaymentSignal, c.Order.Reference, key,
+		map[string]any{"reference": c.Order.Reference, "status": "paid", "amount_kobo": asked, "balance_kobo": c.Order.BalanceKobo()})
 	return err
 }
 
@@ -216,20 +299,44 @@ func ForCheckout(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel, ref 
 	}
 	var reference string
 	err := tx.QueryRow(ctx, `SELECT o.reference FROM storefront_orders o
-		LEFT JOIN storefront_actions a ON a.storefront_id = o.storefront_id AND a.kind = o.kind
-		WHERE o.tenant_id = $1 AND o.payment_ref = $2 AND 'paystack/' || COALESCE(NULLIF(a.options->>'connection', ''), 'main') = $3`, tenant, ref, channel).Scan(&reference)
+		LEFT JOIN storefront_actions a ON a.id = o.action_id
+		WHERE o.tenant_id = $1 AND o.payment_ref = $2 AND `+channelSQL+` = $3`, tenant, ref, channel).Scan(&reference)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoOrder
 	}
 	return reference, err
 }
 
-// checkoutChannel is the money log channel of a form's payments.
+// channelSQL is checkoutChannel in SQL, over a form's options (a).
+const channelSQL = `CASE WHEN COALESCE(a.options->>'connection', '') LIKE '%/%' THEN a.options->>'connection'
+	ELSE 'paystack/' || COALESCE(NULLIF(a.options->>'connection', ''), 'main') END`
+
+// checkoutChannel is the money log channel of a form's payments: its
+// connection as connector/name; a bare name is Paystack's, as forms named
+// it before any other rail could take their payments.
 func checkoutChannel(connection string) string {
+	if strings.Contains(connection, "/") {
+		return connection
+	}
 	if connection == "" {
 		connection = "main"
 	}
 	return "paystack/" + connection
+}
+
+// paystackConnection is the Paystack connection a form's card payments
+// use, and false when the form's connection is another rail's, which
+// takes payment by bank transfer only.
+func paystackConnection(connection string) (string, bool) {
+	c, name, ok := strings.Cut(checkoutChannel(connection), "/")
+	return name, ok && c == "paystack"
+}
+
+// PaysByCard is whether a form's connection takes card payments through
+// Taskiem's pay links (so an order's shares can each have one).
+func PaysByCard(connection string) bool {
+	_, card := paystackConnection(connection)
+	return card
 }
 
 // Matchables lists the tenant's orders that can still be paid, newest
@@ -307,14 +414,15 @@ func (o *Orders) UndoPayment(ctx context.Context, tx pgx.Tx, tenant, payment uui
 			if err := tx.QueryRow(ctx, `SELECT from_status, woke_run FROM storefront_order_payments WHERE id = $1`, p.ID).Scan(&from, &woke); err != nil {
 				return nil, err
 			}
+			if woke {
+				return nil, fmt.Errorf("%w: %s went on with this payment (its workflow was started or told it was paid); cancel or refund the order instead", ErrDecision, ord.Reference)
+			}
 			if from != nil {
 				want := *from
 				if want == "accepted" {
 					want = "paid"
 				}
 				switch {
-				case woke:
-					return nil, fmt.Errorf("%w: %s went on with this payment (its workflow was started or told it was paid); cancel or refund the order instead", ErrDecision, ord.Reference)
 				case *from == "awaiting_payment":
 					return nil, fmt.Errorf("%w: %s was waiting for its checkout payment, which this payment completed; cancel or refund the order instead", ErrDecision, ord.Reference)
 				case ord.Status != want:

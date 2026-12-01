@@ -6,8 +6,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -70,6 +68,8 @@ Usage:
   taskiem serve [--role ROLE]        run an engine role: api, edge, orchestrator, scheduler, worker, all (default)
   taskiem bootstrap --tenant NAME --email EMAIL
                                      create the first tenant and its owner (password from $TASKIEM_BOOTSTRAP_PASSWORD)
+  taskiem push keys [--subject ADDRESS]
+                                     make the VAPID keys for chat push (put them in TASKIEM_VAPID_*)
   taskiem audit verify FILE          verify an audit export (GET /v1/audit/export) offline
   taskiem passkeys reset --email EMAIL
                                      remove someone's passkeys when no owner can (recovery; audited)
@@ -94,9 +94,12 @@ Usage:
                                      send one test message through the platform's SMS or mail (docs/messages.md)
   taskiem whatsapp templates [list | submit NAME|all | check]
                                      the platform number's WhatsApp templates: their statuses, submit them to Meta, check now (docs/whatsapp.md)
+  taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]
+                                     Taskiem's own iswallet client's subscription: make it and print its secret, read its health, remove it (docs/runbooks/iswallet-platform.md)
   taskiem canary setup|probe|run     set up and run the synthetic end-to-end probe (docs/reliability.md)
   taskiem media check TENANT_ID      round trip through a tenant's Xenibase storage (docs/media.md)
   taskiem healthcheck [ADDR]         probe the local API, or ADDR's /readyz (container health checks)
+  taskiem scram-verifier             read a password on stdin, print its SCRAM-SHA-256 verifier (for CREATE ROLE)
   taskiem version                    print the version
 
 diff, deploy, promote, runs and connector push use $TASKIEM_URL (default http://localhost:8080) and an
@@ -169,16 +172,22 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return statusCmd(context.Background(), args[1:], stdout)
 	case "operators":
 		return operatorsCmd(context.Background(), args[1:], stdout)
+	case "push":
+		return pushCmd(args[1:], stdout)
 	case "messages":
 		return messagesCmd(context.Background(), args[1:], stdout)
 	case "whatsapp":
 		return whatsappCmd(context.Background(), args[1:], stdout)
+	case "iswallet":
+		return iswalletCmd(context.Background(), args[1:], stdout)
 	case "canary":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return canaryCmd(ctx, args[1:], stdout)
 	case "healthcheck":
 		return healthcheck(args[1:])
+	case "scram-verifier":
+		return scramVerifierCmd(os.Stdin, stdout)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return nil
@@ -204,7 +213,17 @@ func migrate(args []string, stdout io.Writer) error {
 	if *dsn == "" {
 		return errors.New("migrate: --dsn or TASKIEM_DATABASE_URL is required")
 	}
-	results, err := db.Migrate(context.Background(), *dsn)
+	// How long each statement may wait for a lock before the migration
+	// fails (and the Job retries): never long enough to stall live pods.
+	lockTimeout := db.DefaultLockTimeout
+	if v := os.Getenv("TASKIEM_MIGRATE_LOCK_TIMEOUT"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 || d > time.Hour {
+			return fmt.Errorf("TASKIEM_MIGRATE_LOCK_TIMEOUT must be a duration from 0 (no limit) to 1h, not %q", v)
+		}
+		lockTimeout = d
+	}
+	results, err := db.MigrateWith(context.Background(), *dsn, lockTimeout)
 	if err != nil {
 		return err
 	}
@@ -213,6 +232,16 @@ func migrate(args []string, stdout io.Writer) error {
 	}
 	for _, r := range results {
 		fmt.Fprintf(stdout, "migrate: applied %s (%s)\n", r.Source.Path, r.Duration.Round(1e6))
+	}
+	// The pods' own login (the Helm chart's migrate Job passes the pods'
+	// TASKIEM_DATABASE_URL here): made a member of taskiem_app, never the
+	// owner (docs/kubernetes.md#database-logins).
+	if appDSN := os.Getenv("TASKIEM_APP_DATABASE_URL"); appDSN != "" {
+		login, err := db.EnsureAppLogin(context.Background(), *dsn, appDSN)
+		if err != nil {
+			return fmt.Errorf("migrate: TASKIEM_APP_DATABASE_URL: %w", err)
+		}
+		fmt.Fprintf(stdout, "migrate: %s signs in as a member of taskiem_app\n", login)
 	}
 	return nil
 }
@@ -332,13 +361,18 @@ func passkeysCmd(args []string, stdout io.Writer) error {
 }
 
 func auditCmd(args []string, stdout io.Writer) error {
-	usage := errors.New("usage: taskiem audit verify [--anchors FILE [--key BASE64]] FILE (an export from GET /v1/audit/export; - for stdin)")
+	usage := errors.New("usage: taskiem audit verify [--anchors FILE (--key BASE64 [--key BASE64 ...] | --unsigned-ok)] FILE (an export from GET /v1/audit/export; - for stdin)")
 	if len(args) < 1 || args[0] != "verify" {
 		return usage
 	}
 	fs := flag.NewFlagSet("audit verify", flag.ContinueOnError)
 	anchorsFile := fs.String("anchors", "", "anchors to check the export against: the JSON lines delivered outside the database, or GET /v1/audit/anchors")
-	key := fs.String("key", "", "the anchor public key (base64), from GET /v1/audit/anchors")
+	var keys []string
+	fs.Func("key", "an anchor public key (base64), from GET /v1/audit/anchors; repeat it for each retired key (TASKIEM_ANCHOR_PUBLIC_KEYS is read too)", func(v string) error {
+		keys = append(keys, v)
+		return nil
+	})
+	unsignedOK := fs.Bool("unsigned-ok", false, "compare the export with the anchors without checking who signed them")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -373,24 +407,26 @@ func auditCmd(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var pub ed25519.PublicKey
-	if *key != "" {
-		b, err := base64.StdEncoding.DecodeString(*key)
-		if err != nil || len(b) != ed25519.PublicKeySize {
-			return errors.New("audit verify: --key must be a base64 Ed25519 public key")
-		}
-		pub = b
+	pubs, err := audit.ParsePublicKeys(strings.Join(append(keys, os.Getenv("TASKIEM_ANCHOR_PUBLIC_KEYS")), ","))
+	if err != nil {
+		return fmt.Errorf("audit verify: --key and TASKIEM_ANCHOR_PUBLIC_KEYS must be base64 Ed25519 public keys: %w", err)
 	}
-	res, err := audit.VerifyWithAnchors(r, anchors, pub)
+	if len(pubs) == 0 && !*unsignedOK {
+		return errors.New("audit verify: nothing was verified: without --key no anchor's signature can be checked, and anyone could have written the anchors file. Give the anchor public key with --key (and each retired one), or pass --unsigned-ok to compare without checking signatures")
+	}
+	res, err := audit.VerifyWithAnchors(r, anchors, pubs...)
 	if err != nil {
 		return err
 	}
 	if res.FirstBroken != 0 {
 		return fmt.Errorf("audit chain BROKEN at entry %d: %s", res.FirstBroken, res.Reason)
 	}
-	signed := "signatures not checked (no --key)"
-	if pub != nil {
-		signed = "every signature checked"
+	if len(anchors) == 0 && res.Entries > 0 {
+		return fmt.Errorf("audit verify: no anchors in %s: the chain's %d entries link up, but nothing shows it was not rewritten", *anchorsFile, res.Entries)
+	}
+	signed := "every signature checked"
+	if len(pubs) == 0 {
+		signed = "signatures NOT checked: this shows only that the export and the anchors file agree, not who made the anchors"
 	}
 	fmt.Fprintf(stdout, "audit chain intact: %d entries, and it matches all %d anchors (%s)\n", res.Entries, res.Anchors, signed)
 	return nil

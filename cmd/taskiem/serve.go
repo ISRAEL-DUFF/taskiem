@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,8 +30,12 @@ import (
 	emailconn "github.com/israel-duff/taskiem/connectors/email"
 	formconn "github.com/israel-duff/taskiem/connectors/form"
 	invconn "github.com/israel-duff/taskiem/connectors/invoices"
+	linkconn "github.com/israel-duff/taskiem/connectors/link"
 	"github.com/israel-duff/taskiem/connectors/notify"
+	payconn "github.com/israel-duff/taskiem/connectors/payments"
+	ridersconn "github.com/israel-duff/taskiem/connectors/riders"
 	schconn "github.com/israel-duff/taskiem/connectors/schools"
+	stockconn "github.com/israel-duff/taskiem/connectors/stock"
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/alerts"
@@ -39,9 +44,11 @@ import (
 	"github.com/israel-duff/taskiem/engine/byok"
 	"github.com/israel-duff/taskiem/engine/canary"
 	"github.com/israel-duff/taskiem/engine/catalogue"
+	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/embed"
 	"github.com/israel-duff/taskiem/engine/embedsites"
@@ -50,19 +57,25 @@ import (
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/inmail"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/people"
+	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/publicweb"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/remote"
+	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/status"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
@@ -78,10 +91,28 @@ type config struct {
 	DSN, DBRole                       string
 	Listen, EdgeListen, MetricsListen string
 	KMS, LocalKey                     string
+	// AllowLocalKMS keeps the root key in the environment on a public
+	// HTTPS install (TASKIEM_ALLOW_LOCAL_KMS), which kms otherwise refuses.
+	AllowLocalKMS                     bool
 	OpenBaoAddr, OpenBaoToken, KMSKey string
-	ArchiveDir, WebDir                string
+	WebDir                            string
 	AnchorKey, AnchorDir              string
+	// AnchorPublicKeys are retired anchor keys' public halves
+	// (TASKIEM_ANCHOR_PUBLIC_KEYS): anchors made before the key was
+	// changed still verify with them.
+	AnchorPublicKeys                  string
 	SecureCookies, TrustProxy, Signup bool
+	// AppMinVersion is the lowest phone app version served (TASKIEM_APP_MIN_VERSION).
+	AppMinVersion string
+	// SupportEmail is where people write to Taskiem (TASKIEM_SUPPORT_EMAIL).
+	SupportEmail string
+	// AppGetURL is where people get the Taskiem app (TASKIEM_APP_GET_URL):
+	// a chat link's page and the shared number's answer to a customer.
+	AppGetURL string
+	// UpdateChatTemplate says Meta approved taskiem_update_chat
+	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE): updates outside WhatsApp's 24 hours
+	// then carry the business's chat link too.
+	UpdateChatTemplate bool
 	// PublicURL is where people reach the web app; passkeys are bound to it.
 	PublicURL, PasskeyRPID string
 	RequireAdminPasskeys   bool
@@ -91,11 +122,22 @@ type config struct {
 	HooksURL string
 	// SMTPURL and AlertFrom let alerts go out by email.
 	SMTPURL, AlertFrom string
-	Queues             []string
-	Cloud              cloudConfig
-	Connectors         builtin.Options
-	PoolSize           int32
-	LoginBurst         int
+	// Push is the VAPID key pair for chat push (TASKIEM_VAPID_PUBLIC_KEY,
+	// TASKIEM_VAPID_PRIVATE_KEY, TASKIEM_VAPID_SUBJECT): with none, no push is
+	// sent (docs/spec/chat-push.md).
+	Push push.Config
+	// FCM is the phone app's notifications (TASKIEM_FCM_CREDENTIALS, the
+	// Firebase service account's key; TASKIEM_FCM_CLIENT, the app's client
+	// values): with neither, the app is not notified (docs/spec/mobile-app-m4.md).
+	FCM *push.FCM
+	// AppLinks is the phone apps this server's links and passkeys belong to
+	// (TASKIEM_ANDROID_APP, TASKIEM_IOS_APP; docs/spec/mobile-app-m4.md N5).
+	AppLinks   api.AppLinks
+	Queues     []string
+	Cloud      cloudConfig
+	Connectors builtin.Options
+	PoolSize   int32
+	LoginBurst int
 	// Signup settings (docs/onboarding.md): signups per address a day
 	// (TASKIEM_SIGNUP_PER_ADDRESS), extra blocked email domains
 	// (TASKIEM_SIGNUP_BLOCKED_DOMAINS) and the help links' docs site
@@ -103,6 +145,13 @@ type config struct {
 	SignupPerAddress     int
 	SignupBlockedDomains []string
 	DocsURL              string
+	// Chat as a way in (docs/spec/chat-way-in.md): which channels offer
+	// sign-up and its limits, the terms people agree to, and how long a
+	// silent chat binding lasts before it is dormant.
+	ChatSignup         api.ChatSignupConfig
+	Terms              api.TermsConfig
+	BindingDormantDays int
+	ChatHistoryDays    int
 	// Public is the public host for storefronts and forms (public.go).
 	Public publicConfig
 	// Messages are SMS and email to people outside a tenant (messages.go).
@@ -133,11 +182,17 @@ type config struct {
 	// Xenibase is the platform's Xenibase for data tables
 	// (TASKIEM_XENIBASE_*, decision 0033); unset, tables answer 503.
 	Xenibase datatables.Platform
+	// ISWallet is Taskiem's own iswallet client (TASKIEM_ISWALLET_*,
+	// decision 0052): with a mode's key, any business can receive money
+	// with Taskiem in that mode.
+	ISWallet platformClient
 	// Keys tunes customer keys and the key job (TASKIEM_BYOK_*,
 	// TASKIEM_KEY_*; docs/byok.md).
 	Keys KeysConfig
 	// Shutdown is how the process stops on SIGTERM (docs/reliability.md).
 	Shutdown ShutdownConfig
+	// Wake is how workers are told of a new task (docs/spec/task-wake-ups.md).
+	Wake WakeConfig
 	// Status is the public status page and its admin API; Canary the
 	// synthetic end-to-end probe (docs/reliability.md).
 	Status StatusConfig
@@ -152,6 +207,29 @@ type config struct {
 type ShutdownConfig struct {
 	Delay       time.Duration // TASKIEM_SHUTDOWN_DELAY, default 0 (the chart sets 10s)
 	WorkerDrain time.Duration // TASKIEM_WORKER_DRAIN, default 30s
+}
+
+// WakeConfig is how workers are told of a new task
+// (docs/spec/task-wake-ups.md): after the scheduling transaction's commit,
+// at most once every Interval for a queue, or, with InTx, by the task
+// trigger inside the transaction as before decision 0067.
+type WakeConfig struct {
+	Interval time.Duration // TASKIEM_WAKE_INTERVAL, default 10ms
+	InTx     bool          // TASKIEM_WAKE_IN_TX, default false
+}
+
+func wakeConfig() (WakeConfig, error) {
+	c := WakeConfig{Interval: runtime.DefaultWakeInterval}
+	if v := os.Getenv("TASKIEM_WAKE_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Millisecond || d > time.Second {
+			return c, fmt.Errorf("TASKIEM_WAKE_INTERVAL must be a duration between 1ms and 1s, not %q", v)
+		}
+		c.Interval = d
+	}
+	var err error
+	c.InTx, err = envBool("TASKIEM_WAKE_IN_TX", false)
+	return c, err
 }
 
 func shutdownConfig() (ShutdownConfig, error) {
@@ -196,7 +274,11 @@ type KeysConfig struct {
 }
 
 func keysConfig() (KeysConfig, error) {
-	k := KeysConfig{CacheTTL: 5 * time.Minute, CheckInterval: time.Minute, DestroyAfter: 24 * time.Hour, AllowPrivate: envBool("TASKIEM_BYOK_ALLOW_PRIVATE", false)}
+	allowPrivate, err := envBool("TASKIEM_BYOK_ALLOW_PRIVATE", false)
+	if err != nil {
+		return KeysConfig{}, err
+	}
+	k := KeysConfig{CacheTTL: 5 * time.Minute, CheckInterval: time.Minute, DestroyAfter: 24 * time.Hour, AllowPrivate: allowPrivate}
 	for _, d := range []struct {
 		name     string
 		into     *time.Duration
@@ -287,40 +369,149 @@ func env(k, def string) string {
 	return def
 }
 
-func envBool(k string, def bool) bool {
-	v, ok := os.LookupEnv(k)
-	if !ok {
-		return def
+// envBool reads a boolean setting: true, false, 1, 0, yes, no, on or off,
+// in any case (and Go's t and f); unset or empty is def. Anything else is
+// an error naming the variable, so that a typo stops the process at start
+// instead of quietly turning a setting off (TASKIEM_SECURE_COOKIES=yes
+// once meant insecure cookies).
+func envBool(k string, def bool) (bool, error) {
+	v := strings.TrimSpace(os.Getenv(k))
+	switch strings.ToLower(v) {
+	case "":
+		return def, nil
+	case "true", "t", "1", "yes", "on":
+		return true, nil
+	case "false", "f", "0", "no", "off":
+		return false, nil
 	}
-	b, err := strconv.ParseBool(v)
-	return err == nil && b
+	return def, fmt.Errorf("%s must be true or false (1/0, yes/no, on/off), not %q", k, v)
+}
+
+// envBools returns a reader of boolean settings that keeps their errors in
+// *errs, for reading several in a struct literal; errors.Join(*errs...)
+// is nil when all of them parsed.
+func envBools(errs *[]error) func(k string, def bool) bool {
+	return func(k string, def bool) bool {
+		b, err := envBool(k, def)
+		if err != nil {
+			*errs = append(*errs, err)
+		}
+		return b
+	}
+}
+
+// envPositive reads a positive whole-number setting; unset or empty is
+// def, anything else an error naming the variable.
+func envPositive(k string, def int) (int, error) {
+	v := strings.TrimSpace(os.Getenv(k))
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return def, fmt.Errorf("%s must be a whole number above 0, not %q", k, v)
+	}
+	return n, nil
+}
+
+// chatWayIn reads the settings of chat as a way in: TASKIEM_CHAT_SIGNUP
+// (whatsapp, telegram), TASKIEM_CHAT_SIGNUP_PER_HOUR (60),
+// TASKIEM_CHAT_SIGNUP_COUNTRIES (calling codes, 234),
+// TASKIEM_BINDING_DORMANT_DAYS (90; 0 is off), and the terms
+// (TASKIEM_TERMS_URL, TASKIEM_TERMS_VERSION, TASKIEM_PRIVACY_VERSION),
+// which chat sign-up needs: nothing is made before the person agrees.
+func chatWayIn(c *config) error {
+	for _, ch := range strings.Split(os.Getenv("TASKIEM_CHAT_SIGNUP"), ",") {
+		switch ch = strings.ToLower(strings.TrimSpace(ch)); ch {
+		case "":
+		case "whatsapp", "telegram", "slack", "app":
+			if !slices.Contains(c.ChatSignup.Channels, ch) {
+				c.ChatSignup.Channels = append(c.ChatSignup.Channels, ch)
+			}
+		default:
+			return fmt.Errorf("TASKIEM_CHAT_SIGNUP: %q is not a channel that signs people up (whatsapp, telegram, slack, app)", ch)
+		}
+	}
+	var err error
+	if c.ChatSignup.PerHour, err = envPositive("TASKIEM_CHAT_SIGNUP_PER_HOUR", 60); err != nil {
+		return err
+	}
+	for _, code := range strings.Split(env("TASKIEM_CHAT_SIGNUP_COUNTRIES", "234"), ",") {
+		code = strings.TrimPrefix(strings.TrimSpace(code), "+")
+		if code == "" {
+			continue
+		}
+		if len(code) > 3 || strings.Trim(code, "0123456789") != "" || code[0] == '0' {
+			return fmt.Errorf("TASKIEM_CHAT_SIGNUP_COUNTRIES: %q is not a calling code (like 234)", code)
+		}
+		c.ChatSignup.Countries = append(c.ChatSignup.Countries, code)
+	}
+	c.BindingDormantDays = 90
+	if v := strings.TrimSpace(os.Getenv("TASKIEM_BINDING_DORMANT_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 3650 {
+			return fmt.Errorf("TASKIEM_BINDING_DORMANT_DAYS must be a number of days from 0 (off) to 3650, not %q", v)
+		}
+		c.BindingDormantDays = n
+	}
+	if v := strings.TrimSpace(os.Getenv("TASKIEM_CHAT_HISTORY_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 3650 {
+			return fmt.Errorf("TASKIEM_CHAT_HISTORY_DAYS must be a number of days from 1 to 3650, not %q", v)
+		}
+		c.ChatHistoryDays = n
+	}
+	c.Terms = api.TermsConfig{URL: strings.TrimSpace(os.Getenv("TASKIEM_TERMS_URL")), Version: strings.TrimSpace(os.Getenv("TASKIEM_TERMS_VERSION")),
+		PrivacyVersion: strings.TrimSpace(os.Getenv("TASKIEM_PRIVACY_VERSION"))}
+	for k, v := range map[string]string{"TASKIEM_TERMS_VERSION": c.Terms.Version, "TASKIEM_PRIVACY_VERSION": c.Terms.PrivacyVersion} {
+		if len(v) > 32 {
+			return fmt.Errorf("%s: at most 32 characters", k)
+		}
+	}
+	if (c.Terms.Version == "") != (c.Terms.PrivacyVersion == "") {
+		return errors.New("TASKIEM_TERMS_VERSION and TASKIEM_PRIVACY_VERSION are set together")
+	}
+	if c.Terms.URL != "" && !strings.HasPrefix(c.Terms.URL, "https://") && !strings.HasPrefix(c.Terms.URL, "http://localhost") {
+		return fmt.Errorf("TASKIEM_TERMS_URL must be an https link, not %q", c.Terms.URL)
+	}
+	if len(c.ChatSignup.Channels) > 0 && !c.Terms.On() {
+		return errors.New("TASKIEM_CHAT_SIGNUP needs TASKIEM_TERMS_VERSION and TASKIEM_PRIVACY_VERSION: nothing is made before the person agrees to them")
+	}
+	return nil
 }
 
 func loadConfig() (config, error) {
+	var bad []error
+	flag := envBools(&bad)
 	c := config{
-		DSN:           os.Getenv("TASKIEM_DATABASE_URL"),
-		DBRole:        env("TASKIEM_DATABASE_ROLE", "taskiem_app"),
-		Listen:        env("TASKIEM_LISTEN", ":8080"),
-		EdgeListen:    env("TASKIEM_EDGE_LISTEN", ":8081"),
-		MetricsListen: env("TASKIEM_METRICS_LISTEN", ":9090"),
-		KMS:           env("TASKIEM_KMS", "local"),
-		LocalKey:      os.Getenv("TASKIEM_LOCAL_KMS_KEY"),
-		OpenBaoAddr:   os.Getenv("TASKIEM_OPENBAO_ADDR"),
-		OpenBaoToken:  os.Getenv("TASKIEM_OPENBAO_TOKEN"),
-		KMSKey:        env("TASKIEM_KMS_KEY", "taskiem"),
-		ArchiveDir:    os.Getenv("TASKIEM_ARCHIVE_DIR"),
-		PublicURL:     strings.TrimRight(os.Getenv("TASKIEM_PUBLIC_URL"), "/"),
-		PasskeyRPID:   os.Getenv("TASKIEM_PASSKEY_RP_ID"),
-		HooksURL:      strings.TrimRight(os.Getenv("TASKIEM_HOOKS_URL"), "/"),
-		AnchorKey:     os.Getenv("TASKIEM_ANCHOR_KEY"),
-		AnchorDir:     os.Getenv("TASKIEM_ANCHOR_DIR"),
-		SMTPURL:       os.Getenv("TASKIEM_SMTP_URL"),
-		AlertFrom:     os.Getenv("TASKIEM_ALERT_FROM"),
-		WebDir:        os.Getenv("TASKIEM_WEB_DIR"),
-		SecureCookies: envBool("TASKIEM_SECURE_COOKIES", true),
-		TrustProxy:    envBool("TASKIEM_TRUST_PROXY", false),
-		Signup:        envBool("TASKIEM_ALLOW_SIGNUP", false),
-		Queues:        strings.Split(env("TASKIEM_WORKER_QUEUES", "connector,sandbox,ai"), ","),
+		DSN:                os.Getenv("TASKIEM_DATABASE_URL"),
+		DBRole:             env("TASKIEM_DATABASE_ROLE", "taskiem_app"),
+		Listen:             env("TASKIEM_LISTEN", ":8080"),
+		EdgeListen:         env("TASKIEM_EDGE_LISTEN", ":8081"),
+		MetricsListen:      env("TASKIEM_METRICS_LISTEN", ":9090"),
+		KMS:                env("TASKIEM_KMS", "local"),
+		LocalKey:           os.Getenv("TASKIEM_LOCAL_KMS_KEY"),
+		AllowLocalKMS:      flag("TASKIEM_ALLOW_LOCAL_KMS", false),
+		OpenBaoAddr:        os.Getenv("TASKIEM_OPENBAO_ADDR"),
+		OpenBaoToken:       os.Getenv("TASKIEM_OPENBAO_TOKEN"),
+		KMSKey:             env("TASKIEM_KMS_KEY", "taskiem"),
+		PublicURL:          strings.TrimRight(os.Getenv("TASKIEM_PUBLIC_URL"), "/"),
+		PasskeyRPID:        os.Getenv("TASKIEM_PASSKEY_RP_ID"),
+		HooksURL:           strings.TrimRight(os.Getenv("TASKIEM_HOOKS_URL"), "/"),
+		AnchorKey:          os.Getenv("TASKIEM_ANCHOR_KEY"),
+		AnchorDir:          os.Getenv("TASKIEM_ANCHOR_DIR"),
+		AnchorPublicKeys:   os.Getenv("TASKIEM_ANCHOR_PUBLIC_KEYS"),
+		SMTPURL:            os.Getenv("TASKIEM_SMTP_URL"),
+		AlertFrom:          os.Getenv("TASKIEM_ALERT_FROM"),
+		WebDir:             os.Getenv("TASKIEM_WEB_DIR"),
+		SecureCookies:      flag("TASKIEM_SECURE_COOKIES", true),
+		TrustProxy:         flag("TASKIEM_TRUST_PROXY", false),
+		Signup:             flag("TASKIEM_ALLOW_SIGNUP", false),
+		AppMinVersion:      os.Getenv("TASKIEM_APP_MIN_VERSION"),
+		SupportEmail:       strings.TrimSpace(os.Getenv("TASKIEM_SUPPORT_EMAIL")),
+		AppGetURL:          os.Getenv("TASKIEM_APP_GET_URL"),
+		UpdateChatTemplate: flag("TASKIEM_WA_UPDATE_CHAT_TEMPLATE", false),
+		Queues:             strings.Split(env("TASKIEM_WORKER_QUEUES", "connector,sandbox,ai"), ","),
 		Connectors: builtin.Options{
 			PaystackURL: os.Getenv("TASKIEM_PAYSTACK_URL"),
 			TermiiURL:   os.Getenv("TASKIEM_TERMII_URL"),
@@ -329,8 +520,10 @@ func loadConfig() (config, error) {
 			PayrollaURL: os.Getenv("TASKIEM_PAYROLLA_URL"),
 			// The test modes' addresses (connector/v1 rule 17): each
 			// provider's sandbox by default.
-			IswalletTestURL: os.Getenv("TASKIEM_ISWALLET_TEST_URL"),
-			PayrollaTestURL: os.Getenv("TASKIEM_PAYROLLA_TEST_URL"),
+			IswalletTestURL:    os.Getenv("TASKIEM_ISWALLET_TEST_URL"),
+			PayrollaTestURL:    os.Getenv("TASKIEM_PAYROLLA_TEST_URL"),
+			PayrollaAppURL:     os.Getenv("TASKIEM_PAYROLLA_APP_URL"),
+			PayrollaTestAppURL: os.Getenv("TASKIEM_PAYROLLA_TEST_APP_URL"),
 			// QuickBooks' production and sandbox hosts and Intuit's token
 			// endpoint (tests, a proxy).
 			QuickBooksURL:      os.Getenv("TASKIEM_QUICKBOOKS_URL"),
@@ -378,13 +571,23 @@ func loadConfig() (config, error) {
 	}
 	// The platform's Xenibase is also the connector's default server.
 	c.Connectors.XenibaseURL = c.Xenibase.URL
+	c.ISWallet = platformClientFrom("ISWALLET")
 	// Administrators are held to passkeys wherever passkeys can work.
 	if c.HooksURL == "" && c.PublicURL != "" {
 		c.HooksURL = c.PublicURL + "/hooks"
 	}
-	c.RequireAdminPasskeys = envBool("TASKIEM_REQUIRE_ADMIN_PASSKEYS", c.PublicURL != "")
-	if n, err := strconv.Atoi(os.Getenv("TASKIEM_LOGIN_BURST")); err == nil && n > 0 {
-		c.LoginBurst = n
+	// Off by default: owners and administrators choose passkeys for
+	// themselves, or a business requires them (docs/spec/optional-passkeys.md).
+	c.RequireAdminPasskeys = flag("TASKIEM_REQUIRE_ADMIN_PASSKEYS", false)
+	// Read here so a bad value stops every role, not only the one serving
+	// the profiler.
+	flag("TASKIEM_PPROF", false)
+	if err := errors.Join(bad...); err != nil {
+		return c, err
+	}
+	var err error
+	if c.LoginBurst, err = envPositive("TASKIEM_LOGIN_BURST", 0); err != nil {
+		return c, err
 	}
 	if v := os.Getenv("TASKIEM_SIGNUP_PER_ADDRESS"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -399,8 +602,20 @@ func loadConfig() (config, error) {
 		}
 	}
 	c.DocsURL = strings.TrimRight(os.Getenv("TASKIEM_DOCS_URL"), "/")
-	if n, err := strconv.Atoi(os.Getenv("TASKIEM_DATABASE_POOL")); err == nil && n > 0 {
-		c.PoolSize = int32(n) //nolint:gosec // small operator-set value
+	if err := chatWayIn(&c); err != nil {
+		return c, err
+	}
+	pool, err := envPositive("TASKIEM_DATABASE_POOL", int(c.PoolSize))
+	if err != nil {
+		return c, err
+	}
+	c.PoolSize = int32(min(pool, 10000)) //nolint:gosec // bounded
+	// A bad anchor key used to be logged and anchoring left off.
+	if _, err := c.anchorSigner(); err != nil {
+		return c, err
+	}
+	if _, err := audit.ParsePublicKeys(c.AnchorPublicKeys); err != nil {
+		return c, fmt.Errorf("TASKIEM_ANCHOR_PUBLIC_KEYS must be base64 Ed25519 public keys, separated by commas: %w", err)
 	}
 	limits, err := runtime.LimitsFromEnv(os.LookupEnv)
 	if err != nil {
@@ -423,6 +638,20 @@ func loadConfig() (config, error) {
 		}
 		c.ChatTokenKey = key
 	}
+	c.Push = push.Config{
+		PublicKey:  strings.TrimSpace(os.Getenv("TASKIEM_VAPID_PUBLIC_KEY")),
+		PrivateKey: strings.TrimSpace(os.Getenv("TASKIEM_VAPID_PRIVATE_KEY")),
+		Subject:    strings.TrimSpace(os.Getenv("TASKIEM_VAPID_SUBJECT")),
+	}
+	if err := c.Push.Validate(); err != nil {
+		return c, err
+	}
+	if c.FCM, err = push.ParseFCM(os.Getenv("TASKIEM_FCM_CREDENTIALS"), os.Getenv("TASKIEM_FCM_CLIENT")); err != nil {
+		return c, err
+	}
+	if c.AppLinks, err = api.ParseAppLinks(os.Getenv("TASKIEM_ANDROID_APP"), os.Getenv("TASKIEM_IOS_APP")); err != nil {
+		return c, err
+	}
 	if c.AI, err = ai.ConfigFromEnv(os.LookupEnv); err != nil {
 		return c, err
 	}
@@ -433,6 +662,9 @@ func loadConfig() (config, error) {
 		return c, err
 	}
 	if c.Shutdown, err = shutdownConfig(); err != nil {
+		return c, err
+	}
+	if c.Wake, err = wakeConfig(); err != nil {
 		return c, err
 	}
 	if c.Status, err = statusConfig(); err != nil {
@@ -446,6 +678,16 @@ func loadConfig() (config, error) {
 	}
 	if c.Cloud, err = cloudConfigFromEnv(); err != nil {
 		return c, err
+	}
+	// Container steps run in the shared pool whatever a tenant's routing
+	// (migration 00253), so a dedicated pool's container worker would
+	// never claim anything.
+	if c.Cloud.WorkerPool != runtime.SharedPool {
+		for _, q := range c.Queues {
+			if strings.TrimSpace(q) == "container" {
+				return c, fmt.Errorf("TASKIEM_WORKER_QUEUES: the container queue runs only in the shared pool, not in TASKIEM_WORKER_POOL %q", c.Cloud.WorkerPool)
+			}
+		}
 	}
 	if c.Public, err = publicConfigFromEnv(); err != nil {
 		return c, err
@@ -465,6 +707,12 @@ func loadConfig() (config, error) {
 func (c config) kms() (secrets.KMS, error) {
 	switch c.KMS {
 	case "local":
+		// The root key wraps every tenant key; in the process environment it
+		// is as safe as the host's environment. A public install keeps it in
+		// OpenBao unless the operator says otherwise (Atlas part D findings).
+		if strings.HasPrefix(c.PublicURL, "https://") && !c.AllowLocalKMS {
+			return nil, errors.New("TASKIEM_KMS is local (the default) on a public install: keep the root key in OpenBao (TASKIEM_KMS=openbao, docs/operations.md), or set TASKIEM_ALLOW_LOCAL_KMS=true to keep it in the environment knowingly")
+		}
 		key, err := base64.StdEncoding.DecodeString(c.LocalKey)
 		if err != nil || len(key) != 32 {
 			return nil, errors.New("TASKIEM_LOCAL_KMS_KEY must be 32 bytes, base64 (openssl rand -base64 32); use TASKIEM_KMS=openbao in production")
@@ -512,9 +760,15 @@ func afterConnect(dbRole string) func(context.Context, *pgx.Conn) error {
 
 // engine is everything the roles share.
 type engine struct {
+	// push sends a chat message's notification to the browsers a member
+	// allowed (nil with no VAPID keys).
+	push *push.Sender
 	// orders are the storefront's orders (S3); nil without the public
 	// host's key.
 	orders *storefront.Orders
+	// linkOps does link@1's actions (business links L6): the api role's
+	// server, or a worker's own when the api role runs elsewhere.
+	linkOps *linkconn.Late
 	// forms are hosted forms' api side (S7); nil without the public key.
 	forms *forms.Service
 	// schoolInboxKey opens what school families send from their pages
@@ -525,12 +779,20 @@ type engine struct {
 	// invoices are the business's invoices to its customers (decision
 	// 0045, T3).
 	invoices *invoicing.Invoices
-	cfg      config
-	log      *slog.Logger
-	pool     *pgxpool.Pool
-	store    *runtime.Store
-	vault    *secrets.Vault
-	registry *connector.Registry
+	// riders are the businesses' own riders (dispatch D1); nil without
+	// the message hash key. dispatch is their deliveries (D2 to D5).
+	riders   *riders.Riders
+	dispatch *dispatch.Dispatch
+	// stock is the shops' stock movements (docs/spec/stock.md K1).
+	stock *stock.Stock
+	// purchases is the shops' suppliers and purchase orders (stock K3).
+	purchases *stock.Purchases
+	cfg       config
+	log       *slog.Logger
+	pool      *pgxpool.Pool
+	store     *runtime.Store
+	vault     *secrets.Vault
+	registry  *connector.Registry
 	// connectors loads tenants' own WebAssembly connectors.
 	connectors *wasmconn.Source
 	// wa is the platform WhatsApp number, when configured.
@@ -575,15 +837,25 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// The storefront platform connector's actions are bound to the orders
 	// once the vault exists (below).
 	orders := &sfconn.Late{}
+	riderOps := &ridersconn.Late{}
+	stockOps := &stockconn.Late{}
 	formOps := &formconn.Late{}
 	emailOps := &emailconn.Late{}
 	tell := &notify.Late{}
 	invoiceOps := &invconn.Late{}
+	linkOps := &linkconn.Late{}
 	schoolOps := &schconn.Late{}
+	payOps := &payconn.Late{}
 	copts := cfg.Connectors
 	copts.Invoices = invoiceOps
 	copts.Schools = schoolOps
 	copts.Storefront = orders
+	copts.Riders = riderOps
+	bills := &links.Payments{Pool: pool}
+	copts.Bills = bills
+	copts.Payments = payOps
+	copts.Link = linkOps
+	copts.Stock = stockOps
 	copts.Forms = formOps
 	copts.Email = emailOps
 	copts.Notify = tell
@@ -605,11 +877,20 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	}
 	src := &wasmconn.Source{Pool: srcPool, Runtime: wrt, Logger: log}
 	reg.SetTenantSource(src.Connectors)
+	reg.SetVersionSource(src.Version)
 	vault := &secrets.Vault{Pool: pool, KMS: kms, RootKey: cfg.KMSKey,
 		BYOK:         &byok.Factory{Guard: &egress.Guard{Logger: log}, AllowPrivate: cfg.Keys.AllowPrivate},
-		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter}
-	e := &engine{cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src,
-		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, HooksURL: cfg.HooksURL}}
+		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter,
+		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
+	e := &engine{cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
+			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
+	// A business's saved things its workflows read, at each run's start
+	// (saved objects S3).
+	e.store.Saved = api.SavedResolver(e.store)
+	e.stock = &stock.Stock{Pool: pool, Catalogue: &storefront.XenibaseCatalogue{Pool: pool, Registry: reg, Vault: vault, Guard: &egress.Guard{Logger: log}},
+		MoneyLog: &moneylog.Log{Pool: pool, PII: vault}}
+	stockOps.Set(e.stock)
 	if e.orders, err = storefrontOrders(cfg, e, log); err != nil {
 		pool.Close()
 		return nil, err
@@ -631,6 +912,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	if e.email != nil {
 		emailOps.Set(e.email)
 	}
+	if cfg.Push.Enabled() || cfg.FCM != nil {
+		e.push = &push.Sender{Config: cfg.Push, FCM: cfg.FCM, Guard: &egress.Guard{Logger: log}}
+	}
 	if cfg.WhatsApp != nil {
 		// The templates' url buttons open the web app and the form host
 		// (docs/whatsapp.md#templates).
@@ -648,7 +932,8 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		e.tg = telegram.New(pool, *cfg.Telegram, &egress.Guard{Logger: log}, log)
 	}
 	// Tell me: on the chat channels this deployment runs, else by email.
-	n := &notify.Notifier{Pool: pool}
+	// Saved files a message sends get a short link, made when it sends.
+	n := &notify.Notifier{Pool: pool, Files: api.SavedFileLinks{Pool: pool, BaseURL: cfg.PublicURL}}
 	if e.wa != nil {
 		n.Chat = append(n.Chat, "whatsapp")
 	}
@@ -661,6 +946,39 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		n.Messages, n.Reach = e.messages, e.reach
 	}
 	tell.Set(n)
+	// Riders (dispatch D1): people outside the business, reached as its
+	// contacts are; the tap-in link goes by SMS to the form host's page.
+	if e.reach != nil {
+		e.riders = &riders.Riders{Pool: pool, Vault: vault, Book: e.reach}
+		if e.messages != nil {
+			e.riders.Messages = e.messages
+		}
+		if e.forms != nil && e.forms.FormHost != "" {
+			e.riders.PageBase = "https://" + e.forms.FormHost
+		}
+		riderOps.Set(e.riders)
+	}
+	// Suppliers and purchase orders (stock K3): reached as riders are,
+	// their orders sent in chat with Confirm and Change.
+	if e.reach != nil {
+		e.purchases = &stock.Purchases{Pool: pool, Vault: vault, Book: e.reach, Chat: n.Chat, Stock: e.stock}
+		if e.messages != nil {
+			e.purchases.Messages = e.messages
+		}
+		if e.forms != nil && e.forms.FormHost != "" {
+			e.purchases.PageBase = "https://" + e.forms.FormHost
+		}
+		stockOps.SetBuyer(e.purchases)
+	}
+	// Their deliveries (dispatch D2 to D5): offers, the rider's taps, the
+	// door payment, told to the order's run.
+	if e.riders != nil && e.orders != nil {
+		e.dispatch = &dispatch.Dispatch{Pool: pool, Vault: vault, Riders: e.riders, Orders: e.orders, Chat: n.Chat,
+			MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, Delivered: dispatch.TellRun(e.store), StatusLink: e.orders.StatusLink,
+			Logger: log.With("component", "dispatch")}
+		e.orders.AfterPaid = e.dispatch.OrderPaid
+		riderOps.SetDispatch(e.dispatch)
+	}
 	// Invoices (decision 0045): their pages are on the form host.
 	e.invoices = &invoicing.Invoices{Pool: pool, Vault: vault, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, Messages: e.messages, Signal: e.store.DeliverSignalOnce, Start: e.store.Start, Logger: log.With("component", "invoices")}
 	// A customer who asked for the business's updates on a chat app gets
@@ -673,6 +991,10 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// payments connection, its prod credentials.
 	e.invoices.Rails = &invoicing.RegistryRails{Pool: pool, Registry: reg, Vault: vault, Guard: &egress.Guard{Logger: log, Loopback: connectorLoopback(reg, log)}}
 	invoiceOps.Set(invoicing.Service{Invoices: e.invoices})
+	// Payments' own records, for the pay-person workflow and a workflow's
+	// payments@1 prepare (P1), with the accounts people are paid from.
+	payOps.Set(api.PaymentsOps(e.store, e.invoices, reg, vault, e.orders))
+	wireOrderTransfers(e.invoices, e.orders)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).
@@ -710,31 +1032,33 @@ func (e *engine) moneyLog() *moneylog.Log {
 func connectorLoopback(reg *connector.Registry, log *slog.Logger) map[string]string {
 	var out map[string]string
 	for _, c := range reg.List() {
-		// The base URL, or else a mode's address (TASKIEM_ISWALLET_TEST_URL
-		// at a local fake): one loopback port per connector.
-		var u *url.URL
+		// The base URL and the modes' addresses (TASKIEM_ISWALLET_TEST_URL
+		// at a local fake): each loopback port a connector points at.
+		var ports []string
 		for _, raw := range append([]string{c.Manifest.BaseURL}, modeURLs(c.Manifest)...) {
-			p, err := url.Parse(raw)
+			u, err := url.Parse(raw)
 			if err != nil {
 				continue
 			}
-			if ip, err := netip.ParseAddr(p.Hostname()); err == nil && ip.IsLoopback() {
-				u = p
-				break
+			if ip, err := netip.ParseAddr(u.Hostname()); err != nil || !ip.IsLoopback() {
+				continue
+			}
+			port := u.Port()
+			if port == "" {
+				port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+			}
+			if !slices.Contains(ports, port) {
+				ports = append(ports, port)
+				log.Warn("a connector points at this machine: for tests only", "connector", c.Manifest.ID, "url", u.String())
 			}
 		}
-		if u == nil {
+		if len(ports) == 0 {
 			continue
-		}
-		port := u.Port()
-		if port == "" {
-			port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 		}
 		if out == nil {
 			out = map[string]string{}
 		}
-		out["connector:"+c.Manifest.ID] = port
-		log.Warn("a connector points at this machine: for tests only", "connector", c.Manifest.ID, "url", u.String())
+		out["connector:"+c.Manifest.ID] = strings.Join(ports, ",")
 	}
 	return out
 }
@@ -749,7 +1073,53 @@ func modeURLs(m *connector.Manifest) []string {
 
 func (e *engine) hooks() *ingest.Handler {
 	return &ingest.Handler{Store: e.store, Secrets: e.vault, Connections: e.vault, Registry: e.registry, Logger: e.log, MoneyLog: e.moneyLog(),
-		Egress: &egress.Guard{Logger: e.log}, Apps: platformApps(e.registry)}
+		Egress: &egress.Guard{Logger: e.log}, Apps: platformApps(e.registry),
+		Platform: map[string]ingest.Platform{"iswallet": {WebhookSecrets: e.cfg.ISWallet.WebhookSecrets}},
+		// company.disconnected ends a Payrolla connection made in one step
+		// (P4b-1); employee events tell the right people (P4b-2).
+		Heard: api.HeardAll(api.PayrollaHeard(e.pool, e.vault, e.log),
+			api.PayrollaTeamHeard(e.pool, e.vault, e.registry, &egress.Guard{Logger: e.log}, e.log).Heard)}
+}
+
+// platformClient is Taskiem's own client at a provider (decision 0052),
+// by mode (live, test): its API key, and the signing secret of the
+// subscription `taskiem iswallet subscribe` made for the mode.
+type platformClient struct {
+	Keys           map[string]string
+	WebhookSecrets map[string]string
+	// PayoutFeeKobo is the room a sweep to the bank leaves for the
+	// payout's fee (TASKIEM_<NAME>_PAYOUT_FEE_KOBO; 0: the default).
+	PayoutFeeKobo int64
+}
+
+// platformClientFrom reads TASKIEM_<NAME>_CLIENT_KEY and _WEBHOOK_SECRET
+// (live), TASKIEM_<NAME>_TEST_CLIENT_KEY and _TEST_WEBHOOK_SECRET, and
+// TASKIEM_<NAME>_PAYOUT_FEE_KOBO.
+func platformClientFrom(name string) platformClient {
+	p := platformClient{Keys: map[string]string{}, WebhookSecrets: map[string]string{}}
+	if n, err := strconv.ParseInt(strings.TrimSpace(os.Getenv("TASKIEM_"+name+"_PAYOUT_FEE_KOBO")), 10, 64); err == nil && n >= 0 {
+		p.PayoutFeeKobo = n
+	}
+	for mode, infix := range map[string]string{"live": "", "test": "_TEST"} {
+		if k := strings.TrimSpace(os.Getenv("TASKIEM_" + name + infix + "_CLIENT_KEY")); k != "" {
+			p.Keys[mode] = k
+		}
+		if s := strings.TrimSpace(os.Getenv("TASKIEM_" + name + infix + "_WEBHOOK_SECRET")); s != "" {
+			p.WebhookSecrets[mode] = s
+		}
+	}
+	return p
+}
+
+// credentials are what a connection under the client is handed for each
+// mode: the key, as a shared client's, so its connector keeps to the
+// connection's own wallet (decision 0031).
+func (p platformClient) credentials() map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for mode, k := range p.Keys {
+		out[mode] = map[string]string{"api_key": k, "shared_client": "true"}
+	}
+	return out
 }
 
 // platformApps reads the secrets of Taskiem's platform apps whose
@@ -870,24 +1240,20 @@ func serve(ctx context.Context, args []string) error {
 	for _, w := range dsnWarnings("TASKIEM_DATABASE_URL", cfg.DSN) {
 		log.Warn(w)
 	}
+	if hooksShareConsole(cfg.PublicURL, cfg.HooksURL) {
+		log.Warn("webhooks are served from the same host as the console: workflows choose what /hooks answers, so in production give it a host of its own (TASKIEM_HOOKS_URL, docs/operations.md#webhooks)",
+			"public_url", cfg.PublicURL, "hooks_url", cfg.HooksURL)
+	}
 	db.RetryWindow = cfg.Cloud.RetryWindow
 
 	is := func(r string) bool { return *role == r || *role == "all" }
 	runCtx, stopRun, draining := drainOnShutdown(ctx, cfg, log)
 	defer stopRun()
-	ready := func(w http.ResponseWriter, r *http.Request) {
-		if draining.Load() {
-			http.Error(w, "draining", http.StatusServiceUnavailable)
-			return
-		}
-		pctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		if err := e.pool.Ping(pctx); err != nil {
-			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("ok"))
+	var readyNotes []string
+	if off := cfg.anchoringOff(); off != "" && is("scheduler") {
+		readyNotes = append(readyNotes, off)
 	}
+	ready := readiness(draining, e.pool, readyNotes...)
 	alerter, err := cfg.alerter(e, log)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
@@ -912,16 +1278,18 @@ func serve(ctx context.Context, args []string) error {
 		// Checking a key before it is saved calls the connector as a run
 		// would, so it reaches the same test fakes.
 		srv := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log,
-			AllowSignup: cfg.Signup, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy,
-			Egress: &egress.Guard{Logger: log, Loopback: connectorLoopback(e.registry, log)}}
-		if signer := cfg.anchorSigner(nil); signer != nil {
+			AllowSignup: cfg.Signup, AppMinVersion: cfg.AppMinVersion, SupportEmail: cfg.SupportEmail, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy,
+			Egress: &egress.Guard{Logger: log, Loopback: connectorLoopback(e.registry, log)}, ReceivePayoutFeeKobo: cfg.ISWallet.PayoutFeeKobo}
+		if signer, _ := cfg.anchorSigner(); signer != nil {
 			srv.AnchorKey = signer.PublicKey()
 		}
+		srv.RetiredAnchorKeys, _ = audit.ParsePublicKeys(cfg.AnchorPublicKeys)
 		rp, err := cfg.relyingParty()
 		if err != nil {
 			return err
 		}
 		srv.WebAuthn, srv.RequireAdminPasskeys = rp, cfg.RequireAdminPasskeys && rp.RPID != ""
+		srv.AppLinks = cfg.AppLinks
 		srv.PublicURL = cfg.PublicURL
 		srv.HooksURL = cfg.HooksURL
 		if srv.OAuthClients, err = oauthClients(e.registry, log); err != nil {
@@ -937,6 +1305,10 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 		srv.SignupPerAddress, srv.SignupBlockedDomains, srv.DocsURL = cfg.SignupPerAddress, cfg.SignupBlockedDomains, cfg.DocsURL
+		srv.ChatSignup, srv.Terms, srv.BindingDormantDays, srv.ChatHistoryDays = cfg.ChatSignup, cfg.Terms, cfg.BindingDormantDays, cfg.ChatHistoryDays
+		if len(cfg.ChatSignup.Channels) > 0 {
+			log.Info("sign-up from chat on", "channels", strings.Join(cfg.ChatSignup.Channels, ","), "terms", cfg.Terms.Version, "privacy", cfg.Terms.PrivacyVersion)
+		}
 		if srv.AI, err = aiSettings(cfg.AI); err != nil {
 			return err
 		} else if srv.AI != nil {
@@ -980,6 +1352,21 @@ func serve(ctx context.Context, args []string) error {
 		srv.DomainTarget = storefront.DomainTarget{CNAME: cfg.Public.CNAME, Addresses: cfg.Public.Addresses}
 		// Storefront photos in tenants' Xenibase storage (docs/media.md).
 		srv.Orders = e.orders
+		if e.orders != nil {
+			// A linked business's order tells its buyer in the buyer's own
+			// Taskiem (business links).
+			e.orders.TradeNotify = srv.TradeNotify
+			// An order confirmed from a customer's message tells them in
+			// their WhatsApp thread (chat-five-more-flows.md, phase 2).
+			e.orders.ChatNotify = srv.ChatNotify
+		}
+		if e.invoices != nil {
+			// A linked business's terms set its invoices' due dates, and a
+			// reminder reaches it in its own business (business links L5).
+			e.invoices.DueFor, e.invoices.Reminded = srv.InvoiceDueFor, srv.InvoiceReminded
+			// A customer who could not pay online tells the business to connect payments.
+			e.invoices.PayUnavailable = srv.InvoicePayUnavailable
+		}
 		srv.Forms = e.forms
 		if e.forms != nil {
 			srv.ReachHost = e.forms.FormHost
@@ -992,13 +1379,22 @@ func serve(ctx context.Context, args []string) error {
 		// Account numbers asked for with an invoice's chat buttons are
 		// answered in the chat.
 		e.invoices.Answered = srv.InvoiceAnswered
+		// An invoice to another business's own number offers it a link
+		// the first time (business links).
+		e.invoices.LinkOffer = srv.LinkOfferLine
 		srv.MailDomain = cfg.Mail.Domain
 		if e.email != nil {
 			tasks = append(tasks, func(ctx context.Context) error { e.email.Run(ctx, emailDrainInterval); return nil })
 		}
 		srv.Media = &media.Service{Credentials: srv.Tables.Credentials, Guard: &egress.Guard{Logger: log}, Logger: log}
+		if addr := strings.TrimSpace(os.Getenv("TASKIEM_CLAMD_ADDR")); addr != "" {
+			// Files sent in conversations are scanned as hosted forms' are;
+			// without a scanner they are refused (business links §13).
+			srv.Media.Scanner = &forms.ClamdScanner{Addr: addr}
+		}
 		srv.SiteProver = &embedsites.Prover{LookupTXT: api.LookupTXT, Guard: &egress.Guard{Logger: log}}
-		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD, srv.RunStorefronts, srv.RunStorefrontOrders, srv.RunForms, srv.RunInvoices)
+		e.linkOps.Set(srv)
+		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD, srv.RunStorefronts, srv.RunStorefrontOrders, srv.RunForms, srv.RunInvoices, srv.RunCustomerChats, srv.RunDiscover, srv.RunSafety)
 		if e.wa != nil {
 			// Template statuses from Meta, at start and hourly (docs/whatsapp.md#templates).
 			tasks = append(tasks, func(ctx context.Context) error { e.wa.RunTemplatePolls(ctx, time.Hour); return nil })
@@ -1032,6 +1428,9 @@ func serve(ctx context.Context, args []string) error {
 			// /hooks/apps/slack@1/interactions (docs/integrations/slack.md).
 			git.Ingest = e.hooks()
 			mux.HandleFunc("/channels/slack/interactions", git.SlackHooks().ServeHTTP)
+			// Its events: DMs to the bot here, the rest on to
+			// /hooks/apps/slack@1/events (docs/spec/chat-way-in.md 8).
+			mux.HandleFunc("/channels/slack/events", git.SlackEvents().ServeHTTP)
 		}
 		// USSD aggregators' callbacks: the fast path (docs/ussd.md).
 		mux.Handle("/channels/ussd/", http.StripPrefix("/channels/ussd", git.USSDHooks()))
@@ -1042,27 +1441,25 @@ func serve(ctx context.Context, args []string) error {
 	var pub *publicweb.Server
 	if *role == "all" && cfg.Public.Enabled {
 		var task func(context.Context) error
-		var closePool func()
-		if pub, task, closePool, err = publicTask(ctx, cfg, log); err != nil {
+		var pubPool *pgxpool.Pool
+		if pub, task, pubPool, err = publicTask(ctx, cfg, log); err != nil {
 			return fmt.Errorf("serve: %w", err)
 		}
-		defer closePool()
+		defer pubPool.Close()
 		tasks = append(tasks, task)
 	}
 	if *role == "all" && cfg.Mail.Enabled {
-		task, closePool, err := mailTask(ctx, cfg, log)
+		task, mailPool, err := mailTask(ctx, cfg, log)
 		if err != nil {
 			return fmt.Errorf("serve: %w", err)
 		}
-		defer closePool()
+		defer mailPool.Close()
 		tasks = append(tasks, task)
 	}
 	if is("scheduler") {
 		s := &runtime.Scheduler{Store: e.store, Logger: log}
-		if cfg.ArchiveDir != "" {
-			s.Archiver = runtime.FileArchiver{Dir: cfg.ArchiveDir}
-		} else {
-			log.Warn("TASKIEM_ARCHIVE_DIR unset: runs past retention are kept, not purged")
+		if s.Archiver, err = archiver(os.Getenv, log); err != nil { // archive.go
+			return fmt.Errorf("serve: %w", err)
 		}
 		cron := &ingest.Cron{Store: e.store, Logger: log}
 		// Hourly digests of secret reads into each tenant's audit chain,
@@ -1099,12 +1496,18 @@ func serve(ctx context.Context, args []string) error {
 		// The money log, copied to each business's kept money_log table.
 		mirror := &moneylog.Mirror{Log: e.moneyLog(), Tables: e.tables(), Logger: log.With("component", "moneylog"),
 			Rows: &moneylog.XenibaseRows{Registry: e.registry, Vault: e.vault, Guard: &egress.Guard{Logger: log}}}
+		// Stock movements and stock items copied to the kept stock_movements
+		// and stock_items tables, and sales matched to their money.
+		stockSweep := &stock.Sweeper{Stock: e.stock, Logger: log.With("component", "stock"),
+			Mirror: &stock.Mirror{Stock: e.stock, Tables: e.tables(), Logger: log.With("component", "stock"),
+				Rows: &moneylog.XenibaseRows{Registry: e.registry, Vault: e.vault, Guard: &egress.Guard{Logger: log}}}}
 		// The schools' students and classes, copied to their kept tables.
 		schoolCopies := &schools.Mirror{Schools: e.schools(), Tables: e.tables(), Logger: log.With("component", "schools"),
 			Rows: &moneylog.XenibaseRows{Registry: e.registry, Vault: e.vault, Guard: &egress.Guard{Logger: log}}}
 		// Money summaries: yesterday's to owners on chat each morning,
 		// last month's by email on the 1st (docs/money-reports.md).
-		money := &moneydigest.Digester{Pool: e.pool, Mailer: alerter.Mailer, From: alerter.From, PublicURL: cfg.PublicURL, Schools: e.schools(), Logger: log.With("component", "moneydigest")}
+		money := &moneydigest.Digester{Pool: e.pool, Mailer: alerter.Mailer, From: alerter.From, PublicURL: cfg.PublicURL, Schools: e.schools(),
+			MonthlyMore: stock.MonthlyMore, Logger: log.With("component", "moneydigest")}
 		if e.wa != nil {
 			money.Channels = append(money.Channels, "whatsapp")
 		}
@@ -1112,7 +1515,11 @@ func serve(ctx context.Context, args []string) error {
 			money.Channels = append(money.Channels, "telegram")
 		}
 		log.Info("money summaries", "daily_chat", len(money.Channels) > 0, "monthly_email", money.Mailer != nil && money.From != "")
-		tasks = append(tasks, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run, mirror.Run, schoolCopies.Run, money.Run)
+		// The evening sales total in chat, at each shop's closing time.
+		evening := &stock.Evening{Pool: e.pool, Channels: money.Channels, Logger: log.With("component", "stock")}
+		// Items low a week with nothing ordered, orders late (stock K4).
+		watch := &stock.Watch{Stock: e.stock, Pool: e.pool, Logger: log.With("component", "stock")}
+		tasks = append(tasks, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run, mirror.Run, schoolCopies.Run, money.Run, stockSweep.Run, evening.Run, watch.Run)
 		if cfg.Canary.On() {
 			// The synthetic end-to-end probe (docs/reliability.md).
 			p := cfg.Canary.prober(log)
@@ -1122,11 +1529,11 @@ func serve(ctx context.Context, args []string) error {
 			tasks = append(tasks, func(ctx context.Context) error { return p.Run(ctx, cfg.Canary.Interval) })
 			log.Info("canary on", "interval", cfg.Canary.Interval.String())
 		}
-		if signer := cfg.anchorSigner(log); signer != nil && cfg.AnchorDir != "" {
+		if signer, _ := cfg.anchorSigner(); signer != nil && cfg.AnchorDir != "" {
 			a := &audit.Anchorer{Pool: e.pool, Signer: signer, Dir: cfg.AnchorDir, Logger: log}
 			tasks = append(tasks, a.Run)
 		} else {
-			log.Warn("TASKIEM_ANCHOR_KEY or TASKIEM_ANCHOR_DIR unset: audit chain heads are not anchored outside the database")
+			log.Warn(cfg.anchoringOff())
 		}
 	}
 	if *role == "orchestrator" {
@@ -1134,6 +1541,13 @@ func serve(ctx context.Context, args []string) error {
 		tasks = append(tasks, s.Run)
 	}
 	if is("worker") {
+		if !is("api") {
+			// link@1's actions (business links L6) need the api's side of
+			// links, stock and invoices: a server of the worker's own.
+			ls := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log, Invoices: e.invoices, Orders: e.orders}
+			e.chat(ls)
+			e.linkOps.Set(ls)
+		}
 		host, _ := os.Hostname()
 		loopback := connectorLoopback(e.registry, log)
 		prefix := host + "/"
@@ -1155,7 +1569,8 @@ func serve(ctx context.Context, args []string) error {
 			}
 			if w.Queue == "ai" && cfg.AI.Provider != "" {
 				// AI steps (decision 0050): the deployment's model, the
-				// models steps may name, and a plan's AI overage.
+				// models steps may name, whether the plan has AI, and its
+				// AI overage.
 				w.AI = &runtime.AISteps{Config: cfg.AI}
 				if cfg.Billing.On {
 					bill, err := e.billingService(ctx, nil)
@@ -1163,6 +1578,13 @@ func serve(ctx context.Context, args []string) error {
 						return fmt.Errorf("serve: ai queue: %w", err)
 					}
 					w.AI.Overage = bill.AIOverage
+					w.AI.Plan = func(ctx context.Context, tenant uuid.UUID) (bool, error) {
+						err := bill.Require(ctx, tenant, billing.FeatureAI)
+						if fe := (*billing.FeatureError)(nil); errors.As(err, &fe) {
+							return false, nil
+						}
+						return err == nil, err
+					}
 				}
 			}
 			tasks = append(tasks, w.Run)
@@ -1170,6 +1592,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	_ = prometheus.Register(telemetry.QueueCollector{Pool: e.pool}) // already registered when serve runs twice in one process (tests)
 	_ = prometheus.Register(telemetry.PoolCollector{Pool: e.pool})
+	_ = prometheus.Register(telemetry.PeopleStorageCollector{Pool: e.pool})
 	// Every role serves metrics and a liveness check (/healthz) here, so
 	// roles without the API can be probed too.
 	metrics := http.NewServeMux()
@@ -1190,6 +1613,46 @@ func serve(ctx context.Context, args []string) error {
 // process keeps serving for the shutdown delay so load balancers stop
 // routing to it, and only then does runCtx end, stopping servers and
 // letting workers drain.
+// readiness answers /readyz: 503 while draining or while the database
+// does not answer a ping within 2 seconds, so load balancers stop sending
+// requests that could only fail. When ready it answers "ok", then one line
+// for each note: something an operator should know that does not stop the
+// role serving, such as audit anchoring being off.
+func readiness(draining *atomic.Bool, pool *pgxpool.Pool, notes ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if draining.Load() {
+			http.Error(w, "draining", http.StatusServiceUnavailable)
+			return
+		}
+		pctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := pool.Ping(pctx); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+		for _, n := range notes {
+			_, _ = w.Write([]byte("\n" + n))
+		}
+	}
+}
+
+// anchoringOff says why audit anchoring is off, or nothing when it is on.
+// The scheduler role anchors only with both the key and the directory.
+func (c config) anchoringOff() string {
+	var unset []string
+	if c.AnchorKey == "" {
+		unset = append(unset, "TASKIEM_ANCHOR_KEY")
+	}
+	if c.AnchorDir == "" {
+		unset = append(unset, "TASKIEM_ANCHOR_DIR")
+	}
+	if len(unset) == 0 {
+		return ""
+	}
+	return "audit anchoring: off (" + strings.Join(unset, " and ") + " unset): audit chain heads are not signed or kept outside the database"
+}
+
 func drainOnShutdown(ctx context.Context, cfg config, log *slog.Logger) (context.Context, context.CancelFunc, *atomic.Bool) {
 	draining := new(atomic.Bool)
 	telemetry.Draining.Set(0)
@@ -1279,8 +1742,6 @@ func redactAttr(_ []string, a slog.Attr) slog.Attr {
 	return a
 }
 
-// anchorSigner is the audit anchoring key, from TASKIEM_ANCHOR_KEY (a
-// base64 32-byte Ed25519 seed); nil when unset or invalid.
 // alerter delivers alerts; email needs TASKIEM_SMTP_URL and
 // TASKIEM_ALERT_FROM.
 func (c config) alerter(e *engine, log *slog.Logger) (*alerts.Alerter, error) {
@@ -1315,21 +1776,21 @@ func (c config) alerter(e *engine, log *slog.Logger) (*alerts.Alerter, error) {
 	return a, nil
 }
 
-func (c config) anchorSigner(log *slog.Logger) *audit.Signer {
+// anchorSigner is the audit anchoring key, from TASKIEM_ANCHOR_KEY (a
+// base64 32-byte Ed25519 seed); nil when unset. loadConfig refuses an
+// invalid one.
+func (c config) anchorSigner() (*audit.Signer, error) {
 	if c.AnchorKey == "" {
-		return nil
+		return nil, nil
 	}
 	seed, err := base64.StdEncoding.DecodeString(c.AnchorKey)
 	if err == nil {
 		var s *audit.Signer
 		if s, err = audit.NewSigner(seed); err == nil {
-			return s
+			return s, nil
 		}
 	}
-	if log != nil {
-		log.Error("TASKIEM_ANCHOR_KEY must be 32 bytes, base64 (openssl rand -base64 32)", "err", err)
-	}
-	return nil
+	return nil, fmt.Errorf("TASKIEM_ANCHOR_KEY must be 32 bytes, base64 (openssl rand -base64 32): %w", err)
 }
 
 // oauthClients reads Taskiem's registrations with the providers whose
@@ -1379,13 +1840,17 @@ func (c config) relyingParty() (webauthn.Config, error) {
 	if u.Hostname() != rp && !strings.HasSuffix(u.Hostname(), "."+rp) {
 		return webauthn.Config{}, fmt.Errorf("TASKIEM_PASSKEY_RP_ID %q must be the host of TASKIEM_PUBLIC_URL or a domain above it", rp)
 	}
-	return webauthn.Config{RPID: rp, RPName: "Taskiem", Origins: []string{u.Scheme + "://" + u.Host}}, nil
+	// The Android app's passkeys come from its own origin; an iPhone app's
+	// from the web's (its associated domain).
+	origins := append([]string{u.Scheme + "://" + u.Host}, c.AppLinks.PasskeyOrigins()...)
+	return webauthn.Config{RPID: rp, RPName: "Taskiem", Origins: origins}, nil
 }
 
 // chat gives a server the chat channels: the Telegram bot, and the key
 // that signs approval buttons when WhatsApp is off.
 func (e *engine) chat(srv *api.Server) {
 	srv.Telegram = e.tg
+	srv.Push = e.push
 	if e.cfg.SlackSigningSecret != "" {
 		srv.Slack = &api.SlackApp{SigningSecret: e.cfg.SlackSigningSecret}
 	}
@@ -1395,6 +1860,37 @@ func (e *engine) chat(srv *api.Server) {
 	// Updates for people outside a tenant (N11): links they send back,
 	// STOP, and messages to them.
 	srv.Reach, srv.Messages = e.reach, e.messages
+	// Chat links, the phone index and the browser chat's SMS
+	// (docs/spec/taskiem-for-everyone.md §8.2, §9, §13).
+	if len(e.cfg.Messages.HashKey) == 32 {
+		srv.ChatLinks = &chatlinks.Links{Pool: e.pool, Key: e.cfg.Messages.HashKey, Base: e.cfg.PublicURL}
+		srv.PhoneIndex = newPhoneIndex(e.cfg, e)
+		// A business message on You: pushed to the person's own devices,
+		// else (a person's reply only) the SMS.
+		srv.Answered = &chatlinks.Tell{Pool: e.pool, Links: srv.ChatLinks, Messages: e.messages, Push: srv.PersonPusher()}
+	}
+	// Finding people (docs/spec/people-chatting.md §5): links, contact
+	// matching and adding contacts need the same key. Joined with the
+	// people chats: their blocks and accepted chats answer Blocked and
+	// Chatting, and the chats ask People who may message whom and resolve
+	// a person's link through it (srv.ChatPolicy and srv.PersonLinks left
+	// nil: api's peopleJoin).
+	srv.People = &people.People{Pool: e.pool, Base: e.cfg.PublicURL}
+	if len(e.cfg.Messages.HashKey) == 32 {
+		srv.People.Key = e.cfg.Messages.HashKey
+	}
+	peoplechats.JoinPeople(srv.People)
+	srv.AppGetURL, srv.UpdateChatTemplate = e.cfg.AppGetURL, e.cfg.UpdateChatTemplate
+	// A person's own sign-in code by SMS, through the same providers: no
+	// tenant, no outbox (docs/spec/taskiem-for-everyone.md §5.1).
+	if sms := e.cfg.Messages.smsProviders(e.log); len(sms) > 0 {
+		srv.CodeSMS = &sender.CodeSender{Providers: sms, Countries: e.cfg.Messages.Countries}
+	}
+	srv.Riders, srv.Dispatch = e.riders, e.dispatch
+	srv.Stock = e.stock
+	if e.purchases != nil {
+		srv.Purchases = e.purchases
+	}
 	if e.forms != nil {
 		keys := e.forms.Keys
 		srv.ReachKeys = &keys
@@ -1444,4 +1940,25 @@ func setTelegramWebhook(ctx context.Context, tg *telegram.Platform, publicURL st
 		case <-time.After(wait):
 		}
 	}
+}
+
+// hooksShareConsole reports whether /hooks is reached at the same host as
+// the console and the API. Answers there are made safe for browsers
+// (engine/ingest), but a host of its own is the stronger wall: nothing a
+// workflow answers with then shares an origin with a signed-in person. A
+// machine's own address (a developer's laptop) is not worth a warning.
+func hooksShareConsole(publicURL, hooksURL string) bool {
+	pu, err := url.Parse(publicURL)
+	if err != nil || pu.Host == "" {
+		return false
+	}
+	hu, err := url.Parse(hooksURL)
+	if err != nil || !strings.EqualFold(pu.Host, hu.Host) {
+		return false
+	}
+	host := pu.Hostname()
+	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
+		return false
+	}
+	return true
 }

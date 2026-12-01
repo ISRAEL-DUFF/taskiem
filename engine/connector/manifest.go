@@ -4,6 +4,8 @@
 package connector
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
+	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/schemas"
 )
 
@@ -40,9 +43,12 @@ type Manifest struct {
 	// the provider keeps each account in one place (Zoho's data centres:
 	// *.zoho.com, *.zoho.eu…; rule 19): a ${connection.<field>} egress host
 	// or OAuth URL naming any other host is refused. Empty: any public host.
-	ConnectionHosts []string               `json:"connection_hosts,omitempty"`
-	Actions         map[string]ActionSpec  `json:"actions"`
-	Triggers        map[string]TriggerSpec `json:"triggers"`
+	ConnectionHosts []string `json:"connection_hosts,omitempty"`
+	// RateLimit is the provider's request quota, which workers keep to
+	// together (spec 6.2): a token bucket per connection or per tenant.
+	RateLimit *RateLimit             `json:"rate_limit,omitempty"`
+	Actions   map[string]ActionSpec  `json:"actions"`
+	Triggers  map[string]TriggerSpec `json:"triggers"`
 	// Capabilities and Events say what a rail can do in Taskiem's words
 	// (rule 16, engine/capability).
 	Capabilities map[string]CapabilityMap `json:"capabilities,omitempty"`
@@ -162,6 +168,30 @@ func (m *Manifest) Clients() []string {
 	return out
 }
 
+// PlatformAppUses are the places a manifest asks for one of Taskiem's own
+// OAuth registrations by name (auth.oauth2.client, platform_client_fields,
+// auth.modes[i].client). Only a built-in may: the app's secret goes to the
+// token URL the manifest names, and platform_client_fields copies it into
+// the connection's credentials, so a tenant's or a publisher's connector
+// asking for one would get it (F1).
+func (m *Manifest) PlatformAppUses() []string {
+	var out []string
+	if o := m.Auth.OAuth2; o != nil {
+		if o.Client != "" {
+			out = append(out, "auth.oauth2.client")
+		}
+		if len(o.PlatformClientFields) > 0 {
+			out = append(out, "auth.oauth2.platform_client_fields")
+		}
+	}
+	for i, h := range m.Auth.HostModes {
+		if h.Client != "" {
+			out = append(out, fmt.Sprintf("auth.modes[%d].client", i))
+		}
+	}
+	return out
+}
+
 // ServerPlaceholder starts an OAuth URL resolved from the connector's base
 // URL at runtime.
 const ServerPlaceholder = "${server}"
@@ -226,8 +256,39 @@ type AuthField struct {
 	// Generate names a value Taskiem can make for the person instead of
 	// asking them to: rsa_key_pair makes an RSA key pair in their browser,
 	// keeps the private key as the value and shows the public key to paste
-	// into the provider's dashboard.
+	// into the provider's dashboard. webhook_token is made by the server
+	// when the connection is saved (NewWebhookToken), never typed or
+	// chosen by anyone, and shown once inside the webhook URL to paste
+	// into the provider's dashboard (a query_secret or path_secret
+	// trigger's secret_field).
 	Generate string `json:"generate,omitempty"`
+}
+
+// GenerateWebhookToken is the generate value of a field the server fills
+// with a random token when a connection is saved.
+const GenerateWebhookToken = "webhook_token"
+
+// NewWebhookToken is a fresh random URL token for a webhook_token field:
+// 32 bytes from crypto/rand, hex-encoded, so it cannot be guessed and is
+// safe in a URL as it is.
+func NewWebhookToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// WebhookTokenFields are the keys of the fields the server makes
+// (generate: webhook_token).
+func (m *Manifest) WebhookTokenFields() []string {
+	var out []string
+	for _, f := range m.Auth.Fields {
+		if f.Generate == GenerateWebhookToken {
+			out = append(out, f.Key)
+		}
+	}
+	return out
 }
 
 // KeyPrefix is a start a right value has, for one mode.
@@ -241,6 +302,41 @@ type HostMode struct {
 	// Client is the platform app connections in this mode are linked with
 	// by OAuth, where it is not the connector's (rule 20).
 	Client string `json:"client,omitempty"`
+	// AuthorizeURL is the mode's consent page, where it is not
+	// auth.oauth2.authorize_url (Payrolla's sign-in app is its own host
+	// per deployment). While any mode names one, a mode without one is not
+	// linked by OAuth: see ModeAuthorizeURL.
+	AuthorizeURL string `json:"authorize_url,omitempty"`
+}
+
+// ModeAuthorizeURL is the consent page for connections linked in mode:
+// the mode's own, else auth.oauth2.authorize_url. ok is false for a mode
+// without one while another mode names its own: that provider's sign-in
+// page differs per deployment and this one's is not known here.
+func (m *Manifest) ModeAuthorizeURL(mode string) (string, bool) {
+	perMode := false
+	for _, h := range m.Auth.HostModes {
+		if h.AuthorizeURL != "" {
+			perMode = true
+		}
+		if h.Mode == mode && h.AuthorizeURL != "" {
+			return h.AuthorizeURL, true
+		}
+	}
+	if perMode || m.Auth.OAuth2 == nil {
+		return "", false
+	}
+	return m.Auth.OAuth2.AuthorizeURL, true
+}
+
+// SetModeAuthorizeURL points a mode's consent page at another address (a
+// deployment's own, TASKIEM_PAYROLLA_APP_URL); empty leaves it.
+func (m *Manifest) SetModeAuthorizeURL(mode, u string) {
+	for i := range m.Auth.HostModes {
+		if m.Auth.HostModes[i].Mode == mode && u != "" {
+			m.Auth.HostModes[i].AuthorizeURL = u
+		}
+	}
 }
 
 // ModeKey is where a connection's mode reaches its connector: the vault
@@ -439,10 +535,35 @@ func (m *Manifest) KindOf() string {
 	return m.Kind
 }
 
+// RateLimit is requests per period: a bucket of Requests tokens, refilled
+// evenly over Per.
+type RateLimit struct {
+	Requests int    `json:"requests"`
+	Per      string `json:"per"`
+	Scope    string `json:"scope,omitempty"` // connection (default) or tenant
+}
+
+// PerSecond is the bucket's refill rate.
+func (r *RateLimit) PerSecond() float64 {
+	d, err := wd.ParseDuration(r.Per)
+	if err != nil || d <= 0 {
+		return 0
+	}
+	return float64(r.Requests) / d.Seconds()
+}
+
 func (m *Manifest) check() []string {
 	var out []string
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 
+	if rl := m.RateLimit; rl != nil {
+		if rl.PerSecond() <= 0 {
+			add("/rate_limit/per: %q is not a period", rl.Per)
+		}
+		if rl.Scope == "global" {
+			add("/rate_limit/scope: global is not supported yet; use connection or tenant")
+		}
+	}
 	if o := m.Auth.OAuth2; o != nil {
 		for _, u := range []string{o.AuthorizeURL, o.TokenURL, o.RevokeURL} {
 			if strings.HasPrefix(u, connectionPlaceholder) && len(m.ConnectionHosts) == 0 {
@@ -473,10 +594,15 @@ func (m *Manifest) check() []string {
 			add("%s: delivery app needs auth.oauth2.account_field, the account a connection is for", p)
 		case t.AccountKey == "":
 			add("%s: delivery app needs account_key, the account an event is for", p)
-		case t.Registration == "remote" || t.Route != nil || t.Poll != nil:
+		case t.Registered() || t.Route != nil || t.Poll != nil:
 			add("%s: delivery app takes no remote registration, route or poll", p)
 		case t.Verify == nil || slices.Contains([]string{"query_secret", "path_secret", "none"}, t.Verify.Scheme):
 			add("%s: delivery app is verified with the app's secret: a signature scheme, not %v", p, t.Verify)
+		}
+	}
+	for i, f := range m.Auth.Fields {
+		if f.Generate == GenerateWebhookToken && (!f.Secret || f.IsRequired()) {
+			add("/auth/fields/%d: %s is made by Taskiem (generate: webhook_token): it must be secret and required: false, since nobody types it", i, f.Key)
 		}
 	}
 	for i, h := range m.Auth.HostModes {
@@ -561,12 +687,16 @@ func (m *Manifest) check() []string {
 		}
 		// A remote trigger is verified with the secret the provider returned
 		// when Taskiem created the subscription, never a connection field.
-		if t := m.Triggers[name]; t.Remote() {
+		// A connection's subscription is too, and a subscription made by
+		// hand with the connection's secret_field.
+		if t := m.Triggers[name]; t.Registered() {
 			switch {
 			case t.Type != "webhook":
 				add("/triggers/%s/registration: only webhook triggers are registered remotely", name)
+			case t.PerConnection() && (t.Verify == nil || t.Verify.SecretField == ""):
+				add("/triggers/%s/verify/secret_field: a connection's subscription may also be made by hand, verified with this connection field", name)
 			case t.Verify == nil:
-			case t.Verify.SecretField != "":
+			case t.Remote() && t.Verify.SecretField != "":
 				add("/triggers/%s/verify/secret_field: a remote trigger is verified with the secret the provider returned", name)
 			case !slices.Contains([]string{"hmac_sha256", "hmac_sha512", "hmac_sha1", "hmac_sha256_timestamped", "slack_v0", "header_secret", "bearer", "body_token", "svix"}, t.Verify.Scheme):
 				add("/triggers/%s/verify/scheme: %s cannot verify a remotely registered trigger", name, t.Verify.Scheme)
@@ -625,6 +755,11 @@ func (m *Manifest) check() []string {
 			if !slices.ContainsFunc(m.Auth.Fields, func(f AuthField) bool { return f.Key == k }) {
 				add("/auth/oauth2/fields_from_callback/%s: not an auth field", k)
 			}
+		}
+		// A callback field passes through the person's browser, so linking
+		// checks it with the provider: there must be a test to do that with.
+		if len(o.FieldsFromCallback) > 0 && m.Auth.Test == nil {
+			add("/auth/oauth2/fields_from_callback: needs auth.test, which linking runs to check the fields with the provider")
 		}
 		for _, k := range o.LinkedFields {
 			if !slices.ContainsFunc(m.Auth.Fields, func(f AuthField) bool { return f.Key == k }) {

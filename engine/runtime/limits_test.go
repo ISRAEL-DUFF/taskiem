@@ -81,7 +81,7 @@ func TestSoftLimitQueuesThenDrainsInOrder(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatalf("first admission: %d %v", n, err)
 	}
-	want := []string{"running", "running", "queued", "queued", "queued"}
+	want := []string{"waiting", "waiting", "queued", "queued", "queued"} // admitted, each on its wait step
 	if got := statuses(t, e, runs); !equal(got, want) {
 		t.Fatalf("after one admission %v, want %v", got, want)
 	}
@@ -103,7 +103,7 @@ func TestSoftLimitQueuesThenDrainsInOrder(t *testing.T) {
 	}
 	for i, r := range runs {
 		h := events(t, e, r.Ref)
-		if e.Status(t, r.Ref) != "running" || count(h, history.RunAdmitted, "") != 1 || count(h, history.StepScheduled, "w") != 1 {
+		if e.Status(t, r.Ref) != "waiting" || count(h, history.RunAdmitted, "") != 1 || count(h, history.StepScheduled, "w") != 1 {
 			t.Errorf("run %d: %s %s", i, e.Status(t, r.Ref), types(h))
 		}
 	}
@@ -281,13 +281,13 @@ func TestMaxRunningRunsQueues(t *testing.T) {
 	if n, _ := e.Store.AdmitQueued(ctx); n != 0 {
 		t.Fatalf("admitted %d while at the cap", n)
 	}
-	if err := e.Store.CancelRun(ctx, a.Ref, "u"); err != nil {
+	if err := e.Store.CancelRun(ctx, a.Ref, "u", true); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := e.Store.AdmitQueued(ctx); n != 1 || err != nil {
 		t.Fatalf("after a ended: %d %v", n, err)
 	}
-	if e.Status(t, b.Ref) != "running" {
+	if e.Status(t, b.Ref) != "waiting" { // admitted, on its wait step
 		t.Errorf("b %s", e.Status(t, b.Ref))
 	}
 }
@@ -316,7 +316,7 @@ func TestMaxStepsPerRunFailsRun(t *testing.T) {
 	}
 	// Under the cap a run is untouched.
 	setLimits(t, e, e.Tenant, map[string]any{"max_steps_per_run": 100})
-	if ok := e.Start(t, wf, map[string]any{}); e.Status(t, ok) != "running" {
+	if ok := e.Start(t, wf, map[string]any{}); e.Status(t, ok) != "waiting" {
 		t.Errorf("under the cap: %s", e.Status(t, ok))
 	}
 }
@@ -340,10 +340,56 @@ func TestAdmissionFairAcrossTenants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.Status(t, b.Ref) != "running" {
+	if e.Status(t, b.Ref) != "waiting" {
 		t.Fatal("tenant B's run waited behind tenant A's flood")
 	}
 	if n != 6 { // A's five tokens' worth, and B's one
 		t.Errorf("admitted %d, want 6", n)
+	}
+}
+
+// A child its parent's subflow step waits for runs in the parent's slot:
+// holding it at max_running_runs would leave the parent waiting on a run
+// that cannot start while the parent fills the limit, and every later
+// start of the tenant queued behind them (decision 0049).
+func TestSubflowUnderMaxRunningRuns(t *testing.T) {
+	for _, c := range []struct{ max, parents int }{{1, 1}, {2, 2}} {
+		e := rt.New(t)
+		setLimits(t, e, e.Tenant, map[string]any{"max_running_runs": c.max})
+		child := e.Publish(t, `{"schema":"wd/v1","id":"wf_c","version":1,"name":"Child","trigger":{"type":"subflow"},
+		  "steps":[{"id":"w","type":"wait","config":{"duration":"10ms"}}]}`)
+		parent := e.Publish(t, wfDoc(`{"id":"w","type":"wait","config":{"duration":"300ms"}},
+		  {"id":"sub","type":"subflow","needs":["w"],"config":{"workflow":"`+child.String()+`"}}`, ""))
+		other := e.Publish(t, wfDoc(`{"id":"t","type":"transform","config":{"output":1}}`, ""))
+		var ps []runtime.Started
+		for i := 0; i < c.parents; i++ {
+			st := startIn(t, e, e.Tenant, parent, false, "")
+			if st.Queued {
+				t.Fatalf("max %d: parent %d queued (%s)", c.max, i, st.HeldBy)
+			}
+			ps = append(ps, st)
+		}
+		rt.WaitFor(t, 10*time.Second, "parents", func() bool {
+			e.Drain(t)
+			if _, err := e.Store.AdmitQueued(ctx); err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range statuses(t, e, ps) {
+				if s != "completed" {
+					return false
+				}
+			}
+			return true
+		})
+		var queued int
+		if err := e.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM runs WHERE tenant_id = $1 AND status = 'queued'`, e.Tenant).Scan(&queued); err != nil {
+			t.Fatal(err)
+		}
+		if queued != 0 {
+			t.Errorf("max %d: %d runs left queued", c.max, queued)
+		}
+		if st := startIn(t, e, e.Tenant, other, false, ""); st.Queued {
+			t.Errorf("max %d: a later start is held (%s)", c.max, st.HeldBy)
+		}
 	}
 }

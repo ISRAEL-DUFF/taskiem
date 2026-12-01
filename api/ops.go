@@ -96,7 +96,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 	r.Get("/auth/sso/start", s.opsSSOStart)
 	r.Get("/auth/sso/callback", s.opsSSOCallback)
 	r.Group(func(r chi.Router) {
-		r.Use(s.operatorAuth)
+		r.Use(s.operatorAuth, s.opsRecordViews)
 		r.Get("/me", s.opsMe)
 		r.Post("/auth/logout", s.opsLogout)
 		r.Post("/step-up/options", s.opsStepUpOptions)
@@ -123,6 +123,10 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/agents/{id}/{action}", s.opsAgentAction)
 		r.Get("/tenants", s.opsTenants)
 		r.Get("/tenants/{id}", s.opsTenant)
+		r.Post("/tenants/{id}/{action}", s.opsTenantAction)
+		s.opsFeaturedRoutes(r)                                     // Explore's Featured row (explore_ops.go)
+		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
+		s.opsPeopleRoutes(r)                                       // people chats' safety and lawful requests (ops_people.go, lawful.go)
 		r.Get("/audit", s.opsAudit)
 		r.Get("/audit/verify", s.opsAuditVerify)
 		r.Get("/audit/export", s.opsAuditExport)
@@ -135,6 +139,32 @@ func (s *Server) opsOn(next http.Handler) http.Handler {
 		if s.Ops == nil {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// opsRecordViews records every operator read in the platform chain before
+// it is answered (threat model B19: "every sign-in, write and tenant view"),
+// so what staff looked at, a business's photos or a tenant list, is on the
+// record; a view that cannot be recorded is not served. Their own session,
+// and the views that record themselves (a tenant, the chain export), are
+// left to themselves.
+func (s *Server) opsRecordViews(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		self := strings.HasSuffix(path, "/ops/me") || strings.HasSuffix(path, "/ops/audit/export") ||
+			strings.Contains(path, "/ops/tenants/")
+		if r.Method == http.MethodGet && !self {
+			o := operatorFrom(r.Context())
+			detail := map[string]any{}
+			if r.URL.RawQuery != "" {
+				detail["query"] = r.URL.RawQuery
+			}
+			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.view", path, detail); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -327,7 +357,7 @@ func (s *Server) opsVerifyPasskey(ctx context.Context, c credentialJSON, purpose
 }
 
 func (s *Server) opsLimit(w http.ResponseWriter, r *http.Request) bool {
-	if !s.loginLimiter("ops-login:" + clientIP(r)).Allow() {
+	if !s.loginLimiter("ops-login:" + limitIP(r)).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "too many sign-in attempts")
 		return false
 	}
@@ -338,7 +368,7 @@ func (s *Server) opsLoginOptions(w http.ResponseWriter, r *http.Request) {
 	if !s.passkeysOn(w) {
 		return
 	}
-	if !s.limiter("ops-challenge:"+clientIP(r), time.Second, 30).Allow() {
+	if !s.limiter("ops-challenge:"+limitIP(r), time.Second, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "too many requests")
 		return
 	}
@@ -531,6 +561,16 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	                         <slug>
 //	ops.status.open          incident | maintenance
 //	ops.status.update        <incident id>/<status>
+//	ops.tenant.suspend, ops.tenant.resume
+//	                         <tenant id>
+//	ops.storefront.review    <review id>/<approve|reject>
+//	ops.storefront.suspend, ops.storefront.restore
+//	                         <tenant id>
+//	ops.report.dismiss, ops.report.action, ops.report.contact
+//	                         <report id>
+//	ops.agent.add            <email, lower case>
+//	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
+//	                         <agent id>
 var opsStepUpOps = map[string]bool{
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
@@ -538,6 +578,9 @@ var opsStepUpOps = map[string]bool{
 	"ops.storefront.review": true, "ops.storefront.suspend": true, "ops.storefront.restore": true,
 	"ops.report.dismiss": true, "ops.report.action": true, "ops.report.contact": true,
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
+	"ops.explore.feature": true, "ops.explore.unfeature": true,
+	"ops.tenant.suspend": true, "ops.tenant.resume": true,
+	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 
 func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {

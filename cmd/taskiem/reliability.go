@@ -37,7 +37,12 @@ type StatusConfig struct {
 }
 
 func statusConfig() (StatusConfig, error) {
-	c := StatusConfig{Page: envBool("TASKIEM_STATUS_PAGE", true), Canary: envBool("TASKIEM_STATUS_CANARY", true)}
+	var bad []error
+	flag := envBools(&bad)
+	c := StatusConfig{Page: flag("TASKIEM_STATUS_PAGE", true), Canary: flag("TASKIEM_STATUS_CANARY", true)}
+	if err := errors.Join(bad...); err != nil {
+		return c, err
+	}
 	var err error
 	c.Tokens, err = api.ParseOperatorTokens(os.Getenv("TASKIEM_STATUS_TOKENS"))
 	if err != nil {
@@ -106,6 +111,9 @@ const statusUsage = `usage:
   taskiem status token NAME                            make an operator token for the admin API
 components: api, webhooks, runs, scheduler, integration:<name>; impacts: degraded, partial_outage, major_outage
 `
+
+// statusNotes is where "status show" writes notes for the operator.
+var statusNotes io.Writer = os.Stderr
 
 var (
 	errStatusUsage = errors.New(strings.TrimSpace(statusUsage))
@@ -184,7 +192,15 @@ func statusCmd(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		return enc.Encode(v)
+		if err := enc.Encode(v); err != nil {
+			return err
+		}
+		// Not part of the status page: a note for the operator, kept off
+		// stdout so the JSON stays whole.
+		if off := cfg.anchoringOff(); off != "" && len(args) > 0 && args[0] == "show" {
+			fmt.Fprintln(statusNotes, off)
+		}
+		return nil
 	case "open", "maintenance":
 		d := status.Declaration{Kind: "incident", Title: *title, Components: split(*components), Status: *st, Impact: *impact, Message: *message}
 		if args[0] == "maintenance" {

@@ -19,7 +19,7 @@ import (
 
 // Call is one call the fake accepted.
 type Call struct {
-	Method    string // sendMessage, sendPhoto, editMessageReplyMarkup, answerCallbackQuery, setWebhook
+	Method    string // sendMessage, sendPhoto, editMessageText, editMessageCaption, editMessageReplyMarkup, answerCallbackQuery, setWebhook
 	ChatID    int64
 	MessageID int64                     // the sent or edited message
 	Text      string                    // a message's text, or a photo's caption
@@ -52,10 +52,19 @@ type Bot struct {
 	calls     []Call
 	nextID    int64
 	failNext  int // status for the next sendMessage
+	failEdits bool
 	retry     int // retry_after for a 429
 	blocked   map[int64]bool
 	files     map[string]file // by file id
 	downloads int
+}
+
+// FailEdits makes editMessageText and editMessageCaption refuse ("message
+// can't be edited"), as Telegram does for a message too old or deleted.
+func (b *Bot) FailEdits(fail bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.failEdits = fail
 }
 
 // New starts a fake for a bot token.
@@ -190,6 +199,10 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 			InlineKeyboard [][]struct {
 				Text         string `json:"text"`
 				CallbackData string `json:"callback_data"`
+				URL          string `json:"url"`
+				WebApp       *struct {
+					URL string `json:"url"`
+				} `json:"web_app"`
 			} `json:"inline_keyboard"`
 			Keyboard [][]struct {
 				Text           string `json:"text"`
@@ -218,6 +231,14 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		for _, row := range in.ReplyMarkup.InlineKeyboard {
 			var bs []telegram.InlineButton
 			for _, k := range row {
+				if k.WebApp != nil && k.Text != "" && strings.HasPrefix(k.WebApp.URL, "https://") {
+					bs = append(bs, telegram.InlineButton{Text: k.Text, URL: k.WebApp.URL, WebApp: true})
+					continue
+				}
+				if k.URL != "" && k.Text != "" && strings.HasPrefix(k.URL, "https://") {
+					bs = append(bs, telegram.InlineButton{Text: k.Text, URL: k.URL})
+					continue
+				}
 				if k.Text == "" || len(k.CallbackData) == 0 || len(k.CallbackData) > 64 {
 					refuse(w, http.StatusBadRequest, "Bad Request: BUTTON_DATA_INVALID", 0)
 					return
@@ -287,6 +308,17 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, map[string]any{"message_id": c.MessageID, "chat": map[string]any{"id": in.ChatID, "type": "private"}, "date": 1759800000,
 			"photo": []any{map[string]any{"file_id": "sent", "width": 320, "height": 320}}})
 		return
+	case "editMessageText", "editMessageCaption":
+		if in.ChatID == 0 || in.MessageID == 0 || in.MessageID > b.nextID || b.failEdits {
+			refuse(w, http.StatusBadRequest, "Bad Request: message can't be edited", 0)
+			return
+		}
+		if method == "editMessageCaption" {
+			c.Text = in.Caption
+		}
+		b.calls = append(b.calls, c)
+		answer(w, map[string]any{"message_id": in.MessageID, "chat": map[string]any{"id": in.ChatID, "type": "private"}, "date": 1759800000, "text": c.Text})
+		return
 	case "editMessageReplyMarkup":
 		if in.ChatID == 0 || in.MessageID == 0 || in.MessageID > b.nextID {
 			refuse(w, http.StatusBadRequest, "Bad Request: message to edit not found", 0)
@@ -340,6 +372,16 @@ func private(id int64) map[string]any {
 func Message(updateID, userID int64, username, text string) []byte {
 	body, _ := json.Marshal(map[string]any{"update_id": updateID, "message": map[string]any{
 		"message_id": updateID, "from": from(userID, username), "chat": private(userID), "date": 1759800000, "text": text,
+	}})
+	return body
+}
+
+// LocationMessage is an update sharing a location in the private chat of
+// user id.
+func LocationMessage(updateID, userID int64, lat, lng float64) []byte {
+	body, _ := json.Marshal(map[string]any{"update_id": updateID, "message": map[string]any{
+		"message_id": updateID, "from": from(userID, ""), "chat": private(userID), "date": 1759800000,
+		"location": map[string]any{"latitude": lat, "longitude": lng},
 	}})
 	return body
 }
@@ -406,5 +448,16 @@ func Callback(updateID, userID, messageID int64, queryID, data string) []byte {
 		"message": map[string]any{"message_id": messageID, "chat": private(userID), "date": 1759800000, "text": "…"},
 		"data":    data,
 	}})
+	return body
+}
+
+// DocumentMessage is an update with a file (fileID, as SetFile made it
+// known) of a name and type in the private chat of user id.
+func DocumentMessage(updateID, userID int64, fileID, name, mime string) []byte {
+	msg := map[string]any{
+		"message_id": updateID, "from": from(userID, ""), "chat": private(userID), "date": 1759800000,
+		"document": map[string]any{"file_id": fileID, "file_unique_id": "u" + fileID, "file_name": name, "mime_type": mime},
+	}
+	body, _ := json.Marshal(map[string]any{"update_id": updateID, "message": msg})
 	return body
 }

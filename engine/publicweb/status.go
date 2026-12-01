@@ -28,7 +28,15 @@ type statusData struct {
 	PayURL    string
 	PayLabel  string
 	NewTab    bool // embedded: payment opens outside the frame
-	Home      string
+	// Transfer is Pay by bank transfer (N3); RefreshAfter refreshes the
+	// page after that many seconds while an account is coming or open.
+	Transfer     *transferView
+	RefreshAfter int
+	// Rate asks how a delivered order's delivery was (dispatch D5).
+	Rate *rateView
+	// pay is the waiting order's transfer, read before the words.
+	pay  *OrderPayment
+	Home string
 	// Buttons post a change (each a form with Token); Links go to the
 	// change pages, or back.
 	Buttons  []changeButton
@@ -98,7 +106,7 @@ func (s *Server) statusHead(ctx context.Context, site Site, ref string, embed bo
 	if embed {
 		d.Home = ""
 	}
-	p, ok, err := s.storefrontPage(ctx, site.ID)
+	p, ok, err := s.storefrontPage(ctx, site)
 	if err == nil && ok {
 		c := p.Model.Card
 		d.Business = c.Name
@@ -118,6 +126,17 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 	prefix := ""
 	if embed {
 		prefix = "/embed"
+	}
+	// A later step asks for more on an order paid before (fronts F5).
+	step := o.AskedKobo > 0 && o.Status != "awaiting_payment"
+	if (o.Status == "awaiting_payment" || step) && s.OrderPay != nil {
+		p, ok, err := s.OrderPay.Payment(ctx, ref, storefront.StatusHash(key))
+		if err != nil {
+			return d, err
+		}
+		if ok {
+			d.pay = &p
+		}
 	}
 	switch {
 	case o.Status == "price_changed":
@@ -151,6 +170,15 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 		}
 	default:
 		statusWords(&d, o)
+	}
+	moneyWords(&d, o, step)
+	if o.Status == "awaiting_payment" || step {
+		s.payByTransfer(&d, ref, key, prefix)
+	}
+	if (o.Kind == "order" || o.Kind == "chat" || o.Kind == "app") && o.Status == "completed" {
+		if err := s.rateDelivery(ctx, &d, ref, key, prefix); err != nil {
+			return d, err
+		}
 	}
 	d.Title = d.Headline
 	return d, nil
@@ -193,7 +221,12 @@ func bookingWords(d *statusData, b BookingState) {
 		if u := payLink(b.PaymentURL); u != "" {
 			d.Headline = "Pay to book " + d.Reference
 			d.PayURL, d.PayLabel = u, "Pay "+storefront.FormatNaira(amount)
-			d.Lines = []string{what, "Your time is held for 30 minutes.", "You pay " + bn + " through their payment provider. Never share a PIN or one-time code with anyone."}
+			d.Lines = []string{what, d.heldLine(true), "You pay " + bn + " through their payment provider. Never share a PIN or one-time code with anyone."}
+			return
+		}
+		if d.transferOnly() {
+			d.Headline = "Pay to book " + d.Reference
+			d.Lines = []string{what, d.heldLine(true), "Pay " + storefront.FormatNaira(amount) + " by bank transfer to the account number " + bn + " gives you here."}
 			return
 		}
 		d.Headline, d.Refresh = "We have your booking "+d.Reference, true
@@ -258,6 +291,22 @@ func statusWords(d *statusData, o OrderState) {
 			d.Lines = []string{b + " will reply by SMS or a call."}
 		}
 		return
+	case "quote":
+		// A quote request (fronts F7) until it is priced; once accepted it
+		// is paid and done as an order is.
+		switch o.Status {
+		case "processing":
+			d.Headline, d.Refresh = "Sending your request", true
+			return
+		case "received":
+			d.Headline = "Your request was sent"
+			d.Lines = []string{b + " will send you a price by SMS, with a link to accept it here."}
+			return
+		case "declined", "cancelled", "expired":
+			d.Headline = "Your request was closed"
+			d.Lines = []string{"Contact " + b + " directly if you still want a price."}
+			return
+		}
 	case "callback":
 		switch o.Status {
 		case "processing":
@@ -282,10 +331,25 @@ func statusWords(d *statusData, o OrderState) {
 		d.Headline, d.Refresh = "We have your order "+d.Reference, true
 		d.Lines = []string{"This page will update in a moment."}
 	case "awaiting_payment":
-		if u := payLink(o.PaymentURL); u != "" {
+		// By transfer, what is left of it once part was paid (fronts F5).
+		pay := total
+		if o.AskedKobo > 0 {
+			pay = storefront.FormatNaira(o.AskedKobo)
+		}
+		if o.Payment == "shares" {
+			// Ordered together, each paying their share (people-chatting 5b
+			// C2): no page for the whole of it here, so no one pays it twice.
+			d.Headline = "Your order " + d.Reference + " is waiting for its shares"
+			d.Lines = []string{"Each person pays their own share from the basket in Taskiem. " + b + " gets the order once every share is paid."}
+		} else if u := payLink(o.PaymentURL); u != "" {
 			d.Headline = "Pay for your order " + d.Reference
-			d.PayURL, d.PayLabel = u, "Pay "+total
-			d.Lines = []string{"Your order is held for 30 minutes.", "You pay " + b + " through their payment provider. Never share a PIN or one-time code with anyone."}
+			// The card page charges what it was made for: the deposit, when
+			// the order has one.
+			d.PayURL, d.PayLabel = u, "Pay "+pay
+			d.Lines = []string{d.heldLine(false), "You pay " + b + " through their payment provider. Never share a PIN or one-time code with anyone."}
+		} else if d.transferOnly() {
+			d.Headline = "Pay for your order " + d.Reference
+			d.Lines = []string{d.heldLine(false), "Pay " + pay + " by bank transfer to the account number " + b + " gives you here."}
 		} else {
 			d.Headline, d.Refresh = "We have your order "+d.Reference, true
 			d.Lines = []string{"We are preparing your payment. This page will update in a moment."}
@@ -302,6 +366,18 @@ func statusWords(d *statusData, o OrderState) {
 	case "declined":
 		d.Headline = "Your order was declined"
 		d.Lines = []string{b + " could not take this order. Contact them directly if you have questions."}
+	case "dispatched":
+		d.Headline = "A rider has your order"
+		d.Lines = []string{"You will get an SMS when it is on its way."}
+	case "on_the_way":
+		d.Headline = "Your order is on its way"
+		d.Lines = []string{"The rider will be at your door soon."}
+	case "arrived":
+		d.Headline = "Your rider is at the door"
+		d.Lines = []string{"Collect your order from the rider."}
+		if o.Payment == "on_delivery" {
+			d.Lines = []string{"Pay the rider's account number by transfer (it is in your SMS too), or pay in cash, then collect your order."}
+		}
 	case "completed":
 		d.Headline = "Your order is complete"
 		d.Lines = []string{"Thank you for ordering from " + b + "."}
@@ -318,8 +394,28 @@ func statusWords(d *statusData, o OrderState) {
 		d.Headline = "Your order " + d.Reference
 		d.Lines = []string{b + " will be in touch by SMS."}
 	}
-	if total != "" && d.PayURL == "" && o.Status != "processing" {
+	if total != "" && d.PayURL == "" && o.Status != "processing" && (o.Status != "awaiting_payment" || !d.transferOnly()) {
 		d.Lines = append(d.Lines, "Total: "+total)
+	}
+}
+
+// moneyWords says what is paid and what is due on an order paid in parts
+// (fronts F5), and gives a later step's Pay button: nothing for an order
+// paid in full, or not paid at all.
+func moneyWords(d *statusData, o OrderState, step bool) {
+	if o.PaidKobo > 0 && o.PaidKobo < o.DueKobo {
+		d.Lines = append(d.Lines, "Paid "+storefront.FormatNaira(o.PaidKobo)+" of "+storefront.FormatNaira(o.DueKobo)+".")
+	}
+	if !step {
+		return
+	}
+	asked := storefront.FormatNaira(o.AskedKobo)
+	d.Lines = append(d.Lines, asked+" is due now.")
+	if u := payLink(o.PaymentURL); u != "" && d.PayURL == "" {
+		d.PayURL, d.PayLabel = u, "Pay the balance, "+asked
+		if o.AskedKobo < o.DueKobo-o.PaidKobo {
+			d.PayLabel = "Pay " + asked
+		}
 	}
 }
 

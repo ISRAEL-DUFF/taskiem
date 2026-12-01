@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/plain"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -118,6 +119,18 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if roles, name := startRolesOf(def); !mayStart(p, roles) {
+		// Decision 0070: the workflow's roles hold on the API and the
+		// web's and the app's Run.
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			return auditTx(r, tx, "run.start.refused", wf.String(), map[string]any{"why": "roles", "roles": roles, "version": version})
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.fail(w, r, errNotYours(name, roles))
+		return
+	}
 	if msgs := s.inputProblems(wf, version, def, req.Input); len(msgs) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "input does not match the workflow's inputs schema", "problems": msgs})
 		return
@@ -127,10 +140,21 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errors.Join(errBadRequest, err))
 		return
 	}
+	// A location input read as the device gave it, from the app or the
+	// web (build-plan-gaps H3); a photo or a signature is sent with a
+	// tool's start, so here it is unavailable.
+	if d, err := s.definitionFor(wf, version, def); err == nil && len(wd.DeviceInputs(d)) > 0 {
+		if body, ok := input.(map[string]any); ok {
+			if why := forms.ReadToolInputs(toolInputsSchema(d), body, deviceChannel(p, ""), nil, time.Now()); why != "" {
+				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "input does not match the workflow's inputs schema", "problems": []string{why}})
+				return
+			}
+		}
+	}
 	ref, created, err := s.Store.StartRun(r.Context(), runtime.StartRequest{
 		TenantID: p.TenantID, WorkflowID: wf, Version: version, Environment: env,
 		Trigger:   map[string]any{"type": "manual", "body": input},
-		StartedBy: p.Actor(), TriggerID: "api/" + wf.String(), DedupKey: key,
+		StartedBy: p.Actor(), TriggerID: "api/" + wf.String(), DedupKey: key, DevicesRead: true,
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -181,8 +205,9 @@ type runSummary struct {
 
 const runColumns = `r.id, r.workflow_id, w.name, r.version, r.environment, r.status, r.started_by, r.started_at, r.ended_at`
 
-// listRuns lists runs, newest first. Filters: workflow, status, environment;
-// paging with before (a started_at timestamp) and limit.
+// listRuns lists runs, newest first. Filters: workflow, status, environment,
+// correlation_key (exact); paging with before (a started_at timestamp) and
+// limit.
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	q := r.URL.Query()
@@ -214,11 +239,30 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 		wf = &id
 	}
+	// The tenant is named, not only left to row-level security, so the
+	// list reads runs (tenant_id, started_at) in order and stops at the
+	// limit; a correlation key is looked up in its own index.
+	query := `SELECT ` + runColumns + ` FROM runs r JOIN workflows w ON w.id = r.workflow_id
+		WHERE r.tenant_id = $6 AND r.started_at < $1 AND ($2::uuid IS NULL OR r.workflow_id = $2) AND ($3 = '' OR r.status = $3) AND ($4 = '' OR r.environment = $4)`
+	args := []any{before, wf, q.Get("status"), env, limit, p.TenantID}
+	if key := q.Get("correlation_key"); key != "" {
+		// Runs keep the key's keyed hash, not the key (runtime.CorrelationCategory).
+		if s.Vault == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"runs": []runSummary{}})
+			return
+		}
+		digest, err := s.Vault.SubjectFor(r.Context(), p.TenantID, runtime.CorrelationCategory, key)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		query += ` AND r.correlation_key = $7`
+		args = append(args, digest)
+	}
+	query += ` ORDER BY r.started_at DESC LIMIT $5`
 	var out []runSummary
 	err = s.readTx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT `+runColumns+` FROM runs r JOIN workflows w ON w.id = r.workflow_id
-			WHERE r.started_at < $1 AND ($2::uuid IS NULL OR r.workflow_id = $2) AND ($3 = '' OR r.status = $3) AND ($4 = '' OR r.environment = $4)
-			ORDER BY r.started_at DESC LIMIT $5`, before, wf, q.Get("status"), env, limit)
+		rows, err := tx.Query(r.Context(), query, args...)
 		if err != nil {
 			return err
 		}
@@ -269,7 +313,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, "requires "+PermPIIReveal)
 			return
 		}
-		if err := s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, "pii.reveal", "run:"+ref.ID.String(), nil) }); err != nil {
+		if err := s.tx(r, func(tx pgx.Tx) error { return auditRevealOnce(r, tx, "run:"+ref.ID.String()) }); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -289,8 +333,44 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forks.Children, forks.Subflows = nonNil(forks.Children), nonNil(forks.Subflows)
+	// The business's saved things it read at its start (saved_uses.go).
+	var saved []runSavedRead
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		saved, err = runSavedReads(r.Context(), tx, ref.ID, reveal)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"run": sum, "events": nonNil(events), "revealed": reveal, "forks": forks,
-		"plain_errors": s.plainRunErrors(r, ref.ID, events)})
+		"plain_errors": s.plainRunErrors(r, ref.ID, events), "saved": saved})
+}
+
+// revealWindow is how long one audited reveal covers the same person
+// revealing the same thing again: a page that refreshes a revealed run
+// must not write an entry per fetch.
+const revealWindow = 10 * time.Minute
+
+// auditRevealOnce audits a pii.reveal of target unless the same actor's
+// reveal of it is already in the chain within revealWindow.
+func auditRevealOnce(r *http.Request, tx pgx.Tx, target string) error {
+	p := principalFrom(r.Context())
+	var seen bool
+	if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'pii.reveal' AND target = $2
+		AND actor_id = $3 AND actor_type = $4 AND at > now() - make_interval(secs => $5))`,
+		p.TenantID, target, p.Actor(), p.ActorType(), revealWindow.Seconds()).Scan(&seen); err != nil {
+		return err
+	}
+	if seen {
+		return nil
+	}
+	return auditTx(r, tx, "pii.reveal", target, nil)
+}
+
+type cancelRunReq struct {
+	// Reverse runs the compensations of the run's completed steps, newest
+	// first, before it ends (decision 0054). Omitted: true.
+	Reverse *bool `json:"reverse,omitempty"`
 }
 
 func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
@@ -299,11 +379,19 @@ func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.Store.CancelRun(r.Context(), ref, principalFrom(r.Context()).Actor()); err != nil {
+	var req cancelRunReq
+	if err := decodeOptional(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, "run.cancel", "run:"+ref.ID.String(), nil) }); err != nil {
+	reverse := req.Reverse == nil || *req.Reverse
+	if err := s.Store.CancelRun(r.Context(), ref, principalFrom(r.Context()).Actor(), reverse); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		return auditTx(r, tx, "run.cancel", "run:"+ref.ID.String(), map[string]any{"reverse": reverse})
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}

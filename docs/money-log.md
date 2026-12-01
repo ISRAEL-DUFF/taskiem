@@ -8,7 +8,7 @@ Every event a connected payment service sends Taskiem in its prod connections, w
 
 | Event | Entry |
 | --- | --- |
-| `payment.received` | Money in, a payment, settled |
+| `payment.received` | Money in, a payment, settled. Where the account number paid into takes more than one transfer (iswallet's one-time numbers), each transfer is its own entry, known by the service's id for it (`credit_id`); the entry's reference is still the number's |
 | `payment.returned` | Money in that the service sent back to the payer (paid late, or not the amount asked), reversed |
 | `virtual_account.credited` | Money in to a customer's account number (a student's, for a school), settled: what the payer sent, the service's fee where it reports one, and the payer's name and account where given. The entry's reference is the account's; each payment into it is its own entry (known by the service's id for the credit) |
 | `payout.settled`, `payout.failed`, `payout.reversed` | Money out, a payout, with its outcome |
@@ -23,7 +23,11 @@ Sandbox and staging connections are not recorded: the log is the business's real
 
 ## How each movement is recorded once
 
-A movement is known by where it happened (the connection, such as `paystack/main`), what was heard (the event) and the service's reference. A credit to a customer's account number is known by the account's reference and the service's id for that credit, since one account takes many payments. The same event sent twice, sent and also found by polling, or found by asking, is one entry. A later status is a new entry that names the first in `corrects`: a payout that settled and was then reversed has two entries.
+An amount is never negative in the log: which way money went is the entry's direction. A service that reports a negative amount or fee is not believed and the sign is not dropped: the movement is recorded with no amount and a note of what was sent, counts nowhere, and waits in **To match** for a person to check with the service.
+
+A movement is known by where it happened (the connection, such as `paystack/main`), what was heard (the event) and the service's reference. A credit to a customer's account number is known by the account's reference and the service's id for that credit, since one account takes many payments; so is a transfer into a one-time number on a service that refuses no second transfer into it (iswallet), so two transfers into one number are two entries and neither is lost. The same event sent twice, sent and also found by polling, or found by asking, is one entry. A later status is a new entry that names the first in `corrects`: a payout that settled and was then reversed has two entries.
+
+A payment is also heard without the service's id for the transfer: when Taskiem asks about it by its reference alone, or in entries written before transfers into one-time numbers had ids. Such an entry and the same transfer heard later with its id are one entry: the id-less entry stands for it unless the service's own times put the transfer more than five minutes after that entry's, which makes it another transfer into the same number. A transfer with no time of its own is taken as the same, so no transfer is recorded twice; the cost is that a second transfer within five minutes of a first recorded without an id is not told apart.
 
 If Taskiem cannot record an event, it answers the payment service with an error, so the service sends it again.
 
@@ -39,7 +43,12 @@ Taskiem remembers the bank accounts a business has paid, so an approval to pay o
 - **What is remembered:** each account a workflow's payout step (`pay_bank`, and each account in a `pay_many` batch) sent money to in prod, whether the service answered settled or pending, with the bank's code. One the service answered failed moved no money and is not remembered, nor is an account in a batch whose own transfer failed. Sandbox and staging payouts are not remembered.
 - **How:** not the account number. Each account is kept as a pseudonym made from its digits with the business's own key, the way personal data is sealed, so the table means nothing without that key and another business's payments say nothing about this one's (`payout_accounts`).
 - **The warning:** an approval in prod whose subject names an account (`account_number`, else `nuban` or `account`) that the business has not paid shows **First payment to this account**: a chip on its card on Approvals, the line under it in Home's Needs you, and a note in the confirm sheet. Where both the approval and the remembered payment have a bank's code, they must agree: the same ten digits at another bank are another account. `GET /v1/approvals` gives it as `first_payment`.
+- **Lists:** an approval whose subject has `accounts` (a list of `{account_number, bank_code}`: riders' weekly pay, pay a list) says first payment when any of them was never paid. The approver sees an account masked to its last four digits, and a list as how many (paying people H7).
 - **Not yet:** payouts made before this was added are not remembered, so the first approval to each account after it says first payment; payments made outside Taskiem (the bank's own app) are not known; WhatsApp and Telegram approvals do not show the warning yet.
+
+## Payments to people: what for, and the fee
+
+A payout that pays one of Taskiem's own payments to a person (Pay in Tools and the chat, [paying people](spec/chat-pay-people.md)) is recorded with what the payment was for as its category: *delivery*, *wages*, *bill*, *refund*, *stock bought*, or the payer's own word for other; reports and the journal split by it (*Payouts: Delivery*). Its fee is not on the payout's line: it is a line of its own, kind `fee`, category *bank charges*, written when the provider reports it as the payment ends. A fee already on the payout's own line (the rail's answer heard before the payment knew its payout) is not written again, so it is counted once. A paid payment the bank later sends back (`payout.reversed`) turns *reversed* on the payment too; its fee line stands (the business bears the fee), unless the rail says the fee came back (the reversal's `fee_kobo`): a line of that much, reversed, then names the fee's line.
 
 ## Where to see it
 
@@ -51,11 +60,11 @@ The log is copied to a data table named `money_log`, a [kept table](data-tables.
 | `occurred_at`, `recorded_at` | When it happened at the service (when the service says), and when Taskiem recorded it |
 | `direction` | `in` or `out` |
 | `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `statement`, `cash`, `expense` (and, later, `correction`) |
-| `amount_kobo`, `fee_kobo`, `currency` | Amounts in kobo |
+| `amount_kobo`, `fee_kobo`, `currency` | Amounts in kobo; for money a service reports in another currency (`USD`), in that currency's smallest unit, under its `currency`. Only naira is counted: such money is never matched to an invoice or order, is in no total, and waits in **To match** under its currency for a person to see |
 | `status` | `settled`, `pending`, `failed` or `reversed` |
 | `channel` | The connection, such as `paystack/main` |
 | `reference` | The payment service's reference |
-| `payer` | The payer's name and account, where the service gives them (personal data) |
+| `payer` | The payer's name and account, where the service gives them (personal data); `[erased]` once the payer is erased, the one change Taskiem makes to a row |
 | `source` | `event` (the service told Taskiem), `lookup` (Taskiem asked), `step` (a workflow's payout the service answered as settled at once), `upload` (a statement) or `entered` (typed in) |
 | `note`, `corrects` | A short explanation, and the entry a later status refers to |
 
@@ -67,13 +76,20 @@ The log's own copy in Taskiem's database is the record of reference: the `money_
 
 **Statement upload.** A bank statement is uploaded as a CSV in one common format: the columns `date`, `description`, `amount` (money in positive, money out negative, in naira), and optionally `reference` and `balance`. A statement in a bank's own columns is uploaded once its columns are matched to these; the match is remembered for that account, so the next upload needs nothing. Banks that put money in and money out in separate columns are matched as such. Dates are read day first (23/10/2026, 23-Oct-2026) or as 2026-10-23; amounts as banks write them (1,234.50, (1,234.50), 1,234.50 DR). A file with any line Taskiem cannot read adds nothing, and says which lines and why. A line already in the log (the same account, date, amount and reference) is skipped, so uploading overlapping statements is safe. Each line becomes a `statement` entry on the account named at upload, such as `gtbank/current`, attributed to the person who uploaded it. Statement lines are matched to invoices like any money in ([matching](matching.md)).
 
-**Cash and expenses.** Cash in, cash out and expenses are entered with an amount, a date, what it was for, and for an expense the vendor and a category; each is recorded once, attributed to the person. Over the API: `POST /v1/money/statements` and `POST /v1/money/entries` (with an `Idempotency-Key`).
+**Transfers entered by hand.** A transfer a person recorded in chat into an account Taskiem does not read (`Ada paid 2,000 transfer`, into `gtbank/shop`; [WhatsApp](whatsapp.md#the-debtor-book)) is in the log from that moment, so the customer's balance moves at once. When that account's statement is uploaded, its line for the same money is not a second payment:
+- A money-in line on the same account, of the same amount and within three days of one such transfer alone, is recorded as the bank's confirmation of it: one movement, counted once in every figure, and never matched again.
+- When two or more such transfers fit, or a line is of another amount but is the only line near the only transfer near it, the line waits under **Transfers to confirm** on **Upload statement**, and is not in the log until someone with `invoice.manage` chooses **Same money** (and which transfer) or **Different money** (new money, matched like any other). Uploading the statement again does not add a waiting line twice.
+- A transfer no statement ever confirms stays as the person's word, as entered cash does.
+
+**Cash and expenses.** Cash in, cash out and expenses are entered with an amount, a date, what it was for, and for an expense the vendor and a category; each is recorded once, attributed to the person. One amount entered by hand is at most ₦1,000,000,000; more is refused in plain words. Over the API: `POST /v1/money/statements` and `POST /v1/money/entries` (with an `Idempotency-Key`).
 
 ### From chat
 
-Members with `invoice.manage` can record cash and expenses from WhatsApp or Telegram: `spent 12,000 on diesel at Total`, `expense 5000 fuel`, `cash in 20,000 till`, `cash out 3,000 float`. Taskiem shows the entry and records it on **yes**, once ([WhatsApp commands](whatsapp.md#for-people-using-taskiem-on-whatsapp)). In Pidgin, Yoruba, Hausa or Igbo, where that language is on, its own words work too, followed at once by the amount (`I spend 12,000 for diesel`, `mo ná 12,000 fún diesel`, `kuɗi ya shigo 20,000`, `ego pụrụ 3,000`); they are unreviewed drafts ([the words](whatsapp.md#invoices-and-money-in-other-languages)). Categories come from English words only.
+Members with `invoice.manage` can record cash and expenses from WhatsApp or Telegram: `spent 12,000 on diesel at Total`, `expense 5000 fuel`, `cash in 20,000 till`, `cash out 3,000 float`, and with the bought words (`I bought snacks for 8,000`, `we bought from Dangote 425,000`, `buy 3,000 diesel`; a quantity in a unit, `bought 10 bags of rice`, is stock counted in instead). Taskiem shows the entry and records it on **yes**, once ([WhatsApp commands](whatsapp.md#for-people-using-taskiem-on-whatsapp)). In Pidgin, Yoruba, Hausa or Igbo, where that language is on, its own words work too, followed at once by the amount (`I spend 12,000 for diesel`, `mo ná 12,000 fún diesel`, `kuɗi ya shigo 20,000`, `ego pụrụ 3,000`); they are unreviewed drafts ([the words](whatsapp.md#invoices-and-money-in-other-languages)). Categories come from English words only.
 
 The money that came in and the money that went out are also checked for [leaks](leaks.md).
+
+**From stock.** A sale paid in cash ([stock](stock.md#sales)) is a `cash` entry in, recorded in the sale's transaction and naming it; a sale by transfer or on the terminal is matched to the money the rail reports. A payment to a supplier for a purchase order is an `expense` with the supplier as its vendor, the category `stock` and the order in its description.
 
 ## Money
 
@@ -81,7 +97,7 @@ The money that came in and the money that went out are also checked for [leaks](
 
 - **Overview** (the landing tab, at `/money`): the period's money and the exports; see [Overview and exports](#overview-and-exports) below. The leaks moved to `/money/leaks`; old links to `/money?status=…` still lead there.
 - **Leaks:** what Taskiem found the business may be losing ([leaks](leaks.md)), with the number open, their amount and the total recovered at the top. Each leak says what it is in words, with its amount, the day it was opened and a link to its invoice when it has one. It can be assigned to a member (people who cannot list members can assign it to themselves) and closed as **recovered** (with the amount got back), **written off** or **not a leak**, with an optional note. The filter shows open, closed or all; a closed leak says how it was closed, by whom and the amount recovered, and one whose cause went away (the money was matched, the invoice paid) says it closed by itself.
-- **Upload statement:** a bank statement as a CSV for an account Taskiem has no connection to, named like `gtbank/current`. A file in the common format (`date`, `description`, `amount` with money out negative, and optionally `reference` and `balance`) goes straight in. A file with the bank's own column names shows a form to match them once, guessed from their names: one amount column, or money in and money out apart. The match is remembered for the account. A file with any line Taskiem cannot read adds nothing and lists each line and why. Afterwards the page says how many lines were added and how many skipped as already in the log, so the same days can be uploaded again safely.
+- **Upload statement:** a bank statement as a CSV for an account Taskiem has no connection to, named like `gtbank/current`. A file in the common format (`date`, `description`, `amount` with money out negative, and optionally `reference` and `balance`) goes straight in. A file with the bank's own column names shows a form to match them once, guessed from their names: one amount column, or money in and money out apart. The match is remembered for the account. A file with any line Taskiem cannot read adds nothing and lists each line and why. Afterwards the page says how many lines were added, how many skipped as already in the log, how many confirmed a transfer entered by hand and how many wait under **Transfers to confirm**, so the same days can be uploaded again safely.
 - **Cash and expenses:** an expense (with an optional vendor and category), cash in or cash out, with its amount, date and description, and optionally the account it moved through (cash when empty). Each entry is recorded under the person's name, once per form even if it is sent twice.
 - **Fees:** the fee agreed with each connection (`paystack/main`): a percent of the amount, a flat fee, or both, with an optional cap. A fee above the agreed one becomes a leak.
 
@@ -101,6 +117,5 @@ Under the figures, **Exports** download the period as CSV files: the **money log
 
 - Refunds on services other than Paystack: Flutterwave's documentation shows a refund webhook body without an event name, and OPay's callbacks are not read yet.
 - Two partial refunds of one payment that reach the same status are one entry: Paystack's refund events name the payment, and its own refund reference is empty while a refund is pending.
-- A refund does not change what an invoice shows as paid; a refunded invoice payment stays matched.
 - Payouts made in one batch (`pay_many`) and answered settled at once, and payouts settled when a workflow looks them up with no event after.
 - Matching payments to invoices and orders (T5).

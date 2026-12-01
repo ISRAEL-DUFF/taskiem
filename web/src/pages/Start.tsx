@@ -6,6 +6,7 @@ import { Help, useOnboarding } from "../onboarding";
 import { CHECKLIST, firstThings, formatDuration, sampleInput, starterTemplates } from "../lib/onboarding";
 import { initialValues, toParams, type Template } from "../lib/templates";
 import { Icon } from "../icons";
+import { areaOn } from "../lib/areas";
 import { Badge, ErrorBox, Field, JsonInput, Skeleton, useAction, useLoad } from "../ui";
 import { ParamField, usesWords } from "./Templates";
 import { NeedsList } from "./Readiness";
@@ -13,6 +14,8 @@ import { ProblemLine } from "../forms/ProblemLine";
 import { plainValue, resolveSchema } from "../lib/values";
 import { SchemaForm } from "../forms/SchemaForm";
 import { NewConnection, startLink } from "./Connections";
+import { ReceiveMoneyOffer } from "./ReceiveMoney";
+import { StockOffer } from "./StorefrontStock";
 import { needsConnection } from "../lib/connections";
 import { railsForAll, templateCapabilities } from "../lib/capabilities";
 import type { ConnectionName } from "../forms/ConnectionPicker";
@@ -29,7 +32,7 @@ export function Start() {
   const [sent, setSent] = useState<string | null>(null);
   const nav = useNavigate();
   if (!data) return <Skeleton />;
-  const more = firstThings(can);
+  const more = areaOn(me?.areas, "money") ? firstThings(can) : [];
   const next = data.items.find((it) => !it.done);
   return (
     <>
@@ -110,6 +113,8 @@ export function Start() {
           </ul>
         </section>
       )}
+      {can("invoice.read") && <ReceiveMoneyOffer />}
+      {can("table.edit") && can("storefront.manage") && areaOn(me?.areas, "stock") && areaOn(me?.areas, "storefront") && <StockOffer />}
       {(me?.schools || me?.roles.includes("owner")) && can("school.read") && <SchoolStart on={!!me?.schools} owner={!!me?.roles.includes("owner")} />}
       {can("workflow.edit") && (
         <section>
@@ -228,6 +233,13 @@ function GuideSteps({ t }: { t: Template }) {
   const [values, setValues] = useState(() => initialValues(t.params));
   const conns = useLoad(() => get<{ connections: Conn[] }>("/v1/connections"), []);
   const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
+  // Taskiem's own wallet (an iswallet account Taskiem keeps), offered first
+  // where it can do what the template needs and this Taskiem offers it.
+  const { can: canDo } = useAuth();
+  const wallet = useLoad(
+    () => (canDo("invoice.read") ? get<{ available: boolean; plan: boolean; on: boolean }>("/v1/settings/receive-money") : Promise.resolve(undefined)),
+    [],
+  );
   const vars = useLoad(() => get<{ variables: { environment: string; name: string }[] }>("/v1/variables"), []);
   const [wf, setWf] = useState<{ id: string; published: boolean; problems: Problem[] } | null>(null);
 
@@ -309,6 +321,14 @@ function GuideSteps({ t }: { t: Template }) {
                     ? "You have more than one payments account that can do this: choose one under Fill in the details."
                     : "Connect the payments account it should use. Any of these can:"}
                 </p>
+                {wallet.data?.available && wallet.data.plan && !wallet.data.on && railNeed.rails.includes("iswallet") && (railNeed.name === "" || railNeed.name === "taskiem") && (
+                  <p data-testid="rail-taskiem-wallet">
+                    <Link className="button" to="/settings/payments">
+                      Open a Taskiem wallet
+                    </Link>{" "}
+                    <span className="hint">No account to sign up for. Or connect one you already have:</span>
+                  </p>
+                )}
                 {railNeed.rails.map((id) => {
                   const info = connectors.data?.connectors.find((c) => c.id === id);
                   return info && <ConnectForm key={id} info={info} name={railNeed.name || "main"} onDone={conns.reload} />;

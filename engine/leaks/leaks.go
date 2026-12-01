@@ -1,8 +1,9 @@
 // Package leaks finds money a business may be losing (decision 0045;
 // docs/spec/invoices-and-money-log.md 9.1, T6; docs/leaks.md): money in
 // that nothing matches after a day, overdue invoices, a payment recorded
-// twice, an invoice paid more than it asked or after it was voided, and a
-// fee above the rate the owner agreed with a connection.
+// twice, an invoice paid more than it asked or after it was voided, a fee
+// above the rate the owner agreed with a connection, and cash a rider owes
+// beyond the business's limit.
 //
 // A leak is opened once per kind and subject (the entry or the invoice),
 // shown in naira, can be assigned to a member, and is closed by a person
@@ -23,7 +24,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // UnmatchedAfter is how long money in may wait for a match before it is a
@@ -75,6 +78,10 @@ func (d *Detector) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Only businesses that use Money (docs/spec/business-areas.md).
+	if tenants, err = areas.Only(ctx, d.Pool, tenants, areas.Money); err != nil {
+		return err
+	}
 	for _, t := range tenants {
 		if _, err := d.Tenant(ctx, t); err != nil && ctx.Err() == nil {
 			d.log().Warn("leaks", "tenant", t, "err", err)
@@ -87,6 +94,10 @@ func (d *Detector) Tick(ctx context.Context) error {
 const naira = `('₦' || to_char(floor(%[1]s / 100), 'FM999,999,999,990') || CASE WHEN %[1]s %% 100 = 0 THEN '' ELSE '.' || lpad((%[1]s %% 100)::text, 2, '0') END)`
 
 func nairaSQL(expr string) string { return fmt.Sprintf(naira, expr) }
+
+// stockCostSQL is a movement's item's cost as shrinkage values it
+// (stock.CostSQL), so a leak and the shrinkage report agree.
+const stockCostSQL = stock.CostSQL
 
 // Tenant opens the tenant's new leaks, updates the amounts of open ones,
 // and resolves those whose cause went away. It returns how many it
@@ -116,16 +127,35 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			// movement the rail reported as two (each event is kept once by
 			// its key, so two rows here are two kinds of event). Statement
 			// lines are left out: the same line is kept once, and lines
-			// without a reference repeat by nature (bank charges).
-			{"duplicate", `SELECT e.channel || '|' || e.direction || '|' || e.reference || '|' || e.amount_kobo, min(e.id::text)::uuid, NULL::uuid,
+			// without a reference repeat by nature (bank charges). A credit
+			// to a customer's account number is known by its credit_id: the
+			// reference is the account's, which takes many equal payments
+			// (a student's fees).
+			{"duplicate", `SELECT e.channel || '|' || e.direction || '|' || e.movement || '|' || e.amount_kobo, min(e.id::text)::uuid, NULL::uuid,
 				e.amount_kobo * (count(*) - 1),
-				` + nairaSQL("e.amount_kobo") + ` || ' with reference ' || e.reference || ' is on ' || e.channel || ' ' || count(*) || ' times'
-				FROM money_entries e WHERE e.tenant_id = $1 AND e.status = 'settled' AND e.amount_kobo > 0
-				  AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'payout')
-				GROUP BY e.channel, e.direction, e.reference, e.amount_kobo HAVING count(*) > 1`},
+				` + nairaSQL("e.amount_kobo") + ` || ' with reference ' || e.movement || ' is on ' || e.channel || ' ' || count(*) || ' times'
+				FROM (SELECT e.*, CASE WHEN e.kind = 'account_credit' THEN COALESCE(e.credit_id, e.reference)
+				             -- So is a transfer into a one-time number that takes several.
+				             WHEN e.kind = 'payment' AND e.credit_id IS NOT NULL THEN e.reference || ' (' || e.credit_id || ')' ELSE e.reference END AS movement
+				      FROM money_entries e WHERE e.tenant_id = $1 AND e.status = 'settled' AND e.amount_kobo > 0
+				        AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'payout')) e
+				GROUP BY e.channel, e.direction, e.movement, e.amount_kobo HAVING count(*) > 1`},
+			// An invoice counts no more than its total now, so the first
+			// lists invoices over-counted before that (put right by undoing
+			// a payment). The second is money paid into an invoice's own
+			// account beyond what was due, kept as the customer's credit:
+			// open while any of it is unused, so the owner sees that a
+			// customer paid twice or too much.
 			{"overpaid", `SELECT i.id::text, NULL::uuid, i.id, i.paid_kobo - i.total_kobo,
 				i.number || ' was paid ' || ` + nairaSQL("(i.paid_kobo - i.total_kobo)") + ` || ' more than it asked for'
-				FROM customer_invoices i WHERE i.tenant_id = $1 AND i.paid_kobo > i.total_kobo`},
+				FROM customer_invoices i WHERE i.tenant_id = $1 AND i.paid_kobo > i.total_kobo
+				UNION ALL
+				SELECT e.id::text, e.id, i.id, taskiem_money_entry_left(e.id),
+				i.number || ' was paid ' || ` + nairaSQL("taskiem_money_entry_left(e.id)") + ` || ' more than it asked for; it is kept as the customer''s credit'
+				FROM money_entry_customers c JOIN money_entries e ON e.id = c.entry_id
+				JOIN customer_invoice_accounts a ON a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.connector || '/' || a.connection = e.channel
+				JOIN customer_invoices i ON i.id = a.invoice_id
+				WHERE c.tenant_id = $1 AND c.how = 'invoice' AND COALESCE(taskiem_money_entry_left(e.id), 0) > 0`},
 			// Money for a void invoice: into an account Taskiem gave for it.
 			{"void_paid", `SELECT e.id::text, e.id, i.id, COALESCE(e.amount_kobo, 0),
 				` + nairaSQL("COALESCE(e.amount_kobo, 0)") + ` || ' was paid for ' || i.number || ', which was voided'
@@ -138,6 +168,30 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				FROM money_entries e JOIN money_fee_rates r ON r.tenant_id = e.tenant_id AND r.channel = e.channel
 				CROSS JOIN LATERAL (SELECT LEAST(COALESCE(r.cap_kobo, 9223372036854775807), (e.amount_kobo * r.percent_bp + 9999) / 10000 + r.flat_kobo) AS expected) x
 				WHERE e.tenant_id = $1 AND e.fee_kobo IS NOT NULL AND e.amount_kobo IS NOT NULL AND e.fee_kobo > x.expected`},
+			// Cash a rider took at the door and still owes, beyond the
+			// business's limit (dispatch D4); the rider's name is sealed, so
+			// Riders > Owed names them.
+			{"rider_owes", `SELECT m.rider_id::text, NULL::uuid, NULL::uuid, sum(m.amount_kobo - m.paid_kobo),
+				'a rider owes ' || ` + nairaSQL("sum(m.amount_kobo - m.paid_kobo)") + ` || ' in cash taken at the door since ' || to_char(min(m.created_at) AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ', above your limit of ' || ` + nairaSQL("COALESCE(s.owe_limit_kobo, 2000000)") + `
+				FROM rider_remittances m LEFT JOIN dispatch_settings s ON s.tenant_id = m.tenant_id
+				WHERE m.tenant_id = $1 AND m.settled_at IS NULL
+				GROUP BY m.rider_id, s.owe_limit_kobo HAVING sum(m.amount_kobo - m.paid_kobo) > COALESCE(s.owe_limit_kobo, 2000000)`},
+			// Stock (stock K4): a sale of more than the shelf had, a count
+			// below zero in the table, and a count's loss above the
+			// business's limit (₦5,000 unless set), each valued at the
+			// item's cost when it moved (else its last known cost; units
+			// only where it has none). They stay until closed.
+			{"stock_short", `SELECT m.id::text, NULL::uuid, NULL::uuid, m.short * ` + stockCostSQL + `,
+				'sold ' || m.short || ' more ' || m.item || ' than the stock held' || COALESCE(' (' || m.reference || ')', '') || ', worth ' || ` + nairaSQL("(m.short * "+stockCostSQL+")") + ` || ' at cost'
+				FROM stock_movements m WHERE m.tenant_id = $1 AND m.short > 0`},
+			{"stock_negative", `SELECT m.id::text, NULL::uuid, NULL::uuid, -m.count_after * ` + stockCostSQL + `,
+				m.item || ' went below zero (' || m.count_after || ') in your table, worth ' || ` + nairaSQL("(-m.count_after * "+stockCostSQL+")") + ` || ' at cost'
+				FROM stock_movements m WHERE m.tenant_id = $1 AND m.count_after < 0`},
+			{"stock_count", `SELECT m.id::text, NULL::uuid, NULL::uuid, -m.change * ` + stockCostSQL + `,
+				'a count found ' || -m.change || ' ' || m.item || ' fewer than recorded' || COALESCE(' (' || m.reference || ')', '') || ', worth ' || ` + nairaSQL("(-m.change * "+stockCostSQL+")") + ` || ' at cost'
+				FROM stock_movements m LEFT JOIN stock_settings ss ON ss.tenant_id = m.tenant_id
+				WHERE m.tenant_id = $1 AND m.reason = 'count' AND m.change < 0
+				  AND (` + stockCostSQL + ` = 0 OR -m.change * ` + stockCostSQL + ` > COALESCE(ss.count_limit_kobo, 500000))`},
 		}
 		current := map[string]map[string]bool{}
 		for _, f := range found {

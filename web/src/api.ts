@@ -2,7 +2,12 @@
 // HttpOnly cookie; every request carries the CSRF header the API requires.
 // A field agent working in a business adds its session's header (below).
 
-import { parseSession, sessionEnded, withAgentHeader, type AgentSession } from "./lib/agent";
+import {
+  parseSession,
+  sessionEnded,
+  withAgentHeader,
+  type AgentSession,
+} from "./lib/agent";
 import type { Trigger } from "@sdk/wd";
 
 export interface Problem {
@@ -36,7 +41,9 @@ const AGENT_KEY = "taskiem.agent-session";
 let agentSession: AgentSession | null = null;
 const agentListeners = new Set<() => void>();
 try {
-  agentSession = parseSession(globalThis.sessionStorage?.getItem(AGENT_KEY) ?? null);
+  agentSession = parseSession(
+    globalThis.sessionStorage?.getItem(AGENT_KEY) ?? null,
+  );
 } catch {
   // storage blocked: no session survives a reload
 }
@@ -64,8 +71,15 @@ export function subscribeAgentSession(fn: () => void): () => void {
   return () => agentListeners.delete(fn);
 }
 
-function headersFor(path: string, headers: Record<string, string>): Record<string, string> {
-  return withAgentHeader(path, { ...headers, "X-Taskiem-Request": "1" }, agentSession?.id);
+function headersFor(
+  path: string,
+  headers: Record<string, string>,
+): Record<string, string> {
+  return withAgentHeader(
+    path,
+    { ...headers, "X-Taskiem-Request": "1" },
+    agentSession?.id,
+  );
 }
 
 /** A refusal saying the session ended: leave it, and tell the agent app. */
@@ -73,26 +87,69 @@ function noteEnded(status: number, body: Record<string, unknown>) {
   if (!agentSession || !sessionEnded(status, body)) return;
   const was = agentSession;
   setAgentSession(null);
-  window.dispatchEvent(new CustomEvent("taskiem:agent-session-ended", { detail: was }));
+  window.dispatchEvent(
+    new CustomEvent("taskiem:agent-session-ended", { detail: was }),
+  );
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
-  return request<T>(method, path, body === undefined ? undefined : JSON.stringify(body), { "Content-Type": "application/json" });
+export async function api<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  return request<T>(
+    method,
+    path,
+    body === undefined ? undefined : JSON.stringify(body),
+    { "Content-Type": "application/json" },
+  );
 }
+
+// The server's clock, from its answers' Date header: a countdown follows
+// the server's time, not the phone's (a phone set wrong by minutes would
+// say a number is good when it is not). Seconds apart is the header's
+// own rounding, and ignored.
+let skewMs = 0;
+
+function noteServerDate(date: string | null | undefined) {
+  if (!date) return;
+  const at = Date.parse(date);
+  if (Number.isNaN(at)) return;
+  const d = at - Date.now();
+  skewMs = Math.abs(d) > 5_000 ? d : 0;
+}
+
+/** Now, by the server's clock as far as its answers tell. */
+export const serverNow = () => Date.now() + skewMs;
 
 /** POSTs a multipart form (file uploads); the browser sets its boundary. */
-export function upload<T = unknown>(path: string, form: FormData): Promise<T> {
-  return request<T>("POST", path, form, {});
+export function upload<T = unknown>(path: string, form: FormData, method: "POST" | "PUT" = "POST"): Promise<T> {
+  return request<T>(method, path, form, {});
 }
 
 /** POSTs a file as the raw request body, with its own Content-Type (storefront photos). */
 export function uploadFile<T = unknown>(path: string, file: Blob): Promise<T> {
-  return request<T>("POST", path, file, { "Content-Type": file.type || "application/octet-stream" });
+  return request<T>("POST", path, file, {
+    "Content-Type": file.type || "application/octet-stream",
+  });
+}
+
+/** POSTs a multipart form (a photo with a step); the browser sets the boundary. */
+export function postForm<T = unknown>(path: string, form: FormData): Promise<T> {
+  return request<T>("POST", path, form, {});
+}
+
+/** PUTs a multipart form (the person's photo); the browser sets the boundary. */
+export function putForm<T = unknown>(path: string, form: FormData): Promise<T> {
+  return request<T>("PUT", path, form, {});
 }
 
 /** GETs a binary response (an image) with the session, as a Blob. */
 export async function getBlob(path: string): Promise<Blob> {
-  const res = await fetch(path, { credentials: "same-origin", headers: headersFor(path, {}) });
+  const res = await fetch(path, {
+    credentials: "same-origin",
+    headers: headersFor(path, {}),
+  });
   if (!res.ok) {
     const text = await res.text();
     let msg = text || res.statusText;
@@ -103,16 +160,23 @@ export async function getBlob(path: string): Promise<Blob> {
     } catch {
       // not JSON: the text itself
     }
-    if (res.status === 401) window.dispatchEvent(new Event("taskiem:unauthorised"));
+    if (res.status === 401)
+      window.dispatchEvent(new Event("taskiem:unauthorised"));
     throw new ApiError(res.status, msg);
   }
   return res.blob();
 }
 
 /** The message for a request that never reached Taskiem. */
-export const OFFLINE = "You're offline, or Taskiem can't be reached. Check your connection and try again.";
+export const OFFLINE =
+  "You're offline, or Taskiem can't be reached. Check your connection and try again.";
 
-async function request<T>(method: string, path: string, body: BodyInit | undefined, headers: Record<string, string>): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body: BodyInit | undefined,
+  headers: Record<string, string>,
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -124,6 +188,7 @@ async function request<T>(method: string, path: string, body: BodyInit | undefin
   } catch {
     throw new ApiError(0, OFFLINE);
   }
+  noteServerDate(res.headers?.get?.("Date"));
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: Record<string, unknown>;
@@ -133,15 +198,48 @@ async function request<T>(method: string, path: string, body: BodyInit | undefin
     data = { error: text };
   }
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith("/v1/auth/")) window.dispatchEvent(new Event("taskiem:unauthorised"));
+    // A 401 that asks for another step is not this session ending: a
+    // business's own sign-in first (single sign-on, a passkey, a second
+    // proof), or a code or PIN that was wrong or ran out. Any other 401
+    // outside signing in is (changing the phone number included).
+    if (res.status === 401 && !path.startsWith("/v1/auth/") && !keepsSession(data, path))
+      window.dispatchEvent(new Event("taskiem:unauthorised"));
     noteEnded(res.status, data);
-    throw new ApiError(res.status, (data.error as string) ?? res.statusText, (data.problems as Problem[]) ?? [], data);
+    throw new ApiError(
+      res.status,
+      (data.error as string) ?? res.statusText,
+      (data.problems as Problem[]) ?? [],
+      data,
+    );
   }
   // Publishing ends an onboarding on the server: the agent app checks.
   if (agentSession && method === "POST" && path === "/v1/storefront/publish") {
-    window.dispatchEvent(new CustomEvent("taskiem:agent-published", { detail: agentSession }));
+    window.dispatchEvent(
+      new CustomEvent("taskiem:agent-published", { detail: agentSession }),
+    );
   }
   return data as T;
+}
+
+/** A 401 that asks for a step while the session goes on (§5.4, §5.5). */
+export function keepsSession(body: Record<string, unknown>, path = ""): boolean {
+  if (switchStep(body) || body.code_wrong || body.ticket_expired || body.tries_left !== undefined || body.password_wrong) return true;
+  // A passkey refused while deleting the account (its proof, not the session).
+  return path === "/v1/me/delete" && /passkey/i.test(String(body.error ?? ""));
+}
+
+/** What a business asks for before a switch into it (POST /v1/me/switch). */
+export function switchStep(body: Record<string, unknown>): Lock | null {
+  if (body.sso_required) return "sso_required";
+  if (body.passkey_required) return "passkey_required";
+  if (body.second_proof_required) return "second_proof_required";
+  return null;
+}
+
+/** A part of Taskiem the business turned off answers 404 with area_off.
+ * For a request that is only an extra on a page, that reads as `fallback`. */
+export function whenOff<T>(p: Promise<T>, fallback: T): Promise<T> {
+  return p.catch((e: unknown) => (e instanceof ApiError && e.status === 404 && e.body.area_off ? fallback : Promise.reject(e)));
 }
 
 /** A unit both an edit and a newer version changed (409 from saving a version). */
@@ -154,15 +252,29 @@ export interface MergeConflict {
 }
 
 export const get = <T>(path: string) => api<T>("GET", path);
-export const post = <T>(path: string, body?: unknown) => api<T>("POST", path, body ?? {});
-export const put = <T>(path: string, body?: unknown) => api<T>("PUT", path, body ?? {});
-export const patch = <T>(path: string, body?: unknown) => api<T>("PATCH", path, body ?? {});
-export const del = <T>(path: string, body?: unknown) => api<T>("DELETE", path, body);
+export const post = <T>(path: string, body?: unknown) =>
+  api<T>("POST", path, body ?? {});
+export const put = <T>(path: string, body?: unknown) =>
+  api<T>("PUT", path, body ?? {});
+export const patch = <T>(path: string, body?: unknown) =>
+  api<T>("PATCH", path, body ?? {});
+export const del = <T>(path: string, body?: unknown) =>
+  api<T>("DELETE", path, body);
+
+/** A JSON write with headers of its own (a chat tool's mark). */
+export const sendWith = <T>(method: string, path: string, body: unknown, headers: Record<string, string>) =>
+  request<T>(method, path, JSON.stringify(body ?? {}), {
+    "Content-Type": "application/json",
+    ...headers,
+  });
 
 /** A POST with an Idempotency-Key header: retried with the same key, the
  * server makes or sends nothing more (invoices: creating and sending). */
 export const postOnce = <T>(path: string, key: string, body?: unknown) =>
-  request<T>("POST", path, JSON.stringify(body ?? {}), { "Content-Type": "application/json", "Idempotency-Key": key });
+  request<T>("POST", path, JSON.stringify(body ?? {}), {
+    "Content-Type": "application/json",
+    "Idempotency-Key": key,
+  });
 
 // --- response shapes ---
 
@@ -195,20 +307,81 @@ export interface TenantConnector {
   active: boolean;
 }
 
+/** The terms and privacy notice the deployment asks people to agree to. */
+export interface TermsAsked {
+  url: string;
+  terms_version: string;
+  privacy_version: string;
+}
+
+/** What a business asks of this session before it opens (§5.4). */
+export type Lock = "sso_required" | "passkey_required" | "second_proof_required";
+
+/** The ways this person can prove a new device is theirs (never the PIN,
+ * which pays and approves only). */
+export interface ProofWays {
+  passkey: boolean;
+  email: boolean;
+  /** The account's password (POST /v1/auth/second-proof/password). */
+  password?: boolean;
+}
+
+/** One of the person's businesses, for the switcher. */
+export interface Business {
+  id: string;
+  name: string;
+  /** A business, or a workflows workspace. */
+  kind?: "business" | "workflows";
+  /** The session is in it. */
+  current?: boolean;
+  locked?: boolean;
+  lock?: Lock | null;
+}
+
 export interface Me {
-  /** Null for a person with no membership answering invitations. */
+  /** Null on the person's own side (You): a personal session. */
   tenant_id: string | null;
+  /** A personal session: the person's own side, in no business. */
+  personal?: boolean;
+  /** The person's businesses, each with what it asks first (the switcher). */
+  businesses?: Business[];
+  /** Whether this device must prove itself before a business opens. */
+  second_proof?: { required: boolean; device_proved: boolean; ways: ProofWays };
+  /** A business, or a workflows workspace (taskiem-for-everyone §18.2). */
+  tenant_kind?: "business" | "workflows";
   /** Signed in only to answer invitations: no organisation yet. */
   invitations_only?: boolean;
   roles: string[];
   permissions: string[];
-  user?: { id: string; email: string; name: string; email_verified?: boolean };
+  user?: {
+    id: string;
+    email: string;
+    name: string;
+    email_verified?: boolean;
+    email_placeholder?: boolean;
+    /** Whether the person may sign in with a code or link sent to their chat. */
+    chat_signin?: boolean;
+    /** Whether the person signs in only with their passkey. */
+    passkey_only?: boolean;
+    /** The account's phone, as +234…; null when it has none. */
+    phone?: string | null;
+    /** The person's own photo (GET /v1/me/photo), shown on their own side only. */
+    photo?: { url: string; updated_at: string } | null;
+    /** In a business with no way to prove a new phone is theirs (a passkey,
+     * an email or a password): asked to add one (SignInWay.tsx). */
+    needs_sign_in_way?: boolean;
+    /** No such way, on an account new to the apps: adding one is a step
+     * before a business opens, not a reminder. */
+    sign_in_way_step?: boolean;
+  };
   /** Whether the member has an authenticator app enrolled for step-up. */
   totp?: boolean;
   /** How this session signed in. */
-  auth_method?: "password" | "passkey" | "sso";
+  auth_method?: "password" | "passkey" | "sso" | "chat" | "phone";
   /** An administrator who must add a passkey before anything else. */
   enrol_passkey?: boolean;
+  /** Why the person is held to passkeys here: personal, deployment or business. */
+  passkey_reason?: string;
   /** What the member proves themselves with to add or remove a passkey or
    * authenticator: a passkey or authenticator if they have one, else their
    * password. */
@@ -221,8 +394,14 @@ export interface Me {
   tenant_name?: string;
   /** Whether the business has the Schools area on (docs/schools.md). */
   schools?: boolean;
+  /** The business delivers for other businesses (a rider): its chat has the Availability tool. */
+  delivers?: boolean;
+  /** Which parts of Taskiem the business uses, by area (docs/spec/business-areas.md). */
+  areas?: Partial<Record<"storefront" | "orders" | "stock" | "money" | "links" | "schools", boolean>>;
   /** A gate session: the gate screen only; the server refuses the rest. */
   gate_only?: boolean;
+  /** Terms the person has not answered yet: asked once (POST /v1/me/terms). */
+  terms?: TermsAsked;
 }
 
 /** A tenant inviting the signed-in person (GET /v1/me/invitations). */
@@ -231,6 +410,17 @@ export interface Invitation {
   tenant: string;
   roles: string[];
   invited_at: string;
+}
+
+/** POST /v1/me/invitations/{tenant}/accept. From a personal session the
+ * session moves into the business, unless its rules ask for a step first
+ * (sign_in, with the ways a second proof can be given). */
+export interface InvitationAccepted {
+  tenant_id: string;
+  roles: string[];
+  personal?: boolean;
+  sign_in?: Lock | "session_ended";
+  ways?: ProofWays;
 }
 
 export interface WorkflowSummary {
@@ -260,6 +450,8 @@ export interface VersionInfo {
   git_request: string | null;
   /** The AI build this version was saved from (the AI co-authored it). */
   ai_build?: string | null;
+  /** What changed from the version before, in plain words. */
+  changes?: string[];
 }
 
 export interface GitSync {
@@ -267,7 +459,18 @@ export interface GitSync {
   commit: string;
   requested_by: string;
   status: "queued" | "running" | "deployed" | "unchanged" | "failed";
-  report?: { commit?: string; error?: string; problems?: string[]; tests?: { passed: number; failed: number; failures?: string[] }; workflows?: { path: string; key: string; action: string; version?: number }[] };
+  report?: {
+    commit?: string;
+    error?: string;
+    problems?: string[];
+    tests?: { passed: number; failed: number; failures?: string[] };
+    workflows?: {
+      path: string;
+      key: string;
+      action: string;
+      version?: number;
+    }[];
+  };
   requested_at: string;
   finished_at?: string;
 }
@@ -298,7 +501,14 @@ export interface RunSummary {
   ended_at: string | null;
 }
 
-export type RunStatus = "queued" | "running" | "waiting" | "needs_reconciliation" | "completed" | "failed" | "cancelled";
+export type RunStatus =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "needs_reconciliation"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 export interface RunEvent {
   seq: number;
@@ -328,8 +538,8 @@ export interface AuthField {
   refuse?: { prefix: string; message: string }[];
   /** The value spans lines (a PEM key): a text area. */
   multiline?: boolean;
-  /** A value Taskiem makes for the person: rsa_key_pair makes a key pair in the browser, keeps the private key and shows the public key to paste at the provider. */
-  generate?: "rsa_key_pair";
+  /** A value Taskiem makes for the person: rsa_key_pair makes a key pair in the browser, keeps the private key and shows the public key to paste at the provider; webhook_token is made by the server when the connection is saved, never typed, and shown once inside the webhook address (ConnectionWebhook). */
+  generate?: "rsa_key_pair" | "webhook_token";
 }
 
 /** A capability (schemas/capabilities-v1.json) and the rails that can do it (GET /v1/capabilities). */
@@ -345,7 +555,11 @@ export interface CapabilityInfo {
   kind?: "event";
 }
 
-type JSONSchemaLike = { type?: string; properties?: Record<string, unknown>; required?: string[] } & Record<string, unknown>;
+type JSONSchemaLike = {
+  type?: string;
+  properties?: Record<string, unknown>;
+  required?: string[];
+} & Record<string, unknown>;
 
 export interface ConnectorInfo {
   ref: string;
@@ -372,13 +586,17 @@ export interface ConnectorInfo {
       pkce: boolean;
       fields_from_token?: Record<string, string>;
       platform_client_fields?: Record<string, string>;
+      linked_fields?: string[];
     };
   };
   /** For a connector with `auth.oauth2`: whether it can be connected by OAuth on this platform. */
   oauth_linkable?: boolean;
   /** For a connector whose modes are hosts: the modes it can be connected in by OAuth here. */
   oauth_modes?: string[];
-  actions: Record<string, { title: string; class: string; input?: JSONSchema; output?: JSONSchema }>;
+  actions: Record<
+    string,
+    { title: string; class: string; input?: JSONSchema; output?: JSONSchema }
+  >;
   triggers: string[];
 }
 
@@ -429,6 +647,8 @@ export interface PublishRequest {
   requested_by: string;
   requested_at: string;
   status: string;
+  /** What publishing it changes, in plain words, from what is live. */
+  changes?: string[];
 }
 
 export interface PolicyVersion {

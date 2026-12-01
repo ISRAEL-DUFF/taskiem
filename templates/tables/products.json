@@ -1,0 +1,14 @@
+{
+  "name": "products",
+  "front": true,
+  "title": "Products",
+  "description": "What a shop sells: a name, a price in naira, a photo, a description and a category, and whether it is available. How many are left is kept on Stock, not here.",
+  "columns": [
+    {"name": "name", "title": "Name", "type": "text", "required": true},
+    {"name": "price", "title": "Price (₦)", "type": "number"},
+    {"name": "photo", "title": "Photo", "type": "text"},
+    {"name": "description", "title": "Description", "type": "text"},
+    {"name": "category", "title": "Category", "type": "text"},
+    {"name": "available", "title": "Available", "type": "boolean"}
+  ]
+}

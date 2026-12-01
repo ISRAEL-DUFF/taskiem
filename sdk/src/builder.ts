@@ -10,7 +10,8 @@
 // functions over the expression context, compiled to CEL by build().
 
 import { compileFunction, ExpressionError } from "./expr.js";
-import type { ActionClass, ContainerLimits, Duration, FormTriggerConfig, Output, Retry, Step, Trigger, UssdMenu, UssdOption, UssdScreen, UssdValidate, WorkflowDefinition } from "./wd.js";
+import type { SavedAny } from "./saved.js";
+import type { ActionClass, ContainerLimits, Duration, FormTriggerConfig, Output, Retry, Step, Tool, Trigger, UssdMenu, UssdOption, UssdScreen, UssdValidate, WorkflowDefinition } from "./wd.js";
 
 /** What an expression can read (wd/v1 rule 10). Values are untyped. */
 export interface Context {
@@ -23,6 +24,9 @@ export interface Context {
   env: Record<string, any>;
   run: { id: string; tenant_id: string; workflow_id: string; version: number; environment: string; started_at: string };
   secrets: Record<string, string>;
+  /** The business's saved things, by name ("price-list" is price_list),
+   * read when the run starts (saved objects §6.4). */
+  saved: Record<string, SavedAny>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   item: any;
   index: number;
@@ -123,6 +127,10 @@ export function formTrigger(config: FormTriggerConfig): Trigger {
 /** Starts in prod on the business's invoices (docs/invoices.md): "paid" once per invoice paid in full, "payment" once per payment counted towards one; trigger.body is the invoice (with the payment and its receipt for "payment"). */
 export function invoiceTrigger(config: { event: "paid" | "payment" }): Trigger {
   return { type: "invoice", config };
+}
+/** Starts in prod on what happens between businesses linked on Taskiem (docs/spec/business-links.md §11), once per event; trigger.body has the link, the other business's name, the document's reference and the amounts. */
+export function linkTrigger(config: { event: "bill.received" | "bill.paid" | "order.received" | "order.delivered" | "thread.message" | "link.accepted" }): Trigger {
+  return { type: "link", config };
 }
 /** Any trigger type, for those without a helper. */
 export function trigger(type: Trigger["type"], config?: Values): Trigger {
@@ -242,7 +250,7 @@ export function wait(config: { duration: Duration } | { until: Expr<string> }): 
   return { type: "wait", config };
 }
 
-export function signal(config: { event: string; correlation: Expr; timeout?: Duration }): StepSpec {
+export function signal(config: { event: string; correlation: Expr; timeout?: Duration; pages?: boolean }): StepSpec {
   return { type: "signal", config };
 }
 
@@ -364,6 +372,10 @@ export interface WorkflowOptions {
   settings?: { timeout?: Duration; concurrency_key?: Expr; max_concurrency?: number; retention?: Duration };
   /** What this workflow gives back when another of the business's workflows uses it as a step (callWorkflow); it needs inputs too. */
   outputs?: (Omit<Output, "value"> & { value: Expr })[];
+  /** Who may start it by hand: members holding one of these roles (owners always may). Left out: everyone who may start runs. */
+  roles?: string[];
+  /** The workflow as a tool in the chat: its name, command, who it is for and what it answers with (decision 0073). */
+  tool?: Tool;
 }
 
 export class Workflow extends Steps {
@@ -385,6 +397,11 @@ export class Workflow extends Steps {
     if (o.types !== undefined) def.types = o.types;
     if (o.settings !== undefined) def.settings = lowerAt(o.settings, "settings");
     if (o.outputs !== undefined) def.outputs = lowerAt(o.outputs, "outputs");
+    if (o.roles !== undefined) def.roles = o.roles;
+    // A list answer's rows read item, which code writes as a function
+    // (({ item }) => item.title), as it does in a foreach: lowered the same
+    // way, so the tool round-trips to its definition.
+    if (o.tool !== undefined) def.tool = lowerAt(o.tool, "tool");
     return def as unknown as WorkflowDefinition;
   }
 

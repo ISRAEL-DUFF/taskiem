@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type dataErrBody struct {
@@ -374,8 +375,17 @@ func (c cond) match(row map[string]any) bool {
 func likePattern(p string) string {
 	var b strings.Builder
 	b.WriteString("^")
+	escaped := false
 	for _, r := range p {
+		if escaped {
+			// As Postgres: a backslash makes the next character itself.
+			b.WriteString(regexp.QuoteMeta(string(r)))
+			escaped = false
+			continue
+		}
 		switch r {
+		case '\\':
+			escaped = true
 		case '%':
 			b.WriteString(".*")
 		case '_':
@@ -808,6 +818,11 @@ func (f *Fake) serveInsert(w http.ResponseWriter, q url.Values, p *project, name
 			}
 		}
 		row = clone(row)
+		for _, c := range t.Now {
+			if _, has := row[c]; !has {
+				row[c] = f.Now().UTC().Format(time.RFC3339Nano)
+			}
+		}
 		if len(t.Key) == 1 {
 			if _, has := row[t.Key[0]]; !has {
 				seq = nextSeq(t, written, seq)

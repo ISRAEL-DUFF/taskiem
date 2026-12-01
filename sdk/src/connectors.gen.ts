@@ -104,6 +104,18 @@ export const anchor = {
   verify_account: (input: AnchorVerifyAccountInput, extra?: ConnectorExtra): StepSpec => connector("anchor@1", "verify_account", input, extra),
 };
 
+// Bills (bills@1)
+export interface BillsFinishBillPaymentInput {
+  /** The bank's name for the account */
+  account_name?: Val<string>;
+  payment_id: Val<string>;
+  status: Val<"paid" | "failed" | "rejected" | "unknown">;
+}
+export const bills = {
+  /** Record a linked bill's outcome (idempotent_write) */
+  finish_bill_payment: (input: BillsFinishBillPaymentInput, extra?: ConnectorExtra): StepSpec => connector("bills@1", "finish_bill_payment", input, extra),
+};
+
 // Breet (breet@1)
 export interface BreetAddBankInput {
   account_number: Val<string>;
@@ -687,10 +699,16 @@ export interface InvoicesCreateInput {
   lines?: Value;
   note?: Val<string>;
 }
+export interface InvoicesCustomerLinkInput {
+  /** Any open invoice or notebook debt of the customer's */
+  number: Val<string>;
+}
 export interface InvoicesGetInput {
   number: Val<string>;
 }
 export interface InvoicesListInput {
+  /** customer: one row per customer with something overdue (status overdue only) */
+  group?: Val<"customer">;
   /** At most this many (default 50) */
   limit?: Val<number>;
   /** For paid */
@@ -733,6 +751,8 @@ export interface InvoicesVoidInput {
 export const invoices = {
   /** Create an invoice (idempotent_write) */
   create: (input: InvoicesCreateInput, extra?: ConnectorExtra): StepSpec => connector("invoices@1", "create", input, extra),
+  /** The customer's payment link (read) */
+  customer_link: (input: InvoicesCustomerLinkInput, extra?: ConnectorExtra): StepSpec => connector("invoices@1", "customer_link", input, extra),
   /** Read an invoice (read) */
   get: (input: InvoicesGetInput, extra?: ConnectorExtra): StepSpec => connector("invoices@1", "get", input, extra),
   /** List overdue or paid invoices (read) */
@@ -748,6 +768,28 @@ export const invoices = {
 };
 
 // iswallet (iswallet@1)
+export interface IswalletCreateDynamicAccountInput {
+  /** What a payer's bank shows when it resolves the number */
+  account_name?: Val<string>;
+  /** Kobo */
+  amount: Val<number>;
+  expires_minutes?: Val<number>;
+  reference?: Val<string>;
+}
+export interface IswalletCreateWalletInput {
+  business_email?: Val<string>;
+  business_name?: Val<string>;
+  /** The director's BVN */
+  bvn?: Val<string>;
+  currency?: Val<string>;
+  email?: Val<string>;
+  first_name?: Val<string>;
+  last_name?: Val<string>;
+  /** Taskiem's key for the owner (tenant:<id> for a business's own wallet) */
+  owner_ref: Val<string>;
+  /** An individual; a business holding other people's money (a school's fees), its own segregated account; a business holding only its own money, pooled */
+  owner_type: Val<"client_end_user" | "client_end_user_business" | "client_end_business">;
+}
 export interface IswalletGetBalanceInput {
   wallet_id: Val<string>;
 }
@@ -755,13 +797,22 @@ export interface IswalletGetPayoutInput {
   outflow_id: Val<string>;
 }
 export interface IswalletIssueVirtualAccountInput {
-  /** Asked for; iswallet says the name and bank are its partner's, so the number may show another */
+  /** What a payer's bank shows when it resolves the number */
   account_name?: Val<string>;
+  /** A partner from list_providers; iswallet chooses when it is left out */
+  provider?: Val<string>;
   reference?: Val<string>;
   /** The wallet the number pays into */
   wallet_id: Val<string>;
 }
+export interface IswalletIssueVirtualAccountsInput {
+  accounts: Value;
+  wallet_id: Val<string>;
+}
 export interface IswalletListBanksInput {
+  [key: string]: Value;
+}
+export interface IswalletListProvidersInput {
   [key: string]: Value;
 }
 export interface IswalletListTransactionsInput {
@@ -795,14 +846,22 @@ export interface IswalletTransferInput {
   to_wallet_id: Val<string>;
 }
 export const iswallet = {
+  /** Open an account number for one payment (unsafe_write) */
+  create_dynamic_account: (input: IswalletCreateDynamicAccountInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "create_dynamic_account", input, extra),
+  /** Create a wallet (idempotent_write) */
+  create_wallet: (input: IswalletCreateWalletInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "create_wallet", input, extra),
   /** Get wallet balance (read) */
   get_balance: (input: IswalletGetBalanceInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "get_balance", input, extra),
   /** Get payout status (read) */
   get_payout: (input: IswalletGetPayoutInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "get_payout", input, extra),
   /** Issue a customer's account number (idempotent_write) */
   issue_virtual_account: (input: IswalletIssueVirtualAccountInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "issue_virtual_account", input, extra),
+  /** Issue many customers' account numbers (idempotent_write) */
+  issue_virtual_accounts: (input: IswalletIssueVirtualAccountsInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "issue_virtual_accounts", input, extra),
   /** List banks (read) */
   list_banks: (input?: IswalletListBanksInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_banks", input, extra),
+  /** List the partners that issue account numbers (read) */
+  list_providers: (input?: IswalletListProvidersInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_providers", input, extra),
   /** List a wallet's transactions (read) */
   list_transactions: (input: IswalletListTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_transactions", input, extra),
   /** Resolve account name (read) */
@@ -873,6 +932,78 @@ export const lenco = {
   resolve_account: (input: LencoResolveAccountInput, extra?: ConnectorExtra): StepSpec => connector("lenco@1", "resolve_account", input, extra),
   /** Transfer to a bank account (idempotent_write) */
   transfer: (input: LencoTransferInput, extra?: ConnectorExtra): StepSpec => connector("lenco@1", "transfer", input, extra),
+};
+
+// Linked businesses (link@1)
+export interface LinkGetBillInput {
+  /** The supplier's invoice number */
+  reference: Val<string>;
+}
+export interface LinkGetOrderInput {
+  reference: Val<string>;
+}
+export interface LinkListBillsInput {
+  /** Only this supplier's (its name on Taskiem) */
+  business?: Val<string>;
+  /** Only those due within this many days */
+  due_within_days?: Val<number>;
+  /** At most this many (default 50) */
+  limit?: Val<number>;
+}
+export interface LinkLowOrdersInput {
+  /** Only this supplier */
+  business?: Val<string>;
+}
+export interface LinkOrderStepInput {
+  /** Said to the customer with the step */
+  note?: Val<string>;
+  reference: Val<string>;
+  step: Val<"accept" | "decline" | "ready" | "dispatched">;
+}
+export interface LinkPayBillInput {
+  /** A part payment */
+  amount_kobo?: Val<number>;
+  /** The supplier's invoice number */
+  reference: Val<string>;
+}
+export interface LinkPlaceOrderInput {
+  /** The supplier's name on Taskiem */
+  business: Val<string>;
+  items: Value;
+  note?: Val<string>;
+}
+export interface LinkPriceOfInput {
+  /** The supplier's name on Taskiem */
+  business: Val<string>;
+  /** The item's name */
+  item: Val<string>;
+}
+export interface LinkReplyInput {
+  /** Its name on Taskiem */
+  business?: Val<string>;
+  /** A document whose card the message answers */
+  reference?: Val<string>;
+  text: Val<string>;
+}
+export const link = {
+  /** Read a bill from a linked supplier (read) */
+  get_bill: (input: LinkGetBillInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "get_bill", input, extra),
+  /** Read an order between linked businesses (read) */
+  get_order: (input: LinkGetOrderInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "get_order", input, extra),
+  /** List bills from linked suppliers still to pay (read) */
+  list_bills: (input?: LinkListBillsInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "list_bills", input, extra),
+  /** What the low list would order from linked suppliers (read) */
+  low_orders: (input?: LinkLowOrdersInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "low_orders", input, extra),
+  /** Move an order a linked customer placed with us (idempotent_write) */
+  order_step: (input: LinkOrderStepInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "order_step", input, extra),
+  /** Pay a bill from a linked supplier (idempotent_write) */
+  pay_bill: (input: LinkPayBillInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "pay_bill", input, extra),
+  /** Order from a linked supplier (idempotent_write) */
+  place_order: (input: LinkPlaceOrderInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "place_order", input, extra),
+  /** Price of an item on a linked supplier's list (read) */
+  price_of: (input: LinkPriceOfInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "price_of", input, extra),
+  /** Write to a linked business (idempotent_write) */
+  reply: (input: LinkReplyInput, extra?: ConnectorExtra): StepSpec => connector("link@1", "reply", input, extra),
 };
 
 // Mailchimp (mailchimp@1)
@@ -1527,14 +1658,22 @@ export interface NotifyMessageInput {
   about?: Val<string>;
   /** Their email address: used when they cannot be reached by phone */
   email?: Val<string>;
+  /** One of the business's saved files to send with it, written =saved.price_list (or =saved.price_list.file; nothing else names one; build plan H6): its name and a short link to it, made when the message is sent and good for a week, go at the end of the message, kept whole wherever the message is cut (by chat, SMS or email alike). Which saved file it is comes from the run's start, from the business's saved things only, never a person's own */
+  file?: Value;
   /** The message */
   message: Val<string>;
+  /** Payrolla's id of the employee it is about: a staff member an owner linked to that employee hears it on their own chat with the business (or by email) instead */
+  payrolla_employee?: Val<string>;
   /** Their phone number, in any form (0803 123 4567, +234…) */
   phone?: Val<string>;
   /** A first line, and an email's subject */
   title?: Val<string>;
 }
 export interface NotifyTellInput {
+  /** Up to three buttons (decision 0073, made tools §10; pages §9), each opening one of the business's tools filled in, as whoever presses it, with that tool's care and roles (never running it by itself), or one of the business's pages with its filters set (page, filters), for whoever presses it if the page's roles let them open it: its short form in the chat and its link, which opens in the app and on the web. once (a tool's): the first run started from it spends it. Outside WhatsApp's 24-hour window the message goes without them */
+  buttons?: Value;
+  /** One of the business's saved files to send with it, written =saved.price_list (or =saved.price_list.file; nothing else names one; build plan H6): its name and a short link to it, made when the message is sent and good for a week, go at the end of the message, kept whole wherever the message is cut (by chat, SMS or email alike). Which saved file it is comes from the run's start, from the business's saved things only, never a person's own */
+  file?: Value;
   /** With to: members, their sign-in emails */
   members?: Value;
   /** The message */
@@ -1715,6 +1854,47 @@ export const opay_business = {
   list_terminal_transactions: (input: OpayBusinessListTerminalTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("opay_business@1", "list_terminal_transactions", input, extra),
   /** Ask a terminal to take a payment (idempotent_write) */
   request_payment: (input: OpayBusinessRequestPaymentInput, extra?: ConnectorExtra): StepSpec => connector("opay_business@1", "request_payment", input, extra),
+};
+
+// Payments (payments@1)
+export interface PaymentsCheckInput {
+  account_number: Val<string>;
+  amount_kobo: Val<number>;
+  bank_code: Val<string>;
+  needs_ok: Val<boolean>;
+  payment_id: Val<string>;
+  /** How the run pays it: bank (the default) or wallet */
+  route?: Val<"bank" | "wallet">;
+  /** The Taskiem wallet paid */
+  wallet_id?: Val<string>;
+}
+export interface PaymentsFinishInput {
+  /** The bank's name for the account */
+  account_name?: Val<string>;
+  fee_kobo?: Val<number>;
+  payment_id: Val<string>;
+  payout_id?: Val<string>;
+  reason?: Val<string>;
+  /** How it went: a bank transfer (the default), or Taskiem wallet to Taskiem wallet */
+  route?: Val<"bank" | "wallet">;
+  status: Val<"paid" | "failed" | "unknown" | "rejected">;
+}
+export interface PaymentsPrepareInput {
+  amount_kobo: Val<number>;
+  /** Sent with the transfer where the provider allows it */
+  note?: Val<string>;
+  /** The saved account's name, like landlord (no @) */
+  payee: Val<string>;
+  purpose: Val<"bill" | "wages" | "delivery" | "refund" | "stock" | "other">;
+  purpose_note?: Val<string>;
+}
+export const payments = {
+  /** Check a payment before it is paid (idempotent_write) */
+  check: (input: PaymentsCheckInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "check", input, extra),
+  /** Record a payment's outcome (idempotent_write) */
+  finish: (input: PaymentsFinishInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "finish", input, extra),
+  /** Prepare a payment (idempotent_write) */
+  prepare: (input: PaymentsPrepareInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "prepare", input, extra),
 };
 
 // Payrolla (payrolla@1)
@@ -2326,6 +2506,77 @@ export const resend = {
   send_email: (input: ResendSendEmailInput, extra?: ConnectorExtra): StepSpec => connector("resend@1", "send_email", input, extra),
 };
 
+// Riders (riders@1)
+export interface RidersAddRiderInput {
+  /** Their fee per delivery in kobo */
+  fee_kobo?: Val<number>;
+  name: Val<string>;
+  /** A Nigerian mobile number */
+  phone: Val<string>;
+  zones?: Value;
+}
+export interface RidersFinishPayoutsInput {
+  batch_id: Val<string>;
+  cancel?: Val<boolean>;
+  results?: Value;
+}
+export interface RidersGetRiderInput {
+  id: Val<string>;
+}
+export interface RidersListRidersInput {
+  /** Riders on leave too */
+  include_inactive?: Val<boolean>;
+  /** A delivery area, as on the order form (Lekki Phase 1) */
+  zone?: Val<string>;
+}
+export interface RidersOfferInput {
+  /** This delivery's fee for the rider (default the rider's) */
+  fee_kobo?: Val<number>;
+  /** The order's reference (trigger.body.reference) */
+  reference: Val<string>;
+  /** A rider to offer it to; omit for rotation */
+  rider_id?: Val<string>;
+}
+export interface RidersPreparePayoutsInput {
+  /** A batch Riders > Pay made; empty for this run's */
+  batch_id?: Val<string>;
+}
+export interface RidersRecordProofInput {
+  /** A form step's photo answer: {state, source, id} */
+  photo?: Value;
+  reference: Val<string>;
+  /** A form step's signature answer: {state, source, id}; the customer's signature drawn on the rider's phone (D2), shown on the Confirm card */
+  signature?: Value;
+  /** A form step's location answer: {state, source, lat, lng, accuracy_m, coarse} */
+  where?: Value;
+}
+export interface RidersReleaseInput {
+  reference: Val<string>;
+}
+export interface RidersRetireRiderInput {
+  id: Val<string>;
+}
+export const riders = {
+  /** Add a rider (idempotent_write) */
+  add_rider: (input: RidersAddRiderInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "add_rider", input, extra),
+  /** Record how the payout went (idempotent_write) */
+  finish_payouts: (input: RidersFinishPayoutsInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "finish_payouts", input, extra),
+  /** Read a rider (read) */
+  get_rider: (input: RidersGetRiderInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "get_rider", input, extra),
+  /** List riders (read) */
+  list_riders: (input?: RidersListRidersInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "list_riders", input, extra),
+  /** Offer an order to a rider (idempotent_write) */
+  offer: (input: RidersOfferInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "offer", input, extra),
+  /** Add up what each rider is due (idempotent_write) */
+  prepare_payouts: (input?: RidersPreparePayoutsInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "prepare_payouts", input, extra),
+  /** Record a delivery's proof (idempotent_write) */
+  record_proof: (input: RidersRecordProofInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "record_proof", input, extra),
+  /** Take an order back from its rider (idempotent_write) */
+  release: (input: RidersReleaseInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "release", input, extra),
+  /** Retire a rider (idempotent_write) */
+  retire_rider: (input: RidersRetireRiderInput, extra?: ConnectorExtra): StepSpec => connector("riders@1", "retire_rider", input, extra),
+};
+
 // Amazon S3 (s3@1)
 export interface S3CopyObjectInput {
   /** Destination; defaults to the connection's bucket */
@@ -2653,6 +2904,10 @@ export interface SlackGetConversationInput {
   channel: Val<string>;
   include_num_members?: Val<boolean>;
 }
+export interface SlackGetUserInput {
+  /** The user's id (U…) */
+  user: Val<string>;
+}
 export interface SlackListConversationsInput {
   /** next_cursor from the previous page */
   cursor?: Val<string>;
@@ -2749,6 +3004,8 @@ export const slack = {
   auth_test: (input?: SlackAuthTestInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "auth_test", input, extra),
   /** Get a channel (read) */
   get_conversation: (input: SlackGetConversationInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "get_conversation", input, extra),
+  /** Get a user (read) */
+  get_user: (input: SlackGetUserInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "get_user", input, extra),
   /** List channels (read) */
   list_conversations: (input?: SlackListConversationsInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "list_conversations", input, extra),
   /** List the workspace's people (read) */
@@ -2769,6 +3026,99 @@ export const slack = {
   upload_file: (input: SlackUploadFileInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "upload_file", input, extra),
 };
 
+// Stock (stock@1)
+export interface StockAdjustInput {
+  change: Val<number>;
+  id: Val<string>;
+  note?: Val<string>;
+}
+export interface StockCountInput {
+  count: Val<number>;
+  id: Val<string>;
+  note?: Val<string>;
+}
+export interface StockDraftPurchaseInput {
+  lines?: Value;
+  note?: Val<string>;
+  /** A supplier's name */
+  supplier?: Val<string>;
+}
+export interface StockGetItemInput {
+  id: Val<string>;
+}
+export interface StockListItemsInput {
+  /** Only items at or below their reorder level */
+  low?: Val<boolean>;
+  /** Items whose name holds these words */
+  name?: Val<string>;
+  /** Only this supplier's items */
+  supplier?: Val<string>;
+}
+export interface StockListPurchasesInput {
+  limit?: Val<number>;
+  open?: Val<boolean>;
+  supplier?: Val<string>;
+}
+export interface StockLowItemsInput {
+  supplier?: Val<string>;
+}
+export interface StockMovementsInput {
+  /** An item's row id; empty for every item */
+  id?: Val<string>;
+  limit?: Val<number>;
+  reason?: Val<"order" | "sale" | "received" | "adjustment" | "count" | "moved">;
+  /** RFC 3339 */
+  since?: Val<string>;
+}
+export interface StockReceiveInput {
+  id: Val<string>;
+  note?: Val<string>;
+  /** A purchase order's reference (P-7QX4KD): received on it, naming it */
+  purchase?: Val<string>;
+  quantity: Val<number>;
+  reference?: Val<string>;
+}
+export interface StockRecordSaleInput {
+  amount_kobo?: Val<number>;
+  lines: Value;
+  note?: Val<string>;
+  paid_how: Val<"cash" | "transfer" | "pos">;
+}
+export interface StockSalesDayInput {
+  /** A date like 2026-10-29 */
+  day?: Val<string>;
+}
+export interface StockSendPurchaseInput {
+  /** P-7QX4KD */
+  reference: Val<string>;
+}
+export const stock = {
+  /** Adjust an item's stock (idempotent_write) */
+  adjust: (input: StockAdjustInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "adjust", input, extra),
+  /** Record a count (idempotent_write) */
+  count: (input: StockCountInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "count", input, extra),
+  /** Draft purchase orders (idempotent_write) */
+  draft_purchase: (input?: StockDraftPurchaseInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "draft_purchase", input, extra),
+  /** Read an item's stock (read) */
+  get_item: (input: StockGetItemInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "get_item", input, extra),
+  /** List items and their stock (read) */
+  list_items: (input?: StockListItemsInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "list_items", input, extra),
+  /** List purchase orders (read) */
+  list_purchases: (input?: StockListPurchasesInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "list_purchases", input, extra),
+  /** List low items (read) */
+  low_items: (input?: StockLowItemsInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "low_items", input, extra),
+  /** List stock movements (read) */
+  movements: (input?: StockMovementsInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "movements", input, extra),
+  /** Record goods received (idempotent_write) */
+  receive: (input: StockReceiveInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "receive", input, extra),
+  /** Record a sale (idempotent_write) */
+  record_sale: (input: StockRecordSaleInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "record_sale", input, extra),
+  /** Add up a day's sales (read) */
+  sales_day: (input?: StockSalesDayInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "sales_day", input, extra),
+  /** Send a purchase order (idempotent_write) */
+  send_purchase: (input: StockSendPurchaseInput, extra?: ConnectorExtra): StepSpec => connector("stock@1", "send_purchase", input, extra),
+};
+
 // Storefront (storefront@1)
 export interface StorefrontDecideInput {
   decision: Val<"accept" | "decline" | "complete" | "cancel" | "no_show">;
@@ -2780,19 +3130,33 @@ export interface StorefrontDecideInput {
 export interface StorefrontGetBookingInput {
   reference: Val<string>;
 }
+export interface StorefrontIssueTicketsInput {
+  reference: Val<string>;
+}
+export interface StorefrontMarkReturnedInput {
+  reference: Val<string>;
+}
 export interface StorefrontNotifyCustomerInput {
   reference: Val<string>;
-  /** Instead of text: one of Taskiem's customer messages (order_confirmed_pickup, booking_confirmed…), in the business's own language */
+  /** Instead of text: one of Taskiem's customer messages (order_confirmed_pickup, booking_confirmed, deposit_received, balance_due…), in the business's own language */
   say?: Val<string>;
   /** The email's subject */
   subject?: Val<string>;
   /** The message; an SMS starts with the business's name and is at most three parts. {link} becomes the customer's status link, where a booking is moved or cancelled */
   text?: Val<string>;
-  /** With say: the message's values (reference, total, url, service, when) */
+  /** With say: the message's values (reference, total, url, service, when, amount, balance) */
   vars?: Value;
 }
-export interface StorefrontPaymentLinkInput {
+export interface StorefrontOfferPlaceInput {
   reference: Val<string>;
+}
+export interface StorefrontPaymentLinkInput {
+  /** On an order paid before: what this step asks, at most the balance; left out, the balance */
+  amount_kobo?: Val<number>;
+  reference: Val<string>;
+}
+export interface StorefrontRecentCustomersInput {
+  days?: Val<number>;
 }
 export interface StorefrontRefundInput {
   reference: Val<string>;
@@ -2802,10 +3166,18 @@ export const storefront = {
   decide: (input: StorefrontDecideInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "decide", input, extra),
   /** Read a booking (read) */
   get_booking: (input: StorefrontGetBookingInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "get_booking", input, extra),
+  /** Issue tickets (idempotent_write) */
+  issue_tickets: (input: StorefrontIssueTicketsInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "issue_tickets", input, extra),
+  /** Mark a hire returned (idempotent_write) */
+  mark_returned: (input: StorefrontMarkReturnedInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "mark_returned", input, extra),
   /** Message the customer (idempotent_write) */
   notify_customer: (input: StorefrontNotifyCustomerInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "notify_customer", input, extra),
+  /** Offer a waiting-list place (idempotent_write) */
+  offer_place: (input: StorefrontOfferPlaceInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "offer_place", input, extra),
   /** Make the order's payment link (idempotent_write) */
   payment_link: (input: StorefrontPaymentLinkInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "payment_link", input, extra),
+  /** Customers who ordered lately (read) */
+  recent_customers: (input?: StorefrontRecentCustomersInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "recent_customers", input, extra),
   /** Refund the customer (idempotent_write) */
   refund: (input: StorefrontRefundInput, extra?: ConnectorExtra): StepSpec => connector("storefront@1", "refund", input, extra),
 };
@@ -3046,6 +3418,7 @@ export interface XenibaseReadRowsInput {
   count?: Val<"exact" | "estimated">;
   /** The previous page's next_cursor */
   cursor?: Val<string>;
+  /** Filters that all hold. An item may instead be {"any": [filters]}: up to 20 filters, one of which must hold. */
   filters?: Value;
   limit?: Val<number>;
   order?: Value;
@@ -3535,6 +3908,7 @@ export const zoho_mail = {
 export const CONNECTOR_HELPERS: Record<string, string> = {
   "africastalking@1": "africastalking",
   "anchor@1": "anchor",
+  "bills@1": "bills",
   "breet@1": "breet",
   "brevo@1": "brevo",
   "dojah@1": "dojah",
@@ -3548,6 +3922,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "invoices@1": "invoices",
   "iswallet@1": "iswallet",
   "lenco@1": "lenco",
+  "link@1": "link",
   "mailchimp@1": "mailchimp",
   "messenger@1": "messenger",
   "moniepoint@1": "moniepoint",
@@ -3559,6 +3934,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "notify@1": "notify",
   "opay@1": "opay",
   "opay_business@1": "opay_business",
+  "payments@1": "payments",
   "payrolla@1": "payrolla",
   "paystack@1": "paystack",
   "postgres@1": "postgres",
@@ -3566,10 +3942,12 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "quickbooks@1": "quickbooks",
   "remita@1": "remita",
   "resend@1": "resend",
+  "riders@1": "riders",
   "s3@1": "s3",
   "schools@1": "schools",
   "sftp@1": "sftp",
   "slack@1": "slack",
+  "stock@1": "stock",
   "storefront@1": "storefront",
   "telegram@1": "telegram",
   "termii@1": "termii",
@@ -3585,6 +3963,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
 export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "africastalking@1": ["fetch_messages", "get_airtime_status", "get_balance", "send_airtime", "send_sms"],
   "anchor@1": ["book_transfer", "get_balance", "get_transfer", "get_transfer_by_reference", "list_banks", "transfer", "verify_account"],
+  "bills@1": ["finish_bill_payment"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "brevo@1": ["add_to_list", "create_or_update_contact", "get_account", "list_lists", "send_campaign", "send_email", "send_sms"],
   "dojah@1": ["check_balance", "lookup_bvn", "lookup_nin"],
@@ -3595,9 +3974,10 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "googlesheets@1": ["add_sheet", "append_rows", "batch_get_values", "clear_values", "create_spreadsheet", "get_spreadsheet", "get_values", "update_values"],
   "instagram@1": ["get_account", "get_conversation", "get_profile", "mark_seen", "send_message", "send_typing"],
   "interswitch@1": ["get_payment", "get_transfer", "list_banks", "resolve_account", "transfer"],
-  "invoices@1": ["create", "get", "list", "notify_customer", "register_account", "send", "void"],
-  "iswallet@1": ["get_balance", "get_payout", "issue_virtual_account", "list_banks", "list_transactions", "name_enquiry", "payout", "transfer"],
+  "invoices@1": ["create", "customer_link", "get", "list", "notify_customer", "register_account", "send", "void"],
+  "iswallet@1": ["create_dynamic_account", "create_wallet", "get_balance", "get_payout", "issue_virtual_account", "issue_virtual_accounts", "list_banks", "list_providers", "list_transactions", "name_enquiry", "payout", "transfer"],
   "lenco@1": ["create_virtual_account", "get_balance", "get_transfer", "list_accounts", "list_banks", "resolve_account", "transfer"],
+  "link@1": ["get_bill", "get_order", "list_bills", "low_orders", "order_step", "pay_bill", "place_order", "price_of", "reply"],
   "mailchimp@1": ["add_or_update_member", "create_campaign", "get_account", "list_audiences", "send_campaign", "tag_member"],
   "messenger@1": ["get_conversation", "get_page", "get_profile", "mark_seen", "send_message", "send_typing"],
   "moniepoint@1": ["create_reserved_account", "get_balance", "get_reserved_account", "get_transaction", "get_transfer", "init_transaction", "list_banks", "resolve_account", "transfer"],
@@ -3609,6 +3989,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "notify@1": ["message", "tell", "text"],
   "opay@1": ["close_payment", "create_bank_transfer_payment", "create_cashier_payment", "get_payment", "get_refund", "refund_payment", "verify_callback"],
   "opay_business@1": ["get_balance", "get_payment_request", "get_terminal", "get_transaction", "list_terminal_transactions", "request_payment"],
+  "payments@1": ["check", "finish", "prepare"],
   "payrolla@1": ["create_payslip_link", "get_approval_link", "get_company", "get_employee", "get_run", "get_run_lines", "list_employees", "list_events", "list_runs"],
   "paystack@1": ["check_balance", "create_dedicated_account", "create_recipient", "initialize_transaction", "list_banks", "list_payments", "list_transactions", "list_transfers", "pay_with_transfer", "refund_status", "refund_transaction", "resolve_account", "transfer", "verify_charge", "verify_transfer"],
   "postgres@1": ["execute", "query"],
@@ -3616,11 +3997,13 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "quickbooks@1": ["changes_since", "create_bill", "create_customer", "create_invoice", "create_payment", "create_purchase", "create_sales_receipt", "create_vendor", "find_customer", "find_vendor", "get_company", "get_entity", "get_invoice", "list_accounts", "list_items", "list_tax_codes", "query_invoices"],
   "remita@1": ["bulk_transfer", "cancel_invoice", "generate_invoice", "get_bulk_transfer", "get_invoice", "get_transfer", "list_banks", "resolve_account", "transfer"],
   "resend@1": ["get_email", "list_domains", "send_email"],
+  "riders@1": ["add_rider", "finish_payouts", "get_rider", "list_riders", "offer", "prepare_payouts", "record_proof", "release", "retire_rider"],
   "s3@1": ["copy_object", "delete_object", "get_object", "head_object", "list_objects", "presign_url", "put_object"],
   "schools@1": ["clearance", "clearance_list", "current_term", "daily_close", "family_link", "get_student", "invoice_term", "issue_account", "list_classes", "list_debtors", "list_fee_items", "list_students", "plan_decisions", "send_account_number", "send_receipt", "send_reminders", "tell_plan_decision", "term_invoices"],
   "sftp@1": ["delete", "download_file", "list_directory", "mkdir", "rename", "stat", "upload_file"],
-  "slack@1": ["add_reaction", "auth_test", "get_conversation", "list_conversations", "list_users", "lookup_user_by_email", "open_conversation", "post_ephemeral", "post_message", "schedule_message", "update_message", "upload_file"],
-  "storefront@1": ["decide", "get_booking", "notify_customer", "payment_link", "refund"],
+  "slack@1": ["add_reaction", "auth_test", "get_conversation", "get_user", "list_conversations", "list_users", "lookup_user_by_email", "open_conversation", "post_ephemeral", "post_message", "schedule_message", "update_message", "upload_file"],
+  "stock@1": ["adjust", "count", "draft_purchase", "get_item", "list_items", "list_purchases", "low_items", "movements", "receive", "record_sale", "sales_day", "send_purchase"],
+  "storefront@1": ["decide", "get_booking", "issue_tickets", "mark_returned", "notify_customer", "offer_place", "payment_link", "recent_customers", "refund"],
   "telegram@1": ["answer_callback_query", "delete_webhook", "edit_message_text", "get_chat", "get_me", "get_webhook_info", "send_document", "send_message", "send_photo", "set_webhook"],
   "termii@1": ["check_balance", "send_sms"],
   "whatsapp@1": ["get_phone_number", "list_templates", "mark_as_read", "send_interactive", "send_media", "send_template", "send_text"],
@@ -3871,6 +4254,7 @@ export type CapabilityListCreditsOutput = {
     amount_kobo: number;
     credit_id: string;
     currency?: string;
+    event?: "payment.received";
     fee_kobo?: number;
     narration?: string;
     occurred_at?: string;
@@ -3950,6 +4334,20 @@ export type CapabilityPayWalletOutput = {
   payout_id: string;
   reason?: string;
   status: "settled" | "pending" | "failed";
+};
+/** Quote a payout's fee: input */
+export interface CapabilityQuoteFeeInput {
+  amount_kobo: Val<number>;
+  /** The bank's NIP code (list_banks), where the fee depends on it */
+  bank_code?: Val<string>;
+  currency?: Val<string>;
+  /** The wallet or account the payout would come from, on rails that hold several */
+  source?: Val<string>;
+}
+/** Quote a payout's fee: output */
+export type CapabilityQuoteFeeOutput = {
+  currency?: string;
+  fee_kobo: number;
 };
 /** Refund a payment: input */
 export interface CapabilityRefundInput {
@@ -4049,6 +4447,8 @@ export const rail = {
   list_banks: (input: CapabilityListBanksInput, extra?: CapabilityExtra): StepSpec => capability("list_banks", input, extra),
   /** List money paid into customers' account numbers */
   list_credits: (input: CapabilityListCreditsInput, extra?: CapabilityExtra): StepSpec => capability("list_credits", input, extra),
+  /** Quote a payout's fee */
+  quote_fee: (input: CapabilityQuoteFeeInput, extra?: CapabilityExtra): StepSpec => capability("quote_fee", input, extra),
   /** Refund a payment */
   refund: (input: CapabilityRefundInput, extra?: CapabilityExtra): StepSpec => capability("refund", input, extra),
   /** Find the name on a bank account */
@@ -4092,6 +4492,7 @@ export const CAPABILITY_HELPERS: Record<string, string> = {
   pay_many: "pay.many",
   pay_mobile_money: "pay.mobile_money",
   pay_wallet: "pay.wallet",
+  quote_fee: "rail.quote_fee",
   refund: "rail.refund",
   resolve_account: "rail.resolve_account",
   virtual_account: "rail.virtual_account",
@@ -4111,7 +4512,7 @@ export const CAPABILITY_RAILS: Record<string, readonly string[]> = {
   books_taxes: ["quickbooks@1", "zoho_books@1"],
   collect_link: ["moniepoint@1", "paystack@1"],
   collect_push: [],
-  collect_transfer: ["flutterwave@1", "opay@1", "paystack@1"],
+  collect_transfer: ["flutterwave@1", "iswallet@1", "opay@1", "paystack@1"],
   get_payment: ["flutterwave@1", "moniepoint@1", "opay@1", "paystack@1"],
   get_payout: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
   list_banks: ["anchor@1", "flutterwave@1", "moniepoint@1", "paystack@1"],
@@ -4120,6 +4521,7 @@ export const CAPABILITY_RAILS: Record<string, readonly string[]> = {
   pay_many: [],
   pay_mobile_money: [],
   pay_wallet: ["anchor@1", "iswallet@1"],
+  quote_fee: [],
   refund: ["paystack@1"],
   resolve_account: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
   virtual_account: ["flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],

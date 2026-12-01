@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Background, ReactFlow } from "@xyflow/react";
 import type { WorkflowDefinition } from "@sdk/wd";
-import { get, post, type Problem } from "../api";
+import { ApiError, get, post, type MergeConflict, type Problem } from "../api";
 import { StepNode, type StepFlowNode } from "../canvas/StepNode";
 import { toGraph } from "../lib/graph";
 import { Badge, ErrorBox, Field, Modal, useAction } from "../ui";
@@ -17,7 +17,9 @@ import {
 } from "../lib/aitables";
 import type { ReadyNeed, Readiness } from "../lib/readiness";
 import { NeedsList } from "./Readiness";
+import { MergeDialog } from "./MergeDialog";
 import { ProblemLine } from "../forms/ProblemLine";
+import { lineLabel, type TemplateLine } from "../lib/templates";
 
 // "Build with AI" (docs/ai.md): describe a goal, the server drafts,
 // validates, self-corrects and dry-runs a workflow, and the person reviews
@@ -85,6 +87,8 @@ interface Build {
   proposal: Proposal | null;
   saved_workflow_id: string | null;
   saved_version: number | null;
+  /** The draft in plain steps, its tool after them (Describe it: build plan M6). */
+  read_back?: TemplateLine[];
 }
 
 const STAGES: Record<string, string> = {
@@ -127,6 +131,11 @@ export function AIBuilder({
     id: string;
     version: number;
     troubles: TableResult[];
+  }>();
+  // A version saved since the build started that changes the same parts.
+  const [merge, setMerge] = useState<{
+    conflicts: MergeConflict[];
+    latest: number;
   }>();
   const { can } = useAuth();
   const act = useAction();
@@ -172,7 +181,7 @@ export function AIBuilder({
       });
     }, false);
 
-  const save = () =>
+  const save = (resolutions?: Record<string, "ours" | "theirs">) =>
     act.run(async () => {
       if (!build) return;
       const toMake = tablesToSave(tables);
@@ -184,11 +193,28 @@ export function AIBuilder({
         ? {}
         : { name: name || undefined };
       if (toMake.length > 0) body.tables = toMake;
-      const r = await post<{
-        id: string;
-        version: number;
-        tables?: TableResult[];
-      }>(`/v1/ai/builds/${build.id}/save`, body);
+      if (resolutions) body.resolutions = resolutions;
+      let r: { id: string; version: number; tables?: TableResult[] };
+      try {
+        r = await post(`/v1/ai/builds/${build.id}/save`, body);
+      } catch (e) {
+        if (
+          e instanceof ApiError &&
+          e.status === 409 &&
+          Array.isArray(e.body.conflicts)
+        ) {
+          setMerge({
+            conflicts: e.body.conflicts as MergeConflict[],
+            latest: Number(e.body.latest_version),
+          });
+          throw new Error(
+            `Version ${String(e.body.latest_version)} was saved after the AI started, and changes the same parts. Choose which to keep.`,
+            { cause: e },
+          );
+        }
+        throw e;
+      }
+      setMerge(undefined);
       const troubles = tableTroubles(r.tables);
       if (troubles.length > 0)
         setSaved({ id: r.id, version: r.version, troubles });
@@ -300,7 +326,7 @@ export function AIBuilder({
           </>
         )}
         {!saved && p && build && build.status !== "running" && (
-          <Review proposal={p}>
+          <Review proposal={p} readBack={build.read_back ?? []}>
             {build.status === "proposed" && p.definition && (
               <>
                 <DraftNeeds proposal={p} />
@@ -346,6 +372,16 @@ export function AIBuilder({
           </Review>
         )}
       </div>
+      {merge && (
+        <MergeDialog
+          conflicts={merge.conflicts}
+          latest={merge.latest}
+          busy={act.busy}
+          ours="The AI's proposal"
+          onClose={() => setMerge(undefined)}
+          onResolve={(res) => void save(res)}
+        />
+      )}
     </Modal>
   );
 }
@@ -378,11 +414,16 @@ function DraftNeeds({ proposal: p }: { proposal: Proposal }) {
 
 function Review({
   proposal: p,
+  readBack,
   children,
 }: {
   proposal: Proposal;
+  readBack: TemplateLine[];
   children: ReactNode;
 }) {
+  // A draft that is a tool says so first: how it is called, by whom, and
+  // what it says back (made tools §13, Describe it).
+  const tool = p.definition?.tool as { command: string; name: string } | undefined;
   const graph = useMemo(
     () => (p.definition ? toGraph(p.definition) : { nodes: [], edges: [] }),
     [p.definition],
@@ -446,6 +487,26 @@ function Review({
         </div>
       )}
       {p.summary && <p>{p.summary}</p>}
+      {tool && (
+        <div className="notice recipe-tool" data-testid="draft-tool">
+          <strong>
+            A tool for the chat: /{tool.command} · {tool.name}
+          </strong>{" "}
+          Saved as a draft, it is a tool once it is published.
+        </div>
+      )}
+      {readBack.length > 0 && (
+        <>
+          <h3>In plain steps</h3>
+          <ol className="plain-steps" aria-label="In plain steps">
+            {readBack.map((l, i) => (
+              <li key={i} style={{ marginLeft: `${l.depth * 1.5}em` }}>
+                {lineLabel(l)}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
       {p.assumptions.length > 0 && (
         <>
           <h3>What the AI assumed</h3>

@@ -303,6 +303,13 @@ function PublishReviews() {
                 <Link to={`/workflows/${r.workflow_id}?v=${r.version}`}>
                   {r.workflow} v{r.version}
                 </Link>
+                {r.changes && r.changes.length > 0 && (
+                  <ul className="plain-list hint" aria-label={`What publishing ${r.workflow} changes`} data-testid="publish-changes">
+                    {r.changes.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                )}
               </td>
               <td className="hint">asked {fmtTime(r.requested_at)}</td>
               <td style={{ textAlign: "right" }}>
@@ -327,7 +334,7 @@ function Delegations() {
   const { data, error, reload } = useLoad(() => get<{ delegations: Delegation[] }>("/v1/delegations"), []);
   const [form, setForm] = useState({ to: "", roles: "", ends: "", reason: "" });
   const act = useAction();
-  const approvalRoles = (me?.roles ?? []).filter((r) => !["owner", "admin", "builder", "operator", "auditor", "viewer", "approver", "gate"].includes(r));
+  const approvalRoles = (me?.roles ?? []).filter((r) => !["owner", "admin", "builder", "operator", "auditor", "viewer", "approver", "gate", "cashier", "shift_manager"].includes(r));
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Delegations</h2>

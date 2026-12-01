@@ -38,20 +38,61 @@ type Submission struct {
 	Basket     []Line   `json:"basket,omitempty"`
 	TotalKobo  int64    `json:"total_kobo"`
 	Fulfilment string   `json:"fulfilment,omitempty"` // pickup or delivery
-	Payment    string   `json:"payment"`              // after_accept, at_order or none
-	Channel    string   `json:"channel"`              // direct or embed
+	// Zone is the delivery area chosen and DeliveryKobo its fee, part of
+	// TotalKobo (dispatch D1).
+	Zone         string `json:"zone,omitempty"`
+	DeliveryKobo int64  `json:"delivery_kobo,omitempty"`
+	Payment      string `json:"payment"` // after_accept, at_order or none
+	Channel      string `json:"channel"` // direct or embed
 	// StatusKey is the secret of the customer's status link, so a payment
 	// provider can send the customer back to it; it is not stored.
 	StatusKey string    `json:"status_key"`
 	Submitted time.Time `json:"submitted_at"`
 	// Booking is a booking's service and time, held when it was sent.
 	Booking *Booked `json:"booking,omitempty"`
+	// Hire is a hire's item, quantity and dates, or a space booking's
+	// space and times (fronts F5); its claim was taken by the public host
+	// with the submission.
+	Hire *Hired `json:"hire,omitempty"`
+	// Instalments is how many parts a class's fee is paid in, the first
+	// as DepositKobo; Waitlist a name for a full class's waiting list,
+	// with no claim (fronts F6).
+	Instalments int  `json:"instalments,omitempty"`
+	Waitlist    bool `json:"waitlist,omitempty"`
 	// DepositKobo is what a booking pays online when less than the total.
 	DepositKobo int64 `json:"deposit_kobo,omitempty"`
+	// Answers are the customer's answers to the action's own questions
+	// (fronts §5.5); only the questions its form asks are kept.
+	Answers map[string]any `json:"answers,omitempty"`
+	// PersonID is the person who placed an order or booking in the app
+	// (taskiem-for-everyone §8.4, Channel "app"): an order is then of the
+	// kind app, and either is linked to them.
+	PersonID string `json:"person_id,omitempty"`
+	// InShares: an order placed together in the app with "each pays their
+	// share" (people-chatting 5b C2): paid only by its shares' own links
+	// (ShareLink), never by a full-price page of its own, and waiting
+	// ShareTTL for them.
+	InShares bool `json:"in_shares,omitempty"`
 }
 
 // Booked is the slot a booking holds: Until is the end plus the service's
 // buffer, Capacity the customers it takes at once.
+// Hired is what a hire takes: qty of an item from the From day to the To
+// day, both whole days in Lagos (Until is the midnight after To, the end
+// of its claim).
+type Hired struct {
+	ItemID string    `json:"item_id"`
+	Item   string    `json:"item"`
+	Qty    int       `json:"qty"`
+	From   time.Time `json:"from"`
+	To     time.Time `json:"to"`
+	Until  time.Time `json:"until"`
+	Days   int       `json:"days"`
+	// Hours is a space booked by the hour: From and Until are on one day,
+	// and Days is 0.
+	Hours int `json:"hours,omitempty"`
+}
+
 type Booked struct {
 	ServiceID   string    `json:"service_id"`
 	ServiceName string    `json:"service_name"`
@@ -63,10 +104,16 @@ type Booked struct {
 
 // Customer is who submitted. Phone is E.164.
 type Customer struct {
-	Name     string `json:"name"`
-	Phone    string `json:"phone"`
-	Email    string `json:"email,omitempty"`
-	Address  string `json:"address,omitempty"`
+	Name    string `json:"name"`
+	Phone   string `json:"phone"`
+	Email   string `json:"email,omitempty"`
+	Address string `json:"address,omitempty"`
+	// Landmark and Pin say where a delivery goes beyond the address
+	// (dispatch D2): "opposite the Shoprite gate", and a maps link the
+	// customer gave (pasted, or their browser's location). Shown to the
+	// rider who holds the order only.
+	Landmark string `json:"landmark,omitempty"`
+	Pin      string `json:"pin,omitempty"`
 	Message  string `json:"message,omitempty"`
 	BestTime string `json:"best_time,omitempty"`
 }
@@ -78,6 +125,12 @@ type Line struct {
 	Quantity  int    `json:"quantity"`
 	PriceKobo int64  `json:"price_kobo"`
 	LineKobo  int64  `json:"line_kobo"`
+	// Unit is what Quantity counts when it is time, a space's "day" or
+	// "hour" (fronts F5); "" for items.
+	Unit string `json:"unit,omitempty"`
+	// Options are the choices a Food dish took (fronts F3); PriceKobo is
+	// the dish's price with them.
+	Options []LineOption `json:"options,omitempty"`
 }
 
 // SealSubmission encrypts a submission for the inbox, bound to its

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Sheet } from "../kit";
+import { MenuCard, useActionRun, useCatalogue } from "./ChatMenu";
 import { Link } from "react-router-dom";
 import { ApiError, get, type Approval, type RunSummary, type WorkflowSummary } from "../api";
 import { useAuth } from "../auth";
@@ -9,6 +11,7 @@ import { moneyToday, ordersToday, runWords, triggerWords } from "../lib/home";
 import type { Order } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { greeting, shortWhen } from "../lib/time";
+import { areaOn } from "../lib/areas";
 import { ErrorBox, Skeleton, useCountUp, useLiveRefresh, useLoad } from "../ui";
 import type { FormRequest } from "./FormFill";
 import { Decide } from "./Approvals";
@@ -16,6 +19,7 @@ import { MoneyCard } from "./MoneyParts";
 import { channelWords, invoiceAccess, naira, UNMATCHED_PATH, type UnmatchedMoney } from "../lib/invoices";
 import { SUMMARY_PATH, type MoneySummary } from "../lib/money";
 import { subjectWords } from "../lib/approvals";
+import { SignInWayCallout } from "./SignInWay";
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const none = <T,>(): Promise<T | null> => Promise.resolve(null);
@@ -26,8 +30,13 @@ const orNull = <T,>(p: Promise<T>) => p.catch((e: unknown) => (e instanceof ApiE
  * what happened, and what still runs for them. */
 export function Home() {
   const { me, can } = useAuth();
+  // Today's menu: the topic open in a sheet, and a row's answer.
+  const [topic, setTopic] = useState<string>();
+  const { topics } = useCatalogue();
+  const action = useActionRun();
   const onboarding = useOnboarding().data;
-  const shop = can("storefront.manage");
+  // A part the business turned off is not asked for (docs/spec/business-areas.md).
+  const shop = can("storefront.manage") && areaOn(me?.areas, "orders");
   const runsOK = can("run.read");
   const orders = useLoad(() => (shop ? orNull(get<{ orders: Order[] }>("/v1/storefront/orders?limit=200")) : none<{ orders: Order[] }>()), [shop]);
   const runs = useLoad(() => (runsOK ? get<{ runs: RunSummary[] }>("/v1/runs?limit=6") : none<{ runs: RunSummary[] }>()), [runsOK]);
@@ -40,7 +49,7 @@ export function Home() {
   const toFill = useLoad(() => get<{ requests: FormRequest[] }>("/v1/form-requests").catch(() => ({ requests: [] })), []);
   const workflows = useLoad(() => (can("workflow.read") ? get<{ workflows: WorkflowSummary[] }>(`/v1/workflows?tz=${encodeURIComponent(tz)}`) : none<{ workflows: WorkflowSummary[] }>()), []);
   // Money in today from the money log, for people who may see the business's money.
-  const moneyOK = invoiceAccess(can).see;
+  const moneyOK = invoiceAccess(can).see && areaOn(me?.areas, "money");
   const day = useLoad(() => (moneyOK ? get<MoneySummary>(SUMMARY_PATH) : none<MoneySummary>()), [moneyOK]);
   const unmatched = useLoad(
     () => (moneyOK ? get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [] })) : none<{ payments: UnmatchedMoney[] | null }>()),
@@ -65,6 +74,10 @@ export function Home() {
   return (
     <>
       <div className="greeting">
+        {/* Search everywhere (menus-everywhere.md §6). */}
+        <Link className="head-search greeting-search" to="/search" aria-label="Search everything">
+          <Icon name="search" />
+        </Link>
         <h1>
           {greeting()}
           {first ? `, ${first}` : ""}
@@ -74,6 +87,7 @@ export function Home() {
           {me?.tenant_name ? ` · ${me.tenant_name}` : ""}
         </p>
       </div>
+      <SignInWayCallout to="/account#sign-in-way" />
 
       <div className={day.data || money ? "home-top" : undefined}>
         {day.data ? (
@@ -118,6 +132,35 @@ export function Home() {
           )}
         </section>
       </div>
+
+      {/* What would you like to do? (menus-everywhere.md §5): the topics
+          used most, two rows of tiles; a tile's rows in a sheet, done
+          through the Taskiem chat. */}
+      <section className="home-actions" aria-labelledby="todo" data-testid="today-menu">
+        <h2 id="todo">What would you like to do?</h2>
+        <MenuCard
+          menu={{}}
+          open
+          head={false}
+          busy={false}
+          tiles={7}
+          onTopic={(id) => (setTopic(id), true)}
+          onReply={action.run}
+        />
+        {action.error && <p className="error" role="alert">{action.error}</p>}
+      </section>
+      {topic && (
+        <Sheet title={topics?.find((x) => x.id === topic)?.name ?? ""} onClose={() => setTopic(undefined)} testid="today-topic">
+          <MenuCard
+            menu={{ topic }}
+            open
+            head={false}
+            busy={false}
+            onReply={(reply, text) => (setTopic(undefined), action.run(reply, text))}
+          />
+        </Sheet>
+      )}
+      {action.sheet}
 
       <div className="home-grid">
         <div className="home-col">

@@ -204,6 +204,15 @@ func (s *Server) waFlowRequest(ctx context.Context, wa *whatsapp.Platform, req w
 	if row.kind == "pin" {
 		return s.waFlowPin(ctx, row, req), http.StatusOK
 	}
+	if row.kind == "pin_set" || row.kind == "pin_wake" {
+		return s.waFlowChatPin(ctx, row, req), http.StatusOK
+	}
+	if row.kind == "connect" {
+		return s.waFlowConnect(ctx, row, req), http.StatusOK
+	}
+	if row.kind == "pay_pin" {
+		return s.waFlowPayPin(ctx, row, req), http.StatusOK
+	}
 	resp, err := s.waFlowInputs(ctx, row, req)
 	if err != nil {
 		s.Logger.Error("whatsapp: a Flow request", "err", err)
@@ -222,9 +231,10 @@ func flowDone(token string) map[string]any {
 
 // --- inputs ---
 
-// waSendInputsFlow sends the inputs form for a workflow, or the row form
-// for a data table (data.Table set), when Flows are set up and the fields
-// fit one; false leaves them to chat.
+// waSendInputsFlow sends the inputs form for a workflow, the row form for
+// a data table (data.Table set), or a found row's new value (data.Found
+// set), when Flows are set up and the fields fit one; false leaves them
+// to chat.
 func (s *Server) waSendInputsFlow(ctx context.Context, c *chat, data chatData, fields []whatsapp.Field) (bool, error) {
 	if c.wa == nil || c.wa.Config.FlowKey == nil {
 		return false, nil
@@ -241,10 +251,15 @@ func (s *Server) waSendInputsFlow(ctx context.Context, c *chat, data chatData, f
 	var wf *uuid.UUID
 	var version *int
 	body := c.t("wa.form.inputs", "workflow", data.Name, "count", strconv.Itoa(len(fields)), "cta", c.t("button.fill_in"))
-	if data.Table != uuid.Nil {
+	switch {
+	case data.Found != nil:
+		// A found row's new value (chat_tables_rows.go): the one column.
+		meta["table"], meta["column"] = data.Table.String(), data.Found.Column
+		body = c.t("wa.rows.form", "table", whatsapp.SafeText(data.Name), "cta", c.t("button.fill_in"))
+	case data.Table != uuid.Nil:
 		meta["table"] = data.Table.String()
 		body = c.t("wa.table.form", "table", whatsapp.SafeText(data.Name), "count", strconv.Itoa(len(fields)), "cta", c.t("button.fill_in"))
-	} else {
+	default:
 		wf, version = &data.Workflow, &data.Version
 	}
 	raw, _ := json.Marshal(meta)
@@ -377,7 +392,14 @@ func (s *Server) waFlowCompleted(ctx context.Context, c *chat) error {
 		return invalid()
 	}
 	switch row.kind {
-	case "pin":
+	case "connect":
+		// The connection was made when the form was sent (waFlowConnect),
+		// and the chat told then; a form closed otherwise says why.
+		if out, _ := row.data["outcome"].(string); out != "" && row.status == "refused" {
+			return s.waSay(ctx, c.ch, c.addr, c.tenants[i].Name, out)
+		}
+		return nil
+	case "pin", "pin_set", "pin_wake", "pay_pin":
 		say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, c.tenants[i].Name, text) }
 		if out, _ := row.data["outcome"].(string); out != "" && (row.status == "done" || row.status == "refused") {
 			return say(out)
@@ -395,6 +417,9 @@ func (s *Server) waFlowCompleted(ctx context.Context, c *chat) error {
 		data.Flow = ""
 		if err := s.setFlow(ctx, row, "done", map[string]any{}); err != nil {
 			return err
+		}
+		if data.Found != nil {
+			return s.waRowFormDone(ctx, c, data, inputs)
 		}
 		if data.Table != uuid.Nil {
 			return s.waTableFormDone(ctx, c, data, inputs)
@@ -497,29 +522,20 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 		const m = "You cannot decide approvals in this organisation any more."
 		return finish("refused", m, m)
 	}
-	var hash string
-	var locked *time.Time
-	err := s.Store.Pool.QueryRow(ctx, `SELECT pin_hash, locked_until FROM taskiem_wa_pin_state($1)`, user).Scan(&hash, &locked)
+	pin, _ := req.Data["pin"].(string)
+	t, err := s.tryPin(ctx, user, pin)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		s.Logger.Error("whatsapp: checking a PIN", "err", err)
+		return screen("Something went wrong; try again.")
+	case t.None:
 		const m = "You have no WhatsApp PIN set. Decide in Taskiem instead."
 		return finish("refused", m, m)
-	case err != nil:
-		s.Logger.Error("whatsapp: reading a PIN", "err", err)
-		return screen("Something went wrong; try again.")
-	case locked != nil:
-		m := "Your PIN is locked after too many wrong tries, until " + locked.UTC().Format("15:04") + " UTC. Decide in Taskiem instead."
+	case t.LockedUntil != nil:
+		m := "Your PIN is locked after too many wrong tries, until " + t.LockedUntil.UTC().Format("15:04") + " UTC. Decide in Taskiem instead."
 		return finish("refused", m, m)
 	}
-	pin, _ := req.Data["pin"].(string)
-	ok := validPin(pin) && checkPassword(hash, pin)
-	var failures int
-	var nowLocked bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT failures, locked FROM taskiem_wa_pin_result($1, $2, $3, $4::interval)`, user, ok, waPinMaxFailures, waPinWindow.String()).
-		Scan(&failures, &nowLocked); err != nil {
-		s.Logger.Error("whatsapp: recording a PIN check", "err", err)
-		return screen("Something went wrong; try again.")
-	}
+	ok, failures, nowLocked := t.Right, t.Failures, t.NowLocked
 	if !ok {
 		audit("whatsapp.pin.fail", map[string]any{"failures": failures})
 		if nowLocked {
@@ -543,7 +559,11 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 		return finish("refused", m, m)
 	}
 	res, err := s.Store.VoteApproval(ctx, runtime.RunRef{ID: *row.run, TenantID: row.tenant}, *row.step,
-		runtime.Vote{UserID: user, Roles: p.Roles, Decision: *row.decision, Channel: "whatsapp", StepUp: runtime.StepUpWhatsAppPIN})
+		runtime.Vote{UserID: user, Roles: s.orderVoteRoles(ctx, p, *row.run, *row.step), Decision: *row.decision, Channel: "whatsapp", StepUp: runtime.StepUpWhatsAppPIN,
+			Audit: func(tx pgx.Tx, res runtime.VoteResult) error {
+				return waAudit(ctx, tx, "whatsapp", p, "approval.decide", row.run.String()+"/"+*row.step, voteDetail(map[string]any{"decision": *row.decision,
+					"result": res.Status, "level": res.Level + 1, "levels": res.Levels, "step_up": runtime.StepUpWhatsAppPIN, "via": "flow_pin"}, res))
+			}})
 	var su *runtime.StepUpError
 	switch {
 	case errors.As(err, &su), errors.Is(err, runtime.ErrNotAllowed):
@@ -563,8 +583,6 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 		s.Logger.Error("whatsapp: recording a decision", "err", err)
 		return screen("Something went wrong; try again.")
 	}
-	audit("approval.decide", voteDetail(map[string]any{"decision": *row.decision, "result": res.Status, "level": res.Level + 1, "levels": res.Levels,
-		"step_up": runtime.StepUpWhatsAppPIN, "via": "flow_pin"}, res))
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{row.tenant}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `DELETE FROM chat_sessions WHERE tenant_id = $1 AND user_id = $2 AND state = $3`, row.tenant, user, stateStepUp)
 		return err

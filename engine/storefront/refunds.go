@@ -19,9 +19,18 @@ import (
 // unasked. Confirmed, the payment is refunded in full through the
 // business's Paystack connection, from its Paystack balance; a refund that
 // fails (too little balance) leaves the order refund_due with the reason.
+// An order paid by bank transfer, or by money matched to it, has no card
+// payment to refund: the owner sends it back and marks it refunded
+// (MarkRefunded, transfers.go; N3).
 
 // ErrRefund is a refund the provider refused; the order stays refund_due.
 var ErrRefund = errors.New("storefront: the refund was refused")
+
+// ErrRefundByHand is a refund Taskiem cannot make: the order was paid by
+// bank transfer (or by money matched to it), so the owner sends it back
+// from their bank and marks it refunded (MarkRefunded). The order stays
+// refund_due, with a note saying so.
+var ErrRefundByHand = errors.New("storefront: refund it by hand")
 
 // Refund refunds a refund_due order in full and tells the customer. A
 // second call on a refunded order reports it.
@@ -33,8 +42,8 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 		if ord, err = o.GetOrder(ctx, tx, tenant, reference); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT COALESCE(options->>'connection', '') FROM storefront_actions WHERE storefront_id = $1 AND kind = $2`,
-			ord.storefront, ord.Kind).Scan(&connection)
+		return tx.QueryRow(ctx, `SELECT COALESCE(options->>'connection', '') FROM storefront_actions WHERE storefront_id = $1 AND id = $2`,
+			ord.storefront, ord.action).Scan(&connection)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil // no form settings: the main connection
@@ -45,13 +54,21 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 	if ord.Status == "refunded" {
 		return ord, nil
 	}
-	if ord.Status != "refund_due" || ord.paymentRef == "" {
+	if ord.Status != "refund_due" {
 		return ord, fmt.Errorf("%w: %s has no payment to refund (%s)", ErrDecision, reference, ord.Status)
+	}
+	name, card := paystackConnection(connection)
+	if ord.PaidBy != "card" || !card || ord.paymentRef == "" || ord.PaySeq > 0 {
+		// Paid by bank transfer, or by money matched to it: Taskiem cannot
+		// send it back (N3); the owner does, from their bank. So too an
+		// order paid in more than one step (fronts F5): a card refund gives
+		// back one checkout payment, not all of them.
+		return ord, o.askRefundByHand(ctx, tenant, ord)
 	}
 	if o.Payments == nil {
 		return ord, errors.New("storefront: no payment provider is configured")
 	}
-	_, rerr := o.Payments.Refund(ctx, tenant, connection, ord.paymentRef, "Refund for "+reference)
+	_, rerr := o.Payments.Refund(ctx, tenant, name, ord.paymentRef, "Refund for "+reference)
 	if rerr != nil && !errors.Is(rerr, effects.ErrFatal) {
 		return ord, rerr // tried again
 	}
@@ -69,7 +86,7 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 			return err
 		}
 		ord.Status = "refunded"
-		return audit(ctx, tx, tenant, "storefront.refunded", reference, map[string]any{"by": actor, "total_kobo": ord.Payable()})
+		return audit(ctx, tx, tenant, "storefront.refunded", reference, map[string]any{"by": actor, "total_kobo": ord.RefundKobo()})
 	})
 	if err != nil {
 		return ord, err
@@ -77,7 +94,7 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 	if rerr != nil {
 		return ord, fmt.Errorf("%w: %w", ErrRefund, rerr)
 	}
-	err = o.tell(ctx, tenant, reference, "Your refund of "+FormatNaira(ord.Payable())+" for "+reference+" has been started. It reaches you in about 5 to 10 working days.",
+	err = o.tell(ctx, tenant, reference, "Your refund of "+FormatNaira(ord.RefundKobo())+" for "+reference+" has been started. It reaches you in about 5 to 10 working days.",
 		"refund:"+reference)
 	return ord, err
 }

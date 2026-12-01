@@ -52,12 +52,21 @@ func (w wagelyWorld) subTenant(t *testing.T, parent uuid.UUID) uuid.UUID {
 }
 
 // connect stores an iswallet connection as the API does: credentials in
-// the vault, its wallets indexed for routing.
+// the vault, its wallets indexed for routing. A sub-tenant's connection is
+// provisioned by its partner, as only those route events (00320).
 func (w wagelyWorld) connect(t *testing.T, tenant uuid.UUID, creds map[string]string) {
 	t.Helper()
 	m := iswallet.New(iswallet.Options{}).Manifest
+	var parent *uuid.UUID
+	if err := w.DB.Admin.QueryRow(ctx, `SELECT parent_id FROM tenants WHERE id = $1`, tenant).Scan(&parent); err != nil {
+		t.Fatal(err)
+	}
+	by := ""
+	if parent != nil {
+		by = "partner:" + parent.String() + "/key:test"
+	}
 	if err := db.InTenantTx(ctx, w.DB.App, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		id, err := w.Vault.CreateConnectionTx(ctx, tx, tenant, "prod", "iswallet", "main", "api_key", creds, "test", "")
+		id, err := w.Vault.CreateConnectionTx(ctx, tx, tenant, "prod", "iswallet", "main", "api_key", creds, "test", by)
 		if err != nil {
 			return err
 		}
@@ -183,7 +192,7 @@ func TestPartnerRoutesProviderEvents(t *testing.T) {
 		t.Errorf("acme's waiting run: %s", s)
 	}
 	for name, ref := range map[string]runtime.RunRef{"bolt": boltRun, "acme's other": acmeLater, "other partner's": otherRun} {
-		if s := w.Status(t, ref); s != "running" {
+		if s := w.Status(t, ref); s != "waiting" {
 			t.Errorf("%s run: %s, want still waiting", name, s)
 		}
 	}
@@ -245,14 +254,14 @@ func TestPartnerRoutesProviderEvents(t *testing.T) {
 	if s := w.Status(t, otherRun); s != "completed" {
 		t.Errorf("other partner's customer's run: %s", s)
 	}
-	if s := w.Status(t, acmeLater); s != "running" {
+	if s := w.Status(t, acmeLater); s != "waiting" {
 		t.Errorf("acme's run woken by another partner's event: %s", s)
 	}
 	// A forged delivery (wrong secret) routes nothing.
 	if st, _ := w.deliver(t, wagely, "whsec_wrong", "outflow_event", outflow("evt_6", "wallet.outflow.confirmed", "w_acme", "o_other")); st != 401 {
 		t.Errorf("forged delivery: %d", st)
 	}
-	if s := w.Status(t, acmeLater); s != "running" {
+	if s := w.Status(t, acmeLater); s != "waiting" {
 		t.Errorf("acme's run woken by a forged event: %s", s)
 	}
 

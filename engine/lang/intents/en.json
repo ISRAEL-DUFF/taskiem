@@ -11,11 +11,15 @@
     "no": ["no", "n"],
     "switch": ["organisations", "organizations", "tenants"],
     "tables": ["tables", "my tables", "data tables", "list tables", "show tables"],
+    "new_table": ["new table", "make a table", "new list", "make a list", "keep a list", "create a table"],
     "make_page": ["make my page", "make my shop"],
     "my_page": ["my page", "my shop", "my storefront"],
     "orders": ["orders", "my orders", "open orders"],
     "open_shop": ["open shop", "open my shop", "reopen shop", "reopen"],
-    "qr": ["qr", "qr code", "my qr", "my qr code"]
+    "qr": ["qr", "qr code", "my qr", "my qr code"],
+    "fronts": ["fronts", "my fronts"],
+    "signup": ["sign up", "signup", "register", "open account", "open an account", "i want to open account", "i want to open an account", "new business", "start my business", "start a business"],
+    "plan": ["plan", "my plan", "subscription", "trial", "pay for taskiem"]
   },
   "prefixes": {
     "switch": ["switch"],
@@ -24,11 +28,43 @@
     "language": ["language", "lang"],
     "add": ["add to", "add"],
     "find": ["find", "search", "look up", "lookup"],
+    "new_table": ["new table", "keep a list of", "new list"],
     "publish": ["publish"],
     "close_shop": ["close my shop", "close shop"],
+    "add_front": ["add front"],
+    "front_on": ["turn on front"],
+    "front_off": ["turn off front"],
     "order_ready": ["ready"],
-    "order_delivered": ["delivered", "collected"]
+    "order_delivered": ["delivered", "collected"],
+    "connect": ["connect"],
+    "invite": ["invite", "add member"]
   },
   "fillers": ["please", "pls", "kindly"],
-  "markers": []
+  "markers": [],
+  "treat": {
+    "record": ["just record it", "just record them", "just record", "record it", "record"],
+    "stock": ["add to stock", "add it to stock", "to stock", "stock it", "stock"],
+    "track": ["keep track of it", "keep track of them", "keep track", "track it", "track them", "track"],
+    "another": ["another", "another label", "another one", "something else"],
+    "no_label": ["no label", "not labelled", "not labeled", "none"]
+  },
+  "topics": {
+    "sales": ["sale", "sold", "sell", "selling", "customer bought", "customer buy"],
+    "stock": ["stock", "carton", "crate", "shelf", "finish", "remain", "spoil", "expire", "inventory", "count"],
+    "products": ["product", "price", "service", "item", "photo"],
+    "page": ["page", "website", "qr", "opening", "close shop", "open shop", "hours"],
+    "orders": ["order", "refund", "delivered"],
+    "riders": ["rider", "dispatch", "delivery", "deliver", "okada", "bike", "keke", "motorcycle"],
+    "bookings": ["booking", "appointment", "slot", "day off"],
+    "buying": ["supplier", "restock", "depot", "wholesale", "distributor", "purchase", "received"],
+    "money": ["money", "spent", "spend", "expense", "cash", "transfer", "invoice", "diesel", "fuel", "rent"],
+    "pay": ["pay", "payee", "transfer to", "send money"],
+    "owe": ["owe", "owing", "debt", "debtor", "credit", "balance", "pay me"],
+    "staff": ["staff", "task", "worker", "team", "approv", "employee"],
+    "lists": ["list", "table", "record", "spreadsheet"],
+    "auto": ["automat", "workflow", "remind", "every week", "every day", "every month", "every friday"],
+    "saved": ["save", "saved", "remember"],
+    "school": ["student", "school", "fees", "parent", "pupil", "term", "clearance"],
+    "account": ["language", "password", "login", "sign in", "subscription", "my plan"]
+  }
 }

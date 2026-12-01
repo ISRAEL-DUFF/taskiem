@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -23,12 +24,15 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/embed"
 	"github.com/israel-duff/taskiem/engine/expansion"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
 	"github.com/israel-duff/taskiem/engine/wddiff"
 	"github.com/israel-duff/taskiem/engine/wdmerge"
+	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/templates"
 )
 
@@ -45,7 +49,7 @@ func (s *Server) check(ctx context.Context, tenant uuid.UUID, doc []byte) []prob
 	}
 	out := append(s.checkWith(ctx, tenant, doc, reg), s.keptProblems(ctx, tenant, doc)...)
 	out = append(out, s.subflowProblems(ctx, tenant, doc)...)
-	return append(out, s.aiStepProblems(ctx, tenant, doc)...)
+	return append(out, s.aiStepProblems(ctx, tenant, doc, s.callables(ctx, tenant))...)
 }
 
 // callables finds a template step's template for a definition not saved
@@ -90,7 +94,7 @@ func (s *Server) checkVersion(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UU
 	}
 	out = append(out, s.keptProblems(ctx, tenant, doc)...)
 	out = append(out, s.subflowProblems(ctx, tenant, doc)...)
-	return append(out, s.aiStepProblems(ctx, tenant, doc)...)
+	return append(out, s.aiStepProblems(ctx, tenant, doc, find)...)
 }
 
 // checkWith is wdcheck.Check holding a tenant-code slot: checking code
@@ -140,6 +144,154 @@ func canonical(doc json.RawMessage) ([]byte, error) {
 		return nil, fmt.Errorf("%w: definition is not JSON: %w", errBadRequest, err)
 	}
 	return buf.Bytes(), nil
+}
+
+// draftDoc is canonical for a draft saved to a workflow: a draft may be
+// incomplete (no trigger yet), but it is a wd/v1 document the builder can
+// draw: an object with a list of steps, each an object with an id and a
+// type, at every depth (the rules of web/src/lib/flow.ts definitionProblem).
+// Keys match exactly: "Steps" is not "steps", and a case variant of a wd/v1
+// key is refused rather than stored beside or instead of the key.
+func draftDoc(doc json.RawMessage) ([]byte, error) {
+	out, err := canonical(doc)
+	if err != nil {
+		return nil, err
+	}
+	if msg := draftProblem(out); msg != "" {
+		return nil, fmt.Errorf("%w: %s", errBadRequest, msg)
+	}
+	return out, nil
+}
+
+// wdTopKeys are the top-level keys of a wd/v1 document.
+var wdTopKeys = []string{"schema", "id", "version", "name", "description", "trigger", "inputs", "steps", "types", "settings", "outputs"}
+
+// jsonObject decodes raw as an object, its keys as written, or false.
+func jsonObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	if len(raw) == 0 || raw[0] != '{' {
+		return nil, false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return nil, false
+	}
+	return m, true
+}
+
+// jsonList decodes raw as a list, or false.
+func jsonList(raw json.RawMessage) ([]json.RawMessage, bool) {
+	if len(raw) == 0 || raw[0] != '[' {
+		return nil, false
+	}
+	var l []json.RawMessage
+	if json.Unmarshal(raw, &l) != nil {
+		return nil, false
+	}
+	return l, true
+}
+
+// draftProblem is what keeps a draft from being drawn, or "".
+func draftProblem(doc []byte) string {
+	const shape = "definition must be a wd/v1 object with a steps list"
+	root, ok := jsonObject(doc)
+	if !ok {
+		return shape
+	}
+	for k := range root {
+		for _, want := range wdTopKeys {
+			if k != want && strings.EqualFold(k, want) {
+				return fmt.Sprintf("definition key %q must be written %q", k, want)
+			}
+		}
+	}
+	steps, ok := root["steps"]
+	if !ok {
+		return shape
+	}
+	return draftSteps(steps, `"steps"`)
+}
+
+// draftSteps checks a list of steps and the lists inside its containers.
+func draftSteps(raw json.RawMessage, where string) string {
+	list, ok := jsonList(raw)
+	if !ok {
+		return where + " must be a list of steps"
+	}
+	for i, item := range list {
+		st, ok := jsonObject(item)
+		if !ok {
+			return fmt.Sprintf("%s: step %d must be an object", where, i+1)
+		}
+		var id string
+		if json.Unmarshal(st["id"], &id) != nil || id == "" {
+			return fmt.Sprintf(`%s: step %d needs an "id"`, where, i+1)
+		}
+		var typ string
+		if raw := st["type"]; len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &typ) != nil {
+			return fmt.Sprintf(`step %q needs a "type"`, id)
+		}
+		if raw, ok := st["needs"]; ok {
+			var needs []string
+			if json.Unmarshal(raw, &needs) != nil || needs == nil {
+				return fmt.Sprintf(`step %q: "needs" must be a list of step ids`, id)
+			}
+		}
+		cfg := map[string]json.RawMessage{}
+		if raw, ok := st["config"]; ok {
+			if cfg, ok = jsonObject(raw); !ok {
+				return fmt.Sprintf(`step %q: "config" must be an object`, id)
+			}
+		}
+		var bad string
+		switch typ {
+		case "branch":
+			bad = draftInner(cfg, "paths", id)
+			if raw, ok := cfg["default"]; bad == "" && ok {
+				def, ok := jsonObject(raw)
+				if !ok {
+					return fmt.Sprintf(`step %q: "default" must be an object`, id)
+				}
+				if s, ok := def["steps"]; ok {
+					bad = draftSteps(s, fmt.Sprintf("step %q, otherwise", id))
+				}
+			}
+		case "parallel":
+			bad = draftInner(cfg, "branches", id)
+		case "foreach":
+			if s, ok := cfg["steps"]; ok {
+				bad = draftSteps(s, fmt.Sprintf("step %q", id))
+			}
+		}
+		if bad != "" {
+			return bad
+		}
+	}
+	return ""
+}
+
+// draftInner checks a container's paths or branches: a list of objects whose
+// steps, where given, are a list of steps.
+func draftInner(cfg map[string]json.RawMessage, key, id string) string {
+	raw, ok := cfg[key]
+	if !ok {
+		return ""
+	}
+	list, ok := jsonList(raw)
+	if !ok {
+		return fmt.Sprintf("step %q: %q must be a list", id, key)
+	}
+	for j, item := range list {
+		p, ok := jsonObject(item)
+		if !ok {
+			return fmt.Sprintf("step %q: %s %d must be an object", id, key, j+1)
+		}
+		if s, ok := p["steps"]; ok {
+			if bad := draftSteps(s, fmt.Sprintf("step %q, %s %d", id, key, j+1)); bad != "" {
+				return bad
+			}
+		}
+	}
+	return ""
 }
 
 func (p *Principal) id() uuid.UUID {
@@ -270,7 +422,7 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: name is required", errBadRequest))
 		return
 	}
-	doc, err := canonical(req.Definition)
+	doc, err := draftDoc(req.Definition)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -307,13 +459,23 @@ func insertVersion(r *http.Request, tx pgx.Tx, wf uuid.UUID, v int, doc []byte, 
 // insertVersionTx stores a new immutable version; commit is the Git commit
 // it came from, if any.
 func insertVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, layout json.RawMessage, by, commit string) error {
+	return insertMadeVersionTx(ctx, tx, tenant, wf, v, doc, layout, by, commit, nil, false)
+}
+
+// insertMadeVersionTx writes a version that Git deployed, with the
+// members behind its commits and push (makers), or the fact that they
+// are not all known.
+func insertMadeVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, layout json.RawMessage, by, commit string, makers []uuid.UUID, unknown bool) error {
+	if makers == nil {
+		makers = []uuid.UUID{}
+	}
 	sum := sha256.Sum256(doc)
 	var lay any
 	if len(layout) > 0 {
 		lay = layout
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, layout, digest, created_by, git_commit)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''))`, wf, v, tenant, doc, lay, sum[:], by, commit); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, layout, digest, created_by, git_commit, makers, maker_unknown)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10)`, wf, v, tenant, doc, lay, sum[:], by, commit, makers, unknown); err != nil {
 		return err
 	}
 	// The templates its template steps use, as the library has them now:
@@ -332,7 +494,7 @@ func (s *Server) createVersion(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	doc, err := canonical(req.Definition)
+	doc, err := draftDoc(req.Definition)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -406,6 +568,10 @@ type versionInfo struct {
 	// AIBuild is the AI build a version was saved from: the AI is its
 	// co-author, the person in created_by its author.
 	AIBuild *uuid.UUID `json:"ai_build"`
+	// Changes is what changed from the version before, in plain words
+	// (wdtext.Changes: a tool's phrases, who it is for, its answer, who may
+	// start it, the steps); empty for the first.
+	Changes []string `json:"changes,omitempty" db:"-"`
 }
 
 func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -437,6 +603,9 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 		}
 		versions, err = pgx.CollectRows(rows, pgx.RowToStructByPos[versionInfo])
 		if err != nil {
+			return err
+		}
+		if err := s.versionChanges(ctx, tx, sum.ID, versions); err != nil {
 			return err
 		}
 		deployments, err = deploymentsOf(ctx, tx, wf)
@@ -492,12 +661,12 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var info versionInfo
-	var def, layout []byte
+	var def, layout, care []byte
 	var probs []problem
 	err = s.tx(r, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `SELECT version, state, encode(digest, 'hex'), created_by, created_at, published_by, published_at, git_commit, git_pr, ai_build_id, definition, layout
+		if err := tx.QueryRow(r.Context(), `SELECT version, state, encode(digest, 'hex'), created_by, created_at, published_by, published_at, git_commit, git_pr, ai_build_id, definition, layout, tool_care
 			FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).
-			Scan(&info.Version, &info.State, &info.Digest, &info.CreatedBy, &info.CreatedAt, &info.PublishedBy, &info.PublishedAt, &info.GitCommit, &info.GitRequest, &info.AIBuild, &def, &layout); err != nil {
+			Scan(&info.Version, &info.State, &info.Digest, &info.CreatedBy, &info.CreatedAt, &info.PublishedBy, &info.PublishedAt, &info.GitCommit, &info.GitRequest, &info.AIBuild, &def, &layout, &care); err != nil {
 			return err
 		}
 		probs = s.checkVersion(r.Context(), tx, principalFrom(r.Context()).TenantID, wf, v, def)
@@ -510,6 +679,10 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"version": info, "definition": json.RawMessage(def), "problems": nonNil(probs)}
 	if layout != nil {
 		out["layout"] = json.RawMessage(layout)
+	}
+	if care != nil {
+		// A published tool's care (decision 0073), worked out from its steps.
+		out["tool_care"] = json.RawMessage(care)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -550,29 +723,71 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	var in struct {
+		// Replace takes the workflow that holds this one's storefront
+		// action out of use, in the same change (storefront_replace.go).
+		Replace bool `json:"replace"`
+		// NewAction gives this workflow a copy of the storefront action
+		// another workflow holds, off, instead (fronts F2): a new version
+		// naming the copy is saved and published.
+		NewAction bool `json:"new_action"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &in); err != nil && !errors.Is(err, io.EOF) {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	p := principalFrom(r.Context())
 	var probs []problem
 	published, pending := false, false
+	var made *storefront.CopiedAction
 	err = s.tx(r, func(tx pgx.Tx) error {
 		if err := s.refuseGitManaged(r.Context(), tx, wf); err != nil {
 			return err
+		}
+		if in.NewAction {
+			nv, c, err := newActionVersion(r, tx, wf, v)
+			if err != nil {
+				return err
+			}
+			v, made = nv, c
 		}
 		// Ready: nothing a run would fail on at once is missing.
 		if err := s.checkReady(r.Context(), tx, p.TenantID, wf, v); err != nil {
 			return err
 		}
-		// Four-eyes: a publish waits for a second person.
+		// What only some may give a workflow (customers' details).
+		if err := publishMayRead(r.Context(), tx, p, wf, v); err != nil {
+			return err
+		}
+		// Four-eyes: a publish to an environment that needs a second person
+		// waits for one.
 		g, err := governanceTx(r.Context(), tx)
 		if err != nil {
 			return err
 		}
-		if g.FourEyesPublish {
+		wait, err := publishNeedsApproval(r.Context(), tx, g, nil)
+		if err != nil {
+			return err
+		}
+		if wait {
 			var state string
 			if err := tx.QueryRow(r.Context(), `SELECT state FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).Scan(&state); err != nil {
 				return err
 			}
 			if state == "published" {
 				return nil
+			}
+			// A storefront action another workflow holds would refuse the
+			// publish once approved: said now, with why Replace is not
+			// offered here.
+			held, err := actionHolders(r.Context(), tx, wf, v)
+			if err != nil {
+				return err
+			}
+			if len(held) > 0 {
+				return actionTaken{ActionTaken: held[0], Refused: fourEyesRefusal(held[0].Name)}
 			}
 			// A person asks, or an embed app's end user (docs/embedding.md):
 			// a platform person approves. API keys do not ask.
@@ -586,6 +801,13 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			return auditTx(r, tx, "publish_request.create", fmt.Sprintf("%s/%d", wf, v), nil)
+		}
+		if in.Replace {
+			if err := s.replaceActionHolders(r.Context(), tx, wf, v, func(action, target string, detail map[string]any) error {
+				return auditTx(r, tx, action, target, detail)
+			}); err != nil {
+				return err
+			}
 		}
 		by := p.id()
 		var digest string
@@ -609,15 +831,26 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		writeNotReady(w, notReady.needs)
 		return
 	}
+	if at, ok := asActionTaken(err); ok {
+		writeActionTaken(w, at)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	if pending {
-		writeJSON(w, http.StatusAccepted, map[string]any{"id": wf, "version": v, "state": "pending_approval"})
+		out := map[string]any{"id": wf, "version": v, "state": "pending_approval"}
+		if made != nil {
+			out["new_action"] = made
+		}
+		writeJSON(w, http.StatusAccepted, out)
 		return
 	}
 	out := map[string]any{"id": wf, "version": v, "state": "published"}
+	if made != nil {
+		out["new_action"] = made
+	}
 	if published {
 		if g := s.proposeToGit(r, wf, v); g != nil {
 			out["git"] = g
@@ -694,7 +927,10 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 	if err != nil {
 		return nil, "", false, err
 	}
-	if err := auditAIPersonalData(ctx, tx, tenant, wf, v, d, by); err != nil {
+	if err := auditAIPersonalData(ctx, tx, tenant, wf, v, def, by); err != nil {
+		return nil, "", false, err
+	}
+	if err := s.storeToolCare(ctx, tx, tenant, wf, v, def, d); err != nil {
 		return nil, "", false, err
 	}
 	targets, err := deployTargets(ctx, tx, gitEnv)
@@ -997,4 +1233,57 @@ func (s *Server) listCallableWorkflows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"workflows": nonNil(out)})
+}
+
+// versionChangesMax is how many of a workflow's latest versions are told
+// what changed from the one before.
+const versionChangesMax = 30
+
+// versionChanges fills each version's changes from the version before it,
+// in plain words (made tools §17; build plan H6), for the latest ones.
+func (s *Server) versionChanges(ctx context.Context, tx pgx.Tx, wf uuid.UUID, versions []versionInfo) error {
+	if len(versions) == 0 {
+		return nil
+	}
+	oldest := versions[min(len(versions), versionChangesMax)-1].Version - 1
+	rows, err := tx.Query(ctx, `SELECT version, definition FROM workflow_versions WHERE workflow_id = $1 AND version >= $2`, wf, oldest)
+	if err != nil {
+		return err
+	}
+	defs := map[int][]byte{}
+	for rows.Next() {
+		var v int
+		var def []byte
+		if err := rows.Scan(&v, &def); err != nil {
+			rows.Close()
+			return err
+		}
+		defs[v] = def
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	reg := s.changesRegistry(ctx)
+	for i := range versions {
+		versions[i].Changes = []string{}
+		if i < versionChangesMax {
+			versions[i].Changes = wdtext.Changes(defs[versions[i].Version-1], defs[versions[i].Version], reg, lang.EN)
+		}
+	}
+	return nil
+}
+
+// changesRegistry names connectors and their actions in a change's words;
+// nil (their references as written) when it cannot be read.
+func (s *Server) changesRegistry(ctx context.Context) connector.Lookup {
+	p := principalFrom(ctx)
+	if s.Registry == nil || p == nil {
+		return nil
+	}
+	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), p.TenantID.String())
+	if err != nil {
+		return nil
+	}
+	return reg
 }

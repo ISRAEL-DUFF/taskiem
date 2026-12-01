@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/israel-duff/taskiem/api"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
@@ -84,7 +86,7 @@ func newWorld(t *testing.T) *world {
 // it), so worlds that send email can invite people at once.
 func (w *world) tenant(t *testing.T, name, email string) *client {
 	anon := &client{t: t, base: w.base}
-	anon.must(201, "POST", "/v1/signup", map[string]any{"tenant": name, "email": email, "name": "Owner", "password": "correct horse battery"})
+	anon.must(201, "POST", "/v1/signup", map[string]any{"tenant": name, "email": email, "name": "Owner", "password": "correct horse battery", "accept_terms": true})
 	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET email_verified_at = now() WHERE lower(email) = lower($1)`, email); err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +173,31 @@ func TestAuthAndCSRF(t *testing.T) {
 	}
 }
 
+// A seed shared by every item of a foreach gives every payment one key:
+// saving lists the problem and publishing is refused until the seed reads
+// the item.
+func TestSharedSeedInForeachRefused(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	payroll := func(seed string) json.RawMessage {
+		return json.RawMessage(`{"schema":"wd/v1","id":"wf_payroll","version":1,"name":"payroll","trigger":{"type":"manual"},"steps":[
+		  {"id":"pay_all","type":"foreach","config":{"items":"=trigger.body.employees","steps":[
+		    {"id":"pay_employee","type":"http","config":{"method":"POST","url":"https://pay.example/transfer","class":"idempotent_write","idempotency_header":"Idempotency-Key"},
+		     "effect":{"idempotency_seed":"` + seed + `"}}]}}]}`)
+	}
+	bad := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "payroll", "definition": payroll("=trigger.body.payroll_id")})
+	if probs := toJSON(bad["problems"]); !strings.Contains(probs, "idempotency_seed inside a foreach must read item or index") {
+		t.Fatalf("problems: %s", probs)
+	}
+	owner.must(422, "POST", "/v1/workflows/"+bad["id"].(string)+"/versions/1/publish", nil)
+
+	good := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "payroll", "definition": payroll("=trigger.body.payroll_id + '/' + item.employee_id")})
+	if probs := good["problems"].([]any); len(probs) != 0 {
+		t.Fatalf("item-specific seed: %v", probs)
+	}
+	owner.must(200, "POST", "/v1/workflows/"+good["id"].(string)+"/versions/1/publish", nil)
+}
+
 func TestWorkflowLifecycleAndRuns(t *testing.T) {
 	w := newWorld(t)
 	owner := w.tenant(t, "Acme", "owner@acme.test")
@@ -181,6 +208,13 @@ func TestWorkflowLifecycleAndRuns(t *testing.T) {
 		t.Fatal("expected problems for an unknown connector")
 	}
 	owner.must(422, "POST", "/v1/workflows/"+bad["id"].(string)+"/versions/1/publish", nil)
+	// But it is a definition: an object with a list of steps, or the
+	// builder could not draw it.
+	for _, doc := range []string{`{"schema":"wd/v1","id":"x","name":"x"}`, `[]`, `"x"`, `{"steps":{}}`, `{"steps":null}`, `{"steps":[1]}`} {
+		owner.must(400, "POST", "/v1/workflows", map[string]any{"name": "draft", "definition": json.RawMessage(doc)})
+		owner.must(400, "POST", "/v1/workflows/"+bad["id"].(string)+"/versions", map[string]any{"definition": json.RawMessage(doc)})
+	}
+	owner.must(201, "POST", "/v1/workflows/"+bad["id"].(string)+"/versions", map[string]any{"definition": json.RawMessage(`{"schema":"wd/v1","steps":[]}`)})
 
 	wf := publishFlow(t, owner, loanFlow)
 	owner.must(204, "PUT", "/v1/workflows/"+wf+"/versions/1/layout", map[string]any{"ok": map[string]any{"x": 10, "y": 20}})
@@ -225,6 +259,19 @@ func TestWorkflowLifecycleAndRuns(t *testing.T) {
 	open := owner.must(200, "GET", "/v1/runs/"+run+"?reveal=true", nil)
 	if !strings.Contains(toJSON(open), "22212345678") {
 		t.Error("revealed history should show the BVN")
+	}
+	// A page that refreshes what it revealed is audited once per window,
+	// not once per fetch; another run revealed is audited on its own.
+	owner.must(200, "GET", "/v1/runs/"+run+"?reveal=true", nil)
+	owner.must(200, "GET", "/v1/runs/"+run+"?reveal=true", nil)
+	other := owner.must(201, "POST", "/v1/workflows/"+wf+"/runs", in, "Idempotency-Key", "loan-2")["run_id"].(string)
+	owner.must(200, "GET", "/v1/runs/"+other+"?reveal=true", nil)
+	reveals := map[string]int{}
+	for _, e := range owner.must(200, "GET", "/v1/audit?action=pii.reveal", nil)["entries"].([]any) {
+		reveals[e.(map[string]any)["target"].(string)]++
+	}
+	if reveals["run:"+run] != 1 || reveals["run:"+other] != 1 {
+		t.Errorf("reveal audit entries: %v", reveals)
 	}
 
 	owner.must(200, "POST", "/v1/runs/"+run+"/cancel", nil)
@@ -361,11 +408,64 @@ func TestAdminAndErasure(t *testing.T) {
 
 	wf := publishFlow(t, owner, loanFlow)
 	run := owner.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"bvn": "22299999999", "amount": 5}})["run_id"].(string)
-	owner.must(200, "POST", "/v1/pii/erase", map[string]any{"category": "bvn", "value": "22299999999"})
-	owner.must(404, "POST", "/v1/pii/erase", map[string]any{"category": "bvn", "value": "22299999999"})
-	if s := toJSON(owner.must(200, "GET", "/v1/runs/"+run+"?reveal=true", nil)); strings.Contains(s, "22299999999") {
+	// Erasure is never applied under a running workflow: the run holding
+	// the BVN must finish or be cancelled first (spec 9.4).
+	if st, body := owner.do("POST", "/v1/pii/erase", map[string]any{"category": "bvn", "value": "22299999999"}); st != 409 || body["code"] != "runs_in_flight" ||
+		!strings.Contains(toJSON(body["runs"]), run) {
+		t.Fatalf("erasure under a run in flight: %d %v", st, body)
+	}
+	// Erasure cannot be undone: a person confirms it with a second factor.
+	if st, body := owner.do("POST", "/v1/pii/erase", map[string]any{"category": "bvn", "value": "22299999999", "cancel_runs": true}); st != 403 || body["step_up"] != "required" {
+		t.Fatalf("erasure without step-up: %d %v", st, body)
+	}
+	if st := owner.must(200, "GET", "/v1/runs/"+run, nil)["run"].(map[string]any)["status"]; st == "cancelled" {
+		t.Fatal("cancelled without the step-up")
+	}
+	secret := enrol(t, owner)
+	// By value, in another format: the same person (canonical subject ids).
+	if out := owner.must(200, "POST", "/v1/pii/erase", map[string]any{"category": "bvn", "value": "222 9999 9999", "cancel_runs": true, "totp": codeAfter(secret, 1)}); len(out["subjects"].([]any)) != 1 {
+		t.Fatalf("erased: %v", out)
+	}
+	got := owner.must(200, "GET", "/v1/runs/"+run+"?reveal=true", nil)
+	if s := toJSON(got); strings.Contains(s, "22299999999") {
 		t.Error("erased BVN still readable")
 	}
+	if st := got["run"].(map[string]any)["status"]; st != "cancelled" {
+		t.Errorf("the run in flight: %v", st)
+	}
+}
+
+// A run in flight whose history is kept out of line (payload_ref, in
+// object storage) cannot be searched for the subject, so it counts as
+// holding it: the erasure waits for it, or cancels it (F26b).
+func TestErasureWaitsForRunsWithEventsOutOfLine(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	wf := publishFlow(t, owner, loanFlow)
+	run := owner.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"bvn": "22288888888", "amount": 5}})["run_id"].(string)
+	// One of its events also has content kept out of line; the person
+	// erased appears nowhere inline.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE run_events SET payload_ref = '\x0123' WHERE run_id = $1 AND seq = (SELECT max(seq) FROM run_events WHERE run_id = $1)`, run); err != nil {
+		t.Fatal(err)
+	}
+	if st, body := owner.do("POST", "/v1/pii/erase", map[string]any{"category": "bvn", "value": "22277777777"}); st != 409 || body["code"] != "runs_in_flight" ||
+		!strings.Contains(toJSON(body["runs"]), run) {
+		t.Fatalf("erasure under a run whose events are out of line: %d %v", st, body)
+	}
+}
+
+// Free text is sealed under one subject for the organisation, not one a
+// text: erasing by "other" and a text, or that subject, would erase every
+// such text, so both are refused (F62b).
+func TestFreeTextSubjectIsNotErased(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	owner.must(400, "POST", "/v1/pii/erase", map[string]any{"category": "other", "value": "Please call me back"})
+	shared, err := w.env.Vault.SubjectFor(context.Background(), uuid.MustParse(tenantOf(t, owner)), "other", "anything")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.must(400, "POST", "/v1/pii/erase", map[string]any{"subject": shared})
 }
 
 func toJSON(v any) string {
@@ -382,4 +482,17 @@ func (c *client) raw(t *testing.T, method, path string) string {
 	}
 	s, _ := out["raw"].(string)
 	return s
+}
+
+// TestLogoutEndsTheAuthenticatingSession: sign-out ends the session the
+// request was authenticated with, the bearer token before a cookie, as
+// authentication chooses (finding F70).
+func TestLogoutEndsTheAuthenticatingSession(t *testing.T) {
+	w := newWorld(t)
+	a := w.tenant(t, "Acme", "owner@acme.test")
+	b := w.login(t, "owner@acme.test", "correct horse battery")
+	a.must(204, "POST", "/v1/auth/logout", nil, "Cookie", "taskiem_session="+b.token)
+	if st, _ := a.do("GET", "/v1/me", nil); st != 401 {
+		t.Errorf("the bearer session that signed out still works: %d", st)
+	}
 }

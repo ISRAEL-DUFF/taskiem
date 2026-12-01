@@ -5,6 +5,7 @@ package builtin
 import (
 	"github.com/israel-duff/taskiem/connectors/africastalking"
 	"github.com/israel-duff/taskiem/connectors/anchor"
+	"github.com/israel-duff/taskiem/connectors/bills"
 	"github.com/israel-duff/taskiem/connectors/breet"
 	"github.com/israel-duff/taskiem/connectors/brevo"
 	"github.com/israel-duff/taskiem/connectors/dojah"
@@ -17,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/invoices"
 	"github.com/israel-duff/taskiem/connectors/iswallet"
 	"github.com/israel-duff/taskiem/connectors/lenco"
+	linkconn "github.com/israel-duff/taskiem/connectors/link"
 	"github.com/israel-duff/taskiem/connectors/mailchimp"
 	"github.com/israel-duff/taskiem/connectors/meta"
 	"github.com/israel-duff/taskiem/connectors/moniepoint"
@@ -28,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/notify"
 	"github.com/israel-duff/taskiem/connectors/opay"
 	"github.com/israel-duff/taskiem/connectors/opaybusiness"
+	"github.com/israel-duff/taskiem/connectors/payments"
 	"github.com/israel-duff/taskiem/connectors/payrolla"
 	"github.com/israel-duff/taskiem/connectors/paystack"
 	"github.com/israel-duff/taskiem/connectors/postgres"
@@ -35,10 +38,12 @@ import (
 	"github.com/israel-duff/taskiem/connectors/quickbooks"
 	"github.com/israel-duff/taskiem/connectors/remita"
 	"github.com/israel-duff/taskiem/connectors/resend"
+	"github.com/israel-duff/taskiem/connectors/riders"
 	"github.com/israel-duff/taskiem/connectors/s3"
 	"github.com/israel-duff/taskiem/connectors/schools"
 	"github.com/israel-duff/taskiem/connectors/sftp"
 	"github.com/israel-duff/taskiem/connectors/slack"
+	"github.com/israel-duff/taskiem/connectors/stock"
 	"github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/connectors/telegram"
 	"github.com/israel-duff/taskiem/connectors/termii"
@@ -72,6 +77,11 @@ type Options struct {
 	// provider's sandbox by default). IswalletURL and PayrollaURL are the
 	// live modes' (each provider's production by default).
 	IswalletTestURL, PayrollaTestURL string
+	// PayrollaAppURL and PayrollaTestAppURL are Payrolla's sign-in apps,
+	// where an owner allows Taskiem when connecting in one step
+	// (TASKIEM_PAYROLLA_APP_URL, TASKIEM_PAYROLLA_TEST_APP_URL; the
+	// sandbox's by default, production's unset until Payrolla gives it).
+	PayrollaAppURL, PayrollaTestAppURL string
 	// QuickBooksURL and QuickBooksTestURL replace QuickBooks' production
 	// and sandbox hosts, QuickBooksTokenURL Intuit's token endpoint
 	// (TASKIEM_QUICKBOOKS_URL, _TEST_URL, _TOKEN_URL; tests, a proxy).
@@ -102,6 +112,21 @@ type Options struct {
 	// Storefront binds the storefront platform connector's actions to the
 	// deployment's orders (docs/storefronts.md); nil: they fail plainly.
 	Storefront storefront.Ops
+	// Riders binds the riders platform connector (docs/dispatch.md); nil:
+	// its actions fail plainly.
+	Riders riders.Ops
+	// Bills binds the bills platform connector (business links, paying a
+	// linked supplier's bill); nil: its action fails plainly.
+	Bills bills.Ops
+	// Payments binds the payments platform connector (paying people, P1);
+	// nil: its actions fail plainly.
+	Payments payments.Ops
+	// Link binds the link platform connector (business links, L6); nil:
+	// its actions fail plainly.
+	Link linkconn.Ops
+	// Stock binds the stock platform connector (docs/stock.md); nil: its
+	// actions fail plainly.
+	Stock stock.Ops
 	// Forms binds the forms platform connector (docs/forms.md); nil: its
 	// actions fail plainly.
 	Forms form.Ops
@@ -147,7 +172,7 @@ func Register(r *connector.Registry, o Options) error {
 		youverify.New(youverify.Options{BaseURL: o.YouverifyURL}),
 		mpesa.New(mpesa.Options{BaseURL: o.MpesaURL}),
 		mtnmomo.New(mtnmomo.Options{BaseURL: o.MTNMoMoURL}),
-		payrolla.New(payrolla.Options{BaseURL: o.PayrollaURL, LiveURL: o.PayrollaURL, TestURL: o.PayrollaTestURL}),
+		payrolla.New(payrolla.Options{BaseURL: o.PayrollaURL, LiveURL: o.PayrollaURL, TestURL: o.PayrollaTestURL, LiveAppURL: o.PayrollaAppURL, TestAppURL: o.PayrollaTestAppURL}),
 		quickbooks.New(quickbooks.Options{LiveURL: o.QuickBooksURL, TestURL: o.QuickBooksTestURL, TokenURL: o.QuickBooksTokenURL}),
 		zohobooks.New(zohobooks.Options{BaseURL: o.ZohoBooksURL, AccountsServer: o.ZohoAccountsURL}),
 		zohomail.New(zohomail.Options{BaseURL: o.ZohoMailURL, AccountsServer: o.ZohoAccountsURL}),
@@ -163,6 +188,11 @@ func Register(r *connector.Registry, o Options) error {
 		s3.New(s3.Options{BaseURL: o.S3URL}),
 		sftp.New(),
 		storefront.New(o.Storefront),
+		riders.New(o.Riders),
+		bills.New(o.Bills),
+		payments.New(o.Payments),
+		linkconn.New(o.Link),
+		stock.New(o.Stock),
 		invoices.New(o.Invoices),
 		schools.New(o.Schools),
 		form.New(o.Forms),

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/csv"
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -16,7 +15,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/audit"
-	"github.com/israel-duff/taskiem/engine/wddiff"
+	"github.com/israel-duff/taskiem/engine/csvsafe"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/wdtext"
 )
 
 // Compliance reports (spec 9.6) for examiners and internal audit, over a
@@ -110,45 +111,14 @@ func csvCell(v any) string {
 	case nil:
 		return ""
 	case string:
-		// Spreadsheet formula injection: a leading =, +, - or @ is text.
-		if t != "" && strings.ContainsRune("=+-@", rune(t[0])) {
-			return "'" + t
-		}
-		return t
+		// Spreadsheet formula injection: the shared guard.
+		return csvsafe.Text(t)
 	case time.Time:
 		return t.UTC().Format(time.RFC3339)
 	case []string:
-		return strings.Join(t, "; ")
+		return csvsafe.Text(strings.Join(t, "; "))
 	}
 	return fmt.Sprint(v)
-}
-
-// amountOf finds the amount an approval was about, in naira: the first
-// number in its subject under a field named for an amount (fields ending
-// in _kobo are converted).
-func amountOf(subject []byte) (float64, bool) {
-	var m map[string]any
-	if json.Unmarshal(subject, &m) != nil {
-		return 0, false
-	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		n, ok := m[k].(float64)
-		lk := strings.ToLower(k)
-		named := strings.Contains(lk, "amount") || strings.Contains(lk, "total") || strings.HasSuffix(lk, "_kobo")
-		if !ok || !named {
-			continue
-		}
-		if strings.HasSuffix(lk, "kobo") {
-			n /= 100
-		}
-		return n, true
-	}
-	return 0, false
 }
 
 func band(naira float64, ok bool) string {
@@ -168,10 +138,11 @@ func band(naira float64, ok bool) string {
 // approvalsReport: every approval decision, with who, for whom, the level,
 // step-up, and the amount band; summarised by approver and band.
 func approvalsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from, to time.Time) (*report, error) {
+	// approval_history, not the run's own tables: those go when the run is
+	// purged, and the evidence must not.
 	rows, err := tx.Query(ctx, `SELECT d.decided_at, u.email, COALESCE(ob.email, ''), d.decision, d.level + 1, COALESCE(d.step_up, ''), d.channel,
-			w.name, d.run_id::text, d.step_id, COALESCE(a.policy, ''), a.subject
-		FROM approval_decisions d JOIN approvals a ON a.run_id = d.run_id AND a.step_id = d.step_id
-		JOIN runs r ON r.id = d.run_id JOIN workflows w ON w.id = r.workflow_id
+			w.name, d.run_id::text, d.step_id, COALESCE(d.policy, ''), d.amount_naira::float8
+		FROM approval_history d JOIN workflows w ON w.id = d.workflow_id
 		JOIN users u ON u.id = d.user_id LEFT JOIN users ob ON ob.id = d.on_behalf_of
 		WHERE d.decided_at >= $1 AND d.decided_at < $2 ORDER BY d.decided_at`, from, to)
 	if err != nil {
@@ -192,11 +163,14 @@ func approvalsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, fro
 		var at time.Time
 		var approver, onBehalf, decision, stepUp, channel, wf, run, step, pol string
 		var level int
-		var subject []byte
-		if err := rows.Scan(&at, &approver, &onBehalf, &decision, &level, &stepUp, &channel, &wf, &run, &step, &pol, &subject); err != nil {
+		var naira *float64
+		if err := rows.Scan(&at, &approver, &onBehalf, &decision, &level, &stepUp, &channel, &wf, &run, &step, &pol, &naira); err != nil {
 			return nil, err
 		}
-		amount, ok := amountOf(subject)
+		amount, ok := 0.0, naira != nil
+		if ok {
+			amount = *naira
+		}
 		b := band(amount, ok)
 		row := map[string]any{"decided_at": at, "approver": approver, "on_behalf_of": onBehalf, "decision": decision, "level": level, "step_up": stepUp,
 			"channel": channel, "workflow": wf, "run": run, "step": step, "policy": pol, "band": b}
@@ -312,7 +286,7 @@ func piiReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from, to 
 // changesReport: every workflow version created in the period, who wrote
 // and published it, where it came from (a commit, a pull request), and what
 // changed from the version before.
-func changesReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from, to time.Time) (*report, error) {
+func changesReport(ctx context.Context, tx pgx.Tx, s *Server, _ uuid.UUID, from, to time.Time) (*report, error) {
 	rows, err := tx.Query(ctx, `SELECT v.created_at, w.name, v.workflow_id::text, v.version, v.state, COALESCE(v.created_by, ''), v.published_by::text, v.published_at,
 			COALESCE(v.git_commit, ''), COALESCE(v.git_pr, ''), encode(v.digest, 'hex'), v.definition,
 			(SELECT p.definition FROM workflow_versions p WHERE p.workflow_id = v.workflow_id AND p.version = v.version - 1)
@@ -323,6 +297,7 @@ func changesReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from,
 	}
 	defer rows.Close()
 	rep := &report{Columns: []string{"created_at", "workflow", "workflow_id", "version", "state", "created_by", "published_by", "published_at", "git_commit", "git_request", "digest", "changes"}}
+	reg := s.changesRegistry(ctx)
 	for rows.Next() {
 		var at time.Time
 		var name, wf, state, by, commit, pr, digest string
@@ -335,7 +310,7 @@ func changesReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from,
 		}
 		changes := []string{"created"}
 		if prev != nil {
-			changes = wddiff.Diff(prev, def)
+			changes = wdtext.Changes(prev, def, reg, lang.EN) // in plain words, as the history and Approvals say them
 		}
 		row := map[string]any{"created_at": at, "workflow": name, "workflow_id": wf, "version": v, "state": state, "created_by": by,
 			"git_commit": commit, "git_request": pr, "digest": digest, "changes": changes}
@@ -400,8 +375,8 @@ func chainReport(ctx context.Context, tx pgx.Tx, s *Server, tenant uuid.UUID, fr
 			continue
 		}
 		row := map[string]any{"anchored_at": at, "seq": a.Seq, "hash": a.Hash, "key_id": a.KeyID, "matches_chain": logged[a.Seq] == a.Hash}
-		if s.AnchorKey != nil {
-			row["signature_valid"] = a.VerifySignature(s.AnchorKey)
+		if keys := s.anchorKeys(); len(keys) > 0 {
+			row["signature_valid"] = a.SignedByAny(keys)
 		}
 		rep.Rows = append(rep.Rows, row)
 	}

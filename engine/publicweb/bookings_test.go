@@ -51,7 +51,7 @@ func (c *fakeCalendar) busyLocked(except string, from, to time.Time) []storefron
 	return out
 }
 
-func (c *fakeCalendar) book(_ context.Context, sf uuid.UUID, ref string, idem, hash, payload []byte, b storefront.Booked) (string, bool, error) {
+func (c *fakeCalendar) book(_ context.Context, sf uuid.UUID, _ *uuid.UUID, ref string, idem, hash, payload []byte, b storefront.Booked) (string, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	in := c.e.inbox
@@ -686,6 +686,54 @@ func TestStatusLinkStaysOnThisHost(t *testing.T) {
 			if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(link, prefix+"/o/") || strings.HasPrefix(link, "//") {
 				t.Errorf("%q: %q leaves this host", ref, link)
 			}
+		}
+	}
+}
+
+// A quote (fronts F7) reads as one on the status page: the price the
+// business set, and whether to accept it, before and after it is priced.
+func TestQuoteOnTheStatusPage(t *testing.T) {
+	e, c := bookingEnv(t, "after_accept", 0)
+	loc := bookOne(t, e, at(20, 10, 0))
+	ref := refOf(loc)
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "quote"}
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "Your request was sent") || !strings.Contains(body, "will send you a price by SMS") {
+		t.Fatalf("waiting for a price: %s", body)
+	}
+	e.inbox.states[ref] = OrderState{Status: "price_changed", Kind: "quote"}
+	c.offer = &PriceOffer{TotalKobo: 4500000, DepositKobo: 2250000}
+	body := get(e.h, "GET", sfHost, loc).Body.String()
+	for _, want := range []string{"<h1>Your quote is ready</h1>", "The price is ₦45,000. You pay ₦22,500 now to go ahead, and the rest later.",
+		">Accept the quote</button>", ">Decline</button>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if strings.Contains(body, "Prices have changed") || strings.Contains(body, "Confirm new total") {
+		t.Errorf("reads as a changed price: %s", body)
+	}
+	e.inbox.states[ref] = OrderState{Status: "cancelled", Kind: "quote"}
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "Your request was closed") {
+		t.Fatalf("declined: %s", body)
+	}
+}
+
+// An order confirmed from a customer's WhatsApp message (kind chat) reads
+// on its status page as an order from the page does: waiting for its
+// payment, then on its way and complete.
+func TestChatOrderOnTheStatusPage(t *testing.T) {
+	e, _ := bookingEnv(t, "after_accept", 0)
+	loc := bookOne(t, e, at(20, 10, 0))
+	ref := refOf(loc)
+	for status, want := range map[string]string{
+		"accepted":   "Your order was accepted",
+		"on_the_way": "Your order is on its way",
+		"completed":  "Your order is complete",
+		"expired":    "Your order expired",
+	} {
+		e.inbox.states[ref] = OrderState{Status: status, Kind: "chat", TotalKobo: 1200000, Payment: "at_order"}
+		if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, want) {
+			t.Errorf("%s: no %q", status, want)
 		}
 	}
 }

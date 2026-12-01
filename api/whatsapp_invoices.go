@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -14,7 +15,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -31,6 +34,61 @@ type chatInvoice struct {
 	For        string         `json:"for,omitempty"`
 	Contact    map[string]any `json:"contact,omitempty"` // sealed
 	Email      bool           `json:"email,omitempty"`
+	// LinkKey and LinkName are the linked business the invoice is for
+	// (customer key link:<id>): it goes into their bills, with no phone or
+	// email asked. Pick is the linked businesses the name could mean, while
+	// the person says which.
+	LinkKey  string       `json:"link_key,omitempty"`
+	LinkName string       `json:"link_name,omitempty"`
+	Pick     []linkedPick `json:"pick,omitempty"`
+	// Saved: the customer came from a saved person (@acme), so saving them
+	// is not offered after.
+	Saved bool `json:"saved,omitempty"`
+	// Place is the customer's address from the saved person (sealed),
+	// printed on the invoice (build plan H6).
+	Place map[string]any `json:"place,omitempty"`
+}
+
+// linkedPick is a linked business an invoice's customer name could mean.
+type linkedPick struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+// linkedCustomersNamed lists the linked businesses, active and buying from
+// us, that a customer name typed in chat could mean: the one whose name is
+// the same, else those whose names have every word of it.
+func (s *Server) linkedCustomersNamed(ctx context.Context, c *chat, name string) ([]linkedPick, error) {
+	var list []links.Link
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		list, _, err = links.ListTx(ctx, tx)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	words := strings.Fields(strings.ToLower(name))
+	if len(words) == 0 {
+		return nil, nil
+	}
+	var all, exact []linkedPick
+	for _, l := range list {
+		if l.State != links.Active || l.Role != links.RoleCustomer && l.Role != links.RoleBoth {
+			continue
+		}
+		lower := strings.ToLower(l.Name)
+		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(lower, w) }) {
+			p := linkedPick{Key: "link:" + l.Business.String(), Name: l.Name}
+			all = append(all, p)
+			if strings.EqualFold(strings.TrimSpace(l.Name), strings.TrimSpace(name)) {
+				exact = append(exact, p)
+			}
+		}
+	}
+	if len(exact) == 1 {
+		return exact, nil
+	}
+	return all, nil
 }
 
 var invoiceAmount = regexp.MustCompile(`^(?i)(?:₦|n|ngn)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(k)?$`)
@@ -133,6 +191,13 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 	if !ok {
 		return c.say(ctx, s, c.t("wa.invoice.how"))
 	}
+	// "invoice @acme 250k": a saved person, its name and its email or
+	// phone (saved objects S2, §6.3).
+	if strings.HasPrefix(name, "@") {
+		if done, err := s.waInvoiceSaved(ctx, c, strings.TrimPrefix(name, "@"), kobo, what); done || err != nil {
+			return err
+		}
+	}
 	inv := &chatInvoice{AmountKobo: kobo, For: what}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
@@ -141,10 +206,154 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 	}); err != nil {
 		return err
 	}
+	// A business the owner is linked with, who buys from them, is invoiced
+	// as a bill in its own account: no phone or email to ask.
+	linked, err := s.linkedCustomersNamed(ctx, c, name)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(linked) == 1:
+		inv.LinkKey, inv.LinkName = linked[0].Key, linked[0].Name
+		return s.waInvoiceConfirmLinked(ctx, c, inv)
+	case len(linked) > 1:
+		inv.Pick = linked[:min(len(linked), 8)]
+		if err := s.saveSession(ctx, c, stateCollecting, chatData{Invoice: inv}, waPendingTTL); err != nil {
+			return err
+		}
+		var list []string
+		for i, p := range inv.Pick {
+			list = append(list, fmt.Sprintf("%d. %s", i+1, whatsapp.SafeText(p.Name)))
+		}
+		return c.say(ctx, s, c.t("wa.invoice.pick_linked", "name", whatsapp.SafeText(sender.CleanName(name)), "list", strings.Join(list, "\n")))
+	}
 	if err := s.saveSession(ctx, c, stateCollecting, chatData{Invoice: inv}, waPendingTTL); err != nil {
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.invoice.contact", "name", whatsapp.SafeText(sender.CleanName(name))))
+}
+
+// waInvoiceConfirmLinked shows an invoice for a linked business and waits
+// for Yes.
+func (s *Server) waInvoiceConfirmLinked(ctx context.Context, c *chat, inv *chatInvoice) error {
+	inv.Pick = nil
+	if err := s.saveSession(ctx, c, stateConfirming, chatData{Invoice: inv, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
+		return err
+	}
+	what := inv.For
+	if what == "" {
+		what = c.t("wa.invoice.amount_due")
+	}
+	return c.say(ctx, s, c.t("wa.invoice.confirm_linked", "name", whatsapp.SafeText(inv.LinkName), "amount", invoicing.Naira(inv.AmountKobo),
+		"for", whatsapp.SafeText(what)), confirmButtons(c)...)
+}
+
+// waInvoiceConfirm shows an invoice to a customer's address and waits for
+// Yes.
+func (s *Server) waInvoiceConfirm(ctx context.Context, c *chat, inv *chatInvoice, name, addr string) error {
+	data := chatData{Invoice: inv, Nonce: uuid.NewString()}
+	if err := s.saveSession(ctx, c, stateConfirming, data, waPendingTTL); err != nil {
+		return err
+	}
+	what := inv.For
+	if what == "" {
+		what = c.t("wa.invoice.amount_due")
+	}
+	return c.say(ctx, s, c.t("wa.invoice.confirm", "name", whatsapp.SafeText(name), "to", maskAddress(addr), "amount", invoicing.Naira(inv.AmountKobo),
+		"for", whatsapp.SafeText(what)), confirmButtons(c)...)
+}
+
+// waInvoiceSaved starts an invoice to a saved person: its title as the
+// customer's name, its email (else its phone) where it goes. The
+// business's own saved thing is taken over one's own of the same name;
+// one's own gives the business only the copy on the invoice (§5.3). A
+// thing of another kind says it cannot be invoiced; one with no email or
+// phone asks for one, as a typed name does. A name nothing is saved by is
+// said (an @ is never a customer's name); false only when the words after
+// the @ are no saved thing's name at all (read as a typed name).
+func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo int64, what string) (bool, error) {
+	name, err := saved.Name(typed)
+	if err != nil {
+		return false, nil //nolint:nilerr // not a saved thing's name: a typed one
+	}
+	got, err := s.savedFind(ctx, c, name)
+	if err != nil {
+		return true, err
+	}
+	if len(got) == 0 {
+		return true, c.say(ctx, s, c.t("wa.saved.share_none", "name", name))
+	}
+	one, ok, err := s.savedPickOne(ctx, c, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}, got)
+	if !ok || err != nil {
+		return true, err
+	}
+	x := one.row
+	if x.Kind != saved.KindPerson {
+		return true, c.say(ctx, s, c.t("wa.invoice.saved_kind", "name", x.Name, "kind", savedKindWords(x)))
+	}
+	str := func(k string) string { v, _ := x.Details[k].(string); return v }
+	addr, isEmail := str("email"), true
+	if addr == "" {
+		addr, isEmail = str("phone"), false
+	}
+	inv := &chatInvoice{AmountKobo: kobo, For: what, Saved: true}
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		var err error
+		if inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", sender.CleanName(x.Title)); err != nil {
+			return err
+		}
+		// Where they are, from the saved person's (or business's) place:
+		// printed on the invoice.
+		if place := strings.TrimSpace(str("address")); place != "" {
+			if inv.Place, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "address", truncRunes(place, invoicing.MaxAddress)); err != nil {
+				return err
+			}
+		}
+		if addr == "" {
+			return nil
+		}
+		cat := "phone"
+		if isEmail {
+			cat = "email"
+		}
+		inv.Contact, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, cat, addr)
+		return err
+	}); err != nil {
+		return true, err
+	}
+	if addr == "" {
+		if err := s.saveSession(ctx, c, stateCollecting, chatData{Invoice: inv}, waPendingTTL); err != nil {
+			return true, err
+		}
+		return true, c.say(ctx, s, c.t("wa.invoice.contact", "name", whatsapp.SafeText(x.Title)))
+	}
+	inv.Email = isEmail
+	return true, s.waInvoiceConfirm(ctx, c, inv, x.Title, addr)
+}
+
+// savedKindWords is what a saved thing is, as a sentence names it: "a
+// place", "a bank account", "a car".
+func savedKindWords(x savedRow) string {
+	switch x.Kind {
+	case saved.KindCustom:
+		if x.KindName != "" {
+			return "a " + strings.ToLower(x.KindName)
+		}
+		return "one of your own kinds"
+	case saved.KindBankAccount:
+		return "a bank account"
+	case saved.KindPerson:
+		return "a person"
+	case saved.KindPlace:
+		return "a place"
+	case saved.KindText:
+		return "a text"
+	case saved.KindFile:
+		return "a photo or document"
+	case saved.KindProviderAccount:
+		return "an account with a provider"
+	}
+	return "a saved thing"
 }
 
 // waInvoiceReply takes the customer's address, then Yes or No.
@@ -155,6 +364,12 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 		return err
 	}
 	if c.state == stateCollecting {
+		// Which linked business was meant, by its number.
+		if n, err := strconv.Atoi(strings.TrimSpace(text)); len(inv.Pick) > 0 && err == nil && n >= 1 && n <= len(inv.Pick) {
+			inv.LinkKey, inv.LinkName = inv.Pick[n-1].Key, inv.Pick[n-1].Name
+			return s.waInvoiceConfirmLinked(ctx, c, inv)
+		}
+		inv.Pick = nil // an address typed instead: someone else
 		addr, isEmail := "", false
 		if e, err := sender.NormaliseEmail(strings.TrimSpace(text)); err == nil && strings.Contains(text, "@") {
 			addr, isEmail = e, true
@@ -176,16 +391,7 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 			return err
 		}
 		inv.Email = isEmail
-		data := chatData{Invoice: inv, Nonce: uuid.NewString()}
-		if err := s.saveSession(ctx, c, stateConfirming, data, waPendingTTL); err != nil {
-			return err
-		}
-		what := inv.For
-		if what == "" {
-			what = c.t("wa.invoice.amount_due")
-		}
-		return c.say(ctx, s, c.t("wa.invoice.confirm", "name", whatsapp.SafeText(name), "to", maskAddress(addr), "amount", invoicing.Naira(inv.AmountKobo),
-			"for", whatsapp.SafeText(what)), confirmButtons(c)...)
+		return s.waInvoiceConfirm(ctx, c, inv, name, addr)
 	}
 	switch cmd {
 	case "yes", "y", "send", "confirm":
@@ -200,13 +406,26 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.invoice.denied", "org", c.tenant.Name))
 	}
-	addr, err := s.openString(ctx, c, inv.Contact)
-	if err != nil {
-		return err
-	}
-	cust := invoicing.Customer{Name: name, Phone: addr}
-	if inv.Email {
-		cust = invoicing.Customer{Name: name, Email: addr}
+	var cust invoicing.Customer
+	var addr string
+	if inv.LinkKey != "" {
+		// A linked business: its bills, with no address.
+		name, cust = inv.LinkName, invoicing.Customer{Name: inv.LinkName, Key: inv.LinkKey}
+	} else {
+		var err error
+		addr, err = s.openString(ctx, c, inv.Contact)
+		if err != nil {
+			return err
+		}
+		cust = invoicing.Customer{Name: name, Phone: addr}
+		if inv.Email {
+			cust = invoicing.Customer{Name: name, Email: addr}
+		}
+		if inv.Place != nil {
+			if cust.Address, err = s.openString(ctx, c, inv.Place); err != nil {
+				return err
+			}
+		}
 	}
 	svc := invoicing.Service{Invoices: s.Invoices}
 	actor := "user:" + c.p.UserID.String()
@@ -225,10 +444,21 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
+	if inv.LinkKey != "" {
+		return c.say(ctx, s, c.t("wa.invoice.sent_linked", "number", x.Number, "name", whatsapp.SafeText(name), "amount", invoicing.Naira(x.TotalKobo)))
+	}
 	if len(sent.Queued) == 0 {
 		return c.say(ctx, s, c.t("wa.invoice.saved_not_sent", "number", x.Number))
 	}
-	return c.say(ctx, s, c.t("wa.invoice.sent", "number", x.Number, "name", whatsapp.SafeText(name), "amount", invoicing.Naira(x.TotalKobo)))
+	said := c.t("wa.invoice.sent", "number", x.Number, "name", whatsapp.SafeText(name), "amount", invoicing.Naira(x.TotalKobo))
+	// A customer typed, not saved: offered as @name for next time (saved
+	// objects S3's saving after an action, first for invoices).
+	if !inv.Saved && addr != "" {
+		if offered, err := s.offerSaveCustomer(ctx, c, x.CustomerID(), name, addr, inv.Email, said); offered || err != nil {
+			return err
+		}
+	}
+	return c.say(ctx, s, said)
 }
 
 func (s *Server) openString(ctx context.Context, c *chat, env map[string]any) (string, error) {
@@ -262,4 +492,12 @@ func (s *Server) smsCountries() []string {
 		return s.Invoices.Messages.Countries
 	}
 	return []string{"234"}
+}
+
+// truncRunes is s cut to n characters at most.
+func truncRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }

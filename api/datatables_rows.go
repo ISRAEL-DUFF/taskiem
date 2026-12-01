@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,8 +24,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/csvsafe"
 	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // Rows go through the connector's actions on the data_tables connection,
@@ -62,13 +66,24 @@ func idempotencyKey(r *http.Request) (string, error) {
 	return k, nil
 }
 
+// optionalKey is the request's Idempotency-Key when it sent one, "" when
+// it sent none.
+func optionalKey(r *http.Request) (string, error) {
+	k := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if k != "" && !keyCharset.MatchString(k) {
+		return "", fmt.Errorf("%w: Idempotency-Key is 1 to 255 letters, digits, dashes and underscores", errBadRequest)
+	}
+	return k, nil
+}
+
 // tableRows is the table in the path with the connector ready to act on
 // its rows.
 type tableRows struct {
-	table datatables.Table
-	conn  *connector.Connector
-	creds map[string]string
-	hc    *http.Client
+	tenant uuid.UUID
+	table  datatables.Table
+	conn   *connector.Connector
+	creds  map[string]string
+	hc     *http.Client
 }
 
 func (s *Server) tableRows(r *http.Request) (tableRows, error) {
@@ -86,7 +101,7 @@ func (s *Server) tableRowsFor(ctx context.Context, tenant uuid.UUID, t datatable
 	if err != nil {
 		return tableRows{}, err
 	}
-	return tableRows{table: t, conn: conn, creds: creds, hc: hc}, nil
+	return tableRows{tenant: tenant, table: t, conn: conn, creds: creds, hc: hc}, nil
 }
 
 // writable refuses changing a kept table's rows (datatables.ErrKept).
@@ -108,6 +123,14 @@ func (tr tableRows) call(ctx context.Context, s *Server, action string, in map[s
 	resp, err := tr.conn.Actions[action].Execute(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+	if datatables.WritesRows(action) && tr.tenant != uuid.Nil {
+		// An open page over the table is told (pages §9, pages_live.go).
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tr.tenant}, func(tx pgx.Tx) error {
+			return datatables.MarkRowsChanged(ctx, tx, tr.tenant, tr.table.Name)
+		}); err != nil {
+			s.Logger.Warn("tables: marking the rows changed", "err", err)
+		}
 	}
 	out, _ := resp.Output.(map[string]any)
 	return out, nil
@@ -202,6 +225,10 @@ func rowsOf(out map[string]any) []any {
 	return rows
 }
 
+// maxAnyFilters is the most filters an any group holds (the connector's
+// own limit).
+const maxAnyFilters = 20
+
 type rowsQuery struct {
 	Filters []json.RawMessage `json:"filters"`
 	Order   []json.RawMessage `json:"order"`
@@ -239,6 +266,24 @@ func (s *Server) queryTableRows(w http.ResponseWriter, r *http.Request) {
 			var m map[string]any
 			if err := json.Unmarshal(raw, &m); err != nil {
 				return nil, fmt.Errorf("%w: %s[%d] is not an object", errBadRequest, what, i)
+			}
+			if group, has := m["any"]; has && what == "filters" {
+				// One of these holds: a search across several columns.
+				list, ok := group.([]any)
+				if !ok || len(list) == 0 || len(list) > maxAnyFilters || len(m) != 1 {
+					return nil, fmt.Errorf("%w: %s[%d]: any is a list of 1 to %d filters, alone in its object", errBadRequest, what, i, maxAnyFilters)
+				}
+				for j, sub := range list {
+					sm, ok := sub.(map[string]any)
+					if !ok || sm["any"] != nil {
+						return nil, fmt.Errorf("%w: %s[%d].any[%d] is not a filter", errBadRequest, what, i, j)
+					}
+					if col, _ := sm["column"].(string); !tr.known(col) {
+						return nil, fmt.Errorf("%w: %s[%d].any[%d]: the table has no column %q", errBadRequest, what, i, j, col)
+					}
+				}
+				out = append(out, m)
+				continue
 			}
 			col, _ := m["column"].(string)
 			if !tr.known(col) {
@@ -341,6 +386,9 @@ func (s *Server) insertTableRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditRows(r, tr, "table.row.insert", map[string]any{"rows": len(checked), "affected": out["affected"], "replayed": out["replayed"] == true})
+	if out["replayed"] != true && len(rows) == 1 {
+		s.rowDiary(r, tr.table, rows[0], true)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"affected": out["affected"], "rows": rowsOf(out), "replayed": out["replayed"] == true})
 }
 
@@ -400,6 +448,9 @@ func (s *Server) updateTableRow(w http.ResponseWriter, r *http.Request) {
 		row = rows[0]
 	}
 	s.auditRows(r, tr, "table.row.update", map[string]any{"row_id": id, "replayed": out["replayed"] == true})
+	if out["replayed"] != true {
+		s.rowDiary(r, tr.table, req.Set, false)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"affected": out["affected"], "row": row, "replayed": out["replayed"] == true})
 }
 
@@ -491,37 +542,58 @@ func (s *Server) importTableRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	importID := importIDFor(tr.table.ID, given, data)
-	action := "insert_rows"
-	imported, replayed, batches := 0, 0, 0
-	for start := 0; start < len(rows); start += importBatch {
-		end := min(start+importBatch, len(rows))
-		in := map[string]any{"table": tr.table.Name, "rows": rows[start:end], "return": "minimal"}
-		if hasID {
-			action = "upsert_rows"
-			in["on_conflict"] = []any{"id"}
-		}
-		out, err := tr.call(r.Context(), s, action, in, "imp-"+importID+"-"+strconv.Itoa(batches))
-		if err != nil {
-			s.failTables(w, r, fmt.Errorf("batch %d (rows %d to %d): %w", batches+1, start+1, end, err))
-			return
-		}
-		batches++
-		if n, ok := out["affected"].(int); ok {
-			imported += n
-		} else {
-			imported += end - start
-		}
-		if out["replayed"] == true {
-			replayed++
-		}
+	res, err := s.importRows(r.Context(), tr, rows, hasID, importID)
+	if err != nil {
+		s.failTables(w, r, err)
+		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		return auditTx(r, tx, "table.import", tr.table.Name, map[string]any{"table_id": tr.table.ID, "import_id": importID, "rows": len(rows), "imported": imported, "batches": batches, "upsert": hasID})
+		return auditTx(r, tx, "table.import", tr.table.Name, map[string]any{"table_id": tr.table.ID, "import_id": importID, "rows": len(rows), "imported": res.Imported, "batches": res.Batches, "upsert": hasID})
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"import_id": importID, "rows": len(rows), "imported": imported, "batches": batches, "replayed_batches": replayed, "mode": action})
+	writeJSON(w, http.StatusOK, map[string]any{"import_id": importID, "rows": len(rows), "imported": res.Imported, "batches": res.Batches, "replayed_batches": res.Replayed, "mode": res.Mode})
+}
+
+// importResult is what an import wrote: rows, batches, the batches
+// answered from Xenibase's replay, and insert_rows or upsert_rows.
+type importResult struct {
+	Imported, Batches, Replayed int
+	Mode                        string
+}
+
+// importRows writes checked rows to the table in batches of 500, each under
+// its own key from the import id and the batch's index, upserted on id when
+// the rows carry one: a retried import sends the same keys, and the batches
+// that went in are answered from Xenibase's replay instead of written
+// again. The API's import and a file sent in chat both use it.
+func (s *Server) importRows(ctx context.Context, tr tableRows, rows []any, hasID bool, importID string) (importResult, error) {
+	res := importResult{Mode: "insert_rows"}
+	if hasID {
+		res.Mode = "upsert_rows"
+	}
+	for start := 0; start < len(rows); start += importBatch {
+		end := min(start+importBatch, len(rows))
+		in := map[string]any{"table": tr.table.Name, "rows": rows[start:end], "return": "minimal"}
+		if hasID {
+			in["on_conflict"] = []any{"id"}
+		}
+		out, err := tr.call(ctx, s, res.Mode, in, "imp-"+importID+"-"+strconv.Itoa(res.Batches))
+		if err != nil {
+			return res, fmt.Errorf("batch %d (rows %d to %d): %w", res.Batches+1, start+1, end, err)
+		}
+		res.Batches++
+		if n, ok := out["affected"].(int); ok {
+			res.Imported += n
+		} else {
+			res.Imported += end - start
+		}
+		if out["replayed"] == true {
+			res.Replayed++
+		}
+	}
+	return res, nil
 }
 
 // importIDFor is an import's id: from the caller's Idempotency-Key when
@@ -554,7 +626,7 @@ func headerKey(s string) string {
 // readCSV reads an import: each header is the column it names, by name or
 // title loosely (N5), or by mapping (header -> column, "" to leave it
 // out), for the headers that match none.
-func readCSV(rd io.Reader, cols []datatables.Column, mapping ...map[string]string) (rows []any, hasID bool, err error) {
+func readCSV(rd io.Reader, cols []datatables.Column, mapping ...map[string]string) ([]any, bool, error) {
 	cr := csv.NewReader(rd)
 	cr.TrimLeadingSpace = true
 	cr.FieldsPerRecord = -1
@@ -562,42 +634,8 @@ func readCSV(rd io.Reader, cols []datatables.Column, mapping ...map[string]strin
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: the file has no header row", errBadRequest)
 	}
-	known := map[string]bool{"id": true, "created_at": true, "updated_at": true}
-	byKey := map[string]string{"id": "id", "createdat": "created_at", "updatedat": "updated_at"}
-	types := map[string]string{}
-	for _, c := range cols {
-		known[c.Name] = true
-		types[c.Name] = c.Type
-		byKey[headerKey(c.Name)] = c.Name
-		if c.Title != "" {
-			if _, taken := byKey[headerKey(c.Title)]; !taken {
-				byKey[headerKey(c.Title)] = c.Name
-			}
-		}
-	}
-	var mapped map[string]string
-	if len(mapping) > 0 {
-		mapped = mapping[0]
-	}
-	names := make([]string, len(header))
-	var unmatched []string
-	for i, h := range header {
-		h = strings.TrimSpace(strings.TrimPrefix(h, "\uFEFF"))
-		if to, ok := mapped[h]; ok {
-			if to != "" && !known[to] {
-				return nil, false, fmt.Errorf("%w: the table has no column %q to put %q in", errBadRequest, to, h)
-			}
-			names[i] = to
-		} else if n, ok := byKey[headerKey(h)]; ok {
-			names[i] = n
-		} else {
-			unmatched = append(unmatched, h)
-		}
-		hasID = hasID || names[i] == "id"
-	}
-	if len(unmatched) > 0 {
-		return nil, false, fmt.Errorf("%w: the table has no column for %s: match each to a column, or leave it out", errBadRequest, strings.Join(quoteAll(unmatched), ", "))
-	}
+	var recs [][]string
+	rows := 0
 	for line := 2; ; line++ {
 		rec, err := cr.Read()
 		if errors.Is(err, io.EOF) {
@@ -606,9 +644,41 @@ func readCSV(rd io.Reader, cols []datatables.Column, mapping ...map[string]strin
 		if err != nil {
 			return nil, false, fmt.Errorf("%w: line %d: %w", errBadRequest, line, err)
 		}
-		if len(rows) >= importMaxRows {
+		if strings.TrimSpace(strings.Join(rec, "")) == "" {
+			recs = append(recs, nil) // kept, so lines keep their numbers
+			continue
+		}
+		if rows++; rows > importMaxRows {
 			return nil, false, fmt.Errorf("%w: at most %d rows per import; split the file", errBadRequest, importMaxRows)
 		}
+		recs = append(recs, rec)
+	}
+	var mapped map[string]string
+	if len(mapping) > 0 {
+		mapped = mapping[0]
+	}
+	return importRecords(header, recs, cols, mapped)
+}
+
+// importRecords checks a file's records as rows of the table: each header
+// the column it names (headerColumns), each cell checked as the API
+// checks a value; a record numbered as its line in the file (the header
+// is line 1). Blank records are left out.
+func importRecords(header []string, recs [][]string, cols []datatables.Column, mapped map[string]string) (rows []any, hasID bool, err error) {
+	names, unmatched, err := headerColumns(header, cols, mapped)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(unmatched) > 0 {
+		return nil, false, fmt.Errorf("%w: the table has no column for %s: match each to a column, or leave it out", errBadRequest, strings.Join(quoteAll(unmatched), ", "))
+	}
+	types := map[string]string{}
+	for _, c := range cols {
+		types[c.Name] = c.Type
+	}
+	hasID = slices.Contains(names, "id")
+	for i, rec := range recs {
+		line := i + 2
 		raw := map[string]any{}
 		empty := true
 		for i, v := range rec {
@@ -641,6 +711,38 @@ func readCSV(rd io.Reader, cols []datatables.Column, mapping ...map[string]strin
 		return nil, false, fmt.Errorf("%w: the file has no rows", errBadRequest)
 	}
 	return rows, hasID, nil
+}
+
+// headerColumns are the columns a file's headers name, by name or title
+// loosely (N5), or by mapped (header -> column, "" to leave it out), and
+// the headers that match none.
+func headerColumns(header []string, cols []datatables.Column, mapped map[string]string) (names, unmatched []string, err error) {
+	known := map[string]bool{"id": true, "created_at": true, "updated_at": true}
+	byKey := map[string]string{"id": "id", "createdat": "created_at", "updatedat": "updated_at"}
+	for _, c := range cols {
+		known[c.Name] = true
+		byKey[headerKey(c.Name)] = c.Name
+		if c.Title != "" {
+			if _, taken := byKey[headerKey(c.Title)]; !taken {
+				byKey[headerKey(c.Title)] = c.Name
+			}
+		}
+	}
+	names = make([]string, len(header))
+	for i, h := range header {
+		h = strings.TrimSpace(strings.TrimPrefix(h, "\uFEFF"))
+		if to, ok := mapped[h]; ok {
+			if to != "" && !known[to] {
+				return nil, nil, fmt.Errorf("%w: the table has no column %q to put %q in", errBadRequest, to, h)
+			}
+			names[i] = to
+		} else if n, ok := byKey[headerKey(h)]; ok {
+			names[i] = n
+		} else {
+			unmatched = append(unmatched, h)
+		}
+	}
+	return names, unmatched, nil
 }
 
 // exportTableRows writes the table as CSV: id, the columns, created_at
@@ -715,20 +817,14 @@ func (s *Server) auditRows(r *http.Request, tr tableRows, action string, detail 
 	}
 }
 
-// csvFormulaStart are the first characters spreadsheets read as a formula.
-const csvFormulaStart = "=+-@\t\r"
-
-// csvSafe guards an exported text cell against formula injection (CSV
-// injection): a value a spreadsheet would run as a formula gets a leading
-// apostrophe, which spreadsheets show as text and hide. Only text-like
-// columns: a number stays a number. Import takes the apostrophe off again
+// csvSafe guards an exported text cell against formula injection with the
+// guard every export shares (engine/csvsafe). Only text-like columns: a
+// number stays a number. Import takes the apostrophe off again
 // (csvUnescape), so an export imports back unchanged.
 func csvSafe(colType, v string) string {
 	switch colType {
 	case "text", "phone", "email", "json":
-		if v != "" && strings.ContainsRune(csvFormulaStart, rune(v[0])) {
-			return "'" + v
-		}
+		return csvsafe.Text(v)
 	}
 	return v
 }
@@ -737,9 +833,7 @@ func csvSafe(colType, v string) string {
 func csvUnescape(colType, v string) string {
 	switch colType {
 	case "text", "phone", "email", "json":
-		if len(v) > 1 && v[0] == '\'' && strings.ContainsRune(csvFormulaStart, rune(v[1])) {
-			return v[1:]
-		}
+		return csvsafe.Unguard(v)
 	}
 	return v
 }
@@ -772,4 +866,57 @@ func quoteAll(list []string) []string {
 		out[i] = strconv.Quote(s)
 	}
 	return out
+}
+
+// rowDiary tells a row added or changed by a person as a diary line
+// (chat_changes.go): a service, when the table is the storefront's
+// services; another table's row only when a chat tool saved it
+// (X-Taskiem-Diary), so imports and page edits stay quiet.
+func (s *Server) rowDiary(r *http.Request, t datatables.Table, row map[string]any, added bool) {
+	p := principalFrom(r.Context())
+	if p == nil || p.UserID == uuid.Nil {
+		return
+	}
+	var sf storefront.Storefront
+	_ = s.tx(r, func(tx pgx.Tx) (err error) {
+		sf, err = storefront.Get(r.Context(), tx, p.TenantID)
+		return err
+	})
+	if sf.ServicesTable != nil && *sf.ServicesTable == t.ID {
+		m := sf.ServicesColumns
+		name, _ := row[m.Name].(string)
+		if name == "" && added {
+			return
+		}
+		if !added {
+			if name == "" {
+				name = "a service"
+			}
+			s.diaryChange(r.Context(), p, "Changed the service "+name)
+			return
+		}
+		line := "New service: " + name
+		if v, ok := row[m.Duration]; ok && m.Duration != "" {
+			line += fmt.Sprintf(", %v min", v)
+		}
+		if v, ok := row[m.Price]; ok && m.Price != "" {
+			if f, ok := v.(float64); ok {
+				line += ", " + naira(int64(f*100))
+			}
+		}
+		s.diaryChange(r.Context(), p, line)
+		return
+	}
+	if r.Header.Get("X-Taskiem-Diary") == "" {
+		return
+	}
+	title := t.Title
+	if title == "" {
+		title = t.Name
+	}
+	if added {
+		s.diaryChange(r.Context(), p, "Added a row to "+title)
+	} else {
+		s.diaryChange(r.Context(), p, "Changed a row of "+title)
+	}
 }

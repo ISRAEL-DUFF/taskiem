@@ -45,6 +45,20 @@ type OAuthClient struct {
 // URL, under PublicURL, is what they must have registered.
 const oauthCallbackPath = "/v1/connections/oauth/callback"
 
+// payrollaCallbackPath is where Payrolla sends the browser back
+// (registered with Payrolla: payrolla-reference/08-taskiem-answers.md),
+// served by the same handler as oauthCallbackPath.
+const payrollaCallbackPath = "/v1/payrolla/callback"
+
+// oauthCallbackFor is the callback path a connector's provider has
+// registered for Taskiem: Payrolla's own, else the connections callback.
+func oauthCallbackFor(c *connector.Connector) string {
+	if c != nil && c.Manifest.ID == payrollaID {
+		return payrollaCallbackPath
+	}
+	return oauthCallbackPath
+}
+
 // oauthBrowserCookie binds a linking request to the browser that started
 // it: the callback is taken only with it, so a consent link sent to
 // someone else cannot put their account into this organisation. Sent only
@@ -62,6 +76,9 @@ type oauthProvider struct {
 	authorize, token, revoke string
 	server                   string // the provider's server the URLs were resolved from
 	client                   OAuthClient
+	// redirect is where the provider sends the browser back: the
+	// connections callback, or Add to Slack's (slack_install.go).
+	redirect string
 }
 
 // oauthFor says how connector c is linked here for connections in a mode
@@ -70,6 +87,13 @@ func (s *Server) oauthFor(c *connector.Connector, mode string) (oauthProvider, e
 	o := c.Manifest.Auth.OAuth2
 	if o == nil {
 		return oauthProvider{}, fmt.Errorf("%w: %s does not connect by OAuth; add a connection with its credentials", errBadRequest, c.Manifest.Name)
+	}
+	if !connector.BuiltIn(c.Manifest.ID) {
+		// Taskiem's registrations are for its own connectors (F1): a
+		// tenant's or a publisher's connector never borrows one, whose
+		// secret would go to the token URL that connector names.
+		return oauthProvider{}, fmt.Errorf("%w: %s is not one of Taskiem's own connectors, so it cannot be linked with Taskiem's OAuth apps; add a connection with its credentials instead",
+			errOAuthUnavailable, c.Manifest.Name)
 	}
 	name := c.Manifest.ClientFor(mode)
 	client, ok := s.OAuthClients[name]
@@ -80,11 +104,24 @@ func (s *Server) oauthFor(c *connector.Connector, mode string) (oauthProvider, e
 	if s.PublicURL == "" {
 		return oauthProvider{}, fmt.Errorf("%w: connecting by OAuth needs TASKIEM_PUBLIC_URL, which is not set", errOAuthUnavailable)
 	}
-	authorize, token, revoke, err := o.Resolve(c.Manifest.BaseURL)
+	// ${server} is the mode's own address where it has one (Payrolla's
+	// token endpoint is on each deployment's API host).
+	server := c.Manifest.BaseURL
+	if u, ok := c.Manifest.ModeURL(mode); ok {
+		server = u
+	}
+	authorize, token, revoke, err := o.Resolve(server)
 	if err != nil {
 		return oauthProvider{}, fmt.Errorf("%w: %s cannot be linked on this platform: %w", errOAuthUnavailable, c.Manifest.Name, err)
 	}
-	return oauthProvider{authorize: authorize, token: token, revoke: revoke, server: strings.TrimRight(c.Manifest.BaseURL, "/"), client: client}, nil
+	// A mode's own consent page (Payrolla's sign-in app per deployment).
+	if own, ok := c.Manifest.ModeAuthorizeURL(mode); !ok {
+		return oauthProvider{}, fmt.Errorf("%w: Taskiem does not know %s's sign-in page for %s connections on this platform; add a connection with its credentials instead",
+			errOAuthUnavailable, c.Manifest.Name, mode)
+	} else if own != o.AuthorizeURL {
+		authorize = own
+	}
+	return oauthProvider{authorize: authorize, token: token, revoke: revoke, server: strings.TrimRight(server, "/"), client: client, redirect: s.PublicURL + oauthCallbackFor(c)}, nil
 }
 
 // forAccount resolves the endpoints that live where the account does
@@ -126,8 +163,6 @@ func (s *Server) oauthModes(c *connector.Connector) []string {
 	}
 	return out
 }
-
-func (s *Server) oauthRedirectURI() string { return s.PublicURL + oauthCallbackPath }
 
 // connectorByID finds a tenant's connector by its manifest id (what the
 // connections table stores), as a connection names it.
@@ -173,45 +208,71 @@ func (s *Server) startOAuthConnection(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: connector %q is not available", errBadRequest, req.Connector))
 		return
 	}
-	mode, err := connectionMode(c, nil, req.Mode)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	prov, err := s.oauthFor(c, mode)
+	link, browser, _, err := s.beginOAuthConnection(r.Context(), p, c, env, req.Name, req.Mode)
 	if err != nil {
 		s.failOAuth(w, r, err)
 		return
 	}
-	var state, browser, verifier string
-	err = s.tx(r, func(tx pgx.Tx) error {
-		if err := s.checkCount(r.Context(), tx, p.TenantID, "max_connections"); err != nil {
+	s.setOAuthBrowser(w, browser, c)
+	writeJSON(w, http.StatusOK, map[string]any{"url": link, "expires_in": int(secrets.OAuthRequestTTL.Seconds())})
+}
+
+// beginOAuthConnection records a linking request for p (a connection
+// named name, or the first free name) and answers the provider's consent
+// URL, with the state and the PKCE challenge (S256), the browser binding
+// to set as a cookie, and the name.
+func (s *Server) beginOAuthConnection(ctx context.Context, p *Principal, c *connector.Connector, env, name, chosen string) (consent, browser, _ string, err error) {
+	return s.beginOAuth(ctx, p, c, env, name, chosen, oauthBegin{})
+}
+
+// oauthBegin is what a linking request adds to the plain one: parameters
+// for the consent page (Payrolla's sign-up fields) and the connection the
+// callback moves onto the new tokens (reconnecting).
+type oauthBegin struct {
+	extra    url.Values
+	replaces *uuid.UUID
+}
+
+func (s *Server) beginOAuth(ctx context.Context, p *Principal, c *connector.Connector, env, name, chosen string, o oauthBegin) (consent, browser, _ string, err error) {
+	mode, err := connectionMode(c, nil, chosen)
+	if err != nil {
+		return "", "", "", err
+	}
+	prov, err := s.oauthFor(c, mode)
+	if err != nil {
+		return "", "", "", err
+	}
+	var state, verifier string
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		if err := s.checkCount(ctx, tx, p.TenantID, "max_connections"); err != nil {
 			return err
 		}
-		if req.Name == "" {
+		if name == "" {
 			var err error
-			if req.Name, err = freeConnectionName(r.Context(), tx, env, c.Manifest.ID); err != nil {
+			if name, err = freeConnectionName(ctx, tx, env, c.Manifest.ID); err != nil {
 				return err
 			}
 		}
 		var exists bool
-		if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = $1 AND connector = $2 AND name = $3)`, env, c.Manifest.ID, req.Name).Scan(&exists); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = $1 AND connector = $2 AND name = $3)`, env, c.Manifest.ID, name).Scan(&exists); err != nil {
 			return err
 		}
-		if exists {
-			return fmt.Errorf("%w: a %s connection named %q already exists in %s", errConflict, c.Manifest.ID, req.Name, env)
+		if exists != (o.replaces != nil) {
+			if exists {
+				return fmt.Errorf("%w: a %s connection named %q already exists in %s", errConflict, c.Manifest.ID, name, env)
+			}
+			return secrets.ErrNotFound
 		}
-		state, browser, verifier, err = s.Vault.BeginOAuthRequestTx(r.Context(), tx, p.TenantID, c.Ref(), env, req.Name, mode, p.Actor())
+		state, browser, verifier, err = s.Vault.BeginOAuthReconnectTx(ctx, tx, p.TenantID, c.Ref(), env, name, mode, p.Actor(), o.replaces)
 		return err
 	})
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return "", "", "", err
 	}
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
 		"client_id":             {prov.client.ID},
-		"redirect_uri":          {s.oauthRedirectURI()},
+		"redirect_uri":          {prov.redirect},
 		"state":                 {state},
 		"code_challenge":        {base64.RawURLEncoding.EncodeToString(sum[:])},
 		"code_challenge_method": {"S256"},
@@ -223,9 +284,18 @@ func (s *Server) startOAuthConnection(w http.ResponseWriter, r *http.Request) {
 	for k, v := range c.Manifest.Auth.OAuth2.AuthorizeParams {
 		q.Set(k, v)
 	}
-	http.SetCookie(w, &http.Cookie{Name: oauthBrowserCookie, Value: browser, Path: oauthCallbackPath, MaxAge: int(secrets.OAuthRequestTTL.Seconds()), //nolint:gosec // Secure is TASKIEM_SECURE_COOKIES (on by default), as for the session cookie
+	for k, v := range o.extra {
+		if q.Get(k) == "" && len(v) > 0 && v[0] != "" {
+			q.Set(k, v[0])
+		}
+	}
+	return prov.authorize + "?" + q.Encode(), browser, name, nil
+}
+
+// setOAuthBrowser binds a linking request to this browser.
+func (s *Server) setOAuthBrowser(w http.ResponseWriter, browser string, c *connector.Connector) {
+	http.SetCookie(w, &http.Cookie{Name: oauthBrowserCookie, Value: browser, Path: oauthCallbackFor(c), MaxAge: int(secrets.OAuthRequestTTL.Seconds()), //nolint:gosec // Secure is TASKIEM_SECURE_COOKIES (on by default), as for the session cookie
 		HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode})
-	writeJSON(w, http.StatusOK, map[string]any{"url": prov.authorize + "?" + q.Encode(), "expires_in": int(secrets.OAuthRequestTTL.Seconds())})
 }
 
 // failOAuth answers a linking refusal: 503 oauth_unavailable for a
@@ -247,7 +317,7 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 	q := r.URL.Query()
 	ctx := r.Context()
 	cookie, _ := r.Cookie(oauthBrowserCookie)
-	http.SetCookie(w, &http.Cookie{Name: oauthBrowserCookie, Value: "", Path: oauthCallbackPath, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}) //nolint:gosec // as when it is set
+	http.SetCookie(w, &http.Cookie{Name: oauthBrowserCookie, Value: "", Path: r.URL.Path, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}) //nolint:gosec // as when it is set
 	if cookie == nil {
 		s.oauthDone(w, r, "", fmt.Errorf("%w: finish linking in the browser where you started it (start again from Connections)", errOAuthGrant))
 		return
@@ -267,28 +337,50 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 		s.oauthDone(w, r, "", fmt.Errorf("%w: connector %s is no longer available", errBadRequest, req.Connector))
 		return
 	}
+	// Started from a connect link sent in chat (connect_links.go): the
+	// browser ends on the connect page, and the chat is told.
+	link := s.oauthLinkOf(ctx, req, c, q.Get("state"))
+	done := func(id string, err error) {
+		if link == nil {
+			s.oauthDoneAt(w, r, oauthReturnFor(c), id, err)
+			return
+		}
+		if err == nil {
+			if p, perr := s.principalOf(ctx, req.Tenant, link.User); perr == nil {
+				s.connectMade(ctx, link, p, c, uuid.MustParse(id), req.Name, "connect_link")
+			}
+		}
+		s.connectDone(w, r, link, c.Manifest.Name, err)
+	}
+
 	if e := q.Get("error"); e != "" {
-		if e == "access_denied" {
-			s.oauthDone(w, r, "", fmt.Errorf("%w: you did not approve the connection in %s", errOAuthGrant, c.Manifest.Name))
-		} else {
-			s.oauthDone(w, r, "", fmt.Errorf("%w: %s refused the request (%s: %s)", errOAuthProvider, c.Manifest.Name, e, q.Get("error_description")))
+		switch {
+		case e == "access_denied" && c.Manifest.ID == payrollaID:
+			done("", fmt.Errorf("%w: you didn't allow Taskiem in Payrolla. Nothing changed", errOAuthGrant))
+		case e == "access_denied":
+			done("", fmt.Errorf("%w: you did not approve the connection in %s", errOAuthGrant, c.Manifest.Name))
+		default:
+			// A connect screen's error (Payrolla's INVALID_REDIRECT_URI and
+			// the rest) is Taskiem's registration being wrong: logged.
+			s.Logger.Error("oauth: the provider refused Taskiem's request", "connector", c.Manifest.ID, "error", e, "description", q.Get("error_description"))
+			done("", fmt.Errorf("%w: %s refused the request (%s: %s)", errOAuthProvider, c.Manifest.Name, e, q.Get("error_description")))
 		}
 		return
 	}
 	code := q.Get("code")
 	if code == "" {
-		s.oauthDone(w, r, "", fmt.Errorf("%w: %s sent the browser back without a code", errOAuthProvider, c.Manifest.Name))
+		done("", fmt.Errorf("%w: %s sent the browser back without a code", errOAuthProvider, c.Manifest.Name))
 		return
 	}
 	prov, err := s.oauthFor(c, req.Mode)
 	if err != nil {
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
 	}
 	fromCallback := map[string]string{}
 	applyCallbackFields(c.Manifest, fromCallback, q)
 	if prov, err = prov.forAccount(c.Manifest, fromCallback); err != nil {
-		s.oauthDone(w, r, "", fmt.Errorf("%w: %s sent the browser back naming a server Taskiem does not use: %w", errOAuthProvider, c.Manifest.Name, err))
+		done("", fmt.Errorf("%w: %s sent the browser back naming a server Taskiem does not use: %w", errOAuthProvider, c.Manifest.Name, err))
 		return
 	}
 	var verifier string
@@ -296,12 +388,12 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 		verifier, err = s.Vault.OAuthVerifierTx(ctx, tx, req)
 		return err
 	}); err != nil {
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
 	}
 	answer, err := s.oauthExchange(ctx, req.Tenant, c, prov, code, verifier)
 	if err != nil {
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
 	}
 	// A token that makes no connection is given back to the provider.
@@ -311,31 +403,51 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 	applyCallbackFields(c.Manifest, creds, q)
 	if err != nil {
 		s.oauthRevoke(ctx, req.Tenant, c, prov, token)
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
 	}
 	if err == nil && c.Link != nil {
 		// The grant made into the account (Meta: the one Page, its own
 		// token, subscribed to Taskiem's app: rule 21).
-		creds, err = s.oauthLink(ctx, req.Tenant, c, prov, creds, token)
+		// In the connection's mode, so the connector reaches the right deployment.
+		if creds, err = s.oauthLink(ctx, req.Tenant, c, prov, withMode(creds, req.Mode), token); err == nil {
+			delete(creds, connector.ModeKey)
+		}
 		// What it made lasts as the connector says, not as the granted
 		// token did (a Page token does not expire).
 		expiresAt = nil
 	}
 	if err != nil {
 		s.oauthRevoke(ctx, req.Tenant, c, prov, token)
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
 	}
 	if err := checkCredentials(c, creds); err != nil {
 		s.oauthRevoke(ctx, req.Tenant, c, prov, token)
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
+	}
+	// A field from the callback (QuickBooks' realmId) came through the
+	// person's browser, which can change it, and it can name the account
+	// the platform app's events route here (decision 0051). The provider
+	// is asked, with the new token, before anything is saved.
+	if len(c.Manifest.Auth.OAuth2.FieldsFromCallback) > 0 {
+		if err := s.testCredentials(ctx, req.Tenant, c, withMode(withGrantedToken(c.Manifest, creds, answer), req.Mode)); err != nil {
+			s.oauthRevoke(ctx, req.Tenant, c, prov, token)
+			done("", err)
+			return
+		}
 	}
 	var id uuid.UUID
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{req.Tenant}, func(tx pgx.Tx) error {
 		var err error
-		if id, err = s.Vault.CreateOAuthConnectionTx(ctx, tx, req.Tenant, req.Environment, c.Manifest.ID, req.Name, creds, expiresAt, req.Person); err != nil {
+		if req.Replaces != nil {
+			// Reconnecting: the same connection moves onto the new tokens.
+			id = *req.Replaces
+			if err := s.reconnectOAuthTx(ctx, tx, req, c, creds, expiresAt); err != nil {
+				return err
+			}
+		} else if id, err = s.Vault.CreateOAuthConnectionTx(ctx, tx, req.Tenant, req.Environment, c.Manifest.ID, req.Name, creds, expiresAt, req.Person); err != nil {
 			return err
 		}
 		if err := setConnectionMode(ctx, tx, id, req.Mode); err != nil {
@@ -348,7 +460,19 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
-		return secrets.SetRouteKeysTx(ctx, tx, req.Tenant, id, c.Manifest.RouteKeys(creds))
+		if err := secrets.SetRouteKeysTx(ctx, tx, req.Tenant, id, c.Manifest.RouteKeys(creds)); err != nil {
+			return err
+		}
+		// The connection's own subscriptions (registration: connection),
+		// made again on the new tokens when reconnecting, and the
+		// workflows' subscriptions applied again with them.
+		if _, err := declareConnectionSubscriptions(ctx, tx, req.Tenant, req.Environment, c, req.Name, creds); err != nil {
+			return err
+		}
+		if req.Replaces != nil {
+			return remote.RepairConnection(ctx, tx, req.Environment, c.Ref(), req.Name)
+		}
+		return nil
 	})
 	if err != nil {
 		var pgErr interface{ SQLState() string }
@@ -356,18 +480,39 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 			err = fmt.Errorf("%w: a %s connection named %q already exists in %s", errConflict, c.Manifest.ID, req.Name, req.Environment)
 		}
 		s.oauthRevoke(ctx, req.Tenant, c, prov, token)
-		s.oauthDone(w, r, "", err)
+		done("", err)
 		return
 	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{req.Tenant}, func(tx pgx.Tx) error { return remote.Retry(ctx, tx, req.Environment, c.Ref()) }); err != nil {
 		s.Logger.Warn("remote subscriptions: retrying after a new connection", "err", err)
 	}
-	s.oauthDone(w, r, id.String(), nil)
+	if s.Remote != nil {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), remoteWait)
+		if err := s.Remote.ReconcileTenant(rctx, req.Tenant); err != nil {
+			s.Logger.Warn("remote subscriptions: applying a new connection's", "err", err)
+		}
+		cancel()
+	}
+	done(id.String(), nil)
 }
 
 // oauthDone sends the browser to the Connections page: ?linked=<id>, or
 // ?error=<what went wrong>, in words meant for the person.
 func (s *Server) oauthDone(w http.ResponseWriter, r *http.Request, linked string, err error) {
+	s.oauthDoneAt(w, r, "/connections", linked, err)
+}
+
+// oauthReturnFor is the page a linking ends on: Payroll's settings for
+// Payrolla (connected or reconnected from there), else Connections.
+func oauthReturnFor(c *connector.Connector) string {
+	if c.Manifest.ID == payrollaID {
+		return "/payroll/settings"
+	}
+	return "/connections"
+}
+
+// oauthDoneAt is oauthDone ending on page.
+func (s *Server) oauthDoneAt(w http.ResponseWriter, r *http.Request, page, linked string, err error) {
 	q := url.Values{}
 	if err != nil {
 		s.Logger.Warn("oauth connection refused", "err", err, "ip", clientIP(r))
@@ -386,7 +531,7 @@ func (s *Server) oauthDone(w http.ResponseWriter, r *http.Request, linked string
 	} else {
 		q.Set("linked", linked)
 	}
-	http.Redirect(w, r, s.PublicURL+"/connections?"+q.Encode(), http.StatusFound)
+	http.Redirect(w, r, s.PublicURL+page+"?"+q.Encode(), http.StatusFound)
 }
 
 var (
@@ -424,7 +569,7 @@ func (s *Server) oauthExchange(ctx context.Context, tenant uuid.UUID, c *connect
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
-		"redirect_uri":  {s.oauthRedirectURI()},
+		"redirect_uri":  {prov.redirect},
 		"client_id":     {prov.client.ID},
 		"client_secret": {prov.client.Secret},
 		"code_verifier": {verifier},
@@ -462,7 +607,10 @@ func (s *Server) oauthExchange(ctx context.Context, tenant uuid.UUID, c *connect
 	req.Header.Set("Accept", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s did not answer the token exchange: %w", errOAuthProvider, c.Manifest.Name, err)
+		// The URL carries the client secret and the code where the
+		// exchange is a GET (Meta's): the error names only where it went,
+		// since it is logged and shown to the person (F11).
+		return nil, fmt.Errorf("%w: %s did not answer the token exchange: %w", errOAuthProvider, c.Manifest.Name, connector.RedactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -579,6 +727,25 @@ func tokenValue(answer map[string]any, path string) any {
 
 // applyCallbackFields fills the fields a provider names in the query it
 // sends the browser back with (QuickBooks' realmId, Zoho's location).
+// withGrantedToken lends the test the access token just granted, where the
+// connector keeps only the refresh token and would otherwise refresh
+// (QuickBooks): a copy, so nothing more is stored.
+func withGrantedToken(m *connector.Manifest, creds map[string]string, answer map[string]any) map[string]string {
+	out := maps.Clone(creds)
+	tok := asString(answer["access_token"])
+	has := func(k string) bool {
+		return slices.ContainsFunc(m.Auth.Fields, func(f connector.AuthField) bool { return f.Key == k })
+	}
+	if tok == "" || out["access_token"] != "" || !has("access_token") {
+		return out
+	}
+	out["access_token"] = tok
+	if n, ok := answer["expires_in"].(float64); ok && n > 0 && has("access_expires_at") {
+		out["access_expires_at"] = time.Now().Add(time.Duration(n) * time.Second).UTC().Format(time.RFC3339)
+	}
+	return out
+}
+
 func applyCallbackFields(m *connector.Manifest, creds map[string]string, q url.Values) {
 	if creds == nil || m.Auth.OAuth2 == nil {
 		return
@@ -645,7 +812,7 @@ func (s *Server) oauthRevoke(ctx context.Context, tenant uuid.UUID, c *connector
 	req.SetBasicAuth(prov.client.ID, prov.client.Secret)
 	resp, err := hc.Do(req)
 	if err != nil {
-		s.Logger.Warn("oauth: token not revoked", "connector", c.Manifest.ID, "err", err)
+		s.Logger.Warn("oauth: token not revoked", "connector", c.Manifest.ID, "err", connector.RedactURLError(err))
 		return
 	}
 	_ = resp.Body.Close()
@@ -707,6 +874,9 @@ func (s *Server) mergeConnectionCredentials(w http.ResponseWriter, r *http.Reque
 		c, ok := connectorByID(reg, connID)
 		if !ok {
 			return fmt.Errorf("%w: connector %s is no longer available", errConflict, connID)
+		}
+		if err := refuseMadeFields(c, req.Credentials); err != nil {
+			return err
 		}
 		existing, err := s.Vault.ConnectionCredentialsTx(ctx, tx, p.TenantID, id)
 		if err != nil {
@@ -779,6 +949,35 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := secrets.WithUse(r.Context(), secrets.Use{Kind: secrets.KindConnection, Purpose: "connection.revoke", Actor: p.Actor()})
+	// Whether it may be deleted at all comes first: a key limited to
+	// another environment, or a connection Taskiem keeps, releases nothing.
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var env string
+		var managed *string
+		err := tx.QueryRow(ctx, `SELECT environment, provisioned_by FROM connections WHERE id = $1`, id).Scan(&env, &managed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return secrets.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := envParam(r, env); err != nil {
+			return err
+		}
+		if managed != nil {
+			return fmt.Errorf("%w: this connection is kept by Taskiem (%s) and cannot be deleted", errConflict, *managed)
+		}
+		return nil
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// The connection's own subscriptions go first, while its credentials
+	// can still reach the provider (connector/v1 registration: connection).
+	if err := s.releaseConnectionSubscriptions(r, reg, id, force); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	var uses []connectionUse
 	var revoke func()
 	err = s.tx(r, func(tx pgx.Tx) error {

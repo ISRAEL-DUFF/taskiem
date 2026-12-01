@@ -6,7 +6,8 @@
 //     linked (WhatsApp before Telegram): money in, settled and pending, by
 //     channel, money out, invoices paid and leaks opened, with a link to
 //     the Money page. A day with no movement, no invoice paid and no leak
-//     opened sends nothing.
+//     opened sends nothing, unless bills from linked suppliers are due
+//     (business links §10): then the summary goes, with the bills due.
 //   - on the 1st of the month from 09:00 Lagos (or on the 2nd or 3rd, when
 //     the scheduler was down), last month's summary by email, with a link
 //     to the Money page's exports. Only when email is set up.
@@ -40,6 +41,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
@@ -81,10 +83,13 @@ type Digester struct {
 	PublicURL string
 	// Schools reads the schools section (SchoolSummarise) for businesses
 	// with the area on; nil leaves it out.
-	Schools  *schools.Schools
-	Interval time.Duration // between looks; default 5 minutes
-	Logger   *slog.Logger
-	Now      func() time.Time
+	Schools *schools.Schools
+	// MonthlyMore adds a section to the monthly email (stock's received,
+	// sold and lost); nil adds none, and "" from it none that month.
+	MonthlyMore func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) (string, error)
+	Interval    time.Duration // between looks; default 5 minutes
+	Logger      *slog.Logger
+	Now         func() time.Time
 }
 
 func (d *Digester) now() time.Time {
@@ -162,6 +167,10 @@ func (d *Digester) Tick(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	// Only businesses that use Money (docs/spec/business-areas.md).
+	if tenants, err = areas.Only(ctx, d.Pool, tenants, areas.Money); err != nil {
+		return r, err
+	}
 	// One business's failure is logged and tried again at the next look;
 	// it never holds up the others.
 	for _, t := range tenants {
@@ -184,6 +193,16 @@ func (d *Digester) Tick(ctx context.Context) (Report, error) {
 		}
 	}
 	return r, nil
+}
+
+// BillsDue reports whether the business has bills from linked suppliers
+// due within three days or overdue (business links §10), which the daily
+// summary says even on a day nothing else happened.
+func BillsDue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
+	var due bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided
+		AND due_on IS NOT NULL AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3)`, tenant).Scan(&due)
+	return due, err
 }
 
 // Quiet says nothing happened: no movement, no invoice paid, no leak
@@ -276,8 +295,16 @@ func (d *Digester) daily(ctx context.Context, tenant uuid.UUID, day time.Time) (
 			return err
 		}
 		if Quiet(s) {
-			_, _, err = take(ctx, tx, tenant, Daily, day, "quiet")
-			return err
+			// Bills due are worth a summary on a quiet day: a business
+			// that only buys through links has nothing else to say.
+			due, err := BillsDue(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			if !due {
+				_, _, err = take(ctx, tx, tenant, Daily, day, "quiet")
+				return err
+			}
 		}
 		us, err := Recipients(ctx, tx, tenant, Daily)
 		if err != nil {
@@ -393,6 +420,15 @@ func (d *Digester) monthly(ctx context.Context, tenant uuid.UUID, month time.Tim
 			return err
 		}
 		subject, body = MonthlyEmailWith(name, s, school, d.Link())
+		if d.MonthlyMore != nil {
+			more, err := d.MonthlyMore(ctx, tx, tenant, month, month.AddDate(0, 1, 0))
+			if err != nil {
+				return err
+			}
+			if more != "" {
+				body += "\n" + more
+			}
+		}
 		return nil
 	})
 	if err != nil || len(to) == 0 {

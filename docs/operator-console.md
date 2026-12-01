@@ -42,6 +42,12 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.publisher.verify`, `ops.publisher.suspend`, `ops.publisher.reinstate` | the publisher's slug |
 | `ops.status.open` | `incident` or `maintenance` |
 | `ops.status.update` | `<incident id>/<new status>` |
+| `ops.storefront.review` | `<review id>/approve` or `/reject` |
+| `ops.storefront.suspend`, `ops.storefront.restore` | the tenant id |
+| `ops.report.dismiss`, `ops.report.action`, `ops.report.contact` | the report id |
+| `ops.agent.add` | the agent's email, in lower case |
+| `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
+| `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 
 An operator signed in with single sign-on who has no passkey can read but not change anything.
 
@@ -53,7 +59,7 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 | Publishers | Namespaces and their status; verify, suspend (with a note the publisher sees: every version stops loading at once), reinstate | `taskiem catalogue publishers` |
 | Reviewers | Who may review (read-only) | `taskiem catalogue reviewers` |
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
-| Tenants | Search by name or id: status, plan, subscription state, worker pool; one tenant's subscription dates, effective limits (and which are the tenant's own) and usage. Read-only. | `taskiem tenants limits`, `taskiem pools` |
+| Tenants | Search by name or id, newest first, 50 at a time with a Load more button (`GET /v1/ops/tenants?q=&limit=&offset=`): status, plan, subscription state, worker pool; on one tenant's page, which parts of Taskiem it uses (read-only, [what your business uses](guide/what-your-business-uses.md)); one tenant's subscription dates, effective limits (and which are the tenant's own) and usage. Suspend or resume a tenant, with a reason, recorded in the platform chain and the tenant's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made; otherwise read-only. | `taskiem tenants limits`, `taskiem pools` |
 | Platform audit | The platform audit chain, whether it verifies, and an export | — |
 | Storefront reviews | Pages waiting for a person: first publishes, flagged changes and catalogue items, pages suspended for reports, appeals, requests to verify a business. Each with the page, its catalogue and photos, what the checks found, its verification, agent and reports. Approve or reject (with a note the owner is told), rejecting single photos ([trust and safety](moderation.md#the-review-queue-operators)) | — |
 | Reports | Reports from pages' and hosted forms' footers, with how many people reported the same page; dismiss, mark acted on, or reveal the reporter's contact (audited) | — |
@@ -67,7 +73,7 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 
 ## The platform audit chain
 
-Every operator action is appended to the platform audit chain: sign-ins and sign-outs, enrolments, refused single sign-ons, reviews, revocations, publisher changes, status declarations and updates, tenant views, exports, and the CLI's account changes. It is the same hash chain as an organisation's ([audit anchoring](compliance.md#audit-chain-anchoring)), under the reserved chain id `ffffffff-ffff-ffff-ffff-ffffffffffff`, which no tenant can have (a check on `tenants`). The anchoring job signs its head and writes it outside the database with every tenant's (`anchors/ffffffff-ffff-ffff-ffff-ffffffffffff.jsonl`), so the platform chain is as tamper-evident as theirs.
+Every operator action is appended to the platform audit chain: sign-ins and sign-outs, enrolments, refused single sign-ons, reviews, revocations, publisher changes, status declarations and updates, tenant views, exports, and the CLI's account changes, each in the same transaction as the change it records. Every other page an operator reads (the tenant list, a storefront's photos, submissions, reports) is recorded as `ops.view` with its path before it is answered, and is not served if it cannot be recorded. It is the same hash chain as an organisation's ([audit anchoring](compliance.md#audit-chain-anchoring)), under the reserved chain id `ffffffff-ffff-ffff-ffff-ffffffffffff`, which no tenant can have (a check on `tenants`). The anchoring job signs its head and writes it outside the database with every tenant's (`anchors/ffffffff-ffff-ffff-ffff-ffffffffffff.jsonl`), so the platform chain is as tamper-evident as theirs.
 
 Catalogue decisions are also recorded in the publisher's own chain, as the CLI records them (`reviewer:<email>`), so a publisher sees who reviewed its connector.
 

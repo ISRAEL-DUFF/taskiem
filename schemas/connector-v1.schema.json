@@ -490,9 +490,10 @@
               "generate": {
                 "type": "string",
                 "enum": [
-                  "rsa_key_pair"
+                  "rsa_key_pair",
+                  "webhook_token"
                 ],
-                "description": "A value Taskiem makes for the person: rsa_key_pair makes an RSA key pair in their browser, keeps the private key as the value and shows the public key to paste into the provider's dashboard."
+                "description": "A value Taskiem makes for the person: rsa_key_pair makes an RSA key pair in their browser, keeps the private key as the value and shows the public key to paste into the provider's dashboard; webhook_token is a random token the server makes when the connection is saved (never typed or chosen by anyone), shown once inside the webhook URL to paste into the provider's dashboard. A webhook_token field is secret and not required."
               }
             }
           }
@@ -525,6 +526,11 @@
               "client": {
                 "$ref": "#/$defs/name",
                 "description": "The platform app connections in this mode are linked with by OAuth (rule 20), where it is not auth.oauth2.client: Intuit's development keys reach only sandbox companies."
+              },
+              "authorize_url": {
+                "type": "string",
+                "pattern": "^https://",
+                "description": "The mode's consent page, where it is not auth.oauth2.authorize_url: a provider whose sign-in app is on another host per deployment (Payrolla). While any mode names one, a mode without one is not linked by OAuth until the deployment sets it."
               }
             }
           }
@@ -1141,9 +1147,10 @@
         "registration": {
           "enum": [
             "manual",
-            "remote"
+            "remote",
+            "connection"
           ],
-          "description": "manual (default): the provider is pointed at Taskiem's ingest URL by hand. remote: Taskiem creates, updates and deletes the provider's subscription as workflows using the trigger are deployed and removed, and verifies deliveries with the secret the provider returned (decision 0021); the connector supplies a registrar."
+          "description": "manual (default): the provider is pointed at Taskiem's ingest URL by hand. remote: Taskiem creates, updates and deletes the provider's subscription as workflows using the trigger are deployed and removed, and verifies deliveries with the secret the provider returned (decision 0021); the connector supplies a registrar. connection: Taskiem holds one subscription per connection, made when the connection is and removed with it, for every event the trigger sends; its deliveries reach every workflow subscribed and the money log, as a pasted webhook's do. A delivery that names no subscription is verified with the connection's secret_field (a subscription made by hand), so verify needs one; the connector supplies a registrar."
         },
         "options": {
           "$ref": "#/$defs/jsonSchema",
@@ -1182,6 +1189,10 @@
               "$ref": "#/$defs/expr"
             },
             "event": {
+              "$ref": "#/$defs/expr"
+            },
+            "through": {
+              "description": "When the action could not list everything since the time asked: the time (RFC 3339) up to which it did, read from its output; absent or null when it listed it all. The next poll carries on from there.",
               "$ref": "#/$defs/expr"
             },
             "every": {

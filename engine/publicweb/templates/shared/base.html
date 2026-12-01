@@ -3,9 +3,12 @@ link preview, and a form's hidden fields. Each theme draws the rest. */}}
 {{define "meta"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+{{with .Brand.BaseCSS}}<link rel="stylesheet" href="{{asset .}}">
+{{end}}<link rel="stylesheet" href="{{asset "item-sheet.css"}}">
 <link rel="stylesheet" href="{{asset .Brand.ThemeCSS}}">
 <link rel="stylesheet" href="{{.Brand.CSS}}">
-{{end}}
+{{if .Brand.BagPill}}<script src="{{asset "bagpill.js"}}" defer></script>
+{{end}}{{end}}
 
 {{define "og"}}<title>{{.M.Card.Name}}</title>
 {{with .Description}}<meta name="description" content="{{.}}">{{end}}
@@ -26,7 +29,13 @@ link preview, and a form's hidden fields. Each theme draws the rest. */}}
 {{/* An invoice's ways to pay (decision 0045, T4); the same in every
 theme. Forms only: the page refreshes itself, with no script. */}}
 {{define "invoicepay"}}<section class="inv-pay" aria-labelledby="inv-pay-h">
-<h2 id="inv-pay-h">Pay this invoice</h2>
+<h2 id="inv-pay-h">{{.Heading}}</h2>
+{{with .Own}}<div class="inv-acct">
+<p class="hint">Transfer {{.Amount}} to your own account number</p>
+<p class="inv-acct-no">{{.Number}}</p>
+{{with .Bank}}<p>{{.}}</p>{{end}}
+<p class="hint">It is yours to keep: money paid into it is counted to your invoices.</p>
+</div>{{end}}
 {{with .Account}}<div class="inv-acct" role="status">
 <p class="hint">Transfer {{.Amount}} to</p>
 <p class="inv-acct-no">{{.Number}}</p>
@@ -45,3 +54,73 @@ theme. Forms only: the page refreshes itself, with no script. */}}
 {{if .CardURL}}<a class="btn btn-block" href="{{.CardURL}}" rel="noopener noreferrer">{{.CardLabel}}</a>{{else}}{{with .CardLabel}}<button class="btn btn-block" type="submit" name="kind" value="link">{{.}}</button>{{end}}{{end}}
 </form>{{else}}{{if .CardURL}}<a class="btn btn-block" href="{{.CardURL}}" rel="noopener noreferrer">{{.CardLabel}}</a>{{end}}{{end}}
 </section>{{end}}
+
+{{/* Paying an order or booking by bank transfer from its status page
+(N3); the same in every theme. A form only: the page refreshes itself. */}}
+{{define "orderrate"}}<section aria-labelledby="sf-rate-h">
+{{if .Given}}<p class="notice" role="status" id="sf-rate-h">Thank you. You rated the delivery {{.Given}} of 5.</p>
+{{else}}<h2 id="sf-rate-h">How was the delivery?</h2>
+<form method="post" action="{{.Action}}" class="rate-row hero-actions">
+{{range .Stars}}<button class="btn" type="submit" name="rating" value="{{.}}" aria-label="{{.}} of 5">{{.}}</button>
+{{end}}</form>
+<p class="hint">1 is poor, 5 is very good. Only {{.Business}} sees it.</p>{{end}}
+</section>{{end}}
+{{define "ordertransfer"}}<section class="inv-pay" aria-labelledby="sf-pay-h">
+<h2 id="sf-pay-h">Pay by bank transfer</h2>
+{{with .Account}}<div class="inv-acct" role="status">
+<p class="hint">Transfer {{.Amount}} to</p>
+<p class="inv-acct-no">{{.Number}}</p>
+<p>{{.Bank}}{{with .Name}} · {{.}}{{end}}</p>
+<p><strong>{{.Until}}</strong> · {{.Left}}</p>
+{{with .Wrong}}<p class="hint">{{.}}</p>{{end}}{{with .Late}}<p class="hint">{{.}}</p>{{end}}
+<p class="hint">This page updates when your payment arrives.</p>
+</div>{{end}}
+{{with .Waiting}}<p class="notice" role="status">{{.}}</p>{{end}}
+{{with .Note}}<p class="hint">{{.}}</p>{{end}}
+{{with .Label}}<form method="post" action="{{$.Action}}" class="fields">
+<button class="btn btn-block{{if $.Primary}} btn-primary btn-brand{{end}}" type="submit">{{.}}</button>
+</form>{{end}}
+</section>{{end}}
+{{define "hire"}}{{with .Hire}}{{if .Count}}
+<fieldset class="basket hire">
+<legend>{{if .Plans}}Your place{{else}}Your tickets{{end}}</legend>
+<div class="field"><label for="h-item">{{if .Plans}}Class{{else}}Event{{end}}</label>
+<select id="h-item" name="hire_item" required><option value="">Choose…</option>{{range .Items}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="field"><label for="h-qty">How many</label>
+<input id="h-qty" type="number" name="hire_qty" value="{{.Qty}}" min="1" max="{{.MaxPerOrder}}" step="1" inputmode="numeric" required></div>
+{{if .Plans}}<div class="field"><span class="label">How to pay</span>{{range .Plans}}
+<label class="choice"><input type="radio" name="plan" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}</div>{{end}}
+{{if .Waitlist}}<input type="hidden" name="waitlist" value="1"><p class="hint">Send again to join the waiting list. Nothing is paid until a place is offered.</p>{{end}}
+</fieldset>
+{{else if .Space}}
+<fieldset class="basket hire">
+<legend>When you want the space</legend>
+<div class="field"><label for="h-item">Space</label>
+<select id="h-item" name="hire_item" required><option value="">Choose…</option>{{range .Items}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+{{if .Hourly}}<div class="field"><label for="h-day">Day</label>
+<input id="h-day" type="date" name="hire_day" value="{{.Day}}" min="{{.Min}}" max="{{.Max}}" required></div>
+<div class="field"><label for="h-start">From</label>
+<select id="h-start" name="hire_start" required>{{range .FromHours}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="field"><label for="h-end">To</label>
+<select id="h-end" name="hire_end" required>{{range .ToHours}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+{{else}}<div class="field"><label for="h-from">First day</label>
+<input id="h-from" type="date" name="hire_from" value="{{.From}}" min="{{.Min}}" max="{{.Max}}" required></div>
+<div class="field"><label for="h-to">Last day</label>
+<input id="h-to" type="date" name="hire_to" value="{{.To}}" min="{{.Min}}" max="{{.Max}}" required></div>
+{{end}}<p class="hint">{{.Opens}}{{with .MinHours}} {{.}}{{end}}</p>
+{{with .Deposit}}<p class="hint">{{.}}</p>{{end}}
+</fieldset>
+{{else}}
+<fieldset class="basket hire">
+<legend>What you are hiring</legend>
+<div class="field"><label for="h-item">Item</label>
+<select id="h-item" name="hire_item" required><option value="">Choose…</option>{{range .Items}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="field"><label for="h-from">First day</label>
+<input id="h-from" type="date" name="hire_from" value="{{.From}}" min="{{.Min}}" max="{{.Max}}" required></div>
+<div class="field"><label for="h-to">Last day</label>
+<input id="h-to" type="date" name="hire_to" value="{{.To}}" min="{{.Min}}" max="{{.Max}}" required></div>
+<div class="field"><label for="h-qty">How many</label>
+<input id="h-qty" type="number" name="hire_qty" value="{{.Qty}}" min="1" step="1" inputmode="numeric" required></div>
+{{with .Deposit}}<p class="hint">{{.}}</p>{{end}}
+</fieldset>
+{{end}}{{end}}{{end}}

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { post } from "../api";
 import { useAuth } from "../auth";
 import { proof } from "../passkeys";
-import { ErrorBox, Field, useAction } from "../ui";
+import { ErrorBox, Field, useAction, PasswordInput } from "../ui";
 
 const minLength = 12;
 
@@ -68,6 +68,7 @@ export function ResetPassword() {
       {done ? (
         <>
           <p role="status">{done}</p>
+          <p className="hint">Sign in with your email and this password.</p>
           <p>
             <Link to="/login">Sign in</Link>
           </p>
@@ -87,10 +88,10 @@ export function ResetPassword() {
           }}
         >
           <Field label="New password">
-            <input type="password" autoComplete="new-password" minLength={minLength} value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+            <PasswordInput autoComplete="new-password" minLength={minLength} value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
           </Field>
           <Field label="New password again">
-            <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
+            <PasswordInput autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
           </Field>
           {problem && <p className="hint">{problem}</p>}
           <ErrorBox error={act.error} />
@@ -116,7 +117,10 @@ export function ChangePassword() {
   const [done, setDone] = useState(false);
   const act = useAction();
   const f = me?.factors;
-  if (!me?.user || !f || (!f.password && !f.passkey && !f.totp)) return null;
+  // Signed in by a code to their phone or chat with no factor yet: their
+  // first password is a way to prove a new phone (taskiem-for-everyone §5.4).
+  const first = !!f && !f.password && !f.passkey && !f.totp && (me?.auth_method === "phone" || me?.auth_method === "chat");
+  if (!me?.user || !f || (!f.password && !f.passkey && !f.totp && !first)) return null;
   const problem = mismatch(password, again);
   const submit = async () => {
     const body: Record<string, unknown> = { new_password: password };
@@ -136,7 +140,9 @@ export function ChangePassword() {
       <p className="hint">
         {f.password
           ? "Changing your password signs out your other sessions."
-          : "You sign in without a password. You can set one, confirming with your passkey or authenticator code."}
+          : first
+            ? "Set a password to prove it's you when you sign in on a new phone."
+            : "You sign in without a password. You can set one, confirming with your passkey or authenticator code."}
       </p>
       {done && <p role="status">Password saved. Your other sessions are signed out.</p>}
       <ErrorBox error={act.error} />
@@ -150,7 +156,7 @@ export function ChangePassword() {
         <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
           {f.password && (
             <Field label="Current password">
-              <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+              <PasswordInput autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
             </Field>
           )}
           {!f.password && !f.passkey && f.totp && (
@@ -159,10 +165,10 @@ export function ChangePassword() {
             </Field>
           )}
           <Field label="New password">
-            <input type="password" autoComplete="new-password" minLength={minLength} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <PasswordInput autoComplete="new-password" minLength={minLength} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </Field>
           <Field label="New password again">
-            <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
+            <PasswordInput autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
           </Field>
           <button className="primary" type="submit" disabled={act.busy || !!problem || password !== again || password === ""}>
             {f.password ? "Change password" : "Set password"}

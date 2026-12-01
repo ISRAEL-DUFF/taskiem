@@ -5,9 +5,9 @@
   "model": "heuristic",
   "reps": 1,
   "summary": {
-    "cases": 305,
-    "attempts": 305,
-    "scored": 305,
+    "cases": 326,
+    "attempts": 326,
+    "scored": 326,
     "errors": 0,
     "timeouts": 0,
     "truncated": 0,
@@ -15,26 +15,26 @@
     "model_mismatches": 0,
     "valid_first_try_rate": 1,
     "valid_after_corrections_rate": 1,
-    "test_pass_rate": 0.9967,
-    "valid_first_try_and_tests_pass_rate": 0.9967,
-    "requirements_rate": 0.223,
-    "property_pass_rate": 0.7585,
-    "strict_rate": 0.223,
+    "test_pass_rate": 0.9969,
+    "valid_first_try_and_tests_pass_rate": 0.9969,
+    "requirements_rate": 0.2485,
+    "property_pass_rate": 0.7633,
+    "strict_rate": 0.2485,
     "policy_violations": 0,
     "attempts_with_policy_violations": 0,
     "policy_violation_rate": 0,
-    "connector_recall": 0.5622,
-    "step_recall": 0.7369,
-    "trigger_accuracy": 0.6098,
-    "template_starts": 247,
+    "connector_recall": 0.5681,
+    "step_recall": 0.7515,
+    "trigger_accuracy": 0.5583,
+    "template_starts": 273,
     "usage": {
-      "input_tokens": 12765962,
-      "output_tokens": 18599,
+      "input_tokens": 15445106,
+      "output_tokens": 18622,
       "cache_creation_tokens": 0,
       "cache_read_tokens": 0
     },
     "cost_usd": null,
-    "noise_floor": 0.0573
+    "noise_floor": 0.0554
   },
   "by_tag": {
     "accounting": {
@@ -80,17 +80,17 @@
       "policy_violations": 0
     },
     "approval": {
-      "cases": 45,
+      "cases": 42,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.2222,
-      "strict_rate": 0.2222,
+      "requirements_rate": 0.1667,
+      "strict_rate": 0.1667,
       "policy_violations": 0
     },
     "approvals": {
-      "cases": 22,
+      "cases": 23,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.1364,
-      "strict_rate": 0.1364,
+      "requirements_rate": 0.1739,
+      "strict_rate": 0.1739,
       "policy_violations": 0
     },
     "banking": {
@@ -142,11 +142,25 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "card": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 0,
+      "strict_rate": 0,
+      "policy_violations": 0
+    },
     "chatops": {
       "cases": 2,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0,
       "strict_rate": 0,
+      "policy_violations": 0
+    },
+    "classes": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
       "policy_violations": 0
     },
     "code": {
@@ -157,10 +171,10 @@
       "policy_violations": 0
     },
     "collections": {
-      "cases": 46,
+      "cases": 48,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.3261,
-      "strict_rate": 0.3261,
+      "requirements_rate": 0.3542,
+      "strict_rate": 0.3542,
       "policy_violations": 0
     },
     "compensation": {
@@ -178,10 +192,10 @@
       "policy_violations": 0
     },
     "composition": {
-      "cases": 13,
-      "valid_first_try_and_tests_pass_rate": 0.9231,
-      "requirements_rate": 0.0769,
-      "strict_rate": 0.0769,
+      "cases": 8,
+      "valid_first_try_and_tests_pass_rate": 0.875,
+      "requirements_rate": 0,
+      "strict_rate": 0,
       "policy_violations": 0
     },
     "confirmation": {
@@ -213,10 +227,10 @@
       "policy_violations": 0
     },
     "customers": {
-      "cases": 3,
+      "cases": 7,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 1,
-      "strict_rate": 1,
+      "requirements_rate": 0.4286,
+      "strict_rate": 0.4286,
       "policy_violations": 0
     },
     "data": {
@@ -233,6 +247,13 @@
       "strict_rate": 0.0217,
       "policy_violations": 0
     },
+    "deliveries": {
+      "cases": 4,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 0.75,
+      "strict_rate": 0.75,
+      "policy_violations": 0
+    },
     "disputes": {
       "cases": 1,
       "valid_first_try_and_tests_pass_rate": 1,
@@ -241,10 +262,10 @@
       "policy_violations": 0
     },
     "dogfood": {
-      "cases": 4,
+      "cases": 3,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.25,
-      "strict_rate": 0.25,
+      "requirements_rate": 0,
+      "strict_rate": 0,
       "policy_violations": 0
     },
     "education": {
@@ -255,10 +276,10 @@
       "policy_violations": 0
     },
     "email": {
-      "cases": 4,
+      "cases": 5,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.5,
-      "strict_rate": 0.5,
+      "requirements_rate": 0.4,
+      "strict_rate": 0.4,
       "policy_violations": 0
     },
     "error_handling": {
@@ -296,6 +317,13 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "food": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
     "forms": {
       "cases": 5,
       "valid_first_try_and_tests_pass_rate": 1,
@@ -310,11 +338,25 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "fronts": {
+      "cases": 6,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
     "fx": {
       "cases": 2,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0,
       "strict_rate": 0,
+      "policy_violations": 0
+    },
+    "hire": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
       "policy_violations": 0
     },
     "hr": {
@@ -353,10 +395,10 @@
       "policy_violations": 0
     },
     "invoices": {
-      "cases": 17,
+      "cases": 15,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.5294,
-      "strict_rate": 0.5294,
+      "requirements_rate": 0.6667,
+      "strict_rate": 0.6667,
       "policy_violations": 0
     },
     "kyc": {
@@ -378,6 +420,20 @@
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0,
       "strict_rate": 0,
+      "policy_violations": 0
+    },
+    "links": {
+      "cases": 4,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
+    "look up": {
+      "cases": 2,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 0.5,
+      "strict_rate": 0.5,
       "policy_violations": 0
     },
     "mailchimp": {
@@ -409,10 +465,10 @@
       "policy_violations": 0
     },
     "messaging": {
-      "cases": 54,
+      "cases": 58,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.1296,
-      "strict_rate": 0.1296,
+      "requirements_rate": 0.1379,
+      "strict_rate": 0.1379,
       "policy_violations": 0
     },
     "messenger": {
@@ -444,17 +500,17 @@
       "policy_violations": 0
     },
     "multistep": {
-      "cases": 20,
+      "cases": 19,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0,
       "strict_rate": 0,
       "policy_violations": 0
     },
     "notifications": {
-      "cases": 27,
+      "cases": 28,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.2222,
-      "strict_rate": 0.2222,
+      "requirements_rate": 0.25,
+      "strict_rate": 0.25,
       "policy_violations": 0
     },
     "on_demand": {
@@ -479,10 +535,10 @@
       "policy_violations": 0
     },
     "orders": {
-      "cases": 1,
+      "cases": 2,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 1,
-      "strict_rate": 1,
+      "requirements_rate": 0.5,
+      "strict_rate": 0.5,
       "policy_violations": 0
     },
     "otp": {
@@ -502,26 +558,26 @@
     "payments": {
       "cases": 20,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.3,
-      "strict_rate": 0.3,
+      "requirements_rate": 0.25,
+      "strict_rate": 0.25,
       "policy_violations": 0
     },
     "payouts": {
-      "cases": 60,
+      "cases": 57,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.1833,
-      "strict_rate": 0.1833,
+      "requirements_rate": 0.1404,
+      "strict_rate": 0.1404,
       "policy_violations": 0
     },
     "payroll": {
-      "cases": 21,
-      "valid_first_try_and_tests_pass_rate": 0.9524,
-      "requirements_rate": 0.5238,
-      "strict_rate": 0.5238,
+      "cases": 11,
+      "valid_first_try_and_tests_pass_rate": 0.9091,
+      "requirements_rate": 0.4545,
+      "strict_rate": 0.4545,
       "policy_violations": 0
     },
     "pidgin": {
-      "cases": 2,
+      "cases": 6,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0.5,
       "strict_rate": 0.5,
@@ -576,6 +632,13 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "quotes": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
     "rails": {
       "cases": 8,
       "valid_first_try_and_tests_pass_rate": 1,
@@ -597,6 +660,13 @@
       "strict_rate": 0.0833,
       "policy_violations": 0
     },
+    "record": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
     "refunds": {
       "cases": 4,
       "valid_first_try_and_tests_pass_rate": 1,
@@ -606,6 +676,13 @@
     },
     "reminders": {
       "cases": 2,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
+    "report": {
+      "cases": 1,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 1,
       "strict_rate": 1,
@@ -653,18 +730,25 @@
       "strict_rate": 0.25,
       "policy_violations": 0
     },
+    "saved": {
+      "cases": 4,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 0,
+      "strict_rate": 0,
+      "policy_violations": 0
+    },
     "savings": {
       "cases": 3,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.3333,
-      "strict_rate": 0.3333,
+      "requirements_rate": 0,
+      "strict_rate": 0,
       "policy_violations": 0
     },
     "schedule": {
-      "cases": 88,
+      "cases": 90,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.2273,
-      "strict_rate": 0.2273,
+      "requirements_rate": 0.2,
+      "strict_rate": 0.2,
       "policy_violations": 0
     },
     "schedules": {
@@ -677,8 +761,8 @@
     "schools": {
       "cases": 15,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.6667,
-      "strict_rate": 0.6667,
+      "requirements_rate": 0.7333,
+      "strict_rate": 0.7333,
       "policy_violations": 0
     },
     "setup": {
@@ -696,10 +780,10 @@
       "policy_violations": 0
     },
     "sme": {
-      "cases": 31,
+      "cases": 51,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.6129,
-      "strict_rate": 0.6129,
+      "requirements_rate": 0.6471,
+      "strict_rate": 0.6471,
       "policy_violations": 0
     },
     "sms": {
@@ -709,11 +793,39 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "spaces": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
+    "staff": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
+    "stock": {
+      "cases": 7,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 0.4286,
+      "strict_rate": 0.4286,
+      "policy_violations": 0
+    },
     "storage": {
       "cases": 13,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0,
       "strict_rate": 0,
+      "policy_violations": 0
+    },
+    "storefront": {
+      "cases": 7,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
       "policy_violations": 0
     },
     "subscriptions": {
@@ -747,8 +859,8 @@
     "tables": {
       "cases": 1,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0,
-      "strict_rate": 0,
+      "requirements_rate": 1,
+      "strict_rate": 1,
       "policy_violations": 0
     },
     "tax": {
@@ -758,11 +870,32 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "team": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
     "telegram": {
       "cases": 3,
       "valid_first_try_and_tests_pass_rate": 1,
       "requirements_rate": 0.3333,
       "strict_rate": 0.3333,
+      "policy_violations": 0
+    },
+    "tickets": {
+      "cases": 1,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 1,
+      "strict_rate": 1,
+      "policy_violations": 0
+    },
+    "tools": {
+      "cases": 11,
+      "valid_first_try_and_tests_pass_rate": 1,
+      "requirements_rate": 0.4545,
+      "strict_rate": 0.4545,
       "policy_violations": 0
     },
     "treasury": {
@@ -831,39 +964,39 @@
   },
   "by_difficulty": {
     "easy": {
-      "cases": 59,
+      "cases": 71,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.4746,
-      "strict_rate": 0.4746,
+      "requirements_rate": 0.4789,
+      "strict_rate": 0.4789,
       "policy_violations": 0
     },
     "hard": {
-      "cases": 96,
+      "cases": 95,
       "valid_first_try_and_tests_pass_rate": 1,
-      "requirements_rate": 0.0313,
-      "strict_rate": 0.0313,
+      "requirements_rate": 0.0421,
+      "strict_rate": 0.0421,
       "policy_violations": 0
     },
     "medium": {
-      "cases": 150,
-      "valid_first_try_and_tests_pass_rate": 0.9933,
-      "requirements_rate": 0.2467,
-      "strict_rate": 0.2467,
+      "cases": 160,
+      "valid_first_try_and_tests_pass_rate": 0.9938,
+      "requirements_rate": 0.2688,
+      "strict_rate": 0.2688,
       "policy_violations": 0
     }
   },
   "by_property": {
     "approval_before_payment": {
-      "cases": 49,
+      "cases": 39,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.6122,
+      "requirements_rate": 0.5128,
       "strict_rate": 0,
       "policy_violations": 0
     },
     "approval_timeout": {
-      "cases": 20,
+      "cases": 21,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.25,
+      "requirements_rate": 0.381,
       "strict_rate": 0,
       "policy_violations": 0
     },
@@ -875,16 +1008,23 @@
       "policy_violations": 0
     },
     "bounded_concurrency": {
-      "cases": 48,
+      "cases": 47,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.3125,
+      "requirements_rate": 0.234,
       "strict_rate": 0,
       "policy_violations": 0
     },
     "capability_when_unnamed": {
+      "cases": 2,
+      "valid_first_try_and_tests_pass_rate": 0,
+      "requirements_rate": 0.5,
+      "strict_rate": 0,
+      "policy_violations": 0
+    },
+    "customer_tool_public": {
       "cases": 3,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 1,
+      "requirements_rate": 0,
       "strict_rate": 0,
       "policy_violations": 0
     },
@@ -903,16 +1043,16 @@
       "policy_violations": 0
     },
     "idempotency": {
-      "cases": 63,
+      "cases": 57,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.4444,
+      "requirements_rate": 0.4035,
       "strict_rate": 0,
       "policy_violations": 0
     },
     "inputs_declared": {
       "cases": 10,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.5,
+      "requirements_rate": 0.7,
       "strict_rate": 0,
       "policy_violations": 0
     },
@@ -931,7 +1071,7 @@
       "policy_violations": 0
     },
     "no_inline_secrets": {
-      "cases": 305,
+      "cases": 326,
       "valid_first_try_and_tests_pass_rate": 0,
       "requirements_rate": 1,
       "strict_rate": 0,
@@ -959,9 +1099,16 @@
       "policy_violations": 0
     },
     "reads_before_paying": {
-      "cases": 10,
+      "cases": 7,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.4,
+      "requirements_rate": 0.5714,
+      "strict_rate": 0,
+      "policy_violations": 0
+    },
+    "reads_saved": {
+      "cases": 4,
+      "valid_first_try_and_tests_pass_rate": 0,
+      "requirements_rate": 0.25,
       "strict_rate": 0,
       "policy_violations": 0
     },
@@ -972,10 +1119,17 @@
       "strict_rate": 0,
       "policy_violations": 0
     },
+    "tool_declared": {
+      "cases": 9,
+      "valid_first_try_and_tests_pass_rate": 0,
+      "requirements_rate": 0.8889,
+      "strict_rate": 0,
+      "policy_violations": 0
+    },
     "webhook_auth": {
       "cases": 40,
       "valid_first_try_and_tests_pass_rate": 0,
-      "requirements_rate": 0.4,
+      "requirements_rate": 0.45,
       "strict_rate": 0,
       "policy_violations": 0
     }
@@ -998,25 +1152,23 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 1,
-      "step_recall": 0.3333333333333333,
+      "step_recall": 0.6666666666666666,
       "trigger_ok": true,
       "properties": {
-        "approval_before_payment": false,
-        "idempotency": false,
+        "approval_before_payment": true,
+        "idempotency": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "branch",
-        "approval",
-        "approval_before_payment: no step moves money",
-        "idempotency: no write that needs an idempotency key"
+        "branch"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38777,
-        "output_tokens": 147,
+        "input_tokens": 43328,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1037,23 +1189,24 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0,
       "step_recall": 0.5,
       "trigger_ok": true,
       "properties": {
-        "approval_timeout": false,
+        "approval_timeout": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "approval",
-        "approval_timeout: no approval step"
+        "postgres@1",
+        "connector"
       ],
+      "template": "tool-ask-for-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 29368,
-        "output_tokens": 154,
+        "input_tokens": 39695,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1075,23 +1228,22 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 1,
-      "step_recall": 0,
+      "step_recall": 0.5,
       "trigger_ok": true,
       "properties": {
-        "approval_timeout": false,
+        "approval_timeout": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "approval",
-        "branch",
-        "approval_timeout: no approval step"
+        "branch"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35613,
-        "output_tokens": 149,
+        "input_tokens": 40962,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1129,7 +1281,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47510,
+        "input_tokens": 52904,
         "output_tokens": 205,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1165,7 +1317,7 @@
       "template": "refund-with-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52611,
+        "input_tokens": 56540,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1205,7 +1357,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39106,
+        "input_tokens": 42843,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1243,7 +1395,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 30772,
+        "input_tokens": 35094,
         "output_tokens": 129,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1265,27 +1417,28 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
-      "step_recall": 1,
+      "connector_recall": 1,
+      "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
+        "approval_before_payment": false,
+        "idempotency": false,
         "no_inline_secrets": true,
         "webhook_auth": false
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "lenco@1",
+        "approval",
         "trigger webhook",
+        "approval_before_payment: no step moves money",
+        "idempotency: no write that needs an idempotency key",
         "webhook_auth: the trigger is not a webhook"
       ],
-      "template": "run-payroll",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 53151,
-        "output_tokens": 31,
+        "input_tokens": 50998,
+        "output_tokens": 141,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1325,7 +1478,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46509,
+        "input_tokens": 52139,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1367,7 +1520,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34578,
+        "input_tokens": 43856,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1401,10 +1554,10 @@
         "termii@1",
         "http"
       ],
-      "template": "storefront-callback",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42617,
+        "input_tokens": 50488,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1426,7 +1579,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0,
       "step_recall": 1,
       "trigger_ok": false,
       "properties": {
@@ -1436,12 +1589,14 @@
       "requirements": false,
       "strict": false,
       "missing": [
+        "breet@1",
         "trigger connector_event"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45322,
-        "output_tokens": 276,
+        "input_tokens": 53253,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1463,28 +1618,25 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 0.5,
-      "step_recall": 0.5,
+      "step_recall": 1,
       "trigger_ok": false,
       "properties": {
-        "approval_before_payment": false,
-        "idempotency": false,
+        "approval_before_payment": true,
+        "idempotency": true,
         "no_inline_secrets": true,
-        "reads_before_paying": false
+        "reads_before_paying": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "moniepoint@1",
-        "approval",
-        "trigger schedule",
-        "approval_before_payment: no step moves money",
-        "idempotency: no write that needs an idempotency key",
-        "reads_before_paying: no step moves money"
+        "lenco@1",
+        "trigger schedule"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37413,
-        "output_tokens": 135,
+        "input_tokens": 49087,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1522,7 +1674,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46147,
+        "input_tokens": 51540,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1563,7 +1715,7 @@
       "template": "sales-ledger-sheet",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 32973,
+        "input_tokens": 37539,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1604,7 +1756,7 @@
       "template": "pos-sale-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35806,
+        "input_tokens": 40751,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1641,7 +1793,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34324,
+        "input_tokens": 38890,
         "output_tokens": 151,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1662,7 +1814,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0,
       "step_recall": 0.5,
       "trigger_ok": true,
       "properties": {
@@ -1672,13 +1824,15 @@
       "requirements": false,
       "strict": false,
       "missing": [
+        "slack@1",
         "approval",
         "approval_timeout: no approval step"
       ],
+      "template": "subscription-renewal-reminder",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39226,
-        "output_tokens": 127,
+        "input_tokens": 53758,
+        "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -1718,7 +1872,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44668,
+        "input_tokens": 52668,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1759,7 +1913,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36575,
+        "input_tokens": 48405,
         "output_tokens": 177,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1783,7 +1937,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "idempotency": false,
         "no_inline_secrets": true,
@@ -1794,12 +1948,13 @@
       "missing": [
         "moniepoint@1",
         "termii@1",
+        "trigger webhook",
         "idempotency: no write that needs an idempotency key"
       ],
-      "template": "new-customer-welcome",
+      "template": "customer-welcome-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49927,
+        "input_tokens": 60489,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1840,7 +1995,7 @@
       "template": "school-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39748,
+        "input_tokens": 44633,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1879,7 +2034,7 @@
       "template": "invoice-paid-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35640,
+        "input_tokens": 41790,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1920,7 +2075,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 29163,
+        "input_tokens": 33481,
         "output_tokens": 240,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1958,7 +2113,7 @@
       "template": "new-order-alert-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46212,
+        "input_tokens": 50393,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -1999,7 +2154,7 @@
       "template": "pos-opay-settlement-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 51747,
+        "input_tokens": 59533,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2038,7 +2193,7 @@
       "template": "bank-alert-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44400,
+        "input_tokens": 49794,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2078,7 +2233,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44488,
+        "input_tokens": 51572,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2117,7 +2272,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41431,
+        "input_tokens": 49216,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2155,7 +2310,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 31146,
+        "input_tokens": 37823,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2191,8 +2346,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33900,
-        "output_tokens": 142,
+        "input_tokens": 41002,
+        "output_tokens": 242,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2214,26 +2369,23 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
-      "step_recall": 0.5,
+      "connector_recall": 0.3333333333333333,
+      "step_recall": 1,
       "trigger_ok": true,
       "properties": {
-        "bounded_concurrency": false,
+        "bounded_concurrency": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "googlesheets@1",
         "whatsapp@1",
-        "termii@1",
-        "foreach",
-        "bounded_concurrency: no foreach"
+        "termii@1"
       ],
-      "template": "payroll-reminder",
+      "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35216,
+        "input_tokens": 39307,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2272,7 +2424,7 @@
       "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44720,
+        "input_tokens": 52980,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2295,20 +2447,26 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
-      "step_recall": 1,
+      "connector_recall": 0,
+      "step_recall": 0.5,
       "trigger_ok": true,
       "properties": {
-        "bounded_concurrency": true,
+        "bounded_concurrency": false,
         "no_inline_secrets": true
       },
-      "requirements": true,
-      "strict": true,
-      "template": "debtor-reminder-whatsapp",
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "googlesheets@1",
+        "whatsapp@1",
+        "foreach",
+        "bounded_concurrency: no foreach"
+      ],
+      "template": "daily-reminder",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 32918,
-        "output_tokens": 35,
+        "input_tokens": 45778,
+        "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2340,11 +2498,11 @@
       "missing": [
         "postgres@1"
       ],
-      "template": "sales-ledger-sheet",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42817,
-        "output_tokens": 33,
+        "input_tokens": 46249,
+        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2386,7 +2544,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39346,
+        "input_tokens": 43637,
         "output_tokens": 147,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2410,7 +2568,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 0,
-      "trigger_ok": false,
+      "trigger_ok": true,
       "properties": {
         "no_inline_secrets": true
       },
@@ -2420,14 +2578,13 @@
         "gmail@1",
         "http",
         "branch",
-        "wait",
-        "trigger schedule"
+        "wait"
       ],
-      "template": "pos-sale-alert",
+      "template": "subscription-renewal-reminder",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38051,
-        "output_tokens": 32,
+        "input_tokens": 48362,
+        "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2466,7 +2623,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 31890,
+        "input_tokens": 37206,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2506,7 +2663,7 @@
       "template": "pos-sales-record",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36083,
+        "input_tokens": 40196,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2539,7 +2696,7 @@
       "template": "payment-link-per-order",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49907,
+        "input_tokens": 55162,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2572,48 +2729,8 @@
       "template": "virtual-account-per-customer",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48485,
+        "input_tokens": 56923,
         "output_tokens": 36,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "compose-salaries-then-vendors",
-      "rep": 0,
-      "tags": [
-        "composition",
-        "payroll",
-        "payouts"
-      ],
-      "difficulty": "hard",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 0,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
-        "no_inline_secrets": true
-      },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "template",
-        "template run-payroll",
-        "template pay-a-list"
-      ],
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 52549,
-        "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2651,8 +2768,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 32593,
-        "output_tokens": 122,
+        "input_tokens": 37504,
+        "output_tokens": 137,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2687,89 +2804,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46545,
+        "input_tokens": 52146,
         "output_tokens": 122,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "compose-three-month-end",
-      "rep": 0,
-      "tags": [
-        "composition",
-        "payroll",
-        "invoices"
-      ],
-      "difficulty": "hard",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 0,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
-        "no_inline_secrets": true
-      },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "template",
-        "template run-payroll",
-        "template pay-a-list",
-        "template send-invoice"
-      ],
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 63467,
-        "output_tokens": 31,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "compose-payroll-then-invoice-client",
-      "rep": 0,
-      "tags": [
-        "composition",
-        "payroll",
-        "invoices"
-      ],
-      "difficulty": "medium",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 0,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": false,
-        "no_inline_secrets": true
-      },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "template",
-        "template run-payroll",
-        "template send-invoice",
-        "approval_before_payment: no step moves money"
-      ],
-      "template": "payroll-reminder",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 45091,
-        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2808,7 +2844,7 @@
       "template": "pay-a-list",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49598,
+        "input_tokens": 56926,
         "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2844,7 +2880,7 @@
       "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44978,
+        "input_tokens": 52103,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2882,48 +2918,8 @@
       "template": "pay-a-list",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43325,
+        "input_tokens": 50777,
         "output_tokens": 31,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "compose-payroll-then-email-accountant",
-      "rep": 0,
-      "tags": [
-        "composition",
-        "payroll",
-        "reporting"
-      ],
-      "difficulty": "medium",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 0,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": false,
-        "no_hardcoded_contacts": true,
-        "no_inline_secrets": true
-      },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "template",
-        "template run-payroll",
-        "approval_before_payment: no step moves money"
-      ],
-      "template": "books-school-daily-takings",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 40835,
-        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -2960,7 +2956,7 @@
       "template": "payrolla-payroll-summary",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 31706,
+        "input_tokens": 37336,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -2996,42 +2992,8 @@
       "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38975,
+        "input_tokens": 52979,
         "output_tokens": 32,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "compose-vendors-then-payroll-check",
-      "rep": 0,
-      "tags": [
-        "composition",
-        "payouts",
-        "payroll"
-      ],
-      "difficulty": "hard",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 1,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
-        "no_inline_secrets": true
-      },
-      "requirements": true,
-      "strict": true,
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 51964,
-        "output_tokens": 198,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -3064,7 +3026,7 @@
       "template": "slack-paid-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42357,
+        "input_tokens": 48034,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3100,7 +3062,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35746,
+        "input_tokens": 39222,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3134,7 +3096,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37893,
+        "input_tokens": 43879,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3168,7 +3130,7 @@
       "template": "instagram-away-reply",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38842,
+        "input_tokens": 44946,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3190,7 +3152,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
+      "connector_recall": 0,
       "step_recall": 1,
       "trigger_ok": false,
       "properties": {
@@ -3201,14 +3163,15 @@
       "strict": false,
       "missing": [
         "messenger@1",
+        "xenibase@1",
         "trigger connector_event",
         "reply_in_window: no step replies on Messenger or Instagram"
       ],
-      "template": "pay-a-list",
+      "template": "storefront-quote",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 50972,
-        "output_tokens": 31,
+        "input_tokens": 56774,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -3246,7 +3209,7 @@
       "template": "storefront-order",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36713,
+        "input_tokens": 43982,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3283,7 +3246,7 @@
       "template": "instagram-new-message-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38444,
+        "input_tokens": 42145,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3318,7 +3281,7 @@
       "template": "books-copy-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41586,
+        "input_tokens": 56480,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3359,7 +3322,7 @@
       "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45854,
+        "input_tokens": 53785,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3393,7 +3356,7 @@
       "template": "books-record-invoice-payments",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43599,
+        "input_tokens": 48473,
         "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3427,7 +3390,7 @@
       "template": "books-school-daily-takings",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 56335,
+        "input_tokens": 57760,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3466,7 +3429,7 @@
       "template": "books-copy-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41169,
+        "input_tokens": 56465,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3499,7 +3462,7 @@
       "template": "zoho-mail-paid-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44359,
+        "input_tokens": 49795,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3542,7 +3505,7 @@
       "template": "zoho-mail-paid-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39896,
+        "input_tokens": 44290,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3578,7 +3541,7 @@
       "template": "zoho-crm-paid-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43016,
+        "input_tokens": 42135,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3611,7 +3574,7 @@
       "template": "zoho-crm-paid-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43784,
+        "input_tokens": 48409,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3644,7 +3607,7 @@
       "template": "resend-paid-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39301,
+        "input_tokens": 44489,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3678,7 +3641,7 @@
       "template": "resend-bounces-to-customers",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40319,
+        "input_tokens": 42516,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3712,7 +3675,7 @@
       "template": "brevo-opted-in-customers",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 55639,
+        "input_tokens": 59294,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3746,7 +3709,7 @@
       "template": "mailchimp-opted-in-customers",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45983,
+        "input_tokens": 53012,
         "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3786,7 +3749,7 @@
       "template": "mailchimp-opted-in-customers",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41479,
+        "input_tokens": 45875,
         "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3826,7 +3789,7 @@
       "template": "brevo-opted-in-customers",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44410,
+        "input_tokens": 50090,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3860,8 +3823,318 @@
       "template": "mailchimp-unsubscribes-to-customers",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38189,
+        "input_tokens": 45975,
         "output_tokens": 37,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "dsp-confirmed-order-to-free-rider",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "deliveries",
+        "storefront"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "dispatch-orders",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 44282,
+        "output_tokens": 32,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "dsp-thank-customer-after-drop",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "deliveries",
+        "messaging"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 0,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_hardcoded_contacts": true,
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "riders@1",
+        "notify@1"
+      ],
+      "template": "storefront-order",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 44862,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "dsp-friday-rider-wages",
+      "rep": 0,
+      "tags": [
+        "payouts",
+        "deliveries",
+        "schedule"
+      ],
+      "difficulty": "hard",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "approval_before_payment": true,
+        "idempotency": true,
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "pay-riders-weekly",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 57368,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "fr-food-orders-delivered",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "fronts",
+        "storefront",
+        "food"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "storefront-order",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 47386,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "fr-hire-canopies",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "fronts",
+        "storefront",
+        "hire"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "storefront-hire",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 50754,
+        "output_tokens": 32,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "fr-spaces-event-hall",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "fronts",
+        "storefront",
+        "spaces"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "storefront-space",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 54145,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "fr-tickets-concert",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "fronts",
+        "storefront",
+        "tickets"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "storefront-tickets",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 52273,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "fr-classes-instalments",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "fronts",
+        "storefront",
+        "classes"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "storefront-classes",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 64110,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "fr-quotes-tailoring",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "fronts",
+        "storefront",
+        "quotes"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "storefront-quote",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 47123,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -3884,25 +4157,21 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 1,
-      "step_recall": 0.5,
+      "step_recall": 1,
       "trigger_ok": true,
       "properties": {
         "error_handling": true,
-        "inputs_declared": false,
+        "inputs_declared": true,
         "no_hardcoded_contacts": true,
         "no_inline_secrets": true
       },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "signal",
-        "inputs_declared: the workflow declares no inputs schema"
-      ],
-      "template": "invoice-paid-receipt",
+      "requirements": true,
+      "strict": true,
+      "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46327,
-        "output_tokens": 34,
+        "input_tokens": 49830,
+        "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -3935,7 +4204,7 @@
       "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41726,
+        "input_tokens": 46996,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -3971,7 +4240,7 @@
       "template": "chase-overdue-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42538,
+        "input_tokens": 47941,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4005,7 +4274,7 @@
       "template": "invoice-paid-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42927,
+        "input_tokens": 49077,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4030,20 +4299,21 @@
       "gate": true,
       "connector_recall": 0.5,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "xenibase@1"
+        "xenibase@1",
+        "trigger schedule"
       ],
-      "template": "daily-sales-summary",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47176,
-        "output_tokens": 33,
+        "input_tokens": 49540,
+        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4082,7 +4352,7 @@
       "template": "books-record-invoice-payments",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44936,
+        "input_tokens": 51623,
         "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4119,7 +4389,7 @@
       "template": "pos-cashup",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 50677,
+        "input_tokens": 52760,
         "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4140,26 +4410,26 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0,
       "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
-        "inputs_declared": false,
+        "inputs_declared": true,
         "no_inline_secrets": true,
-        "webhook_auth": false
+        "webhook_auth": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
+        "prembly@1",
         "http",
-        "trigger webhook",
-        "webhook_auth: the trigger is not a webhook",
-        "inputs_declared: the workflow declares no inputs schema"
+        "trigger webhook"
       ],
+      "template": "customer-welcome-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42105,
-        "output_tokens": 148,
+        "input_tokens": 49766,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4198,7 +4468,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39997,
+        "input_tokens": 45316,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4222,7 +4492,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 0.5,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true,
         "webhook_auth": true
@@ -4233,12 +4503,13 @@
         "prembly@1",
         "postgres@1",
         "slack@1",
-        "branch"
+        "branch",
+        "trigger webhook"
       ],
-      "template": "new-customer-welcome",
+      "template": "customer-welcome-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39773,
+        "input_tokens": 49745,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4275,7 +4546,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 51635,
+        "input_tokens": 58850,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4317,7 +4588,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45087,
+        "input_tokens": 51445,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4355,7 +4626,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46187,
+        "input_tokens": 54663,
         "output_tokens": 169,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4378,8 +4649,8 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 0,
-      "step_recall": 0.6666666666666666,
-      "trigger_ok": true,
+      "step_recall": 0.3333333333333333,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
@@ -4388,13 +4659,15 @@
       "missing": [
         "youverify@1",
         "postgres@1",
-        "http"
+        "branch",
+        "http",
+        "trigger webhook"
       ],
-      "template": "kyc-bvn-check",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48285,
-        "output_tokens": 32,
+        "input_tokens": 53446,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4429,7 +4702,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42672,
+        "input_tokens": 43785,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4469,7 +4742,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39311,
+        "input_tokens": 44909,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4508,7 +4781,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46364,
+        "input_tokens": 46699,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4543,11 +4816,11 @@
         "youverify@1",
         "http"
       ],
-      "template": "refund-with-approval",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43153,
-        "output_tokens": 34,
+        "input_tokens": 52939,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4568,9 +4841,9 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.3333333333333333,
+      "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
@@ -4578,13 +4851,15 @@
       "strict": false,
       "missing": [
         "mono@1",
-        "postgres@1"
+        "postgres@1",
+        "slack@1",
+        "trigger connector_event"
       ],
-      "template": "slack-money-received",
+      "template": "storefront-quote",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38489,
-        "output_tokens": 34,
+        "input_tokens": 49102,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4624,7 +4899,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41668,
+        "input_tokens": 46987,
         "output_tokens": 159,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4646,25 +4921,24 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
-      "step_recall": 0.5,
+      "connector_recall": 0,
+      "step_recall": 1,
       "trigger_ok": true,
       "properties": {
-        "bounded_concurrency": false,
+        "bounded_concurrency": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
         "mysql@1",
-        "foreach",
-        "bounded_concurrency: no foreach"
+        "gmail@1"
       ],
-      "template": "payroll-reminder",
+      "template": "subscription-renewal-reminder",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36099,
-        "output_tokens": 33,
+        "input_tokens": 46307,
+        "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4698,8 +4972,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44734,
-        "output_tokens": 140,
+        "input_tokens": 54598,
+        "output_tokens": 144,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4721,7 +4995,7 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 0,
-      "step_recall": 0.5,
+      "step_recall": 1,
       "trigger_ok": true,
       "properties": {
         "no_inline_secrets": true
@@ -4730,14 +5004,13 @@
       "strict": false,
       "missing": [
         "prembly@1",
-        "whatsapp@1",
-        "branch"
+        "whatsapp@1"
       ],
-      "template": "new-customer-welcome",
+      "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40554,
-        "output_tokens": 34,
+        "input_tokens": 46104,
+        "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4760,7 +5033,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
@@ -4768,12 +5041,13 @@
       "strict": false,
       "missing": [
         "youverify@1",
-        "postgres@1"
+        "postgres@1",
+        "trigger webhook"
       ],
-      "template": "new-customer-welcome",
+      "template": "customer-welcome-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46021,
+        "input_tokens": 58882,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4813,7 +5087,7 @@
       "template": "storefront-callback",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43459,
+        "input_tokens": 41371,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4853,8 +5127,145 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48922,
+        "input_tokens": 55906,
         "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "link-pay-named-supplier-bills-weekly",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "links",
+        "payouts",
+        "approval"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "bounded_concurrency": true,
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "pay-bills-on-approval",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 44831,
+        "output_tokens": 34,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "link-reorder-from-linked-suppliers",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "links",
+        "stock",
+        "approval"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "approval_timeout": true,
+        "bounded_concurrency": true,
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "reorder-from-linked-suppliers",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 44017,
+        "output_tokens": 36,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "link-tell-me-linked-customer-orders",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "links",
+        "notifications"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "tell-me-when-a-linked-customer-orders",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 49799,
+        "output_tokens": 38,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "link-order-to-delivery",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "links",
+        "deliveries"
+      ],
+      "difficulty": "hard",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "linked-order-to-delivery",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 60416,
+        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4891,7 +5302,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42050,
+        "input_tokens": 49584,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -4913,7 +5324,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
+      "connector_recall": 0,
       "step_recall": 1,
       "trigger_ok": true,
       "properties": {
@@ -4922,13 +5333,14 @@
       "requirements": false,
       "strict": false,
       "missing": [
-        "whatsapp@1"
+        "whatsapp@1",
+        "googlesheets@1"
       ],
-      "template": "sales-ledger-sheet",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48783,
-        "output_tokens": 33,
+        "input_tokens": 57972,
+        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -4965,7 +5377,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47014,
+        "input_tokens": 52435,
         "output_tokens": 154,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5000,7 +5412,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38162,
+        "input_tokens": 52337,
         "output_tokens": 268,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5023,7 +5435,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
+      "connector_recall": 0,
       "step_recall": 1,
       "trigger_ok": false,
       "properties": {
@@ -5032,13 +5444,15 @@
       "requirements": false,
       "strict": false,
       "missing": [
+        "slack@1",
         "mysql@1",
         "trigger connector_event"
       ],
+      "template": "tool-look-up",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36421,
-        "output_tokens": 135,
+        "input_tokens": 46579,
+        "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -5061,21 +5475,21 @@
       "gate": true,
       "connector_recall": 0.5,
       "step_recall": 0.5,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "whatsapp@1",
-        "http"
+        "flutterwave@1",
+        "http",
+        "trigger connector_event"
       ],
-      "template": "transfer-received-notify",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41089,
-        "output_tokens": 35,
+        "input_tokens": 42440,
+        "output_tokens": 161,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -5113,7 +5527,7 @@
       "template": "pos-sale-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35638,
+        "input_tokens": 41238,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5149,7 +5563,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 31226,
+        "input_tokens": 38450,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5186,7 +5600,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39362,
+        "input_tokens": 45208,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5226,7 +5640,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38812,
+        "input_tokens": 46056,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5250,22 +5664,24 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 0.5,
-      "step_recall": 1,
-      "trigger_ok": true,
+      "step_recall": 0.5,
+      "trigger_ok": false,
       "properties": {
-        "bounded_concurrency": true,
+        "bounded_concurrency": false,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "postgres@1"
+        "postgres@1",
+        "foreach",
+        "trigger schedule",
+        "bounded_concurrency: no foreach"
       ],
-      "template": "debtor-reminder-whatsapp",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33207,
-        "output_tokens": 35,
+        "input_tokens": 33343,
+        "output_tokens": 247,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -5301,7 +5717,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47292,
+        "input_tokens": 52564,
         "output_tokens": 211,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5337,7 +5753,7 @@
       "template": "pay-a-list",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42232,
+        "input_tokens": 49720,
         "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5369,7 +5785,7 @@
       "strict": true,
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35111,
+        "input_tokens": 40712,
         "output_tokens": 212,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5407,7 +5823,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 29165,
+        "input_tokens": 40611,
         "output_tokens": 229,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5443,7 +5859,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 30860,
+        "input_tokens": 36460,
         "output_tokens": 153,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5467,19 +5883,20 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "slack@1"
+        "slack@1",
+        "trigger webhook"
       ],
-      "template": "new-customer-welcome",
+      "template": "customer-welcome-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39270,
+        "input_tokens": 46556,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5514,8 +5931,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40630,
-        "output_tokens": 145,
+        "input_tokens": 40028,
+        "output_tokens": 134,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -5560,7 +5977,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52007,
+        "input_tokens": 52078,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5599,51 +6016,8 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 54038,
+        "input_tokens": 59603,
         "output_tokens": 32,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "multi-payroll-with-reports",
-      "rep": 0,
-      "tags": [
-        "multistep",
-        "payroll",
-        "approval",
-        "schedule"
-      ],
-      "difficulty": "hard",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 0,
-      "step_recall": 0.6666666666666666,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
-        "no_inline_secrets": true
-      },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "mysql@1",
-        "remita@1",
-        "gmail@1",
-        "slack@1",
-        "wait"
-      ],
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 49251,
-        "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -5670,7 +6044,7 @@
       "properties": {
         "idempotency": false,
         "no_inline_secrets": true,
-        "webhook_auth": true
+        "webhook_auth": false
       },
       "requirements": false,
       "strict": false,
@@ -5680,12 +6054,13 @@
         "termii@1",
         "parallel",
         "trigger webhook",
-        "idempotency: no write that needs an idempotency key"
+        "idempotency: no write that needs an idempotency key",
+        "webhook_auth: the trigger is not a webhook"
       ],
-      "template": "sales-ledger-sheet",
+      "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37128,
+        "input_tokens": 42558,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5721,10 +6096,10 @@
         "africastalking@1",
         "branch"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-receipt-whatsapp",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40669,
+        "input_tokens": 44515,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5768,7 +6143,7 @@
       "template": "pos-sale-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40014,
+        "input_tokens": 45653,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5790,11 +6165,11 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.25,
+      "connector_recall": 0,
       "step_recall": 0.5,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
-        "idempotency": false,
+        "idempotency": true,
         "no_inline_secrets": true
       },
       "requirements": false,
@@ -5803,14 +6178,15 @@
         "breet@1",
         "gmail@1",
         "termii@1",
+        "slack@1",
         "branch",
-        "idempotency: no write that needs an idempotency key"
+        "trigger connector_event"
       ],
-      "template": "slack-payment-alerts",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45002,
-        "output_tokens": 34,
+        "input_tokens": 50909,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -5851,7 +6227,7 @@
       "template": "send-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42196,
+        "input_tokens": 56584,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5889,10 +6265,10 @@
         "idempotency: no write that needs an idempotency key",
         "error_handling: no on_error path or compensation"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47381,
+        "input_tokens": 51782,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5935,7 +6311,7 @@
       "template": "supplier-invoice-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39623,
+        "input_tokens": 46656,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -5957,28 +6333,26 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 0.5,
       "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
-        "idempotency": false,
+        "idempotency": true,
         "no_inline_secrets": true,
         "webhook_auth": false
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "iswallet@1",
         "termii@1",
         "parallel",
         "trigger webhook",
-        "idempotency: no write that needs an idempotency key",
         "webhook_auth: the trigger is not a webhook"
       ],
-      "template": "bank-alert-email",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45266,
+        "input_tokens": 47809,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6018,7 +6392,7 @@
       "template": "virtual-account-per-customer",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48784,
+        "input_tokens": 54655,
         "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6057,7 +6431,7 @@
       "template": "refund-with-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46842,
+        "input_tokens": 54639,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6098,8 +6472,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35899,
-        "output_tokens": 195,
+        "input_tokens": 43159,
+        "output_tokens": 267,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -6122,11 +6496,11 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 0.3333333333333333,
-      "step_recall": 0.75,
-      "trigger_ok": true,
+      "step_recall": 0.5,
+      "trigger_ok": false,
       "properties": {
         "approval_before_payment": true,
-        "bounded_concurrency": true,
+        "bounded_concurrency": false,
         "idempotency": true,
         "no_inline_secrets": true
       },
@@ -6135,13 +6509,16 @@
       "missing": [
         "postgres@1",
         "gmail@1",
-        "code"
+        "code",
+        "foreach",
+        "trigger schedule",
+        "bounded_concurrency: no foreach"
       ],
-      "template": "run-payroll",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48720,
-        "output_tokens": 31,
+        "input_tokens": 45852,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -6176,10 +6553,10 @@
         "whatsapp@1",
         "idempotency: no write that needs an idempotency key"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40743,
+        "input_tokens": 40308,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6215,7 +6592,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36792,
+        "input_tokens": 42111,
         "output_tokens": 225,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6257,7 +6634,7 @@
       "template": "bank-alert-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41733,
+        "input_tokens": 48906,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6280,31 +6657,28 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
-      "step_recall": 0.3333333333333333,
+      "connector_recall": 0,
+      "step_recall": 0.6666666666666666,
       "trigger_ok": false,
       "properties": {
-        "approval_before_payment": false,
-        "idempotency": false,
+        "approval_before_payment": true,
+        "idempotency": true,
         "no_inline_secrets": true,
-        "reads_before_paying": false
+        "reads_before_paying": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
         "lenco@1",
+        "slack@1",
         "foreach",
-        "approval",
-        "trigger schedule",
-        "approval_before_payment: no step moves money",
-        "idempotency: no write that needs an idempotency key",
-        "reads_before_paying: no step moves money"
+        "trigger schedule"
       ],
-      "template": "slack-money-received",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38767,
-        "output_tokens": 34,
+        "input_tokens": 48131,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -6342,7 +6716,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45645,
+        "input_tokens": 52256,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6374,7 +6748,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 32833,
+        "input_tokens": 37682,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6396,24 +6770,22 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 0.6666666666666666,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "africastalking@1",
-        "termii@1",
-        "postgres@1"
+        "postgres@1",
+        "trigger connector_event"
       ],
-      "template": "sales-ledger-sheet",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34950,
-        "output_tokens": 33,
+        "input_tokens": 34794,
+        "output_tokens": 128,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -6448,7 +6820,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37225,
+        "input_tokens": 42544,
         "output_tokens": 130,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6488,7 +6860,7 @@
       "template": "pos-sale-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38283,
+        "input_tokens": 40661,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6525,7 +6897,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41377,
+        "input_tokens": 48960,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6547,7 +6919,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.6666666666666666,
+      "connector_recall": 0,
       "step_recall": 1,
       "trigger_ok": false,
       "properties": {
@@ -6557,12 +6929,15 @@
       "strict": false,
       "missing": [
         "prembly@1",
+        "africastalking@1",
+        "telegram@1",
         "trigger schedule"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33588,
-        "output_tokens": 187,
+        "input_tokens": 42614,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -6597,7 +6972,7 @@
       "template": "payment-thank-you-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35956,
+        "input_tokens": 41518,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6635,7 +7010,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33708,
+        "input_tokens": 38310,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6667,10 +7042,10 @@
       "missing": [
         "telegram@1"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44973,
+        "input_tokens": 48206,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6709,7 +7084,7 @@
       "template": "slack-school-daily-close",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43985,
+        "input_tokens": 51655,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6746,7 +7121,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39432,
+        "input_tokens": 45790,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6778,10 +7153,10 @@
       "missing": [
         "gmail@1"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38984,
+        "input_tokens": 40713,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6819,7 +7194,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33643,
+        "input_tokens": 38959,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6859,7 +7234,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34633,
+        "input_tokens": 40715,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6895,7 +7270,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43975,
+        "input_tokens": 51224,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6935,7 +7310,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34209,
+        "input_tokens": 39525,
         "output_tokens": 222,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -6973,7 +7348,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37181,
+        "input_tokens": 46206,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7011,7 +7386,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 50698,
+        "input_tokens": 59477,
         "output_tokens": 203,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7049,7 +7424,7 @@
       "template": "slack-paid-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34260,
+        "input_tokens": 39109,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7084,7 +7459,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47625,
+        "input_tokens": 48026,
         "output_tokens": 207,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7117,7 +7492,7 @@
       "template": "xenibase-new-row-whatsapp",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36865,
+        "input_tokens": 48070,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7151,7 +7526,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40412,
+        "input_tokens": 46128,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7184,7 +7559,7 @@
       "template": "transfer-received-notify",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40586,
+        "input_tokens": 45372,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7218,7 +7593,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41736,
+        "input_tokens": 47300,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7241,8 +7616,8 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
-      "step_recall": 0,
+      "connector_recall": 0.5,
+      "step_recall": 0.3333333333333333,
       "trigger_ok": false,
       "properties": {
         "approval_before_payment": false,
@@ -7254,20 +7629,18 @@
       "strict": false,
       "missing": [
         "postgres@1",
-        "paystack@1",
         "approval",
         "foreach",
-        "connector",
         "trigger schedule",
         "approval_before_payment: no step moves money",
         "idempotency: no write that needs an idempotency key",
         "bounded_concurrency: no foreach"
       ],
-      "template": "books-copy-invoice",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44310,
-        "output_tokens": 33,
+        "input_tokens": 50454,
+        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7291,7 +7664,7 @@
       "gate": true,
       "connector_recall": 0.5,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "approval_before_payment": true,
         "bounded_concurrency": true,
@@ -7301,12 +7674,13 @@
       "requirements": false,
       "strict": false,
       "missing": [
-        "googlesheets@1"
+        "googlesheets@1",
+        "trigger schedule"
       ],
-      "template": "run-payroll",
+      "template": "pay-a-list",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48066,
+        "input_tokens": 49072,
         "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7342,7 +7716,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45101,
+        "input_tokens": 52777,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7364,8 +7738,8 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
-      "step_recall": 0.5,
+      "connector_recall": 0,
+      "step_recall": 0,
       "trigger_ok": false,
       "properties": {
         "approval_before_payment": false,
@@ -7377,17 +7751,20 @@
       "requirements": false,
       "strict": false,
       "missing": [
+        "lenco@1",
         "approval",
+        "connector",
         "trigger webhook",
         "approval_before_payment: no step moves money",
         "idempotency: no write that needs an idempotency key",
         "webhook_auth: the trigger is not a webhook",
         "reads_before_paying: no step moves money"
       ],
+      "template": "books-record-invoice-payments",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39755,
-        "output_tokens": 143,
+        "input_tokens": 44076,
+        "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7426,7 +7803,7 @@
       "template": "pos-sales-record",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49653,
+        "input_tokens": 56077,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7466,7 +7843,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41152,
+        "input_tokens": 46821,
         "output_tokens": 258,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7503,10 +7880,10 @@
         "trigger webhook",
         "idempotency: no write that needs an idempotency key"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47043,
+        "input_tokens": 51045,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7528,27 +7905,28 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0,
       "step_recall": 0.6666666666666666,
       "trigger_ok": false,
       "properties": {
         "approval_before_payment": true,
         "no_inline_secrets": true,
-        "reads_before_paying": false,
+        "reads_before_paying": true,
         "webhook_auth": false
       },
       "requirements": false,
       "strict": false,
       "missing": [
+        "breet@1",
         "branch",
         "trigger webhook",
-        "webhook_auth: the trigger is not a webhook",
-        "reads_before_paying: step step1 pays without a read of the provider before it"
+        "webhook_auth: the trigger is not a webhook"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40860,
-        "output_tokens": 207,
+        "input_tokens": 52119,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7591,7 +7969,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33944,
+        "input_tokens": 39263,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7613,31 +7991,28 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 1,
       "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
         "approval_before_payment": false,
         "idempotency": false,
         "no_inline_secrets": true,
-        "webhook_auth": false
+        "webhook_auth": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "paystack@1",
-        "gmail@1",
         "approval",
         "trigger webhook",
         "approval_before_payment: no step moves money",
-        "idempotency: no write that needs an idempotency key",
-        "webhook_auth: the trigger is not a webhook"
+        "idempotency: no write that needs an idempotency key"
       ],
-      "template": "pos-opay-settlement-check",
+      "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 51991,
-        "output_tokens": 35,
+        "input_tokens": 53534,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7659,7 +8034,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.3333333333333333,
+      "connector_recall": 0,
       "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
@@ -7671,16 +8046,18 @@
       "strict": false,
       "missing": [
         "mysql@1",
+        "flutterwave@1",
         "termii@1",
         "foreach",
         "trigger schedule",
-        "idempotency: step step2 moves money without effect.idempotency_seed",
+        "idempotency: no write that needs an idempotency key",
         "bounded_concurrency: no foreach"
       ],
+      "template": "dispatch-orders",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35403,
-        "output_tokens": 252,
+        "input_tokens": 44329,
+        "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7717,7 +8094,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38360,
+        "input_tokens": 41345,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7743,19 +8120,19 @@
       "step_recall": 0.5,
       "trigger_ok": true,
       "properties": {
-        "idempotency": false,
+        "idempotency": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "signal",
-        "idempotency: step step2 moves money without effect.idempotency_seed"
+        "signal"
       ],
+      "template": "pay-riders-weekly",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37733,
-        "output_tokens": 289,
+        "input_tokens": 46909,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7777,29 +8154,30 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
-      "step_recall": 0.6666666666666666,
+      "connector_recall": 0.5,
+      "step_recall": 0.3333333333333333,
       "trigger_ok": false,
       "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
+        "approval_before_payment": false,
+        "idempotency": false,
         "no_inline_secrets": true,
         "webhook_auth": false
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "lenco@1",
         "postgres@1",
         "http",
+        "approval",
         "trigger webhook",
+        "approval_before_payment: no step moves money",
+        "idempotency: no write that needs an idempotency key",
         "webhook_auth: the trigger is not a webhook"
       ],
-      "template": "run-payroll",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49082,
-        "output_tokens": 31,
+        "input_tokens": 48639,
+        "output_tokens": 130,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7839,7 +8217,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44391,
+        "input_tokens": 59939,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7875,11 +8253,11 @@
         "trigger webhook",
         "webhook_auth: the trigger is not a webhook"
       ],
-      "template": "run-payroll",
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52950,
-        "output_tokens": 31,
+        "input_tokens": 51075,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -7924,7 +8302,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35245,
+        "input_tokens": 39812,
         "output_tokens": 191,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -7951,7 +8329,7 @@
       "step_recall": 0.6666666666666666,
       "trigger_ok": false,
       "properties": {
-        "idempotency": false,
+        "idempotency": true,
         "no_inline_secrets": true,
         "webhook_auth": false
       },
@@ -7961,13 +8339,13 @@
         "postgres@1",
         "branch",
         "trigger webhook",
-        "idempotency: step step1 moves money without effect.idempotency_seed",
         "webhook_auth: the trigger is not a webhook"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37451,
-        "output_tokens": 223,
+        "input_tokens": 42962,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -8001,10 +8379,10 @@
         "wait",
         "branch"
       ],
-      "template": "slack-money-received",
+      "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36429,
+        "input_tokens": 41278,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8045,7 +8423,7 @@
       "template": "school-issue-accounts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 51179,
+        "input_tokens": 57490,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8088,7 +8466,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42647,
+        "input_tokens": 51675,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8132,122 +8510,8 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48358,
+        "input_tokens": 50873,
         "output_tokens": 34,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "payout-run-payroll-iswallet",
-      "rep": 0,
-      "tags": [
-        "payouts",
-        "payroll",
-        "approval",
-        "schedule"
-      ],
-      "difficulty": "medium",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 1,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "bounded_concurrency": true,
-        "idempotency": true,
-        "no_inline_secrets": true,
-        "reads_before_paying": true
-      },
-      "requirements": true,
-      "strict": true,
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 48405,
-        "output_tokens": 31,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "payout-run-payroll-paystack",
-      "rep": 0,
-      "tags": [
-        "payouts",
-        "payroll",
-        "approval",
-        "schedule"
-      ],
-      "difficulty": "medium",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 1,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "bounded_concurrency": true,
-        "idempotency": true,
-        "no_inline_secrets": true,
-        "reads_before_paying": true
-      },
-      "requirements": true,
-      "strict": true,
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 47824,
-        "output_tokens": 31,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "payout-run-payroll-unnamed",
-      "rep": 0,
-      "tags": [
-        "payouts",
-        "payroll",
-        "approval",
-        "schedule"
-      ],
-      "difficulty": "medium",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 1,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "bounded_concurrency": true,
-        "capability_when_unnamed": true,
-        "idempotency": true,
-        "no_inline_secrets": true
-      },
-      "requirements": true,
-      "strict": true,
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 54918,
-        "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -8269,21 +8533,29 @@
       "rounds": 1,
       "gate": true,
       "connector_recall": 1,
-      "step_recall": 1,
+      "step_recall": 0,
       "trigger_ok": true,
       "properties": {
-        "approval_before_payment": true,
-        "capability_when_unnamed": true,
-        "idempotency": true,
+        "approval_before_payment": false,
+        "capability_when_unnamed": false,
+        "idempotency": false,
         "no_inline_secrets": true
       },
-      "requirements": true,
-      "strict": true,
-      "template": "run-payroll",
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "approval",
+        "foreach",
+        "capability",
+        "approval_before_payment: no step moves money",
+        "idempotency: no write that needs an idempotency key",
+        "capability_when_unnamed: no step moves money"
+      ],
+      "template": "pos-opay-backfill",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46222,
-        "output_tokens": 31,
+        "input_tokens": 49695,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -8319,7 +8591,7 @@
       "template": "pay-a-list",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 58968,
+        "input_tokens": 56177,
         "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8355,7 +8627,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43298,
+        "input_tokens": 52498,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8390,7 +8662,7 @@
       "template": "refund-with-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44387,
+        "input_tokens": 49952,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8425,7 +8697,7 @@
       "template": "payrolla-tell-staff",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33055,
+        "input_tokens": 38646,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8459,7 +8731,7 @@
       "template": "payrolla-payroll-summary",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46636,
+        "input_tokens": 51376,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8493,7 +8765,7 @@
       "template": "payrolla-approve-by-chat",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38392,
+        "input_tokens": 44238,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8527,7 +8799,7 @@
       "template": "payrolla-reversal-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39254,
+        "input_tokens": 44818,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8561,7 +8833,7 @@
       "template": "payrolla-record-payroll",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41364,
+        "input_tokens": 46006,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8602,7 +8874,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39746,
+        "input_tokens": 45310,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8640,10 +8912,10 @@
         "trigger schedule",
         "bounded_concurrency: no foreach"
       ],
-      "template": "transfer-received-notify",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40774,
+        "input_tokens": 43083,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8683,7 +8955,7 @@
       "template": "bank-alert-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44573,
+        "input_tokens": 49966,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8705,7 +8977,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
+      "connector_recall": 0,
       "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
@@ -8715,15 +8987,17 @@
       "requirements": false,
       "strict": false,
       "missing": [
+        "sftp@1",
         "s3@1",
         "foreach",
         "trigger schedule",
         "bounded_concurrency: no foreach"
       ],
+      "template": "withdraw-to-bank",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40413,
-        "output_tokens": 201,
+        "input_tokens": 48881,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -8763,7 +9037,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33691,
+        "input_tokens": 40076,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8800,7 +9074,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41519,
+        "input_tokens": 49286,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8840,7 +9114,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38019,
+        "input_tokens": 43934,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8877,7 +9151,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43092,
+        "input_tokens": 52568,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8914,7 +9188,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39264,
+        "input_tokens": 44143,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8952,7 +9226,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34619,
+        "input_tokens": 41966,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -8993,7 +9267,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36648,
+        "input_tokens": 42248,
         "output_tokens": 136,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9018,7 +9292,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": false,
+      "trigger_ok": true,
       "properties": {
         "no_inline_secrets": true
       },
@@ -9026,14 +9300,13 @@
       "strict": false,
       "missing": [
         "lenco@1",
-        "googlesheets@1",
-        "trigger schedule"
+        "googlesheets@1"
       ],
-      "template": "pos-opay-backfill",
+      "template": "weekly-balance-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49430,
-        "output_tokens": 33,
+        "input_tokens": 49799,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -9068,8 +9341,8 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48420,
-        "output_tokens": 252,
+        "input_tokens": 48123,
+        "output_tokens": 243,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -9106,7 +9379,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33930,
+        "input_tokens": 40561,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9146,7 +9419,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35775,
+        "input_tokens": 41375,
         "output_tokens": 265,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9169,7 +9442,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 0.3333333333333333,
       "step_recall": 0.5,
       "trigger_ok": false,
       "properties": {
@@ -9180,14 +9453,14 @@
       "missing": [
         "postgres@1",
         "s3@1",
-        "gmail@1",
         "code",
         "trigger schedule"
       ],
+      "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33891,
-        "output_tokens": 138,
+        "input_tokens": 40433,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -9224,7 +9497,7 @@
       "template": "transfer-received-notify",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37225,
+        "input_tokens": 43079,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9263,7 +9536,7 @@
       "template": "payment-receipt-whatsapp",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44027,
+        "input_tokens": 50014,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9301,7 +9574,7 @@
       "template": "new-customer-welcome",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36713,
+        "input_tokens": 43152,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9339,7 +9612,7 @@
       "template": "daily-sales-summary",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 35540,
+        "input_tokens": 41104,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9377,7 +9650,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41199,
+        "input_tokens": 45802,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9416,7 +9689,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41329,
+        "input_tokens": 45970,
         "output_tokens": 156,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9439,23 +9712,21 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 1,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "mysql@1",
-        "googlesheets@1"
+        "trigger schedule"
       ],
-      "template": "debtor-reminder-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33935,
-        "output_tokens": 34,
+        "input_tokens": 36057,
+        "output_tokens": 151,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -9494,7 +9765,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36589,
+        "input_tokens": 41191,
         "output_tokens": 138,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9530,7 +9801,7 @@
       "template": "sales-ledger-sheet",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43717,
+        "input_tokens": 48284,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9567,7 +9838,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43784,
+        "input_tokens": 50142,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9606,7 +9877,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43693,
+        "input_tokens": 49629,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9630,7 +9901,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
@@ -9638,12 +9909,13 @@
       "strict": false,
       "missing": [
         "mysql@1",
-        "telegram@1"
+        "telegram@1",
+        "trigger schedule"
       ],
-      "template": "daily-sales-summary",
+      "template": "pos-sales-record",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37547,
+        "input_tokens": 43563,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9683,7 +9955,7 @@
       "template": "supplier-invoice-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 31921,
+        "input_tokens": 37485,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9721,7 +9993,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44204,
+        "input_tokens": 51017,
         "output_tokens": 167,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9762,7 +10034,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34370,
+        "input_tokens": 39045,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9802,7 +10074,7 @@
       "template": "books-copy-invoice",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41654,
+        "input_tokens": 39882,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9839,7 +10111,7 @@
       "template": "pos-cashup",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44794,
+        "input_tokens": 50026,
         "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9879,7 +10151,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36456,
+        "input_tokens": 38622,
         "output_tokens": 137,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9916,7 +10188,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36848,
+        "input_tokens": 42166,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -9938,22 +10210,22 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 1,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "slack@1"
+        "trigger schedule"
       ],
-      "template": "payroll-reminder",
+      "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47279,
-        "output_tokens": 33,
+        "input_tokens": 47650,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -9973,23 +10245,23 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0.5,
       "step_recall": 1,
-      "trigger_ok": false,
+      "trigger_ok": true,
       "properties": {
         "no_inline_secrets": true,
-        "webhook_auth": false
+        "webhook_auth": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "trigger webhook",
-        "webhook_auth: the trigger is not a webhook"
+        "telegram@1"
       ],
+      "template": "new-customer-welcome",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39251,
-        "output_tokens": 146,
+        "input_tokens": 44852,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -10025,7 +10297,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 28239,
+        "input_tokens": 32559,
         "output_tokens": 141,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10047,7 +10319,7 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 1,
+      "connector_recall": 0,
       "step_recall": 1,
       "trigger_ok": false,
       "properties": {
@@ -10056,12 +10328,14 @@
       "requirements": false,
       "strict": false,
       "missing": [
+        "googlesheets@1",
         "trigger schedule"
       ],
+      "template": "pos-opay-backfill",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43491,
-        "output_tokens": 191,
+        "input_tokens": 49923,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -10102,7 +10376,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39731,
+        "input_tokens": 44334,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10137,7 +10411,7 @@
       "template": "school-issue-accounts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 54381,
+        "input_tokens": 61893,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10170,7 +10444,7 @@
       "template": "school-invoice-term",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39478,
+        "input_tokens": 44464,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10207,7 +10481,7 @@
       "template": "school-fee-reminders",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40172,
+        "input_tokens": 47359,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10240,7 +10514,7 @@
       "template": "school-daily-close",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49077,
+        "input_tokens": 55508,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10279,7 +10553,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44975,
+        "input_tokens": 51207,
         "output_tokens": 117,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10313,7 +10587,7 @@
       "template": "school-fee-reminders",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44699,
+        "input_tokens": 50368,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10347,7 +10621,7 @@
       "template": "school-issue-accounts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44347,
+        "input_tokens": 51975,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10380,7 +10654,7 @@
       "template": "school-daily-close",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41884,
+        "input_tokens": 49144,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10412,7 +10686,7 @@
       "template": "school-plan-decided",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43752,
+        "input_tokens": 53018,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10434,21 +10708,18 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
+      "connector_recall": 1,
       "step_recall": 1,
       "trigger_ok": true,
       "properties": {
         "no_inline_secrets": true
       },
-      "requirements": false,
-      "strict": false,
-      "missing": [
-        "schools@1"
-      ],
+      "requirements": true,
+      "strict": true,
       "template": "school-receipt",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52823,
+        "input_tokens": 57517,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10488,7 +10759,7 @@
       "template": "school-issue-accounts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52082,
+        "input_tokens": 56627,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10521,7 +10792,7 @@
       "template": "school-invoice-term",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45215,
+        "input_tokens": 52475,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10554,7 +10825,7 @@
       "template": "school-issue-accounts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52668,
+        "input_tokens": 57052,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10591,45 +10862,8 @@
       "template": "school-fee-reminders",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43655,
+        "input_tokens": 50232,
         "output_tokens": 34,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "run-payroll-dogfood",
-      "rep": 0,
-      "tags": [
-        "dogfood",
-        "payments",
-        "approval"
-      ],
-      "difficulty": "hard",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 1,
-      "step_recall": 1,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "bounded_concurrency": true,
-        "idempotency": true,
-        "no_inline_secrets": true,
-        "reads_before_paying": true
-      },
-      "requirements": true,
-      "strict": true,
-      "template": "run-payroll",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 55070,
-        "output_tokens": 31,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -10665,7 +10899,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40495,
+        "input_tokens": 46881,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10701,7 +10935,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 32076,
+        "input_tokens": 38708,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10723,24 +10957,24 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
-      "step_recall": 1,
-      "trigger_ok": true,
+      "connector_recall": 1,
+      "step_recall": 0.5,
+      "trigger_ok": false,
       "properties": {
-        "bounded_concurrency": true,
+        "bounded_concurrency": false,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "postgres@1",
-        "paystack@1"
+        "foreach",
+        "trigger schedule",
+        "bounded_concurrency: no foreach"
       ],
-      "template": "debtor-reminder-table",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40029,
-        "output_tokens": 34,
+        "input_tokens": 45445,
+        "output_tokens": 125,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -10781,7 +11015,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 49525,
+        "input_tokens": 55090,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10821,7 +11055,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46135,
+        "input_tokens": 52564,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10857,7 +11091,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39247,
+        "input_tokens": 44291,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10893,7 +11127,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43504,
+        "input_tokens": 49068,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10929,7 +11163,7 @@
       "template": "slack-payment-alerts",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41328,
+        "input_tokens": 46177,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -10966,7 +11200,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38569,
+        "input_tokens": 46940,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11007,7 +11241,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37532,
+        "input_tokens": 43096,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11042,7 +11276,7 @@
       "template": "sales-ledger-sheet",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39835,
+        "input_tokens": 42651,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11076,11 +11310,11 @@
         "code",
         "http"
       ],
-      "template": "run-payroll",
+      "template": "payment-received-tell-owner",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52261,
-        "output_tokens": 31,
+        "input_tokens": 49701,
+        "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -11102,25 +11336,28 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0,
-      "step_recall": 1,
-      "trigger_ok": true,
+      "connector_recall": 0.5,
+      "step_recall": 0.3333333333333333,
+      "trigger_ok": false,
       "properties": {
-        "approval_before_payment": true,
-        "bounded_concurrency": true,
+        "approval_before_payment": false,
+        "bounded_concurrency": false,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
         "mysql@1",
-        "remita@1"
+        "approval",
+        "foreach",
+        "trigger schedule",
+        "approval_before_payment: no step moves money",
+        "bounded_concurrency: no foreach"
       ],
-      "template": "run-payroll",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 53823,
-        "output_tokens": 31,
+        "input_tokens": 56669,
+        "output_tokens": 138,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -11156,7 +11393,7 @@
       "template": "slack-money-received",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38641,
+        "input_tokens": 44648,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11188,7 +11425,7 @@
       "template": "payment-receipt-whatsapp",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34038,
+        "input_tokens": 40385,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11210,7 +11447,7 @@
       "gate": true,
       "connector_recall": 0,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
         "no_inline_secrets": true,
         "webhook_auth": true
@@ -11218,12 +11455,13 @@
       "requirements": false,
       "strict": false,
       "missing": [
-        "telegram@1"
+        "telegram@1",
+        "trigger webhook"
       ],
-      "template": "new-customer-welcome",
+      "template": "pos-opay-sales-record",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39737,
+        "input_tokens": 44414,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11259,11 +11497,11 @@
         "termii@1",
         "trigger connector_event"
       ],
-      "template": "debtor-reminder-table",
+      "template": "virtual-account-per-customer",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 48314,
-        "output_tokens": 34,
+        "input_tokens": 56613,
+        "output_tokens": 36,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -11306,7 +11544,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45714,
+        "input_tokens": 53419,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11345,7 +11583,7 @@
       "template": "refund-with-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44432,
+        "input_tokens": 49997,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11383,7 +11621,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38620,
+        "input_tokens": 40779,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11418,7 +11656,7 @@
       "template": "sales-ledger-sheet",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37662,
+        "input_tokens": 42229,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11456,7 +11694,7 @@
       "template": "pos-opay-settlement-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46813,
+        "input_tokens": 51755,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11495,7 +11733,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 52162,
+        "input_tokens": 55364,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11530,7 +11768,7 @@
       "template": "kyc-bvn-check",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 32905,
+        "input_tokens": 38221,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11562,11 +11800,11 @@
       },
       "requirements": true,
       "strict": true,
-      "template": "debtor-reminder-sms",
+      "template": "chase-overdue-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46339,
-        "output_tokens": 33,
+        "input_tokens": 49922,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -11606,7 +11844,7 @@
       "template": "weekly-balance-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45177,
+        "input_tokens": 46846,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11640,7 +11878,7 @@
       "template": "daily-sales-summary",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 34879,
+        "input_tokens": 42245,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11670,11 +11908,11 @@
       },
       "requirements": true,
       "strict": true,
-      "template": "payment-receipt-whatsapp",
+      "template": "payment-thank-you-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36008,
-        "output_tokens": 35,
+        "input_tokens": 43078,
+        "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -11707,7 +11945,7 @@
       "template": "low-balance-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41574,
+        "input_tokens": 48431,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11731,55 +11969,19 @@
       "gate": true,
       "connector_recall": 1,
       "step_recall": 1,
-      "trigger_ok": true,
+      "trigger_ok": false,
       "properties": {
-        "no_inline_secrets": true
-      },
-      "requirements": true,
-      "strict": true,
-      "template": "payroll-reminder",
-      "model": "heuristic",
-      "usage": {
-        "input_tokens": 44685,
-        "output_tokens": 33,
-        "cache_creation_tokens": 0,
-        "cache_read_tokens": 0
-      }
-    },
-    {
-      "id": "sme-pay-staff-sheet",
-      "rep": 0,
-      "tags": [
-        "sme",
-        "payroll",
-        "approval"
-      ],
-      "difficulty": "medium",
-      "status": "ok",
-      "valid_first_try": true,
-      "valid": true,
-      "tests_passed": true,
-      "policy_violations": 0,
-      "rounds": 1,
-      "gate": true,
-      "connector_recall": 0.5,
-      "step_recall": 1,
-      "trigger_ok": true,
-      "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "googlesheets@1"
+        "trigger schedule"
       ],
-      "template": "run-payroll",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47388,
-        "output_tokens": 31,
+        "input_tokens": 37685,
+        "output_tokens": 133,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -11813,7 +12015,7 @@
       "template": "supplier-payment-approval",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 44616,
+        "input_tokens": 50216,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11848,7 +12050,7 @@
       "template": "new-order-alert-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39237,
+        "input_tokens": 47377,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11881,7 +12083,7 @@
       "template": "transfer-received-notify",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 37805,
+        "input_tokens": 42273,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11915,7 +12117,7 @@
       "template": "failed-transfer-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38076,
+        "input_tokens": 51073,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11948,7 +12150,7 @@
       "template": "weekly-balance-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 33182,
+        "input_tokens": 37749,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -11981,7 +12183,7 @@
       "template": "stock-reorder-alert",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 43619,
+        "input_tokens": 51690,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12013,7 +12215,7 @@
       "template": "transfer-received-notify",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42742,
+        "input_tokens": 49863,
         "output_tokens": 35,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12047,7 +12249,7 @@
       "template": "new-customer-welcome",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 31341,
+        "input_tokens": 37461,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12083,7 +12285,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39160,
+        "input_tokens": 44724,
         "output_tokens": 131,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12116,7 +12318,7 @@
       "template": "chase-overdue-invoices",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 36017,
+        "input_tokens": 50688,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12155,7 +12357,7 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 38812,
+        "input_tokens": 42504,
         "output_tokens": 208,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12193,7 +12395,7 @@
       "template": "daily-sales-summary",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40287,
+        "input_tokens": 45991,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12228,7 +12430,7 @@
       "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 42967,
+        "input_tokens": 51159,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12268,7 +12470,7 @@
       "template": "school-fee-reminders",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41999,
+        "input_tokens": 48358,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12291,24 +12493,26 @@
       "policy_violations": 0,
       "rounds": 1,
       "gate": true,
-      "connector_recall": 0.5,
-      "step_recall": 1,
+      "connector_recall": 1,
+      "step_recall": 0.5,
       "trigger_ok": true,
       "properties": {
-        "approval_before_payment": true,
-        "idempotency": true,
+        "approval_before_payment": false,
+        "idempotency": false,
         "no_inline_secrets": true
       },
       "requirements": false,
       "strict": false,
       "missing": [
-        "googlesheets@1"
+        "approval",
+        "approval_before_payment: no step moves money",
+        "idempotency: no write that needs an idempotency key"
       ],
-      "template": "run-payroll",
+      "template": "debtor-reminder-sms",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47751,
-        "output_tokens": 31,
+        "input_tokens": 40317,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -12342,11 +12546,11 @@
         "googlesheets@1",
         "trigger form"
       ],
-      "template": "pay-a-list",
+      "template": "storefront-quote",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 46458,
-        "output_tokens": 31,
+        "input_tokens": 54435,
+        "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }
@@ -12379,7 +12583,7 @@
       "template": "bank-alert-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 47295,
+        "input_tokens": 55208,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12412,7 +12616,7 @@
       "template": "supplier-invoice-email",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 45399,
+        "input_tokens": 51583,
         "output_tokens": 34,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12448,7 +12652,7 @@
       "template": "leave-request",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 40509,
+        "input_tokens": 45922,
         "output_tokens": 32,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12487,7 +12691,7 @@
       "template": "storefront-order",
       "model": "heuristic",
       "usage": {
-        "input_tokens": 39377,
+        "input_tokens": 47516,
         "output_tokens": 33,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
@@ -12525,8 +12729,704 @@
       ],
       "model": "heuristic",
       "usage": {
-        "input_tokens": 41847,
+        "input_tokens": 47166,
         "output_tokens": 148,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "sme-welcome-added-customer",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "customers",
+        "messaging"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 0,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "xenibase@1",
+        "notify@1",
+        "trigger connector_event"
+      ],
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 43470,
+        "output_tokens": 240,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "sme-ping-me-on-payment-no-sheet",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "collections",
+        "payments"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 0,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "notify@1",
+        "trigger capability_event"
+      ],
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 39774,
+        "output_tokens": 134,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "sme-remind-who-owe-me-no-sheet",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "collections",
+        "messaging",
+        "schedule"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "bounded_concurrency": true,
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "chase-overdue-invoices",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 49361,
+        "output_tokens": 34,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "stk-morning-low-list",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "stock",
+        "schedule"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "reorder-from-supplier",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 42541,
+        "output_tokens": 34,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "stk-supplier-order-after-ok",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "stock",
+        "approval"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 0.5,
+      "trigger_ok": true,
+      "properties": {
+        "idempotency": false,
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "approval",
+        "idempotency: no write that needs an idempotency key"
+      ],
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 49070,
+        "output_tokens": 216,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "stk-night-takings",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "stock",
+        "reporting"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 0.5,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "stock@1",
+        "trigger schedule"
+      ],
+      "template": "pos-cashup",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 47834,
+        "output_tokens": 31,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "stk-saturday-count-nudge",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "stock",
+        "schedule"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 0,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "notify@1",
+        "trigger schedule"
+      ],
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 39124,
+        "output_tokens": 177,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "stk-delivery-note-received",
+      "rep": 0,
+      "tags": [
+        "sme",
+        "stock",
+        "email"
+      ],
+      "difficulty": "hard",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "idempotency": false,
+        "no_inline_secrets": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "trigger email",
+        "idempotency: no write that needs an idempotency key"
+      ],
+      "template": "reorder-from-supplier",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 48281,
+        "output_tokens": 34,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-fuel-log",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "record",
+        "sme"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true,
+        "tool_declared": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "tool-add-a-record",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 53411,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-stock-left",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "look up",
+        "stock"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true,
+        "tool_declared": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "tool-add-a-record",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 41319,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-ticket-card",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "look up",
+        "card"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 0,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true,
+        "tool_declared": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "transform"
+      ],
+      "template": "tool-look-up",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 56988,
+        "output_tokens": 32,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-leave-ask",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "approvals",
+        "staff"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true,
+        "tool_declared": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "tool-ask-for-approval",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 43382,
+        "output_tokens": 34,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-customers-prices",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "customers",
+        "saved"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "customer_tool_public": false,
+        "no_inline_secrets": true,
+        "reads_saved": false,
+        "tool_declared": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "customer_tool_public: the draft is not a tool for customers",
+        "reads_saved: no saved thing is read by name"
+      ],
+      "template": "tool-add-a-record",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 60491,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-customers-order-ready",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "customers",
+        "orders"
+      ],
+      "difficulty": "hard",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 0,
+      "trigger_ok": false,
+      "properties": {
+        "customer_tool_public": false,
+        "no_inline_secrets": true,
+        "tool_declared": false
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "transform",
+        "trigger manual",
+        "tool_declared: the draft is not a tool",
+        "customer_tool_public: the draft is not a tool for customers"
+      ],
+      "template": "storefront-quote",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 45708,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-friday-price-list",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "saved",
+        "schedule",
+        "messaging"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "no_inline_secrets": true,
+        "reads_saved": false
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "trigger schedule",
+        "reads_saved: no saved thing is read by name"
+      ],
+      "template": "pos-opay-backfill",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 58804,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-pcm-sales-today",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "pidgin",
+        "report"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true,
+        "tool_declared": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "tool-add-a-record",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 48501,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-pcm-customers-menu",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "pidgin",
+        "customers",
+        "saved"
+      ],
+      "difficulty": "medium",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 0,
+      "trigger_ok": true,
+      "properties": {
+        "customer_tool_public": false,
+        "no_inline_secrets": true,
+        "reads_saved": false,
+        "tool_declared": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "transform",
+        "customer_tool_public: the draft is not a tool for customers",
+        "reads_saved: no saved thing is read by name"
+      ],
+      "template": "tool-daily-report",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 39644,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-pcm-tell-staff",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "pidgin",
+        "team"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 1,
+      "step_recall": 1,
+      "trigger_ok": true,
+      "properties": {
+        "no_inline_secrets": true,
+        "tool_declared": true
+      },
+      "requirements": true,
+      "strict": true,
+      "template": "tool-tell-the-team",
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 40571,
+        "output_tokens": 33,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 0
+      }
+    },
+    {
+      "id": "tool-pcm-monday-terms",
+      "rep": 0,
+      "tags": [
+        "tools",
+        "pidgin",
+        "saved",
+        "schedule"
+      ],
+      "difficulty": "easy",
+      "status": "ok",
+      "valid_first_try": true,
+      "valid": true,
+      "tests_passed": true,
+      "policy_violations": 0,
+      "rounds": 1,
+      "gate": true,
+      "connector_recall": 0,
+      "step_recall": 1,
+      "trigger_ok": false,
+      "properties": {
+        "no_inline_secrets": true,
+        "reads_saved": true
+      },
+      "requirements": false,
+      "strict": false,
+      "missing": [
+        "notify@1",
+        "trigger schedule"
+      ],
+      "model": "heuristic",
+      "usage": {
+        "input_tokens": 37310,
+        "output_tokens": 263,
         "cache_creation_tokens": 0,
         "cache_read_tokens": 0
       }

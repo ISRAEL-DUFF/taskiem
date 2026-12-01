@@ -134,6 +134,20 @@ type entry struct {
 	// Reversed is what of it went back to the payer already (a reversal
 	// heard before the money was looked at); AmountKobo is net of it.
 	Reversed int64
+	// Source is who said it moved: a rail (event, lookup, step) or a
+	// person (entered, upload).
+	Source string
+	// Description is what the rail passed on of the payer's note, where
+	// it gives one: an invoice it names (business links).
+	Description string
+	// Currency is the money's (NGN unless the rail said otherwise).
+	Currency string
+}
+
+// HeldCurrency is why money in another currency waits for a person:
+// invoices and orders are in naira, and Taskiem does not convert.
+func HeldCurrency(currency string) string {
+	return "paid in " + currency + ", not naira: Taskiem counts naira only, so it is not matched to an invoice or order"
 }
 
 // Tenant looks at up to 100 of a tenant's new money-in entries.
@@ -141,7 +155,7 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 	var list []entry
 	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT e.id, COALESCE(e.occurred_at, e.recorded_at), e.amount_kobo, e.fee_kobo, e.net, e.channel, e.reference,
-				COALESCE(e.account_number, ''), e.payer, taskiem_money_entry_reversed(e.id)
+				COALESCE(e.account_number, ''), e.payer, taskiem_money_entry_reversed(e.id), e.source, COALESCE(e.description, ''), e.currency
 			FROM money_entries e WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled'
 			  AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'statement', 'cash')
 			  AND NOT EXISTS (SELECT 1 FROM money_match_state s WHERE s.entry_id = e.id)
@@ -156,7 +170,7 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 		rs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (raw, error) {
 			var x raw
 			var m moneylog.Entry
-			err := r.Scan(&x.e.ID, &x.e.When, &m.AmountKobo, &m.FeeKobo, &m.Net, &x.e.Channel, &x.e.Reference, &x.e.AccountNumber, &x.payer, &x.e.Reversed)
+			err := r.Scan(&x.e.ID, &x.e.When, &m.AmountKobo, &m.FeeKobo, &m.Net, &x.e.Channel, &x.e.Reference, &x.e.AccountNumber, &x.payer, &x.e.Reversed, &x.e.Source, &x.e.Description, &x.e.Currency)
 			x.e.AmountKobo = moneylog.CountableKobo(m) - x.e.Reversed
 			return x, err
 		})
@@ -191,43 +205,89 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 
 // consider matches one entry exactly, or suggests, and remembers it did.
 func (m *Matcher) consider(ctx context.Context, tenant uuid.UUID, e entry) error {
+	if e.Currency != "" && e.Currency != moneylog.Naira {
+		// Not naira: 5000 cents are not 5000 kobo. Never matched or
+		// suggested; it waits in To match under its currency.
+		return m.hold(ctx, tenant, e.ID, "unmatched", HeldCurrency(e.Currency))
+	}
 	if e.Reversed > 0 && e.AmountKobo <= 0 {
 		// All of it went back to the payer before it was looked at.
 		return m.hold(ctx, tenant, e.ID, "matched", HeldReversed)
 	}
-	// Exact: the reference is one Taskiem gave for an invoice.
-	var account, invoice uuid.UUID
-	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT id, invoice_id FROM customer_invoice_accounts WHERE tenant_id = $1 AND payment_id = $2 AND connector || '/' || connection = $3`,
-			tenant, e.Reference, e.Channel).Scan(&account, &invoice)
-	})
-	switch {
-	case err == nil:
-		if e.AmountKobo <= 0 {
-			return m.mark(ctx, tenant, e.ID, "unmatched")
-		}
-		err := m.Invoices.Received(ctx, tenant, invoice, invoicing.Received{PaymentID: e.Reference, AmountKobo: e.AmountKobo, Connection: e.Channel, Account: account})
-		if errors.Is(err, invoicing.ErrState) {
-			// A void invoice, or the money already counted elsewhere: a
-			// person decides.
-			m.log().Info("matching: exact match refused", "tenant", tenant, "entry", e.ID, "err", err)
-			return m.mark(ctx, tenant, e.ID, "unmatched")
-		}
-		if err != nil {
+	// Money a person entered, where a school's cash threshold applies, is
+	// never matched exactly with no one asked: it is suggested, and a
+	// person's match of it may wait for a second person (approval.go).
+	var limit *int64
+	if personEntered(e.Source) {
+		if err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			limit, err = CashLimit(ctx, tx, tenant, e.Source)
+			return err
+		}); err != nil {
 			return err
 		}
-		return m.mark(ctx, tenant, e.ID, "matched")
+	}
+	if limit == nil {
+		if done, err := m.exact(ctx, tenant, e); done || err != nil {
+			return err
+		}
+	}
+	return m.suggest(ctx, tenant, e)
+}
+
+// exact matches an entry with no one asked, when it is paid into an
+// account number or through a checkout page Taskiem gave; done is false
+// when it is not.
+func (m *Matcher) exact(ctx context.Context, tenant uuid.UUID, e entry) (bool, error) {
+	// Exact: the reference is one Taskiem gave for an invoice, or for a
+	// storefront order's account number (N3).
+	var account uuid.UUID
+	var invoice, link *uuid.UUID
+	var order string
+	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT a.id, a.invoice_id, a.customer_link_id, COALESCE(o.reference, '') FROM customer_invoice_accounts a LEFT JOIN storefront_orders o ON o.id = a.order_id
+			WHERE a.tenant_id = $1 AND a.payment_id = $2 AND a.connector || '/' || a.connection = $3`, tenant, e.Reference, e.Channel).Scan(&account, &invoice, &link, &order)
+	})
+	switch {
+	case err == nil && link != nil:
+		// Through a customer's payment link: their money (customers.go).
+		if e.AmountKobo <= 0 {
+			return true, m.mark(ctx, tenant, e.ID, "unmatched")
+		}
+		return true, m.linkEntry(ctx, tenant, e.ID, *link, account, e.Channel)
+	case err == nil && invoice == nil:
+		if order == "" || m.Orders == nil {
+			return true, m.mark(ctx, tenant, e.ID, "unmatched")
+		}
+		return true, m.exactOrder(ctx, tenant, e, order, &account)
+	case err == nil:
+		if e.AmountKobo <= 0 {
+			return true, m.mark(ctx, tenant, e.ID, "unmatched")
+		}
+		// This entry, not the first for its reference: a second transfer
+		// into the same number is its own entry, and counts too.
+		err := m.Invoices.Received(ctx, tenant, *invoice, invoicing.Received{PaymentID: e.Reference, AmountKobo: e.AmountKobo, Connection: e.Channel, Account: account, Entry: &e.ID})
+		if errors.Is(err, invoicing.ErrState) {
+			// A void invoice, one already paid that names no customer to
+			// keep the money for, or the money already counted elsewhere:
+			// a person decides.
+			m.log().Info("matching: exact match refused", "tenant", tenant, "entry", e.ID, "err", err)
+			return true, m.mark(ctx, tenant, e.ID, "unmatched")
+		}
+		if err != nil {
+			return true, err
+		}
+		return true, m.settle(ctx, tenant, e.ID)
 	case !errors.Is(err, pgx.ErrNoRows):
-		return err
+		return true, err
 	}
 	// Exact: paid into a customer's permanent account (or held for a person
 	// when the account and reference disagree).
 	if done, err := m.permanent(ctx, tenant, e); done || err != nil {
-		return err
+		return true, err
 	}
 	// Exact: the reference is a storefront order's checkout page.
 	if m.Orders != nil {
-		var order string
 		err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 			var err error
 			order, err = storefront.ForCheckout(ctx, tx, tenant, e.Channel, e.Reference)
@@ -235,11 +295,43 @@ func (m *Matcher) consider(ctx context.Context, tenant uuid.UUID, e entry) error
 		})
 		switch {
 		case err == nil:
-			return m.exactOrder(ctx, tenant, e, order)
+			return true, m.exactOrder(ctx, tenant, e, order, nil)
 		case !errors.Is(err, storefront.ErrNoOrder):
+			return true, err
+		}
+		// Exact: the reference is a share's own checkout page (an order
+		// placed together, each paying their share): counted towards its
+		// order once, whichever of this and the payment check is first; a
+		// share its order cannot take is refund due, and a person decides.
+		var link uuid.UUID
+		err = db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			link, err = storefront.ForShare(ctx, tx, tenant, e.Channel, e.Reference)
 			return err
+		})
+		switch {
+		case err == nil:
+			if e.AmountKobo <= 0 {
+				return true, m.mark(ctx, tenant, e.ID, "unmatched")
+			}
+			counted, err := m.Orders.CountShare(ctx, tenant, link, e.ID, e.AmountKobo, func(tx pgx.Tx) error { return matched(ctx, tx, tenant, e.ID, m.now()) })
+			if err != nil && !errors.Is(err, storefront.ErrNoOrder) {
+				return true, err
+			}
+			if !counted {
+				return true, m.mark(ctx, tenant, e.ID, "unmatched")
+			}
+			return true, nil
+		case !errors.Is(err, storefront.ErrNoOrder):
+			return true, err
 		}
 	}
+	return false, nil
+}
+
+// suggest offers an entry's suggestions, and matches the best on its own
+// when the business has automatic matching on and it is strong and clear.
+func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error {
 	if e.AmountKobo <= 0 {
 		return m.mark(ctx, tenant, e.ID, "unmatched")
 	}
@@ -247,7 +339,7 @@ func (m *Matcher) consider(ctx context.Context, tenant uuid.UUID, e entry) error
 	// Suggested: the business's open invoices and orders, scored.
 	var found []Suggestion
 	var auto bool
-	err = db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		st, err := invoicing.GetSettings(ctx, tx, tenant)
 		if err != nil {
 			return err
@@ -258,8 +350,8 @@ func (m *Matcher) consider(ctx context.Context, tenant uuid.UUID, e entry) error
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND status IN ('sent', 'part_paid', 'overdue')
-			ORDER BY sent_at DESC LIMIT 500`, tenant)
+		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')
+			ORDER BY COALESCE(sent_at, recorded_at) DESC LIMIT 500`, tenant)
 		if err != nil {
 			return err
 		}
@@ -348,6 +440,26 @@ func (m *Matcher) mark(ctx context.Context, tenant, entryID uuid.UUID, state str
 	return m.hold(ctx, tenant, entryID, state, "")
 }
 
+// settle marks an entry an invoice took exactly: matched, when all of it
+// counts or what is left is its customer's credit; else what the invoice
+// did not take (more than was due, and no customer to keep it for) waits
+// for a person in To match.
+func (m *Matcher) settle(ctx context.Context, tenant, entryID uuid.UUID) error {
+	state := "matched"
+	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var over bool
+		err := tx.QueryRow(ctx, `SELECT COALESCE(taskiem_money_entry_left($1), 0) > 0 AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = $1)`, entryID).Scan(&over)
+		if over {
+			state = "unmatched"
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return m.mark(ctx, tenant, entryID, state)
+}
+
 // hold marks an entry, with why it waits for a person when it does.
 func (m *Matcher) hold(ctx context.Context, tenant, entryID uuid.UUID, state, reason string) error {
 	return db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -418,7 +530,8 @@ func ScoreRemembered(amount int64, payer, reference string, when time.Time, x in
 // ScoreOrder rates an open storefront order as Score does an invoice:
 // what is due is what is paid online (the deposit, or the total), the
 // customer is the order's, and the days count from when it was placed.
-// An order takes no part payments.
+// What is due is what the order asks now (fronts F5): the rest of its
+// deposit or total, or of a later step; a smaller payment is a part.
 func ScoreOrder(amount int64, payer, reference string, when time.Time, x storefront.Order) (Suggestion, bool) {
 	return ScoreOrderRemembered(amount, payer, reference, when, x, "")
 }
@@ -428,7 +541,7 @@ func ScoreOrder(amount int64, payer, reference string, when time.Time, x storefr
 // their paying "account" or their "name" (or "" for not remembered).
 func ScoreOrderRemembered(amount int64, payer, reference string, when time.Time, x storefront.Order, remembered string) (Suggestion, bool) {
 	id, placed := x.ID, x.CreatedAt
-	return score(amount, payer, reference, when, candidate{order: &id, number: x.Reference, due: x.Payable(), customer: x.Customer.Name, since: &placed, verb: "placed", remembered: remembered})
+	return score(amount, payer, reference, when, candidate{order: &id, number: x.Reference, due: x.AskedKobo(), part: true, customer: x.Customer.Name, since: &placed, verb: "placed", remembered: remembered})
 }
 
 func score(amount int64, payer, reference string, when time.Time, x candidate) (Suggestion, bool) {

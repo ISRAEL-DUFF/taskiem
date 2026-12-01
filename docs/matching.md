@@ -2,11 +2,26 @@
 
 Matching decides which invoice or [storefront order](storefronts.md#payments-and-matching) a payment is for. Taskiem looks at every payment the [money log](money-log.md) records as money in and settled, once, and either matches it, suggests where it may belong, or leaves it for a person. It follows [decision 0045](decisions/0045-tally-in-taskiem.md) and the [build plan](spec/invoices-and-money-log.md) (§8, T5); customers' own account numbers, split payments, payer memory and counting what the payer sent follow [decision 0046](decisions/0046-balans-in-taskiem.md) (points 5 to 7) and the [schools plan](spec/schools.md) (§7, B1), and work for every business.
 
-A match is a payment counted towards an invoice or an order, listed on it with how it was matched and why. **Nothing else marks an invoice paid**, and an order is marked paid along the same path whether its own payment check or matching hears of the money first.
+A match is a payment counted towards an invoice or an order, listed on it with how it was matched and why. **Nothing else marks an invoice paid**, and an order is marked paid along the same path whether its own payment check or matching hears of the money first. Money a [counter sale](stock.md#sales) took (its cash takings, or a transfer or terminal sale matched to it) counts for that sale: it is never suggested or matched for an invoice or order. The same holds for a transfer counted towards cash a [rider owed](dispatch.md).
+
+## Naira only
+
+Invoices, orders and every total are in naira. Money a service reports in another currency (a card charged in dollars on Paystack) is recorded in the [money log](money-log.md) under its currency and is **never counted as naira**: it is not matched exactly, not suggested, not matched automatically, and a match by hand is refused in plain words (the database refuses a payment part of such an entry too). It waits in **To match** with its currency shown ("USD 50.00", and why it is held), and the Money page says how many such payments are outside its totals. Taskiem does not convert.
 
 ## Exact matches
 
-A payment into an account number or payment link Taskiem gave for an invoice ([paying an invoice](invoices.md#paying-from-the-page)) is matched to that invoice at once, with no one asked. Taskiem matches it when the payment service tells it about the payment, or when its own check every 30 seconds finds it, whichever comes first.
+A payment into an account number or payment link Taskiem gave for an invoice ([paying an invoice](invoices.md#paying-from-the-page)) is matched to that invoice at once, with no one asked. Taskiem matches it when the payment service tells it about the payment, or when its own check every 30 seconds finds it, whichever comes first. A second transfer into the same account number, on a payment service that takes one (iswallet's one-time numbers), is its own money log entry and is matched the same way, to the same invoice. Money paid in after the invoice was voided is not counted towards it: it is left for a person in **To match**, and the account is no longer checked.
+
+### More than is due
+
+An invoice counts no more than its total, however the money is matched: a payment of more than is due counts for what is due, and a payment for an invoice with nothing due counts nothing towards it. Taskiem reads what is due under a lock on the invoice, so two payments arriving at once cannot both count in full, and the database refuses a payment that would take an invoice past its total, whoever writes it.
+
+What the invoice did not take stays with the payment:
+
+- **Paid into the account number or link Taskiem gave for the invoice** (a customer who paid twice, paid too much, or sent a second or late transfer into a one-time number): it is the invoice's customer's [credit](#customers-own-account-numbers), shown on their invoices and counted towards the next invoice sent to them. It is also listed under [leaks](leaks.md) as overpaid while any of it is unused, so the owner sees it and can refund it at the payment service instead.
+- **Matched by hand, confirmed from a suggestion or matched automatically:** it waits in **To match** with what is left, unless the person left the rest as the customer's credit ([split payments](#split-payments)). Matching to an invoice with nothing due is refused with the reason.
+
+Invoices that counted more than their total before this rule are not changed: they are listed under leaks as overpaid, and are put right by undoing a payment.
 
 A payment through a storefront order's Paystack checkout page (its reference is the one Taskiem gave the page) is matched to that order the same way: when the Paystack event reaches the money log, or when the order's own payment check finds it, whichever comes first. Both write the same money log entry, its match, and the order's move to paid together, under the money's lock and the order's, so the order is matched and marked paid once, and its workflow is started or told once. An order cancelled or expired before its money came, or already paid by other money, is left for a person.
 
@@ -20,6 +35,8 @@ A customer can have a permanent account number of their own: a `virtual_account`
 
 Money paid into a registered account is matched **exactly**, with no one asked, when its connection, its account number and its reference all agree with the registration (a payment service that does not say which account number was paid into, as Flutterwave's and Moniepoint's notices do not, is taken at the reference it issued for the account): to the customer's oldest open invoice (sent, part-paid or overdue, by due date, then when sent), as much as is due, then the next, until the money runs out. Each invoice's part says "paid into the customer's own account number" and "the customer's oldest open invoice" (or "what was left after the customer's older open invoices"); reasons never name anyone.
 
+For a customer that is a linked business on Taskiem (customer key `link:<its id>`, [business links](spec/business-links.md#63-one-transfer-matched-on-both-sides)), the money goes first to the open invoice it **names**: an invoice number in what the rail passed on of the payer's note (the credit's description in the money log, taken from the event's `narration` where the rail gives one: Paystack, Flutterwave and iswallet do), or, when the rail dropped the note, the invoice of the buyer's one unpaired payout of that amount from Taskiem to **this** business, sent in the last three days (its pairing token, which `taskiem_link_payout_token` answers: nothing for a payout still waiting to be approved, nothing when two payouts of that amount are in the window, nothing of a payout to another supplier; each question is audited in the buyer's business). The part says "the invoice the payment named", and the buyer's payout is marked paired, only when the token named an open invoice that was paid. What is left goes oldest first as above, passing over invoices the buyer queried (`disputed`); money that names a queried invoice still pays it.
+
 For a school's students, where the school shares family credit (**Schools > Settings**, off by default; [schools](schools.md#brothers-and-sisters)), what is left after the student's own open invoices then counts towards their brothers' and sisters' open invoices (the other students of their family, by admission number), each one's oldest first: "for a sibling (the school shares family credit)". Each part is counted once, however often the money is looked at.
 
 What is left is the customer's **credit**. It is shown on each of their invoices (**The customer's money**, and `GET /v1/invoices/{id}/customer`), and counted towards the next invoice sent to them: when an invoice is sent, the customer's credit pays it first, oldest money first, each part a match of the money it came from ("the customer's credit from an earlier payment"), and then, where the school shares family credit, a brother's or sister's ("a sibling's credit from an earlier payment"); the message sent says what is left to pay, or that nothing is. Undoing a part of a customer's money makes it their credit again, rather than money to match.
@@ -27,6 +44,10 @@ What is left is the customer's **credit**. It is shown on each of their invoices
 A credit naming a registered account by its reference but paid into another account number, paid into a registered account number with another account's reference, or naming the account by its reference without saying which account number it was paid into, is **held** for a person: it waits under **No invoice suggested** in To match with the reason, and nothing is counted. A credit into an account Taskiem does not know is suggested as any other money. Another business's accounts are never looked at.
 
 Issuing students' account numbers registers each one ([schools](schools.md#account-numbers)); credits that never arrive as a webhook are read back from the rail every 15 minutes ([the look-back](schools.md#the-look-back)) and matched the same way.
+
+## Customers' payment links
+
+Money paid through an account number or card link issued from a customer's payment link ([invoices](invoices.md#a-customers-payment-link)) is that customer's, as money into their own account number is: matched **exactly**, with no one asked, to their oldest open invoice or debt, then the next, until it runs out, each part saying "paid through the customer's own payment link"; what is left is their credit. It is counted when the payment service tells Taskiem, or when Taskiem's check every 30 seconds finds it, whichever comes first, and once (the money log has one entry for it either way, and what is counted comes off that entry).
 
 ## Split payments
 
@@ -36,7 +57,7 @@ Whenever the customer has more than one open invoice, or the payment is more tha
 
 **Splitting by hand.** Under **Match to another invoice or order…**, **Split by hand across several…** lists every invoice sent and not yet fully paid and every order waiting for money: tick the ones the payment is for and give each its part; the form shows what is left to match afterwards and refuses parts adding up to more than is left of the payment, as the database does. The rest waits in To match.
 
-Over the API, `POST /v1/money/suggestions/{id}/confirm` and `POST /v1/money/entries/{id}/match` take `{"parts": [{"invoice": "INV-0101", "amount_kobo": 2000000}, {"order": "AK-7QX4KD", "amount_kobo": 300000}], "credit_rest": true}` (credit_rest only when every part is one customer's invoices, or their siblings' where the school shares family credit), and confirm takes `{"split": true}` to split as chat offers it (oldest first); each suggestion of an invoice lists its offered `split` (`parts` suggested first, each with `number`, `due_kobo`, `amount_kobo` and `sibling` where it is one's; `credit_kobo`; `over`, whether the payment is more than is due on the suggested invoice). Without parts, what is left of the payment counts towards the one invoice or order, as before.
+Over the API, `POST /v1/money/suggestions/{id}/confirm` and `POST /v1/money/entries/{id}/match` take `{"parts": [{"invoice": "INV-0101", "amount_kobo": 2000000}, {"order": "AK-7QX4KD", "amount_kobo": 300000}], "credit_rest": true}` (credit_rest only when every part is one customer's invoices, or their siblings' where the school shares family credit), and confirm takes `{"split": true}` to split as chat offers it (oldest first); each suggestion of an invoice lists its offered `split` (`parts` suggested first, each with `number`, `due_kobo`, `amount_kobo` and `sibling` where it is one's; `credit_kobo`; `over`, whether the payment is more than is due on the suggested invoice). Without parts, what is left of the payment counts towards the one invoice or order, an invoice taking no [more than is due](#more-than-is-due) on it. A part of more than is due on its invoice counts for what is due, and each answer's `parts` say what was counted.
 
 ## Payer memory
 
@@ -77,6 +98,8 @@ People with `invoice.manage` work through the suggestions:
 - **Reject** a suggestion: it is not offered again.
 - **Match by hand** to any open invoice, or any order waiting for money, when no suggestion fits. An order takes one payment, of at least what is due.
 
+**A school's cash threshold.** Where the business runs [Schools](schools.md#the-second-person) with a cash threshold, money a person entered on Money (cash, or a line of a statement they uploaded) that is at or above it does not count towards an invoice when it is confirmed or matched by hand, or when, with such money already counting towards the same student's invoices without a second person within the current term (and at least the last 24 hours), it reaches the threshold: the match is recorded for a second person with `school.approve` (202, `code: needs_approval`; in chat "Not matched yet: … waits for a second person"), and made when they approve it. Automatic matching leaves such money for a person, and it is never matched exactly to an invoice's account number. Money a payment service reported is never held.
+
 People with `invoice.read` can see the suggestions, orders' included; customers' names are masked (the first letter), unless someone with `pii.reveal` asks to see them, which is audited.
 
 In the web app this is **Invoices > To match**: one card per payment with the invoices and orders it may be for ("Order AK-7QX4KD", with what is due and the customer masked), and below them, under **No invoice suggested**, money that had nothing to suggest or whose suggestions were all turned down. **Match to another invoice or order…** lists both while the business has orders waiting for money.
@@ -101,7 +124,7 @@ A payment's parts are undone one by one; to move money elsewhere, undo its part 
 
 ## Money that went back
 
-Money can go back to the payer after it counted: the rail returns or reverses a payment (`payment.returned`, a POS sale reversed), or the business refunds it (a refund that settled, `refund.processed`, naming the payment by its reference, or a credit into a customer's account by the rail's own id for it). Taskiem takes each such movement once, against the payment it takes back (decided in the [schools plan](spec/schools.md#18-risks-and-open-questions), for every business):
+Money can go back to the payer after it counted: the rail returns or reverses a payment (`payment.returned`, a POS sale reversed), or the business refunds it (a refund that settled, `refund.processed`, naming the payment by its reference, or a credit into a customer's account by the rail's own id for it; whether or not the refund was first heard as pending or failed). A transfer into a one-time number that the rail takes back is found by the rail's id for that transfer, so the right one of two is undone. Taskiem takes each such movement once, against the payment it takes back (decided in the [schools plan](spec/schools.md#18-risks-and-open-questions), for every business):
 
 - **its matches are undone**, newest first, each invoice back to sent, part-paid or overdue, with the payment and its undoing kept in the invoice's history ("system:reversal");
 - the payment now counts for what it was **less what went back**, in the database too, so nothing can count it again, and it is never anyone's credit: refunded all, it leaves To match ("the money went back to the payer"); refunded in part, what is left is matched again by the permanent-account rule when it was paid into a customer's account (oldest open invoice first), otherwise it waits in To match with the reason "part of this payment went back to the payer; match what is left";
@@ -110,6 +133,8 @@ Money can go back to the payer after it counted: the rail returns or reverses a 
 - a payment heard to have gone back before it was ever looked at is never offered for matching.
 
 Parts of the payment counted towards storefront orders are left: an order has its own [refunds](storefronts.md#refunds).
+
+Money that went back and names a payment the money log does not have (a refund heard before its payment, or of a payment made before the connection) changes nothing yet: Taskiem looks for the payment again every 15 minutes for 7 days and takes it back when it is found. After that it stops looking and tells the owners once a day per connection ("A refund of ₦1,000 could not be matched to a payment"), so that a payment counted some other way can be undone by hand.
 
 ## The money_matches table
 

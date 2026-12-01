@@ -13,6 +13,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/intent"
+	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -125,6 +126,9 @@ func (s *Server) numberLang(ctx context.Context, number string) (lang.Tag, strin
 }
 
 func (s *Server) setNumberLang(ctx context.Context, number string, t lang.Tag, source string) error {
+	if strings.HasPrefix(number, "app:") {
+		return nil // the app's sign-up: the phone's own language is the app's
+	}
 	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_lang_set($1, $2, $3)`, number, string(t), source)
 	return err
 }
@@ -243,11 +247,18 @@ func (s *Server) waModelIntent(ctx context.Context, c *chat, text string) lang.M
 	if !s.limiter("wa-intent:"+c.addr, 6*time.Second, 10).Allow() {
 		return lang.Match{}
 	}
-	limit, used, err := s.aiBudget(ctx, c.tenant.ID)
-	if err != nil || limit > 0 && used >= limit {
+	// The model call needs the plan's ai feature, as on /v1/ai; without
+	// it, the message is routed by keywords alone.
+	if s.Billing.Require(ctx, c.tenant.ID, billing.FeatureAI) != nil {
 		return lang.Match{}
 	}
 	info, _ := lang.Lookup(c.lang.Tag)
+	// The call's tokens are reserved until it is recorded (finding F49).
+	release, err := s.reserveAI(ctx, c.tenant.ID, "intent", intent.Request(text, info, 0).Estimate(), chatAIReservation)
+	if err != nil {
+		return lang.Match{}
+	}
+	defer release()
 	cl := &intent.Classifier{Provider: s.Languages.Model}
 	res, resp, err := cl.Classify(ctx, text, info)
 	outcome, errText := "valid", ""
@@ -259,7 +270,7 @@ func (s *Server) waModelIntent(ctx context.Context, c *chat, text string) lang.M
 	case res.Intent == lang.IntentNone:
 		outcome = "unknown"
 	}
-	s.recordIntent(ctx, c, text, resp, outcome, errText)
+	s.recordIntent(ctx, c, resp, outcome, errText)
 	if err != nil {
 		if !errors.Is(err, intent.ErrUnusable) {
 			s.Logger.Warn("whatsapp: routing a message through the model", "err", err)
@@ -269,30 +280,8 @@ func (s *Server) waModelIntent(ctx context.Context, c *chat, text string) lang.M
 	return lang.Match{Intent: res.Intent, Arg: res.Arg, Language: c.lang.Tag}
 }
 
-func (s *Server) recordIntent(ctx context.Context, c *chat, text string, resp *ai.Response, outcome, errText string) {
-	var u ai.Usage
-	var respText *string
-	var stop, model string
-	if resp != nil {
-		r := pii.Redact(resp.Text)
-		respText, stop, model, u = &r, resp.StopReason, resp.Model, resp.Usage
-	}
-	if model == "" {
-		model = s.Languages.Model.Model()
-	}
-	ctx = context.WithoutCancel(ctx)
-	msgs := []map[string]string{{"role": "user", "text": pii.Redact(text)}}
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO ai_interactions (id, tenant_id, build_id, round, kind, actor, provider, model, system_digest, messages,
-			response, stop_reason, outcome, error, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, total_tokens)
-			VALUES ($1, $2, NULL, 0, 'intent', $3, $4, $5, 'intent', $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), $11, $12, $13, $14, $15)`,
-			uuid.Must(uuid.NewV7()), c.tenant.ID, c.p.Actor(), s.Languages.Model.Name(), model, msgs, respText, stop, outcome, pii.Redact(errText),
-			u.InputTokens, u.OutputTokens, u.CacheCreationTokens, u.CacheReadTokens, u.Total())
-		return err
-	})
-	if err != nil {
-		s.Logger.Error("whatsapp: recording a model routing", "err", err)
-	}
+func (s *Server) recordIntent(ctx context.Context, c *chat, resp *ai.Response, outcome, errText string) {
+	s.recordModelCall(ctx, c, "intent", "intent", s.Languages.Model, resp, outcome, errText)
 }
 
 // --- settings API ---

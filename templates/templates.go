@@ -48,7 +48,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/wd"
 )
 
-//go:embed library/*.json
+//go:embed library/*.json tables/*.json
 var files embed.FS
 
 // Param is one parameter a person fills in.
@@ -99,6 +99,18 @@ type Need struct {
 // ({{table}}), so the person may point the template at a table of their
 // own instead.
 type Table struct {
+	// Known names a table shape in the registry (tables/*.json: customers,
+	// staff), which gives the table its name, title, description and
+	// columns where the template leaves them out, so templates, chat and
+	// the AI builder read one definition (decision 0060, known tables).
+	// It is resolved when the template is read and not kept, so a
+	// template that names a known table pins exactly what it would have
+	// written out.
+	Known string `json:"known,omitempty"`
+	// Front marks a known table a storefront's front makes (products,
+	// menu: docs/spec/fronts.md §6). It is filled where the front is, so
+	// chat does not offer it as a new table.
+	Front       bool     `json:"front,omitempty"`
 	Name        string   `json:"name"`
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
@@ -148,6 +160,14 @@ type Template struct {
 	// longer offered, but workflows made from it keep working and are
 	// offered the upgrade.
 	SupersededBy string `json:"superseded_by,omitempty"`
+	// ReplacedWhere names the templates that replace this one for a
+	// business where their condition holds (stock K5: the sheet-based
+	// stock and sales templates, for a business keeping stock in a table
+	// or recording sales by chat; decision 0060: every sheet template, for
+	// a business with no Google Sheets connection). It is not offered to
+	// that business; everyone else is offered it as before. One
+	// replacement is written as an object, several as a list.
+	ReplacedWhere Replacements `json:"replaced_where,omitempty"`
 	// Product is the product the template works around (payrolla:
 	// decision 0044). Retrieval offers the template only for a goal that
 	// names the product, and then above the rest, so "salaries calculated
@@ -165,7 +185,40 @@ type Template struct {
 	// (decision 0047), with its run inputs and Outputs as its interface.
 	Callable bool     `json:"callable,omitempty"`
 	Outputs  []Output `json:"outputs,omitempty"`
+	// Companion is a second workflow installed with a recipe (made tools
+	// §13): a schedule that tells people, with a button to the recipe's
+	// tool (the daily report, watch and act). It is filled with the same
+	// parameter values, and is never a tool itself.
+	Companion *Companion `json:"companion,omitempty"`
 }
+
+// Companion is a workflow installed alongside a recipe's tool.
+type Companion struct {
+	Name       string          `json:"name"`
+	Definition json.RawMessage `json:"definition"`
+}
+
+// CommandParam is the parameter a recipe takes its tool's command from
+// (type command), nil for a template that makes no tool.
+func (t *Template) CommandParam() *Param {
+	for i := range t.Params {
+		if t.Params[i].Type == "command" {
+			return &t.Params[i]
+		}
+	}
+	return nil
+}
+
+// IsRecipe reports whether the template makes a tool (made tools §13): a
+// recipe, whose command is chosen when it is installed.
+func (t *Template) IsRecipe() bool { return t.CommandParam() != nil }
+
+// ToolCommand is how a tool's command is written: 2 to 24 lower-case
+// letters, digits and dashes, starting with a letter (engine/wd).
+var ToolCommand = regexp.MustCompile(`^[a-z][a-z0-9-]{1,23}$`)
+
+// roleName is how a workflow's role is written (wd/v1 roles).
+var roleName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,47}$`)
 
 // CapabilityPrefix marks a capability among a template's connectors:
 // capability:pay_bank is any rail that can pay bank accounts.
@@ -212,7 +265,7 @@ var pickers = map[string]bool{"sheet": false, "sheet_tab": true, "table": false,
 // choicesRe is a choice picker's connector and picker ("mailchimp:audiences").
 var choicesRe = regexp.MustCompile(`^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$`)
 
-var paramTypes = map[string]bool{"string": true, "text": true, "integer": true, "number": true, "boolean": true, "time": true, "weekday": true, "connection": true}
+var paramTypes = map[string]bool{"command": true, "roles": true, "string": true, "text": true, "integer": true, "number": true, "boolean": true, "time": true, "weekday": true, "connection": true}
 
 // Load reads every library/*.json file of fsys.
 func Load(fsys fs.FS) (*Library, error) {
@@ -244,6 +297,11 @@ func Load(fsys fs.FS) (*Library, error) {
 		if s := t.SupersededBy; s != "" && (lib.byID[s] == nil || lib.byID[s].SupersededBy != "") {
 			return nil, fmt.Errorf("%s: superseded_by %q is not a template that is offered", t.ID, s)
 		}
+		for _, r := range t.ReplacedWhere {
+			if lib.byID[r.By] == nil || lib.byID[r.By].SupersededBy != "" || r.By == t.ID || !slices.Contains(ReplaceWhen, r.When) {
+				return nil, fmt.Errorf("%s: replaced_where %+v names no template offered, or no condition known", t.ID, r)
+			}
+		}
 		for _, req := range t.Requires {
 			if len(Words(req)) == 0 {
 				return nil, fmt.Errorf("%s: requires %q has no word retrieval compares", t.ID, req)
@@ -260,6 +318,9 @@ func Parse(raw []byte) (*Template, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&t); err != nil {
+		return nil, err
+	}
+	if err := t.resolveKnown(); err != nil {
 		return nil, err
 	}
 	if err := t.check(); err != nil {
@@ -345,7 +406,23 @@ func (t *Template) check() error {
 		}
 	}
 	used := map[string]bool{}
-	for _, m := range marker.FindAllStringSubmatch(string(t.Definition), -1) {
+	marked := string(t.Definition)
+	if t.Companion != nil {
+		if t.Companion.Name == "" || len(t.Companion.Definition) == 0 {
+			return errors.New("a companion has a name and a definition")
+		}
+		marked += string(t.Companion.Definition)
+	}
+	commands := 0
+	for _, p := range t.Params {
+		if p.Type == "command" {
+			commands++
+		}
+	}
+	if commands > 1 || t.Companion != nil && commands == 0 {
+		return errors.New("a recipe has one command parameter, and only a recipe has a companion")
+	}
+	for _, m := range marker.FindAllStringSubmatch(marked, -1) {
 		if !seen[m[1]] {
 			return fmt.Errorf("the definition uses {{%s}}, which is not a parameter", m[1])
 		}
@@ -375,23 +452,31 @@ func (t *Template) check() error {
 			return fmt.Errorf("table %q is declared twice", tb.Name)
 		}
 		tables[tb.Name] = true
-		if len(tb.Columns) == 0 {
-			return fmt.Errorf("table %q has no columns", tb.Name)
-		}
-		cols := map[string]bool{}
-		for _, c := range tb.Columns {
-			switch {
-			case !tableName.MatchString(c.Name) || reservedColumns[c.Name]:
-				return fmt.Errorf("table %q: the column name %q is not allowed", tb.Name, c.Name)
-			case cols[c.Name]:
-				return fmt.Errorf("table %q has the column %q twice", tb.Name, c.Name)
-			case !slices.Contains(ColumnTypes, c.Type):
-				return fmt.Errorf("table %q: the column %q has the unknown type %q", tb.Name, c.Name, c.Type)
-			}
-			cols[c.Name] = true
+		if err := checkTable(tb); err != nil {
+			return err
 		}
 	}
 	return t.checkCallable()
+}
+
+// checkTable checks a table's columns.
+func checkTable(tb Table) error {
+	if len(tb.Columns) == 0 {
+		return fmt.Errorf("table %q has no columns", tb.Name)
+	}
+	cols := map[string]bool{}
+	for _, c := range tb.Columns {
+		switch {
+		case !tableName.MatchString(c.Name) || reservedColumns[c.Name]:
+			return fmt.Errorf("table %q: the column name %q is not allowed", tb.Name, c.Name)
+		case cols[c.Name]:
+			return fmt.Errorf("table %q has the column %q twice", tb.Name, c.Name)
+		case !slices.Contains(ColumnTypes, c.Type):
+			return fmt.Errorf("table %q: the column %q has the unknown type %q", tb.Name, c.Name, c.Type)
+		}
+		cols[c.Name] = true
+	}
+	return nil
 }
 
 // TablesFor returns the template's tables with their names resolved from
@@ -504,6 +589,55 @@ func (p *Param) Coerce(v any) (any, error) {
 		v = "'" + strings.ReplaceAll(s, "'", "''") + "'"
 	}
 	switch p.Type {
+	case "roles":
+		// Who may start a recipe's tool (its workflow's roles): role names,
+		// as a list or typed with commas ("owner, manager").
+		var names []string
+		switch x := v.(type) {
+		case string:
+			names = strings.Split(x, ",")
+		case []string:
+			names = x
+		case []any:
+			for _, e := range x {
+				s, ok := e.(string)
+				if !ok {
+					return nil, errors.New("must be role names")
+				}
+				names = append(names, s)
+			}
+		default:
+			return nil, errors.New("must be role names")
+		}
+		out := []any{}
+		seen := map[string]bool{}
+		for _, n := range names {
+			n = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(n)), " ", "_")
+			if n == "" || seen[n] {
+				continue
+			}
+			if !roleName.MatchString(n) {
+				return nil, fmt.Errorf("%q is not a role's name", n)
+			}
+			seen[n] = true
+			out = append(out, n)
+		}
+		if len(out) == 0 || len(out) > 20 {
+			return nil, errors.New("must name 1 to 20 roles")
+		}
+		return out, nil
+	case "command":
+		// The word after "/": typed as a person says it ("Add Sale",
+		// "/add sale") and written as a command (add-sale).
+		s, ok := v.(string)
+		if !ok {
+			return nil, errors.New("must be a word")
+		}
+		s = strings.Join(strings.Fields(strings.ToLower(strings.TrimPrefix(s, "/"))), "-")
+		if !ToolCommand.MatchString(s) {
+			return nil, errors.New("must be 2 to 24 letters, digits and dashes, starting with a letter")
+		}
+		return s, nil
 	case "string", "text":
 		s, ok := v.(string)
 		if !ok {
@@ -740,6 +874,19 @@ func (t *Template) Param(name string) (*Param, bool) {
 // must have a value; name, when not empty, replaces the definition's
 // name.
 func (t *Template) Instantiate(values map[string]any, name string) ([]byte, error) {
+	return t.fill(t.Definition, values, name)
+}
+
+// InstantiateCompanion fills a recipe's companion with the same values
+// as its tool (Instantiate); nil when the template has none.
+func (t *Template) InstantiateCompanion(values map[string]any) ([]byte, error) {
+	if t.Companion == nil {
+		return nil, nil
+	}
+	return t.fill(t.Companion.Definition, values, t.Companion.Name)
+}
+
+func (t *Template) fill(def json.RawMessage, values map[string]any, name string) ([]byte, error) {
 	vals, missing, err := t.Resolve(values)
 	if err != nil {
 		return nil, err
@@ -758,7 +905,7 @@ func (t *Template) Instantiate(values map[string]any, name string) ([]byte, erro
 			vals[p.Name], _ = p.Coerce(p.Example)
 		}
 	}
-	doc, err := substitute(t.Definition, func(name, mod string, inExpr, whole bool) (any, error) {
+	doc, err := substitute(def, func(name, mod string, inExpr, whole bool) (any, error) {
 		p, _ := t.Param(name)
 		return render(p, vals[name], mod, inExpr, whole)
 	})
@@ -972,4 +1119,208 @@ func celLiteral(v any) string {
 		return b.String()
 	}
 	return "null"
+}
+
+// Known tables (decision 0060): table shapes Taskiem knows by name and
+// purpose, defined once in tables/*.json and used by templates, chat and
+// the AI builder. A known table is the business's own ordinary table, not
+// a kept one.
+var (
+	knownOnce sync.Once
+	knownByID map[string]Table
+	knownList []Table
+	knownErr  error
+)
+
+func loadKnown() {
+	knownByID = map[string]Table{}
+	names, err := fs.Glob(files, "tables/*.json")
+	if err != nil {
+		knownErr = err
+		return
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		raw, err := fs.ReadFile(files, n)
+		if err != nil {
+			knownErr = err
+			return
+		}
+		var tb Table
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&tb); err != nil {
+			knownErr = fmt.Errorf("%s: %w", n, err)
+			return
+		}
+		if want := strings.TrimSuffix(path.Base(n), ".json"); tb.Name != want || tb.Known != "" || tb.Title == "" || tb.Description == "" {
+			knownErr = fmt.Errorf("%s: a known table names itself as its file does, with a title and a description", n)
+			return
+		}
+		if err := checkTable(tb); err != nil {
+			knownErr = fmt.Errorf("%s: %w", n, err)
+			return
+		}
+		knownByID[tb.Name] = tb
+		knownList = append(knownList, tb)
+	}
+}
+
+// KnownTable returns a known table's shape by name.
+func KnownTable(name string) (Table, bool) {
+	knownOnce.Do(loadKnown)
+	t, ok := knownByID[name]
+	return t, ok
+}
+
+// KnownTables returns every known table, in name order. It panics if the
+// embedded files are broken, which the package's tests rule out.
+func KnownTables() []Table {
+	knownOnce.Do(loadKnown)
+	if knownErr != nil {
+		panic(knownErr)
+	}
+	return knownList
+}
+
+// resolveKnown fills each table that names a known one: its name, title,
+// description and columns where the template leaves them out. The link is
+// not kept, so a template pins what it would have written out.
+func (t *Template) resolveKnown() error {
+	knownOnce.Do(loadKnown)
+	if knownErr != nil {
+		return knownErr
+	}
+	for i := range t.Tables {
+		tb := &t.Tables[i]
+		if tb.Known == "" {
+			continue
+		}
+		kt, ok := knownByID[tb.Known]
+		if !ok {
+			return fmt.Errorf("table %q: %q is not a known table", tb.Name, tb.Known)
+		}
+		if tb.Name == "" {
+			tb.Name = kt.Name
+		}
+		if tb.Title == "" {
+			tb.Title = kt.Title
+		}
+		if tb.Description == "" {
+			tb.Description = kt.Description
+		}
+		if len(tb.Columns) == 0 {
+			tb.Columns = append([]Column(nil), kt.Columns...)
+		}
+		tb.Known = ""
+	}
+	return nil
+}
+
+// Replacement is a template that replaces another for some businesses.
+type Replacement struct {
+	By   string `json:"by"`
+	When string `json:"when"`
+}
+
+// Replacements are a template's replacements: an object in the file when
+// there is one (as every template had before decision 0060), a list when
+// there are several. Either is read; one is written back as an object, so
+// a template pins the same JSON it always did.
+type Replacements []Replacement
+
+// UnmarshalJSON reads an object or a list.
+func (r *Replacements) UnmarshalJSON(b []byte) error {
+	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '{' {
+		var one Replacement
+		dec := json.NewDecoder(bytes.NewReader(t))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&one); err != nil {
+			return err
+		}
+		*r = Replacements{one}
+		return nil
+	}
+	var list []Replacement
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&list); err != nil {
+		return err
+	}
+	*r = list
+	return nil
+}
+
+// MarshalJSON writes one replacement as an object, several as a list.
+func (r Replacements) MarshalJSON() ([]byte, error) {
+	if len(r) == 1 {
+		return json.Marshal(r[0])
+	}
+	return json.Marshal([]Replacement(r))
+}
+
+// By is the template that replaces t where holds, or "".
+func (r Replacements) By(holds map[string]bool) string {
+	for _, x := range r {
+		if holds[x.When] {
+			return x.By
+		}
+	}
+	return ""
+}
+
+// The conditions a Replacement holds on.
+const (
+	WhenKeepsStock   = "keeps_stock"   // the business keeps stock items
+	WhenRecordsSales = "records_sales" // sales are recorded by chat or the web
+	WhenNoSheets     = "no_sheets"     // no Google Sheets connection (decision 0060)
+	// WhenNoSheetsStock is no_sheets where Taskiem's stock is on, for the
+	// sheet templates whose twins are stock's (sales-day-total,
+	// low-stock-alert), which do nothing without it.
+	WhenNoSheetsStock = "no_sheets_stock"
+)
+
+// ReplaceWhen are the conditions known.
+var ReplaceWhen = []string{WhenKeepsStock, WhenRecordsSales, WhenNoSheets, WhenNoSheetsStock}
+
+// For is the templates offered to a business for which the conditions in
+// holds: those replaced there are left out, and a twin is listed just
+// before the template it replaces where both are offered (a business with
+// Google Sheets connected sees the sheet template after its table twin).
+func For(list []*Template, holds map[string]bool) []*Template {
+	out := make([]*Template, 0, len(list))
+	byID := map[string]*Template{}
+	for _, t := range list {
+		byID[t.ID] = t
+	}
+	// A twin of a template offered here waits for that template.
+	waits := map[string]bool{}
+	for _, t := range list {
+		if t.ReplacedWhere.By(holds) == "" {
+			for _, r := range t.ReplacedWhere {
+				if tw := byID[r.By]; tw != nil && tw.ReplacedWhere.By(holds) == "" {
+					waits[tw.ID] = true
+					break
+				}
+			}
+		}
+	}
+	placed := map[string]bool{}
+	for _, t := range list {
+		if t.ReplacedWhere.By(holds) != "" || placed[t.ID] || waits[t.ID] {
+			continue
+		}
+		// The first twin offered here goes before the template it
+		// replaces elsewhere, unless it was listed already.
+		for _, r := range t.ReplacedWhere {
+			if tw := byID[r.By]; tw != nil && !placed[tw.ID] && tw.ReplacedWhere.By(holds) == "" {
+				out = append(out, tw)
+				placed[tw.ID] = true
+				break
+			}
+		}
+		out = append(out, t)
+		placed[t.ID] = true
+	}
+	return out
 }

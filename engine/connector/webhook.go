@@ -101,7 +101,13 @@ type PollSpec struct {
 	Since  string `json:"since"`
 	Items  string `json:"items"`
 	Event  string `json:"event"`
-	Every  string `json:"every"`
+	// Through, optional, is an expression over the action's output: when
+	// the action could not list everything since the time asked, the time
+	// (RFC 3339) up to which it did; absent or null when it listed it all.
+	// The poller then carries on from there on its next tick instead of
+	// moving on to now, so a backlog is read in parts and none is skipped.
+	Through string `json:"through,omitempty"`
+	Every   string `json:"every"`
 }
 
 // Interval is how often to poll (default five minutes).
@@ -151,8 +157,17 @@ type RouteSpec struct {
 	Field string `json:"field"`
 }
 
-// Remote reports whether Taskiem registers this trigger at the provider.
+// Remote reports whether Taskiem registers this trigger at the provider
+// for each workflow deployed with it.
 func (t TriggerSpec) Remote() bool { return t.Registration == "remote" }
+
+// PerConnection reports whether Taskiem registers this trigger at the
+// provider once for each connection, whichever workflows use it.
+func (t TriggerSpec) PerConnection() bool { return t.Registration == "connection" }
+
+// Registered reports whether Taskiem registers this trigger at the
+// provider at all, so the connector supplies a registrar for it.
+func (t TriggerSpec) Registered() bool { return t.Remote() || t.PerConnection() }
 
 // HandshakeSpec is a trigger's endpoint check. GET: the query parameter
 // TokenQuery must equal the connection's SecretField, and Respond (over

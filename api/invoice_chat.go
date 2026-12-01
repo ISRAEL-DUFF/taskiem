@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -150,7 +151,8 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if err != nil {
 		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
 	}
-	var business, addr, link string
+	var business, addr, link, offer string
+	var offerButton *whatsapp.Button
 	var x invoicing.Invoice
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&business); err != nil {
@@ -166,7 +168,12 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 		if link, err = s.Invoices.PageLink(ctx, tx, it.Tenant, x); err != nil {
 			return err
 		}
-		addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact})
+		if addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact}); err != nil {
+			return err
+		}
+		// A customer that is a business on Taskiem is offered a link
+		// (business links), unless its SMS or an earlier document did.
+		offer, offerButton, err = s.linkOfferChat(ctx, tx, it.Tenant, it.Channel, addr, s.chooseLang(ctx, it.Tenant, addr, "").Tag)
 		return err
 	})
 	switch {
@@ -178,17 +185,96 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 	l := s.chooseLang(ctx, it.Tenant, addr, "").Tag
 	b := invoiceButton{Tenant: it.Tenant, Invoice: x.ID, Contact: *it.Contact}
 	buttons := invoiceButtons(l, key, b, invoicePay, invoiceOpen)
+	text := ch.Prefix(business) + tr(l, "invoice.chat.sent", "number", x.Number, "business", business, "amount", invoicing.Naira(x.DueKobo))
+	if offerButton != nil {
+		buttons = append(buttons, *offerButton)
+		text += "\n\n" + offer
+	}
 	tpl := whatsapp.TplInvoice
 	m := whatsapp.Message{Tenant: it.Tenant, Buttons: buttons, Template: &tpl,
 		Vars:     map[string]string{"tenant": business, "number": x.Number, "amount": invoicing.Naira(x.DueKobo), "link": link},
 		Payloads: []string{buttons[0].ID},
-		Text:     ch.Prefix(business) + tr(l, "invoice.chat.sent", "number", x.Number, "business", business, "amount", invoicing.Naira(x.DueKobo))}
+		Text:     text}
 	_, err = ch.Send(ctx, addr, m)
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, whatsapp.ErrWindowClosed), whatsapp.TemplateUnusable(err):
 		return fmt.Errorf("%w: outside WhatsApp's 24-hour window, the invoice went by SMS or email only: %w", whatsapp.ErrNothingToSend, err)
+	case errors.Is(err, telegram.ErrBlocked):
+		if berr := s.Reach.Blocked(ctx, it.Channel, addr); berr != nil {
+			return berr
+		}
+		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
+	}
+	return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(addr), err)
+}
+
+// sendBalanceItem sends a customer what they owe in all
+// (invoicing.OutboxBalance): their balance, how many bills, and their
+// payment link, as they stand when it goes; outside WhatsApp's window as
+// the taskiem_balance template once approved. The SMS and email went when
+// it was queued, so a message the chat cannot carry, or a customer who
+// owes nothing by then, is dropped.
+func (s *Server) sendBalanceItem(ctx context.Context, it whatsapp.OutboxItem) error {
+	if s.Invoices == nil || !s.Reach.Ready() {
+		return fmt.Errorf("%w: invoices in chat are off", whatsapp.ErrNothingToSend)
+	}
+	if it.Contact == nil || it.Invoice == nil {
+		return fmt.Errorf("%w: incomplete", whatsapp.ErrNothingToSend)
+	}
+	ch, err := s.chatChannelFor(ctx, it.Channel, it.Tenant)
+	if err != nil {
+		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
+	}
+	var business, addr, link string
+	var due int64
+	var bills int
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&business); err != nil {
+			return err
+		}
+		x, err := s.Invoices.Get(ctx, tx, it.Tenant, it.Invoice.String())
+		if err != nil {
+			return err
+		}
+		open, err := s.Invoices.OpenInvoicesOf(ctx, tx, it.Tenant, x.CustomerID())
+		if err != nil {
+			return err
+		}
+		for _, o := range open {
+			due += o.DueKobo
+		}
+		if bills = len(open); due <= 0 {
+			return errInvoiceMoot
+		}
+		if link, err = s.Invoices.CustomerLink(ctx, tx, it.Tenant, x.CustomerID(), "system:chat"); err != nil {
+			return err
+		}
+		addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact})
+		return err
+	})
+	switch {
+	case errors.Is(err, reach.ErrGone), errors.Is(err, invoicing.ErrNotFound), errors.Is(err, errInvoiceMoot), errors.Is(err, invoicing.ErrState):
+		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
+	case err != nil:
+		return err
+	}
+	if link == "" {
+		return fmt.Errorf("%w: no customer pages are served", whatsapp.ErrNothingToSend)
+	}
+	l := s.chooseLang(ctx, it.Tenant, addr, "").Tag
+	tpl := whatsapp.TplBalance
+	count := strconv.Itoa(bills)
+	m := whatsapp.Message{Tenant: it.Tenant, Template: &tpl,
+		Vars: map[string]string{"tenant": business, "amount": invoicing.Naira(due), "count": count, "link": link},
+		Text: ch.Prefix(business) + tr(l, "invoice.chat.balance", "business", business, "amount", invoicing.Naira(due), "count", count, "link", link)}
+	_, err = ch.Send(ctx, addr, m)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, whatsapp.ErrWindowClosed), whatsapp.TemplateUnusable(err):
+		return fmt.Errorf("%w: outside WhatsApp's 24-hour window, the balance went by SMS or email only: %w", whatsapp.ErrNothingToSend, err)
 	case errors.Is(err, telegram.ErrBlocked):
 		if berr := s.Reach.Blocked(ctx, it.Channel, addr); berr != nil {
 			return berr
@@ -217,7 +303,7 @@ func (s *Server) invoicePress(ctx context.Context, ch chatChannel, channel, addr
 	if err != nil || (ch.OwnTenant() != uuid.Nil && ch.OwnTenant() != b.Tenant) {
 		return invalid()
 	}
-	var business, link string
+	var business, link, own, ownBank string
 	var x invoicing.Invoice
 	var ok bool
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{b.Tenant}, func(tx pgx.Tx) error {
@@ -233,6 +319,17 @@ func (s *Server) invoicePress(ctx context.Context, ch chatChannel, channel, addr
 		case b.Action == invoiceOpen:
 			link, err = s.Invoices.PageLink(ctx, tx, b.Tenant, x)
 		default:
+			// A customer with a number of their own pays into it (W3).
+			if x.CustomerID() != "" {
+				err = tx.QueryRow(ctx, `SELECT account_number, COALESCE(bank_name, '') FROM customer_accounts WHERE customer_id = $1 ORDER BY created_at DESC, id LIMIT 1`,
+					x.CustomerID()).Scan(&own, &ownBank)
+				if err == nil {
+					return nil
+				}
+				if !errors.Is(err, pgx.ErrNoRows) {
+					return err
+				}
+			}
 			// The reply goes to the contact's channel: no address is kept.
 			reply, _ := json.Marshal(map[string]any{"contact": b.Contact.String()})
 			var id *uuid.UUID
@@ -256,6 +353,9 @@ func (s *Server) invoicePress(ctx context.Context, ch chatChannel, channel, addr
 		return true, s.waSay(ctx, ch, addr, business, tr(l, "invoice.chat.link", "number", x.Number, "link", link))
 	case b.Action == invoiceOpen:
 		return invalid()
+	case own != "":
+		return true, s.waSay(ctx, ch, addr, business, tr(l, "invoice.chat.own_account", "number", x.Number, "amount", invoicing.Naira(x.TotalKobo-x.PaidKobo),
+			"account", own, "bank", ownBank))
 	}
 	// The account number follows within seconds (InvoiceAnswered).
 	return true, nil
@@ -286,6 +386,13 @@ func (s *Server) invoiceForContact(ctx context.Context, tx pgx.Tx, b invoiceButt
 // buttons once the queue has issued the account number, or failed
 // (invoicing.Invoices.Answered).
 func (s *Server) InvoiceAnswered(ctx context.Context, q invoicing.Request, a invoicing.Account, issueErr error) {
+	if q.Channel == "bill" {
+		// A linked buyer's bill asked for it (bill_transfer.go).
+		if err := s.billTransferAnswered(ctx, q, a, issueErr); err != nil {
+			s.Logger.Warn("bills: answering a transfer", "tenant", q.Tenant, "invoice", q.Invoice, "err", err)
+		}
+		return
+	}
 	if err := s.invoiceAnswer(ctx, q, a, issueErr); err != nil {
 		s.Logger.Warn("invoices: answering in chat", "tenant", q.Tenant, "invoice", q.Invoice, "channel", q.Channel, "err", err)
 	}

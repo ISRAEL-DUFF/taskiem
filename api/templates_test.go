@@ -34,6 +34,11 @@ func TestTemplatesListAndInstantiate(t *testing.T) {
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "viewer@acme.test", "password": testPassword, "roles": []string{"viewer"}})
 	viewer := w.login(t, "viewer@acme.test", testPassword)
 
+	// A business that keeps its lists in Google Sheets is offered the sheet
+	// templates (without it, their twins: decision 0060).
+	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "googlesheets@1",
+		"credentials": map[string]string{"client_id": "app.apps.googleusercontent.com", "client_secret": "s", "refresh_token": "1//r"}})
+
 	// Any member browses the library.
 	list := viewer.must(200, "GET", "/v1/templates", nil)["templates"].([]any)
 	if len(list) < 15 {
@@ -58,7 +63,9 @@ func TestTemplatesListAndInstantiate(t *testing.T) {
 		t.Errorf("plain steps: %v", first)
 	}
 	q := viewer.must(200, "GET", "/v1/templates?q=every+Friday+text+my+customers+who+owe+me", nil)["templates"].([]any)
-	if len(q) == 0 || q[0].(map[string]any)["id"] != "debtor-reminder-sms" {
+	// The sheet template comes after its twin, the debtor book's reminder
+	// (decision 0060), unless the words name a sheet.
+	if len(q) < 2 || q[0].(map[string]any)["id"] != "chase-overdue-invoices" || q[1].(map[string]any)["id"] != "debtor-reminder-sms" {
 		t.Errorf("search: %v", q)
 	}
 	one := viewer.must(200, "GET", "/v1/templates/debtor-reminder-sms", nil)
@@ -142,7 +149,7 @@ func TestEmbedTemplates(t *testing.T) {
 	sub := p.sub(t, "Customer", nil)
 	p.key.must(400, "POST", "/v1/partner/embed-apps", map[string]any{"name": "x", "allowed_connectors": []string{}, "allowed_templates": []string{"salary-reminder"}})
 	app, _ := p.app(t, map[string]any{"name": "api", "headless": true, "allowed_connectors": []string{"notify", "gmail"},
-		"allowed_templates": []string{"payroll-reminder", "debtor-reminder-sms"}, "end_user_permissions": []string{"workflow.read", "workflow.edit"}})
+		"allowed_templates": []string{"daily-reminder", "debtor-reminder-sms"}, "end_user_permissions": []string{"workflow.read", "workflow.edit"}})
 	u := p.endUser(t, w, app, sub, "cust-1", "", "workflow.read", "workflow.edit")
 
 	list := u.call(200, "GET", "/templates", nil)["templates"].([]any)
@@ -153,15 +160,15 @@ func TestEmbedTemplates(t *testing.T) {
 	for _, x := range list {
 		avail[x.(map[string]any)["id"].(string)] = x.(map[string]any)["available"]
 	}
-	if avail["payroll-reminder"] != true || avail["debtor-reminder-sms"] != false {
+	if avail["daily-reminder"] != true || avail["debtor-reminder-sms"] != false {
 		t.Errorf("available within the app's connectors: %v", avail)
 	}
 	u.call(403, "POST", "/templates/kyc-bvn-check/instantiate", map[string]any{"params": map[string]any{}})
 	if out := u.call(403, "POST", "/templates/debtor-reminder-sms/instantiate", map[string]any{"params": debtorParams}); out["not_allowed"] == nil {
 		t.Errorf("googlesheets is not the app's: %v", out)
 	}
-	u.call(400, "POST", "/templates/payroll-reminder/instantiate", map[string]any{"params": map[string]any{}})
-	out := u.call(201, "POST", "/templates/payroll-reminder/instantiate", map[string]any{"params": map[string]any{"business_name": "Customer Ltd"}})
+	u.call(400, "POST", "/templates/daily-reminder/instantiate", map[string]any{"params": map[string]any{}})
+	out := u.call(201, "POST", "/templates/daily-reminder/instantiate", map[string]any{"params": map[string]any{"message": "Count the till"}})
 	if out["state"] != "draft" {
 		t.Fatalf("instantiate: %v", out)
 	}
@@ -243,6 +250,8 @@ func TestTemplateServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := w.tenant(t, "Ada Cakes", "owner@adacakes.test")
+	// A school's template is offered once the business has Schools on.
+	owner.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"schools": true}})
 	byID := map[string]map[string]any{}
 	for _, x := range owner.must(200, "GET", "/v1/templates", nil)["templates"].([]any) {
 		m := x.(map[string]any)
@@ -257,7 +266,7 @@ func TestTemplateServices(t *testing.T) {
 		"mailchimp-unsubscribes-to-customers": `[["mailchimp"]]`,
 		"payrolla-payday-check":               `[["payrolla"]]`,
 		"resend-paid-receipt":                 `null`,
-		"debtor-reminder-sms":                 `null`,
+		"chase-overdue-invoices":              `null`,
 	} {
 		m, ok := byID[id]
 		if !ok {

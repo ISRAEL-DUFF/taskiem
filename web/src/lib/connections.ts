@@ -22,7 +22,7 @@ export function fieldsToComplete(c: ConnectorInfo | undefined): ConnectorInfo["a
   // A grant with a refresh token (Google) is complete as it is.
   if (Object.values(c.auth.oauth2.fields_from_token ?? {}).includes("refresh_token")) return [];
   const filled = new Set([...Object.keys(c.auth.oauth2.fields_from_token ?? {}), ...Object.keys(c.auth.oauth2.platform_client_fields ?? {})]);
-  return c.auth.fields.filter((f) => f.required === false && !filled.has(f.key));
+  return c.auth.fields.filter((f) => f.required === false && !filled.has(f.key) && f.generate !== "webhook_token");
 }
 
 /** Whether a step using the connector needs a connection: not for one
@@ -81,10 +81,31 @@ export function keyProblem(f: AuthField, value: string, mode = ""): string {
   return `that does not look like your ${label}: it starts with ${starts.join(" or ")}`;
 }
 
-/** Fields shown first (required) and under More options (optional). */
+/** Fields shown first (required) and under More options (optional). A
+ * field the server makes (generate: webhook_token) is never shown: nobody
+ * types it, and the server refuses one that is given. */
 export function splitFields(c: ConnectorInfo | undefined): { main: AuthField[]; more: AuthField[] } {
-  const fields = c?.auth.fields ?? [];
-  return { main: fields.filter((f) => f.required !== false), more: fields.filter((f) => f.required === false) };
+  // An optional field that connecting in one step fills (Payrolla's
+  // tokens, Taskiem's app, the company) is nobody's to type.
+  const o = c?.auth.oauth2;
+  const filled = new Set([...Object.keys(o?.fields_from_token ?? {}), ...Object.keys(o?.platform_client_fields ?? {}), ...(o?.linked_fields ?? [])]);
+  const fields = (c?.auth.fields ?? []).filter((f) => f.generate !== "webhook_token" && !(f.required === false && filled.has(f.key)));
+  let main = fields.filter((f) => f.required !== false);
+  let more = fields.filter((f) => f.required === false);
+  // A connector whose key is optional only because it can be connected in
+  // one step instead (Payrolla) still shows the key first.
+  if (main.length === 0 && more.length > 0 && o) [main, more] = [more.slice(0, 1), more.slice(1)];
+  return { main, more };
+}
+
+/** A webhook address carrying the token Taskiem made for a connection just
+ * saved (POST /v1/connections, webhooks): shown once, to paste into the
+ * provider's dashboard. */
+export interface ConnectionWebhook {
+  trigger: string;
+  title: string;
+  url: string;
+  where: string;
 }
 
 /**

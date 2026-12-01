@@ -8,7 +8,13 @@ import (
 )
 
 // CSP is the Content-Security-Policy sent with every response.
-const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+const CSP = "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+// OCRCSP is CSP for the browser's photo reader (/ocr/ in the web app):
+// its worker compiles WebAssembly, which a worker may do only under its
+// own response's policy ('wasm-unsafe-eval'; still no eval). The app's
+// pages are not given it.
+const OCRCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 // AppCSP is CSP that may also frame frames, origins like
 // https://forms.example.com: the public host's previews of a look (N13).
@@ -25,6 +31,20 @@ func Set(h http.Header) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Content-Security-Policy", CSP)
+}
+
+// AnswerCSP is the Content-Security-Policy of answers from the hooks
+// path, whose text a workflow or a connector may have chosen: a browser
+// that opens one gets a sandboxed document with its own empty origin, so
+// it runs no script, loads nothing, reads no cookie of this origin, and
+// cannot be framed.
+const AnswerCSP = "sandbox; default-src 'none'; frame-ancestors 'none'"
+
+// SetAnswer writes the headers of an answer from the hooks path: Set's,
+// with AnswerCSP in place of the application's policy.
+func SetAnswer(h http.Header) {
+	Set(h)
+	h.Set("Content-Security-Policy", AnswerCSP)
 }
 
 // Headers is middleware that sets the security headers on every response.
@@ -66,13 +86,23 @@ const PublicCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-
 	"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // SetPublic writes a public page's headers: Set's, with the public policy,
-// a browsing context of its own, and no access to the camera, microphone,
-// location or payment APIs.
+// a browsing context of its own, and no access to the camera, microphone
+// or payment APIs. Location is the page's own, never a frame's: an order
+// form offers "use my location" for the rider's map pin (dispatch D2),
+// asked by the browser and never required.
 func SetPublic(h http.Header) {
 	Set(h)
 	h.Set("Content-Security-Policy", PublicCSP)
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
+}
+
+// SetPublicCamera lets a public page use the camera itself: only a form
+// step's one-time page that asks a code, scanned at the person's tap where
+// the browser has a barcode reader (device fields, build-plan-gaps H3).
+// The rest of the public policy is unchanged.
+func SetPublicCamera(h http.Header) {
+	h.Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()")
 }
 
 // PublicEmbedCSP is PublicCSP for a public /embed/ page: framed only by

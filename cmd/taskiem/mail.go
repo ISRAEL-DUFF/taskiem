@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/israel-duff/taskiem/engine/egress"
@@ -43,18 +45,51 @@ type mailConfig struct {
 	// (TASKIEM_MAIL_TLS_CERT, TASKIEM_MAIL_TLS_KEY); unset, a self-signed
 	// one, which sending servers accept.
 	CertFile, KeyFile string
+	// The server's limits (inmail.Server); 0 is its default.
+	// TASKIEM_MAIL_MAX_CONNECTIONS (200), TASKIEM_MAIL_MAX_CONNECTIONS_PER_ADDRESS
+	// (10), TASKIEM_MAIL_MESSAGES_PER_MINUTE (60, per address),
+	// TASKIEM_MAIL_MAX_TRANSFERS (8 messages arriving at once) and
+	// TASKIEM_MAIL_IDLE_TIMEOUT (30s before a message is started).
+	MaxConnections, MaxPerAddress, MessagesPerMinute, MaxTransfers int
+	IdleTimeout                                                    time.Duration
 }
 
 var mailDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
 func mailConfigFromEnv() (mailConfig, error) {
+	enabled, err := envBool("TASKIEM_MAIL_ENABLED", false)
+	if err != nil {
+		return mailConfig{}, err
+	}
 	c := mailConfig{
-		Enabled:  envBool("TASKIEM_MAIL_ENABLED", false),
+		Enabled:  enabled,
 		Domain:   strings.TrimSuffix(strings.ToLower(strings.TrimSpace(os.Getenv("TASKIEM_MAIL_DOMAIN"))), "."),
 		Listen:   env("TASKIEM_MAIL_LISTEN", ":2525"),
 		Hostname: strings.ToLower(strings.TrimSpace(os.Getenv("TASKIEM_MAIL_HOSTNAME"))),
 		CertFile: strings.TrimSpace(os.Getenv("TASKIEM_MAIL_TLS_CERT")),
 		KeyFile:  strings.TrimSpace(os.Getenv("TASKIEM_MAIL_TLS_KEY")),
+	}
+	for _, x := range []struct {
+		name string
+		to   *int
+	}{{"TASKIEM_MAIL_MAX_CONNECTIONS", &c.MaxConnections}, {"TASKIEM_MAIL_MAX_CONNECTIONS_PER_ADDRESS", &c.MaxPerAddress},
+		{"TASKIEM_MAIL_MESSAGES_PER_MINUTE", &c.MessagesPerMinute}, {"TASKIEM_MAIL_MAX_TRANSFERS", &c.MaxTransfers}} {
+		v := strings.TrimSpace(os.Getenv(x.name))
+		if v == "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100000 {
+			return c, fmt.Errorf("%s: %q is not a number from 1 to 100000", x.name, v)
+		}
+		*x.to = n
+	}
+	if v := strings.TrimSpace(os.Getenv("TASKIEM_MAIL_IDLE_TIMEOUT")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Second || d > 5*time.Minute {
+			return c, fmt.Errorf("TASKIEM_MAIL_IDLE_TIMEOUT: %q is not a duration from 1s to 5m", v)
+		}
+		c.IdleTimeout = d
 	}
 	if c.Domain != "" && !mailDomain.MatchString(c.Domain) {
 		return c, fmt.Errorf("TASKIEM_MAIL_DOMAIN: %q is not a domain name", c.Domain)
@@ -99,7 +134,7 @@ func emailService(cfg config, e *engine, log *slog.Logger) (*inmail.Service, err
 // mailTask is the mail role's SMTP server on its own pool, connected as
 // taskiem_public like the public host's: it may only check recipients and
 // leave sealed messages in the inbox.
-func mailTask(ctx context.Context, cfg config, log *slog.Logger) (func(context.Context) error, func(), error) {
+func mailTask(ctx context.Context, cfg config, log *slog.Logger) (func(context.Context) error, *pgxpool.Pool, error) {
 	if cfg.Mail.Domain == "" {
 		return nil, nil, errors.New("TASKIEM_MAIL_DOMAIN is required to take mail")
 	}
@@ -115,7 +150,9 @@ func mailTask(ctx context.Context, cfg config, log *slog.Logger) (func(context.C
 		return nil, nil, err
 	}
 	srv := &inmail.Server{Domain: cfg.Mail.Domain, Hostname: cfg.Mail.Hostname, Store: inmail.DBStore{Pool: pool}, Seal: keys,
-		Resolver: net.DefaultResolver, Logger: log.With("server", "mail")}
+		Resolver: net.DefaultResolver, Logger: log.With("server", "mail"),
+		MaxConnections: cfg.Mail.MaxConnections, MaxConnectionsPerAddress: cfg.Mail.MaxPerAddress, MessagesPerMinute: cfg.Mail.MessagesPerMinute,
+		MaxTransfers: cfg.Mail.MaxTransfers, IdleTimeout: cfg.Mail.IdleTimeout}
 	if cfg.Mail.CertFile != "" {
 		cert, err := tls.LoadX509KeyPair(cfg.Mail.CertFile, cfg.Mail.KeyFile)
 		if err != nil {
@@ -132,29 +169,23 @@ func mailTask(ctx context.Context, cfg config, log *slog.Logger) (func(context.C
 		log.Info("mail listening", "addr", cfg.Mail.Listen, "domain", cfg.Mail.Domain)
 		return srv.Serve(ctx, l)
 	}
-	return task, pool.Close, nil
+	return task, pool, nil
 }
 
 // serveMail runs `--role mail`: the SMTP server and an internal listener
 // for metrics and health, with nothing of the engine.
 func serveMail(ctx context.Context, cfg config, log *slog.Logger) error {
-	task, closePool, err := mailTask(ctx, cfg, log)
+	task, pool, err := mailTask(ctx, cfg, log)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
-	defer closePool()
+	defer pool.Close()
 	runCtx, stopRun, draining := drainOnShutdown(ctx, cfg, log)
 	defer stopRun()
 	internal := http.NewServeMux()
 	internal.Handle("/metrics", promhttp.Handler())
 	internal.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	internal.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
-		if draining.Load() {
-			http.Error(w, "draining", http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("ok"))
-	})
+	internal.HandleFunc("/readyz", readiness(draining, pool))
 	return runTasks(runCtx, stopRun, []func(context.Context) error{task, httpTask("metrics", cfg.MetricsListen, internal, log)}, log)
 }
 

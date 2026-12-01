@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/linkify"
 )
 
 // DefaultGraphURL is the Graph API version the channel speaks.
@@ -99,9 +100,20 @@ type Button struct {
 	Title string // at most 20 characters
 }
 
-// SendText sends a free-form message (inside the window only).
+// SendText sends a free-form message (inside the window only). A message
+// with a web address in it asks WhatsApp to draw that page's preview
+// (docs/spec/chat-previews-and-editing.md §2.2), found by the rule every
+// chat shares (engine/linkify).
 func (c *Client) SendText(ctx context.Context, to, body string) (string, error) {
-	return c.send(ctx, to, "text", map[string]any{"body": clip(body, 4096), "preview_url": false})
+	return c.SendTextReply(ctx, to, body, "")
+}
+
+// SendTextReply is SendText as a reply to one of the conversation's
+// messages (its id, context.message_id), which WhatsApp shows quoted; an
+// empty id is a plain text.
+func (c *Client) SendTextReply(ctx context.Context, to, body, replyTo string) (string, error) {
+	body = clip(body, 4096)
+	return c.sendIn(ctx, to, "text", map[string]any{"body": body, "preview_url": linkify.First(body) != ""}, replyTo)
 }
 
 // SendButtons sends text with up to three reply buttons (inside the window
@@ -115,6 +127,37 @@ func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []But
 		bs[i] = map[string]any{"type": "reply", "reply": map[string]any{"id": b.ID, "title": clip(b.Title, 20)}}
 	}
 	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, 1024)}, "action": map[string]any{"buttons": bs}})
+}
+
+// SendList sends text with a list of choices behind one button (inside
+// the window only): at most ten rows, the words clipped to WhatsApp's
+// limits.
+func (c *Client) SendList(ctx context.Context, to, body string, l List) (string, error) {
+	rows := l.Rows()
+	if len(rows) == 0 || len(rows) > 10 {
+		return "", errors.New("whatsapp: a list of one to ten rows")
+	}
+	var sections []any
+	for _, s := range l.Sections {
+		var rs []any
+		for _, r := range s.Rows {
+			if r.ID == "" || len(r.ID) > 200 {
+				return "", errors.New("whatsapp: a list row's id must be 1-200 characters")
+			}
+			row := map[string]any{"id": r.ID, "title": clip(r.Title, 24)}
+			if r.Description != "" {
+				row["description"] = clip(r.Description, 72)
+			}
+			rs = append(rs, row)
+		}
+		sec := map[string]any{"rows": rs}
+		if s.Title != "" {
+			sec["title"] = clip(s.Title, 24)
+		}
+		sections = append(sections, sec)
+	}
+	return c.send(ctx, to, "interactive", map[string]any{"type": "list", "body": map[string]any{"text": clip(body, 1024)},
+		"action": map[string]any{"button": clip(l.Button, 20), "sections": sections}})
 }
 
 // SendImage sends a photo by its public https link, with a caption
@@ -141,10 +184,19 @@ func (c *Client) SendTemplate(ctx context.Context, to string, t Template, lang s
 }
 
 func (c *Client) send(ctx context.Context, to, kind string, content any) (string, error) {
+	return c.sendIn(ctx, to, kind, content, "")
+}
+
+// sendIn is send, quoting the message replyTo when it is not empty.
+func (c *Client) sendIn(ctx context.Context, to, kind string, content any, replyTo string) (string, error) {
 	if c.PhoneNumberID == "" || c.Token == "" {
 		return "", errors.New("whatsapp: the platform number is not configured")
 	}
-	body, _ := json.Marshal(map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": kind, kind: content})
+	msg := map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": kind, kind: content}
+	if replyTo != "" {
+		msg["context"] = map[string]any{"message_id": replyTo}
+	}
+	body, _ := json.Marshal(msg)
 	hc, err := c.client()
 	if err != nil {
 		return "", err

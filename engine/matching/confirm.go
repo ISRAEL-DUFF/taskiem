@@ -63,17 +63,22 @@ func (m *Matcher) orders() (*storefront.Orders, error) {
 	return m.Orders, nil
 }
 
-// exactOrder counts a payment through an order's checkout page towards
-// the order, along the path its own payment check takes, once.
-func (m *Matcher) exactOrder(ctx context.Context, tenant uuid.UUID, e entry, order string) error {
+// exactOrder counts a payment through an order's checkout page, or into
+// the account number given for it (account), towards the order, along
+// the path its own payment check takes, once.
+func (m *Matcher) exactOrder(ctx context.Context, tenant uuid.UUID, e entry, order string, account *uuid.UUID) error {
 	if e.AmountKobo <= 0 {
 		return m.mark(ctx, tenant, e.ID, "unmatched")
+	}
+	reason := "paid through the order's checkout page"
+	if account != nil {
+		reason = "paid into the account number given for this order"
 	}
 	var c storefront.Counted
 	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
 		c, err = m.Orders.CountPayment(ctx, tx, tenant, order, storefront.PaymentIn{EntryID: &e.ID, AmountKobo: e.AmountKobo, How: "exact",
-			By: "system:" + e.Channel, Reasons: []string{"paid through the order's checkout page"}})
+			By: "system:" + e.Channel, Reasons: []string{reason}, Account: account})
 		if err != nil {
 			return err
 		}
@@ -144,6 +149,9 @@ type counting struct {
 	how, by    string
 	reasons    []string
 	creditRest bool
+	// approved: a second person approved it (ApproveHeld); it is not
+	// held again.
+	approved bool
 }
 
 // count counts an entry in parts, in one transaction: each part towards
@@ -156,8 +164,26 @@ type counting struct {
 func (m *Matcher) count(ctx context.Context, tenant uuid.UUID, c counting) (Split, error) {
 	var out Split
 	var done []counted
+	var held *Held
 	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		out, done = Split{}, nil
+		var err error
+		out, done, held, err = m.countTx(ctx, tx, tenant, c)
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	if held != nil {
+		// The request commits; nothing was counted.
+		return out, held
+	}
+	return out, m.paid(ctx, tenant, done)
+}
+
+// countTx is count in tx: what it counted, for paid once tx commits, or
+// the request recorded when the match waits for a second person.
+func (m *Matcher) countTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c counting) (out Split, done []counted, held *Held, err error) {
+	err = func() error {
 		parts, reasons := c.parts, c.reasons
 		var sugInvoice, sugOrder *uuid.UUID
 		if c.suggestion != nil {
@@ -188,15 +214,18 @@ func (m *Matcher) count(ctx context.Context, tenant uuid.UUID, c counting) (Spli
 				parts = []Part{p}
 			}
 		}
-		var direction, status, channel, reference string
+		var direction, status, channel, reference, source, currency string
 		var amount *int64
-		err := tx.QueryRow(ctx, `SELECT direction, status, amount_kobo, channel, reference FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, c.entry).
-			Scan(&direction, &status, &amount, &channel, &reference)
+		err := tx.QueryRow(ctx, `SELECT direction, status, amount_kobo, channel, reference, source, currency FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, c.entry).
+			Scan(&direction, &status, &amount, &channel, &reference, &source, &currency)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: no such payment", invoicing.ErrNotFound)
 		}
 		if err != nil {
 			return err
+		}
+		if currency != moneylog.Naira {
+			return fmt.Errorf("%w: this money was paid in %s, not naira, and Taskiem counts naira only: it cannot be matched to an invoice or order", invoicing.ErrState, currency)
 		}
 		if direction != "in" || status != "settled" || amount == nil || *amount <= 0 {
 			return fmt.Errorf("%w: only money received and settled, with its amount, can be matched to an invoice or order", invoicing.ErrState)
@@ -216,6 +245,14 @@ func (m *Matcher) count(ctx context.Context, tenant uuid.UUID, c counting) (Spli
 		if len(parts) == 1 && parts[0].AmountKobo == 0 {
 			add = left > 0
 			parts = []Part{{Invoice: parts[0].Invoice, Order: parts[0].Order, AmountKobo: max(left, 1)}}
+		}
+		if !c.approved {
+			// Money a person entered, towards a school's invoice at or
+			// above its cash threshold: recorded for a second person, and
+			// nothing counted (approval.go).
+			if held, err = m.holdMatch(ctx, tx, tenant, c, source, *amount, left, parts); err != nil || held != nil {
+				return err
+			}
 		}
 		// The customer whose money this is, when the rest is left as
 		// credit: the suggested invoice's, else the first part's. A part
@@ -271,7 +308,13 @@ func (m *Matcher) count(ctx context.Context, tenant uuid.UUID, c counting) (Spli
 				return err
 			}
 			done = append(done, k)
-			out.Parts, out.PartKobo = append(out.Parts, k.Result), append(out.PartKobo, p.AmountKobo)
+			took := p.AmountKobo
+			if k.Invoice != nil && k.paymentID != uuid.Nil {
+				// An invoice takes what is due on it and no more: the rest
+				// is left below, as credit or for a person.
+				took = k.kobo
+			}
+			out.Parts, out.PartKobo = append(out.Parts, k.Result), append(out.PartKobo, took)
 			if o := k.Order; o != nil {
 				payees = append(payees, o.CustomerID())
 				if sugOrder != nil && *sugOrder == o.ID && k.paymentID != uuid.Nil {
@@ -359,11 +402,8 @@ func (m *Matcher) count(ctx context.Context, tenant uuid.UUID, c counting) (Spli
 		_, err = tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'unmatched', $3)
 			ON CONFLICT (entry_id) DO UPDATE SET state = 'unmatched', considered_at = $3, held_reason = NULL`, c.entry, tenant, now)
 		return err
-	})
-	if err != nil {
-		return out, err
-	}
-	return out, m.paid(ctx, tenant, done)
+	}()
+	return out, done, held, err
 }
 
 // counted is a part counted towards an invoice or an order.
@@ -374,6 +414,9 @@ type counted struct {
 	paymentID uuid.UUID
 	// became: the payment made the invoice paid.
 	became bool
+	// kobo is what the invoice's row counts: the part, or what was due
+	// when that was less.
+	kobo int64
 	// order is what counting towards the order did.
 	order storefront.Counted
 }
@@ -400,7 +443,7 @@ func (m *Matcher) countPart(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p 
 		return counted{}, err
 	}
 	x := k.Invoice
-	return counted{Result: Result{Invoice: &x}, paymentID: k.PaymentID, became: k.Became}, nil
+	return counted{Result: Result{Invoice: &x}, paymentID: k.PaymentID, became: k.Became, kobo: k.AmountKobo}, nil
 }
 
 // paid runs what the parts' targets do on being paid, after the

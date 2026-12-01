@@ -23,10 +23,10 @@ type section struct {
 }
 
 var nav = []section{
-	{"For business owners", []string{"guide/index", "guide/start", "guide/templates", "guide/connections", "guide/paying-people", "guide/schools", "guide/tables", "guide/changing-a-workflow", "guide/settings", "guide/own-domain", "guide/your-website", "guide/own-whatsapp-number", "guide/on-your-phone"}},
-	{"Get started", []string{"onboarding", "templates", "schools", "data-tables", "dashboard", "environments", "cli"}},
+	{"For business owners", []string{"guide/index", "guide/start-from-chat", "guide/start", "guide/templates", "guide/connections", "guide/paying-people", "guide/receiving-money", "guide/your-riders", "guide/your-stock", "guide/sell-more-than-one-thing", "guide/what-your-business-uses", "guide/bill-subscribers", "guide/trade-with-businesses", "guide/schools", "guide/tables", "guide/keep-your-records-in-chat", "guide/changing-a-workflow", "guide/settings", "guide/own-domain", "guide/your-website", "guide/own-whatsapp-number", "guide/on-your-phone"}},
+	{"Get started", []string{"onboarding", "templates", "schools", "data-tables", "pages", "dashboard", "environments", "cli"}},
 	{"Money", []string{"invoices", "money-log", "matching", "leaks", "money-reports"}},
-	{"Build workflows", []string{"workflow-builder", "sdk", "readiness", "code-steps", "container-steps", "ai", "alerts"}},
+	{"Build workflows", []string{"workflow-builder", "tools", "sdk", "readiness", "code-steps", "container-steps", "ai", "alerts"}},
 	{"Connectors", []string{"connector-sdk", "connector-submissions", "integrations/*"}},
 	{"Channels", []string{"whatsapp", "telegram", "updates", "ussd", "email", "languages"}},
 	{"Govern and secure", []string{"governance", "privacy", "compliance", "byok", "git"}},
@@ -49,6 +49,7 @@ var internal = []struct{ pattern, why string }{
 	{"clean-room-policy", "how contributors work; it belongs with CONTRIBUTING.md"},
 	{"spec/*", "the internal product specification and build plan"},
 	{"strategy/*", "strategy proposals and the user-story catalogue, for the team"},
+	{"strategy/*/*", "the marketing kit's card maker, for the team"},
 	{"security/*", "the threat model, self-review and pen-test scope"},
 	{"decisions/*", "architecture decision records for the team"},
 	{"integrations/iswallet-answers-*", "correspondence with a partner"},
@@ -59,12 +60,17 @@ var internal = []struct{ pattern, why string }{
 	{"media", "storage for storefronts and forms is built but idle until Phase 5 ships; publish it with storefronts"},
 	{"embed-sites", "embedding storefronts and forms is built but off until Phase 5 ships; publish it with storefronts"},
 	{"storefronts", "storefronts are built but off until Phase 5 ships; publish with them"},
+	{"dispatch", "riders and deliveries ride on storefront orders, off until Phase 5 ships; publish them with storefronts"},
+	{"stock", "stock rides on the storefront's catalogue, off until Phase 5 ships; publish it with storefronts"},
 	{"forms", "hosted forms are built but off until Phase 5 ships; publish them with storefronts"},
 	{"moderation", "storefront trust and safety is built but idle until Phase 5 ships; publish it with storefronts"},
 	{"agents", "field agents are built but idle until Phase 5 ships; publish them with storefronts"},
 	{"runbooks/*", "Taskiem's own runbooks for its environments, for the team"},
+	{"legal/*", "drafts of the privacy notice's and terms' sections, for counsel to review; not yet in force"},
 	{"brand", "Taskiem's logo files and colour rules, for the team and its designers"},
+	{"store/*/*", "app-store listings: their words and pictures, pasted into the stores by the team"},
 	{"brand/screens", "how the web app's screens use the brand, for the team and coding agents"},
+	{"atlas", "the engineering atlas's maintainer guide; the atlas itself is docs/atlas/site/index.html"},
 }
 
 // isInternal reports whether a docs page (path without ".md") stays out of the site.

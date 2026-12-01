@@ -150,6 +150,31 @@
         }
       }
     },
+    "quote_fee": {
+      "title": "Quote a payout's fee",
+      "description": "What a bank payout of an amount would cost, before it is made: shown to the person paying. A rail that cannot quote leaves it out, and the fee is read from the payout's answer.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["amount_kobo"],
+        "properties": {
+          "amount_kobo": { "type": "integer", "minimum": 1 },
+          "currency": { "type": "string", "default": "NGN" },
+          "bank_code": { "type": "string", "description": "The bank's NIP code (list_banks), where the fee depends on it" },
+          "source": { "type": "string", "description": "The wallet or account the payout would come from, on rails that hold several" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fee_kobo"],
+        "properties": {
+          "fee_kobo": { "type": "integer", "minimum": 0, "description": "What the rail charges on top of the amount, in minor units" },
+          "currency": { "type": "string" }
+        }
+      }
+    },
     "pay_many": {
       "title": "Pay a list of bank accounts in one batch",
       "description": "Declared only where the rail has a real bulk endpoint; elsewhere templates loop over pay_bank.",
@@ -703,7 +728,9 @@
         "required": ["payment_id", "amount_kobo"],
         "properties": {
           "payment_id": { "type": "string" },
-          "amount_kobo": { "type": "integer" },
+          "credit_id": { "type": "string", "description": "The rail's own id for this one transfer, where the account number paid into takes more than one (a one-time number the rail lets be paid twice): each transfer is then recorded on its own, and the same one heard twice once. The id list_credits reads back" },
+          "amount_kobo": { "type": "integer", "description": "What the payer sent" },
+          "fee_kobo": { "type": "integer", "description": "The rail's fee taken from it, when the rail settles net and says so (a one-time number's transfer)" },
           "currency": { "type": "string" },
           "paid_at": { "type": "string" }
         }
@@ -718,6 +745,7 @@
         "required": ["payment_id"],
         "properties": {
           "payment_id": { "type": "string" },
+          "credit_id": { "type": "string", "description": "The rail's own id for the one transfer that went back, where payment.received carried one" },
           "amount_kobo": { "type": "integer" },
           "reason": { "enum": ["late", "wrong_amount", "other"], "description": "late: after the account expired; wrong_amount: not the amount asked" }
         }
@@ -886,7 +914,8 @@
         "payer_account": { "type": "string", "description": "The payer's account number, often masked by the rail", "x-pii": "account_number" },
         "payer_bank": { "type": "string" },
         "narration": { "type": "string", "description": "What the payer wrote, as the rail passed it on; often carries names", "x-pii": "other" },
-        "occurred_at": { "type": "string", "description": "RFC 3339" }
+        "occurred_at": { "type": "string", "description": "RFC 3339" },
+        "event": { "type": "string", "enum": ["payment.received"], "description": "payment.received for a payment into a one-time number (collect_transfer) the rail lists among its credits: recorded as that payment, under the same key as its payment.received event (the number's reference and credit_id), not as an account credit" }
       }
     }
   }

@@ -21,11 +21,11 @@ Every objective is over a rolling 30 days. The SLI is good events over all event
 
 | SLO | Target | Good events | All events | Metric |
 | --- | --- | --- | --- | --- |
-| `api_availability` | 99.9% | API requests answered without a 5xx | API requests, except `/healthz`, `/readyz`, the status page and run streams (`/v1/runs/{run}/stream`) | `taskiem_http_requests_total` |
+| `api_availability` | 99.9% | API requests answered without a 5xx | API requests, except `/healthz`, `/readyz`, the status page and run streams (`/v1/runs/{run}/stream`) and the Chat stream (`/v1/chat/stream`) | `taskiem_http_requests_total` |
 | `api_latency` | 99% | Those requests answered within 1 s | The same requests | `taskiem_http_request_duration_seconds` |
 | `webhook_ingest` | 99.9% | Webhook and connector-event deliveries answered without a 5xx | Deliveries to `/hooks` | `taskiem_ingest_deliveries_total` |
 | `run_start` | 99% | Runs whose first worker step is claimed within 5 s of the trigger being accepted | Runs whose first step runs on a worker | `taskiem_run_start_seconds` |
-| `step_dispatch` | 95% | Connector and sandbox steps claimed within 50 ms of becoming ready (spec 15.3: p95 under 50 ms) | Claimed connector and sandbox steps | `taskiem_step_dispatch_delay_seconds` |
+| `step_dispatch` | 95% | Steps claimed within 50 ms of becoming ready (spec 15.3: p95 under 50 ms) | Claimed steps, every queue and worker pool | `taskiem_step_dispatch_delay_seconds` |
 | `scheduler_timeliness` | 99% | Timers and schedules fired within 5 s of being due | Timers and schedules fired | `taskiem_scheduler_lateness_seconds` |
 
 Spec 15.3 sets the first and the dispatch latency; the others are ours. "Zero accepted events lost" (spec 15.3) is a design property (an accepted delivery is a committed row), not a ratio, and is checked by the chaos and load tests, not here.
@@ -52,14 +52,15 @@ Each SLO has one alert name with four conditions (the Google SRE workbook's reco
 
 For the 95% dispatch objective the 1-hour page needs more than 72% of steps to be slow; the 6-hour page catches a sustained 30%.
 
-Recording rules: `taskiem:slo_errors:ratio_rate<window>{slo}` for 5m, 30m, 1h, 2h, 6h, 1d and 3d; `taskiem:slo_target:ratio`; `taskiem:slo_errors:ratio_avg30d` (the average of hourly ratios: quiet hours weigh as much as busy ones); and `taskiem:slo_error_budget_remaining:ratio` (1 is untouched, 0 is spent, below 0 is over).
+Recording rules: `taskiem:slo_errors:ratio_rate<window>{slo}` for 5m, 30m, 1h, 2h, 6h, 1d and 3d; `taskiem:slo_target:ratio`; `taskiem:slo_errors:ratio_rate30d` (bad events over all events in the last 30 days, from the counters: a busy hour weighs more than a quiet one, and an hour with no events changes nothing); and `taskiem:slo_error_budget_remaining:ratio` (1 is untouched, 0 is spent, below 0 is over). The two 30-day rules are evaluated every five minutes. Earlier releases recorded `ratio_avg30d` instead, an average of hourly ratios that one hour with no events (a `NaN` ratio) blanked for a month; a dashboard or alert of your own that reads it should read `ratio_rate30d`.
 
 ### Measuring G4
 
-G4's availability criterion is `api_availability` and `webhook_ingest`, each at or above 99.9% over 60 consecutive days, plus the canary. Take the SLI over each 30-day half from `1 - taskiem:slo_errors:ratio_avg30d`, or for one 60-day figure:
+G4's availability criterion is `api_availability` and `webhook_ingest`, each at or above 99.9% over 60 consecutive days, plus the canary. Take the SLI over each 30-day half from `1 - taskiem:slo_errors:ratio_rate30d`, or for one 60-day figure, from the counters:
 
 ```promql
-1 - avg_over_time(taskiem:slo_errors:ratio_rate1h{slo="api_availability"}[60d])
+1 - sum(rate(taskiem_http_requests_total{route!~"/healthz|/readyz|/status|/status.json|/status/feed.atom|/v1/runs/\\{run\\}/stream|/v1/chat/stream",code=~"5.."}[60d]))
+  / sum(rate(taskiem_http_requests_total{route!~"/healthz|/readyz|/status|/status.json|/status/feed.atom|/v1/runs/\\{run\\}/stream|/v1/chat/stream"}[60d]))
 ```
 
 Keep Prometheus retention (or a long-term store) above 60 days. Record any period excluded from the window (declared maintenance) in the status page; maintenance does not pause the measurement unless the decision owner says so beforehand. The owner of this measurement is a needs-people item (P4-R4).
@@ -90,8 +91,11 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemCanaryFailing` | page | 5 canary probes failed in 15 min and none passed | [runbook](#runbook-taskiemcanaryfailing) |
 | `TaskiemCanaryStopped` | ticket | No canary probes for 15 min | [runbook](#runbook-taskiemcanarystopped) |
 | `TaskiemSchedulerStalled` | page | No scheduler tick for 2 min, or no scheduler | [runbook](#runbook-taskiemschedulerstalled) |
-| `TaskiemQueueBacklog` | page | A connector or sandbox task has waited over 10 min | [runbook](#runbook-taskiemqueuebacklog) |
+| `TaskiemQueueBacklog` | page | A task in some worker pool and queue has waited over 10 min | [runbook](#runbook-taskiemqueuebacklog) |
 | `TaskiemLeaseExpiries` | ticket | Over 10 leases expired in 15 min | [runbook](#runbook-taskiemleaseexpiries) |
+| `TaskiemRetentionPurgeBehind` | ticket | A run past retention has waited over 6 h to be purged | [runbook](#runbook-taskiemretentionpurgebehind) |
+| `TaskiemFormUnderAttack` | ticket | A form went over its own submission limit | [runbook](#runbook-taskiemformunderattack) |
+| `TaskiemPeopleStorageLarge` | ticket | People chats and groups take over 150 GiB, or grew over 8 GiB in a day | [runbook](#runbook-taskiempeoplestoragelarge) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
 Every alert carries `severity` and a `runbook_url` to its section below. Route `severity="page"` to the paging tool and `severity="ticket"` to the team's tracker or channel in Alertmanager:
@@ -258,7 +262,7 @@ Spec 15.4: rolling upgrades never stop running workflows, and workers finish or 
 
 1. **Flips readiness.** `/readyz` answers 503 `draining` on the API (8080), the edge (8081) and the metrics port (9090); `taskiem_draining` becomes 1. Liveness (`/healthz`) stays 200.
 2. **Keeps serving for `TASKIEM_SHUTDOWN_DELAY`** (default 0; the chart sets 10 s), so the Service and ingress take the pod out before it stops listening. Without this, requests routed in the meantime fail.
-3. **Stops taking work.** HTTP servers stop accepting and finish open requests (up to 20 s). Long-lived run streams end. Workers claim nothing new; schedulers stop ticking.
+3. **Stops taking work.** HTTP servers stop accepting and finish open requests (up to 20 s). Long-lived run and chat streams end. Workers claim nothing new; schedulers stop ticking.
 4. **Drains.** Workers let in-flight steps finish for up to `TASKIEM_WORKER_DRAIN` (30 s). Steps still running then are cancelled.
 5. **Releases leases.** Each worker and scheduler hands back the task, timer and orchestration leases it still holds (`taskiem_release_leases`, migration 00122; `taskiem_leases_released_total`), so another pod takes them at once instead of after the lease expires (60 s for tasks). The lease epoch is kept, so anything the stopping process still tries to write is fenced out. A write step cut off mid-call is reconciled by the next worker before anything is re-sent (decision 0009).
 
@@ -322,6 +326,7 @@ Timers and schedules fire late.
 2. Is a scheduler running and ticking (`taskiem_scheduler_last_tick_timestamp_seconds`)? Its logs for `scheduler tick failed`.
 3. A large backlog of due timers after an outage drains at 100 per tick; it catches up on its own. Several schedulers are safe (claims use `SKIP LOCKED`) if it does not.
 4. The database: slow claims, lock waits.
+5. One run that cannot be decided (a tenant's own key unavailable, a decision that faults) does not hold up the others: its timer or sweep entry is logged (`scheduler: could not handle timer` or `run`, with the run's id), counted in `taskiem_scheduler_item_failures_total`, and retried a minute later while the rest of its batch goes on. Such failures do not stop the tick from counting, so `TaskiemSchedulerStalled` is not raised for them; look at the run instead.
 
 ### Runbook: TaskiemCanaryFailing
 
@@ -348,14 +353,14 @@ No scheduler has finished a tick for 2 minutes. Timers, schedules, lease recover
 
 1. `kubectl get pods -l app.kubernetes.io/component=scheduler`: running? Crash-looping? Its volume (archives, anchors) mounted?
 2. Logs: `scheduler tick failed` every tick means the database or a migration problem; the error says which.
-3. Restart the scheduler pod. A second replica is safe if one is stuck.
+3. Restart the scheduler pod. Do not add a second replica with the chart's default volume: it cannot mount the `ReadWriteOnce` claim, and two schedulers may not share a local archive. A second scheduler needs the S3 archive and no volume ([Kubernetes](kubernetes.md#storage)).
 4. After recovery, overdue timers fire and lease recovery frees stuck tasks within a minute; nothing is lost.
 
 ### Runbook: TaskiemQueueBacklog
 
-A connector or sandbox task has waited over 10 minutes.
+A ready task has waited over 10 minutes; the alert's `pool` and `queue` labels say where (`taskiem_pool_oldest_ready_seconds`).
 
-1. Workers running for that queue (`TASKIEM_WORKER_QUEUES`)? A queue with no worker never drains.
+1. Workers running for that pool and queue (`TASKIEM_WORKER_POOL`, `TASKIEM_WORKER_QUEUES`; `taskiem pools` lists live ones)? A queue with no worker in that pool never drains. A dedicated pool must run every queue its tenants use except `container`, which always runs in the shared container pool; the `ai` queue needs `TASKIEM_AI_PROVIDER` too.
 2. `taskiem_queue_leased`: workers busy (scale them) or idle (they cannot claim: logs, database)?
 3. One tenant's backlog at its `worker_concurrency` cap ages its own tasks; that is the plan working. Tell the tenant, or raise the cap with `taskiem tenants limits`.
 4. Sandbox queue only: Python steps need memory; OOM-killed workers show as restarts and `TaskiemLeaseExpiries`.
@@ -364,9 +369,34 @@ A connector or sandbox task has waited over 10 minutes.
 
 Leases expire instead of being completed or released: processes die mid-step.
 
-1. Restarts and OOM kills on worker pods; raise memory limits or lower `TASKIEM_WORKER_QUEUES` concurrency.
+1. Restarts and OOM kills on worker pods: raise their memory limits (`roles.worker.resources` in the chart). A worker process runs up to 16 steps at once on each queue it serves (4 on `sandbox` and `container`), and no setting changes that; `TASKIEM_WORKER_QUEUES` only chooses the queues. Size the limit for the queues a pod serves: four Python steps at the interpreter's 256 MiB cap need 1 GiB on top of the process. Outside the chart, a pod can also serve fewer queues (say `sandbox` on a Deployment of its own), which bounds what one pod holds.
 2. Pods killed before draining: the grace period is shorter than delay + drain (the chart refuses this; a manual manifest may not), or nodes are being drained without respecting the PodDisruptionBudget.
 3. A step that hangs past its lease without heartbeats: its logs; the step's `timeout`.
+
+### Runbook: TaskiemRetentionPurgeBehind
+
+The oldest run past its retention date has waited over 6 hours to be archived and deleted (`taskiem_retention_purge_oldest_overdue_seconds`, set by each scheduler with an archive configured). A healthy purge clears runs within about 10 minutes of their date: the scheduler loops over batches of 25 while they come back full, spending up to a second a tick, and carries on next tick if runs remain. While this fires, personal data is kept past its retention and `run_events` grows.
+
+1. `taskiem_retention_purge_failures_total` rising? The scheduler logs `retention purge skipped runs` with the first failing run and its error. Find the rest with `SELECT id, tenant_id, purge_attempts, purge_after, purge_error FROM runs WHERE purge_attempts > 0 ORDER BY retain_until`. A failing run is retried after 1 minute, doubling each attempt up to a day, and does not hold back the others.
+2. Every run failing (`archive run ...: ...`): the archive refuses writes. Check the bucket's credentials, policy, KMS key and reachability (`TASKIEM_ARCHIVE_S3_*`), or the directory's space and permissions (`TASKIEM_ARCHIVE_DIR`). A pass stops early when a whole batch fails, so an outage does not spin through the backlog. Once it is fixed, failed runs come back on their own as their backoff ends; to retry them at once, `UPDATE runs SET purge_after = NULL WHERE purge_attempts > 0`.
+3. One run failing (`read run ...` or `delete run ...`): its history cannot be read or deleted. Look at the error; the run stays, and nothing else waits on it.
+4. No failures, but `taskiem_retention_purge_backlog_runs` keeps growing and `taskiem_runs_purged_total` is flat: is a scheduler running (`TaskiemSchedulerStalled`)? Rising steadily: purging is too slow for the volume (a slow archive is the usual cause). More schedulers split the work (each claim leases its runs for 10 minutes, `SKIP LOCKED`), but only with the S3 archive.
+
+### Runbook: TaskiemFormUnderAttack
+
+A form host turned away submissions because one form went over its own limit, every address together (`taskiem_form_limit_trips_total`; [forms 7.3](spec/forms.md#73-abuse)). The form is guarded for an hour, so it asks each person for a code sent to their phone first, and its business's owners are alerted (`form.guarded`).
+
+1. Which form: the public host logs `form host: a form's hourly submission limit tripped` with the tenant and the form's endpoint; `SELECT tenant_id, id, public_id, guarded_since, guarded_until FROM form_endpoints WHERE guarded_until > now()` lists every form guarded now.
+2. A campaign the business expected (a launch, a school's admission day): nothing to do; the guard lapses an hour after the last trip.
+3. A flood: the per-address limit and the phone code hold it; if it keeps on, or the form is abusive, suspend the form from the [operator console](operator-console.md).
+
+### Runbook: TaskiemPeopleStorageLarge
+
+People chats are kept until the people delete them or their account ([decision 0069](decisions/0069-people-chatting-with-people.md)), so `people_messages`, `people_files`, `people_report_files`, `people_held` and groups' one copy, `group_messages` and `group_files` (stage 5b), only grow (`taskiem_people_storage_bytes` and `taskiem_people_storage_rows`, read from Postgres's catalogue when Prometheus scrapes; the operator console's People safety page shows the same figure). This fires when they take over 150 GiB together, or grew over 8 GiB in a day (the lines were 100 and 5 GiB before groups).
+
+1. Which table: the "People chats' storage" row of the dashboard (its "Groups on disk" panel shows groups' tables and their day's growth). `people_files` and `group_files` are photos and files kept as `bytea`; they are expected to lead. A group's file is one copy for all its members, so one busy group can grow `group_files` fast: `SELECT f.group_id, count(*), sum(f.size) FROM group_files f JOIN group_messages m ON m.group_id = f.group_id AND m.id = f.message_id WHERE m.created_at > now() - interval '1 day' GROUP BY 1 ORDER BY 3 DESC LIMIT 10` as the admin role.
+2. A sudden day's growth: look for one person sending many large files (`SELECT person_id, count(*), sum(size) FROM people_files WHERE created_at > now() - interval '1 day' GROUP BY 1 ORDER BY 3 DESC LIMIT 10` as the admin role); the per-chat limits on messages and the 25 MB file cap apply, and moderators can limit or suspend an account.
+3. Steady growth: plan the database's disk and backups with infra. Past a few hundred GiB, move `people_files` out of Postgres to object storage, as the As built of people chats notes ([people chatting](spec/people-chatting.md)); that is a planned change, not an incident.
 
 ### Runbook: TaskiemTargetDown
 

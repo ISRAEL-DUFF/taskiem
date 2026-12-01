@@ -34,11 +34,29 @@ import (
 // exactly once, under the row's lock) or declines it with a reason. A
 // standing discount or a discount amendment at or above the discount
 // threshold, and a term invoice held for such a discount, wait the same
-// way, and are applied on approval.
+// way, and are applied on approval. So does money a person entered on
+// Money, matched by hand to an invoice at or above the cash threshold
+// (KindCashMatch, recorded by engine/matching): approval makes the match.
+//
+// Both thresholds are weighed per student, not per request, so that
+// splitting does not pass under them: cash with the money a person
+// entered (desk, entered, uploaded) that already counts towards the
+// student's invoices, or is their credit, without a second person
+// (matching.EnteredUnapproved, under matching.LockStudentCash),
+// a discount or a reduction with the reductions of the student's
+// invoices and the standing discounts given them without one
+// (ReducedUnapproved), each within the window: since the current term
+// was started, and at least the last 24 hours (matching.SchoolWindowSQL).
+// What a second person approved is theirs and is not weighed again; a
+// rail's money is never counted.
 
 // Kinds of request.
 const (
-	KindCashPosting       = "cash_posting"
+	KindCashPosting = "cash_posting"
+	// KindCashMatch is money a person entered on Money (cash, or a
+	// statement line), matched by hand to an invoice at or above the cash
+	// threshold (matching.Held).
+	KindCashMatch         = matching.RequestKind
 	KindDiscount          = "discount"
 	KindDiscountAmendment = "discount_amendment"
 	KindTermInvoice       = "term_invoice"
@@ -137,7 +155,7 @@ func (e *ApprovalNeeded) Error() string {
 
 func (e *ApprovalNeeded) Unwrap() error { return ErrNeedsApproval }
 
-var kindWords = map[string]string{KindCashPosting: "a cash posting", KindDiscount: "a discount", KindDiscountAmendment: "a discount on an invoice", KindTermInvoice: "a term invoice with a discount"}
+var kindWords = map[string]string{KindCashPosting: "a cash posting", KindCashMatch: "a match of money entered by hand", KindDiscount: "a discount", KindDiscountAmendment: "a discount on an invoice", KindTermInvoice: "a term invoice with a discount"}
 
 // KindWords is a request's kind in plain words.
 func KindWords(kind string) string { return kindWords[kind] }
@@ -187,6 +205,18 @@ func userOf(by string) *uuid.UUID {
 		return &id
 	}
 	return nil
+}
+
+// personOf is the person behind an actor string: a user's id, or the
+// owner of the API key ("key:<id>") that acted (taskiem_actor_human), so
+// a request asked with a person's key is theirs for four-eyes; nil for
+// anything else (the system).
+func personOf(ctx context.Context, tx pgx.Tx, by string) (*uuid.UUID, error) {
+	var human string
+	if err := tx.QueryRow(ctx, `SELECT taskiem_actor_human($1)`, by).Scan(&human); err != nil {
+		return nil, err
+	}
+	return userOf(human), nil
 }
 
 // PostPayment posts money a family paid at the desk for a student, or,
@@ -245,6 +275,30 @@ func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingI
 			return err
 		}
 		pending = threshold != nil && in.AmountKobo >= *threshold
+		if threshold != nil && !pending {
+			// With the money a person entered that is the student's without
+			// a second person, within the window: what counts towards
+			// their invoices and what is their credit, so postings split
+			// under the threshold add up whether or not an invoice is
+			// open (docs/schools.md#the-second-person). One at a time per
+			// student, so two postings at once are weighed together.
+			if err := matching.LockStudentCash(ctx, tx, tenant, st.ID); err != nil {
+				return err
+			}
+			open, err := s.Invoices.OpenInvoicesOf(ctx, tx, tenant, "key:"+StudentKey(st.ID))
+			if err != nil {
+				return err
+			}
+			ids := make([]uuid.UUID, 0, len(open))
+			for _, x := range open {
+				ids = append(ids, x.ID)
+			}
+			prior, err := matching.EnteredUnapproved(ctx, tx, tenant, &st.ID, ids)
+			if err != nil {
+				return err
+			}
+			pending = prior+in.AmountKobo >= *threshold
+		}
 		status := StatePosted
 		if pending {
 			status = StatePending
@@ -288,8 +342,12 @@ func (s *Schools) request(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind
 	if key != "" {
 		k = &key
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO school_pending_postings (id, tenant_id, kind, status, student_id, invoice_id, term_id, amount_kobo, details, key, requested_by, requested_user)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, id, tenant, kind, status, student, invoice, term, amount, raw, k, by, userOf(by))
+	person, err := personOf(ctx, tx, by)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO school_pending_postings (id, tenant_id, kind, status, student_id, invoice_id, term_id, amount_kobo, details, key, requested_by, requested_user)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, id, tenant, kind, status, student, invoice, term, amount, raw, k, by, person)
 	if code, _ := pgCode(err); code == "23505" {
 		return uuid.Nil, refused("that request was made already")
 	}
@@ -376,24 +434,36 @@ func (s *Schools) requestDiscount(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	return &ApprovalNeeded{Request: p}
 }
 
-// RequestDiscountAmendment looks at a discount amendment on a sent
-// invoice: under the school's threshold it returns nil and the caller
-// amends the invoice; at or above it, it records the amendment as a
-// request for a second person and returns ApprovalNeeded.
+// RequestDiscountAmendment looks at an amendment on a sent invoice that
+// lowers its total (a discount, or a line taken out, which is a discount
+// of the line's amount): under the school's discount threshold it returns
+// nil and the caller amends the invoice; at or above it, it records the
+// amendment as a request for a second person and returns ApprovalNeeded.
+// What is weighed is the reduction with those the invoice took already
+// without a second person and, on a student's invoice, with the student's
+// other reductions and standing discounts given without one within the
+// window (ReducedUnapproved): amendments and discounts split under the
+// threshold, on one invoice or several, add up. An amendment that adds to
+// the total returns nil.
 func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNumber string, in invoicing.AmendmentIn, by string) error {
-	if in.Kind != invoicing.AmendDiscount || s.Invoices == nil {
+	if s.Invoices == nil {
 		return nil
 	}
 	limit, err := DiscountThreshold(ctx, tx, tenant)
-	if err != nil || limit <= 0 || in.AmountKobo < limit {
+	if err != nil || limit <= 0 {
 		return err
 	}
 	x, err := s.Invoices.Get(ctx, tx, tenant, idOrNumber)
 	if err != nil {
 		return err
 	}
-	if _, err := in.Plan(x); err != nil {
+	l, err := in.Plan(x)
+	if err != nil {
 		return err
+	}
+	reduction := -l.AmountKobo()
+	if reduction <= 0 {
+		return nil
 	}
 	var student *uuid.UUID
 	var sid uuid.UUID
@@ -402,10 +472,14 @@ func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenan
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	prior, err := ReducedUnapproved(ctx, tx, tenant, student, &x.ID)
+	if err != nil || prior+reduction < limit {
+		return err
+	}
 	raw, _ := json.Marshal(in)
 	var am map[string]any
 	_ = json.Unmarshal(raw, &am)
-	id, err := s.request(ctx, tx, tenant, KindDiscountAmendment, StatePending, student, &x.ID, nil, in.AmountKobo, map[string]any{"amendment": am, "reason": in.Reason}, "", by)
+	id, err := s.request(ctx, tx, tenant, KindDiscountAmendment, StatePending, student, &x.ID, nil, reduction, map[string]any{"amendment": am, "reason": in.Reason}, "", by)
 	if err != nil {
 		return err
 	}
@@ -414,6 +488,26 @@ func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenan
 		return err
 	}
 	return &ApprovalNeeded{Request: p}
+}
+
+// ReducedUnapproved is what was taken off without a second person
+// approving it: by amendments (discounts and lines taken out) of the
+// invoice given, whenever made, and, for a student, by amendments of any
+// of the student's invoices and the standing discounts given them (at
+// what each was worth when given, ended or not), within the window
+// (matching.SchoolWindowSQL). Either may be nil.
+func ReducedUnapproved(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, student, invoice *uuid.UUID) (int64, error) {
+	var n int64
+	err := tx.QueryRow(ctx, `SELECT ((SELECT COALESCE(-sum(a.amount_kobo), 0) FROM customer_invoice_amendments a
+		WHERE a.tenant_id = $1 AND a.amount_kobo < 0
+		  AND (a.invoice_id = $2::uuid OR $3::uuid IS NOT NULL AND a.created_at >= `+matching.SchoolWindowSQL+` AND a.invoice_id IN (`+matching.StudentInvoicesSQL("$3")+`))
+		  AND NOT EXISTS (SELECT 1 FROM school_pending_postings r WHERE r.tenant_id = a.tenant_id AND r.kind = $4 AND r.status = 'posted'
+		                  AND r.result->>'amendment_id' = a.id::text))
+		+ (SELECT COALESCE(sum(COALESCE(d.worth_kobo, d.amount_kobo, 0)), 0) FROM school_discounts d
+		WHERE d.tenant_id = $1 AND d.student_id = $3::uuid AND d.created_at >= `+matching.SchoolWindowSQL+`
+		  AND NOT EXISTS (SELECT 1 FROM school_pending_postings r WHERE r.tenant_id = d.tenant_id AND r.kind = $5 AND r.status = 'posted'
+		                  AND r.result->>'discount_id' = d.id::text)))::bigint`, tenant, invoice, student, KindDiscountAmendment, KindDiscount).Scan(&n)
+	return n, err
 }
 
 // requestTermInvoices records each student a term's plan held for a
@@ -558,6 +652,8 @@ type Decision struct {
 	parts   []matching.CountedPart
 	paid    *invoicing.Invoice
 	send    *uuid.UUID
+	// matched is what an approved match does once it commits.
+	matched func(context.Context) error
 }
 
 // Decide approves or declines a pending request, once, by someone other
@@ -587,8 +683,20 @@ func (s *Schools) Decide(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, a
 	if p.Status != StatePending {
 		return Decision{}, refused("the request was decided already (%s)", p.Status)
 	}
-	user := userOf(by)
-	if user != nil && p.RequestedUser != nil && *user == *p.RequestedUser || by == p.RequestedBy {
+	// People are compared, not actor strings: a request asked with a
+	// person's API key is theirs (one recorded before the key's owner was,
+	// too).
+	user, err := personOf(ctx, tx, by)
+	if err != nil {
+		return Decision{}, err
+	}
+	asker := p.RequestedUser
+	if asker == nil {
+		if asker, err = personOf(ctx, tx, p.RequestedBy); err != nil {
+			return Decision{}, err
+		}
+	}
+	if user != nil && asker != nil && *user == *asker || by == p.RequestedBy {
 		return Decision{}, refused("the person who asked cannot decide their own request: a second person approves or declines it")
 	}
 	status := StateDeclined
@@ -628,6 +736,24 @@ func (s *Schools) apply(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d *Dec
 		}
 		d.parts, err = s.post(ctx, tx, tenant, p.ID, st, p.AmountKobo, str(p.Details, "how"), when, str(p.Details, "note"), p.RequestedBy)
 		return err
+	case KindCashMatch:
+		// The match as its requester asked for it, made now.
+		sp, after, err := s.matcher().ApproveHeld(ctx, tx, tenant, p.Details, p.RequestedBy)
+		if err != nil {
+			return err
+		}
+		d.matched = after
+		res := PostingResult{Parts: []PostedPart{}}
+		if id, err := uuid.Parse(str(p.Details, "entry_id")); err == nil {
+			res.EntryID = &id
+		}
+		for i, x := range sp.Parts {
+			if x.Invoice != nil {
+				res.Parts = append(res.Parts, PostedPart{InvoiceID: x.Invoice.ID, Number: x.Invoice.Number, AmountKobo: sp.PartKobo[i]})
+			}
+		}
+		res.CreditKobo = sp.CreditKobo
+		return s.finish(ctx, tx, tenant, p.ID, res)
 	case KindDiscount:
 		in := DiscountIn{Kind: str(p.Details, "kind"), Reason: str(p.Details, "reason")}
 		if v, ok := p.Details["percent"].(float64); ok {
@@ -638,7 +764,7 @@ func (s *Schools) apply(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d *Dec
 			n := int64(v)
 			in.AmountKobo = &n
 		}
-		disc, _, err := s.giveDiscount(ctx, tx, tenant, *p.StudentID, in, p.RequestedBy)
+		disc, _, err := s.giveDiscount(ctx, tx, tenant, *p.StudentID, in, p.AmountKobo, p.RequestedBy)
 		if err != nil {
 			return err
 		}
@@ -760,6 +886,11 @@ func (s *Schools) tellRequester(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		n.Link = "/schools/students/" + p.StudentID.String()
 	case KindDiscountAmendment:
 		n.Link = "/invoices/" + p.InvoiceID.String()
+	case KindCashMatch:
+		n.Link = "/invoices/match"
+		if p.InvoiceID != nil {
+			n.Link = "/invoices/" + p.InvoiceID.String()
+		}
 	case KindTermInvoice:
 		n.Link = "/schools/terms/" + p.TermID.String() + "/invoices"
 	}
@@ -772,6 +903,11 @@ func (s *Schools) tellRequester(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 func (s *Schools) DecidedAfter(ctx context.Context, tenant uuid.UUID, d Decision) error {
 	if err := s.matcher().TellPaid(ctx, tenant, d.parts); err != nil {
 		return err
+	}
+	if d.matched != nil {
+		if err := d.matched(ctx); err != nil {
+			return err
+		}
 	}
 	if d.paid != nil {
 		if err := s.Invoices.Paid(ctx, tenant, *d.paid); err != nil {

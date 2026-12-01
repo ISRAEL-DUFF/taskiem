@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +44,9 @@ type Platform struct {
 	Logger *slog.Logger
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Sent, when set, is told of every message sent, after it was sent
+	// (the Taskiem conversation's history; business links L3).
+	Sent whatsapp.SentHook
 }
 
 // New builds the platform from its configuration.
@@ -77,6 +82,14 @@ func (p *Platform) OwnTenant() uuid.UUID { return uuid.Nil }
 // (callback_data holds 64 bytes, decision tokens are longer). It returns
 // the message id.
 func (p *Platform) Send(ctx context.Context, addr string, m whatsapp.Message) (string, error) {
+	id, err := p.send(ctx, addr, m)
+	if err == nil && p.Sent != nil {
+		p.Sent(ctx, "telegram", addr, m)
+	}
+	return id, err
+}
+
+func (p *Platform) send(ctx context.Context, addr string, m whatsapp.Message) (string, error) {
 	chat, ok := ParseAddress(addr)
 	if !ok {
 		return "", errors.New("telegram: not a Telegram address")
@@ -98,7 +111,16 @@ func (p *Platform) Send(ctx context.Context, addr string, m whatsapp.Message) (s
 		if title == "" {
 			title = b.ID
 		}
-		rows = append(rows, []InlineButton{{Text: title, Data: "c:" + id}})
+		btn := InlineButton{Text: title, Data: "c:" + id}
+		// Two (or more) to a row where the message asks (the topics menu).
+		if n := len(rows); m.Columns > 1 && n > 0 && len(rows[n-1]) < m.Columns {
+			rows[n-1] = append(rows[n-1], btn)
+			continue
+		}
+		rows = append(rows, []InlineButton{btn})
+	}
+	if l := m.Link; l != nil {
+		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
 	}
 	var id int64
 	var err error
@@ -111,6 +133,28 @@ func (p *Platform) Send(ctx context.Context, addr string, m whatsapp.Message) (s
 		return "", err
 	}
 	return formatID(id), nil
+}
+
+// Edit changes a message sent to a tg: address (its id, as Send answered
+// it) to m.Text in place: its words, or a photo's caption when it has none
+// (docs/spec/chat-previews-and-editing.md §3.3). Its buttons are not kept.
+func (p *Platform) Edit(ctx context.Context, addr, id string, m whatsapp.Message) error {
+	chat, ok := ParseAddress(addr)
+	if !ok {
+		return errors.New("telegram: not a Telegram address")
+	}
+	msg, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || msg <= 0 {
+		return errors.New("telegram: not a Telegram message id")
+	}
+	if err := p.Client.EditMessageText(ctx, chat, msg, m.Text); err != nil {
+		var ae *APIError
+		if errors.As(err, &ae) && strings.Contains(ae.Description, "no text in the message") {
+			return p.Client.EditMessageCaption(ctx, chat, msg, m.Text)
+		}
+		return err
+	}
+	return nil
 }
 
 var callbackIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)

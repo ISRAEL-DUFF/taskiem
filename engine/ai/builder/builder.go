@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -80,10 +81,12 @@ type Recorder interface {
 	Record(ctx context.Context, it Interaction) error
 }
 
-// Meter enforces a budget before each call: it returns
-// ai.ErrBudgetExhausted when the tenant's monthly budget is spent.
+// Meter enforces a budget before each call: Reserve returns
+// ai.ErrBudgetExhausted when the tenant's monthly budget is spent, and
+// otherwise holds estimate tokens against it, seen by every other call's
+// check, until release is called once the call is recorded (finding F49).
 type Meter interface {
-	Allow(ctx context.Context) error
+	Reserve(ctx context.Context, estimate int64) (release func(), err error)
 }
 
 // Builder runs the pipeline.
@@ -166,7 +169,8 @@ type Proposal struct {
 // Need is one thing a workflow needs before it can run where it is
 // published (no-technical-steps N3).
 type Need struct {
-	// Kind is connection, variable, secret, table, role, or field (a form
+	// Kind is connection, variable, secret, table, role, saved (a saved
+	// thing the workflow reads, by name), or field (a form
 	// field asking for a chat id: problem chat_id).
 	Kind string `json:"kind"`
 	// Name is the connection's, variable's, secret's, table's or role's
@@ -273,7 +277,13 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Proposal, error) {
 	var env *Envelope
 	var doc []byte
 	var findings []Warning
+	// A round's reservation is held until its call is recorded: released
+	// as the next round starts, or as the build ends.
+	release := func() {}
+	defer func() { release() }()
 	for round := 1; round <= maxCorr+1; round++ {
+		release()
+		release = func() {}
 		kind := "draft"
 		if round > 1 {
 			kind = "correct"
@@ -281,16 +291,18 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Proposal, error) {
 		} else {
 			b.progress("draft")
 		}
+		areq := ai.Request{System: system, Messages: messages, Schema: envelopeSchema, MaxTokens: maxTokens, Effort: effort}
 		if b.Meter != nil {
-			if err := b.Meter.Allow(ctx); err != nil {
+			rel, err := b.Meter.Reserve(ctx, areq.Estimate())
+			if err != nil {
 				if round == 1 {
 					return nil, err
 				}
 				p.Warnings = append(p.Warnings, Warning{Kind: "budget", Message: "the monthly AI budget ran out during self-correction; the last draft is shown as it stands"})
 				break
 			}
+			release = rel
 		}
-		areq := ai.Request{System: system, Messages: messages, Schema: envelopeSchema, MaxTokens: maxTokens, Effort: effort}
 		resp, err := provider.Complete(ctx, areq)
 		it := Interaction{Round: round, Kind: kind, Request: ai.RedactRequest(areq), Response: resp, SystemDigest: sysDigest}
 		if err != nil {
@@ -398,7 +410,16 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Proposal, error) {
 	}
 	p.Warnings = append(p.Warnings, findings...)
 	var tableWarnings []Warning
-	p.Tables, tableWarnings = reviewTables(env.Tables, req.Context.Tables, doc, b.CheckTable)
+	// A draft made from a template makes the tables the template declares
+	// (decision 0060), as well as any the model describes: the template's
+	// first, so its columns win over a description of the same table.
+	proposed := env.Tables
+	if use != nil && b.Templates != nil {
+		if tpl, ok := b.Templates.Get(use.ID); ok {
+			proposed = append(TemplateTableSpecs(tpl, use.Params), env.Tables...)
+		}
+	}
+	p.Tables, tableWarnings = reviewTables(proposed, req.Context.Tables, doc, b.CheckTable)
 	p.Warnings = append(p.Warnings, tableWarnings...)
 
 	// Dry run, when the definition loads.
@@ -568,6 +589,11 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 		if len(refs) >= n {
 			break
 		}
+		// link@1 works only between linked businesses: a business with
+		// none is not offered it (business links L6).
+		if strings.HasPrefix(r.Ref, "link@") && len(req.Context.Linked) == 0 {
+			continue
+		}
 		if !seen[r.Ref] {
 			seen[r.Ref] = true
 			refs = append(refs, r.Ref)
@@ -576,9 +602,17 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 	offered := []string{}
 	var tpls []map[string]any
 	if b.Templates != nil && len(req.Base) == 0 {
-		for i, m := range b.Templates.Match(req.Goal, 2) {
+		goal := req.Goal
+		if req.Context.NamesLinked(goal) {
+			// A business linked on Taskiem, named: the link templates
+			// (business links L6) are offered as for "a linked business".
+			goal += ", a linked business"
+		}
+		for i, m := range b.Templates.MatchFor(goal, 2, req.Context.Holds) {
 			tc := TemplateContext(m.Template)
-			tc["match"] = map[string]any{"score": m.Score, "matched_words": m.Matched}
+			// The score to a tenth, not rounded to a whole: a near miss
+			// of a reader's threshold stays one.
+			tc["match"] = map[string]any{"score": math.Round(m.Exact*10) / 10, "matched_words": m.Matched}
 			tpls = append(tpls, tc)
 			offered = append(offered, m.Template.ID)
 			// The best template brings its connectors' schemas, after the
@@ -625,6 +659,9 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 	}
 	if req.Context.AISteps {
 		doc["ai_steps"] = true
+	}
+	if len(req.Context.Saved) > 0 {
+		doc["saved_things"] = req.Context.Saved
 	}
 	return doc, refs, offered
 }

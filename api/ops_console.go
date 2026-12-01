@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/audit"
 	"github.com/israel-duff/taskiem/engine/catalogue"
 	"github.com/israel-duff/taskiem/engine/db"
@@ -423,14 +425,17 @@ func (s *Server) opsOpenIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := operatorFrom(r.Context())
-	id, err := status.Open(r.Context(), s.Store.Pool, req.Declaration, o.Actor())
+	var id uuid.UUID
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
+		var err error
+		if id, err = status.Open(r.Context(), tx, req.Declaration, o.Actor()); err != nil {
+			return err
+		}
+		return ops.AuditTx(r.Context(), tx, o.Actor(), "status.open", id.String(),
+			map[string]any{"kind": kind, "title": req.Title, "components": req.Components, "status": req.Status, "impact": req.Impact})
+	})
 	if err != nil {
 		s.statusFail(w, r, err)
-		return
-	}
-	if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "status.open", id.String(),
-		map[string]any{"kind": kind, "title": req.Title, "components": req.Components, "status": req.Status, "impact": req.Impact}); err != nil {
-		s.fail(w, r, err)
 		return
 	}
 	s.invalidateStatus()
@@ -455,12 +460,14 @@ func (s *Server) opsUpdateIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := operatorFrom(r.Context())
-	if err := status.Post(r.Context(), s.Store.Pool, id, req.Change, o.Actor()); err != nil {
+	err = s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
+		if err := status.Post(r.Context(), tx, id, req.Change, o.Actor()); err != nil {
+			return err
+		}
+		return ops.AuditTx(r.Context(), tx, o.Actor(), "status.update", id.String(), map[string]any{"status": req.Status, "impact": req.Impact})
+	})
+	if err != nil {
 		s.statusFail(w, r, err)
-		return
-	}
-	if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "status.update", id.String(), map[string]any{"status": req.Status, "impact": req.Impact}); err != nil {
-		s.fail(w, r, err)
 		return
 	}
 	s.invalidateStatus()
@@ -481,8 +488,20 @@ type opsTenantRow struct {
 }
 
 func (s *Server) opsTenants(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_tenants($1, $2)`, strings.TrimSpace(r.URL.Query().Get("q")), limit)
+	// The list pages: limit defaults to 50 (up to 200), offset to 0. One row
+	// more than the limit is read to know whether "load more" has anything.
+	// A limit of 0 must not reach the database: it clamps up to 1, which once
+	// showed only the newest tenant.
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit < 1 {
+		limit = 50
+	}
+	limit = min(limit, 200)
+	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+	if err != nil || offset < 0 {
+		offset = 0
+	}
+	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_tenants($1, $2, $3)`, strings.TrimSpace(r.URL.Query().Get("q")), limit+1, offset)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -492,8 +511,87 @@ func (s *Server) opsTenants(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenants": nonNil(out)})
+	more := len(out) > limit
+	if more {
+		out = out[:limit]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tenants": nonNil(out), "has_more": more})
 }
+
+// opsTenantAction suspends or resumes a tenant (decision 0027; Atlas part D
+// findings): what a partner does for its own sub-tenants, for any tenant,
+// with a passkey for that tenant and a reason, recorded in the platform
+// chain and the tenant's own. Suspending ends its sessions and end-user
+// tokens; runs already under way carry on (docs/governance.md).
+func (s *Server) opsTenantAction(w http.ResponseWriter, r *http.Request) {
+	tenant, err := uuid.Parse(chi.URLParam(r, "id"))
+	action := chi.URLParam(r, "action")
+	if err != nil || (action != "suspend" && action != "resume") {
+		writeErr(w, http.StatusNotFound, "the action is suspend or resume")
+		return
+	}
+	var req struct {
+		Reason string     `json:"reason"`
+		StepUp *opsStepUp `json:"step_up,omitempty"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	req.Reason = strings.TrimSpace(req.Reason)
+	if req.Reason == "" || utf8.RuneCountInString(req.Reason) > 500 {
+		writeErr(w, http.StatusUnprocessableEntity, "give a reason (up to 500 characters): it is recorded in the platform's and the organisation's audit")
+		return
+	}
+	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.tenant."+action, tenant.String()) {
+		return
+	}
+	status := map[string]string{"suspend": "suspended", "resume": "active"}[action]
+	o := operatorFrom(r.Context())
+	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
+		ctx := r.Context()
+		if err := widen(tenant); err != nil {
+			return err
+		}
+		var was string
+		var by *string
+		if err := tx.QueryRow(ctx, `SELECT status, suspended_by FROM tenants WHERE id = $1 FOR UPDATE`, tenant).Scan(&was, &by); errors.Is(err, pgx.ErrNoRows) {
+			return errNotFoundTenant
+		} else if err != nil {
+			return err
+		}
+		// A suspension the partner made can be taken over: it then holds
+		// against the partner too (migration 00322).
+		if was == status && (status != "suspended" || by != nil && *by == "operator") || was != "active" && was != "suspended" {
+			return fmt.Errorf("%w: the organisation is %s", errConflict, was)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tenants SET status = $2, suspended_by = CASE WHEN $2 = 'suspended' THEN 'operator' END WHERE id = $1`, tenant, status); err != nil {
+			return err
+		}
+		if status == "suspended" {
+			if _, err := tx.Exec(ctx, `UPDATE end_user_tokens SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
+				return err
+			}
+		}
+		if err := tenantAudit(r, tx, tenant, o.Actor(), "tenant."+action, tenant.String(), map[string]any{"reason": req.Reason}); err != nil {
+			return err
+		}
+		return ops.AuditTx(ctx, tx, o.Actor(), "ops.tenant."+action, tenant.String(), map[string]any{"reason": req.Reason})
+	})
+	switch {
+	case errors.Is(err, errNotFoundTenant):
+		writeErr(w, http.StatusNotFound, "no such organisation")
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"id": tenant, "status": status})
+	}
+}
+
+var errNotFoundTenant = errors.New("no such organisation")
 
 // opsTenant is one tenant's plan, subscription state, limits, usage and
 // pool: what `taskiem tenants limits` and `taskiem pools` show, and no
@@ -505,7 +603,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_tenants($1, 1)`, id.String())
+	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_tenants($1, 1, 0)`, id.String())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -532,9 +630,15 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		PendingPlan       *string    `json:"pending_plan"`
 	}
 	var sub *subscription
+	var parts areas.State
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
+		// Which parts of Taskiem the business uses (docs/spec/business-areas.md).
+		var err error
+		if parts, err = areas.Load(ctx, tx, id); err != nil {
+			return err
+		}
 		var x subscription
-		err := tx.QueryRow(ctx, `SELECT plan_id, billing_interval, status, period_start, period_end, trial_end, comp_until, past_due_since,
+		err = tx.QueryRow(ctx, `SELECT plan_id, billing_interval, status, period_start, period_end, trial_end, comp_until, past_due_since,
 			cancel_at_period_end, pending_plan_id FROM subscriptions WHERE tenant_id = $1`, id).
 			Scan(&x.Plan, &x.Interval, &x.Status, &x.PeriodStart, &x.PeriodEnd, &x.TrialEnd, &x.CompUntil, &x.PastDueSince, &x.CancelAtPeriodEnd, &x.PendingPlan)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -557,7 +661,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant": list[0], "subscription": sub, "limits": limits})
+	writeJSON(w, http.StatusOK, map[string]any{"tenant": list[0], "subscription": sub, "limits": limits, "areas": areaRows(parts)})
 }
 
 // --- the platform audit chain ---
