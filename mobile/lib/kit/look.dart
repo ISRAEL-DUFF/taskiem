@@ -64,6 +64,38 @@ class TkTopCard extends StatelessWidget {
   }
 }
 
+/// The page's one green card (calm, docs/spec/mobile-app-look.md): pine in
+/// both themes, white words, lime for its accents, as the Wallet's card.
+/// Only for what the page is about (Today's money in).
+class TkPineCard extends StatelessWidget {
+  const TkPineCard({super.key, required this.child, this.onTap, this.semanticsLabel, this.padding = const EdgeInsets.fromLTRB(18, 16, 18, 16)});
+  final Widget child;
+  final VoidCallback? onTap;
+  final String? semanticsLabel;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    const white = Color(0xFFFFFFFF);
+    return _pressable(
+      onTap: onTap,
+      label: semanticsLabel,
+      scale: 0.985,
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(color: t.brand, borderRadius: BorderRadius.circular(20)),
+        child: TkTheme.recolour(
+          context,
+          (x) => x.copyWith(text: white, muted: white.withValues(alpha: 0.74), tkSoft: white.withValues(alpha: 0.14)),
+          child,
+          look: tkLookOnPine,
+        ),
+      ),
+    );
+  }
+}
+
 /// A small label in capitals in an accent's colour, its icon before it and
 /// a few words at its end.
 class TkEyebrow extends StatelessWidget {

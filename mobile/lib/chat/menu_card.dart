@@ -127,7 +127,13 @@ class MenuCard extends StatefulWidget {
     this.head = true,
     this.tiles,
     this.onTopic,
+    this.shortcuts = false,
   });
+
+  /// Today's shortcuts (calm, docs/spec/mobile-app-look.md): five across,
+  /// no card, each a grey square with the icon in the accent and its word
+  /// under it, the last "More" for the rest.
+  final bool shortcuts;
 
   /// At most this many topics' tiles, then "All topics" for the rest
   /// (Today's panel, menus-everywhere.md §5); every one when null.
@@ -310,7 +316,7 @@ class _MenuCardState extends State<MenuCard> {
       border: dark ? Border.all(color: t.border) : null,
       boxShadow: dark ? null : [BoxShadow(color: cssMix(t.brand, const Color(0x00000000), 0.35), offset: const Offset(0, 8), blurRadius: 24, spreadRadius: -16)],
     );
-    Widget card(Widget child) => Align(
+    Widget card(Widget child) => widget.shortcuts ? child : Align(
       alignment: Alignment.centerLeft,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 400),
@@ -350,13 +356,22 @@ class _MenuCardState extends State<MenuCard> {
     final chosenAction = widget.menu.chose == null ? null : topics.expand((x) => x.actions).where((a) => a.id == widget.menu.chose).firstOrNull;
     final topicId = _topic ?? (chosenAction == null ? null : topics.where((x) => x.actions.contains(chosenAction)).firstOrNull?.id);
     final topic = topicId == null ? null : topics.where((x) => x.id == topicId).firstOrNull;
-    Widget square(String icon, Color color, {double size = 36}) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.3)),
-      alignment: Alignment.center,
-      child: TkIcon(icon, size: size * 0.48, stroke: 2.2, color: const Color(0xFFFFFFFF)),
-    );
+    Widget square(String icon, Color color, {double size = 36}) => widget.shortcuts
+        ? Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+            alignment: Alignment.center,
+            child: TkIcon(icon, size: 23, stroke: 1.9, color: dark ? t.brandDark : t.text),
+          )
+        : Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.3)),
+            alignment: Alignment.center,
+            child: TkIcon(icon, size: size * 0.48, stroke: 2.2, color: const Color(0xFFFFFFFF)),
+          );
+    final tileWords = widget.shortcuts ? tkText(size: 13, weight: 500, color: t.text, lineHeight: 1.2) : tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2);
     Widget head(String title, String? line, Widget lead) => Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 4, 8),
       child: Row(
@@ -443,12 +458,12 @@ class _MenuCardState extends State<MenuCard> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.head) head('What would you like to do?', widget.menu.line, square('b-tools', look.lime)) else const SizedBox(height: 10),
+            if (widget.head) head('What would you like to do?', widget.menu.line, square('b-tools', look.lime)) else if (!widget.shortcuts) const SizedBox(height: 10),
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+              padding: widget.shortcuts ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 0, 6, 8),
               child: LayoutBuilder(
                 builder: (context, c) {
-                  final w = c.maxWidth / 4;
+                  final w = c.maxWidth / (widget.shortcuts ? 5 : 4);
                   return Wrap(
                     children: [
                       for (final x in _allTiles || widget.tiles == null ? topics : topics.take(widget.tiles!))
@@ -469,7 +484,7 @@ class _MenuCardState extends State<MenuCard> {
                                     x.name,
                                     textAlign: TextAlign.center,
                                     maxLines: 2,
-                                    style: tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2),
+                                    style: tileWords,
                                   ),
                                 ],
                               ),
@@ -486,9 +501,15 @@ class _MenuCardState extends State<MenuCard> {
                               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
                               child: Column(
                                 children: [
-                                  square('b-tools', look.lime, size: 38),
+                                  square(widget.shortcuts ? 'b-more' : 'b-tools', look.lime, size: 38),
                                   const SizedBox(height: 6),
-                                  Text('All topics', textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2)),
+                                  Text(
+                                    widget.shortcuts ? 'More' : 'All topics',
+                                    semanticsLabel: 'All topics',
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    style: tileWords,
+                                  ),
                                 ],
                               ),
                             ),
