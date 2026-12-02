@@ -40,7 +40,7 @@ import 'you.dart' show ChangeNumberScreen;
 const pinDigits = 4;
 
 /// What the PIN is for, said under the boxes.
-const pinUses = 'It approves on WhatsApp, and pays small amounts (up to ₦100,000, ₦200,000 a day) when your passkey is not to hand. '
+const pinUses = 'It approves on WhatsApp, and pays small amounts (up to ₦100,000, ₦200,000 a day) before your passkey is asked for. '
     'It can pay as soon as it is set. Taskiem never asks for it in a message.';
 
 /// No phone to send a code to, and no passkey on this phone.

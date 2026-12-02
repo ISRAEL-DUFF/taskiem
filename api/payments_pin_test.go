@@ -98,8 +98,9 @@ func TestPayByPin(t *testing.T) {
 
 	// Over ₦100,000: the passkey only.
 	big := prep(150000)
-	if _, e := confirm(big, map[string]any{}); stringOf(e["methods"]) != stringOf([]any{"passkey"}) {
-		t.Errorf("the PIN offered over its limit: %v", e)
+	if _, e := confirm(big, map[string]any{}); stringOf(e["methods"]) != stringOf([]any{"passkey"}) || e["pin_why"] != "pin_limit" ||
+		!strings.Contains(fmt.Sprint(e["pin_words"]), "₦100,000") {
+		t.Errorf("the PIN offered over its limit, or not said why: %v", e)
 	}
 	if st, e := confirm(big, map[string]any{"pin": "4829"}); st != 403 || e["code"] != "pin_limit" || !strings.Contains(fmt.Sprint(e["error"]), "use your passkey") {
 		t.Fatalf("over ₦100,000: %d %v", st, e)
@@ -107,7 +108,7 @@ func TestPayByPin(t *testing.T) {
 	// The day's ₦200,000: ₦45,000 + ₦90,000 fit, ₦80,000 more does not.
 	owner.must(202, "POST", "/v1/payments/"+prep(90000)+"/confirm", map[string]any{"pin": "4829"})
 	over := prep(80000)
-	if _, e := confirm(over, map[string]any{}); stringOf(e["methods"]) != stringOf([]any{"passkey"}) {
+	if _, e := confirm(over, map[string]any{}); stringOf(e["methods"]) != stringOf([]any{"passkey"}) || e["pin_why"] != "pin_limit" {
 		t.Errorf("the PIN offered over its day: %v", e)
 	}
 	if st, e := confirm(over, map[string]any{"pin": "4829"}); st != 403 || e["code"] != "pin_limit" || !strings.Contains(fmt.Sprint(e["error"]), "a day") {
@@ -145,6 +146,9 @@ func TestPayByPin(t *testing.T) {
 	if _, e := confirm(small, map[string]any{"pin": "4829"}); e["code"] != "pin_locked" {
 		t.Fatalf("locked, the right PIN: %v", e)
 	}
+	if _, e := confirm(small, map[string]any{}); stringOf(e["methods"]) != stringOf([]any{"passkey"}) || e["pin_why"] != "pin_locked" {
+		t.Errorf("locked: the PIN offered, or not said why: %v", e)
+	}
 	var failures int
 	var locked bool
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT failures, locked_until > now() FROM whatsapp_pins WHERE user_id = $1`, userID(t, owner)).Scan(&failures, &locked); err != nil || !locked {
@@ -172,6 +176,9 @@ func TestPayByPin(t *testing.T) {
 	if st, e := confirm(moved, map[string]any{"pin": "4829"}); st != 403 || e["code"] != "pin_passkey_only" {
 		t.Fatalf("a changed account: %d %v", st, e)
 	}
+	if _, e := confirm(moved, map[string]any{}); e["pin_why"] != "pin_passkey_only" {
+		t.Errorf("a changed account, not said why: %v", e)
+	}
 	// A row of a list: the passkey only, as the list is.
 	b := owner.must(201, "POST", "/v1/payment-batches", map[string]any{"rows": []map[string]any{{"payee": "bayo", "amount_kobo": 2000000, "purpose": "delivery"}}})["batch"].(map[string]any)
 	row := b["payments"].([]any)[0].(map[string]any)["id"].(string)
@@ -185,6 +192,9 @@ func TestPayByPin(t *testing.T) {
 	}
 	if _, e := confirm(small, map[string]any{"pin": "4829"}); e["code"] != "no_pin" {
 		t.Fatalf("no PIN: %v", e)
+	}
+	if _, e := confirm(prep(20000), map[string]any{}); stringOf(e["methods"]) != stringOf([]any{"passkey"}) || e["pin_why"] != "no_pin" {
+		t.Errorf("no PIN, not said why: %v", e)
 	}
 }
 
