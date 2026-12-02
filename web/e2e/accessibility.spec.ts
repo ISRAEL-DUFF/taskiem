@@ -417,8 +417,40 @@ const PERSON = {
     { id: "0192e2e0-0000-7000-8000-00000000b001", name: "Ada Kitchen", kind: "business", locked: true, lock: "second_proof_required" },
     { id: "0192e2e0-0000-7000-8000-00000000b002", name: "Ada Obi's workflows", kind: "workflows", locked: false, lock: null },
   ],
-  second_proof: { required: true, device_proved: false, ways: { passkey: false, email: true, pin: true } },
+  second_proof: { required: true, device_proved: false, ways: { passkey: false, email: true, password: true } },
 };
+
+// The step before a business opens for someone new to the apps with no
+// way to sign in on a new phone (SignInWay.tsx, taskiem-for-everyone §5.4).
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [390, 360])
+    test(`the sign-in way step passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+      const me = {
+        tenant_id: "0192e2e0-0000-7000-8000-00000000b001",
+        tenant_name: "Ada Kitchen",
+        tenant_kind: "business",
+        personal: false,
+        roles: ["owner"],
+        permissions: [],
+        auth_method: "chat",
+        factors: { passkey: false, totp: false, password: false },
+        user: { ...PERSON.user, needs_sign_in_way: true, sign_in_way_step: true },
+        businesses: [{ id: "0192e2e0-0000-7000-8000-00000000b001", name: "Ada Kitchen", kind: "business", current: true, locked: false, lock: null }],
+      };
+      await page.route("**/v1/me", (r) => r.fulfill(json(me)));
+      await page.route("**/v1/me/passkeys", (r) => r.fulfill(json({ passkeys: [] })));
+      await page.goto("/home");
+      const step = page.getByTestId("sign-in-way-step");
+      await expect(step.getByRole("heading", { name: "Add a way to sign in on a new phone" })).toBeVisible();
+      await expect(step.getByTestId("add-email")).toBeVisible();
+      await expect(step.getByRole("button", { name: "Set password" })).toBeVisible();
+      const vs = await axe(page);
+      expect(vs, describe(`the sign-in way step (${scheme})`, vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
 
 for (const scheme of ["light", "dark"] as const)
   for (const width of [390, 360])
@@ -473,6 +505,8 @@ for (const scheme of ["light", "dark"] as const)
       );
       await page.getByRole("dialog").getByRole("button", { name: /Ada Kitchen/ }).click();
       await expect(page.getByTestId("second-proof")).toBeVisible();
+      // The PIN pays and approves only: never offered here.
+      await expect(page.getByTestId("second-proof").getByText(/PIN/)).toHaveCount(0);
       await check("a second proof");
       await page.getByRole("button", { name: "Not now" }).click();
       await page.goto("/you/settings");
@@ -612,7 +646,10 @@ for (const scheme of ["light", "dark"] as const)
       );
       await page.route("**/v1/discover/categories", (r) => r.fulfill(json({ categories: [{ key: "food", name: "Food and drinks" }, { key: "fashion", name: "Fashion" }] })));
       await page.route("**/v1/discover/search", (r) =>
-        r.fulfill(json({ results: [{ business: b1, name: "Mama's Kitchen", photo: {}, category: "food", category_name: "Food and drinks", area: "Yaba", open_now: true, line: "Open now, closes at 18:00", can_chat: true }], more: true })),
+        r.fulfill(json({ results: [{ business: b1, name: "Mama's Kitchen", photo: {}, category: "food", category_name: "Food and drinks", area: "Yaba", open_now: true, line: "Open now, closes at 18:00", can_chat: true },
+          // Found only through Explore: no photo, category, area or hours (00810).
+          { business: "0192e2e0-0000-7000-8000-00000000b202", name: "Dayo Cement Depot", photo: {}, category: "", category_name: "", area: "", open_now: false, line: "", can_chat: true },
+        ], more: true })),
       );
       await page.route(`**/v1/discover/${b1}`, (r) =>
         r.fulfill(
@@ -629,8 +666,16 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("you-order-earlier")).toBeVisible();
       await check("an earlier order");
       await page.goto("/you/discover");
-      await expect(page.getByTestId("discover-result")).toHaveCount(1);
+      await expect(page.getByTestId("discover-result")).toHaveCount(2);
       await check("/you/discover");
+      // Filters: the sheet of categories, then those chosen as chips.
+      await page.getByTestId("discover-filters-open").click();
+      await page.getByTestId("discover-filters-sheet-fashion").click();
+      await page.getByTestId("discover-filters-sheet-food").click();
+      await check("Discover's filters");
+      await page.getByTestId("discover-filters-sheet-done").click();
+      await expect(page.getByRole("button", { name: "Remove Fashion" })).toBeVisible();
+      await check("/you/discover with filters on");
       await page.goto(`/you/discover/${b1}`);
       await expect(page.getByTestId("discover-chat")).toBeVisible();
       await check("/you/discover/{business}");

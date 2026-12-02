@@ -48,7 +48,7 @@ func (s *Server) listMoneyEntries(w http.ResponseWriter, r *http.Request) {
 		s.listMovements(w, r)
 		return
 	}
-	for _, k := range []string{"direction", "channel", "from", "to", "matched", "q", "cursor"} {
+	for _, k := range []string{"direction", "channel", "from", "to", "matched", "q", "status", "cursor"} {
 		if r.URL.Query().Has(k) {
 			writeErr(w, http.StatusBadRequest, k+" is for movements=true")
 			return

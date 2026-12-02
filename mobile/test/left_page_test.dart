@@ -68,6 +68,9 @@ Map<String, dynamic> _left({bool on = true, bool held = false, bool whatsapp = f
   ],
 };
 
+/// The day the pictures were taken, so the rows say Today and Yesterday.
+DateTime _picturedOn() => DateTime.parse('2026-11-25T12:00:00Z');
+
 void main() {
   setUpAll(loadFonts);
 
@@ -102,7 +105,7 @@ void main() {
         return null;
       },
     );
-    await t.pumpWidget(TaskiemApp(mode: mode, home: LeftPage(auth: auth, action: 'A1')));
+    await t.pumpWidget(TaskiemApp(mode: mode, home: LeftPage(auth: auth, action: 'A1', now: _picturedOn)));
     await settle(t);
     return sent;
   }

@@ -527,8 +527,16 @@ class TkBadge extends StatelessWidget {
 /// The web's `button.small` in a list's row: a pill 36 px tall, 11.9 px words;
 /// pine (lime on dark) when [primary], the danger colour's words when [danger].
 class TkSmallButton extends StatelessWidget {
-  const TkSmallButton({super.key, required this.label, this.onPressed, this.primary = false, this.danger = false, this.semantics, this.icon});
+  const TkSmallButton({super.key, required this.label, this.onPressed, this.primary = false, this.danger = false, this.semantics, this.icon, this.badge = 0, this.raised = false});
   final String label;
+
+  /// A count after the words (how many filters are on), when more than 0
+  /// (the app's own look only).
+  final int badge;
+
+  /// On the page's ground rather than in a card (Filters by the search):
+  /// filled as a card, so it shows on the ground.
+  final bool raised;
 
   /// An icon before the words (the app's own look only).
   final String? icon;
@@ -557,7 +565,7 @@ class TkSmallButton extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 40),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: primary ? t.primary : (danger ? t.tkDangerBg : t.tkSoft),
+            color: primary ? t.primary : (danger ? t.tkDangerBg : (raised ? t.panel : t.tkSoft)),
             borderRadius: BorderRadius.circular(999),
           ),
           // As wide as its words, not the row it is in.
@@ -567,13 +575,23 @@ class TkSmallButton extends StatelessWidget {
             child: () {
               final ink = primary ? t.primaryText : (danger ? t.tkDangerInk : t.text);
               final words = Text(label, textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: ink));
-              if (icon == null) return words;
+              if (icon == null && badge <= 0) return words;
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ExcludeSemantics(child: TkIcon(icon!, size: 16, stroke: 2.2, color: ink)),
-                  const SizedBox(width: 6),
+                  if (icon != null) ...[ExcludeSemantics(child: TkIcon(icon!, size: 16, stroke: 2.2, color: ink)), const SizedBox(width: 6)],
                   Flexible(child: words),
+                  if (badge > 0) ...[
+                    const SizedBox(width: 6),
+                    // The count on the button's own pine (lime on dark).
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(color: primary ? t.primaryText : t.primary, borderRadius: BorderRadius.circular(999)),
+                      alignment: Alignment.center,
+                      child: Text('$badge', style: tkText(size: 12, weight: 800, lineHeight: 1.2, color: primary ? t.primary : t.primaryText)),
+                    ),
+                  ],
                 ],
               );
             }(),

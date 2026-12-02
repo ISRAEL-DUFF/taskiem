@@ -1,4 +1,4 @@
-// The bottom bar of the app's home: Chats, Today, Money and Orders, as a
+// The bottom bar of the app's home: Chats, Today, Wallet and Orders, as a
 // phone's own bar (docs/spec/mobile-app-look.md, Direction B): no pill, the
 // open one's icon and word in pine (lime in the dark theme). Each is the
 // app's own; a tab not

@@ -36,20 +36,24 @@ import {
   type PersonChat,
   whatsappHere,
   type PersonMessage,
+  type BasketLine,
 } from "../lib/personchat";
 import { browserEnv, enableYouPush, pushSupport, serverKey, thisSubscription, youPushOn } from "../lib/push";
 import { useThread } from "../lib/useThread";
 import { EmptyState, ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
 import { CustomerInvoiceCard } from "./PayByTransfer";
-import { BubbleShell, CopyItem, PopItem, Ticks } from "./BubbleShell";
+import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
+import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
 import { ChatAvatar } from "./ChatAvatar";
 import { BUSINESS_FILES, ComposerView, useComposer } from "./ChatComposer";
+import { LinkCard, LinkedWords, type PreviewChoice } from "./ChatLinks";
 import { ChatHead } from "./ChatHead";
 import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
 import { BookSheet, loadTheirTools, OrdersSheet, PayButton, ShopSheet, TheirRunCard, TheirToolSheet, ToolsMenu, type CustomerTool, type PersonTool } from "./PersonTools";
+import { emptyBag, ShopView } from "./Shop";
 import { toast } from "../toast";
 import { keepTheirRun, keptTheirRuns, withTheirRuns, type KeptTheirRun } from "../lib/theirRuns";
 
@@ -533,7 +537,7 @@ export function PersonChatPage() {
     void post(`${base}/typing`).catch(() => undefined);
   };
 
-  const send = async (text: string, file?: File) => {
+  const send = async (text: string, file?: File, linkPreview?: PreviewChoice) => {
     const client = file ? `${Date.now()}-${++localN}` : clientFor(kept.current, text, () => `${Date.now()}-${++localN}`);
     kept.current = undefined;
     const preview = file ? await asDataURL(file) : undefined;
@@ -558,7 +562,7 @@ export function PersonChatPage() {
         if (text) form.append("text", text);
         form.append("client_id", client);
         out = await upload<PersonMessage>(`${base}/files`, form);
-      } else out = await post<PersonMessage>(`${base}/messages`, { text, client_id: client });
+      } else out = await post<PersonMessage>(`${base}/messages`, { text, client_id: client, preview: linkPreview });
       setMessages((cur) => mergeMessages((cur ?? []).filter((m) => m.id !== mine.id), [out]));
     } catch (e) {
       // Not sent: the words come back to the box, and why is said. When
@@ -601,6 +605,10 @@ export function PersonChatPage() {
       }
     })();
   const composer = useComposer<never>({
+    // Editing a sent message (chat-previews-and-editing.md §3.2).
+    onEdit: (t, text) =>
+      void saveEdit({ url: `${base}/messages/${t.id}`, t, text, set: setMessages, keepWords: (w) => composer.keepWords(w) }),
+    lastEditable: () => lastEditable(messages),
     draftKey: draftKey(id),
     rules: BUSINESS_FILES,
     // Saved things (saved objects S1): a text's words into the box; the
@@ -609,9 +617,10 @@ export function PersonChatPage() {
     onType: typing,
     onSend: (s) => {
       setSendError(undefined);
-      void send(s.text, s.file);
+      void send(s.text, s.file, s.preview);
     },
     enabled: !!c && !c.blocked && !c.blocked_you && !erased,
+    linkChat: `door:${id}`,
     // One of their tools opens as the tools menu closes: one sheet in
     // place of another, so the focus stays in it, not the box behind.
     closes: [!!tool || !!their, reporting, !!sharing],
@@ -673,6 +682,9 @@ export function PersonChatPage() {
     if (c?.business) keepPhoto(c.business, photo);
   }, [c?.business, photo]);
   const openTool = (key: PersonTool, from?: DOMRect, extra?: { item?: string; service?: string }) => setTool({ key, from, ...extra });
+  // The shop's bag at its checkout, and whether an order went from it.
+  const [checkout, setCheckout] = useState<BasketLine[]>();
+  const placedFromShop = useRef(false);
 
   return (
     // A photo's Pay this account, for a business's people who may pay (the
@@ -684,6 +696,13 @@ export function PersonChatPage() {
         onBack={() => nav("/you")}
         menuLabel="More about this conversation"
         avatar={<ChatAvatar name={name} logo={photo} />}
+        actions={
+          c && (
+            <button type="button" className="icon-button" aria-label="Their shop" onClick={() => setTool({ key: "shop" })} data-testid="person-shop">
+              <Icon name="store" />
+            </button>
+          )
+        }
         title={c?.name ?? "Chat"}
         subtitle={
           c ? (
@@ -791,6 +810,7 @@ export function PersonChatPage() {
                   actions: (
                     <>
                       {words && <CopyItem text={words} />}
+                      {canEdit(m) && <EditItem onClick={() => (close(), composer.startEdit(editTarget(m)))} />}
                       {words && <SaveAsItem text={words} onSave={saveAs.fromWords} close={close} label={file ? "Save the words as…" : "Save as…"} />}
                       {file && (
                         <PopItem icon="note" disabled={saveAs.fileBusy} onClick={() => (close(), saveAs.fromFile(personFileURL(id, m.id), file.name ?? "File", file.type))}>
@@ -804,6 +824,7 @@ export function PersonChatPage() {
               })()}
               after={
                 <span className={inline ? "stamp inline" : "stamp"}>
+                  <EditedMark at={m.edited_at} />
                   <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
                     {clock(m.created_at)}
                   </time>
@@ -856,11 +877,12 @@ export function PersonChatPage() {
                   }
                 />
               )}
-              {m.attachment && <AppAttachmentView a={m.attachment} src={m.local ? undefined : personFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
+              {m.attachment && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : personFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
+              {m.preview && !m.local && <LinkCard p={m.preview} src={`/v1/me/chats/${encodeURIComponent(id)}/previews/${encodeURIComponent(m.id)}`} />}
               {caption && (
                 <span className="text">
-                  {caption}
-                  {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}`} aria-hidden="true" />}
+                  <LinkedWords text={caption} />
+                  {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
                 </span>
               )}
               {warn && (
@@ -960,17 +982,42 @@ export function PersonChatPage() {
         />
       )}
       {c && tool?.key === "shop" && (
-        <ShopSheet
+        // The shop, over the chat (Shop.tsx): to browse, then check out in
+        // the shop's sheet.
+        <ShopView
           chat={id}
           business={c.name}
-          from={tool.from}
+          businessId={c.business || id}
+          logo={photo}
           startItem={tool.item}
+          onClose={() => setTool(undefined)}
+          onAsk={(words) => {
+            setTool(undefined);
+            composer.setText(words);
+          }}
           onShare={(it) => {
             setTool(undefined);
             setSharing({ item: it });
           }}
-          onClose={() => setTool(undefined)}
+          onCheckout={(lines) => setCheckout(lines)}
+        />
+      )}
+      {c && checkout && (
+        <ShopSheet
+          chat={id}
+          business={c.name}
+          basket={checkout}
+          onClose={() => {
+            setCheckout(undefined);
+            // Placed: back to the chat, where the order is.
+            if (placedFromShop.current) {
+              placedFromShop.current = false;
+              setTool(undefined);
+            }
+          }}
           onPlaced={() => {
+            placedFromShop.current = true;
+            emptyBag(id);
             void pull(false);
             loadOrders();
           }}

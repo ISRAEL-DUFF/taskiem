@@ -329,8 +329,85 @@ func TestBusinessPhotoLeavesOutRejected(t *testing.T) {
 	if p := photo(); p != "" {
 		t.Fatalf("a rejected logo: %s", p)
 	}
-	if st := refresh(t, d, biz); st.Shown || len(st.Missing) != 1 || st.Missing[0] != MissingPhoto {
+	// Shown all the same (00810), with no photo: the apps draw its
+	// initials.
+	if st := refresh(t, d, biz); !st.Shown || len(st.Missing) != 1 || st.Missing[0] != MissingPhoto || st.Listing.Photo != nil {
 		t.Fatalf("a listing whose only photo was rejected: %+v", st)
+	}
+	var kept string
+	if err := d.Admin.QueryRow(ctx, `SELECT photo::text FROM discover_index WHERE tenant_id = $1`, biz).Scan(&kept); err != nil || kept != "{}" {
+		t.Fatalf("the index's photo: %q %v", kept, err)
+	}
+}
+
+// The founder's rule (00810): a business findable in Explore is listed in
+// Discover with nothing else (no storefront, no Discover settings, no
+// category, area, photo or hours), unless it turned Discover off; a
+// business that is not findable, a workflows workspace and one whose
+// Explore is off (its Links area) are not; and a business may ask only
+// its own findability.
+func TestFindableIsListed(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	business := func(name, kind string, findable *bool, listed *bool) uuid.UUID {
+		t.Helper()
+		id := uuid.New()
+		if _, err := d.Admin.Exec(ctx, `INSERT INTO tenants (id, name, plan_id, kind) VALUES ($1, $2, gen_random_uuid(), $3)`, id, name, kind); err != nil {
+			t.Fatal(err)
+		}
+		if findable != nil {
+			if _, err := d.Admin.Exec(ctx, `INSERT INTO link_settings (tenant_id, findable, updated_by) VALUES ($1, $2, 'test')`, id, *findable); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if listed != nil {
+			if _, err := d.Admin.Exec(ctx, `INSERT INTO discover_settings (tenant_id, listed, updated_by) VALUES ($1, $2, 'test')`, id, *listed); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	yes, no := true, false
+	bare := business("Bare Shop", "business", &yes, nil)
+	off := business("Off Shop", "business", &yes, &no)
+	quiet := business("Quiet Shop", "business", &no, nil)
+	chose := business("Chose Shop", "business", nil, &yes)
+	flows := business("Flows", "workflows", &yes, nil)
+	for _, c := range []struct {
+		id          uuid.UUID
+		shown, dflt bool
+	}{{bare, true, true}, {off, false, true}, {quiet, false, false}, {chose, true, false}, {flows, false, false}} {
+		st := refresh(t, d, c.id)
+		if st.Shown != c.shown || st.Default != c.dflt || indexed(t, d, c.id) != c.shown || public(t, d, c.id) != c.shown {
+			t.Errorf("%s: shown %v default %v indexed %v, want shown %v default %v", st.Listing.Name, st.Shown, st.Default, indexed(t, d, c.id), c.shown, c.dflt)
+		}
+	}
+	st := refresh(t, d, bare)
+	if len(st.Missing) != 4 || st.MissingLine != "Add your category, your area, a photo and your hours so customers can see more." {
+		t.Fatalf("the suggestions: %v %q", st.Missing, st.MissingLine)
+	}
+	results, _, err := Search(ctx, d.App, Query{Words: "bare"}, time.Now())
+	if err != nil || len(results) != 1 || results[0].Photo == nil || len(results[0].Photo) != 0 || results[0].Line != "" || results[0].OpenNow || results[0].Category != "" {
+		t.Fatalf("a bare listing found: %+v %v", results, err)
+	}
+	p, err := ProfileOf(ctx, d.App, bare, time.Now())
+	if err != nil || p.Photo != nil || p.Line != "" || p.CategoryName != "" {
+		t.Fatalf("a bare listing's profile: %+v %v", p, err)
+	}
+	// Explore turned off (its Links area): not findable, so not listed.
+	if _, err := d.Admin.Exec(ctx, `INSERT INTO business_areas (tenant_id, area, enabled, updated_by) VALUES ($1, 'links', false, 'test')`, bare); err != nil {
+		t.Fatal(err)
+	}
+	if st := refresh(t, d, bare); st.Shown || indexed(t, d, bare) {
+		t.Fatalf("Explore off, still listed: %+v", st)
+	}
+	// Only its own: another business's findability is refused.
+	err = db.InTenantTx(ctx, d.App, []uuid.UUID{chose}, func(tx pgx.Tx) error {
+		var f bool
+		return tx.QueryRow(ctx, `SELECT taskiem_discover_findable($1)`, off).Scan(&f)
+	})
+	if err == nil {
+		t.Fatal("a business read another's findability")
 	}
 }
 
@@ -345,8 +422,9 @@ func TestSearchAtScale(t *testing.T) {
 	if _, err := d.Admin.Exec(ctx, `
 		WITH t AS (INSERT INTO tenants (id, name, plan_id) SELECT gen_random_uuid(), 'Shop ' || g, gen_random_uuid() FROM generate_series(1, $1::int) g
 		           RETURNING id, name)
-		INSERT INTO discover_index (tenant_id, name, category, area, photo, hours, lat, lng, words, can_chat, has_shop, has_book)
+		INSERT INTO discover_index (tenant_id, name, category, categories, area, photo, hours, lat, lng, words, can_chat, has_shop, has_book)
 		SELECT t.id, t.name, (ARRAY['food', 'fashion', 'beauty', 'farm'])[1 + abs(hashtext(t.id::text)) % 4],
+		       ARRAY[(ARRAY['food', 'fashion', 'beauty', 'farm'])[1 + abs(hashtext(t.id::text)) % 4]],
 		       (ARRAY['Yaba', 'Ikeja GRA', 'Lekki Phase 1', 'Surulere'])[1 + abs(hashtext(t.name)) % 4],
 		       '{"512": "x"}', '{"days": [[{"open": "00:00", "close": "23:59"}], [], [], [], [], [], []]}',
 		       CASE WHEN abs(hashtext(t.name)) % 2 = 0 THEN 6.4 + (abs(hashtext(t.id::text)) % 300) / 1000.0 END,
@@ -365,7 +443,7 @@ func TestSearchAtScale(t *testing.T) {
 		t.Fatal(err)
 	}
 	var def string
-	if err := d.Admin.QueryRow(ctx, `SELECT pg_get_functiondef('taskiem_discover_search(text, text, text, double precision, double precision, int, int)'::regprocedure)`).
+	if err := d.Admin.QueryRow(ctx, `SELECT pg_get_functiondef('taskiem_discover_search(text, text, text[], double precision, double precision, int, int)'::regprocedure)`).
 		Scan(&def); err != nil {
 		t.Fatal(err)
 	}
@@ -379,6 +457,8 @@ func TestSearchAtScale(t *testing.T) {
 	for _, q := range []Query{
 		{},
 		{Category: "food"},
+		{Categories: []string{"food", "farm"}},
+		{Categories: []string{"fashion", "beauty"}, Area: "yaba", Offset: 20},
 		{Area: "ikeja"},
 		{Words: "jollof"},
 		{Words: "cakes", Category: "beauty", Area: "lekki"},

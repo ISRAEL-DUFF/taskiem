@@ -1,7 +1,9 @@
 // Settings > Discover, for a business (docs/spec/taskiem-for-everyone.md
 // §10; "As built: stage 3, Discover"): **Found by the public in the
-// Taskiem app**, apart from Explore's switch; what a listing still needs
-// (a category, an area, a photo and hours); its own category, area and
+// Taskiem app**, apart from Explore's switch (on by default while the
+// business is findable in Explore or its shop is published); what a
+// listing could still add so customers see more (a category, an area, a
+// photo and hours: it is shown without them); its own category, area and
 // hours, each winning over the profile's and the shop's; why a listing
 // that is on is hidden (taken out by the moderators, reported, the page
 // suspended); why it shows without Chat; and the listing as customers see
@@ -51,7 +53,7 @@ String? discoverChatOffWords(String? off) => switch (off) {
 ({String tag, String line}) discoverStanding(DiscoverSettings s) {
   if (!s.listed) return (tag: 'Off', line: 'Customers can’t find you in Discover.');
   if (s.hidden != null) return (tag: 'Hidden', line: 'Your listing is hidden for now.');
-  if (!s.shown || s.missing.isNotEmpty) return (tag: 'Not shown yet', line: 'Your listing needs a little more before customers see it.');
+  if (!s.shown) return (tag: 'Not shown yet', line: 'Your listing shows in Discover in a minute or so.');
   return (tag: 'Listed', line: 'Customers can find you in Discover.');
 }
 
@@ -166,7 +168,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 label: 'Found by the public in the Taskiem app',
                 hint: s.workspace == true
                     ? 'A workflows workspace isn’t listed in Discover.'
-                    : 'Customers find you in Taskiem’s Discover and chat with you. Apart from Explore, where businesses find you.',
+                    : 'Customers find you here and chat with you. On by default while you’re found in Explore or your shop is published.',
                 on: s.listed,
                 onChanged: _busy || s.workspace == true ? null : (v) => _put(PutDiscoverSettingsRequest(listed: v)),
               ),
@@ -174,14 +176,15 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TkLinkButton(
-                    label: s.default_ ? 'Use the default: on while your shop is published' : 'Use the default: off without a published shop',
+                    label: s.default_ ? 'Use the default: on while you’re found in Explore' : 'Use the default: off while you aren’t found in Explore',
                     onPressed: _busy ? null : () => _put(const PutDiscoverSettingsRequest(default_: true)),
                   ),
                 ),
             ],
           ),
           if (s.listed && (s.missingLine ?? '').isNotEmpty)
-            _Note(words: s.missingLine!, colour: look.orange, icon: 'b-alert'),
+            // A suggestion: the listing is shown without these.
+            _Note(words: s.missingLine!, colour: look.teal, icon: 'b-plus'),
           if (discoverHiddenWords(s.hidden) != null)
             _Note(words: [discoverHiddenWords(s.hidden)!, if ((s.removedNote ?? '').isNotEmpty) '“${s.removedNote}”'].join(' '), colour: look.red, icon: 'b-x-ring'),
           if (discoverChatOffWords(s.chatOff) != null) _Note(words: discoverChatOffWords(s.chatOff)!, colour: look.blue, icon: 'b-chat'),
@@ -221,7 +224,8 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 Align(alignment: Alignment.centerLeft, child: TkSmallButton(label: _busy ? 'Saving…' : 'Save', primary: true, onPressed: _busy ? null : _saveArea)),
               ],
             ),
-          if (s.missing.contains('photo')) const SettingsNote('Your photo comes from your profile or your shop. Add a logo there.'),
+          if (s.missing.contains('photo')) const SettingsNote('Without a photo, customers see your initials. Your photo comes from your profile or your shop: add a logo there.'),
+
         ],
       ],
     );

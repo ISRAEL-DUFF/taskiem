@@ -55,7 +55,22 @@ test("every payment in and out, filtered, searched and opened", async ({ page })
   await expect(page.getByTestId("tx-totals")).toContainText("₦3,456 out");
   await expect(page.getByTestId("tx-totals")).toContainText("2 transactions");
   await expect(page.getByTestId("tx-totals")).toContainText("Filtered");
-  await expect(page.getByTestId("tx-csv").getByRole("link", { name: "Download the period" })).toHaveAttribute("href", /\/v1\/money\/exports\/log\?from=/);
+  // The downloads hold what the filters show: the till's two lines.
+  const csv = page.getByTestId("tx-csv").getByRole("link", { name: "CSV spreadsheet" });
+  await expect(csv).toHaveAttribute("href", new RegExp(`/v1/money/exports/log\\?from=.*channel=${till}`));
+  const got = await page.request.get((await csv.getAttribute("href")) ?? "");
+  expect(got.status()).toBe(200);
+  expect((await got.text()).trim().split("\n")).toHaveLength(3);
+  const pdf = page.getByTestId("tx-csv").getByRole("link", { name: "PDF statement" });
+  await expect(pdf).toHaveAttribute("href", /format=pdf/);
+  const statement = await page.request.get((await pdf.getAttribute("href")) ?? "");
+  expect(statement.headers()["content-type"]).toBe("application/pdf");
+  // A status: neither of the two is pending.
+  await page.getByRole("combobox", { name: "Status" }).selectOption("pending");
+  await expect(page).toHaveURL(/status=pending/);
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Status" }).selectOption("");
+  await expect(rows).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await axeBoth(page, "/money/transactions");
 
@@ -69,7 +84,10 @@ test("every payment in and out, filtered, searched and opened", async ({ page })
   await expect(page).toHaveURL(/q=12%2C345/);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Transactions e2e sales");
-  await expect(rows.first()).toContainText("Not matched");
+  // Not matched, or To match once the matcher has looked at it (moments
+  // later, so either can show here); never Taskiem's own reference.
+  await expect(rows.first()).toContainText(/Not matched|To match/);
+  await expect(rows.first()).not.toContainText("entered:");
 
   // Its own page: the amount on the hero, then the details.
   await rows.first().click();

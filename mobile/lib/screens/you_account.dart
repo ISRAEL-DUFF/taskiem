@@ -27,6 +27,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
 import 'sign_in.dart' show CodeBoxes;
+import 'test_code.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'second_proof.dart';
@@ -474,6 +475,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   final _code = TextEditingController();
   final _password = TextEditingController();
   String? _sentVia;
+
+  /// Staging's test mode: the code itself (TestCodeCallout).
+  String? _testCode;
   bool _busy = false;
   String? _error;
 
@@ -516,7 +520,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   void _sendCode({bool sms = false}) => _run(() async {
     final r = await widget.auth.api.deleteAccountStart(body: DeleteAccountStartRequest(via: sms ? 'sms' : null));
     _code.clear();
-    setState(() => (_way = _Proof.code, _sentVia = r.sentVia));
+    setState(() => (_way = _Proof.code, _sentVia = r.sentVia, _testCode = r.testCode));
   });
 
   /// The deletion itself, with [proof]; a phone that must first prove it is
@@ -623,12 +627,15 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    'We sent a code to ${showPhone(phone)}${_sentVia == 'sms' ? ' by SMS' : (_sentVia == null ? '' : ' on ${_sentVia == 'telegram' ? 'Telegram' : 'WhatsApp'}')}.',
+                    testModeVia(_sentVia)
+                        ? '${sentToWords(_sentVia, showPhone(phone))}.'
+                        : 'We sent a code to ${showPhone(phone)}${_sentVia == 'sms' ? ' by SMS' : (_sentVia == null ? '' : ' on ${_sentVia == 'telegram' ? 'Telegram' : 'WhatsApp'}')}.',
                     style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
                   ),
                 ),
+                if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
                 TkKitField(label: 'Code', field: false, child: CodeBoxes(key: const ValueKey('delete-code'), controller: _code)),
-                if (_sentVia != 'sms') Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
+                if (_sentVia != 'sms' && !testModeVia(_sentVia)) Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
                 TkCta(label: _busy ? 'Deleting…' : 'Delete my account', danger: true, onTap: _busy ? null : _withCode),
               ],
               if (_way == _Proof.password) ...[

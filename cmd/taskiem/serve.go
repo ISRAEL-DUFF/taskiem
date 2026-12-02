@@ -1905,6 +1905,12 @@ func (e *engine) chat(srv *api.Server) {
 	if sms := e.cfg.Messages.smsProviders(e.log); len(sms) > 0 {
 		srv.CodeSMS = &sender.CodeSender{Providers: sms, Countries: e.cfg.Messages.Countries}
 	}
+	if e.cfg.Messages.PhoneCodesToChat {
+		// Staging's test mode (docs/messages.md): said loudly at every start.
+		srv.PhoneCodesToChat = true
+		e.log.Warn("PHONE CODES TEST MODE IS ON (TASKIEM_PHONE_CODES_TO_CHAT=staging): no code goes by WhatsApp or SMS; codes go to the person's Taskiem chat, " +
+			"or back in the answer for a number with no account. Testing only, never production: anyone who can open the app sees codes for new numbers.")
+	}
 	srv.Riders, srv.Dispatch = e.riders, e.dispatch
 	srv.Stock = e.stock
 	if e.purchases != nil {

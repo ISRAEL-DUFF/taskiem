@@ -87,11 +87,22 @@ export const MATCHED = [
   { value: "no", label: "Not matched" },
 ] as const;
 
+export const STATUSES = [
+  { value: "", label: "Any status" },
+  { value: "settled", label: "Successful" },
+  { value: "pending", label: "Pending" },
+  { value: "failed", label: "Failed" },
+  { value: "reversed", label: "Reversed" },
+] as const;
+
+export type TxStatusFilter = "" | "settled" | "pending" | "failed" | "reversed";
+
 export interface TxFilter {
   period: TxPeriod;
   from: string;
   to: string;
   direction: "" | "in" | "out";
+  status: TxStatusFilter;
   channel: string;
   matched: "" | "yes" | "no";
   q: string;
@@ -102,11 +113,13 @@ export function txFilter(p: URLSearchParams): TxFilter {
   const period = TX_PERIODS.some((c) => c.value === p.get("period")) ? (p.get("period") as TxPeriod) : "month";
   const dir = p.get("direction");
   const m = p.get("matched");
+  const st = p.get("status");
   return {
     period,
     from: p.get("from") ?? "",
     to: p.get("to") ?? "",
     direction: dir === "in" || dir === "out" ? dir : "",
+    status: STATUSES.some((x) => x.value && x.value === st) ? (st as TxStatusFilter) : "",
     channel: p.get("channel") ?? "",
     matched: m === "yes" || m === "no" ? m : "",
     q: p.get("q") ?? "",
@@ -122,6 +135,7 @@ export function txParams(f: TxFilter): Record<string, string> {
     out.to = f.to;
   }
   if (f.direction) out.direction = f.direction;
+  if (f.status) out.status = f.status;
   if (f.channel) out.channel = f.channel;
   if (f.matched) out.matched = f.matched;
   if (f.q.trim()) out.q = f.q;
@@ -153,10 +167,28 @@ export function txPath(f: TxFilter, cursor?: string, now = new Date()): string {
   if (f.direction) q.set("direction", f.direction);
   if (f.channel) q.set("channel", f.channel);
   if (f.matched) q.set("matched", f.matched);
+  if (f.status) q.set("status", f.status);
   if (f.q.trim()) q.set("q", f.q.trim());
   if (cursor) q.set("cursor", cursor);
   return `${TX_PATH}?${q}`;
 }
+
+/** The download of what the list shows (GET /v1/money/exports/log with
+ * the same filters): a CSV, or a PDF statement. */
+export function txExportPath(f: TxFilter, p: Period, format: "csv" | "pdf"): string {
+  const q = new URLSearchParams({ from: p.from, to: p.to });
+  if (f.direction) q.set("direction", f.direction);
+  if (f.channel) q.set("channel", f.channel);
+  if (f.matched) q.set("matched", f.matched);
+  if (f.status) q.set("status", f.status);
+  if (f.q.trim()) q.set("q", f.q.trim());
+  if (format === "pdf") q.set("format", "pdf");
+  return `/v1/money/exports/log?${q}`;
+}
+
+/** The file a download is kept as. */
+export const txExportName = (p: Period, format: "csv" | "pdf") =>
+  format === "pdf" ? `statement-${p.from}-to-${p.to}.pdf` : `transactions-${p.from}-to-${p.to}.csv`;
 
 /** One movement's address; reveal shows who paid in full. */
 export const txEntryPath = (id: string, reveal = false) => `${TX_PATH}/${encodeURIComponent(id)}${reveal ? "?reveal=true" : ""}`;
@@ -178,7 +210,7 @@ export function transactionsLink(choice: PeriodChoice, p: Period): string {
 }
 
 /** Whether any filter but the period is set. */
-export const narrowed = (f: TxFilter) => !!(f.direction || f.channel || f.matched || f.q.trim());
+export const narrowed = (f: TxFilter) => !!(f.direction || f.status || f.channel || f.matched || f.q.trim());
 
 // --- words ---
 
@@ -217,10 +249,22 @@ export function txAmount(m: Pick<Movement, "amount_kobo" | "direction" | "curren
   return `${m.direction === "in" ? "+" : "−"}${amount}`;
 }
 
+/** Taskiem's own references in the money log ("entered:<id>", "sale:<key>",
+ * "posting:<id>"…): keys it keeps to record each movement once, which mean
+ * nothing to a person. A payments account's own reference ("P-1",
+ * "T12345") never has this shape. */
+const INTERNAL_REFERENCE = /^(entered|chat|sale|rider-fee|remittance|posting|delivery|delivery-fee|tnt|payment|payments|purchase|thing-sale|withdraw):/;
+
+/** The reference as a person sees it: "" for one of Taskiem's own. */
+export function shownReference(ref?: string | null): string {
+  return ref && !INTERNAL_REFERENCE.test(ref) ? ref : "";
+}
+
 /** A row's line: "Paystack (main) · P-1 · invoice INV-0104". */
 export function txSub(m: Movement): string {
   const kind = m.description || m.vendor ? kindWords(m.kind) : "";
-  const parts = [kind, whereWords(m.channel), m.reference && m.reference !== m.description ? m.reference : "", m.towards ?? ""].filter(Boolean);
+  const ref = shownReference(m.reference);
+  const parts = [kind, whereWords(m.channel), ref && ref !== m.description ? ref : "", m.towards ?? ""].filter(Boolean);
   return [...new Set(parts)].join(" · ");
 }
 

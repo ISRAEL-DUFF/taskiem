@@ -18,13 +18,36 @@ import '../api/transport.dart';
 import '../kit/icon.dart';
 import '../app/openers.dart';
 import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
+import '../kit/filters.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart';
+import 'discover.dart' show categoriesWords;
 import 'words.dart';
+
+/// A category's icon and its square's colour in the filters sheet
+/// (Discover's and Find a business's), as the app's rows are drawn.
+(String, Color) categoryLook(BuildContext context, String key) {
+  final look = TkLook.of(context);
+  return switch (key) {
+    'food' => ('b-cart', look.orange),
+    'building' => ('b-gate', look.blue),
+    'fashion' => ('b-bag', look.violet),
+    'phones' => ('b-device', look.blue),
+    'electrical' => ('b-bolt', look.orange),
+    'beauty' => ('b-heart', look.red),
+    'farm' => ('b-leaf', look.teal),
+    'health' => ('b-shield', look.teal),
+    'home' => ('b-home', look.violet),
+    'auto' => ('b-key', look.blue),
+    'logistics' => ('b-truck', look.orange),
+    'wholesale' => ('b-box', look.teal),
+    _ => ('b-tools', look.violet),
+  };
+}
 
 /// explore.ts cardOffer: what a card offers, from our link with it.
 String? cardOffer(String state) => switch (state) {
@@ -239,8 +262,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool _busy = false;
   String? _blindSent;
 
-  /// A category chosen from the chips: its businesses, page by page.
-  String? _category;
+  /// The categories chosen in Filters: their businesses, page by page, in
+  /// the sections' place (none: the sections).
+  List<String> _cats = const [];
   ExploreResult? _inCategory;
   late List<ExploreCard> _recent = RecentlyViewed.read();
 
@@ -286,28 +310,54 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return ExploreCard.fromJson({...c.toJson(), 'state': state});
   }
 
-  /// A category chip: its businesses in the sections' place; again, back.
-  Future<void> _pick(String? key) async {
+  /// The categories chosen: their businesses in the sections' place;
+  /// none, the sections again.
+  Future<void> _choose(Set<String> keys) async {
+    // In the list's order, whatever order they were ticked in.
+    final list = _start?.categoryList ?? const <ExploreResultCategoriesItem>[];
+    final k = [for (final c in list) if (keys.contains(c.key)) c.key, for (final x in keys) if (!list.any((c) => c.key == x)) x];
     setState(() {
-      _category = key == _category ? null : key;
+      _cats = k;
       _inCategory = null;
       _error = null;
     });
-    final k = _category;
-    if (k == null) return;
+    if (k.isEmpty) return;
     try {
-      final r = await d.api.explore(section: 'category', category: k);
-      if (mounted && _category == k) setState(() => _inCategory = r);
+      final r = await d.api.explore(section: 'category', categories: k.join(','));
+      if (mounted && identical(_cats, k)) setState(() => _inCategory = r);
     } on Object catch (e) {
-      // Failed: said, and the chip let go, so a tap tries again.
-      if (mounted && _category == k) {
+      // Failed: said, and the filters let go, so Filters tries again.
+      if (mounted && identical(_cats, k)) {
         setState(() {
           _error = _say(e);
-          _category = null;
+          _cats = const [];
         });
       }
     }
   }
+
+  Future<void> _openFilters() async {
+    final s = _start;
+    if (s == null) return;
+    final picked = await pickFilters(
+      context,
+      choices: [for (final c in s.categoryList) (key: c.key, name: c.name, count: c.n)],
+      chosen: {..._cats},
+      look: categoryLook,
+    );
+    if (picked != null && mounted) unawaited(_choose(picked));
+  }
+
+  /// Clear: the words typed and the filters.
+  void _clear() {
+    _q.clear();
+    unawaited(_choose(const {}));
+  }
+
+  /// A search's results in the categories chosen, when some are (the
+  /// search itself is over every category).
+  List<ExploreCard> _inChosen(List<ExploreCard> cards) =>
+      _cats.isEmpty ? cards : [for (final c in cards) if ((c.categories ?? const <String>[]).any(_cats.contains)) c];
 
   StreamSubscription<String>? _fresh;
 
@@ -459,15 +509,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
       'category' => s.categoryCards.length,
       _ => s.fresh.length,
     };
-    final k = _category;
+    final k = _cats;
     setState(() => _busy = true);
     try {
-      final r = await d.api.explore(section: section, offset: '$have', category: section == 'category' ? k : null);
+      final r = await d.api.explore(section: section, offset: '$have', categories: section == 'category' ? k.join(',') : null);
       // Each business once: a list's order can change between pages.
       List<ExploreCard> plus(List<ExploreCard> a, List<ExploreCard> b) => [...a, ...b.where((c) => !a.any((x) => x.business == c.business))];
       if (section == 'category') {
         // Another category chosen meanwhile: this page is not its.
-        if (_category == k && identical(_inCategory, s)) {
+        if (identical(_cats, k) && identical(_inCategory, s)) {
           _inCategory = _with(s, inCategory: plus(s.categoryCards, r.categoryCards), categoryMore: r.moreInCategory);
         }
       } else if (identical(_start, s)) {
@@ -757,29 +807,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         );
-      } else if (results.results.isEmpty) {
-        body.add(_Empty('No business found for “$typed”. Only businesses that chose to be found are listed.'));
+      } else if (_inChosen(results.results).isEmpty) {
+        body.add(
+          _Empty(
+            _cats.isEmpty
+                ? 'No business found for “$typed”. Only businesses that chose to be found are listed.'
+                : 'No business found for “$typed” in ${categoriesWords([for (final k in _cats) _categoryName(k)])}. Try other words or fewer filters. Only businesses that chose to be found are listed.',
+          ),
+        );
       } else {
-        body.add(Semantics(container: true, label: 'Businesses found', explicitChildNodes: true, child: list(results.results)));
+        body.add(Semantics(container: true, label: 'Businesses found', explicitChildNodes: true, child: list(_inChosen(results.results))));
       }
     } else if (_start == null) {
       body.add(Semantics(label: 'Loading businesses…', child: const SizedBox(height: 120)));
     } else {
       final s = _start!;
-      // The categories, always: the page is never blank.
-      if (s.categoryList.isNotEmpty) {
-        // `.tk-x-chips { padding: 2px 16px 4px; margin-bottom: 16px }`
-        body.add(Padding(padding: const EdgeInsets.fromLTRB(0, 2, 0, 4), child: _Chips(categories: s.categoryList, chosen: _category, onPick: _pick)));
-        body.add(gap(16));
-      }
-      if (_category != null) {
+      if (_cats.isNotEmpty) {
         final r = _inCategory;
-        final name = _categoryName(_category!);
+        final name = categoriesWords([for (final k in _cats) _categoryName(k)]);
         body.add(_head(context, name, null, r?.moreInCategory ?? false, 'category', 'businesses in $name'));
         if (r == null) {
           body.add(Semantics(label: 'Loading $name…', child: const SizedBox(height: 120)));
         } else if (r.categoryCards.isEmpty) {
-          body.add(_Empty('No business in $name can be found yet. Businesses choose their categories in Your business in Explore.'));
+          body.add(_Empty('No business in $name can be found yet. Businesses choose their categories in Your business in Explore. Try fewer filters.'));
         } else {
           body.add(Semantics(container: true, label: name, explicitChildNodes: true, child: list(r.categoryCards)));
         }
@@ -838,6 +888,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ),
                     const SizedBox(height: 12),
                     _SearchBox(controller: _q),
+                    // Filters: every category in a sheet, several at once
+                    // (the web's FilterBar); none chosen, the sections.
+                    if ((_start?.categoryList ?? const []).isNotEmpty)
+                      TkFilterBar(
+                        padding: const EdgeInsets.only(top: 10),
+                        chosen: [for (final k in _cats) (k, _categoryName(k))],
+                        onOpen: _openFilters,
+                        onRemove: (k) => unawaited(_choose({..._cats}..remove(k))),
+                        onClear: _cats.isEmpty && typed.isEmpty ? null : _clear,
+                      ),
                   ],
                 ),
               ),
@@ -856,78 +916,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
 }
 
 /// `.tk-x-search label`: the panel pill, 50 px, the glass, the words.
-/// The categories in a row that scrolls: each with how many businesses are
-/// in it; the one chosen is filled, and tapped again goes back.
-class _Chips extends StatelessWidget {
-  const _Chips({required this.categories, required this.chosen, required this.onPick});
-  final List<ExploreResultCategoriesItem> categories;
-  final String? chosen;
-  final ValueChanged<String?> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // The ones with businesses first, in the list's order.
-    final shown = [...categories.where((c) => c.n > 0), ...categories.where((c) => c.n == 0)];
-    return Semantics(
-      container: true,
-      label: 'Categories',
-      explicitChildNodes: true,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: Row(
-          children: [
-            for (var i = 0; i < shown.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Builder(
-                builder: (context) {
-                  final c = shown[i];
-                  final on = c.key == chosen;
-                  return Semantics(
-                    button: true,
-                    selected: on,
-                    label: '${c.name} ${c.n} ${c.n == 1 ? 'business' : 'businesses'}',
-                    excludeSemantics: true,
-                    onTap: () => onPick(c.key),
-                    child: TkPress(
-                      onTap: () => onPick(c.key),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        // Grows with large text.
-                        // As drawn: filled, no line, rounded.
-                        constraints: const BoxConstraints(minHeight: 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: on ? (dark ? t.brandDark : t.text) : (dark ? const Color(0xFF1A1B1A) : t.panel),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        alignment: Alignment.center,
-                        // `.tk-x-chip { gap: 8px }`: the name, then the count.
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(c.name, maxLines: 1, style: tkText(size: 13, weight: 600, color: on ? (dark ? t.brandDarkText : t.bg) : t.text)),
-                            if (c.n > 0) ...[
-                              const SizedBox(width: 8),
-                              Text('${c.n}', style: tkText(size: 12.5, weight: 700, color: on ? (dark ? t.brandDarkText : t.bg) : t.muted)),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _SearchBox extends StatelessWidget {
   const _SearchBox({required this.controller});
   final TextEditingController controller;

@@ -3,7 +3,7 @@
 The founder's decision 4 of 25 November 2026: every entry of the business's
 money log on a page of its own, on the web (**Money › Transactions**,
 `/money/transactions`, in the side menu under Money) and in the app
-(**Money › Go to › Transactions**), each entry with a page of its own.
+(**Money › Go to › Transactions** then; since 1 December 2026 a row at the top of Money, under the wallet), each entry with a page of its own.
 
 Before this, the money log was listed only by the chat's Money tool
 (`GET /v1/money/entries`, every entry newest first), and the Money pages
@@ -56,10 +56,10 @@ week" or "where is the ₦4,500 Bisi sent".
   towards each, opening the invoice or order); **What happened** (each
   status, when there is more than one); and **Match** when matching left
   it for a person and they may match.
-- **The period's CSV**: the existing money log export
-  (`GET /v1/money/exports/log`) for the period chosen. It holds every
-  movement of the period whatever the filters, as before; it is not
-  offered for Everything (an export is at most 400 days).
+- **The period's CSV**: the money log export
+  (`GET /v1/money/exports/log`) for the period chosen; since 1 December
+  2026 with the page's filters, and as a PDF statement (below). An
+  export is at most 400 days.
 
 ## The API
 
@@ -125,10 +125,63 @@ index or a kept table can come if one log grows large.
   `test/looks`; Money's pictures changed for the new row. Tests:
   `test/transactions_page_test.dart`.
 
+## The wallet, and a fintech list (1 December 2026)
+
+The founder, on the app: the page was "hidden from plain sight … deep
+into the money page", "so disappointingly not looking and behaving like a
+fintech transactions listing page" (no visible filter by date or
+reference, no export), and the wallet's balance "difficult to view", its
+account details "relegated to the bottom of the page". What changed:
+
+- **Server.** `GET /v1/money/entries?movements=true` takes `status`
+  (settled, pending, failed, reversed; refused without `movements`).
+  `GET /v1/money/exports/log` takes the page's filters (`direction`,
+  `channel`, `status`, `matched`, `q`), so the CSV holds exactly what the
+  list shows (refused for `invoices` and `journal`); with `format=pdf` it
+  is a **statement**: the business, the period and the filters, money
+  in, out, net and fees, what is pending, then each movement oldest
+  first (date and time, what, account, the rail's reference, what it
+  counts towards, status, the signed amount), on A4 pages, at most 2,000
+  movements (400 beyond: a shorter period, or the CSV). Who paid is on
+  neither. Both are audited as `money.export` with the filters used and
+  whether words were searched, never the words. `invoice.read`, as
+  before. (`engine/moneyreport` `Filter.Status`, `MovementIDs`,
+  `ExportLogOf`; `api/money_statement.go`; tests in
+  `api/money_transactions_test.go` and `api/money_statement_internal_test.go`.)
+- **The app's Wallet** (`chat/wallet_page.dart`): the Taskiem wallet's
+  balance (`GET /v1/receive-money/balance`: available, the ledger when it
+  differs, when it was read), its own account number
+  (`GET /v1/settings/receive-money`) with Copy and Share, Add money,
+  Send (the Pay sheet, `money.pay`), Money (the Money page; Transactions
+  until 1 December 2026) and Statement (of the wallet's account,
+  `iswallet/taskiem`), the last eight transactions with See all,
+  and withdrawals and automatic transfers (set on the web). A business
+  with no wallet is offered one (`OpenWalletSheet`) or an account it
+  has. Only a business has a wallet: a person's own Taskiem (Taskiem for
+  everyone) holds no money, so You has no Wallet.
+- **The app's Transactions**: all time to start, newest first, by day
+  with each day's net; the search and Filters always in view; Filters a
+  sheet (date range with pickers, in or out, status, account, matched),
+  the filters on as chips with ✕ and Clear; in, out and net for what is
+  shown; more as the list is scrolled; Export (a PDF statement or a CSV,
+  for a period, with the filters) through the share sheet; a row's pill
+  is the money's status (Successful, Pending, Failed, Reversed), To match
+  in its line. One transaction adds Copy reference and Share receipt.
+- **Where they are**: the Wallet is the bottom bar's tab, in Money's old
+  place (the founder, 1 December 2026), Transactions its See all; Money
+  is pushed from the card's Money button, without the card or a
+  Transactions row; Today has Wallet (bringing the tab up) and
+  Transactions under its money card; Search everywhere finds all three.
+- **The web**: a Status filter beside the others, and the download is a
+  PDF statement or a CSV of what the filters show (it was the period's
+  whole log). Its Money already opens on the wallet's card
+  (`ReceiveMoneyCard`: the number, the balance, where withdrawals go).
+
 ## Not done
 
-- The CSV is the period's whole money log; a CSV of only the filtered
-  rows is not offered.
+- The statement carries no opening or closing balance: the money log
+  is not a ledger of the wallet's balance over time.
+- Day headings scroll with the list rather than sticking under the head.
 - Who paid, as the bank said, is not searched (it is sealed); nor is the
   customer an invoice was for.
 - Entries entered by hand say "Entered by hand", not who entered them.

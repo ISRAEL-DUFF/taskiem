@@ -24,6 +24,7 @@ const tkIconPaths = <String, String>{
   'keys': 'M15 7a4 4 0 11-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0115 7zm1 3h.01',
   'menu': 'M4 6h16M4 12h16M4 18h16',
   'close': 'M6 6l12 12M18 6L6 18',
+  'filter': 'M4 7h16M7 12h10M10 17h4',
   'search': 'M11 18a7 7 0 100-14 7 7 0 000 14zm9 2l-4.3-4.3',
   'plus': 'M12 5v14M5 12h14',
   'forms': 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
@@ -94,6 +95,9 @@ const tkIconPaths = <String, String>{
   'grid': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   'store': 'M4 20V10l8-6 8 6v10zM9 20v-6h6v6',
   'tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
+  'heart': 'M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z',
+  'bag': 'M6 8h12l-1 12H7zM9 8V7a3 3 0 0 1 6 0v1',
+  'share': 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6',
 };
 
 /// Taskiem's mark in the chat: filled sparks, in the colour around them.

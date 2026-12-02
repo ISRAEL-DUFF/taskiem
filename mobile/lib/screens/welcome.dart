@@ -18,12 +18,13 @@ import '../kit/kit.dart';
 import '../theme/theme.dart';
 import 'chat_link.dart';
 import 'sign_in.dart';
+import 'test_code.dart';
 
 /// Where the phone way in is.
 enum WelcomeStep { phone, code, create }
 
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, this.auth, this.onEmail, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.chatCode});
+  const WelcomeScreen({super.key, this.auth, this.onEmail, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.testCode, this.chatCode});
 
   /// A business's chat link opened while signed out (taskiem-for-everyone
   /// §8.2): its card shows over the way in, the code goes with the phone
@@ -42,6 +43,9 @@ class WelcomeScreen extends StatefulWidget {
   final String phone;
   final String sentVia;
 
+  /// Staging's test mode: the code itself, shown at the code step.
+  final String? testCode;
+
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
@@ -55,6 +59,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
   final _code = TextEditingController();
   final _name = TextEditingController();
   late String _sentVia = widget.sentVia;
+
+  /// Staging's test mode: the code the server answered (TestCodeCallout).
+  late String? _testCode = widget.testCode;
   String? _ticket;
   bool _adult = false;
   bool _terms = false;
@@ -118,11 +125,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
       return;
     }
     act(() async {
-      final via = await a.sendPhoneCode(number, sms: sms, chatCode: _link?.card == null ? null : widget.chatCode);
+      final r = await a.sendPhoneCode(number, sms: sms, chatCode: _link?.card == null ? null : widget.chatCode);
       if (!mounted) return;
       setState(() {
         _e164 = number;
-        _sentVia = via;
+        _sentVia = r.sentVia;
+        _testCode = r.testCode;
         _step = WelcomeStep.code;
         _code.clear();
         _note = null;
@@ -285,6 +293,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
             style: tkText(size: 14, color: t.text)),
         ),
       ),
+      if (_testCode case final code?)
+        TestCodeCallout(code: code, onFill: busy ? null : () => setState(() => _code.text = code)),
       // As main's sign-in draws a code: six boxes.
       CodeBoxes(
         key: const ValueKey('code'),
@@ -301,7 +311,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
       if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
       AuthButton(label: busy ? 'Checking…' : 'Continue', enabled: !busy && _code.text.length == 6, onTap: _verify),
       const SizedBox(height: 6),
-      if (_sentVia != 'sms')
+      if (_sentVia != 'sms' && !testModeVia(_sentVia))
         Center(child: AuthLink(label: 'Send by SMS instead', onTap: busy ? null : () => _send(sms: true))),
       if (_left <= 0) Center(child: AuthLink(label: 'Send a new code', onTap: busy ? null : () => _send(sms: _sentVia == 'sms'))),
       Padding(

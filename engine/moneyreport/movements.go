@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,8 +35,18 @@ type Filter struct {
 	// sale it counts towards) and, when it reads as an amount ("4,500",
 	// "₦4500.50"), movements of exactly that amount.
 	Search string
+	// Status: the movement's latest status, one of Statuses.
+	Status string
 	// Movement is one movement alone (an entry's own page).
 	Movement *uuid.UUID
+}
+
+// Statuses are the statuses a movement can stand at, for the filter.
+var Statuses = []string{"settled", "pending", "failed", "reversed"}
+
+// Narrowed says whether anything but the dates filters.
+func (f Filter) Narrowed() bool {
+	return f.Direction != "" || f.Channel != "" || f.Matched != "" || strings.TrimSpace(f.Search) != "" || f.Status != ""
 }
 
 // ErrBadFilter is a filter the list refuses.
@@ -163,6 +174,12 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	if f.Channel != "" {
 		where = append(where, "m.channel = "+arg(f.Channel))
 	}
+	if f.Status != "" {
+		if !slices.Contains(Statuses, f.Status) {
+			return "", nil, fmt.Errorf("%w: status is settled, pending, failed or reversed", ErrBadFilter)
+		}
+		where = append(where, "m.status = "+arg(f.Status))
+	}
 	if f.Movement != nil {
 		where = append(where, "f.id = "+arg(*f.Movement))
 	}
@@ -289,6 +306,25 @@ SELECT r.pick, r.movement, r.kind, r.direction, r.amount, r.fee, r.status, r.cha
 		list = []Movement{}
 	}
 	return list, next, nil
+}
+
+// MovementIDs is every movement (its first entry's id) the filter finds,
+// in no order: what the log export keeps when it is filtered.
+func MovementIDs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter) ([]uuid.UUID, error) {
+	with, args, err := movementsFrom(f, []any{tenant})
+	if err != nil {
+		return nil, err
+	}
+	cond, args, err := later(f, args)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, with+`
+SELECT r.movement FROM mv r WHERE TRUE`+cond, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
 // SumMovements sums up every movement the filter finds.

@@ -13,12 +13,15 @@ import {
   txEntryPath,
   txFilter,
   txHero,
+  txExportName,
+  txExportPath,
   txParams,
   txPath,
   txPeriodWords,
   txProblem,
   txStatus,
   txSub,
+  shownReference,
   txTitle,
   whereWords,
   type Movement,
@@ -54,19 +57,30 @@ const totals = (x: Partial<MovementTotals> = {}): MovementTotals => ({
   ...x,
 });
 
+describe("the download of what is shown", () => {
+  it("carries every filter, the period's dates and the format", () => {
+    const f = txFilter(new URLSearchParams("direction=out&status=pending&channel=cash&matched=no&q= diesel "));
+    const p = { from: "2026-11-01", to: "2026-11-25" };
+    expect(txExportPath(f, p, "csv")).toBe("/v1/money/exports/log?from=2026-11-01&to=2026-11-25&direction=out&channel=cash&matched=no&status=pending&q=diesel");
+    expect(txExportPath(txFilter(new URLSearchParams()), p, "pdf")).toBe("/v1/money/exports/log?from=2026-11-01&to=2026-11-25&format=pdf");
+    expect(txExportName(p, "pdf")).toBe("statement-2026-11-01-to-2026-11-25.pdf");
+    expect(txExportName(p, "csv")).toBe("transactions-2026-11-01-to-2026-11-25.csv");
+  });
+});
+
 describe("the filters in the address", () => {
   it("is this month and nothing else unless it says", () => {
     const f = txFilter(new URLSearchParams());
-    expect(f).toEqual({ period: "month", from: "", to: "", direction: "", channel: "", matched: "", q: "" });
+    expect(f).toEqual({ period: "month", from: "", to: "", direction: "", status: "", channel: "", matched: "", q: "" });
     expect(txParams(f)).toEqual({});
     expect(narrowed(f)).toBe(false);
   });
   it("reads and writes back what it knows, and drops what it does not", () => {
-    const p = new URLSearchParams("period=custom&from=2026-10-01&to=2026-10-31&direction=out&channel=cash&matched=no&q=diesel");
+    const p = new URLSearchParams("period=custom&from=2026-10-01&to=2026-10-31&direction=out&status=pending&channel=cash&matched=no&q=diesel");
     const f = txFilter(p);
     expect(txParams(f)).toEqual(Object.fromEntries(p));
     expect(narrowed(f)).toBe(true);
-    expect(txFilter(new URLSearchParams("period=forever&direction=up&matched=maybe"))).toMatchObject({ period: "month", direction: "", matched: "" });
+    expect(txFilter(new URLSearchParams("period=forever&direction=up&matched=maybe&status=done"))).toMatchObject({ period: "month", direction: "", matched: "", status: "" });
     // Dates are kept only for chosen dates.
     expect(txParams({ ...f, period: "week" })).not.toHaveProperty("from");
   });
@@ -116,6 +130,11 @@ describe("a row's words", () => {
   it("says where, the reference and what it counts towards", () => {
     expect(txSub(m({ towards: "invoice INV-0104" }))).toBe("Paystack (main) · P-1 · invoice INV-0104");
     expect(txSub(m({ kind: "cash", description: "Cash from Bisi", channel: "cash", reference: "Cash from Bisi" }))).toBe("Cash");
+    // Taskiem's own references never show; a payments account's do.
+    expect(txSub(m({ kind: "cash", description: "Sales", channel: "till-1", reference: "entered:87a17496-5fdf-419f-af00-6b819d42a402" }))).not.toContain("entered:");
+    for (const r of ["entered:1", "sale:k", "posting:p", "chat:n", "tnt:x", "purchase:y", "thing-sale:z", "withdraw:w", "delivery-fee:d"]) expect(shownReference(r)).toBe("");
+    for (const r of ["P-1", "T1234567890", "TRF-0099"]) expect(shownReference(r)).toBe(r);
+    expect(shownReference(undefined)).toBe("");
     expect(whereWords("iswallet/taskiem")).toBe("Taskiem wallet");
     expect(whereWords(undefined)).toBe("");
   });

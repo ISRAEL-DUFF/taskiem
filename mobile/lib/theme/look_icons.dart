@@ -9,6 +9,7 @@ const tkLookIcons = <String, String>{
   'b-money': 'M6 6h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM14.5 12a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z',
   'b-cash': 'M5 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0zM6 10v4M18 10v4',
   'b-bars': 'M4 20V10M10 20V4M16 20v-8M21 20H3',
+  'b-list': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
   'b-bank': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   'b-bolt': 'M13 3L5 14h6l-1 7 8-11h-6z',
   'b-truck': 'M3 6h11v10H3zM14 9h4l3 3v4h-7M8.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0zM18.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z',
@@ -19,6 +20,10 @@ const tkLookIcons = <String, String>{
   'b-refund': 'M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3',
   // Transactions: money going both ways (the web's "transactions").
   'b-swap': 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
+  // Money in and money out, as a bank's list draws them: an arrow down
+  // into the account, and one up out of it.
+  'b-money-in': 'M17 7L7 17M7 9v8h8',
+  'b-money-out': 'M7 17L17 7M9 7h8v8',
   'b-check': 'M5 12.5l4.5 4.5L19 7',
   'b-cart': 'M3 5h3l2 11h10l2-8H7M11 20a1 1 0 1 1-2 0a1 1 0 1 1 2 0zM18 20a1 1 0 1 1-2 0a1 1 0 1 1 2 0z',
   'b-card': 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18',
@@ -26,11 +31,15 @@ const tkLookIcons = <String, String>{
   'b-flow': 'M5 6h6v4H5zM13 14h6v4h-6zM8 10v4h8M16 10V6h3',
   'b-share': 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6',
   'b-query': 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.7-2.5 2-2.5 3.5M12 17v.5',
+  // ⋮: the selection bar's "more", as WhatsApp's.
+  'b-kebab': 'M13.3 5a1.3 1.3 0 1 1-2.6 0a1.3 1.3 0 1 1 2.6 0zM13.3 12a1.3 1.3 0 1 1-2.6 0a1.3 1.3 0 1 1 2.6 0zM13.3 19a1.3 1.3 0 1 1-2.6 0a1.3 1.3 0 1 1 2.6 0z',
   'b-more': 'M6.3 12a1.3 1.3 0 1 1-2.6 0a1.3 1.3 0 1 1 2.6 0zM13.3 12a1.3 1.3 0 1 1-2.6 0a1.3 1.3 0 1 1 2.6 0zM20.3 12a1.3 1.3 0 1 1-2.6 0a1.3 1.3 0 1 1 2.6 0z',
   'b-phone': 'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L15 12l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z',
   'b-plus': 'M12 5v14M5 12h14',
   'b-up': 'M12 4.5l8.5 14h-17z',
   'b-sort': 'M8 4v16M4.5 16.5L8 20l3.5-3.5M16 20V4M12.5 7.5L16 4l3.5 3.5',
+  'b-filter': 'M4 7h16M7 12h10M10 17h4',
+  'b-leaf': 'M5 19C5 11 11 5 19 5c0 8-6 14-14 14zM5 19l7-7',
   'b-send': 'M21 3L10 14M21 3l-7 18-4-7-7-4z',
   'b-arrow': 'M5 12h14M13 6l6 6-6 6',
   'b-caret': 'M7 10l5 5 5-5',
@@ -40,6 +49,10 @@ const tkLookIcons = <String, String>{
   'b-clock': 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2',
   'b-camera': 'M4 8h3l2-2.5h6L17 8h3v11H4zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0z',
   'b-eye': 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM14.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0z',
+  // The eye shut: a balance hidden (the Wallet).
+  'b-eye-off': 'M3.5 3.5l17 17M10.4 6a9.7 9.7 0 0 1 1.6-.1c6 0 9.5 6.1 9.5 6.1a16 16 0 0 1-2.9 3.5M6.7 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.3-1.1M9.9 10.2a2.6 2.6 0 0 0 3.8 3.6',
+  // A statement taken: down into a tray.
+  'b-download': 'M12 4v11M7 10l5 5 5-5M5 15v4h14v-4',
   'b-note': 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h6M10 16h6',
   'b-calendar': 'M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18V8a2.5 2.5 0 0 1 2.5-2.5zM4 10h16M8.5 3.5v4M15.5 3.5v4',
   'b-mail': 'M4 6h16v12H4zM4 7l8 6 8-6',
@@ -61,6 +74,9 @@ const tkLookIcons = <String, String>{
   'b-alert': 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM12 7.5v5.5M12 16.5v.5',
   // A shopping bag, and a route (signing up's kinds of business).
   'b-bag': 'M6 8h12l-1 12H7L6 8zM9 8V7a3 3 0 0 1 6 0v1',
+  // The shop's heart: an item saved (filled when it is).
+  'b-heart': 'M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z',
+  'b-minus': 'M5 12h14',
   'b-route': 'M8 6a2 2 0 1 1-4 0a2 2 0 1 1 4 0zM20 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0zM8 6h7a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h7',
   'pause': 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
   'b-start': 'M6 4v16M6 5h11l-2 4 2 4H6',

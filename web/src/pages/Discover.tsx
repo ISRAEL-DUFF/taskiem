@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { Icon } from "../icons";
-import { KitField, Sheet } from "../kit";
+import { FilterBar, FilterSheet, KitField, Sheet } from "../kit";
 import { PageCache } from "../lib/pagecache";
 import {
   addResults,
@@ -12,6 +12,7 @@ import {
   DISCOVER_REPORT_REASONS,
   foundWords,
   nothingFound,
+  nothingTitle,
   openNow,
   photoAt,
   placeProblem,
@@ -33,7 +34,8 @@ import { ChatAvatar } from "./ChatAvatar";
 
 // Discover (docs/spec/taskiem-for-everyone.md §10), on You: the public
 // finding businesses that chose to be found. A search box (a name or what
-// they want), an area, the categories as chips, and "Near me", which asks
+// they want), an area, Filters (the categories in a sheet, several at
+// once, those chosen as chips with ✕, and Clear), and "Near me", which asks
 // the browser where the person is only when tapped and sends it in the
 // search's body, never in an address, and keeps it nowhere. Results are
 // rows; a business's profile has its photos, hours, address, Their shop,
@@ -68,6 +70,8 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
   return (
     <Row
       icon="store"
+      // No photo: the business's initial, as its chat's face.
+      letter={r.name}
       image={photoAt(r.photo, 160)}
       title={
         preview ? (
@@ -78,7 +82,8 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
           </Link>
         )
       }
-      side={<span className={`badge sf-status ${r.open_now ? "ok" : "muted"}`}>{openNow(r.open_now)}</span>}
+      // Open or closed only with hours; no hours, no mark.
+      side={r.line ? <span className={`badge sf-status ${r.open_now ? "ok" : "muted"}`}>{openNow(r.open_now)}</span> : undefined}
       sub={
         <span className="sub">
           {resultLine(r) || (preview ? "No category or area yet" : "")}
@@ -106,7 +111,7 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
 }
 
 /** Discover's start, /you/discover. The search lives in the address
- * (?q=&area=&category=), so Back from a profile returns to it, with the
+ * (?q=&area=&categories=), so Back from a profile returns to it, with the
  * pages that were open. */
 export function Discover() {
   const nav = useNavigate();
@@ -153,11 +158,21 @@ export function Discover() {
   useEffect(() => {
     if (timer.current === undefined && searchKey(typed.current) !== key) setQ(asked);
   }, [key]);
-  const pickCategory = (cat: string) => {
+  const [filtering, setFiltering] = useState(false);
+  const pickCategories = (keys: string[]) => {
     // At once, with what is typed now: a search still waiting to settle
-    // would otherwise put the old category back.
+    // would otherwise put the old categories back.
     clearTimeout(timer.current);
-    const next = { ...typed.current, category: typed.current.category === cat ? "" : cat };
+    timer.current = undefined;
+    const next = { ...typed.current, categories: keys };
+    setQ(next);
+    settle(next);
+  };
+  // Clear: the words, the area and the filters, all at once.
+  const clearAll = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const next = { q: "", area: "", categories: [] };
     setQ(next);
     settle(next);
   };
@@ -232,7 +247,8 @@ export function Discover() {
   };
 
   const categories = cats.data?.categories ?? [];
-  const catName = categories.find((c) => c.key === asked.category)?.name;
+  const nameOf = (key: string) => categories.find((c) => c.key === key)?.name ?? key;
+  const catNames = asked.categories.map(nameOf);
   const said = discoverProblem(error, "search");
   const moreSaid = discoverProblem(moreError, "search");
   return (
@@ -271,14 +287,24 @@ export function Discover() {
           Nearest first. Your place is used for this search only and is not kept.
         </p>
       )}
-      {categories.length > 0 && (
-        <div className="tk-x-chips" role="group" aria-label="Categories" data-testid="discover-categories">
-          {categories.map((c) => (
-            <button key={c.key} type="button" className="tk-x-chip" aria-pressed={c.key === q.category} onClick={() => pickCategory(c.key)}>
-              {c.name}
-            </button>
-          ))}
-        </div>
+      <FilterBar
+        testid="discover-filters"
+        chosen={q.categories.map((k) => ({ key: k, name: nameOf(k) }))}
+        onOpen={categories.length > 0 ? () => setFiltering(true) : undefined}
+        onRemove={(k) => pickCategories(q.categories.filter((x) => x !== k))}
+        onClear={q.categories.length > 0 || q.q.trim() || q.area.trim() ? clearAll : undefined}
+      />
+      {filtering && (
+        <FilterSheet
+          testid="discover-filters-sheet"
+          choices={categories.map((c) => ({ key: c.key, name: c.name }))}
+          chosen={q.categories}
+          onClose={() => setFiltering(false)}
+          onDone={(keys) => {
+            setFiltering(false);
+            pickCategories(keys);
+          }}
+        />
       )}
       {error ? (
         <div className="warning discover-problem" role="alert">
@@ -291,7 +317,14 @@ export function Discover() {
         <ErrorBox error={cats.error} />
       )}
       {!results && !error && <Skeleton rows={3} label="Finding businesses…" />}
-      {results && results.results.length === 0 && <EmptyState icon="search">{nothingFound(asked, catName, !!near)}</EmptyState>}
+      {results && results.results.length === 0 && (
+        <EmptyState icon="search">
+          <strong className="discover-nothing-title" data-testid="discover-nothing-title">
+            {nothingTitle(asked, !!near)}
+          </strong>{" "}
+          <span data-testid="discover-nothing">{nothingFound(asked, catNames, !!near)}</span>
+        </EmptyState>
+      )}
       {results && results.results.length > 0 && (
         <section aria-labelledby="discover-found">
           <h2 id="discover-found" className="discover-count">
@@ -443,7 +476,9 @@ export function DiscoverBusiness() {
 
 function ProfileHours({ p }: { p: DiscoverProfile }) {
   const lines = hoursLines(p.hours as ChatLinkCard["hours"]);
-  if (lines.length === 0) return null;
+  // No line: the business keeps no hours (a listing shows without them).
+  if (lines.length === 0 || !p.line) return null;
+
   const note = (p.hours as { note?: string }).note;
   return (
     <section className="card" aria-labelledby="discover-hours">

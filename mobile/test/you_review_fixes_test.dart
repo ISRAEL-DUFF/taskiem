@@ -24,6 +24,7 @@ import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/chat/shop.dart' show ShopBag;
 
 import 'my_chats_test.dart' show Api, answer, at, chat, conversation, drain, openChat, phone, press, settle, typeIn;
 import 'support.dart' show loadFonts;
@@ -142,16 +143,28 @@ void main() {
       phone(t);
       final api = discoverApi((_) => {'results': <Object>[], 'more': false});
       await openDiscover(t, api);
-      expect(find.text('No business is listed here yet. Only businesses that chose to be found are listed.'), findsOneWidget);
+      expect(find.text('No businesses in Discover yet'), findsOneWidget);
+      expect(
+        find.text('No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.'),
+        findsOneWidget,
+      );
+      await press(t, find.bySemanticsLabel('Filters: all categories'));
       await press(t, find.text('Food and drinks'));
+      await press(t, find.text('Show businesses'));
       await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'jollof');
       await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');
       await settle(t);
       await settle(t);
       expect(
-        find.text('No business found for “jollof” Food and drinks in Yaba. Try other words, or another area. Only businesses that chose to be found are listed.'),
+        find.text('No business found for “jollof” in Food and drinks in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'),
         findsOneWidget,
       );
+      expect(find.text('No businesses found'), findsOneWidget);
+      // Clear: the words, the area and the filters, all at once.
+      await press(t, find.bySemanticsLabel('Clear the search and filters'));
+      await settle(t);
+      expect(api.body(api.sent('POST', '/v1/discover/search').last), <String, dynamic>{});
+      expect(find.text('No businesses in Discover yet'), findsOneWidget);
       await drain(t);
     });
 
@@ -216,7 +229,13 @@ void main() {
       expect(kmWords(2.44), '2.4 km away');
       expect(kmWords(15.4), '15 km away');
       expect(openNowWords(false), 'Closed now');
-      expect(nothingFound(q: 'cake', area: '', categoryName: null), 'No business found for “cake”. Try other words, or another area. Only businesses that chose to be found are listed.');
+      expect(nothingFound(q: 'cake'), 'No business found for “cake”. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.');
+      expect(nothingFound(categoryNames: ['Food and drinks', 'Fashion']), startsWith('No business found in Food and drinks or Fashion.'));
+      expect(categoriesWords(['A']), 'A');
+      expect(categoriesWords(['A', 'B', 'C']), 'A, B or C');
+      expect(categoriesWords(['A', 'B', 'C', 'D', 'E']), 'A, B or 3 more');
+      expect(nothingTitle(), 'No businesses in Discover yet');
+      expect(nothingTitle(area: 'Yaba'), 'No businesses found');
     });
   });
 
@@ -366,6 +385,8 @@ void main() {
   });
 
   group('the check step', () {
+    // The bag lasts while the app runs: each test from an empty one.
+    setUp(() => ShopBag.of('c1').clear());
     Api shop({List<Map<String, dynamic>>? saved, Future<Object?>? late}) {
       final api = conversation(c: chat(offers: 'no', ask: false));
       api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
@@ -391,8 +412,10 @@ void main() {
     Future<void> toCheck(WidgetTester t) async {
       await press(t, find.bySemanticsLabel('Chat tools'));
       await press(t, find.text('Their shop'));
-      await press(t, find.bySemanticsLabel('One more Jollof rice'));
-      await press(t, find.text('Review order'));
+      // The shop's screens (shop.dart): into the bag, then its checkout.
+      await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+      await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+      await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
     }
 
     testWidgets('a typed address saved: named Home, its zone as its area, kept to 200', (t) async {

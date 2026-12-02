@@ -77,10 +77,13 @@ const _outcomeWords = {
 };
 
 class LeftPage extends StatefulWidget {
-  const LeftPage({super.key, required this.auth, required this.action, this.backLabel = 'Back'});
+  const LeftPage({super.key, required this.auth, required this.action, this.backLabel = 'Back', this.now});
   final Auth auth;
   final String action;
   final String backLabel;
+
+  /// The clock (a test sets it).
+  final DateTime Function()? now;
 
   @override
   State<LeftPage> createState() => _LeftPageState();
@@ -134,7 +137,7 @@ class _LeftPageState extends State<LeftPage> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final d = _left;
-    final now = DateTime.now();
+    final now = (widget.now ?? DateTime.now)();
     final held = d?.followups.heldAt != null;
     return TkPageScreen(
       title: 'Left without ordering',
