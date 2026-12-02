@@ -99,9 +99,18 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
 ({ChatAction action, Map<String, String> initial})? payFromReading(PayForms forms, ReadPaymentResponse r, {bool byName = false}) {
   final amount = (r.amountKobo ?? 0) >= 100 ? _nairaTyped(r.amountKobo!) : '';
   final payee = (r.payee ?? '').trim();
+  // What it is for, when the message names one of the choices ("for
+  // stock" is stock bought).
+  final payFor = (r.payFor ?? '').trim();
+  bool isFor(ChatField f) => f.kind == 'choice' && payFor.isNotEmpty && (f.choices ?? const <String>[]).contains(payFor);
   Map<String, String> byPayee(ChatAction action) => {
     for (final f in action.fields ?? const <ChatField>[])
-      if (f.kind == 'payee') f.key: '@$payee' else if (f.kind == 'money' && amount.isNotEmpty) f.key: amount,
+      if (f.kind == 'payee')
+        f.key: '@$payee'
+      else if (f.kind == 'money' && amount.isNotEmpty)
+        f.key: amount
+      else if (isFor(f))
+        f.key: payFor,
   };
   if (byName && forms.person != null && payee.isNotEmpty) return (action: forms.person!, initial: byPayee(forms.person!));
   if (forms.account case final a?) {
@@ -114,7 +123,9 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
           else if (f.kind == 'bank' && (r.bankName ?? '').isNotEmpty)
             f.key: r.bankName!
           else if (f.kind == 'money' && amount.isNotEmpty)
-            f.key: amount,
+            f.key: amount
+          else if (isFor(f))
+            f.key: payFor,
       },
     );
   }

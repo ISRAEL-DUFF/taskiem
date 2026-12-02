@@ -8938,7 +8938,7 @@ paths:
       tags:
       - Payments
       summary: What a message says to pay
-      description: 'Paying from a message (phase 2): the account number, the bank (by the payments account''s list, with its code), the amount (naira or k: "45k", "₦45,000") and the name a message gives; with no bank, the banks the number can be at (likely); and the business''s last payment to that account, so a chip already paid says so. Nothing is prepared.'
+      description: 'Paying from a message (phase 2), read by the understanding engine (docs/spec/understanding.md): the account number, the bank (by the payments account''s list, with its code; misspelt banks too), the amount (naira, k or m: "45k", "₦45,000", "1.2m"), the name a message gives (by a label, a line of its own, or what is left of the line) and what it is for, with how sure the reading is; with no bank, the banks the number can be at (likely); and the business''s last payment to that account, so a chip already paid says so. Nothing is prepared.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8975,6 +8975,28 @@ paths:
                   bank_code: {type: string}
                   amount_kobo: {type: integer}
                   name: {type: string}
+                  purpose:
+                    type: string
+                    description: What the message says the payment is for ("rent")
+                  pay_for:
+                    type: string
+                    enum: [a bill, wages, a delivery, a refund, stock bought]
+                    description: The Pay sheet's "What is it for?" choice the purpose names ("for stock" is stock bought), when it names one
+                  confidence:
+                    type: number
+                    description: How sure the reading is, 0 to 1
+                  missing:
+                    type: array
+                    items: {type: string}
+                    description: The needed values the message does not give (bank)
+                  unsure:
+                    type: array
+                    items: {type: string}
+                    description: The values read with doubt (a misspelt bank as close to two); likely then lists those banks first
+                  read_by:
+                    type: string
+                    enum: [rules, rules+model]
+                    description: 'rules, or rules+model when the model, asked about a message the rules were unsure of (masked and redacted), filled something in that the rules then checked'
                   payee:
                     type: string
                     description: The business's saved account with this number, by its name (staff pay saved accounts only)

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -10,21 +12,27 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/ai"
+	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // Paying from a message (paying people, phase 2): account details in a
 // message ("0123456789 GTBank Chidi Okeke", "Acct: 0123456789, Access,
-// send 45k") are read for a payment: the number, the bank and its code in
-// the payments account's list (or the banks it can be at), the amount
-// when the words say one, and the name they give; and whether the business
-// paid that account before, so a chip already paid says so. Nothing is
-// prepared: the Pay sheet opens filled in, and the person confirms.
-
-// payAmountWords is an amount in a message: naira or k ("45k", "₦45,000",
-// "N45000", "45,000 naira"), not a bare number.
-var payAmountWords = regexp.MustCompile(`(?i)(?:₦|\bngn\s?|\bn)\s?(\d[\d,]*(?:\.\d{1,2})?)\s?(k)?\b|\b(\d[\d,]*(?:\.\d{1,2})?)\s?(k)\b|\b(\d[\d,]*(?:\.\d{1,2})?)\s?naira\b`)
+// send 45k") are read for a payment by the understanding engine
+// (engine/understanding, docs/spec/understanding.md): the number, the bank
+// and its code in the payments account's list (or the banks it can be
+// at), the amount when the words say one, the name they give and what it
+// is for; how sure the reading is and what it lacks; and whether the
+// business paid that account before, so a chip already paid says so. When
+// the rules are unsure of a message that looks like a payment, the model
+// may be asked (masked and redacted, within the plan's AI and the
+// business's budget), and its answer is checked again by the rules.
+// Nothing is prepared: the Pay sheet opens filled in, and the person
+// confirms.
 
 type payReading struct {
 	Found         bool       `json:"found"`
@@ -34,6 +42,18 @@ type payReading struct {
 	AmountKobo    int64      `json:"amount_kobo,omitempty"`
 	Name          string     `json:"name,omitempty"`
 	Likely        []bankItem `json:"likely,omitempty"`
+	// Purpose is what the message says the payment is for ("rent").
+	Purpose string `json:"purpose,omitempty"`
+	// PayFor is the Pay sheet's choice of what it is for that Purpose
+	// names ("stock bought" for "for stock"), when it names one.
+	PayFor string `json:"pay_for,omitempty"`
+	// Confidence is how sure the reading is (0 to 1); Missing the needed
+	// values it lacks (bank); Unsure those read with doubt (a misspelt bank
+	// as close to two); ReadBy "rules" or "rules+model".
+	Confidence float64  `json:"confidence,omitempty"`
+	Missing    []string `json:"missing,omitempty"`
+	Unsure     []string `json:"unsure,omitempty"`
+	ReadBy     string   `json:"read_by,omitempty"`
 	// Paid: the business's last payment to this account, when it made one.
 	Paid *payReadPaid `json:"paid,omitempty"`
 	// Payee: the business's saved account with this number, by its name
@@ -65,35 +85,75 @@ func (s *Server) readPayment(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "too_many", "Too many messages read just now: wait a minute."))
 		return
 	}
-	if len(in.Text) > 4000 {
-		in.Text = in.Text[:4000]
+	if len(in.Text) > understanding.MaxText {
+		in.Text = in.Text[:understanding.MaxText]
 	}
 	// After the limit and the cut: only what is read is put right.
 	if in.From == "photo" {
 		in.Text = saved.PhotoText(in.Text)
 	}
-	reading := saved.Read(in.Text)
-	number := reading.Details["account_number"]
-	if reading.Kind != saved.KindBankAccount || number == "" {
+	p := principalFrom(ctx)
+	tenant := p.TenantID
+	an := understanding.Read(in.Text, understanding.Options{})
+	rd := an.Fill(understanding.PayAccount)
+	if !rd.Found && !rd.AskModel {
 		writeJSON(w, http.StatusOK, payReading{})
 		return
 	}
-	out := payReading{Found: true, AccountNumber: number, BankName: reading.Details["bank_name"], Name: reading.Title}
-	// The amount: the account number (however it was spaced) and phone
-	// numbers set aside; one amount, or the one after pay, send or
-	// transfer; none when it is not clear which.
-	out.AmountKobo = readPayAmount(in.Text, number)
-	tenant := principalFrom(ctx).TenantID
-	if rl, err := s.payRail(ctx, tenant); err == nil && rl != nil {
-		if items, err := s.payBanks(ctx, tenant, *rl, number); err == nil {
-			if out.BankName != "" {
+	// The payments account's banks: read again with them, so a bank only
+	// it lists is found and the bank read carries its code.
+	var rl *invoicing.Rail
+	var banks []map[string]any
+	if x, err := s.payRail(ctx, tenant); err == nil && x != nil {
+		rl = x
+		if b, err := s.savedBanks(ctx, tenant, *rl); err == nil {
+			banks = b
+			var listed []understanding.ListedBank
+			for _, it := range bankItems(b) {
+				listed = append(listed, understanding.ListedBank{Name: it.Name, Code: it.Code})
+			}
+			an = understanding.Read(in.Text, understanding.Options{Banks: listed})
+			rd = an.Fill(understanding.PayAccount)
+		}
+	}
+	if rd.AskModel {
+		rd = s.payReadModel(ctx, p, an, rd)
+	}
+	number := rd.Get("account_number")
+	if !rd.Found || number == "" {
+		writeJSON(w, http.StatusOK, payReading{})
+		return
+	}
+	bank := rd.Values["bank"]
+	out := payReading{Found: true, AccountNumber: number, BankName: bank.Value, AmountKobo: rd.Values["amount"].Kobo, Name: rd.Get("name"),
+		Purpose: rd.Get("purpose"), Confidence: rd.Confidence, Missing: rd.Missing, Unsure: rd.Unsure, ReadBy: rd.By}
+	// The Pay sheet's "What is it for?", when the words name one of its
+	// choices ("for stock" is stock bought); never "other" by itself.
+	if out.Purpose != "" {
+		if p, _, _ := readPurpose(out.Purpose); p != "other" {
+			out.PayFor = paymentPurposeWords(p)
+		}
+	}
+	if bank.Listed != "" {
+		out.BankName, out.BankCode = bank.Listed, bank.Code
+	}
+	if rl != nil && banks != nil {
+		if items, err := s.rankBanks(ctx, tenant, banks, number); err == nil {
+			if out.BankName != "" && out.BankCode == "" {
 				if m, ok := matchBank(items, out.BankName); ok {
 					out.BankName, out.BankCode = m.Name, m.Code
 				}
 			}
 			if out.BankCode == "" {
+				// A bank in doubt: the banks it may be, first.
+				for _, other := range bank.Others {
+					if m, ok := matchBank(items, other); ok && len(out.Likely) < 5 {
+						m.Likely = true
+						out.Likely = append(out.Likely, m)
+					}
+				}
 				for _, it := range items {
-					if it.Likely && len(out.Likely) < 5 {
+					if it.Likely && len(out.Likely) < 5 && !slices.ContainsFunc(out.Likely, func(x bankItem) bool { return x.Code == it.Code }) {
 						out.Likely = append(out.Likely, it)
 					}
 				}
@@ -177,60 +237,63 @@ func toString(v any) string {
 	return s
 }
 
-var (
-	payDigitRun  = regexp.MustCompile(`\d(?:[\s-]?\d){5,15}`)
-	payPhone     = regexp.MustCompile(`(?:\+\s?234|\b0)[\s-]?[789](?:[\s-]?\d){9}\b`)
-	payWordsNear = regexp.MustCompile(`(?i)\b(?:pay|send|transfer|sent)\b\W*(?:\w+\W+){0,3}$`)
-)
+// payDigitRun is a run of digits, maybe spaced or dashed.
+var payDigitRun = regexp.MustCompile(`\d(?:[\s-]?\d){5,15}`)
 
 // readPayAmount is the amount a message says to pay, in kobo (0: none, or
-// not clear which).
+// not clear which), as the understanding engine reads it: the account
+// number (however it was spaced) and phone numbers set aside; one amount
+// said as money, or the one after pay, send or transfer.
 func readPayAmount(text, number string) int64 {
-	text = payPhone.ReplaceAllString(text, " ")
-	text = payDigitRun.ReplaceAllStringFunc(text, func(run string) string {
-		if strings.Map(func(r rune) rune {
-			if r >= '0' && r <= '9' {
-				return r
-			}
-			return -1
-		}, run) == number {
-			return " "
-		}
-		return run
-	})
-	type found struct {
-		kobo int64
-		near bool
+	return understanding.AmountIn(text, number)
+}
+
+// payReadModelPerHour bounds how many messages one person has the model
+// read an hour.
+const payReadModelPerHour = 20
+
+// payReadModel asks the model about a message the rules are unsure of,
+// within the plan's AI feature, the business's budget and the person's
+// hourly limit, and keeps what its answer, checked by the rules, adds.
+// The rules' reading stands whenever the model cannot be asked or answers
+// nothing usable. The call is recorded without the words.
+func (s *Server) payReadModel(ctx context.Context, p *Principal, an *understanding.Analysis, rd understanding.Reading) understanding.Reading {
+	model := s.chatModel()
+	if model == nil || s.Billing.Require(ctx, p.TenantID, billing.FeatureAI) != nil {
+		return rd
 	}
-	var all []found
-	for _, m := range payAmountWords.FindAllStringSubmatchIndex(text, -1) {
-		tok := ""
-		for _, g := range [][2]int{{1, 2}, {3, 4}, {5, 0}} {
-			if m[2*g[0]] >= 0 {
-				tok = text[m[2*g[0]]:m[2*g[0]+1]]
-				if g[1] > 0 && m[2*g[1]] >= 0 {
-					tok += text[m[2*g[1]]:m[2*g[1]+1]]
-				}
-				break
-			}
-		}
-		if kobo, ok := parseKobo(tok); ok {
-			all = append(all, found{kobo, payWordsNear.MatchString(text[:m[0]])})
-		}
+	if limit, used, err := s.aiBudget(ctx, p.TenantID); err != nil || limit > 0 && used >= limit {
+		return rd
 	}
+	if !s.limiter("pay-read-model:"+p.Actor(), time.Hour/payReadModelPerHour, payReadModelPerHour).Allow() {
+		return rd
+	}
+	req, _ := an.ModelRequest(understanding.PayAccount, 0)
+	release, err := s.reserveAI(ctx, p.TenantID, "understanding", req.Estimate(), chatAIReservation)
+	if err != nil {
+		return rd
+	}
+	defer release()
+	ask, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	got, resp, err := (&understanding.Helper{Provider: model}).Ask(ask, an, understanding.PayAccount, rd)
+	outcome, errText := "valid", ""
 	switch {
-	case len(all) == 1:
-		return all[0].kobo
-	case len(all) > 1:
-		var near []int64
-		for _, f := range all {
-			if f.near {
-				near = append(near, f.kobo)
-			}
-		}
-		if len(near) == 1 {
-			return near[0]
-		}
+	case errors.Is(err, understanding.ErrUnusable):
+		outcome = "unparseable"
+	case err != nil:
+		outcome, errText = "error", err.Error()
+	case len(got.Refused) > 0:
+		outcome = "refused"
+	case got.By == rd.By:
+		outcome = "unknown"
 	}
-	return 0
+	s.recordModelCallFor(ctx, p.TenantID, p.Actor(), "understanding", "understanding", model, resp, outcome, errText)
+	if err != nil {
+		if !errors.Is(err, understanding.ErrUnusable) && !errors.Is(err, ai.ErrNotConfigured) && !errors.Is(err, context.Canceled) {
+			s.Logger.Warn("payments: asking the model about a message", "err", err)
+		}
+		return rd
+	}
+	return got
 }

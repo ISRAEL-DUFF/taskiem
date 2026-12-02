@@ -26,6 +26,17 @@ export interface PayReading {
   amount_kobo?: number;
   /** The name the message gives. */
   name?: string;
+  /** What the message says it is for ("rent"), and the Pay sheet's
+   * "What is it for?" choice that names, when one does. */
+  purpose?: string;
+  pay_for?: string;
+  /** How sure the reading is (0 to 1); the needed values it lacks; those
+   * read with doubt (a misspelt bank as close to two); and whether the
+   * model helped ("rules+model", its answer checked by the rules). */
+  confidence?: number;
+  missing?: string[];
+  unsure?: string[];
+  read_by?: "rules" | "rules+model";
   /** With no bank read: the banks the number could be with. */
   likely?: PayBank[];
   /** The business's saved account with this number, by its @name. */
@@ -117,13 +128,19 @@ export function messageFill(r: PayReading): {
   const initial: Record<string, string> = {};
   if (amount) initial.amount = amount;
   const expectName = r.name?.trim() || undefined;
+  // What it is for, when the message names one of the sheet's choices.
+  const withFor = (fields: PayField[]) => {
+    const f = fields.find((x) => x.key === "for");
+    if (r.pay_for && f?.choices?.includes(r.pay_for)) initial.for = r.pay_for;
+    return fields;
+  };
   if (r.payee) {
     initial.who = `@${r.payee.replace(/^@/, "")}`;
-    return { way: "person", fields: PAY_FIELDS.person, initial, expectName };
+    return { way: "person", fields: withFor(PAY_FIELDS.person), initial, expectName };
   }
   initial.number = r.account_number ?? "";
   if (r.bank_name) initial.bank = r.bank_name;
-  return { way: "account", fields: PAY_FIELDS.account, initial, expectName };
+  return { way: "account", fields: withFor(PAY_FIELDS.account), initial, expectName };
 }
 
 const nameWords = (s: string) =>
