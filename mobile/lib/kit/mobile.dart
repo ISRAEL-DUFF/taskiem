@@ -800,7 +800,11 @@ class TkListRow extends StatelessWidget {
     this.subLines = 2,
     this.titleLines,
     this.amountColor,
+    this.danger = false,
   });
+
+  /// Red words and icon (Sign out, Delete your account), as WhatsApp's.
+  final bool danger;
 
   /// The amount's own colour (money in, in the lime's ink, as a bank's
   /// list draws it); the text's colour unless given.
@@ -871,7 +875,7 @@ class TkListRow extends StatelessWidget {
     if (this.face != null) {
       face = SizedBox(width: size, height: size, child: this.face);
     } else if (small) {
-      face = SizedBox(width: size, height: size, child: Center(child: TkIcon(icon!, size: 23, stroke: 1.8, color: look.icon)));
+      face = SizedBox(width: size, height: size, child: Center(child: TkIcon(icon!, size: 23, stroke: 1.8, color: danger ? t.danger : look.icon)));
     } else {
       final (bg, ink) = switch (tone) {
         CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
@@ -944,7 +948,7 @@ class TkListRow extends StatelessWidget {
                         // A setting's words wrap beside its switch, as drawn.
                         maxLines: titleLines ?? (trailing is TkSwitch ? 2 : 1),
                         overflow: TextOverflow.ellipsis,
-                        style: tkText(size: 16.5, lineHeight: 1.3, color: t.text),
+                        style: tkText(size: 16.5, lineHeight: 1.3, color: danger ? t.danger : t.text),
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.

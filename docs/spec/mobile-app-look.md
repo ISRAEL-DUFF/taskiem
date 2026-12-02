@@ -61,6 +61,28 @@ squares or cards. Red is only for danger (a leak, a failure, Delete).
 - `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
 - The bottom bar: the open tab's icon on a `chipOn` pill.
 
+### Calm: the four drawn screens (phase 1)
+
+- **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
+  on `TkPineCard`, the page's one green card (pine in both themes, white
+  words, lime line); four shortcuts and **More** (`MenuCard(shortcuts:
+  true, tiles: 4)`: 52 px grey squares, the rest of the topics behind
+  More); Needs you as rows with Approve; **Today** as rows (Orders, Best
+  hour, Jobs this week, Wallet, Transactions), each its figure at the end;
+  then Activity, Finish setting up, Running for you.
+- **Chats lists** (`chat/chats.dart`, You's in `screens/you.dart`): "Chats"
+  at 22; the grey search pill ("Search"); chips as pills; rows as
+  WhatsApp's: 50 px faces (grey with the initials when there is no photo),
+  the name 17 medium, the line 15 grey, the time and the unread count in
+  one green (`unreadGreen`, lime in the dark), what needs you in the same
+  green (no orange); **Asks to link** one row (the hand, who asks, how
+  many) opening its own page with Accept, Decline and ⋯; section names as
+  small grey labels ("Customers · 1 waiting").
+- **Settings** (`YouSettingsScreen`): you as WhatsApp's profile row (the
+  64 px face, the name, the phone, Add a photo as a green link, the QR at
+  the end); rows with one short line or none; Sign out and Delete your
+  account in red (`TkListRow(danger: true)`).
+
 ## The kit (`lib/kit/mobile.dart`)
 
 | Part | What it is |
