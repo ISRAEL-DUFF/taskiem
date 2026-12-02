@@ -19,6 +19,7 @@ import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/connect.dart' show openTaskiemLink;
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
 import 'package:taskiem/chat/pay_sheet.dart';
 import 'package:taskiem/chat/payments_page.dart';
@@ -595,6 +596,42 @@ void main() {
     await settle(t);
     expect(find.text('Your PIN is locked after too many wrong tries, until 14:05. Use your passkey instead.'), findsOneWidget);
     expect(find.text('Your PIN'), findsNothing);
+  });
+
+  testWidgets('a payment the chat prepared (send 200 to @israel): its link opens Confirm here, paid with the PIN on its sheet', (t) async {
+    phone(t);
+    const id = '01a237e3-5865-777e-a3fa-8b8573743501';
+    final api = _Api();
+    api.routes['GET /v1/payments/$id'] = (_) => {'payment': payment(id)};
+    api.routes['POST /v1/payments/$id/confirm'] = (r) {
+      final b = jsonDecode(r.body) as Map<String, dynamic>;
+      if (b['pin'] == '4829') return http.Response(jsonEncode({'payment': payment(id, status: 'sending')}), 202, headers: _json);
+      return _err(403, '', 'confirm with your PIN', {
+        'step_up': 'required',
+        'methods': ['pin', 'passkey'],
+        'pin_limit_kobo': 10000000,
+      });
+    };
+    final closed = <Object?>[];
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: _Host((c) async {
+          await openTaskiemLink(c, api.auth(), Uri.parse('https://staging.taskiem.test/payments/$id'));
+          return null;
+        }, closed),
+      ),
+    );
+    await settle(t);
+    // The payment's own Confirm page, not the browser.
+    expect(find.byType(PaymentSheet), findsOneWidget);
+    expect(find.text('Confirm'), findsOneWidget);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    await typePin(t, '4829');
+    await settle(t);
+    expect(api.sent('POST', '/v1/payments/$id/confirm').last, {'pin': '4829'});
+    expect(find.text('Sent to the bank'), findsWidgets);
   });
 
   testWidgets('Pay an account number: 10 digits, the bank from the list, its name checked as it is prepared', (t) async {

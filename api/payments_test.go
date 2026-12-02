@@ -314,7 +314,7 @@ func TestPayOnePerson(t *testing.T) {
 	// From the chat: prepared, never sent, with where to confirm it.
 	w.srv.PublicURL = "https://app.taskiem.test"
 	if said := taskiemSays(t, owner, "send 2,500 to @bayo for a delivery: rice"); !strings.Contains(said, "Ready to pay ₦2,500 to Bayo Rice Mills") ||
-		!strings.Contains(said, "for a delivery") || !strings.Contains(said, "https://app.taskiem.test/payments/") {
+		!strings.Contains(said, "for a delivery") || !strings.Contains(said, "Tap to check it and pay: https://app.taskiem.test/payments/") || strings.Contains(said, "passkey") {
 		t.Fatalf("from the chat: %q", said)
 	}
 	if said := taskiemSays(t, owner, "transfer 3k to 0123456789 for stock"); !strings.Contains(said, "Which bank") {

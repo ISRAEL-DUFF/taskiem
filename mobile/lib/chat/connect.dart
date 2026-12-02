@@ -26,6 +26,7 @@ import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkSection;
 import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import 'linkify.dart' show findLinks;
+import 'pay_sheet.dart' show PaymentSheet, openPay;
 import 'words.dart' show clock;
 
 final _connectPath = RegExp(r'^/c/([A-Za-z0-9_-]{32})$');
@@ -118,6 +119,21 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
     if (context.mounted) showTkToast(context, words, error: true);
   }
 
+  // A payment Taskiem prepared from the chat's words ("send 200 to
+  // @israel"): its Confirm page here, paid with the PIN on its sheet, not
+  // the browser's passkey (the founder, 2 December 2026).
+  final pay = RegExp(r'^/payments/([0-9a-fA-F-]{36})/?$').firstMatch(u.path);
+  if (pay != null) {
+    try {
+      final p = (await auth.api.getPayment(id: pay.group(1)!)).payment;
+      if (!context.mounted) return;
+      final paid = await openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
+      if (paid != null) onDone?.call();
+      return;
+    } on Object {
+      // Not this business's (or not reachable): the page in the browser.
+    }
+  }
   final token = connectToken(u);
   if (token == null) {
     if (!await openInBrowser(u)) say('That page could not be opened.');

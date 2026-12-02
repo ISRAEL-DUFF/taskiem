@@ -200,7 +200,12 @@ func (s *Server) payPreparedWords(c *chat, x payment) string {
 	if x.Again {
 		lines = append(lines, c.t("wa.pay.again"))
 	}
-	if s.PublicURL != "" {
+	if s.PublicURL != "" && c.ch.Name() == "web" {
+		// The app's (or the web's) own Taskiem chat: the link opens the
+		// payment there, confirmed with the PIN on the phone, the passkey on
+		// the web (the founder, 2 December 2026).
+		lines = append(lines, c.t("wa.pay.confirm_tap", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String()))
+	} else if s.PublicURL != "" {
 		lines = append(lines, c.t("wa.pay.confirm_link", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String()))
 	} else {
 		lines = append(lines, c.t("wa.pay.confirm_app"))
