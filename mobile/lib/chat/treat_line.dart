@@ -15,7 +15,7 @@ import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkAppLook, TkSmallButton;
+import '../kit/kit.dart' show TkAppLook, TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart' show showTkToast;
@@ -585,7 +585,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
             ),
             if (!widget.locked && widget.onChanged != null) ...[
               const SizedBox(width: 10),
-              TkSmallButton(label: 'Change', semantics: 'Change how ${widget.item} is treated', onPressed: () => setState(() => _open = true)),
+              TkTextButton(label: 'Change', semantics: 'Change how ${widget.item} is treated', onTap: () => setState(() => _open = true)),
             ],
           ],
         ),

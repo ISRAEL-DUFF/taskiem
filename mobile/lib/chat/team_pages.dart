@@ -492,7 +492,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
                       ),
                       Padding(
                         padding: const EdgeInsets.only(right: 12),
-                        child: TkSmallButton(label: 'Send again', semantics: 'Send again to $who', onPressed: _busy ? null : () => _sendAgain(x, who)),
+                        child: TkTextButton(label: 'Send again', semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
                       ),
                     ],
                   );

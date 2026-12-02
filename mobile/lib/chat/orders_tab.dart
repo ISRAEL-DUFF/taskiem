@@ -353,8 +353,9 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         ? () => _go(TradeOrderPage(auth: _auth, id: _str(o['id'])))
         : () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Orders'));
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-      decoration: BoxDecoration(color: look.orange.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+      // Calm: a quiet note, its action in green words.
+      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
           TkFace(tkInitials(who), size: 34),
@@ -374,7 +375,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             ),
           ),
           const SizedBox(width: 8),
-          TkSmallButton(label: 'Open', semantics: 'Open the order from $who', primary: true, onPressed: open),
+          TkTextButton(label: 'Open', semantics: 'Open the order from $who', onTap: open),
         ],
       ),
     );
