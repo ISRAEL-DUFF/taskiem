@@ -1,13 +1,26 @@
 # The phone app: how its screens are built
 
-The app has its own look, written up in `docs/spec/mobile-app-look.md`.
-Since 1 December 2026 it is **calm**, as WhatsApp's (the section "Calm" at
-the top of that file): white pages, flat rows with grey line icons, small
-grey section labels, one green accent, Inter only, titles 20–22. It wins
-over the older "Direction B" sections further down, which are being redone
-page by page. Every screen away from the web-matched chat is built in it. A screen that works but looks
-like the old app (a paragraph under the title, full-width grey buttons,
-cards of long wrapped lines, underlined links) is **not done**.
+The app has its own look: **calm, as WhatsApp's** (settled with the
+founder on 1 December 2026, done on every page by 2 December). It is
+written up at the top of `docs/spec/mobile-app-look.md` ("The look"); the
+sections further down say what each area holds and how it behaves, and
+where they name an older look (Direction B) the top wins. Every screen away
+from the web-matched chat is built in it:
+
+- white pages (near-black in the dark), no cards: rows flat on the page, a
+  hairline under the words;
+- grey line icons, never coloured squares; faces with no photo grey;
+- small grey section labels in sentence case, never capitals;
+- one green accent (pine in the light, lime in the dark); red only for
+  danger; other colours only in charts and status pills;
+- Inter only; titles 20 (a page) or 22 (a tab); rows 16.5 with a 14 grey
+  line; figures 30 at most, and only where the figure is the page's point;
+- the head one row: the back arrow, the title, plain grey icons.
+
+A screen that works but looks like the old app (a paragraph under the
+title, full-width grey buttons, cards of long wrapped lines, coloured
+squares, capitals over a figure, a big bold title) is **not done**.
+`test/calm_test.dart` fails on the commonest slips.
 
 To build or change a screen, use the `mobile-screen` skill
 (`.claude/skills/mobile-screen/`): it has the steps and the scripts to
@@ -32,7 +45,7 @@ render and compare.
 
 | For | Use |
 | --- | --- |
-| A page | `TkPageScreen(title:, backLabel: 'Back to X', titleSize: 30, children:)` (22 for one document). A tab: `TkScreen`. |
+| A page | `TkPageScreen(title:, backLabel: 'Back to X', children:)`: the head is one row, the title at 20 (`titleSize` is kept for old callers and draws nothing more). A tab: `TkScreen`. |
 | A group of rows | `TkSection(title:, children: [TkListRow(...)])` |
 | One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)` (calm: drawn as a grey line icon; `square:` only says it is a place to go); `trailing:` for a switch or button, `chevron: false, trailing: TkTick(on)` for a choice with a tick (never `TkRadio`); `danger: true` for Sign out or Delete |
 | The card at the top | `TkTopCard` (flat in the calm look); `TkPineCard` for the page's one green card (Today's money in); `MyPhotoCard` for the person (WhatsApp's profile row) |
@@ -43,6 +56,8 @@ render and compare.
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
 | A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`) |
+| Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
+| A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
 | Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |
@@ -70,6 +85,14 @@ theme has.
 
 ## Do not use (on a new or redesigned screen)
 
+- A coloured square behind an icon, a card around rows, a gradient face:
+  the kit draws calm on its own; do not draw these by hand.
+- Capitals over a figure or a section (`toUpperCase()` on a label): sentence
+  case, grey.
+- A title over 22, a figure over 30, weights over 700, `InterTight`: one
+  type scale ("The look").
+- A colour typed in (`Color(0x…)`) for a page: the theme's tokens and
+  `TkLook.of(context)` (`soft`, `icon`, `chipOn`, `line`).
 - `TkButton` as a page's button: `TkCta` or `TkSmallButton`.
 - `TkErrorBox` or a raw red `Container` for a note: `TkCallout` (a failed
   save is a toast, as the screens beside it do).

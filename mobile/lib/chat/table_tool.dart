@@ -613,11 +613,10 @@ class _TableRowsState extends State<TableRows> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              named(c).toUpperCase(),
-              semanticsLabel: named(c),
+              named(c),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.4, color: t.muted),
+              style: tkText(size: 13, weight: 500, color: t.muted),
             ),
             const SizedBox(height: 3),
             Align(alignment: Alignment.centerLeft, child: value),

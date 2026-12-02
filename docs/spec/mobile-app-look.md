@@ -7,15 +7,15 @@ width buttons, cards of long wrapped lines) is hard for a business to read.
 The chat still matches the web chat (mobile-app.md §9); these pages do the
 same jobs, with the same server calls, in a phone's layout.
 
-## Calm (December 2026): this wins over Direction B below
+## The look: calm, as WhatsApp's (December 2026)
 
 Settled with the founder on 1 December 2026, from the before/after drawings
-of the chats list, You, Settings and Today: every page away from the chat
-looks as calm as WhatsApp's. Where a section further down (Direction B, its
-cards, coloured squares and large Inter Tight titles) says otherwise, this
-section wins; those sections are rewritten page by page as each batch is
-done (plan: Phase 0 the kit, Phase 1 the four drawn screens, Phase 2 every
-business page, Phase 3 this guide).
+of the chats list, You, Settings and Today, and done on every page away
+from the chat by 2 December: every page looks as calm as WhatsApp's. This
+section is the look. The sections further down keep what each area holds,
+in what order and how it behaves; where one of them still names an older
+look (Direction B's cards, coloured squares, gradients, capitals over a
+figure, Inter Tight, titles of 30), this section is what is built.
 
 **Colours** (`lib/theme/look.dart`):
 
@@ -87,14 +87,14 @@ squares or cards. Red is only for danger (a leak, a failure, Delete).
 
 | Part | What it is |
 | --- | --- |
-| `TkScreen` | The head: Back (or nothing on a tab), the title (large on a tab), icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
-| `TkHeadButton` | A round icon button in the head (Download on Money) |
-| `TkChips` | Chips across, scrolling sideways, one on (Money's period); a few short ones only: a long list of choices is Filters |
+| `TkScreen` | The head on the page's colour: the back arrow (or nothing on a tab), the title (22 on a tab, 20 on a page), plain grey icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
+| `TkHeadButton` | A plain grey icon in the head (Download on Money); `primary` keeps a pine round (New) |
+| `TkChips` | Pills across, scrolling sideways, the one on tinted green (Money's period); a few short ones only: a long list of choices is Filters |
 | `TkFilterBar`, `pickFilters` | Filters (`lib/kit/filters.dart`): the Filters button with how many are on, the ones chosen as chips with ✕ under it, and Clear; the sheet of every choice as rows with an icon and a tick, several at once, Clear all and the main button |
-| `TkSummary` | The pine card: a label, the figure large and counting up, the figures beside it, a line under them |
-| `TkSection` | A title, an amber count of what waits, "See all ›", and its rows on a rounded panel |
-| `TkListRow` | One row: a round tile (initials or an icon, an amber dot when it waits), a title and a line under it, each on one line, the amount and its status at the end |
-| `TkTiles` | Tiles three across for the pages behind a screen, a count on one where something waits |
+| `TkSummary` | The pine card: a label, the figure (30) counting up, the figures beside it, a line under them |
+| `TkSection` | A small grey label, an amber count of what waits, "See all", and its rows flat on the page, a hairline under the words |
+| `TkListRow` | One row: a grey line icon (a place to go) or a grey round (initials or an icon, an amber dot when it waits), the title (16.5) and a grey line under it (14), the amount and its status at the end; `danger:` red |
+| `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
 
 ## Motion
@@ -123,6 +123,10 @@ In the app and the web chat alike (13 November 2026, the founder):
 
 ## Direction B: Today, Money and Orders
 
+> History: the look before calm (15 November to 1 December 2026). What
+> each page holds and how it behaves still stands; its colours, squares,
+> gradients and type are replaced by "The look" at the top.
+
 Chosen with the founder, 15 November 2026, from three directions drawn as
 mockups (a glowing money header, rings, a wallet of passes): the calm of
 Apple's Health and Fitness pages. Two changes asked on the rings version:
@@ -148,41 +152,41 @@ The parts (`lib/kit/look.dart`):
 
 | Part | What it is |
 | --- | --- |
-| `TkTopCard` | The card a page opens with; in the dark a faint lime light at its top left |
-| `TkEyebrow` | A small label in capitals in an accent's colour, its icon, words at its end |
+| `TkTopCard` | The part a page opens with: flat on the page (calm); `TkPineCard` for the one green card (Today's money in) |
+| `TkEyebrow` | The small grey label over a figure (calm: sentence case; red for a leak or a failure; its accent only on the pine card), its icon, words at its end |
 | `TkHighlight`, `TkHighlights` | A tile with an eyebrow, a figure, a line and an optional chart; two across, a wide one on its own row |
 | `TkDayLine`, `TkChartKey` | A day's running total against a usual day's, and the key under a chart |
 | `TkFlow` | Stages side by side with their counts and a dot for each order |
 | `TkTrend` | Up, down or about the same, an arrow before the words |
 | `TkSplitBar` | A whole in shares, one bar and its key |
-| `TkFace` | Initials on a warm gradient |
+| `TkFace` | Initials on the grey of WhatsApp's empty photo (calm) |
 
 `TkScreen` takes a `head` in the title's place (Today) and a `compact` title
-(Money); `TkListRow` takes a `square` colour, its icon white on a rounded
-square, for lists of places to go.
+(Money); `TkListRow` takes `square:` for a place to go, drawn (calm) as a
+grey line icon with no square.
 
 ### Matched to the mockup
 
 Asked by the founder after the first build, 15 November 2026: the details
 of the mockup, on every page away from the chat, not only these three.
 
-- **Type.** Titles, section titles and figures in **Inter Tight** (bundled
-  from Google Fonts, 500, 600 and 700; `tkDisplay` in `theme.dart`), set
-  tight; the rest stays Inter.
-- **Surfaces.** A ground of #F2F3F0 (light) or black (dark), cards white or
-  #1A1B1A on it **with no border**, a faint hairline between rows.
-- **Spacing.** 14 px between a page's parts; section titles 20 px.
-- **Rows.** A place to go has its icon white on a 30 px square of an
-  accent; a person or a business has their letters white on a 40 px
-  gradient, the same name always the same colour. A status is in its
-  stage's accent (an order: new orange, getting ready teal, on the way
-  blue). "See all" in the muted colour.
-- **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`), a stroke of 2.
-- **Switches.** Periods and kinds as a phone's segmented switch: a soft
-  track, the one chosen on a card; wider than the screen, it scrolls.
+Calm (1 December 2026) replaced these; as built now:
+
+- **Type.** Inter only (`tkDisplay` is Inter semibold); titles 20–22,
+  figures 30 at most.
+- **Surfaces.** The page and its "cards" one colour (white, or #0B0D0C in
+  the dark); a hairline under the words sets rows apart.
+- **Spacing.** 18 px between a page's parts; section names small grey
+  labels.
+- **Rows.** A place to go has its grey line icon; a person or a business
+  their letters on a grey round. A status keeps its stage's accent in its
+  pill. "See all" in the accent.
+- **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`).
+- **Switches.** Periods and kinds as pills apart, the chosen one tinted
+  green; wider than the screen, they scroll.
 - **The bottom bar.** Chats, Today, Wallet (Money until 1 December
-  2026), Orders. As a phone's own: the ground's colour and a hairline,
-  no pill, the open tab's icon and word in pine (lime in the dark).
+  2026), Orders. The page's colour and a hairline; the open tab's icon on
+  a green pill.
 - **Tiles.** Today has the day's sales by hour, its best hour picked out;
   Orders the next booking and the busiest hour.
 
@@ -299,9 +303,9 @@ Pages.
 
 Drawn and agreed with the founder, 15 November 2026, in the same look.
 
-- **The head of a pushed page** (`TkPageScreen`'s `titleSize`): Back as a
-  link naming the page it goes back to ("‹ Money"), the buttons at its
-  end, the title large under them (30 for a list, 22 for one document).
+- **The head of a pushed page** (calm): one row, the back arrow, the title
+  at 20, the buttons at its end (`titleSize` is kept but no longer draws a
+  second, large title).
 - **Invoices.** The filters, the owed ones first (All, Sent, Part-paid,
   Overdue, Paid, Draft, Recorded, Notebook debts, Void). On All, a top card
   of what customers still owe, split into not due yet and overdue, and the

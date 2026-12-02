@@ -575,7 +575,7 @@ class _OrderSheetState extends State<OrderSheet> {
                   header: true,
                   label: sec.label,
                   excludeSemantics: true,
-                  child: Text(sec.label.toUpperCase(), style: tkText(size: 13, weight: 700, letterSpacing: 0.78, color: t.muted)),
+                  child: Text(sec.label, style: tkText(size: 13, weight: 500, color: t.muted)),
                 ),
               ),
             // ChatBuyer.tsx `.tk-order-list.tk-stagger`: rows follow the sheet up.
@@ -853,7 +853,7 @@ class BagBar extends StatelessWidget {
                 mainAxisSize: stack ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(child: Text(go, style: tkText(size: 15, weight: 800, color: t.brand))),
+                  Flexible(child: Text(go, style: tkText(size: 15, weight: 700, color: t.brand))),
                   const SizedBox(width: 6),
                   TkIcon(goIcon, size: 18, color: t.brand),
                 ],
@@ -937,7 +937,7 @@ class QtyStepper extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 28),
               child: Semantics(
                 liveRegion: true,
-                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 800, color: ink)),
+                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, color: ink)),
               ),
             ),
             step('+', 'One more $name', onMore),

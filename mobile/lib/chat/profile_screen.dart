@@ -510,7 +510,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Semantics(
                     container: true,
                     header: true,
-                    child: Text('Photos', style: tkText(size: 17, weight: 800, color: t.text)),
+                    child: Text('Photos', style: tkText(size: 17, weight: 700, color: t.text)),
                   ),
                 ),
                 Semantics(
@@ -757,7 +757,7 @@ class _ProfileCard extends StatelessWidget {
                             height: 48,
                             color: t.tkLimeSoft,
                             alignment: Alignment.center,
-                            child: Text(profileLetter(name), style: tkText(size: 18, weight: 800, color: dark ? t.brandDark : t.brand)),
+                            child: Text(profileLetter(name), style: tkText(size: 18, weight: 700, color: dark ? t.brandDark : t.brand)),
                           ),
                   ),
                   const SizedBox(width: 12),
