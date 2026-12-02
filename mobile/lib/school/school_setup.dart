@@ -881,7 +881,7 @@ class _TermInvoicesPageState extends State<TermInvoicesPage> {
                 TkListRow(
                   title: nameOr(r),
                   sub: '${str(r['number'])} · ${str(r['class'])}',
-                  amount: naira(kobo(r['due_kobo']) > 0 ? kobo(r['due_kobo']) : kobo(r['total_kobo'])),
+                  amountKobo: kobo(r['due_kobo']) > 0 ? kobo(r['due_kobo']) : kobo(r['total_kobo']),
                   status: {'draft': 'Draft', 'sent': 'Sent', 'part_paid': 'Part-paid', 'overdue': 'Overdue', 'paid': 'Paid', 'void': 'Void'}[str(r['status'])] ?? str(r['status']),
                   statusTone: str(r['status']) == 'paid' ? CardTone.lime : (str(r['status']) == 'overdue' ? CardTone.danger : (str(r['status']) == 'part_paid' ? CardTone.warn : CardTone.plain)),
                   onTap: () => pushSchool<void>(context, StudentPage(auth: widget.auth, id: str(r['student_id']))),

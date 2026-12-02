@@ -944,7 +944,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                   title: '${c.what == 'invoice' ? 'Invoice' : c.what == 'order' ? 'Order' : 'Sale'} ${c.number}',
                   icon: c.what == 'invoice' ? 'b-receipt' : 'b-bag',
                   square: c.what == 'invoice' ? look.blue : look.teal,
-                  amount: naira(c.amountKobo),
+                  amountKobo: c.amountKobo,
                   chevron: c.what != 'sale',
                   onTap: switch (c.what) {
                     'invoice' => () => openInvoice(context, widget.auth, c.id),

@@ -2089,7 +2089,7 @@ class UnreadCount extends StatelessWidget {
 
 /// The green of an unread count and its time (calm): WhatsApp's, a shade
 /// darker so white words keep 4.5:1; lime in the dark.
-Color unreadGreen(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? TkLook.of(context).lime : const Color(0xFF1A7F52);
+Color unreadGreen(BuildContext context) => TkLook.of(context).accent;
 
 /// CustomerChat.tsx CustomerRows: the Customers section, how many wait.
 class _Customers extends StatelessWidget {

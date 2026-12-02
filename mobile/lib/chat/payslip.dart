@@ -236,7 +236,7 @@ class _MyPayslipsSectionState extends State<MyPayslipsSection> {
             sub: x.payDate.isEmpty ? '' : 'Pay day ${shortDay(x.payDate)}',
             icon: 'b-cash',
             square: look.lime,
-            amount: naira(x.netKobo),
+            amountKobo: x.netKobo,
             status: x.words,
             statusTone: payrollLineState(x.state).tone,
             semanticsLabel: 'Payslip for ${x.period}: ${naira(x.netKobo)}, ${x.words}. Open',

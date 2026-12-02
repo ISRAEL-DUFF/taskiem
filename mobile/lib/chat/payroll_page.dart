@@ -172,7 +172,7 @@ class _PayrollPageState extends State<PayrollPage> {
       sub: sub,
       subLines: 2,
       titleLines: 1,
-      amount: naira(r.totalNetKobo),
+      amountKobo: r.totalNetKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: r.awaitingApproval,

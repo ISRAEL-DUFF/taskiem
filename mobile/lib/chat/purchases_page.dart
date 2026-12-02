@@ -993,7 +993,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
           title: supplier,
           letters: supplier,
           sub: '$ref · ${purchaseSub(p, parents)}',
-          amount: naira(_int(p['total_kobo'])),
+          amountKobo: _int(p['total_kobo']),
           status: st.label,
           statusAccent: _accent(look, p),
           waiting: purchaseWaiting(p),

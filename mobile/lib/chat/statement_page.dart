@@ -155,7 +155,7 @@ class _StatementPageState extends State<StatementPage> with Polling {
                 if (_int(d['paid_kobo']) > 0) '${naira(_int(d['paid_kobo']))} of ${naira(_int(d['total_kobo']))} paid',
                 if (d['disputed'] == true) 'queried',
               ].join(' · '),
-              amount: naira(_int(d['due_kobo'])),
+              amountKobo: _int(d['due_kobo']),
               onTap: () async {
                 await (kind == 'invoice' ? openInvoice(context, widget.auth, _str(d['id'])) : openBill(context, widget.auth, _str(d['reference'])));
                 // Paid or changed there: the statement read again.

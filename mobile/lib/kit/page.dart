@@ -2,11 +2,13 @@
 // Price lists, invoices…), in the app's own look: the head with Back, the
 // title and its buttons; its parts as titled panels; the pine summary.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart' show RefreshIndicator;
 import 'package:flutter/widgets.dart';
 
-import '../chat/thread.dart' show ChatHeadBar;
+import '../chat/thread.dart' show ChatHeadBar, showHeadMenu;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
@@ -30,7 +32,12 @@ class TkPageScreen extends StatelessWidget {
     this.back = true,
     this.under,
     this.titleSize,
+    this.menu = const [],
   });
+
+  /// The page's quieter actions, under ⋮ with About this page (calm, as
+  /// WhatsApp's head): words and what each does.
+  final List<(String, VoidCallback)> menu;
   final String title;
 
   /// Kept for the pages that set it; the calm head (docs/spec/mobile-app-look.md)
@@ -101,14 +108,26 @@ class TkPageScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (description != null)
-                    TkHeadButton(
-                      icon: 'info',
-                      label: 'About this page',
-                      onTap: () => showTkModal<void>(
-                        context,
-                        title: title,
-                        builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+                  if (description != null || menu.isNotEmpty)
+                    Builder(
+                      builder: (context) => TkHeadButton(
+                        icon: 'b-more',
+                        label: 'More',
+                        onTap: () {
+                          final box = context.findRenderObject()! as RenderBox;
+                          unawaited(showHeadMenu(context, at: box.localToGlobal(Offset.zero) & box.size, items: [
+                            ...menu,
+                            if (description != null)
+                              (
+                                'About this page',
+                                () => showTkModal<void>(
+                                  context,
+                                  title: title,
+                                  builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+                                ),
+                              ),
+                          ]));
+                        },
                       ),
                     ),
                   // Its own width, up to two fifths of the head: the title keeps

@@ -15,6 +15,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
+import 'mobile.dart' show TkListRow, TkPanel;
 import 'tap_area.dart';
 
 bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -200,7 +201,8 @@ class TkHighlight extends StatelessWidget {
       label: semanticsLabel,
       scale: 0.97,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        // Calm: flat, lined up with the labels around it.
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
         decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -227,40 +229,48 @@ class TkHighlight extends StatelessWidget {
   }
 }
 
-/// Highlights two across; a wide one takes its row.
+/// Highlights (docs/spec/mobile-app-look.md, "Simple pages"): no tiles side
+/// by side; each figure a row, its label the row's words, what it says
+/// under them, the figure at its end, whole. One with a chart (a split, a
+/// day's bars) keeps it, under its label, the width of the page.
 class TkHighlights extends StatelessWidget {
   const TkHighlights({super.key, required this.tiles});
   final List<TkHighlight> tiles;
 
   @override
   Widget build(BuildContext context) {
-    final rows = <List<TkHighlight>>[];
-    for (final x in tiles) {
-      if (!x.wide && rows.isNotEmpty && rows.last.length == 1 && !rows.last.first.wide) {
-        rows.last.add(x);
-      } else {
-        rows.add([x]);
-      }
+    final look = TkLook.of(context);
+    final parts = <Widget>[];
+    var rows = <Widget>[];
+    void flush() {
+      if (rows.isEmpty) return;
+      parts.add(TkPanel(inset: 56, children: rows));
+      rows = [];
     }
+    for (final x in tiles) {
+      if (x.chart != null) {
+        flush();
+        parts.add(x);
+        continue;
+      }
+      rows.add(
+        TkListRow(
+          title: x.label,
+          sub: [if (x.line != null && x.line!.isNotEmpty) x.line!, if (x.trailing != null && x.trailing!.isNotEmpty) x.trailing!].join(' · '),
+          icon: x.icon ?? 'b-bars',
+          square: x.color,
+          amount: x.value,
+          amountColor: _isRed(context, x.color) ? look.redInk : null,
+          semanticsLabel: x.semanticsLabel,
+          onTap: x.onTap,
+        ),
+      );
+    }
+    flush();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var r = 0; r < rows.length; r++) ...[
-          if (r > 0) const SizedBox(height: 10),
-          if (rows[r].first.wide)
-            rows[r].first
-          else
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: rows[r][0]),
-                  const SizedBox(width: 10),
-                  Expanded(child: rows[r].length > 1 ? rows[r][1] : const SizedBox()),
-                ],
-              ),
-            ),
-        ],
+        for (var i = 0; i < parts.length; i++) ...[if (i > 0) const SizedBox(height: 10), parts[i]],
       ],
     );
   }
@@ -755,7 +765,8 @@ class TkCallout extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final large = _large(context);
-    final press = button != null && onPressed != null ? TkSmallButton(label: button!, semantics: semantics, primary: true, onPressed: onPressed) : null;
+    // Calm: a note's action in green words; the page keeps its one filled button.
+    final press = button != null && onPressed != null ? TkTextButton(label: button!, semantics: semantics, onTap: onPressed) : null;
     final words = Row(
       children: [
         leading,
@@ -1274,39 +1285,22 @@ class TkStatTiles extends StatelessWidget {
   const TkStatTiles(this.stats, {super.key});
   final List<TkStat> stats;
 
+  // Calm ("Simple pages"): each figure a row, its words, its line under
+  // them, the figure at its end, whole.
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    Widget tile(TkStat s) => MergeSemantics(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Calm: the small grey label, as every figure's.
-            Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: _isRed(context, s.ink) ? TkLook.of(context).redInk : TkTheme.tokens(context).muted)),
-            const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(s.value, style: tkDisplay(size: 17, letterSpacing: -0.4, color: t.text).copyWith(fontFeatures: tkTabular))),
-            Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12, lineHeight: 1.3, color: t.muted)),
-          ],
+  Widget build(BuildContext context) => TkPanel(
+    inset: 14,
+    children: [
+      for (final s in stats)
+        TkListRow(
+          title: s.label,
+          sub: s.line,
+          leading: const SizedBox.shrink(),
+          amount: s.value,
+          amountColor: _isRed(context, s.ink) ? TkLook.of(context).redInk : null,
         ),
-      ),
-    );
-    if (_large(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [for (var i = 0; i < stats.length; i++) ...[if (i > 0) const SizedBox(height: 8), tile(stats[i])]],
-      );
-    }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [for (var i = 0; i < stats.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: tile(stats[i]))]],
-      ),
-    );
-  }
+    ],
+  );
 }
 
 /// One of a sheet's actions as a tile (as drawn): its icon over a short

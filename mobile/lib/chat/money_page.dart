@@ -47,6 +47,7 @@ import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
 import 'stock_page.dart' show feeInput;
 import 'pages_page.dart' show PlacedPages;
+import 'thread.dart' show showHeadMenu;
 import 'words.dart' show CardTone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -417,7 +418,20 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
       back: !widget.tab,
       backLabel: widget.backLabel,
       compact: true,
-      actions: [if (problem == null) TkHeadButton(icon: 'file', label: 'Download as a spreadsheet', onTap: _exports)],
+      // Calm: the page's other actions under ⋮, as WhatsApp's.
+      actions: [
+        if (problem == null)
+          Builder(
+            builder: (context) => TkHeadButton(
+              icon: 'b-more',
+              label: 'More',
+              onTap: () {
+                final box = context.findRenderObject()! as RenderBox;
+                unawaited(showHeadMenu(context, at: box.localToGlobal(Offset.zero) & box.size, items: [('Download as a spreadsheet', _exports)]));
+              },
+            ),
+          ),
+      ],
       onRefresh: () async {
         await _load();
         await _loadSide();
@@ -674,8 +688,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             style: tkFigure(context, size: 30),
           ),
         ),
-        if (vs != null) TkTrend(vs.words, up: vs.up, pill: false),
-        if (notes.isNotEmpty) Text(notes.join(' · '), style: tkText(size: 14, color: t.muted)),
+        if (vs != null || notes.isNotEmpty) Text([?vs?.words, ...notes].join(' · '), style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
       ],
     );
   }
@@ -759,39 +772,26 @@ class _MoneyBarsState extends State<MoneyBars> {
     final maxIn = b.fold<int>(0, (m, x) => math.max(m, _int(x['in_settled_kobo'])));
     final maxOut = b.fold<int>(0, (m, x) => math.max(m, _int(x['out_settled_kobo'])));
     final scale = math.max(1, maxIn + maxOut);
-    const room = 120.0;
+    // Calm: a small chart, as drawn; the figures are in the words under it.
+    const room = 72.0;
     final upRoom = (room * maxIn / scale).clamp(28.0, room - 24);
     final downRoom = room - upRoom;
     final pressable = b.length <= 14;
     final at = b[_picked.clamp(0, b.length - 1)];
     double h(int k, double side) => k <= 0 ? 0 : (room * k / scale).clamp(3.0, side - 2);
-    Widget bar(int k, bool up) => Container(
-      width: double.infinity,
+    Widget bar(int k, bool up) => FractionallySizedBox(
+      widthFactor: b.length > 20 ? 0.8 : 0.5,
+      child: Container(
       height: h(k, up ? upRoom : downRoom),
-      margin: EdgeInsets.symmetric(horizontal: b.length > 20 ? 0.5 : 1.5),
       decoration: BoxDecoration(
-        color: up ? look.lime : look.orange,
+        color: up ? look.accent : look.orange,
         borderRadius: up ? const BorderRadius.vertical(top: Radius.circular(3), bottom: Radius.circular(1)) : const BorderRadius.vertical(bottom: Radius.circular(3), top: Radius.circular(1)),
       ),
+    ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (pressable)
-          Semantics(
-            liveRegion: true,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${bucketLong(_str(at['from']), widget.unit, widget.now)}  ',
-                    style: tkText(size: 14, weight: 700, color: t.text),
-                  ),
-                  TextSpan(text: 'In ${naira(_int(at['in_settled_kobo']))} · Out ${naira(_int(at['out_settled_kobo']))}', style: tkHint(t)),
-                ],
-              ),
-            ),
-          ),
         const SizedBox(height: 8),
         ExcludeSemantics(
           excluding: !pressable,
@@ -838,13 +838,28 @@ class _MoneyBarsState extends State<MoneyBars> {
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Semantics(
-            expanded: _figures,
-            child: TkLink(label: _figures ? 'Hide the figures' : 'See the figures', onTap: () => setState(() => _figures = !_figures)),
-          ),
+        const SizedBox(height: 6),
+        // Under the chart, in grey: the bar picked, and the figures in
+        // words a press away (calm, as drawn).
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: pressable
+                  ? Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        '${bucketLong(_str(at['from']), widget.unit, widget.now)}: in ${naira(_int(at['in_settled_kobo']))} · out ${naira(_int(at['out_settled_kobo']))}',
+                        style: tkText(size: 14, color: t.muted),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            Semantics(
+              expanded: _figures,
+              child: TkTextButton(label: _figures ? 'Hide the figures' : 'See the figures', onTap: () => setState(() => _figures = !_figures)),
+            ),
+          ],
         ),
         if (_figures)
           for (final x in b)

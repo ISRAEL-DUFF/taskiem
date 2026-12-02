@@ -610,7 +610,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           sub: payments == 1 ? '1 payment today' : '$payments payments today',
           icon: 'b-bars',
           square: look.lime,
-          amount: naira(perHour![best].round()),
+          amountKobo: perHour![best].round(),
           semanticsLabel: 'Best hour today: ${hourWords(best)}, ${naira(perHour[best].round())}',
         ),
       if (week != null)

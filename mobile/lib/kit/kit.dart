@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'icon.dart';
 import 'motion.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'tap_area.dart';
 
@@ -285,7 +286,7 @@ class TkTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final ink = TkTheme.of(context).mode == TkMode.dark ? t.brandDark : const Color(0xFF1A7F52);
+    final ink = TkLook.of(context).accent;
     return TapArea(
       child: Semantics(
         button: true,

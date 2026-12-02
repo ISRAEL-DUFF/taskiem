@@ -529,11 +529,19 @@ class _StockPageState extends State<StockPage> {
   Widget _stockRow(TkLook look, StockItemRow r, List<Map<String, dynamic>> items, {bool size = false}) {
     final words = size && r.soldAs.isNotEmpty ? variantWords(r.soldAs.first.variant) : '';
     final facts = stockItemFacts(r);
-    return TkListRow(
+    final row = TkListRow(
       title: words.isNotEmpty ? words : r.name,
       letters: size ? null : r.name,
       icon: size ? 'tag' : null,
-      sub: size ? ['Of ${r.groupName}', if (r.soldAs.isEmpty) 'Not sold', if (facts.isNotEmpty) facts].join(' · ') : stockItemSub(r),
+      semanticsLabel: size ? '${words.isNotEmpty ? words : r.name}, of ${r.groupName}' : null,
+      // A size sits under its product (calm, as drawn): what it is of is
+      // said by where it is, and to a screen reader.
+      sub: size
+          ? () {
+              final w = [if (r.soldAs.isEmpty) 'Not sold', if (facts.isNotEmpty) facts].join(' · ');
+              return w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
+            }()
+          : stockItemSub(r),
       amount: stockQuantity(r.count, r.unit),
       status: r.low ? 'Low' : null,
       statusAccent: (fill: look.orange, ink: look.orangeInk),
@@ -541,6 +549,7 @@ class _StockPageState extends State<StockPage> {
       levelColor: r.low ? look.orange : look.lime,
       onTap: () => _itemActions(_asItem(r, items), sized: size),
     );
+    return size ? Padding(padding: const EdgeInsets.only(left: 40), child: row) : row;
   }
 
   /// A product sold in sizes and colours, over their stock items: how
@@ -1263,30 +1272,35 @@ class _CountsCardState extends State<_CountsCard> {
       trailing: TkTextButton(label: 'Count the shelf', onTap: widget.items.isEmpty ? null : _count),
       children: [
         if (_shrinkError != null) TkErrorBox(_shrinkError!),
+        // Calm: the month and the latest counts as rows, each figure at
+        // its end (as drawn), every fact kept.
         if (s != null)
-          Text(
-            'This month: ${shrinkLine(s).replaceAll(RegExp(r'\.$'), '')}.${worst != null ? ' Lost most: ${worst['item']} (${worst['lost']}${(_int(worst['lost_kobo']) ?? 0) > 0 ? ', ${naira(_int(worst['lost_kobo'])!)}' : ''}).' : ''}',
-            style: tkHint(t),
+          TkListRow(
+            title: 'This month',
+            sub: '${shrinkLine(s).replaceAll(RegExp(r'\.$'), '')}.${worst != null ? ' Lost most: ${worst['item']} (${worst['lost']}${(_int(worst['lost_kobo']) ?? 0) > 0 ? ', ${naira(_int(worst['lost_kobo'])!)}' : ''}).' : ''}',
+            subLines: 4,
+            icon: 'b-bars',
+            square: TkLook.of(context).teal,
           ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        if (counts.isNotEmpty)
-          LinkSection(
-            top: 12,
-            title: 'Latest counts',
-            rows: [
-              for (final c in counts.take(5))
-                (
-                  letter: '#',
-                  icon: null,
-                  tone: null,
-                  title: '${c['reference']} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${c['full'] == true ? ', every item' : ''}',
-                  badge: (_int(c['lost_kobo']) ?? 0) > 0 ? '${naira(_int(c['lost_kobo'])!)} missing' : (_int(c['changed']) == 1 ? '1 change' : '${_int(c['changed']) ?? 0} changes'),
-                  badgeTone: (_int(c['lost_kobo']) ?? 0) > 0 ? Tone.warn : Tone.muted,
-                  sub: '${whenLabel(c['counted_at'] as String? ?? '')}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
-                  actions: null,
-                ),
-            ],
+        if (counts.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 2),
+            child: Text('Latest counts', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
           ),
+          for (final c in counts.take(5))
+            TkListRow(
+              title: '${c['reference']} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${c['full'] == true ? ', every item' : ''}',
+              sub: '${whenLabel(c['counted_at'] as String? ?? '')}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+              icon: 'b-hash',
+              square: TkLook.of(context).blue,
+              amountKobo: (_int(c['lost_kobo']) ?? 0) > 0 ? _int(c['lost_kobo']) : null,
+              amountColor: TkLook.of(context).redInk,
+              status: (_int(c['lost_kobo']) ?? 0) > 0 ? 'missing' : (_int(c['changed']) == 1 ? '1 change' : '${_int(c['changed']) ?? 0} changes'),
+              statusTone: (_int(c['lost_kobo']) ?? 0) > 0 ? CardTone.danger : CardTone.plain,
+              semanticsLabel: (_int(c['lost_kobo']) ?? 0) > 0 ? '${c['reference']}: ${naira(_int(c['lost_kobo'])!)} missing' : null,
+            ),
+        ],
         if (_hasLimit) ...[
           const SizedBox(height: 14),
           TkKitField(

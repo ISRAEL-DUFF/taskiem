@@ -871,7 +871,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                       if (_int(l['owed_kobo']) > 0) 'less ${naira(_int(l['owed_kobo']))} cash',
                       bank ? _str(l['bank']) : 'no bank account',
                     ].join(' · '),
-                    amount: naira(_int(l['net_kobo'])),
+                    amountKobo: _int(l['net_kobo']),
                     status: bank ? null : 'Add bank',
                     statusAccent: (fill: look.orange, ink: look.orangeInk),
                     onTap: () => _bank(l),
@@ -888,7 +888,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                 TkListRow(
                   title: _str(x['rider']),
                   sub: payoutSub(x),
-                  amount: naira(_int(x['amount_kobo'])),
+                  amountKobo: _int(x['amount_kobo']),
                   status: payoutStatus(_str(x['status'])).label,
                   statusAccent: tone(payoutStatus(_str(x['status'])).tone),
                   semanticsLabel: x['status'] == 'pending' ? 'Mark not paid for ${x['rider']}' : null,

@@ -1224,7 +1224,7 @@ class _BatchSheetState extends State<BatchSheet> {
       sub: sub,
       subLines: 2,
       titleLines: 1,
-      amount: naira(p.amountKobo),
+      amountKobo: p.amountKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'waiting_ok',

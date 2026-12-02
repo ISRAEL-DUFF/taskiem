@@ -266,9 +266,9 @@ void main() {
 
   testWidgets('counts and losses: the month, the latest count; the shelf counted with why; the limit saved', (t) async {
     final sent = await open(t);
-    expect(find.text('This month: 40 in, 30 sold, 3 lost (₦25,500 at cost). Lost most: Indomie (3, ₦25,500).'), findsOneWidget);
+    expect(find.text('40 in, 30 sold, 3 lost (₦25,500 at cost). Lost most: Indomie (3, ₦25,500).'), findsOneWidget, reason: 'under This month, a row');
     expect(find.text('CT-1 · 2 items, every item'), findsOneWidget);
-    expect(find.text('₦25,500 missing'), findsOneWidget, reason: 'the latest count; the last count\'s row has the figure, and missing under it');
+    expect(find.bySemanticsLabel(RegExp(r'^CT-1: ₦25,500 missing')), findsOneWidget, reason: 'the latest count, its figure and missing under it');
     sent.clear();
     await t.tap(find.bySemanticsLabel('Count the shelf'));
     await t.pumpAndSettle();

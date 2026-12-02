@@ -241,11 +241,11 @@ void main() {
     await looks(t, 'money');
     expect(sent.where((s) => s.startsWith('GET /v1/money/summary')).first, 'GET /v1/money/summary from=2026-11-12&to=2026-11-12');
     expect(find.text('₦50,000'), findsWidgets);
-    expect(find.text('₦1,000 more coming in'), findsOneWidget);
+    expect(find.textContaining('₦1,000 more coming in'), findsOneWidget, reason: 'with the comparison, on one grey line');
     expect(find.text('₦38,000'), findsOneWidget, reason: 'the net');
     expect(find.text('Net today · money in less money out'), findsOneWidget, reason: 'once "Kept today"; what it is said with it, on one line (calm)');
     expect(find.bySemanticsLabel('Back to Wallet'), findsOneWidget, reason: 'pushed from the Wallet’s Money button');
-    expect(find.text('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
+    expect(find.textContaining('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
     expect(find.text('9900 000 001'), findsNothing, reason: 'the wallet’s card is on the Wallet');
     expect(find.text('₦125,340.50'), findsNothing);
     expect(find.text('Transactions'), findsNothing, reason: 'the Wallet’s See all');
@@ -257,15 +257,18 @@ void main() {
     expect(find.text('owes ₦3,000'), findsOneWidget);
     expect(sent, contains('GET /v1/money/spending from=2026-11-12&to=2026-11-12'));
     // The last bar that has begun is shown; another pressed.
-    expect(find.text('11 am to noon  In ₦20,000 · Out ₦0'), findsOneWidget);
+    expect(find.text('11 am to noon: in ₦20,000 · out ₦0'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^9 am to 10 am')));
     await t.pump();
-    expect(find.text('9 am to 10 am  In ₦0 · Out ₦0'), findsOneWidget);
+    expect(find.text('9 am to 10 am: in ₦0 · out ₦0'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('This week'));
     await settle(t);
     expect(sent, contains('GET /v1/money/summary from=2026-11-09&to=2026-11-12'));
     expect(sent, contains('GET /v1/money/summary from=2026-11-02&to=2026-11-05'), reason: 'set against last week, same days');
-    await t.tap(find.bySemanticsLabel('Download as a spreadsheet'));
+    // Under ⋮ (calm, as WhatsApp's head).
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Download as a spreadsheet'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel(RegExp('^Download money log')));
     await settle(t);

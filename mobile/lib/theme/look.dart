@@ -37,7 +37,13 @@ class TkLook {
     required this.icon,
     required this.chipOn,
     required this.chipOnInk,
+    required this.accent,
   });
+
+  /// The one green of words and marks that act or say all is well (a
+  /// green action in words, the unread count, a chart's money in):
+  /// WhatsApp's, a shade darker so it keeps 4.5:1 on white; lime in the dark.
+  final Color accent;
 
   /// A shade on the page (calm, docs/spec/mobile-app-look.md): a field's
   /// box, the search pill, a chip, a shortcut's square, a quiet note.
@@ -99,6 +105,7 @@ const tkLookLight = TkLook(
   icon: Color(0xFF54656F),
   chipOn: Color(0xFFD8FDD2),
   chipOnInk: Color(0xFF0D3B2E),
+  accent: Color(0xFF1A7F52),
 );
 
 /// The light look on pine (your own bubble in the light): the dark look's
@@ -129,6 +136,7 @@ const tkLookOnPine = TkLook(
   icon: Color(0xFFC8F169),
   chipOn: Color(0xFF1D3A2D),
   chipOnInk: Color(0xFFC8F169),
+  accent: Color(0xFFC8F169),
 );
 
 const tkLookDark = TkLook(
@@ -155,6 +163,7 @@ const tkLookDark = TkLook(
   icon: Color(0xFFAEBAC1),
   chipOn: Color(0xFF1D3A2D),
   chipOnInk: Color(0xFFC8F169),
+  accent: Color(0xFFB6F23A),
 );
 
 /// A person's or a business's letters on one of these, chosen by the name,

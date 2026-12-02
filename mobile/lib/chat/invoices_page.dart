@@ -307,7 +307,7 @@ class _InvoicesPageState extends State<InvoicesPage> with Polling {
           '${x['number']}',
           if (part) '${naira(_int(x['due_kobo']))} still due' else if (_str(x['due_on']).isNotEmpty) 'due ${shortDay(_str(x['due_on']))}',
         ].join(' · '),
-        amount: naira(_int(x['total_kobo'])),
+        amountKobo: _int(x['total_kobo']),
         status: st.label,
         statusTone: _tone(_str(x['status'])),
         statusAccent: invoiceAccent(look, _str(x['status'])),

@@ -171,7 +171,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
       title: _str(b['supplier_name']),
       letters: _str(b['supplier_name']),
       sub: '${b['reference']} · ${paid ? 'paid' : (_str(b['due_on']).isNotEmpty ? 'due ${dueWords(_str(b['due_on']), now)}' : 'no due date')}',
-      amount: naira(paid ? _int(b['amount_kobo']) : _int(b['due_kobo'])),
+      amountKobo: paid ? _int(b['amount_kobo']) : _int(b['due_kobo']),
       status: s.label,
       statusAccent: s.accent,
       waiting: !paid && (daysUntil(_str(b['due_on']), now) ?? 9) <= 2,

@@ -225,7 +225,7 @@ class _SchoolTabState extends State<SchoolTab> {
               TkListRow(
                 title: nameOr(d),
                 sub: '${str(d['class'])} · ${lateWords(kobo(d['days_past_due']), dueOn: str(d['due_on']))}',
-                amount: naira(kobo(d['balance_kobo'])),
+                amountKobo: kobo(d['balance_kobo']),
                 onTap: () => _go(StudentPage(auth: _auth, id: str(d['student_id']))),
               ),
           ],

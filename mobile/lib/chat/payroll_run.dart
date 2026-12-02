@@ -571,7 +571,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
       sub: sub,
       subLines: reason.isNotEmpty ? 3 : 1,
       titleLines: 1,
-      amount: naira(l.netKobo),
+      amountKobo: l.netKobo,
       status: open && breakdown ? null : s.words,
       statusTone: s.tone,
       waiting: l.state == 'failed' || l.state == 'returned',
