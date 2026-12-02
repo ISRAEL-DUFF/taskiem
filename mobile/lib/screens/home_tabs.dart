@@ -301,7 +301,7 @@ class ComingTab extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
               child: Semantics(
                 header: true,
-                child: Text(title, style: tkText(size: 26, weight: 800, lineHeight: 1.35, letterSpacing: -0.52, color: t.text)),
+                child: Text(title, style: tkText(size: 26, weight: 700, lineHeight: 1.35, letterSpacing: -0.52, color: t.text)),
               ),
             ),
             Expanded(

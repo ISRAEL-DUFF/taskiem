@@ -366,7 +366,7 @@ class _InvoicesPageState extends State<InvoicesPage> with Polling {
               children: [
                 TkEyebrow('Still due', color: look.orangeInk, trailing: owed.length == 1 ? '1 invoice' : '${owed.length} invoices'),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 40))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                 if (due > 0) ...[
                   const SizedBox(height: 12),
                   TkSplitBar(
@@ -612,7 +612,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
         children: [
           TkEyebrow(h.label, color: colour, trailing: when ?? invoiceStatus(status).label),
           const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 40))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 30))),
           Text(
             '${h.sub}${_str(_map(x['customer'])['name']).isEmpty ? '' : ' · ${_map(x['customer'])['name']}'}',
             style: tkText(size: 13, lineHeight: 1.4, color: t.muted),

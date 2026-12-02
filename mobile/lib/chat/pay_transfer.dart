@@ -225,7 +225,7 @@ class TransferCard extends StatelessWidget {
           Semantics(
             label: 'Send exactly ${naira(s.amountKobo)}',
             excludeSemantics: true,
-            child: Text(naira(s.amountKobo), style: tkDisplay(size: 30, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
+            child: Text(naira(s.amountKobo), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
           ),
           const SizedBox(height: 6),
           _Account(s: s),

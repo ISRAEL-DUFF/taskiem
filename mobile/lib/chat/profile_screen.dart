@@ -413,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     height: 64,
                                     color: t.tkLimeSoft,
                                     alignment: Alignment.center,
-                                    child: Text(letter, style: tkText(size: 20, weight: 800, color: dark ? t.brandDark : t.brand)),
+                                    child: Text(letter, style: tkText(size: 20, weight: 700, color: dark ? t.brandDark : t.brand)),
                                   ),
                           ),
                           if (_manage)

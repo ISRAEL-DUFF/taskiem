@@ -557,7 +557,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: TkCountUp(kobo, style: tkFigure(context, size: 32, color: const Color(0xFFFFFFFF))),
+              child: TkCountUp(kobo, style: tkFigure(context, size: 30, color: const Color(0xFFFFFFFF))),
             ),
             if (vs != null) ...[const SizedBox(height: 6), TkTrend(usualWords(vs, now), up: vs.up)],
             const SizedBox(height: 12),

@@ -504,7 +504,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
         children: [
           TkEyebrow(words, color: ink, trailing: created.isEmpty ? null : whenLabel(created)),
           const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 40))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 30))),
           Text(
             '${linesWords(lines)} · invoiced ${invoiceId.isNotEmpty ? 'already' : (o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}',
             style: tkText(size: 13, lineHeight: 1.4, color: t.muted),

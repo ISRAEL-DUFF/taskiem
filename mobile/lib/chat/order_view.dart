@@ -184,7 +184,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 36)),
+                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
                       ),
                       Text('From ${_str(_o['buyer_name'])}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
                       if (step != null) ...[
@@ -366,7 +366,7 @@ class _DeliveryViewState extends State<DeliveryView> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 36)),
+                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
                       ),
                       Text(
                         d['door_payment'] == true ? 'Your fee · they pay at the door' : 'Your fee',

@@ -650,7 +650,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               _int(s['in_settled_kobo']) - _int(s['out_settled_kobo']),
               key: ValueKey('sum ${p.from} ${p.to}'),
               textAlign: TextAlign.center,
-              style: tkFigure(context, size: 46),
+              style: tkFigure(context, size: 30),
             ),
           ),
           if (vs != null) TkTrend(vs.words, up: vs.up, pill: false),

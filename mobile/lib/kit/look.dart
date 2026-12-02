@@ -108,14 +108,18 @@ class TkEyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    // On the pine card its own colour (lime); else grey, or red for danger.
+    final ink = TkLook.of(context).onPine ? color : (_isRed(context, color) ? TkLook.of(context).redInk : t.muted);
     // The label takes what the trailing words leave; they keep their own
     // width, up to two fifths of the screen ("LEAKS   2 open", as drawn).
     // (No LayoutBuilder: tiles in a row are measured for their height.)
     return Row(
       children: [
-        if (icon != null) ...[ExcludeSemantics(child: TkIcon(icon!, size: 15, stroke: 2.4, color: color)), const SizedBox(width: 6)],
+        // Calm (docs/spec/mobile-app-look.md): a small grey label in
+        // sentence case, as a section's; red only for a leak or a failure.
+        if (icon != null) ...[ExcludeSemantics(child: TkIcon(icon!, size: 15, stroke: 2, color: ink)), const SizedBox(width: 6)],
         Expanded(
-          child: Text(label.toUpperCase(), semanticsLabel: label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 11.5, weight: 700, lineHeight: 1.3, letterSpacing: 0.4, color: color)),
+          child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, lineHeight: 1.3, color: ink)),
         ),
         if (trailing != null) ...[
           const SizedBox(width: 6),

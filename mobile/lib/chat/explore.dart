@@ -883,7 +883,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       padding: const EdgeInsets.fromLTRB(2, 2, 0, 0),
                       child: Semantics(
                         header: true,
-                        child: Text('Find a business', style: tkDisplay(size: 30, lineHeight: 1.2, letterSpacing: -1.1, color: t.text)),
+                        child: Text('Find a business', style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -1.1, color: t.text)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1283,7 +1283,7 @@ class _Cover extends StatelessWidget {
                     child: ExcludeSemantics(
                       child: Text(
                         c.name.isEmpty ? '?' : c.name.characters.first.toUpperCase(),
-                        style: tkText(size: 40, weight: 800, color: dark ? t.brandDark : t.brand),
+                        style: tkText(size: 30, weight: 700, color: dark ? t.brandDark : t.brand),
                       ),
                     ),
                   ),

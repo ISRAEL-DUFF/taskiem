@@ -322,7 +322,7 @@ class _PayrollSchedulePageState extends State<PayrollSchedulePage> {
               children: [
                 TkEyebrow(s.title, color: look.limeInk, icon: 'b-receipt', trailing: s.periodWords),
                 const SizedBox(height: 8),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(s.totalKobo), style: tkFigure(context, size: 38))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(s.totalKobo), style: tkFigure(context, size: 30))),
                 const SizedBox(height: 2),
                 Text('${schedulePeople(s.people)} · to ${s.to}', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
                 const SizedBox(height: 12),

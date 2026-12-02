@@ -895,7 +895,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: kind == 'order' ? TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 40)) : Text(figure, style: tkFigure(context, size: 40)),
+            child: kind == 'order' ? TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 30)) : Text(figure, style: tkFigure(context, size: 30)),
           ),
           if (booking) ...[
             Text(

@@ -853,7 +853,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
               Text(out ? 'Money out' : 'Money in', style: tkText(size: 13.5, weight: 600, color: t.muted)),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(amount, maxLines: 1, style: tkFigure(context, size: 40, color: !out && moneyStatus == 'settled' ? look.limeInk : null)),
+                child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30, color: !out && moneyStatus == 'settled' ? look.limeInk : null)),
               ),
               if (status != null) ...[const SizedBox(height: 6), CardPill(status.word, status.tone)],
               if (when != null) ...[const SizedBox(height: 8), Text(txWhen(when), style: tkText(size: 13, color: t.muted))],

@@ -155,7 +155,7 @@ class _PayslipPageState extends State<PayslipPage> {
               children: [
                 TkEyebrow('Net pay', color: look.limeInk, icon: 'b-cash', trailing: day.isEmpty ? null : 'Pay day $day'),
                 const SizedBox(height: 8),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.netKobo), style: tkFigure(context, size: 38))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.netKobo), style: tkFigure(context, size: 30))),
                 const SizedBox(height: 2),
                 Text([p.employee.name, if ((p.employee.department ?? '').isNotEmpty) p.employee.department!].join(' · '), style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
                 const SizedBox(height: 12),

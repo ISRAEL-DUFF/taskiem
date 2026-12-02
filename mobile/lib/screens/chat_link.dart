@@ -106,7 +106,7 @@ class ChatLinkCardView extends StatelessWidget {
         children: [
           BusinessFace(name: c.name, urls: urls is Map ? urls.cast<String, dynamic>() : null, size: 72, letterSize: 26),
           const SizedBox(height: 12),
-          Semantics(header: true, child: Text(c.name, textAlign: TextAlign.center, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
+          Semantics(header: true, child: Text(c.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
           if ((c.tagline ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(c.tagline!, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
           if ((c.area ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.area!, textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted))),
           if (c.openNow != null) Padding(padding: const EdgeInsets.only(top: 10), child: CardPill(c.openNow! ? 'Open now' : 'Closed now', c.openNow! ? CardTone.lime : CardTone.plain)),

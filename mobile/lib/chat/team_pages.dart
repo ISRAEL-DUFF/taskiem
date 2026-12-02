@@ -390,7 +390,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: '$came', style: tkFigure(context, size: 40)),
+                      TextSpan(text: '$came', style: tkFigure(context, size: 30)),
                       TextSpan(text: ' of ${people.length}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
@@ -1031,7 +1031,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(shifts == 0 ? 'None' : '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m', style: tkFigure(context, size: 40)),
+              child: Text(shifts == 0 ? 'None' : '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m', style: tkFigure(context, size: 30)),
             ),
             Text(shifts == 0 ? 'No shifts clocked' : keeping, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
             if (_period == 'week') ...[
@@ -1616,7 +1616,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: '${done.length}', style: tkFigure(context, size: 40)),
+                        TextSpan(text: '${done.length}', style: tkFigure(context, size: 30)),
                         TextSpan(text: ' of $counted done', style: tkDisplay(size: 22, color: t.muted)),
                       ],
                     ),

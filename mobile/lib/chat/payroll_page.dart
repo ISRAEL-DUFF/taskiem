@@ -198,7 +198,7 @@ class _PayrollPageState extends State<PayrollPage> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 38)),
+            child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 30)),
           ),
           const SizedBox(height: 2),
           Text(

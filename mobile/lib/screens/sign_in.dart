@@ -591,7 +591,7 @@ class AuthTitle extends StatelessWidget {
       padding: EdgeInsets.only(bottom: bottom),
       child: Semantics(
         header: true,
-        child: Text(text, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
+        child: Text(text, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
       ),
     );
   }
@@ -625,7 +625,7 @@ class AuthSide extends StatelessWidget {
               child: const TkTaskiemMark(size: 22, color: Color(0xFF0D3B2E)),
             ),
             const SizedBox(height: 8),
-            Semantics(header: true, child: Text('Taskiem', style: tkDisplay(size: 26, letterSpacing: -0.6, color: white))),
+            Semantics(header: true, child: Text('Taskiem', style: tkDisplay(size: 22, letterSpacing: -0.6, color: white))),
             const SizedBox(height: 6),
             ConstrainedBox(
               // `max-width: 30ch`: thirty of the font's zeros.

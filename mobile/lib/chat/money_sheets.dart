@@ -208,7 +208,7 @@ class BillHero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text(amount, style: tkText(size: 32, weight: 800, letterSpacing: -0.64, color: t.tkOnPine)),
+            Text(amount, style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
             const SizedBox(height: 4),
             Text(sub, style: tkText(size: 13, color: t.tkOnPine.withValues(alpha: 0.82))),
           ],

@@ -454,7 +454,7 @@ class _GateScreenState extends State<GateScreen> {
                   child: TkIcon(ok ? 'b-check' : 'b-warn', size: 36, stroke: 2.4, color: const Color(0xFFFFFFFF)),
                 ),
                 const SizedBox(height: 12),
-                Text(ok ? 'CLEARED' : 'SEE THE BURSAR', textAlign: TextAlign.center, style: tkDisplay(size: 30, letterSpacing: -0.5, color: const Color(0xFFFFFFFF))),
+                Text(ok ? 'CLEARED' : 'SEE THE BURSAR', textAlign: TextAlign.center, style: tkDisplay(size: 22, letterSpacing: -0.5, color: const Color(0xFFFFFFFF))),
                 const SizedBox(height: 4),
                 Text(ok ? 'Come in.' : 'Please see the bursar before class.', textAlign: TextAlign.center, style: tkText(size: 16, color: const Color(0xFFFFFFFF))),
                 const SizedBox(height: 8),

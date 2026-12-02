@@ -438,7 +438,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
               children: [
                 Center(child: BusinessFace(name: p.name, urls: p.photo?.urls, size: 72, letterSize: 26)),
                 const SizedBox(height: 12),
-                Semantics(header: true, child: Text(p.name, textAlign: TextAlign.center, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
+                Semantics(header: true, child: Text(p.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
                 if ((p.tagline ?? '').isNotEmpty)
                   Padding(padding: const EdgeInsets.only(top: 4), child: Text(p.tagline!, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
                 // No category or area: no line.

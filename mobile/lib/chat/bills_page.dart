@@ -212,7 +212,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
               children: [
                 TkEyebrow('Left to pay', color: look.orangeInk, trailing: '${list.length} ${list.length == 1 ? 'bill' : 'bills'}'),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(billsDue(list), style: tkFigure(context, size: 40))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(billsDue(list), style: tkFigure(context, size: 30))),
                 Text('To linked suppliers on Taskiem', style: tkText(size: 13, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
                 if (toPay.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -551,7 +551,7 @@ class _BillPageState extends State<BillPage> with Polling {
         children: [
           TkEyebrow(h.label, color: colour, trailing: status == 'paid' || status == 'void' || due.isEmpty ? billStatus(status).label : due),
           const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 40))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 30))),
           Text(h.sub, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
           if (status != 'void') ...[
             const SizedBox(height: 12),

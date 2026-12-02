@@ -1109,7 +1109,7 @@ class _ShopItemScreenState extends State<ShopItemScreen> {
                             style: tkText(size: 12, weight: 600, letterSpacing: 0.4, color: t.muted),
                           ),
                           const SizedBox(height: 4),
-                          Semantics(header: true, child: Text(i.name, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.4, color: t.text))),
+                          Semantics(header: true, child: Text(i.name, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.4, color: t.text))),
                           const SizedBox(height: 6),
                           Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,

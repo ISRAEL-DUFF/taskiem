@@ -377,7 +377,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: '$free', style: tkFigure(context, size: 40)),
+                      TextSpan(text: '$free', style: tkFigure(context, size: 30)),
                       TextSpan(text: ' free${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
@@ -806,7 +806,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                 if (p != null) ...[
                   TkEyebrow('Due to riders now', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
                   const SizedBox(height: 6),
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 40))),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                   Text(
                     [
                       '$deliveries ${deliveries == 1 ? 'delivery' : 'deliveries'}',

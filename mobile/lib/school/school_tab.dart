@@ -79,7 +79,7 @@ class _SchoolTabState extends State<SchoolTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (term.isNotEmpty) Text(term.toUpperCase(), style: tkText(size: 11.5, weight: 700, letterSpacing: 0.7, color: t.muted)),
-          Text('School', style: tkDisplay(size: 30, letterSpacing: -1.1, color: t.text)),
+          Text('School', style: tkDisplay(size: 22, letterSpacing: -1.1, color: t.text)),
         ],
       ),
       actions: [TkHeadButton(icon: 'b-gate', label: 'The gate', onTap: () => _go(GateScreen(auth: _auth)))],

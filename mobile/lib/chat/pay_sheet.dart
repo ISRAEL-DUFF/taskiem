@@ -1270,14 +1270,14 @@ class _PaymentSheetState extends State<PaymentSheet> {
         children: [
           TkEyebrow(p.accountName is String ? 'The bank says' : 'Paying', color: look.limeInk, icon: 'b-bank'),
           const SizedBox(height: 8),
-          Text(paymentName(p), style: tkDisplay(size: 28, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
+          Text(paymentName(p), style: tkDisplay(size: 22, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
           const SizedBox(height: 4),
           Text(paymentWhere(p), style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
           const SizedBox(height: 14),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(amount, style: tkFigure(context, size: 34)),
+            child: Text(amount, style: tkFigure(context, size: 30)),
           ),
         ],
       ),

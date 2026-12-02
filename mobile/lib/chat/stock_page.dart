@@ -577,7 +577,7 @@ class _StockPageState extends State<StockPage> {
           children: [
             TkEyebrow('Today’s sales', color: look.limeInk, trailing: count == 1 ? '1 sale' : '$count sales'),
             const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(day['total_kobo']) ?? 0, style: tkFigure(context, size: 40))),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(day['total_kobo']) ?? 0, style: tkFigure(context, size: 30))),
             Text(
               count == 0
                   ? 'No sales recorded today.'
