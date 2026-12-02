@@ -187,6 +187,9 @@ void main() {
     await t.tap(find.text('Type the code instead'));
     await settle(t);
     await t.enterText(find.byType(EditableText).first, 'PKG-0001');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(t);
+    await looks(t, 'scan-typed');
     await t.tap(find.bySemanticsLabel('Use the code typed'));
     await settle(t);
     expect(find.text('Typed'), findsOneWidget);
