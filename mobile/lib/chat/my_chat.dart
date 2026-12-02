@@ -378,7 +378,7 @@ class MyChatRows extends StatelessWidget {
                   // A business's logo, as Orders and the chat's head show it.
                   : (c.kind == 'business' && c.photo != null ? BusinessFace(name: c.name, urls: c.photo!.urls, size: 48) : null),
               marks: c.kind == 'business' ? const [(label: 'Business', off: false)] : const [],
-              time: listTime(c.lastAt, now),
+              time: chatTime(c.lastAt, now),
               // A business's trust line, in its chat head's words, over
               // the last line.
               preview: trust.isEmpty
@@ -437,7 +437,7 @@ extension on MyChatRows {
         letter: c.name,
         avatar: transport == null ? null : PersonFace(name: c.name, transport: transport!, photo: g?.photo, size: 48),
         marks: const [(label: 'Group', off: false)],
-        time: listTime(c.lastAt, now),
+        time: chatTime(c.lastAt, now),
         preview: line,
         unread: c.unread,
         muted: c.muted,

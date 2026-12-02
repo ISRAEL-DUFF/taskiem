@@ -5,6 +5,7 @@
 // web's own (words.g.dart, generated).
 
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
 import '../api/api.g.dart';
 import 'words.g.dart';
@@ -63,6 +64,21 @@ String listTime(DateTime d, DateTime now) {
   final label = dayLabel(d, now);
   return label == 'Today' ? clock(d) : label;
 }
+
+/// A chat row's time, as WhatsApp's list: today's clock, "Yesterday", the
+/// weekday in the past week, then the short date in the phone's own order
+/// (11/20/26 where the month comes first, 20/11/26 elsewhere), so a long
+/// name keeps its room.
+String chatTime(DateTime d, DateTime now, {bool? monthFirst}) {
+  final l = d.toLocal();
+  if (_daysBetween(l, now.toLocal()) < 7) return listTime(d, now);
+  final mf = monthFirst ?? _monthFirst.contains(PlatformDispatcher.instance.locale.countryCode);
+  final yy = _pad(l.year % 100);
+  return mf ? '${l.month}/${l.day}/$yy' : '${l.day}/${l.month}/$yy';
+}
+
+/// Where a short date puts the month first.
+const _monthFirst = {'US', 'PH', 'PR', 'GU', 'AS', 'VI', 'UM', 'MP', 'MH', 'FM', 'PW', 'BZ', 'CA'};
 
 // --- messages (web/src/lib/linkchat.ts) ---
 

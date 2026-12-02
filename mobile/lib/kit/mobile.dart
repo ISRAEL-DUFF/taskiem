@@ -19,7 +19,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'look.dart' show tkTabular, tkFaceGrey;
+import 'look.dart' show tkTabular, tkFaceGrey, tkFaceTint;
 import 'list.dart' show TkLoading;
 import 'sheet.dart' show TkCta, TkGhostButton, TkSheet;
 import 'tap_area.dart';
@@ -885,7 +885,7 @@ class TkListRow extends StatelessWidget {
     // Calm (docs/spec/mobile-app-look.md, "Rows"): a place to go has its
     // grey line icon, no coloured square ([square] says only that it is
     // one); a thing with an icon has it on a grey round; a person or a
-    // business their letters on the grey of WhatsApp's empty photo. Only
+    // business their letters on their own colour, as WhatsApp's. Only
     // a row that warns keeps a colour.
     final small = square != null && icon != null;
     final size = small ? 28.0 : 40.0;
@@ -898,7 +898,10 @@ class TkListRow extends StatelessWidget {
       final (bg, ink) = switch (tone) {
         CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
         CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
-        _ => (tkFaceGrey(context), look.icon),
+        // A thing's icon on a grey round; a person's or business's letters
+        // on their own colour, as WhatsApp's.
+        _ when icon != null => (tkFaceGrey(context), look.icon),
+        _ => tkFaceTint(context, letters ?? title),
       };
       face = Container(
         width: size,

@@ -15,7 +15,7 @@ import '../app/auth.dart';
 import '../app/prefs.dart';
 import '../app/sound.dart';
 import '../app/store.dart';
-import '../kit/look.dart' show tkFaceGrey;
+import '../kit/look.dart' show tkFaceTint;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
@@ -688,19 +688,24 @@ class _ChatsScreenState extends State<ChatsScreen> {
             final customers = (archived ? d.archivedCustomerChats : d.customers)
                 .where((c) => (_filter != ChatFilter.unread || c.unread > 0) && (query.isEmpty || c.name.toLowerCase().contains(query.toLowerCase())))
                 .toList();
-            return Stack(
+            // As WhatsApp's: the head and the search stay under the phone's
+            // bar; the pills and the chats scroll beneath them.
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ListView(
-                  padding: EdgeInsets.only(top: top, bottom: 24 + MediaQuery.paddingOf(context).bottom),
+                SizedBox(height: top),
+                _Head(
+                  name: d.auth.me?.tenantName,
+                  onMenu: (at) => _menu(d, at),
+                  onSearch: widget.onSearchAll,
+                  // Find a business: Explore, over the chats.
+                  onFind: d.linksOn ? (widget.onFind ?? () => showExplore(context, chats: d, onOpen: (c) => widget.onOpen?.call(c))) : null,
+                ),
+                if (d.linksOn || d.customers.isNotEmpty || d.archivedCustomers > 0) _Search(controller: _q),
+                Expanded(
+                  child: ListView(
+                  padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
                   children: [
-                    _Head(
-                      name: d.auth.me?.tenantName,
-                      onMenu: (at) => _menu(d, at),
-                      onSearch: widget.onSearchAll,
-                      // Find a business: Explore, over the chats.
-                      onFind: d.linksOn ? (widget.onFind ?? () => showExplore(context, chats: d, onOpen: (c) => widget.onOpen?.call(c))) : null,
-                    ),
-                    if (d.linksOn || d.customers.isNotEmpty || d.archivedCustomers > 0) _Search(controller: _q),
                     if (!searching && d.loaded && (d.conversations.isNotEmpty || d.customers.isNotEmpty || d.archivedCustomers > 0))
                       _Chips(
                         filter: _filter,
@@ -722,7 +727,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       ),
                     if (!searching && !archived && _filter != ChatFilter.starred && (query.isEmpty || 'taskiem'.startsWith(query.toLowerCase())))
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        padding: const EdgeInsets.fromLTRB(12, 0, 16, 10),
                         child: _RowsCard(
                           children: [
                           ChatRow(
@@ -788,17 +793,17 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       // Calm: one row, as WhatsApp's Archived: who asks and
                       // how many; their answers on a page of their own.
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.only(left: 12, right: 16),
                         child: _RowsCard(children: [_AskedRow(links: d.asked, onTap: () => _openAsked(d))]),
                       ),
                     if (!searching && _filter == ChatFilter.starred && !d.noLinks)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.only(left: 12, right: 16),
                         child: _Starred(data: d, onOpenAt: widget.onOpenAt, afterCard: d.asked.isNotEmpty),
                       ),
                     if (!searching && _filter != ChatFilter.starred && d.conversations.isNotEmpty && !d.noLinks)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.only(left: 12, right: 16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -824,7 +829,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                 title: c.name,
                                 logo: c.logo ? d.logo(c.business) : null,
                                 letter: c.name,
-                                time: c.last == null ? null : listTime(c.last!.createdAt, d.now()),
+                                time: c.last == null ? null : chatTime(c.last!.createdAt, d.now()),
                                 ticks: c.last != null && c.last!.mine && c.last!.kind != 'card' ? (read: c.last!.readAt != null) : null,
                                 preview: _previewText(
                                   context,
@@ -855,6 +860,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     if (!searching && d.manage && d.linkSettings != null && d.linkSettings!.askedAt == null && _filter != ChatFilter.starred)
                       _Findable(data: d),
                   ],
+                  ),
                 ),
               ],
             );
@@ -1036,7 +1042,7 @@ class _RowsCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => TkPanel(inset: 76, children: children);  // the hairline under the words: 4 + 50 + 14
+  Widget build(BuildContext context) => TkPanel(inset: 68, children: children);  // the hairline under the words: 48 + 12, as WhatsApp's
 }
 
 /// ChatRow.tsx: one conversation, as WhatsApp's row.
@@ -1095,12 +1101,13 @@ class ChatRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
-        // Calm, as WhatsApp's row: 50 px faces, 76 px tall.
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        // As WhatsApp's row: 48 px faces 12 from the edge, the words 12
+        // after them, 76 px tall.
+        padding: const EdgeInsets.fromLTRB(0, 14, 4, 14),
         child: Row(
           children: [
-            accent ? const _AccentAvatar() : (avatar ?? ChatAvatar(name: letter, logo: logo, size: 50)),
-            const SizedBox(width: 14),
+            accent ? const _AccentAvatar() : (avatar ?? ChatAvatar(name: letter, logo: logo, size: 48)),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1280,8 +1287,8 @@ class _AccentAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     return Container(
-      width: 50,
-      height: 50,
+      width: 48,
+      height: 48,
       decoration: BoxDecoration(color: t.brand, shape: BoxShape.circle),
       alignment: Alignment.center,
       child: TkTaskiemMark(size: 20, color: t.brandDark),
@@ -1307,17 +1314,18 @@ class ChatAvatar extends StatelessWidget {
         child: Image.memory(l, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true),
       );
     }
-    // Calm: the initials on the grey of WhatsApp's empty photo, as every
-    // face in the app (docs/spec/mobile-app-look.md).
+    // As WhatsApp's empty photo: the initials on the name's own colour,
+    // as every face in the app (docs/spec/mobile-app-look.md).
+    final (ground, ink) = tkFaceTint(context, name);
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceGrey(context)),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: ground),
       alignment: Alignment.center,
       child: Text(
         initialsOf(name),
         textScaler: TextScaler.noScaling,
-        style: tkText(size: letterSize ?? size * 17 / 48, weight: 600, letterSpacing: 0.2, color: TkLook.of(context).icon),
+        style: tkText(size: letterSize ?? size * 17 / 48, weight: 600, letterSpacing: 0.2, color: ink),
       ),
     );
   }
@@ -1561,11 +1569,11 @@ class _AskedRow extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+            padding: const EdgeInsets.fromLTRB(0, 14, 4, 14),
             child: Row(
               children: [
-                SizedBox(width: 50, child: Center(child: TkIcon('b-hand', size: 23, stroke: 1.9, color: look.icon))),
-                const SizedBox(width: 14),
+                SizedBox(width: 48, child: Center(child: TkIcon('b-hand', size: 23, stroke: 1.9, color: look.icon))),
+                const SizedBox(width: 12),
                 Expanded(child: Text('Asks to link', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 500, color: t.text))),
                 const SizedBox(width: 8),
                 Flexible(child: Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end, style: tkText(size: 14, color: t.muted))),
@@ -1611,7 +1619,7 @@ class _Starred extends StatelessWidget {
               ChatRow(
                 title: data.nameOf(m.link),
                 letter: data.nameOf(m.link),
-                time: listTime(m.createdAt, data.now()),
+                time: chatTime(m.createdAt, data.now()),
                 preview: Text(
                   previewLine(m, data.nameOf(m.link)),
                   maxLines: 1,
@@ -1729,7 +1737,7 @@ class _Results extends StatelessWidget {
               ChatRow(
                 title: d.nameOf(m.link),
                 letter: d.nameOf(m.link),
-                time: listTime(m.createdAt, d.now()),
+                time: chatTime(m.createdAt, d.now()),
                 preview: preview(previewLine(m, d.nameOf(m.link))),
                 onTap: () {
                   final c = d.conversations.where((c) => c.link == m.link).firstOrNull;
@@ -1890,7 +1898,7 @@ class _CustomersFound extends StatelessWidget {
                 ChatRow(
                   title: customerTitle(c),
                   letter: customerLetter(c),
-                  time: listTime(c.lastAt, now),
+                  time: chatTime(c.lastAt, now),
                   preview: preview(c.last),
                   unread: c.unread,
                   onTap: onOpen == null ? null : () => onOpen!(c),
@@ -1902,7 +1910,7 @@ class _CustomersFound extends StatelessWidget {
                 ChatRow(
                   title: RegExp(r'^\+\d').hasMatch(m.name) ? phoneWords(m.name) : m.name,
                   letter: m.name,
-                  time: listTime(m.createdAt, now),
+                  time: chatTime(m.createdAt, now),
                   preview: preview('${m.mine ? 'You: ' : ''}${m.body}'),
                   onTap: () {
                     final c = chatOf(m.chatId);
@@ -2109,7 +2117,7 @@ class _Customers extends StatelessWidget {
     final waiting = chats.where((c) => c.unread > 0).length;
     final head = archived ? 'Archived customers' : 'Customers';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(12, 4, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2123,7 +2131,7 @@ class _Customers extends StatelessWidget {
               children: [
                 // Calm: the small grey label, how many wait after it.
                 Padding(
-                  padding: const EdgeInsets.only(left: 4),
+                  padding: const EdgeInsets.only(left: 8),
                   child: Text(
                     waiting > 0 && !archived ? '$head · ${waiting == 1 ? '1 waiting' : '$waiting waiting'}' : head,
                     style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted),
@@ -2144,7 +2152,7 @@ class _Customers extends StatelessWidget {
                 if (bothLines(c))
                   for (final l in [?lineOf(c, 'whatsapp'), ?lineOf(c, 'app')]) (label: l.line == 'whatsapp' ? 'WhatsApp' : 'App', off: lineShut(l) != null),
               ],
-              time: listTime(c.lastAt, now),
+              time: chatTime(c.lastAt, now),
               preview: _ChatsScreenState._previewText(
                 context,
                 c.stopped ? ((c.replyLine ?? c.line) == 'app' ? 'Stopped messages' : 'Sent STOP') : '${c.lastMine ? 'You: ' : ''}${c.last}',

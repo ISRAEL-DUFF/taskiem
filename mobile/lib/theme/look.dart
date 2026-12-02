@@ -177,3 +177,24 @@ const tkFaces = <List<Color>>[
 ];
 
 List<Color> tkFaceFor(String name) => tkFaces[name.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff) % tkFaces.length];
+
+/// A face with no photo, as WhatsApp's (founder, 2 December 2026): a pale
+/// ground and a deep ink of one colour, the first three WhatsApp's own
+/// (teal, peach, tan), then blue, violet, green. In the dark a deep ground
+/// and a light ink.
+const tkFaceTintsLight = <(Color, Color)>[
+  (Color(0xFFCBF2EF), Color(0xFF046961)),
+  (Color(0xFFFEE2D7), Color(0xFFC3522A)),
+  (Color(0xFFF4DED1), Color(0xFF835436)),
+  (Color(0xFFDBE9FB), Color(0xFF2A5B9C)),
+  (Color(0xFFE9E0FB), Color(0xFF5B3FA3)),
+  (Color(0xFFDCF5D6), Color(0xFF2E6B2A)),
+];
+const tkFaceTintsDark = <(Color, Color)>[
+  (Color(0xFF0F3B38), Color(0xFF7FDAD0)),
+  (Color(0xFF4A2A1F), Color(0xFFFFB59A)),
+  (Color(0xFF3F3025), Color(0xFFE3B896)),
+  (Color(0xFF1D3150), Color(0xFFA8C7F5)),
+  (Color(0xFF2F2650), Color(0xFFC9B6F7)),
+  (Color(0xFF203A1F), Color(0xFFA7E29D)),
+];

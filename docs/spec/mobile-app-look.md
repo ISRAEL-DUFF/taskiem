@@ -145,7 +145,12 @@ and agreed, calm still:
   then Activity, Finish setting up, Running for you.
 - **Chats lists** (`chat/chats.dart`, You's in `screens/you.dart`): "Chats"
   at 22; the grey search pill ("Search"); chips as pills; rows as
-  WhatsApp's: 50 px faces (grey with the initials when there is no photo),
+  WhatsApp's: 48 px faces 12 from the edge, the words 12 after them (a
+  face with no photo its initials on its own colour, below), the time
+  today, Yesterday, the weekday, then the short date in the phone's order
+  (11/20/26; `chatTime`), never the long date; the head and the search
+  fixed under the phone's bar, the pills and the chats scrolling beneath
+  (founder, 2 December 2026),
   the name 17 medium, the line 15 grey, the time and the unread count in
   one green (`unreadGreen`, lime in the dark), what needs you in the same
   green (no orange); **Asks to link** one row (the hand, who asks, how
@@ -232,7 +237,7 @@ The parts (`lib/kit/look.dart`):
 | `TkFlow` | Stages side by side with their counts and a dot for each order |
 | `TkTrend` | Up, down or about the same, an arrow before the words |
 | `TkSplitBar` | A whole in shares, one bar and its key |
-| `TkFace` | Initials on the grey of WhatsApp's empty photo (calm) |
+| `TkFace` | Initials on their own colour, as WhatsApp's empty photo: a pale ground and a deep ink (light), a deep ground and a light ink (dark), chosen by the name so a person keeps it (`tkFaceTint`, `tkFaceTintsLight`/`Dark` in `lib/theme/look.dart`; the first three WhatsApp's teal, peach and tan) |
 
 `TkScreen` takes a `head` in the title's place (Today) and a `compact` title
 (Money); `TkListRow` takes `square:` for a place to go, drawn (calm) as a

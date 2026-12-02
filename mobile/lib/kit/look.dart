@@ -658,8 +658,8 @@ class TkFace extends StatelessWidget {
   final double size;
 
   /// Kept for the callers that pass a name's gradient ([tkFaceFor]); the
-  /// calm look (docs/spec/mobile-app-look.md) draws every face on the grey
-  /// of WhatsApp's empty photo, the letters in the icons' grey.
+  /// calm look (docs/spec/mobile-app-look.md) draws every face as
+  /// WhatsApp's empty photo: its own colour ([tkFaceTint]).
   final List<Color>? colors;
 
   @override
@@ -668,14 +668,26 @@ class TkFace extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceGrey(context)),
-      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: TkLook.of(context).icon)),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceTint(context, initials).$1),
+      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: tkFaceTint(context, initials).$2)),
     ),
   );
 }
 
 /// The grey of a face with no photo (calm).
 Color tkFaceGrey(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? const Color(0xFF2A3A33) : const Color(0xFFDFE5E7);
+
+/// A face with no photo, as WhatsApp's: its own colour's pale ground and
+/// deep ink (light), deep ground and light ink (dark), chosen by [key] (its
+/// name or letters) so a person keeps their colour everywhere.
+(Color, Color) tkFaceTint(BuildContext context, String key) {
+  final tints = TkTheme.of(context).mode == TkMode.dark ? tkFaceTintsDark : tkFaceTintsLight;
+  var h = 0;
+  for (final c in key.trim().toLowerCase().codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return tints[h % tints.length];
+}
 
 /// Small bars, one a stretch (an hour), the one picked out full and the
 /// rest soft: a tile's chart.

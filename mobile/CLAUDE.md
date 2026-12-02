@@ -9,7 +9,9 @@ from the web-matched chat is built in it:
 
 - white pages (near-black in the dark), no cards: rows flat on the page, a
   hairline under the words;
-- grey line icons, never coloured squares; faces with no photo grey;
+- grey line icons, never coloured squares; a face with no photo its
+  initials on its own colour, as WhatsApp's (`TkFace`, `ChatAvatar`,
+  `tkFaceTint`), never typed in;
 - small grey section labels in sentence case, never capitals;
 - one green accent (pine in the light, lime in the dark); red only for
   danger; other colours only in charts and status pills;
