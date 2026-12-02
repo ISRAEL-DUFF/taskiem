@@ -971,7 +971,7 @@ class TkPersonCard extends StatelessWidget {
     final look = TkLook.of(context);
     final ink = look.on;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
       decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1058,7 +1058,7 @@ class TkBill extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 12),
       decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

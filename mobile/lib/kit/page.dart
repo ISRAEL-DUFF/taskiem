@@ -183,7 +183,8 @@ class TkPageCard extends StatelessWidget {
               ),
             ),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            // Calm: flat, its words in line with the labels and rows around it.
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
             decoration: BoxDecoration(
               color: TkLook.of(context).card,
               borderRadius: BorderRadius.circular(20),
