@@ -37,6 +37,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'people_test.dart';
 import 'support.dart' show loadFonts, chooseHeld;
 
@@ -691,6 +692,7 @@ void main() {
       // Each decision a row (why under it); its whole story a tap away.
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/seen'), hasLength(1), reason: 'opened: seen');
+      await looks(t, 'your-standing');
       await press(t, find.bySemanticsLabel(RegExp(r'^Warning, ')));
       expect(find.text('A moderator looked at your appeal and kept the decision. They said: The messages were spam.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Close').last);
