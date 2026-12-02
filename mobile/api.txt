@@ -539,3 +539,7 @@ fingerprintPayConfirm
 # The wallet page: the business's Taskiem wallet, its number and balance
 getReceiveMoney
 getReceiveMoneyBalance
+listReceiveMoneyBanks
+putReceiveMoneySweep
+putReceiveMoneyWithdrawals
+withdrawToBank

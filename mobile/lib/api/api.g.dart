@@ -2483,6 +2483,30 @@ class TaskiemApi {
     final j = await _t.send('GET', '/v1/receive-money/balance');
     return GetReceiveMoneyBalanceResponse.fromJson(j as Map<String, dynamic>);
   }
+
+  /// The banks a withdrawal can go to (`GET /v1/receive-money/banks`)
+  Future<ListReceiveMoneyBanksResponse> listReceiveMoneyBanks() async {
+    final j = await _t.send('GET', '/v1/receive-money/banks');
+    return ListReceiveMoneyBanksResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Send what the wallet holds to the bank automatically (`PUT /v1/settings/receive-money/sweep`)
+  Future<ReceiveMoney> putReceiveMoneySweep({required PutReceiveMoneySweepRequest body}) async {
+    final j = await _t.send('PUT', '/v1/settings/receive-money/sweep', body: body.toJson());
+    return ReceiveMoney.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Where withdrawals go, and who approves them (`PUT /v1/settings/receive-money/withdrawals`)
+  Future<ReceiveMoney> putReceiveMoneyWithdrawals({required PutReceiveMoneyWithdrawalsRequest body}) async {
+    final j = await _t.send('PUT', '/v1/settings/receive-money/withdrawals', body: body.toJson());
+    return ReceiveMoney.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Withdraw to the business's bank (`POST /v1/receive-money/withdraw`)
+  Future<Withdrawal> withdrawToBank({required WithdrawToBankRequest body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/receive-money/withdraw', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return Withdrawal.fromJson(j as Map<String, dynamic>);
+  }
 }
 
 class AppConfig {
@@ -23934,5 +23958,121 @@ class GetReceiveMoneyBalanceResponse {
         'available_kobo': availableKobo,
         'currency': currency,
         'ledger_kobo': ledgerKobo,
+      };
+}
+
+class ListReceiveMoneyBanksResponse {
+  const ListReceiveMoneyBanksResponse({required this.banks});
+
+  final List<Map<String, dynamic>> banks;
+
+  factory ListReceiveMoneyBanksResponse.fromJson(Map<String, dynamic> j) => ListReceiveMoneyBanksResponse(
+        banks: (j['banks'] as List).map((e) => e as Map<String, dynamic>).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'banks': banks.map((e) => e).toList(),
+      };
+}
+
+class PutReceiveMoneySweepRequest {
+  const PutReceiveMoneySweepRequest({this.aboveKobo, this.day, this.keepKobo, required this.mode, this.time});
+
+  /// For above, at least 100000 (NGN 1,000)
+  final int? aboveKobo;
+  final String? day;
+  final int? keepKobo;
+  final String mode;
+  /// HH:MM, Lagos time
+  final String? time;
+
+  factory PutReceiveMoneySweepRequest.fromJson(Map<String, dynamic> j) => PutReceiveMoneySweepRequest(
+        aboveKobo: j['above_kobo'] == null ? null : (j['above_kobo'] as num).toInt(),
+        day: j['day'] == null ? null : j['day'] as String,
+        keepKobo: j['keep_kobo'] == null ? null : (j['keep_kobo'] as num).toInt(),
+        mode: j['mode'] as String,
+        time: j['time'] == null ? null : j['time'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'above_kobo': ?aboveKobo,
+        'day': ?day,
+        'keep_kobo': ?keepKobo,
+        'mode': mode,
+        'time': ?time,
+      };
+}
+
+class PutReceiveMoneyWithdrawalsRequest {
+  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.twoApproversAboveKobo});
+
+  final String accountNumber;
+  final String bankCode;
+  final String? bankName;
+  /// Withdrawals of this much or more take two owners; 0 for one.
+  final int? twoApproversAboveKobo;
+
+  factory PutReceiveMoneyWithdrawalsRequest.fromJson(Map<String, dynamic> j) => PutReceiveMoneyWithdrawalsRequest(
+        accountNumber: j['account_number'] as String,
+        bankCode: j['bank_code'] as String,
+        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        twoApproversAboveKobo: j['two_approvers_above_kobo'] == null ? null : (j['two_approvers_above_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': accountNumber,
+        'bank_code': bankCode,
+        'bank_name': ?bankName,
+        'two_approvers_above_kobo': ?twoApproversAboveKobo,
+      };
+}
+
+class WithdrawToBankRequest {
+  const WithdrawToBankRequest({required this.amountKobo, this.passkey, this.pin, this.totp});
+
+  final int amountKobo;
+  /// A passkey assertion for a challenge asked for receive_money.withdraw on
+  /// the business
+  final Map<String, dynamic>? passkey;
+  /// The person's PIN, typed in the app's own pad
+  final String? pin;
+  /// An authenticator code, for the step-up receive_money.withdraw
+  final String? totp;
+
+  factory WithdrawToBankRequest.fromJson(Map<String, dynamic> j) => WithdrawToBankRequest(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'totp': ?totp,
+      };
+}
+
+class Withdrawal {
+  const Withdrawal({required this.created, required this.requestId, required this.runId, required this.workflowId});
+
+  final bool created;
+  final String requestId;
+  final String runId;
+  final String workflowId;
+
+  factory Withdrawal.fromJson(Map<String, dynamic> j) => Withdrawal(
+        created: j['created'] as bool,
+        requestId: j['request_id'] as String,
+        runId: j['run_id'] as String,
+        workflowId: j['workflow_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'created': created,
+        'request_id': requestId,
+        'run_id': runId,
+        'workflow_id': workflowId,
       };
 }

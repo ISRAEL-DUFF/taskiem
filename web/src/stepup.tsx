@@ -61,7 +61,8 @@ function Confirm({ p, onClose, onDone }: { p: Pending; onClose: () => void; onDo
   const [code, setCode] = useState("");
   const act = useAction();
   const send = (proof: StepUpProof) => act.run(async () => onDone(await p.send(proof)), false);
-  const none = p.methods.length === 0;
+  // A PIN is the phone's: here only a passkey or a code can confirm.
+  const none = !p.methods.some((m) => m === "passkey" || m === "totp");
   return (
     <Modal title={`Confirm: ${p.title}`} onClose={onClose}>
       {none ? (

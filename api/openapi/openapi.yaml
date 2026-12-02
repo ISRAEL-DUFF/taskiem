@@ -41364,7 +41364,10 @@ paths:
       description: |
         Starts a run of the withdrawal workflow for the amount, to the kept bank account; nothing is paid until the approval rule's
         approvers approve. The Idempotency-Key (one is made when it is left out) is the payment's key: asking again with it answers
-        the same run and never pays twice.
+        the same run and never pays twice. A person confirms it (the founder, 2 December 2026): with their PIN (the phone's pad;
+        wrong PINs count with every other PIN try, five in 15 minutes lock it: 403 pin_wrong, pin_locked, no_pin), or a passkey or
+        authenticator code for the step-up receive_money.withdraw on the business. With none, 403 step_up required names the ways
+        the person has (pin first) with its operation and target. An API key is not asked: the approval rule holds what it starts.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41391,6 +41394,16 @@ paths:
                   type: integer
                   format: int64
                   minimum: 100
+                pin:
+                  type: string
+                  description: The person's PIN, typed in the app's own pad
+                totp:
+                  type: string
+                  description: An authenticator code, for the step-up receive_money.withdraw
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.withdraw on the business
       responses:
         '201':
           description: The withdrawal's run.
