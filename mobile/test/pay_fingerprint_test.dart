@@ -28,6 +28,7 @@ import 'guidelines.dart';
 import 'passkey_test.dart' show FakePasskeys;
 import 'pay_test.dart' show payment;
 import 'support.dart' show loadFonts, snap;
+import 'looks.dart';
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -334,6 +335,7 @@ void main() {
       expect(find.text('₦700,000'), findsOneWidget);
       expect(find.textContaining('This phone · turned on'), findsOneWidget);
       expect(find.textContaining('paid today'), findsOneWidget);
+      if (mode == TkMode.light) await looks(t, 'fingerprint-settings');
       await snap(t, 'fingerprint-settings-${mode.name}');
       if (mode == TkMode.dark) return;
       await t.tap(find.bySemanticsLabel('Remove Ada’s iPhone'));

@@ -532,6 +532,7 @@ void main() {
       expect(find.text('Videos, voice notes and files'), findsOneWidget);
       expect(find.text('Video'), findsOneWidget);
       expect(find.text('Voice note'), findsOneWidget);
+      await looks(t, 'group-media');
       await press(t, find.text('Show older'));
       expect(pages, [null, 'm1']);
       expect(find.text('old.pdf'), findsOneWidget);

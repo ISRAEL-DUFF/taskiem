@@ -22,7 +22,7 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/look.dart' show TkEyebrow, TkFace, TkTopCard, tkFigure;
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/mobile.dart' show TkListRow, TkSection, tkInitials, tkPush;
+import '../kit/mobile.dart' show TkListRow, TkSection, TkTick, tkInitials, tkPush;
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -157,16 +157,17 @@ class SettingsColumn extends StatelessWidget {
   );
 }
 
-/// A button in a settings card: the app's own small one.
+/// A button in a settings card: the page's one filled button when
+/// [primary], else green words (a simple page has one filled button).
+/// Unlink is in words too, asked again before it is done.
 class _Btn extends StatelessWidget {
-  const _Btn({required this.label, this.onTap, this.primary = false, this.danger = false});
+  const _Btn({required this.label, this.onTap, this.primary = false});
   final String label;
   final VoidCallback? onTap;
   final bool primary;
-  final bool danger;
 
   @override
-  Widget build(BuildContext context) => TkSmallButton(label: label, primary: primary, danger: danger, onPressed: onTap);
+  Widget build(BuildContext context) => primary ? TkSmallButton(label: label, primary: true, onPressed: onTap) : TkTextButton(label: label, onTap: onTap);
 }
 
 /// Account.tsx's words for a failure.
@@ -378,32 +379,35 @@ class _LockCardState extends State<LockCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final prefs = widget.prefs;
+    // A choice of one: rows with a tick, as WhatsApp's (never a radio).
     Widget row(String label, Duration? after) {
       final on = prefs.lockAfter == after;
-      return TkChoiceRow(
-        control: TkRadio(checked: on),
-        label: Text(label, style: tkText(size: 14, color: t.text)),
-        onTap: () => _choose(after),
+      return Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: on,
+        child: TkListRow(title: label, leading: const SizedBox.shrink(), chevron: false, trailing: TkTick(on), onTap: () => _choose(after)),
       );
     }
 
     return ListenableBuilder(
       listenable: prefs,
-      builder: (context, _) => SettingsCard(
-        title: 'App lock',
+      builder: (context, _) => SettingsColumn(
         children: [
-          Text('Ask for this phone’s fingerprint, face or PIN to open Taskiem.', style: tkHint(t)),
-          const SizedBox(height: 12),
-          row('Off', null),
-          for (final d in lockTimes) row(lockTimeLabel(d), d),
+          const SettingsNote('Ask for this phone’s fingerprint, face or PIN to open Taskiem.'),
+          TkSection(
+            // No icons: the hairline starts under the words.
+            inset: 27,
+            children: [
+              row('Off', null),
+              for (final d in lockTimes) row(lockTimeLabel(d), d),
+            ],
+          ),
           if (_error != null) TkErrorBox(_error!),
-          Text(
+          SettingsNote(
             prefs.lock
                 ? 'When Taskiem opens, and when you come back to it ${prefs.lockAfter == Duration.zero ? 'from another app' : 'after ${lockTimeLabel(prefs.lockAfter!).substring(6)} away'}. Picking a photo or a file does not lock it.'
                 : 'Taskiem opens without asking.',
-            style: tkHint(t),
           ),
         ],
       ),
@@ -636,10 +640,12 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
           line: what,
           children: [
             if (b.dormant == true) _dormant(t, 'number'),
-            TkSmallButton(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(
                 label: 'Unlink',
                 semantics: 'Unlink $number',
-                onPressed: busy
+                onTap: busy
                     ? null
                     : () async {
                         final placeholder = RegExp(r'^owner\+.*@phone\.taskiem\.invalid$').hasMatch(widget.auth.me?.user?.email ?? '');
@@ -659,6 +665,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
                           }, done: 'WhatsApp unlinked');
                         }
                       },
+              ),
             ),
           ],
         ),
@@ -689,6 +696,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
           alignment: Alignment.centerLeft,
           child: _Btn(
             label: 'Send a code',
+            primary: pending == null && !_sent,
             onTap: busy || proofAsked(widget.auth) == null
                 ? null
                 : () => run(() async {
@@ -837,7 +845,6 @@ class _TelegramCardState extends _Section<TelegramCard> {
             alignment: Alignment.centerLeft,
             child: _Btn(
               label: 'Unlink',
-              danger: true,
               onTap: busy
                   ? null
                   : () async {
@@ -868,6 +875,7 @@ class _TelegramCardState extends _Section<TelegramCard> {
           alignment: Alignment.centerLeft,
           child: _Btn(
             label: b.dormant == true ? 'Link again' : (b.linked ? 'Link another account instead' : 'Link Telegram'),
+            primary: link == null && !b.linked,
             onTap: busy || proofAsked(widget.auth) == null
                 ? null
                 : () => run(() async {
@@ -962,7 +970,6 @@ class _SlackCardState extends _Section<SlackCard> {
             alignment: Alignment.centerLeft,
             child: _Btn(
               label: 'Unlink',
-              danger: true,
               onTap: busy
                   ? null
                   : () async {
@@ -980,7 +987,7 @@ class _SlackCardState extends _Section<SlackCard> {
           Text('Open Slack and press Confirm in the message from your business’s app. Then come back here.', style: tkHint(t)),
           Align(
             alignment: Alignment.centerLeft,
-            child: TkLink(label: 'I pressed it', onTap: _load),
+            child: TkTextButton(label: 'I pressed it', onTap: _load),
           ),
           const SizedBox(height: 8),
         ],
@@ -990,6 +997,7 @@ class _SlackCardState extends _Section<SlackCard> {
             alignment: Alignment.centerLeft,
             child: _Btn(
               label: b.pending ? 'Send the Confirm again' : 'Link Slack',
+              primary: !b.pending,
               onTap: busy || proofAsked(widget.auth) == null
                   ? null
                   : () => run(() async {

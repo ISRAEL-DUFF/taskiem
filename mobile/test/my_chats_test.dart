@@ -199,6 +199,27 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Archived: the chats put away, as the chats list draws them', (t) async {
+    phone(t);
+    final api = conversation();
+    api.routes['GET /v1/me/chats'] = (r) => r.url.queryParameters['archived'] == '1'
+        ? {
+            'chats': [chat(id: 'c2', name: 'Bola Stores', archived: true, unread: 0), chat(id: 'c3', name: 'Zainab Cakes', archived: true, unread: 1, muted: true)],
+            'unread': 0,
+          }
+        : {'chats': [chat()], 'unread': 2};
+    final data = MyChats(api.auth());
+    await t.runAsync(data.load);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ArchivedChatsScreen(data: data, onOpen: (_) async {}, now: () => at)));
+    await settle(t);
+    expect(find.text('Bola Stores'), findsOneWidget);
+    expect(find.text('Zainab Cakes'), findsOneWidget);
+    expect(find.text('Mama’s Kitchen'), findsNothing, reason: 'only the archived ones');
+    await looks(t, 'archived-chats');
+    data.dispose();
+    await drain(t);
+  });
+
   testWidgets('a conversation: the notice once, the offers question, an offer and Stop offers, typing', (t) async {
     phone(t);
     final api = conversation();

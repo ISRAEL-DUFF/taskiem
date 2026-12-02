@@ -408,10 +408,11 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
                     key: ValueKey('privacy ${b.businessId}'),
                     title: b.business,
                     sub: _line(b),
-                    trailing: TkSmallButton(
+                    // In green words: the page has no filled button per row.
+                    trailing: TkTextButton(
                       label: 'Ask to erase',
                       semantics: 'Ask ${b.business} to erase your details',
-                      onPressed: () => chatWithBusiness(
+                      onTap: () => chatWithBusiness(
                         context,
                         widget.auth,
                         widget.onOpenChat,
