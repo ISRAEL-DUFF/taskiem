@@ -164,7 +164,7 @@ class _ClearancePageState extends State<ClearancePage> {
       subLines: o == null ? 3 : 5,
       status: clearanceWords[st] ?? st,
       statusTone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
-      trailing: o != null && o['in_force'] == true && _auth.schoolApprove ? TkTextButton(label: 'Withdraw', semantics: 'Withdraw the override', onTap: () => _withdraw(o)) : null,
+      trailing: o != null && o['in_force'] == true && _auth.schoolApprove ? TkTextButton(danger: true, label: 'Withdraw', semantics: 'Withdraw the override', onTap: () => _withdraw(o)) : null,
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );
   }

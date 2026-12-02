@@ -643,6 +643,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
             Align(
               alignment: Alignment.centerLeft,
               child: TkTextButton(
+                danger: true,
                 label: 'Unlink',
                 semantics: 'Unlink $number',
                 onTap: busy

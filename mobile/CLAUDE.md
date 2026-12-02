@@ -62,7 +62,7 @@ render and compare.
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
-| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` |
+| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw) |
 | A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
 | Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
 | A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
@@ -104,8 +104,9 @@ theme has.
 - `TkButton` as a page's button: `TkCta` or `TkSmallButton`.
 - `TkErrorBox` or a raw red `Container` for a note: `TkCallout` (a failed
   save is a toast, as the screens beside it do).
-- A paragraph under the title: the description goes behind the head's (i)
-  (`TkPageScreen(description:)`).
+- A paragraph under the title: the description goes under the head's ⋮ as
+  About this page (`TkPageScreen(description:)`), with the page's other quiet
+  actions (`menu:`).
 - Underlined links: `TkLink(bold: true)`.
 - `TkLoadMore`'s auto-loading where the tests tap "Show more" themselves:
   a `TkSmallButton` the person taps.

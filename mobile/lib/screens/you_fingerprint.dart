@@ -416,7 +416,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
                 square: look.teal,
                 chevron: false,
                 // In words: Remove asks before it removes.
-                trailing: TkTextButton(label: 'Remove', semantics: 'Remove ${d.name}', onTap: _busy ? null : () => _remove(d)),
+                trailing: TkTextButton(danger: true, label: 'Remove', semantics: 'Remove ${d.name}', onTap: _busy ? null : () => _remove(d)),
               ),
           ],
         ),

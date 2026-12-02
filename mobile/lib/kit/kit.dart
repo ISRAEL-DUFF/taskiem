@@ -278,7 +278,10 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false});
+
+  /// Red words, for what removes or ends something (Remove, Unlink).
+  final bool danger;
   final String label;
   final String? semantics;
   final VoidCallback? onTap;
@@ -286,7 +289,7 @@ class TkTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final ink = TkLook.of(context).accent;
+    final ink = danger ? t.danger : TkLook.of(context).accent;
     return TapArea(
       child: Semantics(
         button: true,
