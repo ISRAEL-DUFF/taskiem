@@ -54,7 +54,8 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
     letters: none ? null : l.name,
     icon: none ? 'b-hash' : null,
     sub: spendingLine(l),
-    amount: naira(l.kobo),
+    amountKobo: l.kobo,
+    summary: true,
     semanticsLabel: '${none ? 'Not labelled' : l.name}: ${naira(l.kobo)}, ${spendingLine(l)}',
   );
 }

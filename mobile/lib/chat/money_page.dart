@@ -473,66 +473,78 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                   const SizedBox(height: 12),
                   MoneyBars(key: ValueKey('${p.from} ${p.to}'), buckets: buckets, unit: _str(s['unit']), now: _now),
                 ],
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _side(context, look.lime, 'Money in', _int(s['in_settled_kobo']))),
-                    const SizedBox(width: 12),
-                    Expanded(child: _side(context, look.orange, 'Money out', _int(s['out_settled_kobo']))),
-                  ],
-                ),
               ],
             ),
           ),
-        TkHighlights(
-          tiles: [
+        // Calm (docs/spec/mobile-app-look.md, "Simple pages"): the sides as
+        // rows, their figures at the end, short when too long to fit.
+        if (s != null)
+          TkSection(
+            inset: 56,
+            children: [
+              TkListRow(title: 'Money in', icon: 'b-money-in', square: look.lime, amountKobo: _int(s['in_settled_kobo']), summary: true),
+              TkListRow(title: 'Money out', icon: 'b-money-out', square: look.orange, amountKobo: _int(s['out_settled_kobo']), summary: true),
+            ],
+          ),
+        TkSection(
+          title: 'Needs a look',
+          inset: 56,
+          children: [
             // Leaks first, then what is to match (as drawn).
-            TkHighlight(
-              label: 'Leaks',
+            TkListRow(
+              title: 'Leaks',
+              sub: _int(s?['leaks_open']) > 0
+                  ? '${_int(s?['leaks_open'])} open · ${_int(s?['recovered_kobo']) > 0 ? 'at risk · ${naira(_int(s?['recovered_kobo']))} back' : 'at risk'}'
+                  : 'None open',
               icon: 'b-bolt',
-              color: look.redInk,
-              trailing: _int(s?['leaks_open']) > 0 ? '${_int(s?['leaks_open'])} open' : null,
-              value: naira(_int(s?['leaks_open_kobo'])),
-              line: _int(s?['leaks_open']) > 0 ? (_int(s?['recovered_kobo']) > 0 ? 'at risk · ${naira(_int(s?['recovered_kobo']))} back' : 'at risk') : 'None open',
+              square: look.red,
+              amountKobo: _int(s?['leaks_open_kobo']),
+              summary: true,
+              amountColor: _int(s?['leaks_open']) > 0 ? look.redInk : null,
               semanticsLabel: _int(s?['leaks_open']) > 0 ? 'Leaks, ${_int(s?['leaks_open'])} open' : 'Leaks, none open',
               onTap: () => _push(context, MoneyLeaksPage(auth: widget.auth)),
             ),
-            TkHighlight(
-              label: 'To match',
+            TkListRow(
+              title: 'To match',
+              sub: _waiting.isEmpty ? 'Nothing to match' : (_waiting.length == 1 ? '1 payment not matched' : '${_waiting.length} payments not matched'),
               icon: 'b-check',
-              color: look.tealInk,
-              trailing: _waiting.isEmpty ? null : '${_waiting.length}',
-              value: naira(unmatched),
-              line: _waiting.isEmpty ? 'Nothing to match' : (_waiting.length == 1 ? '1 payment not matched' : '${_waiting.length} payments not matched'),
+              square: look.teal,
+              amountKobo: unmatched,
+              summary: true,
               semanticsLabel: _waiting.isEmpty ? 'Match payments, none waiting' : 'Match payments, ${_waiting.length} waiting',
               onTap: () => _push(context, InvoiceMatchPage(auth: widget.auth)),
             ),
-            if (s != null && _int(s['in_settled_kobo']) > 0 && channels.any((c) => _int(c['in_settled_kobo']) > 0))
-              () {
-                final total = _int(s['in_settled_kobo']);
-                final by = channels.where((c) => _int(c['in_settled_kobo']) > 0).toList()
-                  ..sort((x, y) => _int(y['in_settled_kobo']).compareTo(_int(x['in_settled_kobo'])));
-                final colours = [look.lime, look.teal, look.orange, look.blue];
-                final top = by.take(3).toList();
-                final rest = by.skip(3).fold(0, (n, c) => n + _int(c['in_settled_kobo']));
-                int share(int k) => (100 * k / total).round();
-                return TkHighlight(
-                  wide: true,
-                  label: 'Where it came from',
-                  icon: 'b-bank',
-                  color: look.orangeInk,
-                  semanticsLabel: 'Where the money came from',
-                  chart: TkSplitBar(
+          ],
+        ),
+        if (s != null && _int(s['in_settled_kobo']) > 0 && channels.any((c) => _int(c['in_settled_kobo']) > 0))
+          () {
+            final total = _int(s['in_settled_kobo']);
+            final by = channels.where((c) => _int(c['in_settled_kobo']) > 0).toList()
+              ..sort((x, y) => _int(y['in_settled_kobo']).compareTo(_int(x['in_settled_kobo'])));
+            final colours = [look.lime, look.teal, look.orange, look.blue];
+            final top = by.take(3).toList();
+            final rest = by.skip(3).fold(0, (n, c) => n + _int(c['in_settled_kobo']));
+            int share(int k) => (100 * k / total).round();
+            return Semantics(
+              container: true,
+              label: 'Where the money came from',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text('Where it came from', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
+                  ),
+                  TkSplitBar(
                     parts: [
                       for (var i = 0; i < top.length; i++) (label: channelWords(_str(top[i]['channel'])), share: share(_int(top[i]['in_settled_kobo'])), color: colours[i]),
                       if (rest > 0) (label: 'Other', share: share(rest), color: colours[3]),
                     ],
                   ),
-                );
-              }(),
-          ],
-        ),
+                ],
+              ),
+            );
+          }(),
         TkSection(
           title: 'Go to',
           inset: 56,
@@ -546,16 +558,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               TkListRow(title: 'Things we have', sub: 'What you bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
           ],
         ),
-        // Money's settings: the labels spending is grouped by, renamed and
-        // merged by those who manage money (what a business buys §5.4).
-        if (widget.auth.can('invoice.manage'))
-          TkSection(
-            title: 'Settings',
-            inset: 56,
-            children: [
-              TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
-            ],
-          ),
         if (s != null)
           TkSection(
             title: 'In this period',
@@ -564,14 +566,16 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 title: 'Fees taken',
                 sub: rate.isNotEmpty ? '$rate of the money they were taken on' : 'What each payments account charges',
                 icon: 'card',
-                amount: naira(_int(s['fees_kobo'])),
+                amountKobo: _int(s['fees_kobo']),
+                summary: true,
                 onTap: () => _push(context, MoneyFeesPage(auth: widget.auth)),
               ),
               TkListRow(
                 title: 'Invoices paid',
                 sub: counted(_int(s['invoices_paid']), 'invoice'),
                 icon: 'invoices',
-                amount: naira(_int(s['invoices_paid_kobo'])),
+                amountKobo: _int(s['invoices_paid_kobo']),
+                summary: true,
                 onTap: () => _push(context, InvoicesPage(auth: widget.auth)),
               ),
               if (_int(s['leaks_opened']) > 0)
@@ -579,7 +583,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                   title: 'Leaks found',
                   sub: counted(_int(s['leaks_opened']), 'leak'),
                   icon: 'alerts',
-                  amount: naira(_int(s['leaks_opened_kobo'])),
+                  amountKobo: _int(s['leaks_opened_kobo']),
+                  summary: true,
                   onTap: () => _push(context, MoneyLeaksPage(auth: widget.auth)),
                 ),
               if (_int(s['collected_for_others_kobo']) > 0)
@@ -587,7 +592,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                   title: 'Collected for others',
                   sub: '${collectedForLine(s)}. Your own: ${naira(_int(s['own_in_settled_kobo']))}',
                   icon: 'schools',
-                  amount: naira(_int(s['collected_for_others_kobo'])),
+                  amountKobo: _int(s['collected_for_others_kobo']),
+                  summary: true,
                 ),
             ],
           ),
@@ -608,10 +614,21 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                     'fees ${naira(_int(c['fees_kobo']))}',
                     counted(_int(c['movements']), 'movement'),
                   ].join(' · '),
-                  amount: naira(_int(c['in_settled_kobo'])),
+                  amountKobo: _int(c['in_settled_kobo']),
+                  summary: true,
                   status: _int(c['in_pending_kobo']) > 0 ? '${naira(_int(c['in_pending_kobo']))} pending' : null,
                   statusTone: CardTone.warn,
                 ),
+            ],
+          ),
+        // Money's settings: the labels spending is grouped by, renamed and
+        // merged by those who manage money (what a business buys §5.4).
+        if (widget.auth.can('invoice.manage'))
+          TkSection(
+            title: 'Settings',
+            inset: 56,
+            children: [
+              TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
             ],
           ),
         if (riders.isNotEmpty)
@@ -638,57 +655,28 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     final t = TkTheme.tokens(context);
     final c = comparedWith(_choice, p);
     final vs = c == null || _thenFor != '${c.period.from} ${c.period.to}' ? null : netAgainst(s, _then, c.words);
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        children: [
-          Text(netWords(_choice, p), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
-          Text('Money in − money out', semanticsLabel: 'Money in less money out', textAlign: TextAlign.center, style: tkText(size: 12, color: t.muted)),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: TkCountUp(
-              _int(s['in_settled_kobo']) - _int(s['out_settled_kobo']),
-              key: ValueKey('sum ${p.from} ${p.to}'),
-              textAlign: TextAlign.center,
-              style: tkFigure(context, size: 30),
-            ),
+    // Calm: left as every page, the label and what it is in one line,
+    // the figure whole (shrunk to fit, never cut), its notes under it.
+    final notes = [
+      if (inPending > 0) '${naira(inPending)} more coming in',
+      if (outPending > 0) '${naira(outPending)} more going out',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${netWords(_choice, p)} · money in less money out', style: tkText(size: 13.5, weight: 500, color: t.muted)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: TkCountUp(
+            _int(s['in_settled_kobo']) - _int(s['out_settled_kobo']),
+            key: ValueKey('sum ${p.from} ${p.to}'),
+            style: tkFigure(context, size: 30),
           ),
-          if (vs != null) TkTrend(vs.words, up: vs.up, pill: false),
-          if (inPending > 0 || outPending > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                [if (inPending > 0) '${naira(inPending)} more coming in', if (outPending > 0) '${naira(outPending)} more going out'].join(' · '),
-                textAlign: TextAlign.center,
-                style: tkText(size: 13, color: t.muted),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// One side of the money: its colour's stroke, its word, the amount.
-  Widget _side(BuildContext context, Color colour, String words, int kobo) {
-    final t = TkTheme.tokens(context);
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(width: 14, height: 3, decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(width: 7),
-              Flexible(child: Text(words, style: tkText(size: 12.5, color: t.muted))),
-            ],
-          ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(naira(kobo), maxLines: 1, style: tkFigure(context, size: 19)),
-          ),
-        ],
-      ),
+        ),
+        if (vs != null) TkTrend(vs.words, up: vs.up, pill: false),
+        if (notes.isNotEmpty) Text(notes.join(' · '), style: tkText(size: 14, color: t.muted)),
+      ],
     );
   }
 }

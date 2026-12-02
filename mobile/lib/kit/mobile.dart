@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../chat/thread.dart' show ChatHeadBar;
-import '../chat/words.dart' show CardTone, naira;
+import '../chat/words.dart' show CardTone, naira, nairaShort;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
@@ -733,7 +733,14 @@ class TkSection extends StatelessWidget {
                 ],
               ),
             ),
-          if (rows.isNotEmpty) TkPanel(inset: inset, children: rows),
+          if (rows.isNotEmpty)
+            // One summary too long to fit whole: all of the section's short.
+            TkShortFigures(
+              short: children.whereType<TkListRow>().any(
+                (r) => r.summary && r.amountKobo != null && !tkAmountFits(context, naira(r.amountKobo!), tkText(size: 15.5, weight: 600).copyWith(fontFeatures: tkTabular)),
+              ),
+              child: TkPanel(inset: inset, children: rows),
+            ),
         ],
       ),
     );
@@ -801,7 +808,18 @@ class TkListRow extends StatelessWidget {
     this.titleLines,
     this.amountColor,
     this.danger = false,
+    this.amountKobo,
+    this.summary = false,
   });
+
+  /// The amount in kobo, in [amount]'s place: drawn by the large-figure
+  /// rules (docs/spec/mobile-app-look.md, "Large figures"). A record (a
+  /// payment, an invoice) is always whole, under the title when it is too
+  /// long to sit beside it; a [summary] (a period's total, a label's
+  /// spend) is short ("₦2.48bn") when the whole does not fit, and so is
+  /// every summary in its section ([TkSection]).
+  final int? amountKobo;
+  final bool summary;
 
   /// Red words and icon (Sign out, Delete your account), as WhatsApp's.
   final bool danger;
@@ -892,8 +910,16 @@ class TkListRow extends StatelessWidget {
             : Text(tkInitials(letters ?? title), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: 14, weight: 600, color: ink)),
       );
     }
+    final amountStyle = tkText(size: 15.5, weight: 600, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular);
+    final whole = amountKobo == null ? amount : naira(amountKobo!);
+    final shown = amountKobo != null && summary && (TkShortFigures.of(context) || !tkAmountFits(context, whole!, amountStyle))
+        ? nairaShort(amountKobo!)
+        : whole;
+    // A record's amount too long to sit beside the words goes under them,
+    // whole: never cut, never short.
+    final below = shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45);
     final (pillBg, pillInk) = statusAccent != null ? (statusAccent!.fill.withValues(alpha: 0.16), statusAccent!.ink) : switch (statusTone) {
-      CardTone.lime => (look.lime.withValues(alpha: 0.18), look.limeInk),
+      CardTone.lime => (look.lime.withValues(alpha: 0.18), t.muted),
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
@@ -958,6 +984,13 @@ class TkListRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
                         ),
+                      // Under the words, whole on one line: wider than the row
+                      // (billions at the largest text), it shrinks, never cut.
+                      if (below)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shown, maxLines: 1, softWrap: false, style: amountStyle)),
+                        ),
                       if (level != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 6, right: 12),
@@ -984,43 +1017,32 @@ class TkListRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (amount != null || status != null) ...[
+                if ((shown != null && !below) || status != null) ...[
                   const SizedBox(width: 10),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (amount != null)
-                          Text(
-                            amount!,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      // Never cut: the words beside it give way.
+                      if (shown != null && !below) Text(shown, maxLines: 1, softWrap: false, style: amountStyle),
+                      // Calm: a state in words, no pill; coloured only when
+                      // it is something to act on.
+                      if (status != null) ...[
+                        if (shown != null && !below) const SizedBox(height: 3),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
+                          child: Text(
+                            status!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tkText(size: 15.5, weight: 600, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular),
+                            style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk),
                           ),
-                        if (status != null) ...[
-                          if (amount != null) const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                            decoration: BoxDecoration(color: pillBg, borderRadius: BorderRadius.circular(999)),
-                            child: Text(
-                              status!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tkText(size: 12, weight: 600, color: pillInk),
-                            ),
-                          ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ],
                 if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-                // A row that opens has its chevron, after its amount too (as drawn).
-                if (chevron && onTap != null && status == null && leading == null && trailing is! TkSwitch) ...[
-                  const SizedBox(width: 6),
-                  ExcludeSemantics(child: TkIcon('chevron', size: 16, color: t.muted.withValues(alpha: 0.6))),
-                ],
+                // Calm, as WhatsApp's: no chevron; the row's look says it opens.
               ],
             ),
           ),
@@ -1028,6 +1050,25 @@ class TkListRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether a figure fits beside a row's words: at most [share] of the row
+/// (the phone's width less the page's sides), at the text size in force.
+bool tkAmountFits(BuildContext context, String words, TextStyle style, {double share = 0.4}) {
+  final tp = TextPainter(text: TextSpan(text: words, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
+  final fits = tp.width <= (MediaQuery.sizeOf(context).width - 40) * share;
+  tp.dispose();
+  return fits;
+}
+
+/// A section whose summaries are all short, because one of them would not
+/// fit whole: figures side by side read alike ([TkSection]).
+class TkShortFigures extends InheritedWidget {
+  const TkShortFigures({super.key, required this.short, required super.child});
+  final bool short;
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TkShortFigures>()?.short ?? false;
+  @override
+  bool updateShouldNotify(TkShortFigures old) => old.short != short;
 }
 
 /// A choice's tick, at the end of a [TkListRow] (`chevron: false`) chosen

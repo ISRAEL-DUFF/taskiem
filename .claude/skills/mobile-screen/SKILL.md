@@ -75,6 +75,11 @@ behaviour, unless asked.
      words; small grey labels, no capitals; one green accent, red only for
      danger; no figure over 30, no title over 22; nothing coloured that a
      calm screen next to it shows grey;
+   - simple ("Simple pages"): one figure on top, every other figure a
+     row, one filled button, states as words, nothing the page showed
+     before left out;
+   - large figures ("Large figures"): draw it with billions too; a total
+     short only when it does not fit, a record whole, no "…" on money;
    - rows of one or two lines, nothing cut off;
    - **dark**: every word readable (nothing dark on dark; in a chat, the
      words, names and ticks in your own green bubble), panels visible

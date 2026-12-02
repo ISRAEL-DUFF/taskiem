@@ -15,7 +15,14 @@ from the web-matched chat is built in it:
   danger; other colours only in charts and status pills;
 - Inter only; titles 20 (a page) or 22 (a tab); rows 16.5 with a 14 grey
   line; figures 30 at most, and only where the figure is the page's point;
-- the head one row: the back arrow, the title, plain grey icons.
+- the head one row: the back arrow, the title, plain grey icons;
+- simple pages: one figure on top, every other figure a row, one filled
+  button (`TkCta`), other actions green words (`TkTextButton`), states as
+  words (colour only when there is something to do), no chevrons, and
+  **nothing a page shows left out** ("Simple pages");
+- large figures: a summary row short only when it does not fit
+  (`amountKobo:` + `summary: true`), a record always whole
+  (`amountKobo:`), never a money figure cut with "…" ("Large figures").
 
 A screen that works but looks like the old app (a paragraph under the
 title, full-width grey buttons, cards of long wrapped lines, coloured
@@ -55,7 +62,8 @@ render and compare.
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
-| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`) |
+| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` |
+| A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
 | Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
 | A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
 | A link | `TkLink(label:, bold: true)` |

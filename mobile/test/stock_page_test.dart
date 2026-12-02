@@ -56,8 +56,8 @@ void main() {
   test('what a stock item is sold as, in words; a product’s sizes under it', () {
     final rows = ListStockItemsResponse.fromJson(stockItems).items;
     String sub(String id) => stockItemSub(rows.firstWhere((r) => r.id == id));
-    expect(sub('si-indomie'), 'Sold as Indomie · cost ₦8,500 · low at 10 · Dangote · order 46 cartons');
-    expect(sub('si-malt'), 'Sold as Malt, Malt, pack of 6 (6 a sale)', reason: 'uses said when more than one');
+    expect(sub('si-indomie'), 'Cost ₦8,500 · low at 10 · Dangote · order 46 cartons', reason: 'its own name not said again');
+    expect(sub('si-malt'), 'Sold as Malt, pack of 6 (6 a sale)', reason: 'uses said when more than one; its own name not said again');
     expect(sub('si-nylon'), 'Not sold · low at 50');
     expect(soldAsLine(rows.firstWhere((r) => r.id == 'si-shirt-l')), 'Sold as Ankara shirt, L', reason: 'a size with its product');
     final grouped = stockRows(rows);
@@ -180,7 +180,7 @@ void main() {
     expect(find.text('Terminal sales with no items'), findsOneWidget);
     expect(find.text('2 cartons Indomie'), findsOneWidget);
     expect(find.text('Running low'), findsOneWidget);
-    expect(find.text('Order 2'), findsOneWidget, reason: 'the Low tile: Indomie and a shirt’s L');
+    expect(find.text('Low: order 2'), findsOneWidget, reason: 'the Low row: Indomie and a shirt’s L');
     expect(find.text('4 cartons'), findsNWidgets(2), reason: 'low, and among the items');
     expect(find.text('Rice: received +20'), findsOneWidget);
   });
@@ -268,7 +268,7 @@ void main() {
     final sent = await open(t);
     expect(find.text('This month: 40 in, 30 sold, 3 lost (₦25,500 at cost). Lost most: Indomie (3, ₦25,500).'), findsOneWidget);
     expect(find.text('CT-1 · 2 items, every item'), findsOneWidget);
-    expect(find.text('₦25,500 missing'), findsNWidgets(2), reason: 'the last count’s tile, and the count');
+    expect(find.text('₦25,500 missing'), findsOneWidget, reason: 'the latest count; the last count\'s row has the figure, and missing under it');
     sent.clear();
     await t.tap(find.bySemanticsLabel('Count the shelf'));
     await t.pumpAndSettle();
@@ -439,8 +439,8 @@ void main() {
     final items = find.byKey(const ValueKey('items'));
     Finder inItems(String s) => find.descendant(of: items, matching: find.text(s));
     expect(find.text('What you count'), findsOneWidget);
-    expect(inItems('Sold as Indomie · cost ₦8,500 · low at 10 · Dangote · order 46 cartons'), findsOneWidget);
-    expect(inItems('Sold as Malt, Malt, pack of 6 (6 a sale)'), findsOneWidget);
+    expect(inItems('Cost ₦8,500 · low at 10 · Dangote · order 46 cartons'), findsOneWidget);
+    expect(inItems('Sold as Malt, pack of 6 (6 a sale)'), findsOneWidget);
     expect(inItems('Not sold · low at 50'), findsOneWidget);
     expect(inItems('200 bags'), findsOneWidget);
     // A product's sizes, grouped under it.

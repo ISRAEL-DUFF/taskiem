@@ -61,6 +61,49 @@ squares or cards. Red is only for danger (a leak, a failure, Delete).
 - `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
 - The bottom bar: the open tab's icon on a `chipOn` pill.
 
+### Simple pages (3 December 2026)
+
+Drawn and agreed with the founder on Money and Stock, then the rule for
+every business page: **nothing that a page shows is left out**; only how it
+is shown is simpler.
+
+- The page's one figure on top, left as everything else, its label and what
+  it is on one line, its notes on one line under it.
+- Every other figure is a row (`TkListRow`), its figure at the end: no
+  floating pairs of figures, no tiles. What needs the person goes first,
+  under **Needs a look**.
+- One filled button on a page (`TkCta`: Record a sale). Every other action
+  is green words (`TkTextButton`: Say, Order them, Count the shelf), at a
+  row's end or a section label's.
+- A state is words, not a pill: grey when all is well (Successful, Paid),
+  orange or red only when there is something to do (Low, Pending, Missing,
+  Overdue, Failed).
+- No chevrons on rows, as WhatsApp's.
+- A line under a row says no more than its name does not ("Cost ₦8,500 ·
+  low at 10", not "Sold as Indomie" under Indomie).
+
+### Large figures (3 December 2026)
+
+A money app shows billions; agreed with the founder:
+
+- **The page's top figure** is whole, kobo and all, on one line; it shrinks
+  to fit, never cut.
+- **A summary** (a period's total, a label's spend, a channel's money in, a
+  row on Today, stock at cost): `TkListRow(amountKobo:, summary: true)`.
+  Whole when it fits; when it does not, short (`nairaShort`: three figures,
+  cut, never rounded up across a unit: ₦2.48bn, ₦450m, ₦12.4m, ₦999k), and
+  then **every summary in its section** is short, so figures side by side
+  read alike. The exact figure is a tap away and in what a screen reader
+  says.
+- **A record** (a payment, a transaction, an invoice, a bill, a sale, a
+  payslip line, what someone owes): `TkListRow(amountKobo:)`. **Always
+  whole, never short, never cut.** The words beside it give way; when it
+  would leave them less than about half the row, it goes under them, whole
+  (and at the largest text, if wider than the row, it shrinks to fit).
+- Short forms elsewhere only on chart axes and keys.
+- `test/big_figures_test.dart` checks it on a 340 px phone at the usual and
+  the largest text; `test/calm_test.dart` fails on a money figure cut with "…".
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

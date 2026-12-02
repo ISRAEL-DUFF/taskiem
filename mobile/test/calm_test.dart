@@ -86,6 +86,10 @@ void main() {
     expect(found(RegExp(r'TkIcon\([^)]*color: const Color\(0xFFFFFFFF\)'), (_) => true).where((x) => !allowed.contains(x.split(':').first)), isEmpty);
   });
 
+  test('no money figure cut with "…" (a summary is short, a record whole: big_figures_test)', () {
+    expect(found(RegExp(r'Text\(\s*(?:naira|compactNaira)\([^;]{0,160}?overflow: TextOverflow\.ellipsis', dotAll: true), (_) => true), isEmpty);
+  });
+
   test('no more colours typed in than when calm was done', () {
     final n = pages.values.fold(0, (a, s) => a + RegExp(r'Color\(0x').allMatches(s).length);
     expect(n, lessThanOrEqualTo(_typedColoursAtMost), reason: 'a colour for a page belongs in the theme (TkLook, the tokens)');

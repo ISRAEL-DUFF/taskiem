@@ -243,8 +243,7 @@ void main() {
     expect(find.text('₦50,000'), findsWidgets);
     expect(find.text('₦1,000 more coming in'), findsOneWidget);
     expect(find.text('₦38,000'), findsOneWidget, reason: 'the net');
-    expect(find.text('Net today'), findsOneWidget, reason: 'once "Kept today"');
-    expect(find.text('Money in − money out'), findsOneWidget);
+    expect(find.text('Net today · money in less money out'), findsOneWidget, reason: 'once "Kept today"; what it is said with it, on one line (calm)');
     expect(find.bySemanticsLabel('Back to Wallet'), findsOneWidget, reason: 'pushed from the Wallet’s Money button');
     expect(find.text('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
     expect(find.text('9900 000 001'), findsNothing, reason: 'the wallet’s card is on the Wallet');

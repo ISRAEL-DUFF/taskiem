@@ -36,7 +36,8 @@ Widget _pressable({required Widget child, VoidCallback? onTap, String? label, do
 /// The card a page opens with: the panel's colour, rounder than the rest,
 /// and in the dark a faint lime light at its top left.
 class TkTopCard extends StatelessWidget {
-  const TkTopCard({super.key, required this.child, this.onTap, this.semanticsLabel, this.padding = const EdgeInsets.all(16)});
+  const TkTopCard({super.key, required this.child, this.onTap, this.semanticsLabel, this.padding = const EdgeInsets.fromLTRB(4, 4, 4, 4)});
+  // Calm: flat on the page, so its words line up with the labels around it.
   final Widget child;
   final VoidCallback? onTap;
   final String? semanticsLabel;
