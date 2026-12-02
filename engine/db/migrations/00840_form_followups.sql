@@ -539,7 +539,7 @@ DROP FUNCTION taskiem_public_form_restore_ok(bytea);
 DROP FUNCTION taskiem_public_form_stop(bytea);
 DROP FUNCTION taskiem_public_form_followups(uuid);
 
--- L0's functions, as 00800 left them.
+-- L0's functions, as 00830 left them.
 DROP FUNCTION taskiem_form_left_followed(uuid, uuid, bytea, timestamptz, text);
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_form_left_followed(p_tenant uuid, p_id uuid, p_token_hash bytea, p_at timestamptz)
