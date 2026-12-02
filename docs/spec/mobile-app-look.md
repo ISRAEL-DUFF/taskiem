@@ -121,8 +121,9 @@ and agreed, calm still:
   red, Reversed grey, To match orange). No chevrons, no pills.
 - **Transactions**: the search, All / Money in / Money out chips, money in
   and out on one soft panel split in two (`txInOut`), "Net … · N
-  transactions" and what is pending under it, then the rows **by day**,
-  each day's heading with its net; a row under a day says only its time.
+  transactions" and what is pending under it, then the rows in **one
+  run**: no Today / Yesterday headings (the founder's call), each row
+  says its own day and time.
 - **One transaction, a receipt**: a round mark (tick, clock, cross), "Money
   in · <what>", the amount large and signed, its state, the date; the
   details on a soft panel; Show who paid in words; what it paid for; what

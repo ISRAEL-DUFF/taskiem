@@ -204,13 +204,12 @@ String shownReference(String? ref) => ref == null || _internalReference.hasMatch
 /// A row's line: the time, the account, the reference, what it counts
 /// towards: "10:00 · Paystack (main) · P-1 · invoice INV-0104".
 ///
-/// Under a day heading ([dayShown]) only the time; on a row that says
-/// "To match" as its state ([matchShown]) not again.
-String txSub(Movement m, DateTime now, {bool dayShown = false, bool matchShown = false}) {
+/// On a row that says "To match" as its state ([matchShown]) not again.
+String txSub(Movement m, DateTime now, {bool matchShown = false}) {
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final ref = shownReference(m.reference);
   final parts = <String>[
-    dayShown ? lagosTime(m.when.toUtc().toIso8601String()) : txStamp(m.when, now),
+    txStamp(m.when, now),
     if (title != kindWords(m.kind)) kindWords(m.kind),
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
@@ -321,11 +320,11 @@ String txWhen(DateTime when) {
 /// One transaction as a row of a list (Transactions, the Wallet's
 /// recent ones): which way it went, who or what, the time and reference,
 /// the amount signed (money in in the lime's ink) and its status.
-Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap, bool dayShown = false}) {
+Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap}) {
   final s = txMoneyStatus(m.status);
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
-  final sub = txSub(m, now, dayShown: dayShown, matchShown: m.toMatch && m.status == 'settled');
+  final sub = txSub(m, now, matchShown: m.toMatch && m.status == 'settled');
   final into = m.direction == 'in';
   // A bank app's row (docs/spec/mobile-app-look.md, "Money pages"): its state
   // said only when it is not plain success; one waiting to be matched says so.
@@ -537,19 +536,12 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
                   : 'Money in and out shows here as it moves.',
               action: _f.narrowed || _f.period != 'all' ? TkSmallButton(label: 'Clear filters', raised: true, onPressed: _clear) : null,
             ),
-          // By day, as a bank app's: Today, Yesterday, 28 Nov, each day's
-          // net at its end.
+          // One run, as on main: each row says its own day; no day headings.
           if (rows != null && rows.isNotEmpty)
-            for (final d in txByDay(rows, now))
-              TkSection(
-                title: d.day,
-                inset: 60,
-                trailing: Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text(signedNaira(txNet(d.rows)), style: tkText(size: 13.5, weight: 500, color: t.muted).copyWith(fontFeatures: tkTabular)),
-                ),
-                children: [for (final m in d.rows) txRow(context, m, now: now, dayShown: true, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
-              ),
+            TkSection(
+              inset: 60,
+              children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+            ),
           if (_next != null && rows != null)
             Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
           if (rows != null && rows.isNotEmpty && _next == null)
