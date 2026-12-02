@@ -1,0 +1,2778 @@
+{
+ "about": "Every Nigerian institution a transfer can go to, from a payments provider's bank list; written by tools/banklist, do not edit by hand.",
+ "updated": "2026-12-02",
+ "banks": [
+  {
+   "code": "000019",
+   "name": "Enterprise Bank"
+  },
+  {
+   "code": "000025",
+   "name": "Titan Trust Bank"
+  },
+  {
+   "code": "000026",
+   "name": "Taj Bank Limited"
+  },
+  {
+   "code": "000027",
+   "name": "Globus Bank"
+  },
+  {
+   "code": "000029",
+   "name": "Lotus Bank"
+  },
+  {
+   "code": "000030",
+   "name": "Parallex Bank"
+  },
+  {
+   "code": "000031",
+   "name": "PremiumTrust Bank"
+  },
+  {
+   "code": "000034",
+   "name": "Signature Bank"
+  },
+  {
+   "code": "000036",
+   "name": "Optimus Bank"
+  },
+  {
+   "code": "000037",
+   "name": "Alternative Bank Limited"
+  },
+  {
+   "code": "000041",
+   "name": "Alpha Morgan Bank"
+  },
+  {
+   "code": "000042",
+   "name": "Tatum Bank"
+  },
+  {
+   "code": "010025",
+   "name": "KongaPay"
+  },
+  {
+   "code": "011",
+   "name": "First Bank PLC"
+  },
+  {
+   "code": "023",
+   "name": "Citi Bank"
+  },
+  {
+   "code": "032",
+   "name": "Union Bank PLC"
+  },
+  {
+   "code": "033",
+   "name": "United Bank for Africa"
+  },
+  {
+   "code": "035",
+   "name": "Wema Bank PLC"
+  },
+  {
+   "code": "044",
+   "name": "Access Bank"
+  },
+  {
+   "code": "050",
+   "name": "EcoBank PLC"
+  },
+  {
+   "code": "050001",
+   "name": "County Finance Ltd"
+  },
+  {
+   "code": "050002",
+   "name": "Fewchore Finance Company Limited"
+  },
+  {
+   "code": "050003",
+   "name": "Sagegrey Finance Limited"
+  },
+  {
+   "code": "050004",
+   "name": "Newedge Finance Ltd"
+  },
+  {
+   "code": "050005",
+   "name": "Aaa Finance"
+  },
+  {
+   "code": "050006",
+   "name": "Branch International Finance Company Limited"
+  },
+  {
+   "code": "050007",
+   "name": "Tekla Finance Ltd"
+  },
+  {
+   "code": "050008",
+   "name": "Simple Finance Limited"
+  },
+  {
+   "code": "050009",
+   "name": "Fast Credit"
+  },
+  {
+   "code": "050010",
+   "name": "Fundquest Financial Services LTD"
+  },
+  {
+   "code": "050012",
+   "name": "Enco Finance"
+  },
+  {
+   "code": "050013",
+   "name": "Dignity Finance"
+  },
+  {
+   "code": "050014",
+   "name": "Trinity Financial Services Limited"
+  },
+  {
+   "code": "050019",
+   "name": "Zedvance Finance Limited"
+  },
+  {
+   "code": "050020",
+   "name": "Vale Finance Limited"
+  },
+  {
+   "code": "050021",
+   "name": "Poder finance"
+  },
+  {
+   "code": "050022",
+   "name": "FirstMarina Trust Finance"
+  },
+  {
+   "code": "050024",
+   "name": "Sciart Finance"
+  },
+  {
+   "code": "050030",
+   "name": "Northquest Finance"
+  },
+  {
+   "code": "050033",
+   "name": "Gadol Finance"
+  },
+  {
+   "code": "050034",
+   "name": "Evib Finance"
+  },
+  {
+   "code": "050035",
+   "name": "Whitecrust Finance"
+  },
+  {
+   "code": "050036",
+   "name": "Spring SKY Finance"
+  },
+  {
+   "code": "050043",
+   "name": "CEVIANT FINANCE Limited"
+  },
+  {
+   "code": "050045",
+   "name": "Amaanah Finance"
+  },
+  {
+   "code": "057",
+   "name": "Zenith bank PLC"
+  },
+  {
+   "code": "058",
+   "name": "Guaranty Trust Bank"
+  },
+  {
+   "code": "060001",
+   "name": "Coronation Merchant Bank"
+  },
+  {
+   "code": "060002",
+   "name": "FBNQUEST Merchant Bank"
+  },
+  {
+   "code": "060003",
+   "name": "Nova Merchant Bank"
+  },
+  {
+   "code": "060004",
+   "name": "Greenwich Merchant Bank"
+  },
+  {
+   "code": "068",
+   "name": "Standard Chartered bank PLC"
+  },
+  {
+   "code": "070",
+   "name": "Fidelity Bank"
+  },
+  {
+   "code": "070001",
+   "name": "NPF MicroFinance Bank"
+  },
+  {
+   "code": "070002",
+   "name": "Fortis Microfinance Bank"
+  },
+  {
+   "code": "070006",
+   "name": "Covenant Microfinance Bank"
+  },
+  {
+   "code": "070007",
+   "name": "Omoluabi savings and loans"
+  },
+  {
+   "code": "070008",
+   "name": "Page Financials"
+  },
+  {
+   "code": "070009",
+   "name": "Gateway Mortgage Bank"
+  },
+  {
+   "code": "070010",
+   "name": "Abbey Mortgage Bank"
+  },
+  {
+   "code": "070011",
+   "name": "Refuge Mortgage Bank"
+  },
+  {
+   "code": "070012",
+   "name": "Lagos Building Investment Company"
+  },
+  {
+   "code": "070013",
+   "name": "Platinum Mortgage Bank"
+  },
+  {
+   "code": "070014",
+   "name": "First Generation Mortgage Bank"
+  },
+  {
+   "code": "070015",
+   "name": "Brent Mortgage Bank"
+  },
+  {
+   "code": "070016",
+   "name": "Infinity Trust Mortgage Bank"
+  },
+  {
+   "code": "070017",
+   "name": "Haggai Mortgage Bank Limited"
+  },
+  {
+   "code": "070019",
+   "name": "Mayfresh Mortgage Bank"
+  },
+  {
+   "code": "070021",
+   "name": "Coop Mortgage Bank"
+  },
+  {
+   "code": "070022",
+   "name": "Stb Mortgage Bank"
+  },
+  {
+   "code": "070023",
+   "name": "Delta Trust Mortgage Bank"
+  },
+  {
+   "code": "070024",
+   "name": "Homebase Mortgage"
+  },
+  {
+   "code": "070025",
+   "name": "Akwa Savings & Loans Limited"
+  },
+  {
+   "code": "070026",
+   "name": "Fha Mortgage Bank Ltd"
+  },
+  {
+   "code": "070030",
+   "name": "Adamawa Mortgage Bank"
+  },
+  {
+   "code": "076",
+   "name": "Polaris bank"
+  },
+  {
+   "code": "080002",
+   "name": "Tajwallet"
+  },
+  {
+   "code": "080003",
+   "name": "Summit Bank"
+  },
+  {
+   "code": "082",
+   "name": "Keystone Bank"
+  },
+  {
+   "code": "090001",
+   "name": "ASO Savings & Loans"
+  },
+  {
+   "code": "090003",
+   "name": "Jubilee-Life Mortgage Bank"
+  },
+  {
+   "code": "090004",
+   "name": "Parralex Microfinance bank"
+  },
+  {
+   "code": "090005",
+   "name": "Trustbond Mortgage Bank"
+  },
+  {
+   "code": "090006",
+   "name": "SafeTrust"
+  },
+  {
+   "code": "090097",
+   "name": "Ekondo MFB"
+  },
+  {
+   "code": "090107",
+   "name": "Firsttrust Mortgage Bank"
+  },
+  {
+   "code": "090108",
+   "name": "New Prudential Bank"
+  },
+  {
+   "code": "090110",
+   "name": "VFD Microfinance Bank"
+  },
+  {
+   "code": "090112",
+   "name": "Seed Capital Microfinance Bank"
+  },
+  {
+   "code": "090113",
+   "name": "Microvis Microfinance Bank"
+  },
+  {
+   "code": "090114",
+   "name": "Empire trust MFB"
+  },
+  {
+   "code": "090115",
+   "name": "IBANK Microfinance Bank"
+  },
+  {
+   "code": "090116",
+   "name": "Amml MFB"
+  },
+  {
+   "code": "090117",
+   "name": "Boctrust Microfinance Bank"
+  },
+  {
+   "code": "090118",
+   "name": "IBILE Microfinance Bank"
+  },
+  {
+   "code": "090119",
+   "name": "Ohafia Microfinance Bank"
+  },
+  {
+   "code": "090120",
+   "name": "Wetland Microfinance Bank"
+  },
+  {
+   "code": "090121",
+   "name": "Hasal Microfinance Bank"
+  },
+  {
+   "code": "090122",
+   "name": "Gowans Microfinance Bank"
+  },
+  {
+   "code": "090123",
+   "name": "Verite Microfinance Bank"
+  },
+  {
+   "code": "090124",
+   "name": "Xslnce Microfinance Bank"
+  },
+  {
+   "code": "090125",
+   "name": "Regent Microfinance Bank"
+  },
+  {
+   "code": "090126",
+   "name": "Fidfund Microfinance Bank"
+  },
+  {
+   "code": "090127",
+   "name": "BC Kash Microfinance Bank"
+  },
+  {
+   "code": "090128",
+   "name": "Ndiorah Microfinance Bank"
+  },
+  {
+   "code": "090129",
+   "name": "Money Trust Microfinance Bank"
+  },
+  {
+   "code": "090130",
+   "name": "Consumer Microfinance Bank"
+  },
+  {
+   "code": "090131",
+   "name": "Allworkers Microfinance Bank"
+  },
+  {
+   "code": "090132",
+   "name": "Richway Microfinance Bank"
+  },
+  {
+   "code": "090133",
+   "name": "AL-Barakah Microfinance Bank"
+  },
+  {
+   "code": "090134",
+   "name": "Accion Microfinance Bank"
+  },
+  {
+   "code": "090135",
+   "name": "Personal Trust Microfinance Bank"
+  },
+  {
+   "code": "090136",
+   "name": "Baobab Microfinance Bank"
+  },
+  {
+   "code": "090137",
+   "name": "PecanTrust Microfinance Bank"
+  },
+  {
+   "code": "090138",
+   "name": "Royal Exchange Microfinance Bank"
+  },
+  {
+   "code": "090139",
+   "name": "Visa Microfinance Bank"
+  },
+  {
+   "code": "090140",
+   "name": "Sagamu Microfinance Bank"
+  },
+  {
+   "code": "090141",
+   "name": "Chikum Microfinance Bank"
+  },
+  {
+   "code": "090142",
+   "name": "Yes Microfinance Bank"
+  },
+  {
+   "code": "090143",
+   "name": "Apeks Microfinance Bank"
+  },
+  {
+   "code": "090144",
+   "name": "CIT Microfinance Bank"
+  },
+  {
+   "code": "090145",
+   "name": "Fullrange Microfinance Bank"
+  },
+  {
+   "code": "090146",
+   "name": "Trident Microfinance Bank"
+  },
+  {
+   "code": "090147",
+   "name": "Hackman Microfinance Bank"
+  },
+  {
+   "code": "090148",
+   "name": "Bowen Microfinance Bank"
+  },
+  {
+   "code": "090149",
+   "name": "IRL Microfinance Bank"
+  },
+  {
+   "code": "090150",
+   "name": "Virtue Microfinance Bank"
+  },
+  {
+   "code": "090151",
+   "name": "Mutual Trust Microfinance Bank"
+  },
+  {
+   "code": "090152",
+   "name": "Nagarta Microfinance Bank"
+  },
+  {
+   "code": "090153",
+   "name": "FFS Microfinance Bank"
+  },
+  {
+   "code": "090154",
+   "name": "CEMCS Microfinance Bank"
+  },
+  {
+   "code": "090155",
+   "name": "La Fayette Microfinance Bank"
+  },
+  {
+   "code": "090156",
+   "name": "e-Barcs Microfinance Bank"
+  },
+  {
+   "code": "090157",
+   "name": "Infinity Microfinance Bank"
+  },
+  {
+   "code": "090158",
+   "name": "Futo Microfinance Bank"
+  },
+  {
+   "code": "090159",
+   "name": "Credit Afrique Microfinance Bank"
+  },
+  {
+   "code": "090160",
+   "name": "Addosser Microfinance Bank"
+  },
+  {
+   "code": "090161",
+   "name": "Okpoga Microfinance Bank"
+  },
+  {
+   "code": "090162",
+   "name": "Stanford Microfinance Bank"
+  },
+  {
+   "code": "090163",
+   "name": "First Multiple Microfinance Bank"
+  },
+  {
+   "code": "090164",
+   "name": "First Royal Microfinance Bank"
+  },
+  {
+   "code": "090165",
+   "name": "Petra Microfinance Bank"
+  },
+  {
+   "code": "090166",
+   "name": "Eso-E Microfinance Bank"
+  },
+  {
+   "code": "090167",
+   "name": "Daylight Microfinance Bank"
+  },
+  {
+   "code": "090168",
+   "name": "Gashua Microfinance Bank"
+  },
+  {
+   "code": "090169",
+   "name": "Alpha Kapital Microfinance Bank"
+  },
+  {
+   "code": "090170",
+   "name": "Rahama Microfinance Bank"
+  },
+  {
+   "code": "090171",
+   "name": "Mainstreet Microfinance Bank"
+  },
+  {
+   "code": "090172",
+   "name": "Astrapolaris Microfinance Bank"
+  },
+  {
+   "code": "090173",
+   "name": "Reliance Microfinance Bank"
+  },
+  {
+   "code": "090174",
+   "name": "Malachy Microfinance Bank"
+  },
+  {
+   "code": "090175",
+   "name": "Rubies Microfinance Bank"
+  },
+  {
+   "code": "090176",
+   "name": "Bosak Microfinance Bank"
+  },
+  {
+   "code": "090177",
+   "name": "Lapo Microfinance Bank"
+  },
+  {
+   "code": "090178",
+   "name": "GreenBank Microfinance Bank"
+  },
+  {
+   "code": "090179",
+   "name": "FAST Microfinance Bank"
+  },
+  {
+   "code": "090180",
+   "name": "AMJU Unique Microfinance Bank"
+  },
+  {
+   "code": "090181",
+   "name": "Balogun Fulani Microfinance Bank"
+  },
+  {
+   "code": "090182",
+   "name": "Standard Microfinance Bank"
+  },
+  {
+   "code": "090186",
+   "name": "Girei Microfinance Bank"
+  },
+  {
+   "code": "090188",
+   "name": "Baines Credit Microfinance Bank"
+  },
+  {
+   "code": "090189",
+   "name": "Esan Microfinance Bank"
+  },
+  {
+   "code": "090190",
+   "name": "Mutual Benefits Microfinance Bank"
+  },
+  {
+   "code": "090191",
+   "name": "KCMB Microfinance Bank"
+  },
+  {
+   "code": "090192",
+   "name": "Midland Microfinance Bank"
+  },
+  {
+   "code": "090193",
+   "name": "Unical Microfinance Bank"
+  },
+  {
+   "code": "090194",
+   "name": "NIRSAL Microfinance Bank"
+  },
+  {
+   "code": "090195",
+   "name": "Grooming Microfinance Bank"
+  },
+  {
+   "code": "090196",
+   "name": "Pennywise Microfinance Bank"
+  },
+  {
+   "code": "090197",
+   "name": "ABU Microfinance Bank"
+  },
+  {
+   "code": "090198",
+   "name": "RenMoney Microfinance Bank"
+  },
+  {
+   "code": "090201",
+   "name": "Xpress Payments"
+  },
+  {
+   "code": "090202",
+   "name": "Accelerex Network"
+  },
+  {
+   "code": "090205",
+   "name": "New Dawn Microfinance Bank"
+  },
+  {
+   "code": "090211",
+   "name": "Itex Integrated Services Limited"
+  },
+  {
+   "code": "090251",
+   "name": "UNN MFB"
+  },
+  {
+   "code": "090252",
+   "name": "Yobe Microfinance Bank"
+  },
+  {
+   "code": "090254",
+   "name": "Coalcamp Microfinance Bank"
+  },
+  {
+   "code": "090258",
+   "name": "Imo State Microfinance Bank"
+  },
+  {
+   "code": "090259",
+   "name": "Alekun Microfinance Bank"
+  },
+  {
+   "code": "090260",
+   "name": "Above Only Microfinance Bank"
+  },
+  {
+   "code": "090261",
+   "name": "Quickfund Microfinance Bank"
+  },
+  {
+   "code": "090262",
+   "name": "Stellas Microfinance Bank"
+  },
+  {
+   "code": "090263",
+   "name": "Navy Microfinance Bank"
+  },
+  {
+   "code": "090264",
+   "name": "Auchi Microfinance Bank"
+  },
+  {
+   "code": "090265",
+   "name": "Lovonus Microfinance Bank"
+  },
+  {
+   "code": "090266",
+   "name": "Uniben Microfinance Bank"
+  },
+  {
+   "code": "090267",
+   "name": "Kuda"
+  },
+  {
+   "code": "090268",
+   "name": "Adeyemi College Staff Microfinance Bank"
+  },
+  {
+   "code": "090269",
+   "name": "Greenville Microfinance Bank"
+  },
+  {
+   "code": "090270",
+   "name": "AB Microfinance Bank"
+  },
+  {
+   "code": "090271",
+   "name": "Lavender Microfinance Bank"
+  },
+  {
+   "code": "090272",
+   "name": "Olabisi Onabanjo University Microfinance Bank"
+  },
+  {
+   "code": "090273",
+   "name": "Emeralds Microfinance Bank"
+  },
+  {
+   "code": "090274",
+   "name": "Prestige Microfinance Bank"
+  },
+  {
+   "code": "090275",
+   "name": "Bankit MFB"
+  },
+  {
+   "code": "090276",
+   "name": "Trustfund Microfinance Bank"
+  },
+  {
+   "code": "090277",
+   "name": "Al-Hayat Microfinance Bank"
+  },
+  {
+   "code": "090278",
+   "name": "Glory Microfinance Bank"
+  },
+  {
+   "code": "090279",
+   "name": "Ikire Microfinance Bank"
+  },
+  {
+   "code": "090280",
+   "name": "Megapraise Microfinance Bank"
+  },
+  {
+   "code": "090281",
+   "name": "Mint-Finex MICROFINANCE BANK"
+  },
+  {
+   "code": "090282",
+   "name": "Arise Microfinance Bank"
+  },
+  {
+   "code": "090283",
+   "name": "Thrive Microfinance Bank"
+  },
+  {
+   "code": "090285",
+   "name": "First Option Microfinance Bank"
+  },
+  {
+   "code": "090286",
+   "name": "Safe Haven MFB"
+  },
+  {
+   "code": "090287",
+   "name": "Assets Matrix Microfinance Bank"
+  },
+  {
+   "code": "090289",
+   "name": "Pillar Microfinance Bank"
+  },
+  {
+   "code": "090290",
+   "name": "Fct Microfinance Bank"
+  },
+  {
+   "code": "090291",
+   "name": "Halacredit Microfinance Bank"
+  },
+  {
+   "code": "090292",
+   "name": "Afekhafe Microfinance Bank"
+  },
+  {
+   "code": "090293",
+   "name": "Brethren Microfinance Bank"
+  },
+  {
+   "code": "090294",
+   "name": "Eagle Flight Microfinance Bank"
+  },
+  {
+   "code": "090295",
+   "name": "Omiye Microfinance Bank"
+  },
+  {
+   "code": "090296",
+   "name": "Polyuwanna Microfinance Bank"
+  },
+  {
+   "code": "090297",
+   "name": "Alert Microfinance Bank"
+  },
+  {
+   "code": "090298",
+   "name": "Federalpoly Nasarawa MFB"
+  },
+  {
+   "code": "090299",
+   "name": "Kontagora Microfinance Bank"
+  },
+  {
+   "code": "090302",
+   "name": "Sunbeam Microfinance Bank"
+  },
+  {
+   "code": "090303",
+   "name": "Purplemoney Microfinance Bank"
+  },
+  {
+   "code": "090304",
+   "name": "Evangel Microfinance Bank"
+  },
+  {
+   "code": "090305",
+   "name": "Sulsap Microfinance Bank"
+  },
+  {
+   "code": "090307",
+   "name": "Aramoko Microfinance Bank"
+  },
+  {
+   "code": "090308",
+   "name": "Brightway Microfinance Bank"
+  },
+  {
+   "code": "090310",
+   "name": "Edfin Microfinance Bank"
+  },
+  {
+   "code": "090315",
+   "name": "U And C Microfinance Bank"
+  },
+  {
+   "code": "090316",
+   "name": "Bayero Microfinance Bank"
+  },
+  {
+   "code": "090317",
+   "name": "PatrickGold Microfinance Bank"
+  },
+  {
+   "code": "090318",
+   "name": "FUD MFB"
+  },
+  {
+   "code": "090319",
+   "name": "Bonghe Microfinance Bank"
+  },
+  {
+   "code": "090320",
+   "name": "Kadpoly Microfinance Bank"
+  },
+  {
+   "code": "090321",
+   "name": "Mayfair Microfinance Bank"
+  },
+  {
+   "code": "090322",
+   "name": "Rephidim Microfinance Bank"
+  },
+  {
+   "code": "090323",
+   "name": "Mainland Microfinance Bank"
+  },
+  {
+   "code": "090324",
+   "name": "Ikenne Microfinance Bank"
+  },
+  {
+   "code": "090325",
+   "name": "Sparkle"
+  },
+  {
+   "code": "090326",
+   "name": "Balogun Gambari Microfinance Bank"
+  },
+  {
+   "code": "090327",
+   "name": "Trust Microfinance Bank"
+  },
+  {
+   "code": "090328",
+   "name": "Eyowo MFB"
+  },
+  {
+   "code": "090329",
+   "name": "Neptune Microfinance Bank"
+  },
+  {
+   "code": "090330",
+   "name": "Fame Microfinance Bank"
+  },
+  {
+   "code": "090331",
+   "name": "Unaab Microfinance Bank"
+  },
+  {
+   "code": "090332",
+   "name": "Evergreen Microfinance Bank"
+  },
+  {
+   "code": "090333",
+   "name": "Oche Microfinance Bank"
+  },
+  {
+   "code": "090335",
+   "name": "Grant MF Bank"
+  },
+  {
+   "code": "090336",
+   "name": "Bipc Microfinance Bank"
+  },
+  {
+   "code": "090337",
+   "name": "Iyeru Okin Microfinance Bank Ltd"
+  },
+  {
+   "code": "090338",
+   "name": "Uniuyo Microfinance Bank"
+  },
+  {
+   "code": "090339",
+   "name": "Sincere MFB"
+  },
+  {
+   "code": "090340",
+   "name": "Stockcorp Microfinance Bank"
+  },
+  {
+   "code": "090341",
+   "name": "Unilorin Microfinance Bank"
+  },
+  {
+   "code": "090343",
+   "name": "Citizen Trust Microfinance Bank Ltd"
+  },
+  {
+   "code": "090345",
+   "name": "Oau Microfinance Bank Ltd"
+  },
+  {
+   "code": "090346",
+   "name": "Ours MFB"
+  },
+  {
+   "code": "090349",
+   "name": "Nasarawa Microfinance Bank"
+  },
+  {
+   "code": "090350",
+   "name": "Illorin Microfinance Bank"
+  },
+  {
+   "code": "090352",
+   "name": "Jessefield Microfinance Bank"
+  },
+  {
+   "code": "090353",
+   "name": "Isuofia Microfinance Bank"
+  },
+  {
+   "code": "090356",
+   "name": "Nsukka Microfinance Bank"
+  },
+  {
+   "code": "090360",
+   "name": "Cashconnect Microfinance Bank"
+  },
+  {
+   "code": "090362",
+   "name": "Molusi Microfinance Bank"
+  },
+  {
+   "code": "090363",
+   "name": "Headway Microfinance Bank"
+  },
+  {
+   "code": "090364",
+   "name": "Nuture Microfinance Bank"
+  },
+  {
+   "code": "090365",
+   "name": "Corestep Microfinance Bank"
+  },
+  {
+   "code": "090366",
+   "name": "Firmus MFB"
+  },
+  {
+   "code": "090369",
+   "name": "Seedvest Microfinance Bank"
+  },
+  {
+   "code": "090370",
+   "name": "Ilasan Microfinance Bank"
+  },
+  {
+   "code": "090371",
+   "name": "Agosasa Microfinance Bank"
+  },
+  {
+   "code": "090372",
+   "name": "Legend Microfinance Bank"
+  },
+  {
+   "code": "090373",
+   "name": "Tf Microfinance Bank"
+  },
+  {
+   "code": "090374",
+   "name": "Coastline Microfinance Bank"
+  },
+  {
+   "code": "090376",
+   "name": "Apple Microfinance Bank"
+  },
+  {
+   "code": "090377",
+   "name": "Isaleoyo Microfinance Bank"
+  },
+  {
+   "code": "090378",
+   "name": "New Golden Pastures Microfinance Bank"
+  },
+  {
+   "code": "090379",
+   "name": "Peniel Microfinance Bank Ltd"
+  },
+  {
+   "code": "090380",
+   "name": "Kredi Money Microfinance Bank"
+  },
+  {
+   "code": "090383",
+   "name": "Manny Microfinance bank"
+  },
+  {
+   "code": "090385",
+   "name": "Gti Microfinance Bank"
+  },
+  {
+   "code": "090386",
+   "name": "Interland Microfinance Bank"
+  },
+  {
+   "code": "090389",
+   "name": "Ek-Reliable Microfinance Bank"
+  },
+  {
+   "code": "090390",
+   "name": "Parkway Mf Bank"
+  },
+  {
+   "code": "090391",
+   "name": "Davodani Microfinance Bank"
+  },
+  {
+   "code": "090392",
+   "name": "Mozfin Microfinance Bank"
+  },
+  {
+   "code": "090393",
+   "name": "Bridgeway Microfinance Bank"
+  },
+  {
+   "code": "090394",
+   "name": "Amac Microfinance Bank"
+  },
+  {
+   "code": "090395",
+   "name": "Borgu Microfinance Bank"
+  },
+  {
+   "code": "090396",
+   "name": "Oscotech Microfinance Bank"
+  },
+  {
+   "code": "090397",
+   "name": "Chanelle Bank"
+  },
+  {
+   "code": "090398",
+   "name": "Federal Polytechnic Nekede Microfinance Bank"
+  },
+  {
+   "code": "090399",
+   "name": "Nwannegadi Microfinance Bank"
+  },
+  {
+   "code": "090400",
+   "name": "Finca Microfinance Bank"
+  },
+  {
+   "code": "090401",
+   "name": "Shepherd Trust Microfinance Bank"
+  },
+  {
+   "code": "090402",
+   "name": "Peace Microfinance Bank"
+  },
+  {
+   "code": "090403",
+   "name": "Uda Microfinance Bank"
+  },
+  {
+   "code": "090404",
+   "name": "Doje Microfinance Bank Limited"
+  },
+  {
+   "code": "090405",
+   "name": "Moniepoint Microfinance Bank"
+  },
+  {
+   "code": "090406",
+   "name": "Business Support Microfinance Bank"
+  },
+  {
+   "code": "090408",
+   "name": "Gmb Microfinance Bank"
+  },
+  {
+   "code": "090409",
+   "name": "Fcmb Microfinance Bank"
+  },
+  {
+   "code": "090410",
+   "name": "Maritime Microfinance Bank"
+  },
+  {
+   "code": "090411",
+   "name": "Giginya Microfinance Bank"
+  },
+  {
+   "code": "090412",
+   "name": "Preeminent Microfinance Bank"
+  },
+  {
+   "code": "090413",
+   "name": "Benysta Microfinance Bank"
+  },
+  {
+   "code": "090414",
+   "name": "Crutech Microfinance Bank"
+  },
+  {
+   "code": "090415",
+   "name": "Calabar Microfinance Bank"
+  },
+  {
+   "code": "090416",
+   "name": "Chibueze Microfinance Bank"
+  },
+  {
+   "code": "090417",
+   "name": "Imowo Microfinance Bank"
+  },
+  {
+   "code": "090418",
+   "name": "Highland Microfinance Bank"
+  },
+  {
+   "code": "090419",
+   "name": "Winview Bank"
+  },
+  {
+   "code": "090420",
+   "name": "Letshego MFB"
+  },
+  {
+   "code": "090421",
+   "name": "Izon Microfinance Bank"
+  },
+  {
+   "code": "090422",
+   "name": "Landgold Microfinance Bank"
+  },
+  {
+   "code": "090423",
+   "name": "MAUTECH Microfinance Bank"
+  },
+  {
+   "code": "090424",
+   "name": "Abucoop Microfinance Bank"
+  },
+  {
+   "code": "090425",
+   "name": "Banex Microfinance Bank"
+  },
+  {
+   "code": "090426",
+   "name": "Tangerine Bank"
+  },
+  {
+   "code": "090427",
+   "name": "Ebsu Microfinance Bank"
+  },
+  {
+   "code": "090428",
+   "name": "Ishie Microfinance Bank"
+  },
+  {
+   "code": "090429",
+   "name": "Crossriver Microfinance Bank"
+  },
+  {
+   "code": "090430",
+   "name": "Ilora Microfinance Bank"
+  },
+  {
+   "code": "090431",
+   "name": "Bluewhales Microfinance Bank"
+  },
+  {
+   "code": "090432",
+   "name": "Memphis Microfinance Bank"
+  },
+  {
+   "code": "090433",
+   "name": "Rigo Microfinance Bank"
+  },
+  {
+   "code": "090434",
+   "name": "Insight Microfinance Bank"
+  },
+  {
+   "code": "090435",
+   "name": "Links Microfinance Bank"
+  },
+  {
+   "code": "090436",
+   "name": "Spectrum Microfinance Bank"
+  },
+  {
+   "code": "090437",
+   "name": "Oakland Microfinance Bank"
+  },
+  {
+   "code": "090438",
+   "name": "Futminna Microfinance Bank"
+  },
+  {
+   "code": "090439",
+   "name": "Ibeto Microfinance Bank"
+  },
+  {
+   "code": "090440",
+   "name": "Cherish Microfinance Bank"
+  },
+  {
+   "code": "090441",
+   "name": "Giwa Microfinance Bank"
+  },
+  {
+   "code": "090443",
+   "name": "Rima Microfinance Bank"
+  },
+  {
+   "code": "090444",
+   "name": "Boi Mf Bank"
+  },
+  {
+   "code": "090445",
+   "name": "Capstone Mf Bank"
+  },
+  {
+   "code": "090446",
+   "name": "Support Mf Bank"
+  },
+  {
+   "code": "090448",
+   "name": "Moyofade Mf Bank"
+  },
+  {
+   "code": "090449",
+   "name": "REX Microfinance Bank"
+  },
+  {
+   "code": "090450",
+   "name": "Kwasu Mf Bank"
+  },
+  {
+   "code": "090451",
+   "name": "Atbu Microfinance Bank"
+  },
+  {
+   "code": "090452",
+   "name": "Unilag Microfinance Bank"
+  },
+  {
+   "code": "090453",
+   "name": "Uzondu Mf Bank"
+  },
+  {
+   "code": "090454",
+   "name": "Borstal Microfinance Bank"
+  },
+  {
+   "code": "090455",
+   "name": "Mkobo Microfinance Bank LTD"
+  },
+  {
+   "code": "090456",
+   "name": "Ospoly Microfinance Bank"
+  },
+  {
+   "code": "090459",
+   "name": "Nice Microfinance Bank"
+  },
+  {
+   "code": "090460",
+   "name": "Oluyole Microfinance Bank"
+  },
+  {
+   "code": "090461",
+   "name": "Uniibadan Microfinance Bank"
+  },
+  {
+   "code": "090462",
+   "name": "Monarch Microfinance Bank"
+  },
+  {
+   "code": "090463",
+   "name": "Rehoboth Microfinance Bank"
+  },
+  {
+   "code": "090464",
+   "name": "Unimaid Microfinance Bank"
+  },
+  {
+   "code": "090465",
+   "name": "Maintrust Microfinance Bank"
+  },
+  {
+   "code": "090466",
+   "name": "Yct Microfinance Bank"
+  },
+  {
+   "code": "090467",
+   "name": "Good Neighbours Microfinance Bank"
+  },
+  {
+   "code": "090468",
+   "name": "Olofin Owena Microfinance Bank"
+  },
+  {
+   "code": "090469",
+   "name": "Aniocha Microfinance Bank"
+  },
+  {
+   "code": "090470",
+   "name": "DOT Microfinance Bank"
+  },
+  {
+   "code": "090471",
+   "name": "Oluchukwu Microfinance Bank"
+  },
+  {
+   "code": "090472",
+   "name": "Caretaker Microfinance Bank"
+  },
+  {
+   "code": "090473",
+   "name": "Assets Microfinance Bank"
+  },
+  {
+   "code": "090474",
+   "name": "Verdant Microfinance Bank"
+  },
+  {
+   "code": "090475",
+   "name": "Giant Stride Microfinance Bank"
+  },
+  {
+   "code": "090476",
+   "name": "Anchorage Microfinance Bank"
+  },
+  {
+   "code": "090477",
+   "name": "Light Microfinance Bank"
+  },
+  {
+   "code": "090478",
+   "name": "Avuenegbe Microfinance Bank"
+  },
+  {
+   "code": "090479",
+   "name": "First Heritage Microfinance Bank"
+  },
+  {
+   "code": "090480",
+   "name": "Kolomoni Microfinance Bank"
+  },
+  {
+   "code": "090481",
+   "name": "Prisco Microfinance Bank"
+  },
+  {
+   "code": "090482",
+   "name": "Clearpay Microfinance Bank"
+  },
+  {
+   "code": "090483",
+   "name": "Ada Microfinance Bank"
+  },
+  {
+   "code": "090484",
+   "name": "Garki Microfinance Bank"
+  },
+  {
+   "code": "090485",
+   "name": "Safegate Microfinance Bank"
+  },
+  {
+   "code": "090486",
+   "name": "Fortress Microfinance Bank"
+  },
+  {
+   "code": "090487",
+   "name": "Kingdom College Microfinance Bank"
+  },
+  {
+   "code": "090488",
+   "name": "Ibu-Aje Microfinance"
+  },
+  {
+   "code": "090489",
+   "name": "Alvana Microfinance Bank"
+  },
+  {
+   "code": "090490",
+   "name": "Chukwunenye Microfinance Bank"
+  },
+  {
+   "code": "090491",
+   "name": "Nsuk Microfinance Bank"
+  },
+  {
+   "code": "090492",
+   "name": "Oraukwu Microfinance Bank"
+  },
+  {
+   "code": "090493",
+   "name": "Iperu Microfinance Bank"
+  },
+  {
+   "code": "090494",
+   "name": "Boji Boji Microfinance Bank"
+  },
+  {
+   "code": "090495",
+   "name": "Prospa Capital Microfinance Bank"
+  },
+  {
+   "code": "090496",
+   "name": "Radalpha Microfinance Bank"
+  },
+  {
+   "code": "090497",
+   "name": "Palmcoast Microfinance Bank"
+  },
+  {
+   "code": "090498",
+   "name": "Catland Microfinance Bank"
+  },
+  {
+   "code": "090499",
+   "name": "Pristine Divitis Microfinance Bank"
+  },
+  {
+   "code": "090500",
+   "name": "Gwong Microfinance Bank"
+  },
+  {
+   "code": "090501",
+   "name": "Boromu Microfinance Bank"
+  },
+  {
+   "code": "090502",
+   "name": "Shalom Microfinance Bank"
+  },
+  {
+   "code": "090503",
+   "name": "Projects Microfinance Bank"
+  },
+  {
+   "code": "090504",
+   "name": "Zikora Microfinance Bank"
+  },
+  {
+   "code": "090505",
+   "name": "Nigeria Prisons Microfinance Bank"
+  },
+  {
+   "code": "090506",
+   "name": "Solid Allianze Microfinance Bank"
+  },
+  {
+   "code": "090507",
+   "name": "Fims Microfinance Bank"
+  },
+  {
+   "code": "090508",
+   "name": "Borno Renaissance Microfinance Bank"
+  },
+  {
+   "code": "090509",
+   "name": "Capitalmetriq Swift Microfinance Bank"
+  },
+  {
+   "code": "090510",
+   "name": "Umunnachi Microfinance Bank"
+  },
+  {
+   "code": "090511",
+   "name": "Cloverleaf Microfinance Bank"
+  },
+  {
+   "code": "090512",
+   "name": "Bubayero Microfinance Bank"
+  },
+  {
+   "code": "090513",
+   "name": "Seap Microfinance Bank"
+  },
+  {
+   "code": "090514",
+   "name": "Umuchinemere Procredit Microfinance Bank"
+  },
+  {
+   "code": "090515",
+   "name": "Rima Growth Pathway Microfinance Bank"
+  },
+  {
+   "code": "090516",
+   "name": "Numo Microfinance Bank"
+  },
+  {
+   "code": "090517",
+   "name": "Uhuru Microfinance Bank"
+  },
+  {
+   "code": "090518",
+   "name": "Afemai Microfinance Bank"
+  },
+  {
+   "code": "090519",
+   "name": "Ibom Fadama Microfinance Bank"
+  },
+  {
+   "code": "090520",
+   "name": "Ic Global Microfinance Bank"
+  },
+  {
+   "code": "090521",
+   "name": "Foresight Microfinance Bank"
+  },
+  {
+   "code": "090523",
+   "name": "Chase Microfinance Bank"
+  },
+  {
+   "code": "090524",
+   "name": "Solidrock Microfinance Bank"
+  },
+  {
+   "code": "090525",
+   "name": "Triple A Microfinance Bank"
+  },
+  {
+   "code": "090526",
+   "name": "Crescent Microfinance Bank"
+  },
+  {
+   "code": "090527",
+   "name": "Ojokoro Microfinance Bank"
+  },
+  {
+   "code": "090528",
+   "name": "Mgbidi Microfinance Bank"
+  },
+  {
+   "code": "090529",
+   "name": "Bankly Microfinance Bank"
+  },
+  {
+   "code": "090530",
+   "name": "Confidence Microfinance Bank Ltd"
+  },
+  {
+   "code": "090531",
+   "name": "Aku Microfinance Bank"
+  },
+  {
+   "code": "090532",
+   "name": "Ibolo Microfinance Bank Ltd"
+  },
+  {
+   "code": "090534",
+   "name": "Polyibadan Microfinance Bank"
+  },
+  {
+   "code": "090535",
+   "name": "Nkpolu-Ust Microfinance"
+  },
+  {
+   "code": "090536",
+   "name": "Ikoyi-Osun Microfinance Bank"
+  },
+  {
+   "code": "090537",
+   "name": "Lobrem Microfinance Bank"
+  },
+  {
+   "code": "090538",
+   "name": "Blue Investments Microfinance Bank"
+  },
+  {
+   "code": "090539",
+   "name": "Enrich Microfinance Bank"
+  },
+  {
+   "code": "090540",
+   "name": "Aztec Microfinance Bank"
+  },
+  {
+   "code": "090541",
+   "name": "Excellent Microfinance Bank"
+  },
+  {
+   "code": "090542",
+   "name": "Otuo Microfinance Bank Ltd"
+  },
+  {
+   "code": "090543",
+   "name": "Iwoama Microfinance Bank"
+  },
+  {
+   "code": "090544",
+   "name": "Aspire Microfinance Bank Ltd"
+  },
+  {
+   "code": "090545",
+   "name": "Abulesoro Microfinance Bank Ltd"
+  },
+  {
+   "code": "090546",
+   "name": "Ijebu-Ife Microfinance Bank Ltd"
+  },
+  {
+   "code": "090547",
+   "name": "Rockshield Microfinance Bank"
+  },
+  {
+   "code": "090548",
+   "name": "Ally Microfinance Bank"
+  },
+  {
+   "code": "090549",
+   "name": "Kc Microfinance Bank"
+  },
+  {
+   "code": "090550",
+   "name": "Green Energy Microfinance Bank Ltd"
+  },
+  {
+   "code": "090551",
+   "name": "Fairmoney Microfinance Bank Ltd"
+  },
+  {
+   "code": "090552",
+   "name": "Ekimogun Microfinance Bank"
+  },
+  {
+   "code": "090553",
+   "name": "Consistent Trust Microfinance Bank Ltd"
+  },
+  {
+   "code": "090554",
+   "name": "Kayvee Microfinance Bank"
+  },
+  {
+   "code": "090555",
+   "name": "Bishopgate Microfinance Bank"
+  },
+  {
+   "code": "090556",
+   "name": "Egwafin Microfinance Bank Ltd"
+  },
+  {
+   "code": "090557",
+   "name": "Lifegate Microfinance Bank Ltd"
+  },
+  {
+   "code": "090558",
+   "name": "Shongom Microfinance Bank Ltd"
+  },
+  {
+   "code": "090559",
+   "name": "Shield Microfinance Bank Ltd"
+  },
+  {
+   "code": "090560",
+   "name": "Tanadi MFB (crust)"
+  },
+  {
+   "code": "090561",
+   "name": "Akuchukwu Microfinance Bank Ltd"
+  },
+  {
+   "code": "090562",
+   "name": "Cedar Microfinance Bank Ltd"
+  },
+  {
+   "code": "090563",
+   "name": "Balera Microfinance Bank Ltd"
+  },
+  {
+   "code": "090564",
+   "name": "Supreme Microfinance Bank Ltd"
+  },
+  {
+   "code": "090565",
+   "name": "Oke-Aro Oredegbe Microfinance Bank Ltd"
+  },
+  {
+   "code": "090566",
+   "name": "Okuku Microfinance Bank Ltd"
+  },
+  {
+   "code": "090567",
+   "name": "Orokam Microfinance Bank Ltd"
+  },
+  {
+   "code": "090568",
+   "name": "Broadview Microfinance Bank Ltd"
+  },
+  {
+   "code": "090569",
+   "name": "Qube Microfinance Bank Ltd"
+  },
+  {
+   "code": "090570",
+   "name": "Iyamoye Microfinance Bank Ltd"
+  },
+  {
+   "code": "090571",
+   "name": "Ilaro Poly Microfinance Bank Ltd"
+  },
+  {
+   "code": "090572",
+   "name": "Ewt Microfinance Bank"
+  },
+  {
+   "code": "090573",
+   "name": "Snow Microfinance Bank"
+  },
+  {
+   "code": "090574",
+   "name": "Goldman Microfinance Bank"
+  },
+  {
+   "code": "090575",
+   "name": "Firstmidas Microfinance Bank Ltd"
+  },
+  {
+   "code": "090576",
+   "name": "Octopus Microfinance Bank Ltd"
+  },
+  {
+   "code": "090578",
+   "name": "Iwade Microfinance Bank Ltd"
+  },
+  {
+   "code": "090579",
+   "name": "Gbede Microfinance Bank"
+  },
+  {
+   "code": "090580",
+   "name": "Otech Microfinance Bank Ltd"
+  },
+  {
+   "code": "090581",
+   "name": "Banc Corp Microfinance Bank"
+  },
+  {
+   "code": "090583",
+   "name": "Stateside MFB"
+  },
+  {
+   "code": "090584",
+   "name": "Island Microfinance Bank"
+  },
+  {
+   "code": "090586",
+   "name": "Gombe Microfinance Bank LTD"
+  },
+  {
+   "code": "090587",
+   "name": "Microbiz Microfinance Bank"
+  },
+  {
+   "code": "090588",
+   "name": "Orisun MFB"
+  },
+  {
+   "code": "090589",
+   "name": "Mercury MFB"
+  },
+  {
+   "code": "090590",
+   "name": "Waya Microfinance Bank LTD"
+  },
+  {
+   "code": "090591",
+   "name": "Gabsyn Microfinance Bank"
+  },
+  {
+   "code": "090592",
+   "name": "Kano Poly MFB"
+  },
+  {
+   "code": "090593",
+   "name": "Tasued Microfinance Bank LTD"
+  },
+  {
+   "code": "090598",
+   "name": "IBA MFB"
+  },
+  {
+   "code": "090599",
+   "name": "Greenacres MFB"
+  },
+  {
+   "code": "090600",
+   "name": "AVE Maria Microfinance Bank LTD"
+  },
+  {
+   "code": "090602",
+   "name": "Kenechukwu Microfinance Bank"
+  },
+  {
+   "code": "090603",
+   "name": "Macrod MFB"
+  },
+  {
+   "code": "090605",
+   "name": "Madobi Microfinance Bank"
+  },
+  {
+   "code": "090606",
+   "name": "KKU Microfinance Bank"
+  },
+  {
+   "code": "090608",
+   "name": "Akpo Microfinance Bank"
+  },
+  {
+   "code": "090609",
+   "name": "Ummah Microfinance Bank"
+  },
+  {
+   "code": "090610",
+   "name": "Amoye Microfinance Bank"
+  },
+  {
+   "code": "090611",
+   "name": "Creditville Microfinance Bank"
+  },
+  {
+   "code": "090612",
+   "name": "Medef Microfinance Bank"
+  },
+  {
+   "code": "090613",
+   "name": "Build MicroFinance Bank"
+  },
+  {
+   "code": "090614",
+   "name": "Flourish MFB"
+  },
+  {
+   "code": "090615",
+   "name": "Beststar Microfinance Bank"
+  },
+  {
+   "code": "090616",
+   "name": "RAYYAN Microfinance Bank"
+  },
+  {
+   "code": "090620",
+   "name": "LOMA Microfinance Bank"
+  },
+  {
+   "code": "090621",
+   "name": "Gidauniyar Alheri Microfinance Bank"
+  },
+  {
+   "code": "090623",
+   "name": "Mab Allianz MFB"
+  },
+  {
+   "code": "090629",
+   "name": "9japay Microfinance Bank"
+  },
+  {
+   "code": "090634",
+   "name": "Cashbridge Microfinance Bank"
+  },
+  {
+   "code": "090641",
+   "name": "Source Microfinance Bank"
+  },
+  {
+   "code": "090645",
+   "name": "Nombank MFB"
+  },
+  {
+   "code": "090649",
+   "name": "Cashrite Microfinance Bank"
+  },
+  {
+   "code": "090657",
+   "name": "Pyramid Microfinance Bank"
+  },
+  {
+   "code": "090659",
+   "name": "Michael Okpara Uniagric Microfinance Bank"
+  },
+  {
+   "code": "090685",
+   "name": "Moremonee Microfinance Bank Limited"
+  },
+  {
+   "code": "090692",
+   "name": "Moneytronics Microfinance Bank"
+  },
+  {
+   "code": "090697",
+   "name": "Ibbu MFB"
+  },
+  {
+   "code": "090699",
+   "name": "Wesley MFB"
+  },
+  {
+   "code": "090701",
+   "name": "Isua Microfinance Bank"
+  },
+  {
+   "code": "090706",
+   "name": "Ucee Microfinance Bank"
+  },
+  {
+   "code": "090707",
+   "name": "Eastman Microfinance Bank"
+  },
+  {
+   "code": "090708",
+   "name": "TransPay MICROFINANCE BANK"
+  },
+  {
+   "code": "090709",
+   "name": "Focus Microfinance Bank"
+  },
+  {
+   "code": "090713",
+   "name": "Rimin Gado Microfinance Bank"
+  },
+  {
+   "code": "090715",
+   "name": "Osomhe MFB"
+  },
+  {
+   "code": "090718",
+   "name": "Zitra MFB"
+  },
+  {
+   "code": "090719",
+   "name": "Unubi MFB"
+  },
+  {
+   "code": "090720",
+   "name": "RIC MFB"
+  },
+  {
+   "code": "090721",
+   "name": "DW MFB"
+  },
+  {
+   "code": "090723",
+   "name": "Destiny MFB"
+  },
+  {
+   "code": "090724",
+   "name": "Lawyers MFB"
+  },
+  {
+   "code": "090725",
+   "name": "Ihiala MFB"
+  },
+  {
+   "code": "090728",
+   "name": "Sure Anchor MFB"
+  },
+  {
+   "code": "090729",
+   "name": "Babcock Microfinance Bank"
+  },
+  {
+   "code": "090730",
+   "name": "Ijare MFB"
+  },
+  {
+   "code": "090731",
+   "name": "Levite MFB"
+  },
+  {
+   "code": "090734",
+   "name": "Novus MFB"
+  },
+  {
+   "code": "090736",
+   "name": "Nomase MFB"
+  },
+  {
+   "code": "090737",
+   "name": "Apex Trust MFB"
+  },
+  {
+   "code": "090738",
+   "name": "Ogberuru MFB"
+  },
+  {
+   "code": "090739",
+   "name": "Ogige MFB"
+  },
+  {
+   "code": "090740",
+   "name": "NAF MFB"
+  },
+  {
+   "code": "090741",
+   "name": "Weston-Charis MFB"
+  },
+  {
+   "code": "090743",
+   "name": "Bloom MFB"
+  },
+  {
+   "code": "090745",
+   "name": "Digitvant MFB"
+  },
+  {
+   "code": "090746",
+   "name": "Maestro MFB"
+  },
+  {
+   "code": "090747",
+   "name": "Zefa MFB"
+  },
+  {
+   "code": "090748",
+   "name": "Kebbi State Home Savings and Loans Limited"
+  },
+  {
+   "code": "090748",
+   "name": "Payrep Microfinance Bank Limited"
+  },
+  {
+   "code": "090753",
+   "name": "Bold Microfinance Bank"
+  },
+  {
+   "code": "090763",
+   "name": "Mint Microfinance Bank"
+  },
+  {
+   "code": "090767",
+   "name": "Ourpass Microfinance Bank"
+  },
+  {
+   "code": "090772",
+   "name": "Indulge Microfinance Bank"
+  },
+  {
+   "code": "090775",
+   "name": "Model Microfinance Bank"
+  },
+  {
+   "code": "090776",
+   "name": "Ultimate Microfinance Bank"
+  },
+  {
+   "code": "090778",
+   "name": "Uniabuja MFB"
+  },
+  {
+   "code": "090780",
+   "name": "Liquidcrest MFB"
+  },
+  {
+   "code": "090781",
+   "name": "Ultraviolet MFB"
+  },
+  {
+   "code": "090782",
+   "name": "Uga microfinance bank"
+  },
+  {
+   "code": "090783",
+   "name": "Barnawa MFB"
+  },
+  {
+   "code": "090784",
+   "name": "Prodigy MFB"
+  },
+  {
+   "code": "090787",
+   "name": "Vista Microfinance Bank"
+  },
+  {
+   "code": "090789",
+   "name": "Bankeasy MFB"
+  },
+  {
+   "code": "090799",
+   "name": "Ikere MFB"
+  },
+  {
+   "code": "090800",
+   "name": "Kaizen Microfinance Bank"
+  },
+  {
+   "code": "090801",
+   "name": "Toprate Microfinance Bank"
+  },
+  {
+   "code": "090802",
+   "name": "Dabtikir Microfinance Bank"
+  },
+  {
+   "code": "090803",
+   "name": "Igbo-ukwu MFB"
+  },
+  {
+   "code": "090804",
+   "name": "Bowman Microfinance Bank"
+  },
+  {
+   "code": "090805",
+   "name": "WALLET Microfinance Bank"
+  },
+  {
+   "code": "090806",
+   "name": "Springfield Microfinance Bank"
+  },
+  {
+   "code": "090807",
+   "name": "Lightway Microfinance Bank"
+  },
+  {
+   "code": "090808",
+   "name": "Umunri MFB"
+  },
+  {
+   "code": "090810",
+   "name": "Obollo MFB"
+  },
+  {
+   "code": "090813",
+   "name": "Victory Microfinance Bank"
+  },
+  {
+   "code": "090814",
+   "name": "Umuoji Microfinance Bank"
+  },
+  {
+   "code": "090815",
+   "name": "Charis Microfinance Bank"
+  },
+  {
+   "code": "090816",
+   "name": "ARM Microfinance Bank"
+  },
+  {
+   "code": "090817",
+   "name": "Auchi Poly Microfinance Bank"
+  },
+  {
+   "code": "090818",
+   "name": "Nexton Microfinance bank"
+  },
+  {
+   "code": "090819",
+   "name": "Boost Microfinance Bank"
+  },
+  {
+   "code": "090820",
+   "name": "Ukpor Microfinance Bank"
+  },
+  {
+   "code": "090821",
+   "name": "DSC Microfinance Bank"
+  },
+  {
+   "code": "090822",
+   "name": "Noun Microfinance Bank"
+  },
+  {
+   "code": "090823",
+   "name": "Quick Microfinance Bank Limited"
+  },
+  {
+   "code": "090824",
+   "name": "Mega Microfinance Bank"
+  },
+  {
+   "code": "090827",
+   "name": "Sycamore Microfinance Bank"
+  },
+  {
+   "code": "090828",
+   "name": "Dilon Microfinance Bank"
+  },
+  {
+   "code": "090834",
+   "name": "Ilutitun-Osoro Microfinance Bank"
+  },
+  {
+   "code": "090836",
+   "name": "Sosa Microfinance Bank"
+  },
+  {
+   "code": "090838",
+   "name": "Ineba Gogo Microfinance Bank Limited"
+  },
+  {
+   "code": "090843",
+   "name": "Maxitrust Microfinance Bank"
+  },
+  {
+   "code": "090848",
+   "name": "Casha Microfinance Bank"
+  },
+  {
+   "code": "090849",
+   "name": "ISI UZO Microfinance Bank Limited"
+  },
+  {
+   "code": "090854",
+   "name": "Mayden Microfinance Bank"
+  },
+  {
+   "code": "090857",
+   "name": "Granule Microfinance Bank"
+  },
+  {
+   "code": "090859",
+   "name": "MIA Microfinance Bank"
+  },
+  {
+   "code": "090863",
+   "name": "Novel Microfinance Bank"
+  },
+  {
+   "code": "090865",
+   "name": "Koboweb Microfinance Bank"
+  },
+  {
+   "code": "090866",
+   "name": "Bank78 Microfinance Bank"
+  },
+  {
+   "code": "090867",
+   "name": "Memento Microfinance Bank"
+  },
+  {
+   "code": "090868",
+   "name": "First Lowland Microfinance Bank"
+  },
+  {
+   "code": "090872",
+   "name": "Equator Microfinance Bank"
+  },
+  {
+   "code": "090976",
+   "name": "Zain Microfinance Bank"
+  },
+  {
+   "code": "090977",
+   "name": "Bloc Microfinance Bank"
+  },
+  {
+   "code": "090978",
+   "name": "DEW Microfinance Bank"
+  },
+  {
+   "code": "090979",
+   "name": "Movasco-Op Microfinance Bank"
+  },
+  {
+   "code": "090980",
+   "name": "Hamada Microfinance Bank"
+  },
+  {
+   "code": "090981",
+   "name": "OBA Microfinance Bank"
+  },
+  {
+   "code": "100",
+   "name": "Suntrust Bank"
+  },
+  {
+   "code": "100001",
+   "name": "FET"
+  },
+  {
+   "code": "100003",
+   "name": "Parkway-ReadyCash"
+  },
+  {
+   "code": "100004",
+   "name": "Opay"
+  },
+  {
+   "code": "100005",
+   "name": "Cellulant"
+  },
+  {
+   "code": "100006",
+   "name": "eTranzact"
+  },
+  {
+   "code": "100007",
+   "name": "Stanbic IBTC @ease wallet"
+  },
+  {
+   "code": "100008",
+   "name": "Ecobank Xpress Account"
+  },
+  {
+   "code": "100009",
+   "name": "GTMobile"
+  },
+  {
+   "code": "100010",
+   "name": "TeasyMobile"
+  },
+  {
+   "code": "100011",
+   "name": "Mkudi"
+  },
+  {
+   "code": "100012",
+   "name": "VTNetworks"
+  },
+  {
+   "code": "100013",
+   "name": "AccessMobile"
+  },
+  {
+   "code": "100014",
+   "name": "FBNMobile"
+  },
+  {
+   "code": "100015",
+   "name": "Kegow"
+  },
+  {
+   "code": "100016",
+   "name": "FortisMobile"
+  },
+  {
+   "code": "100017",
+   "name": "Hedonmark"
+  },
+  {
+   "code": "100018",
+   "name": "ZenithMobile"
+  },
+  {
+   "code": "100019",
+   "name": "Fidelity Mobile"
+  },
+  {
+   "code": "100020",
+   "name": "MoneyBox"
+  },
+  {
+   "code": "100021",
+   "name": "Eartholeum"
+  },
+  {
+   "code": "100022",
+   "name": "GoMoney"
+  },
+  {
+   "code": "100023",
+   "name": "TagPay"
+  },
+  {
+   "code": "100024",
+   "name": "Imperial Homes Mortgage Bank"
+  },
+  {
+   "code": "100025",
+   "name": "Zinternet Nigeria Limited"
+  },
+  {
+   "code": "100026",
+   "name": "Carbon"
+  },
+  {
+   "code": "100027",
+   "name": "Intellifin"
+  },
+  {
+   "code": "100028",
+   "name": "AG Mortgage Bank"
+  },
+  {
+   "code": "100029",
+   "name": "Innovectives Kesh"
+  },
+  {
+   "code": "100030",
+   "name": "EcoMobile"
+  },
+  {
+   "code": "100031",
+   "name": "FCMB Easy Account"
+  },
+  {
+   "code": "100032",
+   "name": "Nownow Digital Systems"
+  },
+  {
+   "code": "100033",
+   "name": "Palmpay"
+  },
+  {
+   "code": "100034",
+   "name": "Zenith Eazy Wallet"
+  },
+  {
+   "code": "100035",
+   "name": "M36"
+  },
+  {
+   "code": "100036",
+   "name": "Kegow(Chamsmobile)"
+  },
+  {
+   "code": "100039",
+   "name": "Paystack-Titan"
+  },
+  {
+   "code": "100042",
+   "name": "PocketApp"
+  },
+  {
+   "code": "100052",
+   "name": "Beta-Access Yello"
+  },
+  {
+   "code": "101",
+   "name": "ProvidusBank PLC"
+  },
+  {
+   "code": "110001",
+   "name": "PayAttitude Online"
+  },
+  {
+   "code": "110002",
+   "name": "Flutterwave Technology Solutions Limited"
+  },
+  {
+   "code": "110003",
+   "name": "Interswitch Limited"
+  },
+  {
+   "code": "110004",
+   "name": "First Apple Limited"
+  },
+  {
+   "code": "110005",
+   "name": "3Line Card Management Limited"
+  },
+  {
+   "code": "110006",
+   "name": "Paystack Payments Limited"
+  },
+  {
+   "code": "110007",
+   "name": "TeamApt"
+  },
+  {
+   "code": "110008",
+   "name": "Kadick Integration Limited"
+  },
+  {
+   "code": "110009",
+   "name": "Venture Garden Nigeria Limited"
+  },
+  {
+   "code": "110010",
+   "name": "Interswitch Financial Inclusion Services (Ifis)"
+  },
+  {
+   "code": "110011",
+   "name": "Arca Payments"
+  },
+  {
+   "code": "110012",
+   "name": "Cellulant Pssp"
+  },
+  {
+   "code": "110013",
+   "name": "Qr Payments"
+  },
+  {
+   "code": "110014",
+   "name": "Cyberspace Limited"
+  },
+  {
+   "code": "110015",
+   "name": "Vas2Nets Limited"
+  },
+  {
+   "code": "110017",
+   "name": "Crowdforce"
+  },
+  {
+   "code": "110018",
+   "name": "Microsystems Investment And Development Limited"
+  },
+  {
+   "code": "110019",
+   "name": "Nibssussd Payments"
+  },
+  {
+   "code": "110021",
+   "name": "Bud Infrastructure Limited"
+  },
+  {
+   "code": "110022",
+   "name": "Koraypay"
+  },
+  {
+   "code": "110023",
+   "name": "Capricorn Digital"
+  },
+  {
+   "code": "110024",
+   "name": "Resident Fintech Limited"
+  },
+  {
+   "code": "110025",
+   "name": "Netapps Technology Limited"
+  },
+  {
+   "code": "110026",
+   "name": "Spay Business"
+  },
+  {
+   "code": "110027",
+   "name": "Yello Digital Financial Services"
+  },
+  {
+   "code": "110028",
+   "name": "Nomba Financial Services Limited"
+  },
+  {
+   "code": "110029",
+   "name": "Woven Finance"
+  },
+  {
+   "code": "110044",
+   "name": "Leadremit Limited"
+  },
+  {
+   "code": "110049",
+   "name": "Credit Direct Limited"
+  },
+  {
+   "code": "120001",
+   "name": "9 Payment Service Bank"
+  },
+  {
+   "code": "120002",
+   "name": "Hopepsb"
+  },
+  {
+   "code": "120003",
+   "name": "Momo Psb"
+  },
+  {
+   "code": "120004",
+   "name": "Smartcash Payment Service Bank"
+  },
+  {
+   "code": "120005",
+   "name": "Money Master Psb"
+  },
+  {
+   "code": "214",
+   "name": "First City Monument Bank"
+  },
+  {
+   "code": "215",
+   "name": "Unity Bank PLC"
+  },
+  {
+   "code": "221",
+   "name": "Stanbic IBTC Bank"
+  },
+  {
+   "code": "232",
+   "name": "Sterling Bank PLC"
+  },
+  {
+   "code": "301",
+   "name": "Jaiz Bank"
+  },
+  {
+   "code": "303",
+   "name": "ChamsMobile"
+  },
+  {
+   "code": "305",
+   "name": "Paycom"
+  },
+  {
+   "code": "327",
+   "name": "Paga"
+  },
+  {
+   "code": "400001",
+   "name": "FSDH Merchant Bank"
+  },
+  {
+   "code": "50032",
+   "name": "Centrum Finance"
+  },
+  {
+   "code": "502",
+   "name": "Rand merchant Bank"
+  },
+  {
+   "code": "51051",
+   "name": "Advance la fayette bank"
+  },
+  {
+   "code": "608",
+   "name": "Finatrust Microfinance Bank"
+  },
+  {
+   "code": "90348",
+   "name": "OKO MFB"
+  },
+  {
+   "code": "90752",
+   "name": "Okwo-Oha MFB"
+  },
+  {
+   "code": "90755",
+   "name": "Obeledu MFB"
+  },
+  {
+   "code": "90757",
+   "name": "Swift Trust MFB"
+  },
+  {
+   "code": "90759",
+   "name": "Advancly MFB"
+  },
+  {
+   "code": "90761",
+   "name": "Hillpost MFB"
+  },
+  {
+   "code": "90762",
+   "name": "UBJ MFB"
+  },
+  {
+   "code": "90764",
+   "name": "Maal MFB"
+  },
+  {
+   "code": "90765",
+   "name": "Uvuoma MFB"
+  },
+  {
+   "code": "90766",
+   "name": "Retrust MFB"
+  },
+  {
+   "code": "90770",
+   "name": "Ample MFB"
+  }
+ ]
+}

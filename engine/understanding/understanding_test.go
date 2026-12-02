@@ -80,8 +80,79 @@ func TestBanks(t *testing.T) {
 		t.Errorf("listed access: %+v", v)
 	}
 	r = ReadPayment("0123456789 mkobo Ada Obi", Options{Banks: listed})
-	if v := r.Values["bank"]; v.Value != "Mkobo MFB" || v.Code != "090455" || r.Get("name") != "Ada Obi" {
+	if v := r.Values["bank"]; v.Value != "Mkobo Microfinance Bank LTD" || v.Code != "090455" || v.Listed != "Mkobo MFB" || r.Get("name") != "Ada Obi" {
+		t.Errorf("listed, in the full list: %+v", r)
+	}
+	listed = append(listed, ListedBank{Name: "Zorbix MFB", Code: "099999"})
+	r = ReadPayment("0123456789 zorbix Ada Obi", Options{Banks: listed})
+	if v := r.Values["bank"]; v.Value != "Zorbix MFB" || v.Code != "099999" || r.Get("name") != "Ada Obi" {
 		t.Errorf("listed only: %+v", r)
+	}
+}
+
+// The full list: every bank in it read by its short name beside a word
+// that says bank, or beside an account number; everyday words and
+// people's names never read as a bank by themselves.
+func TestFullList(t *testing.T) {
+	for in, want := range map[string]string{
+		"Ekondo MFB": "Ekondo MFB", "ekondo microfinance bank": "Ekondo MFB", "mutual trust mfb": "Mutual Trust Microfinance Bank",
+		"Abbey Mortgage Bank": "Abbey Mortgage Bank", "akwa savings and loans": "Akwa Savings & Loans Limited",
+		"fcmb mfb": "Fcmb Microfinance Bank", "fcmb": "First City Monument Bank", "Ekondu MFB": "Ekondo MFB",
+		"peace mfb": "Peace Microfinance Bank", "Bridgeway microfinance": "Bridgeway Microfinance Bank",
+		"Lapo": "LAPO Microfinance Bank", "Enterprise Bank": "Enterprise Bank", "Kebbi State Home Savings": "Kebbi State Home Savings and Loans Limited",
+		// Not by themselves.
+		"peace": "", "light bill": "", "pay the bill through Interswitch": "", "standard": "", "Chibueze": "", "ekondo": "", "glory": "",
+	} {
+		if got := BankIn(in); got != want {
+			t.Errorf("BankIn(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, c := range []struct{ text, bank, name string }{
+		{"0123456789 Ekondo, Ada Obi", "Ekondo MFB", "Ada Obi"},
+		{"Bank: Bridgeway\nAccount: 0123456789\nName: Ada Obi", "Bridgeway Microfinance Bank", "Ada Obi"},
+		{"0123456789 Peace Okafor, Access Bank", "Access Bank", "Peace Okafor"},
+		{"0123456789 Chibueze Okafor GTB", "Guaranty Trust Bank", "Chibueze Okafor"},
+		{"send 5k to 0123456789 mutual trust mfb Ada Obi", "Mutual Trust Microfinance Bank", "Ada Obi"},
+	} {
+		r := ReadPayment(c.text, Options{})
+		if r.Get("bank") != c.bank || r.Get("name") != c.name {
+			t.Errorf("%q: bank %q name %q, want %q %q", c.text, r.Get("bank"), r.Get("name"), c.bank, c.name)
+		}
+	}
+	// The list itself: large, every bank with a short name, and
+	// Directory's codes in it, each stood for once.
+	if len(listBanks) < 600 {
+		t.Errorf("the full list has %d banks", len(listBanks))
+	}
+	var f struct {
+		Banks []listedEntry `json:"banks"`
+	}
+	if err := json.Unmarshal(banksNG, &f); err != nil {
+		t.Fatal(err)
+	}
+	inList := map[string]bool{}
+	for _, l := range f.Banks {
+		inList[l.Code] = true
+	}
+	seen := map[string]string{}
+	for _, b := range Directory {
+		if len(b.Codes) == 0 {
+			t.Errorf("%s has no code in the full list", b.Name)
+		}
+		for _, c := range b.Codes {
+			if !inList[c] {
+				t.Errorf("%s: code %s is not in the full list", b.Name, c)
+			}
+			if o, ok := seen[c]; ok {
+				t.Errorf("code %s is %s and %s", c, o, b.Name)
+			}
+			seen[c] = b.Name
+		}
+	}
+	for _, b := range listBanks {
+		if len(b.Names) == 0 || b.Names[0] == "" || b.Kind == "" {
+			t.Errorf("listed bank %+v", b)
+		}
 	}
 }
 

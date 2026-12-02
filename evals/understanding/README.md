@@ -21,6 +21,6 @@ The suite checks the understanding engine ([docs/spec/understanding.md](../../do
 | `want.name` | The name as written, without a title; "" when none |
 | `want.amount_kobo` | The amount to pay; 0 when none, or when it is not clear which |
 | `model` | A recorded model answer (`{"fits", "values"}`), for the model path offline |
-| `tags` | `founder`, `one-line`, `multi-line`, `labelled`, `typo`, `pidgin`, `yoruba`, `hausa`, `igbo`, `amount`, `ocr`, `whatsapp`, `two-numbers`, `negative`, `ref`, `template` (made from a realistic shape with varied names, banks and amounts), `holdout` (written after the readers, to check they were not fitted to the rest), `model` |
+| `tags` | `founder`, `one-line`, `multi-line`, `labelled`, `typo`, `pidgin`, `yoruba`, `hausa`, `igbo`, `amount`, `ocr`, `whatsapp`, `two-numbers`, `negative`, `ref`, `mfb` (a microfinance or mortgage bank of the full list, or an everyday word that is one's name), `template` (made from a realistic shape with varied names, banks and amounts), `holdout` (written after the readers, to check they were not fitted to the rest), `model` |
 
 Changing or adding cases changes the baseline: regenerate it with `go run ./tools/aieval -mode understanding -baseline-out evals/understanding/baseline.json` in the same change.

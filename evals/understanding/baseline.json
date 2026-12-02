@@ -3,65 +3,65 @@
   "suite": "evals/understanding",
   "provider": "fake",
   "model": "recorded",
-  "cases": 295,
+  "cases": 313,
   "rules": {
     "account_number": {
       "precision": 1,
-      "recall": 0.996031746031746,
-      "right": 251,
-      "read": 251,
-      "there": 252
+      "recall": 0.996268656716418,
+      "right": 267,
+      "read": 267,
+      "there": 268
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 110,
-      "read": 110,
-      "there": 110
+      "right": 113,
+      "read": 113,
+      "there": 113
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 246,
-      "read": 246,
-      "there": 246
+      "right": 262,
+      "read": 262,
+      "there": 262
     },
     "name": {
       "precision": 1,
-      "recall": 0.9918367346938776,
-      "right": 243,
-      "read": 243,
-      "there": 245
+      "recall": 0.9923371647509579,
+      "right": 259,
+      "read": 259,
+      "there": 261
     }
   },
   "final": {
     "account_number": {
       "precision": 1,
       "recall": 1,
-      "right": 252,
-      "read": 252,
-      "there": 252
+      "right": 268,
+      "read": 268,
+      "there": 268
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 110,
-      "read": 110,
-      "there": 110
+      "right": 113,
+      "read": 113,
+      "there": 113
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 246,
-      "read": 246,
-      "there": 246
+      "right": 262,
+      "read": 262,
+      "there": 262
     },
     "name": {
       "precision": 1,
       "recall": 1,
-      "right": 245,
-      "read": 245,
-      "there": 245
+      "right": 261,
+      "read": 261,
+      "there": 261
     }
   },
   "rules_false_accounts": 0,
@@ -2870,6 +2870,152 @@
         "holdout",
         "negative",
         "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-1",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-2",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-3",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-4",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-5",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-6",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-7",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-8",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-9",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-10",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-11",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-12",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-1",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-2",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-3",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-4",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-5",
+      "tags": [
+        "mfb",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-6",
+      "tags": [
+        "mfb",
+        "negative"
       ],
       "rules": true,
       "final": true
