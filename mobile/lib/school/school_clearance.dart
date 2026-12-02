@@ -29,7 +29,7 @@ import '../theme/theme.dart';
 import 'school_chasing.dart' show shareCsv;
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
-import 'students_page.dart' show SchoolPills, StudentPage, loadClasses;
+import 'students_page.dart' show StudentPage, loadClasses;
 
 // --- Clearance ---
 
@@ -122,9 +122,10 @@ class _ClearancePageState extends State<ClearancePage> {
             ),
           ),
         if (_classes.isNotEmpty)
-          SchoolPills<String>(
+          TkChips<String>(
             label: 'Class',
-            choices: [('', 'All classes'), for (final c in _classes) (str(c['id']), str(c['label']))],
+            padding: EdgeInsets.zero,
+            chips: [('', 'All classes'), for (final c in _classes) (str(c['id']), str(c['label']))],
             on: _class,
             onPick: (v) {
               setState(() => _class = v);
@@ -150,15 +151,20 @@ class _ClearancePageState extends State<ClearancePage> {
     final sub = [
       str(s['class']),
       if (kobo(s['balance_kobo']) > 0 && st != 'cleared') '${naira(kobo(s['balance_kobo']))} left',
-      if (st == 'cleared' && reason != 'paid') (clearanceReasons[reason] ?? reason).toLowerCase(),
+      // An override says so itself, with its reason and its end.
+      if (st == 'cleared' && reason != 'paid' && o == null) (clearanceReasons[reason] ?? reason).toLowerCase(),
+      if (o != null) 'override: ${str(o['reason'])} · until ${dayWords(str(o['ends_on']), weekday: false)}',
       if (str(s['student_status']).isNotEmpty && str(s['student_status']) != 'active') str(s['student_status']),
     ].join(' · ');
     return TkListRow(
       title: nameOr(s),
-      sub: o == null ? sub : '$sub\nOverride: ${str(o['reason'])} · until ${dayWords(str(o['ends_on']))}',
+      sub: sub,
+      // An override's reason and end, beside Withdraw, take more lines
+      // rather than be cut.
+      subLines: o == null ? 3 : 5,
       status: clearanceWords[st] ?? st,
       statusTone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
-      trailing: o != null && o['in_force'] == true && _auth.schoolApprove ? TkSmallButton(label: 'Withdraw', semantics: 'Withdraw the override', onPressed: () => _withdraw(o)) : null,
+      trailing: o != null && o['in_force'] == true && _auth.schoolApprove ? TkTextButton(label: 'Withdraw', semantics: 'Withdraw the override', onTap: () => _withdraw(o)) : null,
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );
   }

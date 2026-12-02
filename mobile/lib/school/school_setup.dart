@@ -119,7 +119,7 @@ class _TermsPageState extends State<TermsPage> {
                   square: look.violet,
                   status: str(term['state']) == 'current' ? 'Current' : (str(term['state']) == 'planned' ? 'Planned' : 'Past'),
                   statusTone: str(term['state']) == 'current' ? CardTone.lime : CardTone.plain,
-                  trailing: str(term['state']) == 'planned' && manage ? TkSmallButton(label: 'Start', semantics: 'Start ${str(term['name'])}', onPressed: () => _start(term)) : null,
+                  trailing: str(term['state']) == 'planned' && manage ? TkTextButton(label: 'Start', semantics: 'Start ${str(term['name'])}', onTap: () => _start(term)) : null,
                   onTap: () => pushSchool<void>(context, _TermPage(auth: _auth, term: term, session: x)).then((_) => _load()),
                 ),
             ],
@@ -189,14 +189,13 @@ class _TermPage extends StatelessWidget {
       titleSize: 30,
       backLabel: 'Back to Classes and terms',
       children: [
-        Text(
-          '${str(session['label'])} · ${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}',
-          style: tkText(size: 13.5, color: TkTheme.tokens(context).muted),
-        ),
         TkSection(
+          // The term's dates as the section's small grey label, not a line
+          // under the title.
+          title: '${str(session['label'])} · ${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}',
           inset: 56,
           children: [
-            TkListRow(title: 'Fees', sub: 'Each class’s items for the term', icon: 'b-fees', square: const Color(0xFF8E8E93), onTap: () => openClassFees(context, auth, term, name)),
+            TkListRow(title: 'Fees', sub: 'Each class’s items for the term', icon: 'b-fees', square: look.violet, onTap: () => openClassFees(context, auth, term, name)),
             if (current && auth.schoolManage)
               TkListRow(
                 title: 'Invoice the term',
@@ -852,6 +851,7 @@ class _TermInvoicesPageState extends State<TermInvoicesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final look = TkLook.of(context);
     final rows = _rows;
     final billed = (rows ?? const []).fold(0, (n, r) => n + kobo(r['total_kobo']));
     final due = (rows ?? const []).fold(0, (n, r) => n + kobo(r['due_kobo']));
@@ -861,9 +861,10 @@ class _TermInvoicesPageState extends State<TermInvoicesPage> {
       backLabel: 'Back to Classes and terms',
       onRefresh: _load,
       children: [
-        SchoolPills<String>(
+        TkChips<String>(
           label: 'Status',
-          choices: const [('', 'All'), ('draft', 'Draft'), ('sent', 'Sent'), ('part_paid', 'Part-paid'), ('overdue', 'Overdue'), ('paid', 'Paid')],
+          padding: EdgeInsets.zero,
+          chips: const [('', 'All'), ('draft', 'Draft'), ('sent', 'Sent'), ('part_paid', 'Part-paid'), ('overdue', 'Overdue'), ('paid', 'Paid')],
           on: _status,
           onPick: (v) {
             setState(() => (_status = v, _rows = null));
@@ -872,7 +873,15 @@ class _TermInvoicesPageState extends State<TermInvoicesPage> {
         ),
         if (_error != null) TkErrorBox(_error!),
         if (rows == null && _error == null) const TkLoading(rows: 4, label: 'Loading invoices…'),
-        if (rows != null) Text('${rows.length} invoices · ${naira(billed)} billed · ${naira(due)} still due', style: tkText(size: 13, color: TkTheme.tokens(context).muted)),
+        // The totals as rows, each its figure at the end ("Simple pages").
+        if (rows != null)
+          TkSection(
+            inset: 56,
+            children: [
+              TkListRow(title: 'Billed', sub: '${rows.length} ${rows.length == 1 ? 'invoice' : 'invoices'}', icon: 'b-receipt', square: look.teal, amountKobo: billed, summary: true),
+              TkListRow(title: 'Still due', icon: 'b-clock', square: look.orange, amountKobo: due, summary: true),
+            ],
+          ),
         if (rows != null)
           TkSection(
             empty: 'No invoices here.',
@@ -1118,7 +1127,15 @@ class _AccountNumbersPageState extends State<AccountNumbersPage> {
               sub: '${kobo(job['failed'])} not issued · ${kobo(job['pending'])} waiting on the rail',
               color: look.teal,
             ),
-          TkFormGroup(children: [TkLines([('To issue now', '${kobo(p['to_issue'])}'), ('Waiting on the rail', '${maps(p['waiting']).length}'), ('Cannot yet', '${maps(p['cannot']).length}')])]),
+          // Each count a row, its figure at the end ("Simple pages").
+          TkSection(
+            inset: 56,
+            children: [
+              TkListRow(title: 'To issue now', icon: 'b-plus', square: look.teal, amount: '${kobo(p['to_issue'])}'),
+              TkListRow(title: 'Waiting on the rail', icon: 'b-clock', square: look.teal, amount: '${maps(p['waiting']).length}'),
+              TkListRow(title: 'Cannot yet', icon: 'b-alert', square: look.orange, amount: '${maps(p['cannot']).length}'),
+            ],
+          ),
           if (maps(p['cannot']).isNotEmpty)
             TkSection(
               title: 'Cannot be issued yet',
