@@ -4,14 +4,12 @@
 // sent to Taskiem as typed words: its form prepares the payment (POST
 // /v1/payments), then shows what the bank says, large, with who, the bank,
 // the account masked, how much and what for, and what to look at first (a
-// first payment, an account changed, the same payment again). Pay asks
-// for the phone's passkey for this payment alone (money.pay on
-// payment:<id>, the single-action step-up approvals use) and confirms it
-// (POST /v1/payments/{id}/confirm). When the phone cannot use a passkey
-// and the server offers the person's PIN (`pin` among the step-up's
-// methods: within the PIN's own limits), or the person chooses "Use my PIN
-// instead", the app's own PIN pad confirms it with {pin}. Nothing pays on
-// words.
+// first payment, an account changed, the same payment again). Pay
+// confirms it for this payment alone, in the app's order
+// (pay_confirm.dart): this phone's fingerprint, then the person's PIN in
+// the app's own pad, and only then the passkey (money.pay on
+// payment:<id>), with the one line why before it is asked for. Nothing
+// pays on words.
 
 import 'dart:async';
 
@@ -22,8 +20,6 @@ import 'package:share_plus/share_plus.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../app/passkey.dart';
-import '../app/pay_key.dart';
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
@@ -31,15 +27,14 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
-import '../screens/sign_in.dart' show CodeBoxes;
 import '../screens/you_fingerprint.dart' show turnOnFingerprintSheet;
-import '../screens/you_pin.dart' show pinDigits;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'deal.dart' show dealKobo;
 import 'groups.dart' show pickOneOf;
 import 'pay_chip.dart' show askToSave, payFromReading;
+import 'pay_confirm.dart';
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'words.dart' show CardTone, naira;
 
@@ -217,25 +212,9 @@ String needsOkWords(String needs) => [
 /// What was said when it was sent: at once, or waiting for the owner's OK.
 String paymentSentWords(Payment p) => p.status == 'waiting_ok' ? 'Sent for the owner’s OK' : 'Sent to the bank';
 
-/// The prepared payment confirmed: with a code from the person's
-/// authenticator when one is typed, else the phone's passkey for this
-/// payment (money.pay on `payment:<id>`). [again] says yes to the same
-/// payment made in the last day. Without a code the server is asked first,
-/// with no proof, so what stops the payment (the same payment again) is
-/// said before the passkey is asked for, and the passkey is not wasted.
-Future<Payment> confirmPaymentWithProof(Auth auth, Payment p, {bool again = false, String code = ''}) async {
-  Future<Payment> send(Map<String, dynamic>? passkey, String? totp) async => (await auth.api.confirmPayment(
-    id: p.id,
-    body: ConfirmPaymentRequest(passkey: passkey, totp: totp, again: again ? true : null),
-  )).payment;
-  if (code.isNotEmpty) return send(null, code);
-  try {
-    return await send(null, null);
-  } on ApiError catch (e) {
-    if (e.status != 403 || e.body['step_up'] == null) rethrow;
-  }
-  return send(await passkeyProof(auth, 'money.pay', 'payment:${p.id}'), null);
-}
+// A prepared payment is confirmed through PayConfirm (pay_confirm.dart),
+// in the Pay sheet or, from a place with no sheet of its own,
+// confirmPaymentInApp: the fingerprint, the PIN, then the passkey.
 
 /// Whether the name a message gives is the bank's: every word of one
 /// among the other's (the bank often has a middle name more), any order.
@@ -910,75 +889,45 @@ class PaymentSheet extends StatefulWidget {
 }
 
 class _PaymentSheetState extends State<PaymentSheet> {
-  late Payment _p = widget.payment;
-  final _code = TextEditingController();
-  bool _busy = false;
+  // How it is confirmed (pay_confirm.dart): the fingerprint, then the PIN,
+  // then the passkey; the same payment again; what went wrong.
+  late final PayConfirm _c = PayConfirm(widget.auth, widget.payment);
+  Payment get _p => _c.payment;
   bool _sent = false;
-  bool _tried = false;
-  // The server said the same payment went in the last day: Pay again.
-  late bool _again = widget.payment.again == true;
-  String? _againWords;
-  // A code from the authenticator, when the phone has no passkey or the
-  // server asks for one.
-  bool _useCode = false;
-  // The person's PIN: offered by the server (within the PIN's limits, up
-  // to [_pinLimit] kobo now), typed in the app's own pad.
-  final _pin = TextEditingController();
-  bool _pinOffered = false;
-  bool _usePin = false;
-  int? _pinLimit;
-  bool _phonePasskey = true;
-  String? _error;
-  String _errorTitle = 'Not paid';
   // The sheet's ticks (Settled 6), and Save as a beneficiary.
   late bool _tell = widget.payment.tellPayee ?? true;
   late bool _receipt = widget.payment.sendReceipt ?? false;
   bool _saveAs = true;
   late final _saveName = TextEditingController(text: beneficiaryName(widget.payment.accountName is String ? widget.payment.accountName as String : null));
+  // A step of the sheet's own (cancelling, preparing again) under way.
+  bool _working = false;
 
   Auth get _auth => widget.auth;
-
-  // Paying by fingerprint (lib/app/pay_key.dart): this phone's key for
-  // the person ([_fpKey]), the phone able to make one ([_fpCan]), and
-  // whether Pay uses it. Chosen first when the payment is within its
-  // limit; the server's refusal goes back to the passkey or PIN.
-  String? _fpKey;
-  bool _fpCan = false;
-  bool _useFp = false;
-  bool get _fp => _useFp && _fpKey != null && !_usePin && !_useCode;
+  bool get _busy => _working || _c.busy;
 
   @override
   void initState() {
     super.initState();
-    _code.addListener(() => setState(() {}));
-    _pin.addListener(() => setState(() {}));
-    unawaited(_lookForFingerprint());
+    _c.addListener(_redraw);
+    _c.pin.addListener(_redraw);
+    _c.code.addListener(_redraw);
+    unawaited(_c.look());
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _code.dispose();
-    _pin.dispose();
     _saveName.dispose();
     // Prepared here and let go unpaid: nothing is left waiting.
-    if (widget.fresh && !_tried && _p.status == 'prepared') {
+    if (widget.fresh && !_c.tried && _p.status == 'prepared') {
       unawaited(_auth.api.cancelPayment(id: _p.id).then((_) {}, onError: (Object _) {}));
     }
+    _c.dispose();
     super.dispose();
   }
-
-  Future<Payment> _confirm({Map<String, dynamic>? passkey, String? totp, String? pin}) async => (await _auth.api.confirmPayment(
-    id: _p.id,
-    body: ConfirmPaymentRequest(
-      passkey: passkey,
-      totp: totp,
-      pin: pin,
-      again: _again ? true : null,
-      // Only a tick changed from how it was prepared goes with it.
-      tellPayee: _p.mayTell == true && _tell != (_p.tellPayee ?? true) ? _tell : null,
-      sendReceipt: _p.mayTell != true && _receipt != (_p.sendReceipt ?? false) ? _receipt : null,
-    ),
-  )).payment;
 
   /// Paid: saved as a beneficiary, when it was asked.
   Future<void> _saveBeneficiary(Payment p) async {
@@ -1016,200 +965,60 @@ class _PaymentSheetState extends State<PaymentSheet> {
     }
   }
 
-  /// Try again: prepared again as it was asked for, to confirm here.
+  /// Try again: prepared again as it was asked for, to confirm here (a new
+  /// payment: its ways asked afresh, no proof of the old one kept).
   Future<void> _tryAgain() async {
-    setState(() => (_busy = true, _error = null));
+    setState(() => _working = true);
+    _c.fail('Not paid', null);
     try {
       final p = (await _auth.api.payAgain(id: _p.id)).payment;
-      if (mounted) setState(() => (_p = p, _again = p.again == true, _tried = false));
+      if (!mounted) return;
+      _c.reset(p);
+      unawaited(_c.look());
     } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _errorTitle = 'Not prepared again'));
+      _c.fail('Not prepared again', errorWords(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _working = false);
     }
   }
 
-  /// Paying with the passkey: the server is asked first, with no proof, so
-  /// what stops the payment is said before the passkey is asked for, and
-  /// whether the PIN may pay it is known. A phone that cannot use a
-  /// passkey shows the PIN pad when the PIN is offered; null when nothing
-  /// was sent.
-  Future<Payment?> _withPasskey() async {
-    try {
-      return await _confirm();
-    } on ApiError catch (e) {
-      if (e.status != 403 || e.body['step_up'] == null) rethrow;
-      final methods = ((e.body['methods'] as List?) ?? const []).whereType<String>().toList();
-      final limit = e.body['pin_limit_kobo'];
-      final phone = await passkeys.available();
-      setState(() => (_pinOffered = methods.contains('pin'), _pinLimit = limit is num ? limit.toInt() : null, _phonePasskey = phone));
-      if (!methods.contains('passkey') || !phone) {
-        if (_pinOffered) {
-          setState(() => _usePin = true);
-        } else if (methods.contains('totp')) {
-          setState(() => (_useCode = true, _error = e.message));
-        } else {
-          // A payment takes a passkey: an authenticator code is not enough.
-          setState(
-            () => _error = phone ? e.message : 'Paying takes a passkey, and this phone cannot use one. Pay from a phone or computer that has your passkey.',
-          );
-        }
-        return null;
-      }
-    }
-    _tried = true;
-    return _confirm(passkey: await passkeyProof(_auth, 'money.pay', 'payment:${_p.id}'));
-  }
-
+  /// Pay: the way chosen (the fingerprint, the PIN, the passkey), with
+  /// the ticks changed from how it was prepared.
   Future<void> _pay() async {
-    setState(() => (_busy = true, _error = null, _errorTitle = 'Not paid'));
-    try {
-      final code = _useCode ? _code.text.replaceAll(RegExp(r'\D'), '') : '';
-      final Payment? p;
-      if (_usePin) {
-        _tried = true;
-        p = await _confirm(pin: _pin.text.replaceAll(RegExp(r'\D'), ''));
-      } else if (code.isNotEmpty) {
-        _tried = true;
-        p = await _confirm(totp: code);
-      } else {
-        p = await _withPasskey();
-      }
-      if (p == null) return;
-      setState(() => (_p = p!, _sent = true));
-      unawaited(_saveBeneficiary(p));
-      // The tick draws, then the sheet goes.
-      await Future<void>.delayed(const Duration(milliseconds: 1200));
-      if (mounted) Navigator.of(context).pop(p);
-    } on ApiError catch (e) {
-      final code = e.body['code'];
-      setState(() {
-        if (code == 'pay_again') {
-          // The same payment in the last day: shown, and Pay again.
-          _again = true;
-          _againWords = e.message;
-        } else if (code == 'pin_wrong') {
-          // The pad stays, emptied, with the tries left.
-          _pin.clear();
-          _error = e.message;
-        } else if (code is String && (code.startsWith('pin_') || code == 'no_pin')) {
-          // The PIN cannot pay this one: said in plain words, and back to
-          // the passkey.
-          _pin.clear();
-          _usePin = false;
-          _pinOffered = false;
-          _errorTitle = code == 'pin_locked' ? 'Your PIN is locked' : 'Use your passkey for this one';
-          _error = _phonePasskey ? e.message : '${e.message} This phone cannot use a passkey: pay from one that has it.';
-        } else if (e.status == 403 && e.body['step_up'] != null) {
-          final methods = ((e.body['methods'] as List?) ?? const []).whereType<String>().toList();
-          if (methods.contains('totp') && (!methods.contains('passkey') || _useCode)) _useCode = true;
-          _error = e.message;
-        } else {
-          _error = e.message;
-        }
-      });
-      if (code == 'not_prepared') unawaited(_reload());
-    } on PasskeyCancelled {
-      // Closed the phone's passkey sheet: the payment waits.
-    } on Object catch (e) {
-      setState(() => _error = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final p = await _c.pay(
+      // Only a tick changed from how it was prepared goes with it.
+      tellPayee: _p.mayTell == true && _tell != (_p.tellPayee ?? true) ? _tell : null,
+      sendReceipt: _p.mayTell != true && _receipt != (_p.sendReceipt ?? false) ? _receipt : null,
+    );
+    if (p == null || !mounted) return;
+    _c.took(p);
+    setState(() => _sent = true);
+    unawaited(_saveBeneficiary(p));
+    // The tick draws, then the sheet goes.
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (mounted) Navigator.of(context).pop(p);
   }
 
-  /// This phone's fingerprint key for the person, if it has one.
-  Future<void> _lookForFingerprint() async {
-    try {
-      final key = await payKeyHere(_auth);
-      final can = await payKeys.available();
-      // Within its limit for one payment, and not a changed account or a
-      // row of a list, which take the passkey.
-      final fits = widget.payment.amountKobo <= 50000000 && widget.payment.changedAccount != true && widget.payment.batchId == null;
-      if (mounted) setState(() => (_fpKey = key, _fpCan = can, _useFp = key != null && fits));
-    } on Object {
-      // The passkey and the PIN, as before.
-    }
-  }
-
-  /// Turning it on from the sheet, then Pay uses it.
+  /// Turning the fingerprint on from the sheet, then Pay uses it.
   Future<void> _fingerprintOn() async {
     if (!await turnOnFingerprintSheet(context, _auth, crumb: 'Pay') || !mounted) return;
-    final key = await payKeyHere(_auth);
-    if (!mounted) return;
-    setState(() => (_fpKey = key, _useFp = true, _usePin = false, _useCode = false, _error = null));
-    showTkToast(context, 'Fingerprint on: tap Pay');
-  }
-
-  /// Paying with this phone's fingerprint: the server's words for this
-  /// payment signed after the fingerprint (payByFingerprint).
-  Future<void> _payFingerprint() async {
-    setState(() => (_busy = true, _error = null, _errorTitle = 'Not paid'));
-    try {
-      _tried = true;
-      final p = await payByFingerprint(
-        _auth,
-        _p,
-        again: _again,
-        tellPayee: _p.mayTell == true && _tell != (_p.tellPayee ?? true) ? _tell : null,
-        sendReceipt: _p.mayTell != true && _receipt != (_p.sendReceipt ?? false) ? _receipt : null,
-      );
-      setState(() => (_p = p, _sent = true));
-      unawaited(_saveBeneficiary(p));
-      await Future<void>.delayed(const Duration(milliseconds: 1200));
-      if (mounted) Navigator.of(context).pop(p);
-    } on ApiError catch (e) {
-      final code = e.body['code'];
-      setState(() {
-        if (code == 'pay_again') {
-          _again = true;
-          _againWords = e.message;
-        } else if (code == 'no_fingerprint' || code == 'fingerprint_limit' || code == 'fingerprint_passkey_only') {
-          // Not this one, or not on any more: back to the passkey or PIN.
-          if (code == 'no_fingerprint') _fpKey = null;
-          _useFp = false;
-          _errorTitle = 'Use your passkey or PIN for this one';
-          _error = e.message;
-        } else {
-          _error = e.message;
-        }
-      });
-      if (code == 'no_fingerprint') unawaited(turnOffFingerprintHere(_auth, server: false));
-      if (code == 'not_prepared') unawaited(_reload());
-    } on FingerprintCancelled {
-      // Closed the phone's prompt: the payment waits.
-    } on FingerprintGone catch (e) {
-      setState(() => (_fpKey = null, _useFp = false, _errorTitle = 'Fingerprint is off', _error = e.message));
-    } on FingerprintUnavailable catch (e) {
-      setState(() => _error = e.message);
-    } on Object catch (e) {
-      setState(() => _error = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _reload() async {
-    try {
-      final p = (await _auth.api.getPayment(id: _p.id)).payment;
-      if (mounted) setState(() => _p = p);
-    } on Object {
-      // Shown as it was.
-    }
+    await _c.fingerprintOn();
+    if (mounted) showTkToast(context, 'Fingerprint on: tap Pay');
   }
 
   Future<void> _cancel() async {
-    setState(() => (_busy = true, _error = null));
+    setState(() => _working = true);
+    _c.fail('Not paid', null);
     try {
       final p = (await _auth.api.cancelPayment(id: _p.id)).payment;
       if (!mounted) return;
-      setState(() => _p = p);
+      _c.took(p);
       showTkToast(context, 'Cancelled: nothing was paid');
       Navigator.of(context).pop();
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      _c.fail('Not paid', errorWords(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _working = false);
     }
   }
 
@@ -1221,11 +1030,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final prepared = p.status == 'prepared';
     final status = paymentStatus(p.status);
     final amount = naira(p.amountKobo);
-    final code = _code.text.replaceAll(RegExp(r'\D'), '');
-    final pin = _pin.text.replaceAll(RegExp(r'\D'), '');
     final fee = p.feeKobo is num ? (p.feeKobo as num).toInt() : null;
     final reason = p.reason is String ? p.reason as String : '';
     final after = payBalanceAfter(p);
+    final again = _c.again;
     final lines = <(String, String)>[
       ('Amount', amount),
       if (prepared) (p.route == 'wallet' ? 'How' : (_koboOf(p.feeQuoteKobo) == null ? 'Fee' : 'With the fee'), payFeeWords(p)),
@@ -1255,10 +1063,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
           sub: 'Check the account number and name with them before you pay.',
           color: look.orange,
         ),
-      if (_again && prepared)
+      if (again && prepared)
         TkCallout(
           leading: TkSquare('b-refund', color: look.orange),
-          title: _againWords ?? 'You paid them $amount in the last day',
+          title: _c.againWords ?? 'You paid them $amount in the last day',
           sub: 'Pay again only if this is a second payment.',
           color: look.orange,
         ),
@@ -1286,64 +1094,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
       top,
       ...warnings,
       TkFormGroup(children: [TkLines(lines)]),
-      if (prepared && _useCode)
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'A code from your authenticator app',
-              hint: 'No passkey on this phone? Add one in Settings.',
-              child: TkTextBox(controller: _code, digits: 6),
-            ),
-          ],
-        ),
-      if (prepared && _usePin)
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Your PIN',
-              hint: _pinLimit == null
-                  ? 'Taskiem never asks for your PIN in a message.'
-                  : 'Pays up to ${naira(_pinLimit!)} now. Taskiem never asks for your PIN in a message.',
-              field: false,
-              child: CodeBoxes(key: const ValueKey('pay-pin'), controller: _pin, length: pinDigits, obscure: true, hint: 'Your PIN'),
-            ),
-          ],
-        ),
-      if (_error != null)
-        TkCallout(
-          leading: TkSquare('b-x', color: look.red),
-          title: _errorTitle,
-          sub: _error,
-          subLines: 4,
-          color: look.red,
-        ),
-      if (prepared && _pinOffered && !_usePin && !_busy)
-        Center(child: TkLink(label: 'Use my PIN instead', bold: true, onTap: () => setState(() => (_usePin = true, _useCode = false, _error = null)))),
-      if (prepared && _usePin && _phonePasskey && !_busy)
-        Center(
-          child: TkLink(
-            label: 'Use my passkey instead',
-            bold: true,
-            onTap: () => setState(() {
-              _usePin = false;
-              _pin.clear();
-              _error = null;
-            }),
-          ),
-        ),
-      // Paying by fingerprint: chosen, offered, or offered to turn on.
-      if (prepared && !_busy && _fpKey != null && !_fp)
-        Center(
-          child: TkLink(
-            label: 'Pay with my fingerprint',
-            bold: true,
-            onTap: () => setState(() => (_useFp = true, _usePin = false, _useCode = false, _error = null)),
-          ),
-        ),
-      if (prepared && !_busy && _fp)
-        Center(child: TkLink(label: 'Use my passkey or PIN instead', bold: true, onTap: () => setState(() => (_useFp = false, _error = null)))),
-      if (prepared && !_busy && _fpKey == null && _fpCan)
-        Center(child: TkLink(label: 'Pay by fingerprint from now on', bold: true, onTap: _fingerprintOn)),
+      // How it is confirmed: the PIN pad, why the passkey, the other ways.
+      ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
       if (prepared)
         TkFormGroup(
           title: 'After paying',
@@ -1383,14 +1135,13 @@ class _PaymentSheetState extends State<PaymentSheet> {
     if (!prepared) {
       return TkFormSheet(title: 'Payment', crumb: 'Pay', action: 'Done', onAction: () => Navigator.of(context).pop(), overlay: overlay, children: children);
     }
-    final ready = !_busy && (_usePin ? pin.length == pinDigits : (!_useCode || code.length == 6));
     return TkFormSheet(
       title: 'Check before you pay',
       crumb: 'Pay',
       overlay: overlay,
-      action: _busy ? 'Paying…' : (_again ? 'Pay again $amount' : 'Pay $amount'),
-      actionIcon: _useCode || _usePin ? null : 'fingerprint',
-      onAction: ready ? (_fp ? _payFingerprint : _pay) : null,
+      action: _busy ? 'Paying…' : (again ? 'Pay again $amount' : 'Pay $amount'),
+      actionIcon: _c.actionIcon,
+      onAction: !_working && _c.ready ? _pay : null,
       second: widget.onBack == null ? 'Cancel it' : 'Back',
       secondDanger: widget.onBack == null,
       onSecond: _busy ? null : (widget.onBack ?? _cancel),

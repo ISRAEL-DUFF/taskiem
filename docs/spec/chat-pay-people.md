@@ -638,6 +638,53 @@ Easy paying from a message is also easy paying of a scammer's message, so these 
 | A payroll approved, locked or paid again from a chat message | Payrolla's own code, sent to the person's own phone or authenticator, for one action on one run, within 5 minutes; never kept by Taskiem ([confirming with Payrolla's code](#confirming-with-payrollas-code)) |
 | Something goes wrong later | Every payment is in the money log and the audit log with who prepared, who approved and who confirmed it, and why |
 
+### How a payment is confirmed in the app (2 December 2026)
+
+The founder asked why the phone app reached for the passkey when a PIN was
+set. Decided: **on the phone app, a payment is confirmed with the
+fingerprint first, then the PIN, and only then the passkey.** The server's
+limits stay as they are; the web is unchanged (the passkey first, the PIN
+when the browser has no passkey or it is put away).
+
+One chooser does it for every place the app sends a payment
+(`mobile/lib/chat/pay_confirm.dart`): the Pay sheet, a payment opened from
+the Payments page, a chat, the diary or a pay chip, and a row of a list
+confirmed again.
+
+1. **The fingerprint** when this phone has the person's pay key
+   ([fingerprint-key.md](fingerprint-key.md)) and the payment is within
+   ₦500,000, not to a changed account and not a row of a list. The
+   server's challenge refuses the rest (its day's limit, the owner's OK);
+   the chooser then goes on to the next way and says why.
+2. **The PIN** when the server offers it: the sheet asks `POST
+   /v1/payments/{id}/confirm` with no proof as it opens, and `pin` among
+   the answer's `methods` (with `pin_limit_kobo`) shows the app's PIN pad
+   at once, never the passkey first. A wrong PIN keeps the pad with the
+   tries left; a PIN that cannot pay after all (locked, over the day's
+   limit) goes on to the next way with the server's words.
+3. **The passkey** only when neither can pay it, with one line why on the
+   sheet before the passkey is asked for: "This is above your PIN and
+   fingerprint limits, so it needs your passkey.", "You changed this
+   account's details since you last paid it, so it needs your passkey.",
+   "This one waits for the owner's OK, so it needs your passkey.", "You
+   have no PIN set, so it needs your passkey.", the PIN's lock with its
+   time; a list: "Paying several people at once needs your passkey." The
+   server says why the PIN cannot pay with the no-proof answer
+   (`pin_why`: `no_pin`, `pin_locked`, `pin_limit`, `pin_passkey_only`;
+   `pin_words`, its words), added for this.
+4. **An authenticator code** only where the server offers one (payments
+   take none today).
+
+When the passkey is needed and this phone cannot use one, or the person
+has none, the sheet says so instead of a dead end: "This phone can't use
+your passkey. Pay this one from the web with your passkey, or pay less
+than ₦100,000 with your PIN." A list says to pay it from the web, or each
+person on their own. The person can still choose: "Use fingerprint
+instead", "Use PIN instead", "Use passkey instead" where more than one way
+can pay it. Every proof is for that one payment; the same payment again
+(`again`) goes with whichever way pays. Lists (`payment_batches.go`) and
+the owner's OK in Approvals stay passkey only.
+
 ## Data model, engine and API
 
 A payment is a record first and a workflow run second: the chat creates the record, a managed workflow pays it, and the record carries the result back. One payment and a batch share the same tables; payroll fills a batch.
