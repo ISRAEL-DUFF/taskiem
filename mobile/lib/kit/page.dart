@@ -80,6 +80,7 @@ class TkPageScreen extends StatelessWidget {
         child: ColoredBox(
         color: TkLook.of(context).ground,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(back ? 6 : 20, 8 + pad.top, 12, back ? 6 : 4),
@@ -110,7 +111,12 @@ class TkPageScreen extends StatelessWidget {
                         builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
                       ),
                     ),
-                  if (action != null) ...[const SizedBox(width: 6), Flexible(child: action!)],
+                  // Its own width, up to two fifths of the head: the title keeps
+                  // the rest (it used to share it half and half).
+                  if (action != null) ...[
+                    const SizedBox(width: 6),
+                    ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4), child: action!),
+                  ],
                 ],
               ),
             ),

@@ -95,7 +95,7 @@ class SettingsHeading extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
     child: Semantics(
       header: true,
-      child: Text(title, style: tkDisplay(size: 20, letterSpacing: -0.4, color: TkTheme.tokens(context).text)),
+      child: Text(title, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: TkTheme.tokens(context).muted)),
     ),
   );
 }

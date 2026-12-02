@@ -188,7 +188,7 @@ void main() {
 
   testWidgets('an order: its details; offered to a free rider; the match undone; the customer shown', (t) async {
     final r = await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
-    expect(find.text('ACCEPTED'), findsOneWidget);
+    expect(find.text('Accepted'), findsWidgets, reason: 'the figure\'s label, and its step');
     expect(find.text('Jollof rice × 2'), findsOneWidget);
     expect(find.text('₦5,000'), findsOneWidget);
     expect(find.text('Delivery to Yaba'), findsOneWidget);
@@ -549,10 +549,10 @@ void main() {
     await t.pump(const Duration(seconds: 30));
     await t.fling(find.byType(Scrollable).first, const Offset(0, 400), 1000);
     await settle(t);
-    expect(find.text('COMPLETED'), findsWidgets);
+    expect(find.text('Completed'), findsWidgets);
     slow.complete(json({'order': _order()}));
     await settle(t);
-    expect(find.text('COMPLETED'), findsWidgets);
+    expect(find.text('Completed'), findsWidgets);
   });
 
   testWidgets('Orders from linked businesses leads to all your orders; one opened from it says Back to Orders', (t) async {

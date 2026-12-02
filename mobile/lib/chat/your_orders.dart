@@ -418,7 +418,7 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
               children: [
                 Row(
                   children: [
-                    Expanded(child: TkEyebrow('${word.toUpperCase()} · ${o.reference}', color: look.limeInk)),
+                    Expanded(child: TkEyebrow('$word · ${o.reference}', color: look.limeInk)),
                     CardPill(yourOrderStatus(o.state), doorTone(o.state)),
                   ],
                 ),

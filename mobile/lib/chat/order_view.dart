@@ -328,9 +328,8 @@ class _DeliveryViewState extends State<DeliveryView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label.toUpperCase(),
-                  semanticsLabel: label,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted),
+                  label,
+                  style: tkText(size: 13, weight: 500, color: t.muted),
                 ),
                 Text(where, style: tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: t.text)),
                 if (under != null && under.isNotEmpty) Text(under, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),

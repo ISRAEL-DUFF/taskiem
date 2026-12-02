@@ -338,7 +338,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _found(t, dark),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Semantics(header: true, child: Text('Your card', style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
+            child: Semantics(header: true, child: Text('Your card', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted))),
           ),
           _form(t, dark, d),
           _photos(t, dark, d),

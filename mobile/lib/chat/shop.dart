@@ -1105,8 +1105,8 @@ class _ShopItemScreenState extends State<ShopItemScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            [if ((i.category ?? '').isNotEmpty) i.category!, src.name].join(' · ').toUpperCase(),
-                            style: tkText(size: 12, weight: 600, letterSpacing: 0.4, color: t.muted),
+                            [if ((i.category ?? '').isNotEmpty) i.category!, src.name].join(' · '),
+                            style: tkText(size: 13, weight: 500, color: t.muted),
                           ),
                           const SizedBox(height: 4),
                           Semantics(header: true, child: Text(i.name, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.4, color: t.text))),

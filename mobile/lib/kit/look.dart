@@ -1284,7 +1284,8 @@ class TkStatTiles extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.label.toUpperCase(), semanticsLabel: s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11.5, weight: 700, letterSpacing: 0.4, color: s.ink)),
+            // Calm: the small grey label, as every figure's.
+            Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: _isRed(context, s.ink) ? TkLook.of(context).redInk : TkTheme.tokens(context).muted)),
             const SizedBox(height: 6),
             FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(s.value, style: tkDisplay(size: 17, letterSpacing: -0.4, color: t.text).copyWith(fontFeatures: tkTabular))),
             Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12, lineHeight: 1.3, color: t.muted)),

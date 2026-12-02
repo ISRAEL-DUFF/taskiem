@@ -1992,7 +1992,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
     final look = TkLook.of(context);
     Widget heading(String words) => Padding(
       padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-      child: Semantics(header: true, child: Text(words, style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
+      child: Semantics(header: true, child: Text(words, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted))),
     );
     Widget card(List<Widget> children) => Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),

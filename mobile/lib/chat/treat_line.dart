@@ -1057,7 +1057,7 @@ class TreatSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Semantics(
             header: true,
-            child: Text(title, style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text)),
+            child: Text(title, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
           ),
         ),
         for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 10), children[i]],

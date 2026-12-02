@@ -78,8 +78,9 @@ class _SchoolTabState extends State<SchoolTab> {
       head: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (term.isNotEmpty) Text(term.toUpperCase(), style: tkText(size: 11.5, weight: 700, letterSpacing: 0.7, color: t.muted)),
-          Text('School', style: tkDisplay(size: 22, letterSpacing: -1.1, color: t.text)),
+          // Calm, as Chats: the title at 22, the term under it in grey.
+          Text('School', style: tkDisplay(size: 22, color: t.text)),
+          if (term.isNotEmpty) Text(term, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
         ],
       ),
       actions: [TkHeadButton(icon: 'b-gate', label: 'The gate', onTap: () => _go(GateScreen(auth: _auth)))],
