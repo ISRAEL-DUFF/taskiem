@@ -8380,6 +8380,10 @@
       "text": "Ezigabeghị ihe ọ bụla. Iji kwụọ, kwado ya site na passkey gị na Taskiem, n'okpuru Pay.",
       "reviewed": false
     },
+    "wa.pay.confirm_tap": {
+      "text": "Ezigabeghị ihe ọ bụla. Pịa ka ịlele ya ma kwụọ: {link}",
+      "reviewed": false
+    },
     "wa.pay.list.how": {
       "text": "Zipu ndepụta n'okpuru pay these, otu mmadụ n'ahịrị, dịka:\npay these for wages\nChidi 0123456789 GTBank 45k\n@bayo 30k",
       "reviewed": false,

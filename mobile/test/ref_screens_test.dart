@@ -250,7 +250,7 @@ void main() {
     await t.enterText(find.byType(EditableText), 'Paid /invoice INV');
     await t.pump();
     await t.pumpAndSettle();
-    expect(find.text('INVOICES AND BILLS'), findsOneWidget);
+    expect(find.text('Invoices and bills'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp(r'^INV-0001, ')));
     await t.pumpAndSettle();
     // The message box (the picker's search box was another, now gone).
@@ -321,7 +321,7 @@ void main() {
     await t.enterText(find.byType(EditableText), '/customer bi');
     await t.pump();
     await t.pumpAndSettle();
-    expect(find.text('CUSTOMERS'), findsOneWidget);
+    expect(find.text('Customers'), findsWidgets, reason: 'the group\'s label (and a row of the same name)');
     await t.tap(find.bySemanticsLabel(RegExp(r'^Bisi Okafor, ')));
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, '#Bisi Okafor ');

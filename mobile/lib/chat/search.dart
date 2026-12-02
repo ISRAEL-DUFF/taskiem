@@ -374,7 +374,7 @@ class _Result extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(listTime(m.createdAt, now), style: tkText(size: 13, lineHeight: 1.2, color: t.muted)),
+                  Text(chatTime(m.createdAt, now), style: tkText(size: 13, lineHeight: 1.2, color: t.muted)),
                 ],
               ),
               const SizedBox(height: 3),

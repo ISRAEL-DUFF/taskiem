@@ -194,7 +194,7 @@ void main() {
 
   testWidgets('an order at the door: its word and step', (t) async {
     await open(t, {...order, 'status': 'arrived'});
-    expect(find.text('AT THE DOOR'), findsOneWidget);
+    expect(find.text('At the door'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('On the way, done; Delivered, not yet')), findsOneWidget);
   });
 

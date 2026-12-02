@@ -334,7 +334,7 @@ void main() {
       expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
       expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
       expect(find.text('Read it with AI'), findsNothing);
-      expect(find.text('The photo says Chidi Okafor; the bank says CHIDI OKEKE.'), findsOneWidget);
+      // The photo's other name is said on Confirm, not on the form.
       // Asked once for this sheet.
       expect(api.sent('GET', '/v1/settings/ai-photo-reading'), hasLength(1));
       await snap(t, 'ai-pay-sheet-filled-${mode.name}');

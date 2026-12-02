@@ -20,6 +20,7 @@ import 'package:share_plus/share_plus.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
@@ -31,10 +32,13 @@ import '../screens/you_fingerprint.dart' show turnOnFingerprintSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'chats.dart' show ChatAvatar;
 import 'deal.dart' show dealKobo;
-import 'groups.dart' show pickOneOf;
+import '../kit/list.dart' show TkEmpty, TkSearchBox;
+import '../kit/page.dart' show TkPageScreen;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
+import 'pin_pad.dart' show askPin, openPinSettings;
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'words.dart' show CardTone, naira;
 
@@ -145,20 +149,33 @@ class _PayBalanceRowState extends State<PayBalanceRow> {
   Widget build(BuildContext context) {
     final b = _b;
     if (b == null || b.from.isEmpty) return const SizedBox.shrink();
-    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
     final available = _koboOf(b.availableKobo);
     final add = b.addMoney;
+    // One line, as a bank app's: what it is paid from and what it holds;
+    // Add money opens the wallet's own number under it.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TkCallout(
-          leading: TkSquare('b-bank', color: look.teal),
-          title: available == null ? 'Paid from ${b.from}' : 'Balance ${naira(available)}',
-          sub: available == null ? null : 'In ${b.from}',
-          color: look.teal,
-          button: add == null ? null : (_open ? 'Hide' : 'Add money'),
-          semantics: add == null ? null : 'Add money: your Taskiem wallet’s account number',
-          onPressed: add == null ? null : () => setState(() => _open = !_open),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: available == null ? 'Paid from ${b.from}' : 'Balance ${naira(available)}, in ${b.from}',
+                excludeSemantics: true,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: available == null ? 'Paid from ' : 'From ${b.from} · '),
+                      TextSpan(text: available == null ? b.from : naira(available), style: tkText(size: 14.5, weight: 600, color: t.text)),
+                    ],
+                  ),
+                  style: tkText(size: 14.5, color: t.muted),
+                ),
+              ),
+            ),
+            if (add != null) TkTextButton(label: _open ? 'Hide' : 'Add money', semantics: 'Add money: your Taskiem wallet’s account number', onTap: () => setState(() => _open = !_open)),
+          ],
         ),
         if (_open && add != null) ...[
           const SizedBox(height: 8),
@@ -239,21 +256,114 @@ Widget? nameDiffers(BuildContext context, String said, String bank, {String said
   );
 }
 
-/// The Pay sheet's bank picker over [list] (GET /v1/payments/banks): the
-/// banks a number can be at first, said so when [forNumber]; searchable
-/// when long. The bank's name chosen, or null.
-Future<String?> pickPayBank(BuildContext context, List<ListPayBanksResponseBanksItem> list, {String? value, bool forNumber = true}) {
-  final likely = forNumber && list.any((b) => b.likely == true);
-  // Likely first, as the server sends them; kept so if it does not.
-  if (likely) list = [...list.where((b) => b.likely == true), ...list.where((b) => b.likely != true)];
-  return pickOneOf(
-    context,
-    title: 'Bank',
-    value: value,
-    note: likely ? 'The banks this number can be at come first.' : null,
-    choices: [for (final b in list) (b.name, b.name, likely && b.likely == true ? 'Likely for this number' : '')],
-    searchHint: list.length > 8 ? 'Find the bank: guaranty, kuda…' : null,
+/// The bank picker over [list] (GET /v1/payments/banks): a page of its own,
+/// as a bank app's (the founder, 2 December 2026), its search fixed under
+/// the head while the banks scroll. The banks a number can be at first,
+/// said so when [forNumber]; for an owner with [likely], the bank's name
+/// for the number at each of them checked as the page opens, under its
+/// name. The bank's name chosen, or null.
+Future<String?> pickPayBank(
+  BuildContext context,
+  List<ListPayBanksResponseBanksItem> list, {
+  String? value,
+  bool forNumber = true,
+  String? number,
+  Future<Map<String, PayNameCheckResponseBanksItem>> Function()? likely,
+}) {
+  final hasLikely = forNumber && list.any((b) => b.likely == true);
+  return Navigator.of(context).push<String>(
+    TkRoute<String>(pageBuilder: (_, _, _) => PayBankPage(banks: list, value: value, likelyFirst: hasLikely, number: number, likely: likely)),
   );
+}
+
+class PayBankPage extends StatefulWidget {
+  const PayBankPage({super.key, required this.banks, this.value, this.likelyFirst = false, this.number, this.likely, this.backLabel = 'Back to Send money'});
+  final String backLabel;
+  final List<ListPayBanksResponseBanksItem> banks;
+  final String? value;
+  final bool likelyFirst;
+  final String? number;
+  final Future<Map<String, PayNameCheckResponseBanksItem>> Function()? likely;
+
+  @override
+  State<PayBankPage> createState() => _PayBankPageState();
+}
+
+class _PayBankPageState extends State<PayBankPage> {
+  final _q = TextEditingController();
+  Map<String, PayNameCheckResponseBanksItem> _said = const {};
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _q.addListener(() => setState(() {}));
+    final likely = widget.likely;
+    if (widget.likelyFirst && likely != null) {
+      _checking = true;
+      // Once the page is drawn: the check changes the form under it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(likely().then((r) {
+          if (mounted) setState(() => (_said = r, _checking = false));
+        }, onError: (Object _) {
+          if (mounted) setState(() => _checking = false);
+        }));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Widget _row(ListPayBanksResponseBanksItem b, {bool likely = false}) {
+    final look = TkLook.of(context);
+    final said = _said[b.code];
+    final name = (said?.accountName ?? '').trim();
+    final sub = !likely
+        ? ''
+        : name.isNotEmpty
+        ? name
+        : said != null
+        ? (said.problem ?? 'No account found here')
+        : (_checking ? 'Checking the name…' : 'Likely for this number');
+    final on = (widget.value ?? '').toLowerCase() == b.name.toLowerCase();
+    return TkListRow(
+      key: ValueKey('bank ${b.code} ${b.name} $likely'),
+      title: b.name,
+      sub: sub,
+      icon: 'b-bank',
+      chevron: false,
+      trailing: on ? const TkTick(true) : null,
+      subColor: name.isNotEmpty ? look.accent : null,
+      semanticsLabel: [b.name, if (sub.isNotEmpty) sub, if (on) 'chosen'].join(', '),
+      onTap: () => Navigator.of(context).pop(b.name),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.text.trim().toLowerCase();
+    bool shown(ListPayBanksResponseBanksItem b) => q.isEmpty || b.name.toLowerCase().contains(q);
+    final likely = widget.likelyFirst ? widget.banks.where((b) => b.likely == true && shown(b)).toList() : const <ListPayBanksResponseBanksItem>[];
+    final all = widget.banks.where(shown).toList();
+    final n = widget.number;
+    return TkPageScreen(
+      title: 'Choose a bank',
+      backLabel: widget.backLabel,
+      // As a bank app's: the search stays put; only the banks scroll.
+      under: TkSearchBox(controller: _q, hint: 'Search banks', label: 'Search banks', margin: const EdgeInsets.fromLTRB(16, 0, 16, 8)),
+      children: [
+        if (likely.isNotEmpty) TkSection(title: n == null ? 'Likely for this number' : 'Likely for $n', inset: 56, children: [for (final b in likely) _row(b, likely: true)]),
+        if (all.isEmpty)
+          TkEmpty(icon: 'search', title: 'No bank called that', line: 'Try the start of its name: guaranty, kuda…')
+        else
+          TkSection(title: likely.isEmpty ? null : 'All banks', inset: 56, children: [for (final b in all) _row(b)]),
+      ],
+    );
+  }
 }
 
 /// The Pay sheet's form for one of the business's riders, paid to the bank
@@ -328,6 +438,11 @@ ChatAction staffPayAction(String name) => ChatAction.fromJson({
   ],
 });
 
+/// Opens a step of paying (Send money, a payment) as a page of its own,
+/// as a bank app's (the founder, 2 December 2026: never a sheet); what it
+/// closes with.
+Future<T?> openPay<T>(BuildContext context, WidgetBuilder page) => Navigator.of(context).push<T>(TkRoute<T>(pageBuilder: (context, _, _) => page(context)));
+
 /// Said when a photo has no account number in it.
 const noAccountInPhoto = 'No account number in that photo. Type it in.';
 
@@ -385,8 +500,6 @@ class _PaySheetState extends State<PaySheet> {
   String? _banksFor;
   // What each bank said of the number (by its code), for [_saidFor].
   final Map<String, PayNameCheckResponseBanksItem> _said = {};
-  // The banks "Check the likely banks for me" asked, in their order.
-  List<String> _likelyAsked = const [];
   String? _saidFor;
   bool _checking = false;
   Payment? _payment;
@@ -400,6 +513,10 @@ class _PaySheetState extends State<PaySheet> {
   // A photo the phone could not read, offered to be read with AI.
   PhotoReading? _unreadPhoto;
   late final _ai = PhotoAI(widget.auth);
+  // The narration, when the form has no words field of its own: on their
+  // bank statement and in the business's records (the founder, 2 December
+  // 2026: a transfer always lets you type one).
+  final _narration = TextEditingController();
 
   static const _typed = {'text', 'phone', 'money', 'number', 'signed', 'choice', 'account', 'bank'};
 
@@ -433,6 +550,7 @@ class _PaySheetState extends State<PaySheet> {
     for (final b in _boxes.values) {
       b.dispose();
     }
+    _narration.dispose();
     super.dispose();
   }
 
@@ -449,7 +567,6 @@ class _PaySheetState extends State<PaySheet> {
     final n = _number;
     if (n == _saidFor) return;
     _said.clear();
-    _likelyAsked = const [];
     _saidFor = n;
     if (n == null) return;
     unawaited(
@@ -494,7 +611,6 @@ class _PaySheetState extends State<PaySheet> {
         for (final b in r.banks) {
           _said[b.bankCode] = b;
         }
-        if (codes == null) _likelyAsked = [for (final b in r.banks) b.bankCode];
       });
     } on Object catch (e) {
       if (mounted && codes == null) setState(() => _error = errorWords(e));
@@ -515,7 +631,8 @@ class _PaySheetState extends State<PaySheet> {
   /// What is missing or wrong, for the button to wait on.
   String? get _problem {
     for (final f in _fields) {
-      if (f.optional != true && _value(f).isEmpty) return '';
+      // A label is never asked for (the founder, 2 December 2026).
+      if (f.optional != true && f.kind != 'choice' && _value(f).isEmpty) return '';
     }
     final account = _ofKind('account');
     if (account != null && !RegExp(r'^\d{10}$').hasMatch(_value(account))) return 'An account number is 10 digits.';
@@ -535,7 +652,20 @@ class _PaySheetState extends State<PaySheet> {
       }
     }
     if (!mounted) return;
-    final v = await pickPayBank(context, _banks!, value: _banksChosen[f.key], forNumber: _number != null);
+    final n = _number;
+    final v = await pickPayBank(
+      context,
+      _banks!,
+      value: _banksChosen[f.key],
+      forNumber: n != null,
+      number: n,
+      likely: _owner && n != null
+          ? () async {
+              await _check(null);
+              return Map.of(_said);
+            }
+          : null,
+    );
     if (v != null && mounted) _choose(f, v);
   }
 
@@ -657,7 +787,7 @@ class _PaySheetState extends State<PaySheet> {
       accountNumber: account == null ? null : values[account.key],
       bankName: bank == null ? null : values[bank.key],
       purpose: what == null ? 'other' : purposeOf(values[what.key]!),
-      note: note == null || values[note.key]!.isEmpty ? null : values[note.key],
+      note: note != null ? (values[note.key]!.isEmpty ? null : values[note.key]) : (_narration.text.trim().isEmpty ? null : _narration.text.trim()),
       from: widget.from,
       where: widget.where,
       orderReference: widget.orderReference,
@@ -691,38 +821,80 @@ class _PaySheetState extends State<PaySheet> {
     onPick: (v) => _boxes[f.key]!.text = v,
   );
 
+  /// What it is for, as a label to pick (or none): Bill, Wages, Delivery…
+  /// Nothing is chosen at first; the one chosen, tapped again, is let go.
+  Widget _labels(ChatField f) {
+    final on = _boxes[f.key]!.text;
+    return TkChoiceChips<String>(
+      label: 'Label, optional',
+      chips: [for (final c in f.choices ?? const <String>[]) (c, labelWords(c))],
+      on: on,
+      onPick: (c) => _boxes[f.key]!.text = on == c ? '' : c,
+    );
+  }
+
+  /// The bank's name for the account, right under the bank as a bank app
+  /// shows it (the founder, 2 December 2026): only the name, in the
+  /// accent, once checked; or that the bank has none.
+  Widget? _nameLine() {
+    final bank = _ofKind('bank');
+    final n = _number;
+    if (bank == null || n == null) return null;
+    final name = _banksChosen[bank.key] ?? '';
+    if (name.isEmpty) return null;
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final b = _said[_codeOf(name)];
+    if (b == null) {
+      if (!_checking) return null;
+      return Text('Checking the name…', style: tkText(size: 14, color: t.muted));
+    }
+    final ok = (b.accountName ?? '').isNotEmpty;
+    if (!ok) {
+      return Semantics(
+        liveRegion: true,
+        child: Text('${b.problem ?? 'No account found at ${b.bankName}.'} Try another bank: the number stays.', style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
+      );
+    }
+    return Semantics(
+      liveRegion: true,
+      label: 'The bank says ${b.accountName}',
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(color: look.chipOn, shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: TkIcon('b-check', size: 14, stroke: 3, color: look.accent),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(b.accountName!, style: tkText(size: 16, weight: 700, letterSpacing: 0.2, color: look.accent))),
+        ],
+      ),
+    );
+  }
+
   Widget _field(ChatField f) {
     final label = f.optional == true ? '${f.label} (optional)' : f.label;
     switch (f.kind) {
       case 'choice':
-        return TkKitField(label: f.label, hint: f.hint, field: false, child: _chips(f, f.choices ?? const []));
+        return TkKitField(label: 'Label (optional)', field: false, child: _labels(f));
       case 'bank':
         final pick = TkPickBox(label: f.label, shown: _banksChosen[f.key] ?? 'Choose the bank', onTap: () => unawaited(_pickBank(f)));
-        // An account number with no bank yet: the likely banks checked at
-        // once, each answer shown, the person picks.
-        final likely = _owner && _number != null && _banksFor == _number && (_banks?.any((b) => b.likely == true && b.code.isNotEmpty) ?? false);
-        if (!likely || _likelyAsked.isNotEmpty || (_banksChosen[f.key] ?? '').isNotEmpty) {
-          return TkKitField(label: f.label, hint: f.hint, field: false, child: pick);
-        }
+        final name = _nameLine();
         return TkKitField(
           label: f.label,
           hint: f.hint,
           field: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              pick,
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkLink(
-                  label: _checking ? 'Checking the likely banks…' : 'Check the likely banks for me',
-                  bold: true,
-                  onTap: _checking ? null : () => unawaited(_check(null)),
-                ),
-              ),
-            ],
-          ),
+          child: name == null ? pick : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [pick, const SizedBox(height: 10), Padding(padding: const EdgeInsets.only(left: 4), child: name)]),
+        );
+      case 'text':
+        return TkKitField(
+          label: 'Narration (optional)',
+          hint: 'On their bank statement and in your records.',
+          child: TkTextBox(controller: _boxes[f.key]!, size: 15, height: 46, max: 100),
         );
       default:
         final box = TkKitField(
@@ -730,9 +902,9 @@ class _PaySheetState extends State<PaySheet> {
           hint: f.hint,
           child: TkTextBox(
             controller: _boxes[f.key]!,
-            size: 15,
+            size: f.kind == 'money' ? 18 : 15,
             height: 46,
-            max: f.kind == 'text' ? 100 : 150,
+            max: 150,
             money: f.kind == 'money',
             prefix: f.kind == 'money' ? '₦' : null,
             digits: f.kind == 'account' ? 10 : (f.kind == 'number' ? 6 : null),
@@ -746,62 +918,31 @@ class _PaySheetState extends State<PaySheet> {
     }
   }
 
-  /// What the likely banks said: one row each, the ones with a name to
-  /// pick; the one picked ticked.
-  Widget? _answers() {
-    final bank = _ofKind('bank');
-    if (bank == null || _likelyAsked.isEmpty) return null;
-    final look = TkLook.of(context);
-    final chosen = (_banksChosen[bank.key] ?? '').toLowerCase();
-    return TkSection(
-      title: 'What the banks say',
-      inset: 56,
-      children: [
-        for (final code in _likelyAsked)
-          if (_said[code] case final b?)
-            TkListRow(
-              title: b.bankName,
-              sub: (b.accountName ?? '').isNotEmpty ? b.accountName! : (b.problem ?? 'The bank did not say just now.'),
-              icon: (b.accountName ?? '').isNotEmpty ? 'b-bank' : 'b-x',
-              square: (b.accountName ?? '').isNotEmpty ? look.lime : look.red,
-              chevron: false,
-              trailing: chosen == b.bankName.toLowerCase() ? TkIcon('b-check', size: 20, stroke: 2.4, color: look.limeInk) : null,
-              onTap: (b.accountName ?? '').isNotEmpty ? () => _choose(bank, b.bankName) : null,
-              semanticsLabel: (b.accountName ?? '').isNotEmpty ? '${b.bankName}: ${b.accountName}. Pay at this bank' : '${b.bankName}: ${b.problem ?? 'no answer'}',
-            ),
-      ],
-    );
-  }
-
-  /// What the bank chosen says of the number: its name, or that it has
-  /// none (the number kept, another bank to try); and the message's name
-  /// when it is not the bank's.
-  List<Widget> _bankSays() {
-    final bank = _ofKind('bank');
-    final n = _number;
-    if (bank == null || n == null) return const [];
-    final name = _banksChosen[bank.key] ?? '';
-    final b = _said[_codeOf(name)];
-    if (name.isEmpty || b == null) return const [];
-    final look = TkLook.of(context);
-    final ok = (b.accountName ?? '').isNotEmpty;
-    return [
-      if (ok)
-        TkCallout(
-          leading: TkSquare('b-check', color: look.lime),
-          title: 'The bank says ${b.accountName}',
-          sub: '${b.bankName} · ••${n.substring(6)}',
-          color: look.lime,
-        )
-      else
-        TkCallout(
-          leading: TkSquare('b-x', color: look.red),
-          title: b.problem ?? 'No account found at ${b.bankName}.',
-          sub: 'Try another bank: the number stays.',
-          color: look.red,
+  /// The form's fields in a bank app's order: who (the saved name, or the
+  /// number and the bank with the bank's name under it), how much, the
+  /// narration, then the label.
+  List<Widget> _ordered() {
+    int rank(ChatField f) => switch (f.kind) {
+      'payee' || 'account' => 0,
+      'bank' => 1,
+      'money' => 2,
+      'text' => 3,
+      'choice' => 5,
+      _ => 4,
+    };
+    final fields = [..._fields]..sort((a, b) => rank(a).compareTo(rank(b)));
+    final out = <Widget>[for (final f in fields.where((f) => rank(f) < 5)) _field(f)];
+    if (!_fields.any((f) => f.kind == 'text')) {
+      out.add(
+        TkKitField(
+          label: 'Narration (optional)',
+          hint: 'On their bank statement and in your records.',
+          child: TkTextBox(key: const ValueKey('pay-narration'), controller: _narration, size: 15, height: 46, max: 100),
         ),
-      if (ok) ?nameDiffers(context, _saidName, b.accountName!, saidIn: _saidIn),
-    ];
+      );
+    }
+    out.addAll([for (final f in fields.where((f) => rank(f) == 5)) _field(f)]);
+    return out;
   }
 
   @override
@@ -826,20 +967,15 @@ class _PaySheetState extends State<PaySheet> {
     }
     final problem = _problem;
     final look = TkLook.of(context);
-    return TkFormSheet(
+    return TkPageScreen(
       title: widget.action.title,
-      crumb: 'Checked with the bank before you pay',
-      action: _busy ? 'Checking…' : 'Next',
-      onAction: _busy || problem != null ? null : _prepare,
-      second: 'Cancel',
-      onSecond: () => Navigator.of(context).pop(),
+      backLabel: 'Back',
+      foot: TkCta(label: _busy ? 'Checking…' : 'Continue', onTap: _busy || problem != null ? null : _prepare),
       children: [
         PayBalanceRow(auth: widget.auth),
         if (_photoOffered) _photoRow(),
-        TkFormGroup(children: [for (final f in _fields) _field(f)]),
-        ?_answers(),
-        ..._bankSays(),
-        if (problem != null && problem.isNotEmpty && _fields.every((f) => f.optional == true || _value(f).isNotEmpty))
+        TkFormGroup(children: _ordered()),
+        if (problem != null && problem.isNotEmpty && _fields.every((f) => f.optional == true || f.kind == 'choice' || _value(f).isNotEmpty))
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
             title: problem,
@@ -856,6 +992,13 @@ class _PaySheetState extends State<PaySheet> {
       ],
     );
   }
+}
+
+/// A label's words on its pill: "a delivery" as Delivery, "stock bought"
+/// as Stock bought.
+String labelWords(String w) {
+  final t = w.trim().replaceFirst(RegExp(r'^an? ', caseSensitive: false), '');
+  return t.isEmpty ? w : t[0].toUpperCase() + t.substring(1);
 }
 
 /// One payment as a sheet: what the bank calls the account, large; who,
@@ -912,6 +1055,9 @@ class _PaymentSheetState extends State<PaymentSheet> {
     _c.pin.addListener(_redraw);
     _c.code.addListener(_redraw);
     unawaited(_c.look());
+    // The PIN on its own sheet, only when Pay is tapped.
+    _c.pinPad = (ask) => askPin(context, ask);
+    _c.onForgotPin = () => openPinSettings(context, widget.auth);
   }
 
   void _redraw() {
@@ -992,11 +1138,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
     );
     if (p == null || !mounted) return;
     _c.took(p);
+    // Sent: the page turns into what was sent (as a bank app's), with
+    // the receipt to share; Done closes it with the payment.
     setState(() => _sent = true);
     unawaited(_saveBeneficiary(p));
-    // The tick draws, then the sheet goes.
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    if (mounted) Navigator.of(context).pop(p);
   }
 
   /// Turning the fingerprint on from the sheet, then Pay uses it.
@@ -1022,6 +1167,21 @@ class _PaymentSheetState extends State<PaymentSheet> {
     }
   }
 
+  /// One line of what to look at first, in its colour, with its mark.
+  Widget _warn(String icon, Color color, String words) => Semantics(
+    container: true,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon(icon, size: 18, stroke: 2, color: color)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(words, style: tkText(size: 14, lineHeight: 1.4, color: color))),
+      ],
+    ),
+  );
+
+  void _done() => Navigator.of(context).pop(_p);
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1034,118 +1194,178 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final reason = p.reason is String ? p.reason as String : '';
     final after = payBalanceAfter(p);
     final again = _c.again;
+    final name = paymentName(p);
+    final note = (p.note ?? '').trim();
     final lines = <(String, String)>[
       ('Amount', amount),
       if (prepared) (p.route == 'wallet' ? 'How' : (_koboOf(p.feeQuoteKobo) == null ? 'Fee' : 'With the fee'), payFeeWords(p)),
       if (prepared && after != null) ('Balance after', naira(after)),
       if (!prepared && p.route == 'wallet') ('How', 'Taskiem wallet'),
       if (fee != null) ('Fee', naira(fee)),
-      ('What for', purposeWords(p)),
-      if ((p.note ?? '').isNotEmpty) ('Note', p.note!),
+      if (note.isNotEmpty) ('Narration', note),
+      if (p.purpose != 'other' || note.isEmpty) ('Label', labelWords(purposeWords(p))),
       if (!prepared) ('Status', status.words),
       if ((p.needsOk ?? '').isNotEmpty) ('Why it waits', needsOkWords(p.needsOk!)),
       if (reason.isNotEmpty) ('Why', reason),
     ];
+    final differs = p.accountName is String && widget.said.trim().isNotEmpty && !sameName(widget.said, p.accountName as String);
     final warnings = <Widget>[
-      if (p.accountName is String) ?nameDiffers(context, widget.said, p.accountName as String, saidIn: widget.saidIn),
-      if (p.changedAccount == true)
-        TkCallout(
-          leading: TkSquare('b-warn', color: look.red),
-          title: 'The account changed since they were last paid',
-          sub: 'Check the new number with them by phone first. The owner’s OK is asked before it goes.',
-          subLines: 3,
-          color: look.red,
-        ),
-      if (p.firstPayment == true)
-        TkCallout(
-          leading: TkSquare('b-alert', color: look.orange),
-          title: 'First payment to this account',
-          sub: 'Check the account number and name with them before you pay.',
-          color: look.orange,
-        ),
-      if (again && prepared)
-        TkCallout(
-          leading: TkSquare('b-refund', color: look.orange),
-          title: _c.againWords ?? 'You paid them $amount in the last day',
-          sub: 'Pay again only if this is a second payment.',
-          color: look.orange,
-        ),
+      if (differs) _warn('b-alert', look.orangeInk, 'The ${widget.saidIn} says ${widget.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
+      if (p.changedAccount == true) _warn('b-warn', t.danger, 'The account changed since they were last paid. Check the new number with them by phone first: the owner’s OK is asked before it goes.'),
+      if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
+      if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
     ];
-    final top = TkTopCard(
-      semanticsLabel: 'The bank says ${paymentName(p)}. ${paymentWhere(p)}. $amount.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TkEyebrow(p.accountName is String ? 'The bank says' : 'Paying', color: look.limeInk, icon: 'b-bank'),
-          const SizedBox(height: 8),
-          Text(paymentName(p), style: tkDisplay(size: 28, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
-          const SizedBox(height: 4),
-          Text(paymentWhere(p), style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
-          const SizedBox(height: 14),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(amount, style: tkFigure(context, size: 34)),
+    // The details on the soft colour, as a receipt's.
+    final details = Container(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+      child: TkLines(lines),
+    );
+    if (prepared) {
+      // Confirm, as a bank app's: what is sent, large; to whom; the
+      // details; what to look at first. The PIN only when Pay is tapped.
+      final head = Semantics(
+        container: true,
+        label: 'You are sending $amount to $name. ${paymentWhere(p)}.',
+        excludeSemantics: true,
+        child: Column(
+          children: [
+            Text(again ? 'You are sending again' : 'You are sending', style: tkText(size: 14, weight: 500, color: t.muted)),
+            const SizedBox(height: 4),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ChatAvatar(name: name, size: 40),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: tkText(size: 16, weight: 600, color: t.text)),
+                      Text(paymentWhere(p), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      return PopScope(
+        canPop: widget.onBack == null && !_busy,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && !_busy) widget.onBack?.call();
+        },
+        child: TkPageScreen(
+          title: 'Confirm',
+          backLabel: 'Back',
+          onBack: _busy ? () {} : widget.onBack,
+          foot: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkCta(label: _busy ? 'Paying…' : (again ? 'Pay again $amount' : 'Pay $amount'), icon: _c.actionIcon, onTap: !_working && _c.ready ? _pay : null),
+              if (widget.onBack == null) Center(child: TkTextButton(label: 'Cancel this payment', danger: true, onTap: _busy ? null : _cancel)),
+            ],
           ),
+          children: [
+            head,
+            details,
+            ...warnings,
+            // How it is confirmed: why the passkey, the other ways (the
+            // PIN itself on its own sheet).
+            ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
+            TkFormGroup(
+              title: 'After paying',
+              children: [
+                if (p.mayTell == true)
+                  TkSwitchRow(
+                    label: 'Tell them in the chat',
+                    hint: 'Once the bank has it: the amount, what for and the day. Never your balance or the fee.',
+                    on: _tell,
+                    onChanged: (v) => setState(() => _tell = v),
+                  )
+                else
+                  TkSwitchRow(
+                    label: 'Send them a receipt',
+                    hint: 'For someone not on Taskiem: a receipt to send them once it is paid.',
+                    on: _receipt,
+                    onChanged: (v) => setState(() => _receipt = v),
+                  ),
+                if (widget.saveNumber != null) TkSwitchRow(label: 'Save as a beneficiary', on: _saveAs, onChanged: (v) => setState(() => _saveAs = v)),
+                if (widget.saveNumber != null && _saveAs)
+                  TkKitField(
+                    label: 'Call them',
+                    hint: 'Next time, pay @${_saveName.text.isEmpty ? 'them' : _saveName.text} in one tap.',
+                    child: TkTextBox(controller: _saveName),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    // Sent, or a payment opened: its mark, what became of it, the amount,
+    // to whom; the details; the receipt to share once paid.
+    final (icon, ring, ink) = switch (p.status) {
+      'paid' => ('b-check', look.chipOn, look.accent),
+      'failed' || 'rejected' || 'reversed' => ('b-x', t.danger.withValues(alpha: 0.12), t.danger),
+      'cancelled' => ('b-x', look.soft, look.icon),
+      _ => ('b-clock', look.orange.withValues(alpha: 0.16), look.orangeInk),
+    };
+    final words = _sent ? (p.status == 'paid' ? 'Transfer sent' : paymentSentWords(p)) : status.words;
+    final top = Semantics(
+      container: true,
+      liveRegion: _sent,
+      label: '$words. $amount to $name. ${paymentWhere(p)}.${note.isEmpty ? '' : ' $note.'}',
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          const SizedBox(height: 12),
+          Container(width: 76, height: 76, decoration: BoxDecoration(color: ring, shape: BoxShape.circle), alignment: Alignment.center, child: TkIcon(icon, size: 38, stroke: 2.6, color: ink)),
+          const SizedBox(height: 18),
+          Text(words, textAlign: TextAlign.center, style: tkText(size: 20, weight: 600, color: t.text)),
+          const SizedBox(height: 4),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
+          const SizedBox(height: 6),
+          Text('to $name · ${p.bankName}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
+          if (note.isNotEmpty) Text(note, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
         ],
       ),
     );
-    final children = <Widget>[
-      top,
-      ...warnings,
-      TkFormGroup(children: [TkLines(lines)]),
-      // How it is confirmed: the PIN pad, why the passkey, the other ways.
-      ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
-      if (prepared)
-        TkFormGroup(
-          title: 'After paying',
-          children: [
-            if (p.mayTell == true)
-              TkSwitchRow(
-                label: 'Tell them in the chat',
-                hint: 'Once the bank has it: the amount, what for and the day. Never your balance or the fee.',
-                on: _tell,
-                onChanged: (v) => setState(() => _tell = v),
-              )
-            else
-              TkSwitchRow(
-                label: 'Send them a receipt',
-                hint: 'For someone not on Taskiem: a receipt to send them once it is paid.',
-                on: _receipt,
-                onChanged: (v) => setState(() => _receipt = v),
-              ),
-            if (widget.saveNumber != null) TkSwitchRow(label: 'Save as a beneficiary', on: _saveAs, onChanged: (v) => setState(() => _saveAs = v)),
-            if (widget.saveNumber != null && _saveAs)
-              TkKitField(
-                label: 'Call them',
-                hint: 'Next time, pay @${_saveName.text.isEmpty ? 'them' : _saveName.text} in one tap.',
-                child: TkTextBox(controller: _saveName),
-              ),
-          ],
-        ),
-      if (p.status == 'paid')
-        TkButtonRow([
-          TkSmallButton(label: 'Send them the receipt', icon: 'b-share', primary: true, onPressed: _sendReceipt),
-          TkSmallButton(label: 'Put it in the chat', onPressed: _receiptToChat),
-        ]),
-      if (p.status == 'failed' || p.status == 'reversed')
-        TkButtonRow([TkSmallButton(label: _busy ? 'Checking with the bank…' : 'Try again', primary: true, onPressed: _busy ? null : _tryAgain)]),
-    ];
-    final overlay = _sent ? TkSavedTick(words: paymentSentWords(p)) : null;
-    if (!prepared) {
-      return TkFormSheet(title: 'Payment', crumb: 'Pay', action: 'Done', onAction: () => Navigator.of(context).pop(), overlay: overlay, children: children);
-    }
-    return TkFormSheet(
-      title: 'Check before you pay',
-      crumb: 'Pay',
-      overlay: overlay,
-      action: _busy ? 'Paying…' : (again ? 'Pay again $amount' : 'Pay $amount'),
-      actionIcon: _c.actionIcon,
-      onAction: !_working && _c.ready ? _pay : null,
-      second: widget.onBack == null ? 'Cancel it' : 'Back',
-      secondDanger: widget.onBack == null,
-      onSecond: _busy ? null : (widget.onBack ?? _cancel),
-      children: children,
+    final paid = p.status == 'paid';
+    final failed = p.status == 'failed' || p.status == 'reversed';
+    return TkPageScreen(
+      title: _sent ? 'Sent' : 'Payment',
+      backLabel: 'Done',
+      onBack: _done,
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (paid)
+            TkCta(label: 'Share receipt', icon: 'b-share', onTap: _sendReceipt)
+          else if (failed)
+            TkCta(label: _busy ? 'Checking with the bank…' : 'Try again', onTap: _busy ? null : _tryAgain)
+          else
+            TkCta(label: 'Done', onTap: _done),
+          if (paid || failed)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (paid) TkTextButton(label: 'Put it in the chat', onTap: _receiptToChat),
+                TkTextButton(label: 'Done', onTap: _done),
+              ],
+            ),
+        ],
+      ),
+      children: [
+        top,
+        details,
+        ..._c.parts(context),
+      ],
     );
   }
 }

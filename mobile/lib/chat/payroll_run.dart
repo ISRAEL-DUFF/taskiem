@@ -571,7 +571,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
       sub: sub,
       subLines: reason.isNotEmpty ? 3 : 1,
       titleLines: 1,
-      amount: naira(l.netKobo),
+      amountKobo: l.netKobo,
       status: open && breakdown ? null : s.words,
       statusTone: s.tone,
       waiting: l.state == 'failed' || l.state == 'returned',
@@ -633,7 +633,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
               children: [
                 TkEyebrow('Net pay', color: look.limeInk, icon: 'b-cash', trailing: day.isEmpty ? null : 'Pay day $day'),
                 const SizedBox(height: 8),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 38))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 30))),
                 const SizedBox(height: 2),
                 Text(
                   [peopleCount(r.employeeCount), if (r.totalGrossKobo > 0) '${naira(r.totalGrossKobo)} before deductions'].join(' · '),

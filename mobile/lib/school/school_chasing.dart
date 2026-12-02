@@ -165,7 +165,7 @@ class _DebtorsPageState extends State<DebtorsPage> {
                     '${str(d['class'])} · ${lateWords(kobo(d['days_past_due']), dueOn: str(d['due_on']))}',
                     _chaseLine(d),
                   ].where((x) => x.isNotEmpty).join('\n'),
-                  amount: naira(kobo(d['balance_kobo'])),
+                  amountKobo: kobo(d['balance_kobo']),
                   semanticsLabel: '${nameOr(d)}, ${naira(kobo(d['balance_kobo']))}${_chosen.contains(str(d['student_id'])) ? ', chosen' : ''}',
                   icon: manage ? null : 'b-person',
                   subLines: 3,

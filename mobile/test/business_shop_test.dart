@@ -172,7 +172,7 @@ void main() {
   testWidgets('an item: its quantity prices, the one reached marked; Add to bag at that price; Ask about this begins the question', (t) async {
     await open(t);
     await press(t, find.bySemanticsLabel('Ofada rice, ₦45,000'));
-    expect(find.text('GRAINS · BAYO RICE MILLS'), findsOneWidget);
+    expect(find.text('Grains · Bayo Rice Mills'), findsOneWidget);
     expect(find.text('Stone-free local rice, 50kg.'), findsOneWidget);
     expect(find.text('Quantity prices'), findsOneWidget);
     expect(find.bySemanticsLabel('2 to 9 bags: ₦45,000 each, your price now'), findsOneWidget);

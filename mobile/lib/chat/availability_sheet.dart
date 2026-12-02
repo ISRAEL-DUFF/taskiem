@@ -132,7 +132,7 @@ class _AvailabilitySheetState extends State<AvailabilitySheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(availabilityWord(a), style: tkDisplay(size: 28, letterSpacing: -0.8, color: t.text)),
+                        Text(availabilityWord(a), style: tkDisplay(size: 22, letterSpacing: -0.8, color: t.text)),
                         const SizedBox(height: 6),
                         Text(
                           n == 0

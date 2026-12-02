@@ -471,14 +471,14 @@ class _OrderSheetState extends State<OrderSheet> {
                   children: [
                     Expanded(child: Text(_offering ? 'Your offer' : 'Total', style: tkText(size: 15, color: t.text))),
                     if (_offering && offerKobo != null && offerKobo > 0 && offerProblem.isEmpty) ...[
-                      Text(naira(offerKobo), style: tkText(size: 22, weight: 800, color: t.text)),
+                      Text(naira(offerKobo), style: tkText(size: 22, weight: 700, color: t.text)),
                       const SizedBox(width: 6),
                       Text(
                         naira(bag.total),
                         style: tkText(size: 15, color: t.muted).copyWith(decoration: TextDecoration.lineThrough),
                       ),
                     ] else
-                      Text(naira(bag.total), style: tkText(size: 22, weight: 800, color: t.text)),
+                      Text(naira(bag.total), style: tkText(size: 22, weight: 700, color: t.text)),
                   ],
                 ),
                 if (stops != null) ...[const SizedBox(height: 12), Text(stops, style: tkText(size: 14, color: t.muted))],
@@ -575,7 +575,7 @@ class _OrderSheetState extends State<OrderSheet> {
                   header: true,
                   label: sec.label,
                   excludeSemantics: true,
-                  child: Text(sec.label.toUpperCase(), style: tkText(size: 13, weight: 700, letterSpacing: 0.78, color: t.muted)),
+                  child: Text(sec.label, style: tkText(size: 13, weight: 500, color: t.muted)),
                 ),
               ),
             // ChatBuyer.tsx `.tk-order-list.tk-stagger`: rows follow the sheet up.
@@ -830,7 +830,7 @@ class BagBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Opacity(opacity: 0.8, child: Text(count, style: tkText(size: 13, color: t.tkOnPine))),
-          Text(total, style: tkText(size: 20, weight: 800, letterSpacing: -0.2, color: t.tkOnPine)),
+          Text(total, style: tkText(size: 20, weight: 700, letterSpacing: -0.2, color: t.tkOnPine)),
         ],
       ),
     );
@@ -853,7 +853,7 @@ class BagBar extends StatelessWidget {
                 mainAxisSize: stack ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(child: Text(go, style: tkText(size: 15, weight: 800, color: t.brand))),
+                  Flexible(child: Text(go, style: tkText(size: 15, weight: 700, color: t.brand))),
                   const SizedBox(width: 6),
                   TkIcon(goIcon, size: 18, color: t.brand),
                 ],
@@ -896,7 +896,7 @@ class QtyStepper extends StatelessWidget {
     // A soft track, − and + on round card buttons, the number lime-inked
     // and the track lime-tinted once something is picked
     // (docs/spec/mobile-app-look.md, "The chat").
-    final bg = on ? look.lime.withValues(alpha: 0.22) : look.ground;
+    final bg = on ? look.lime.withValues(alpha: 0.22) : look.soft;
     final ink = on ? look.limeInk : t.text;
     Widget step(String sign, String label, VoidCallback? onTap) => TapArea(child: Semantics(
       button: true,
@@ -937,7 +937,7 @@ class QtyStepper extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 28),
               child: Semantics(
                 liveRegion: true,
-                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 800, color: ink)),
+                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, color: ink)),
               ),
             ),
             step('+', 'One more $name', onMore),

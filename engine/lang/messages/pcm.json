@@ -8638,6 +8638,10 @@
       "text": "Nothing don send yet. To pay, confirm am with your passkey for Taskiem, under Pay.",
       "reviewed": false
     },
+    "wa.pay.confirm_tap": {
+      "text": "Nothing don send yet. Tap am to check am and pay: {link}",
+      "reviewed": false
+    },
     "wa.pay.list.how": {
       "text": "Send the list under pay these, one person for each line, like:\npay these for wages\nChidi 0123456789 GTBank 45k\n@bayo 30k",
       "reviewed": false,

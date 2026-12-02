@@ -18,6 +18,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _order(String status, {Map<String, dynamic> more = const {}}) => {
@@ -75,6 +76,7 @@ void main() {
     bool none = false,
     bool noBuyers = false,
     List<String>? perms,
+    List<Map<String, dynamic>> others = const [],
   }) async {
     // Each opening its own screen, not the last one's kept.
     await t.pumpWidget(const SizedBox());
@@ -91,7 +93,7 @@ void main() {
         if (req.method == 'GET') {
           return switch (p) {
             '/v1/trade-orders' => ok({
-              'orders': [if (!none) o],
+              'orders': [if (!none) o, ...others],
             }),
             '/v1/trade-orders/T1' => ok({'order': o}),
             '/v1/stock' => ok({
@@ -143,9 +145,10 @@ void main() {
 
   testWidgets('a new order: what it needs, its lines; an item matched; accepted', (t) async {
     final sent = await open(t, _order('received'));
+    await looks(t, 'trade-order');
     expect(find.text('PO-12 from Rivers Foods'), findsOneWidget);
     expect(find.text('₦15,000'), findsWidgets);
-    expect(find.text('NEW · ANSWER THEM'), findsOneWidget);
+    expect(find.text('New · answer them'), findsOneWidget);
     expect(find.text('Their note: “By Friday”'), findsOneWidget);
     expect(find.text('Messages about it'), findsOneWidget, reason: 'the order’s thread, under its steps');
     expect(find.text('2 bags at ₦5,000'), findsOneWidget);
@@ -195,6 +198,7 @@ void main() {
 
   testWidgets('an accepted order: ready, delivered with what went, cancelled after yes', (t) async {
     final sent = await open(t, _order('accepted'));
+    await looks(t, 'trade-order-accepted');
     expect(find.bySemanticsLabel('Accept'), findsNothing);
     await t.tap(find.bySemanticsLabel('It is ready'));
     await settle(t);
@@ -249,7 +253,8 @@ void main() {
   testWidgets('the list: each order, opened; an order drafted for a business that buys from us', (t) async {
     final sent = await open(t, _order('received'), list: true);
     expect(find.text('Rivers Foods'), findsOneWidget);
-    expect(find.text('PO-12 · 2 bags Rice 50kg, 5 Beans · ₦15,000'), findsOneWidget);
+    expect(find.text('PO-12 · 2 bags Rice 50kg, 5 Beans'), findsOneWidget);
+    expect(find.text('₦15,000'), findsOneWidget, reason: 'the amount at the row’s end');
     await t.tap(find.bySemanticsLabel('Draft an order for them'));
     await settle(t);
     expect(find.bySemanticsLabel('Which business: Rivers Foods'), findsOneWidget);
@@ -265,6 +270,41 @@ void main() {
     await t.tap(find.text('Rivers Foods'));
     await settle(t);
     expect(find.text('PO-12 from Rivers Foods'), findsOneWidget);
+  });
+
+  testWidgets('the list as a busy week shows it', (t) async {
+    Map<String, dynamic> other(String id, String ref, String buyer, String status, int kobo, String at, List<Map<String, dynamic>> lines) => {
+      ..._order(status),
+      'id': id,
+      'order_reference': 'AD-$ref',
+      'reference': ref,
+      'buyer': 'B$id',
+      'buyer_name': buyer,
+      'order_status': status,
+      'link': 'L$id',
+      'total_kobo': kobo,
+      'created_at': at,
+      'updated_at': at,
+      'lines': lines,
+    };
+    await open(
+      t,
+      {..._order('received'), 'buyer': 'B1', 'order_status': 'received'},
+      list: true,
+      others: [
+        other('T2', 'PO-311', 'Eko Grills', 'accepted', 4820000, '2026-11-11T15:30:00Z', [
+          {'item': 'Palm oil', 'unit': 'tin', 'quantity': 4, 'price_kobo': 1205000},
+        ]),
+        other('T3', 'LG-0042', 'Mama Put Yaba', 'dispatched', 312500000, '2026-11-10T08:15:00Z', [
+          {'item': 'Rice 50kg', 'unit': 'bag', 'quantity': 50, 'price_kobo': 6250000},
+        ]),
+        other('T4', 'PO-298', 'Rivers Foods', 'delivered', 900000, '2026-11-08T12:00:00Z', [
+          {'item': 'Beans', 'quantity': 10, 'price_kobo': 90000},
+        ]),
+      ],
+    );
+    expect(find.text('Mama Put Yaba'), findsOneWidget);
+    await looks(t, 'trade-orders');
   });
 
   testWidgets('their terms typed and not saved stay through another change', (t) async {

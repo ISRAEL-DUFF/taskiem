@@ -362,7 +362,7 @@ class _BasketSheetState extends State<BasketSheet> {
             title: 'The order',
             inset: 56,
             children: [
-              TkListRow(title: 'Order ${o.reference}', sub: o.line, icon: 'b-box', square: look.blue, amount: naira(o.totalKobo)),
+              TkListRow(title: 'Order ${o.reference}', sub: o.line, icon: 'b-box', square: look.blue, amountKobo: o.totalKobo),
               TkListRow(
                 title: switch (o.paymentState) {
                   'paid' => 'Paid',
@@ -393,7 +393,7 @@ class _BasketSheetState extends State<BasketSheet> {
                       '${l.quantity} × ${l.name} · ${naira(l.lineKobo)}${l.priceChanged ? ' (was ${naira(l.addedPriceKobo * l.quantity)})' : ''}${l.available ? '' : ' · not available now'}',
                     if (p.share != null) 'Share: ${basketShareWords(p.share!)}${p.share!.paid ? ' · paid' : ''}${p.share!.refundDue ? ' · paid after the order closed: ${b.business} sends it back' : ''}${p.share!.cardSent ? ' · share card sent' : ''}',
                   ].join('\n'),
-                  amount: naira(p.share?.amountKobo ?? p.itemsKobo),
+                  amountKobo: p.share?.amountKobo ?? p.itemsKobo,
                 ),
             ],
           ),

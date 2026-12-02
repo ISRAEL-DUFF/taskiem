@@ -155,7 +155,7 @@ void main() {
     expect(t.getTopLeft(find.textContaining('Tunde').last).dy, lessThan(t.getTopLeft(find.textContaining('Ngozi')).dy));
     expect(find.bySemanticsLabel('New: 2, Getting ready: 1, On the way: 0'), findsOneWidget, reason: 'Tunde and Rivers Foods new, Ngozi paid');
     expect(find.text('Tunde has waited 2 hours'), findsOneWidget, reason: 'the oldest of those waiting with a time');
-    expect(find.bySemanticsLabel('Busiest today: 10 am, 1 order'), findsOneWidget, reason: 'Ngozi at 10 am and Tunde at 11, Lagos: the earlier on a tie');
+    expect(find.bySemanticsLabel(RegExp('^Busiest today: 10 am, 1 order')), findsOneWidget, reason: 'Ngozi at 10 am and Tunde at 11, Lagos: the earlier on a tie');
     await t.tap(find.textContaining('Rivers Foods'));
     await t.pumpAndSettle();
     expect(find.byType(TradeOrderPage), findsOneWidget);

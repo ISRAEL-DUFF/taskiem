@@ -8382,6 +8382,10 @@
       "text": "Kò sí ohun tí a tíì fi ránṣẹ́. Láti sanwó, ẹ fìdí rẹ̀ múlẹ̀ pẹ̀lú passkey yín nínú Taskiem, lábẹ́ Pay.",
       "reviewed": false
     },
+    "wa.pay.confirm_tap": {
+      "text": "Kò sí ohun tí a tíì fi ránṣẹ́. Tẹ̀ ẹ́ láti wò ó kí ẹ sì sanwó: {link}",
+      "reviewed": false
+    },
     "wa.pay.list.how": {
       "text": "Ẹ fi àkọsílẹ̀ náà sí abẹ́ pay these, ẹnìkan ní ìlà kọ̀ọ̀kan, bíi:\npay these for wages\nChidi 0123456789 GTBank 45k\n@bayo 30k",
       "reviewed": false,

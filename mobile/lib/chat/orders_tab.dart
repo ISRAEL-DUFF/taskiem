@@ -28,7 +28,7 @@ import 'money_page.dart' show hourWords;
 import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerLine;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords, tradeStatus;
-import 'words.dart' show CardTone, Tone, naira;
+import 'words.dart' show CardTone, Tone;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 Map<String, dynamic> _map(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
@@ -353,8 +353,9 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         ? () => _go(TradeOrderPage(auth: _auth, id: _str(o['id'])))
         : () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Orders'));
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-      decoration: BoxDecoration(color: look.orange.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+      // Calm: a quiet note, its action in green words.
+      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
           TkFace(tkInitials(who), size: 34),
@@ -374,7 +375,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             ),
           ),
           const SizedBox(width: 8),
-          TkSmallButton(label: 'Open', semantics: 'Open the order from $who', primary: true, onPressed: open),
+          TkTextButton(label: 'Open', semantics: 'Open the order from $who', onTap: open),
         ],
       ),
     );
@@ -454,7 +455,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         TkListRow(
           title: _str(o['buyer_name']),
           sub: [_str(o['reference']), linesWords(_maps(o['lines']))].where((x) => x.isNotEmpty).join(' · '),
-          amount: naira(_int(o['total_kobo'])),
+          amountKobo: _int(o['total_kobo']),
           status: tradeStatus(_str(o['status'])).label,
           statusTone: tradeStatus(_str(o['status'])).tone,
           statusAccent: _accent(context, sellStage(o, trade: true)),
@@ -481,7 +482,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
           return TkListRow(
             title: _str(p['supplier']),
             sub: [_str(p['reference']), if (seller.isNotEmpty) seller else linesWords(_maps(p['lines']))].where((x) => x.isNotEmpty).join(' · '),
-            amount: naira(_int(p['total_kobo'])),
+            amountKobo: _int(p['total_kobo']),
             status: st.label,
             statusTone: st.tone,
             statusAccent: _accent(context, buyStage(p)),

@@ -11,17 +11,17 @@ import '../app/auth.dart';
 import '../app/openers.dart';
 import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkPill, TkRow, TkEmpty;
+import '../kit/list.dart' show TkEmpty;
 import '../kit/modal.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField;
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show lagosTime, whenLabel;
 import 'doc_thread.dart' show DocThread;
 import 'invoices_page.dart' show openInvoice;
 import 'statement_page.dart' show openStatement;
-import 'storefront_orders_page.dart' show openStorefrontOrder, openStorefrontOrders;
+import 'storefront_orders_page.dart' show OrderAct, openStorefrontOrder, openStorefrontOrders, orderActions;
 import 'tags.dart' show quantity;
 import 'words.dart' show CardTone, naira;
 import '../kit/icon.dart';
@@ -204,12 +204,12 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
       backLabel: 'Back',
       description: 'Purchase orders businesses you are linked with on Taskiem sent you. What you do here reaches their order at once.',
       onRefresh: _load,
-      action: widget.auth.can('storefront.manage') ? TkSmallButton(label: 'Draft', semantics: 'Draft an order for them', primary: true, onPressed: _draft) : null,
+      action: widget.auth.can('storefront.manage') ? TkHeadButton(icon: 'b-plus', label: 'Draft an order for them', primary: true, onTap: _draft) : null,
       children: [
         // The web's crumb back to Orders, where every order is.
         Align(
           alignment: Alignment.centerLeft,
-          child: TkLink(label: 'All your orders', onTap: () => openStorefrontOrders(context, widget.auth)),
+          child: TkTextButton(label: 'All your orders', onTap: () => openStorefrontOrders(context, widget.auth)),
         ),
         if (_error != null) TkErrorBox(_error!),
         if (orders == null && _error == null) Text('Loading the orders…', style: tkHint(t)),
@@ -218,17 +218,19 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
             icon: 'invoices',
             title: 'No orders yet',
             line: 'When a business that buys from you orders on Taskiem, it arrives here.',
-            action: Openers.linkedBusinesses == null ? null : TkSmallButton(label: 'Linked businesses', onPressed: () => Openers.linkedBusinesses!(context)),
+            action: Openers.linkedBusinesses == null ? null : TkTextButton(label: 'Linked businesses', onTap: () => Openers.linkedBusinesses!(context)),
           )
         else if (orders != null)
-          TkPageCard(
+          TkSection(
             children: [
               for (final o in orders)
-                TkRow(
-                  name: _str(o['buyer_name']),
-                  icon: 'invoices',
-                  sub: '${_str(o['reference'])} · ${linesWords(_maps(o['lines']), _parents)} · ${naira(_int(o['total_kobo']))}',
-                  pill: TkPill(tradeStatus(_str(o['status'])).label, tone: tradeStatus(_str(o['status'])).tone),
+                TkListRow(
+                  title: _str(o['buyer_name']),
+                  sub: '${_str(o['reference'])} · ${linesWords(_maps(o['lines']), _parents)}',
+                  amountKobo: _int(o['total_kobo']),
+                  status: tradeStatus(_str(o['status'])).label,
+                  statusTone: tradeStatus(_str(o['status'])).tone,
+                  waiting: tradeStatus(_str(o['status'])).tone == CardTone.warn,
                   onTap: () async {
                     await Navigator.of(context).push(
                       TkRoute<void>(pageBuilder: (_, _, _) => TradeOrderPage(auth: widget.auth, id: _str(o['id']), links: widget.links)),
@@ -415,12 +417,12 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
                       padding: const EdgeInsets.only(top: 2),
                       child: Row(
                         children: [
-                          ExcludeSemantics(child: TkIcon('b-box', size: 13, stroke: 2.2, color: look.tealInk)),
+                          ExcludeSemantics(child: TkIcon('b-box', size: 13, stroke: 2.2, color: look.icon)),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
                               'Your ${_str(mine['name'])}${mine['stock'] is num ? ', ${(mine['stock'] as num).toInt()} left' : ''}',
-                              style: tkText(size: 12.5, weight: 600, lineHeight: 1.35, color: look.tealInk),
+                              style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
                             ),
                           ),
                         ],
@@ -464,29 +466,32 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     final ref = _str(o['reference']);
     final lines = _maps(o['lines']);
     final busy = _busy;
-    final buttons = !manage
-        ? const <Widget>[]
-        : <Widget>[
-            if (can.accept) TkSmallButton(label: 'Accept', primary: true, onPressed: busy ? null : () => _step('accept', '$ref accepted')),
-            if (can.agree) TkSmallButton(label: 'Agree their count', primary: true, onPressed: busy ? null : () => _step('agree', 'Agreed, and they are told')),
+    // The one filled: the step it waits on; every other in green words.
+    final acts = !manage
+        ? const <OrderAct>[]
+        : <OrderAct>[
+            if (can.accept) (label: 'Accept', semantics: null, primary: true, onTap: busy ? null : () => _step('accept', '$ref accepted')),
+            if (can.agree) (label: 'Agree their count', semantics: null, primary: true, onTap: busy ? null : () => _step('agree', 'Agreed, and they are told')),
+            if (can.ready) (label: 'It is ready', semantics: null, primary: true, onTap: busy ? null : () => _step('ready', 'They are told it is ready')),
+            if (can.dispatched) (label: 'Sent on its way', semantics: null, primary: !can.ready, onTap: busy ? null : () => _step('dispatched', 'They are told it is on its way')),
             if (can.delivered)
-              TkSmallButton(
+              (
                 label: 'Delivered',
+                semantics: null,
                 primary: !can.ready && !can.dispatched,
-                onPressed: busy ? null : () => _form('Delivered $ref', _DeliveredForm(auth: _auth, order: o, lines: lines), 'Delivered, and they are told'),
+                onTap: busy ? null : () => _form('Delivered $ref', _DeliveredForm(auth: _auth, order: o, lines: lines), 'Delivered, and they are told'),
               ),
-            if (can.ready) TkSmallButton(label: 'It is ready', primary: true, onPressed: busy ? null : () => _step('ready', 'They are told it is ready')),
-            if (can.dispatched) TkSmallButton(label: 'Sent on its way', primary: !can.ready, onPressed: busy ? null : () => _step('dispatched', 'They are told it is on its way')),
-            if (can.keep) TkSmallButton(label: 'Keep the order', onPressed: busy ? null : () => _step('keep', 'Kept, and they are told')),
+            if (can.keep) (label: 'Keep the order', semantics: null, primary: false, onTap: busy ? null : () => _step('keep', 'Kept, and they are told')),
             if (can.change)
-              TkSmallButton(label: 'Change', onPressed: busy ? null : () => _form('Change $ref', _ChangeForm(auth: _auth, order: o), 'Your change is sent')),
+              (label: 'Change', semantics: null, primary: false, onTap: busy ? null : () => _form('Change $ref', _ChangeForm(auth: _auth, order: o), 'Your change is sent')),
             if (can.decline)
-              TkSmallButton(label: 'Decline', onPressed: busy ? null : () => _form('Decline $ref', _DeclineForm(auth: _auth, order: o), '$ref declined')),
+              (label: 'Decline', semantics: null, primary: false, onTap: busy ? null : () => _form('Decline $ref', _DeclineForm(auth: _auth, order: o), '$ref declined')),
             if (can.cancel)
-              TkSmallButton(
+              (
                 label: 'Cancel the order',
-                danger: true,
-                onPressed: busy
+                semantics: null,
+                primary: false,
+                onTap: busy
                     ? null
                     : () async {
                         if (await showTkConfirm(context, title: 'Cancel $ref for $buyer?', ok: 'Cancel the order', cancel: 'Keep it', danger: true)) {
@@ -495,8 +500,6 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
                       },
               ),
           ];
-    // Three to a row; the rest under.
-    final buttonRows = [for (var i = 0; i < buttons.length; i += 3) buttons.sublist(i, i + 3 > buttons.length ? buttons.length : i + 3)];
     return TkTopCard(
       semanticsLabel: 'The order',
       child: Column(
@@ -504,7 +507,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
         children: [
           TkEyebrow(words, color: ink, trailing: created.isEmpty ? null : whenLabel(created)),
           const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 40))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 30))),
           Text(
             '${linesWords(lines)} · invoiced ${invoiceId.isNotEmpty ? 'already' : (o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}',
             style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
@@ -524,7 +527,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             ),
           ],
           if (_stepError != null) ...[const SizedBox(height: 10), TkErrorBox(_stepError!)],
-          for (final r in buttonRows) ...[const SizedBox(height: 10), TkButtonRow(r)],
+          if (acts.isNotEmpty) ...[const SizedBox(height: 12), orderActions(acts)],
           if (_str(o['over_limit_at']).isNotEmpty && status == 'received') ...[
             const SizedBox(height: 12),
             TkCallout(
@@ -589,31 +592,32 @@ class _OwnItemsState extends State<_OwnItems> {
             final l = lines[i];
             final id = _str(l['item_id']);
             final name = widget.own.where((x) => x['id'] == id).map((x) => _str(x['name'])).firstOrNull;
+            final pickIt = _busy
+                ? null
+                : () async {
+                    final pick = await showTkModalChoices(
+                      context,
+                      title: 'Their ${_str(l['item'])}',
+                      value: id,
+                      choices: [for (final it in widget.own) (_str(it['id']), _str(it['name']))],
+                    );
+                    if (pick != null && pick.isNotEmpty) await _set(i, pick);
+                  };
             return Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Their ${_str(l['item'])}', style: tkText(size: 14, weight: 600, color: t.text)),
-                  TkSmallButton(
-                    label: name ?? 'Not one of mine',
-                    semantics: 'Their ${_str(l['item'])}: ${name ?? 'Not one of mine'}',
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final pick = await showTkModalChoices(
-                              context,
-                              title: 'Their ${_str(l['item'])}',
-                              value: id,
-                              choices: [for (final it in widget.own) (_str(it['id']), _str(it['name']))],
-                            );
-                            if (pick != null && pick.isNotEmpty) await _set(i, pick);
-                          },
+                  TkKitField(
+                    field: false,
+                    label: 'Their ${_str(l['item'])}',
+                    child: TkPickBox(label: 'Their ${_str(l['item'])}: ${name ?? 'Not one of mine'}', shown: name ?? 'Not one of mine', onTap: pickIt ?? () {}),
                   ),
                   if (l['matched'] == 'name' && id.isNotEmpty)
-                    TkSmallButton(label: 'Yes, that is it', semantics: 'Yes, that is it for ${_str(l['item'])}', onPressed: _busy ? null : () => _set(i, id)),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TkTextButton(label: 'Yes, that is it', semantics: 'Yes, that is it for ${_str(l['item'])}', onTap: _busy ? null : () => _set(i, id)),
+                    ),
                 ],
               ),
             );
@@ -904,18 +908,14 @@ class _TradeSettingsState extends State<_TradeSettings> {
         TkKitField(
           field: false,
           label: 'Raise the invoice',
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(
-              label: ats.firstWhere((x) => x.$1 == at).$2,
-              semantics: 'Raise the invoice: ${ats.firstWhere((x) => x.$1 == at).$2}',
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      final pick = await showTkModalChoices(context, title: 'Raise the invoice', value: at, choices: ats);
-                      if (pick != null && pick != at) await _save({'invoice_at': pick});
-                    },
-            ),
+          child: TkPickBox(
+            label: 'Raise the invoice: ${ats.firstWhere((x) => x.$1 == at).$2}',
+            shown: ats.firstWhere((x) => x.$1 == at).$2,
+            onTap: () async {
+              if (_busy) return;
+              final pick = await showTkModalChoices(context, title: 'Raise the invoice', value: at, choices: ats);
+              if (pick != null && pick != at) await _save({'invoice_at': pick});
+            },
           ),
         ),
         const SizedBox(height: 10),
@@ -940,16 +940,15 @@ class _TradeSettingsState extends State<_TradeSettings> {
         ),
         const SizedBox(height: 12),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 12,
           children: [
-            TkSmallButton(
+            TkTextButton(
               label: 'Save terms',
-              onPressed: _busy || bad || _terms == null ? null : () => _save({'terms_days': days, 'credit_limit_kobo': limit}),
+              onTap: _busy || bad || _terms == null ? null : () => _save({'terms_days': days, 'credit_limit_kobo': limit}),
             ),
-            TkSmallButton(
+            TkTextButton(
               label: 'Their statement',
-              onPressed: () => (widget.onStatement ?? (c, l) => openStatement(c, widget.auth, l))(context, _link),
+              onTap: () => (widget.onStatement ?? (c, l) => openStatement(c, widget.auth, l))(context, _link),
             ),
           ],
         ),

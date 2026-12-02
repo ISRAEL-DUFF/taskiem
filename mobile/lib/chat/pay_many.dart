@@ -1235,12 +1235,12 @@ class _BatchSheetState extends State<BatchSheet> {
       sub: sub,
       subLines: 2,
       titleLines: 1,
-      amount: naira(p.amountKobo),
+      amountKobo: p.amountKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'waiting_ok',
       semanticsLabel: '${paymentName(p)}, ${naira(p.amountKobo)}, ${s.words}. $sub.',
-      onTap: p.status == 'prepared' ? null : () => unawaited(showTkSheet<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
+      onTap: p.status == 'prepared' ? null : () => unawaited(openPay<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
     );
     // Its run waits for this person's own OK, which did not reach it:
     // confirming it again (a passkey) gives it.
@@ -1314,12 +1314,12 @@ class _BatchSheetState extends State<BatchSheet> {
             trailing: b.title.isEmpty || !(open || preparing) ? null : b.title,
           ),
           const SizedBox(height: 8),
-          Text(peopleWords(b.count), style: tkDisplay(size: 28, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
+          Text(peopleWords(b.count), style: tkDisplay(size: 22, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
           const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(naira(b.totalKobo), style: tkFigure(context, size: 34)),
+            child: Text(naira(b.totalKobo), style: tkFigure(context, size: 30)),
           ),
           if (facts.isNotEmpty) ...[const SizedBox(height: 4), Text(facts.join(' · '), style: tkText(size: 14, lineHeight: 1.35, color: t.muted))],
         ],

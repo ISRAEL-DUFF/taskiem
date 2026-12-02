@@ -9959,6 +9959,11 @@
       "reviewed": true,
       "context": "Where to confirm a prepared payment when there is no link"
     },
+    "wa.pay.confirm_tap": {
+      "text": "Nothing is sent yet. Tap to check it and pay: {link}",
+      "reviewed": true,
+      "context": "Where to confirm a prepared payment in the app's or the web's own Taskiem chat: the link opens it there, with the PIN or the passkey"
+    },
     "wa.pay.list.how": {
       "text": "Send the list under pay these, one person a line, like:\npay these for wages\nChidi 0123456789 GTBank 45k\n@bayo 30k",
       "reviewed": true,

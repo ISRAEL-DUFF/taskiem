@@ -8381,6 +8381,10 @@
       "text": "Ba a aika komai ba tukuna. Don biya, tabbatar da shi da passkey ɗinka a Taskiem, a ƙarƙashin Pay.",
       "reviewed": false
     },
+    "wa.pay.confirm_tap": {
+      "text": "Ba a aika komai ba tukuna. Taɓa don dubawa ka biya: {link}",
+      "reviewed": false
+    },
     "wa.pay.list.how": {
       "text": "Aika jerin a ƙarƙashin pay these, mutum ɗaya a layi, kamar:\npay these for wages\nChidi 0123456789 GTBank 45k\n@bayo 30k",
       "reviewed": false,

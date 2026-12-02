@@ -539,7 +539,7 @@ class _YouHomeState extends State<YouHome> with Polling {
         head: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Semantics(header: true, child: Text('Chats', style: tkDisplay(size: 30, lineHeight: 1.15, letterSpacing: -1.1, color: t.text))),
+            Semantics(header: true, child: Text('Chats', style: tkDisplay(size: 22, color: t.text))),
             Text(
               (auth.me?.user?.name?.trim().isNotEmpty ?? false) ? auth.me!.user!.name!.trim() : 'You',
               maxLines: 1,
@@ -579,14 +579,15 @@ class _YouHomeState extends State<YouHome> with Polling {
               behavior: HitTestBehavior.opaque,
               onTap: () => tkPush<void>(context, PeopleSearchScreen(auth: auth, openAt: _openPersonAt, openGroupAt: _openGroupAt, now: widget.now)),
               child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(14)),
+                // Calm: WhatsApp's grey pill.
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(999)),
                 child: Row(
                   children: [
-                    TkIcon('search', size: 16, color: t.muted),
-                    const SizedBox(width: 7),
-                    Expanded(child: Text('Search chats and messages', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 500, color: cssMix(t.muted, const Color(0x00000000), 0.72)))),
+                    TkIcon('search', size: 19, color: t.muted),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('Search', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16, color: t.muted))),
                   ],
                 ),
               ),
@@ -634,8 +635,8 @@ class _YouHomeState extends State<YouHome> with Polling {
                         padding: EdgeInsets.zero,
                         chips: [
                           (_Show.all, 'All'),
-                          (_Show.unread, _chats.unread > 0 ? 'Unread · ${_chats.unread}' : 'Unread'),
-                          (_Show.archived, archived.isNotEmpty ? 'Archived · ${archived.length}${_chats.moreArchived ? '+' : ''}' : 'Archived'),
+                          (_Show.unread, _chats.unread > 0 ? 'Unread ${_chats.unread}' : 'Unread'),
+                          (_Show.archived, archived.isNotEmpty ? 'Archived ${archived.length}${_chats.moreArchived ? '+' : ''}' : 'Archived'),
                         ],
                         on: _show,
                         onPick: (v) => setState(() => _show = v),
@@ -799,14 +800,14 @@ class YouSettingsScreen extends StatelessWidget {
           children: [
             // As main's Settings: you at the top (your photo, only yours),
             // then your account's rows.
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(22)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 0, 4),
               child: MyPhotoCard(
                 auth: auth,
                 pickers: pickers,
                 name: (user?.name ?? '').trim().isEmpty ? 'You' : user!.name!.trim(),
-                lines: [?email],
+                lines: [if (phone != null) showPhone(phone), ?email],
+                onQr: () => tkPush<void>(context, MyPersonLinkScreen(auth: auth)),
               ),
             ),
             if (needsSignInWay(auth)) SignInWayCallout(auth: auth, onAdd: () => unawaited(showSwitcher(context, auth))),
@@ -816,14 +817,14 @@ class YouSettingsScreen extends StatelessWidget {
               children: [
                 TkListRow(
                   title: phone == null ? 'Add a phone' : 'Change number',
-                  sub: phone == null ? 'To sign in with a code' : showPhone(phone),
+                  sub: phone == null ? 'To sign in with a code' : '',
                   icon: 'b-phone',
                   square: look.teal,
                   onTap: () => tkPush<void>(context, ChangeNumberScreen(auth: auth)),
                 ),
                 TkListRow(
                   title: 'PIN',
-                  sub: 'Approves on WhatsApp and pays small amounts',
+                  sub: 'Approves on WhatsApp',
                   icon: 'b-lock',
                   square: look.violet,
                   onTap: () => tkPush<void>(context, PinScreen(auth: auth, now: now)),
@@ -831,7 +832,6 @@ class YouSettingsScreen extends StatelessWidget {
                 // Paying with this phone's fingerprint (you_fingerprint.dart).
                 TkListRow(
                   title: 'Fingerprint',
-                  sub: 'Pays with this phone’s fingerprint or face',
                   icon: 'fingerprint',
                   square: look.lime,
                   onTap: () => tkPush<void>(context, FingerprintScreen(auth: auth, now: now)),
@@ -855,7 +855,6 @@ class YouSettingsScreen extends StatelessWidget {
               children: [
                 TkListRow(
                   title: 'Saved addresses',
-                  sub: 'Where your orders are delivered',
                   icon: 'b-pin',
                   square: TkLook.of(context).orange,
                   onTap: () => tkPush<void>(context, SavedAddressesPage(auth: auth)),
@@ -863,19 +862,17 @@ class YouSettingsScreen extends StatelessWidget {
               ],
             ),
             TkSection(
-              title: 'You and businesses',
+              title: 'Businesses',
               inset: 56,
               children: [
                 TkListRow(
                   title: 'Notifications',
-                  sub: 'What businesses may tell you, and this phone',
                   icon: 'b-bell',
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YouNotificationsPage(auth: auth, notify: notify)),
                 ),
                 TkListRow(
                   title: 'Privacy',
-                  sub: 'What businesses see, and having it erased',
                   icon: 'b-lock',
                   square: look.blue,
                   onTap: () => tkPush<void>(
@@ -887,19 +884,17 @@ class YouSettingsScreen extends StatelessWidget {
             ),
             // Chats with people (people-chatting §5.4, §8.1, §11).
             TkSection(
-              title: 'You and people',
+              title: 'People',
               inset: 56,
               children: [
                 TkListRow(
                   title: 'Privacy with people',
-                  sub: 'Who can find you, message you and see your last seen',
                   icon: 'b-shield',
                   square: look.teal,
                   onTap: () => tkPush<void>(context, PeoplePrivacyPage(auth: auth, prefs: prefs)),
                 ),
                 TkListRow(
                   title: 'Your contacts',
-                  sub: 'People you added',
                   icon: 'b-people',
                   square: look.blue,
                   onTap: () => tkPush<void>(
@@ -917,7 +912,6 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
                 TkListRow(
                   title: 'Your link and QR code',
-                  sub: 'So people can chat with you without your number',
                   icon: 'b-qr',
                   square: look.violet,
                   onTap: () => tkPush<void>(context, MyPersonLinkScreen(auth: auth)),
@@ -930,21 +924,20 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
                 TkListRow(
                   title: 'Your standing',
-                  sub: 'What Taskiem’s moderators decided, and how to appeal',
                   icon: 'b-alert',
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YourStandingScreen(auth: auth, now: now)),
                 ),
                 TkListRow(
                   title: 'Saved things',
-                  sub: 'Accounts, people, places and texts of your own, like @mum',
+                  sub: 'Accounts, people, places, like @mum',
                   icon: 'b-bank',
                   square: look.teal,
                   onTap: () => tkPush<void>(context, SavedAccountsPage(auth: auth, mine: true)),
                 ),
                 TkListRow(
                   title: 'Your bank account for shares',
-                  sub: 'Where friends pay you back. Taskiem moves no money',
+                  sub: 'Where friends pay you back',
                   icon: 'b-bank',
                   square: look.lime,
                   onTap: () => tkPush<void>(context, PayoutAccountPage(auth: auth)),
@@ -955,8 +948,8 @@ class YouSettingsScreen extends StatelessWidget {
             TkSection(
               inset: 56,
               children: [
-                TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, onTap: auth.signOut),
-                TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
+                TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: auth.signOut),
+                TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],
             ),
           ],

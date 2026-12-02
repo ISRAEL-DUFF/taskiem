@@ -15,7 +15,7 @@ import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkAppLook, TkSmallButton;
+import '../kit/kit.dart' show TkAppLook, TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart' show showTkToast;
@@ -585,7 +585,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
             ),
             if (!widget.locked && widget.onChanged != null) ...[
               const SizedBox(width: 10),
-              TkSmallButton(label: 'Change', semantics: 'Change how ${widget.item} is treated', onPressed: () => setState(() => _open = true)),
+              TkTextButton(label: 'Change', semantics: 'Change how ${widget.item} is treated', onTap: () => setState(() => _open = true)),
             ],
           ],
         ),
@@ -1057,7 +1057,7 @@ class TreatSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Semantics(
             header: true,
-            child: Text(title, style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text)),
+            child: Text(title, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
           ),
         ),
         for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 10), children[i]],

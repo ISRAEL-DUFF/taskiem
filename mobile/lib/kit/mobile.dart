@@ -14,12 +14,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../chat/thread.dart' show ChatHeadBar;
-import '../chat/words.dart' show CardTone, naira;
+import '../chat/words.dart' show CardTone, naira, nairaShort;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'look.dart' show tkTabular;
+import 'look.dart' show tkTabular, tkFaceGrey, tkFaceTint;
 import 'list.dart' show TkLoading;
 import 'sheet.dart' show TkCta, TkGhostButton, TkSheet;
 import 'tap_area.dart';
@@ -376,7 +376,7 @@ class TkScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 14), TkEnter(index: i, child: children[i])],
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 18), TkEnter(index: i, child: children[i])],
         ],
       ),
     );
@@ -406,11 +406,9 @@ class TkScreen extends StatelessWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: tkDisplay(
-                                size: back || compact ? 20 : 30,
-                                letterSpacing: back || compact ? -0.4 : -1.1,
-                                color: t.text,
-                              ),
+                              // Calm (docs/spec/mobile-app-look.md, "Type"):
+                              // a tab's title 22, a page's 20, as WhatsApp's.
+                              style: tkDisplay(size: back || compact ? 20 : 22, color: t.text),
                             ),
                           ),
                   ),
@@ -446,15 +444,20 @@ class TkHeadButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
+    final look = TkLook.of(context);
+    // Calm: a plain grey icon, as WhatsApp's head; only the page's main
+    // button (New) keeps its pine round.
     return ChatHeadBar.iconButton(
       label,
-      Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(color: primary ? TkLook.of(context).on : (onCard ? TkLook.of(context).ground : TkLook.of(context).card), shape: BoxShape.circle),
-        alignment: Alignment.center,
-        child: TkIcon(icon, size: 19, stroke: primary ? 2.4 : 2, color: primary ? (dark ? t.brandDarkText : t.brandDark) : _ink(context)),
-      ),
+      primary
+          ? Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: look.on, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: TkIcon(icon, size: 19, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
+            )
+          : SizedBox(width: 38, height: 38, child: Center(child: TkIcon(icon, size: 22, stroke: 2, color: onCard ? _ink(context) : look.icon))),
       onTap,
     );
   }
@@ -479,64 +482,50 @@ class TkChips<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // As a phone's segmented switch: a soft track, the one chosen on a card
-    // of its own, each as wide as its words from the left (`.seg.sc`, as
-    // drawn); wider than the screen, it scrolls sideways.
+    // Calm (docs/spec/mobile-app-look.md): pills apart, the chosen one
+    // tinted green, as WhatsApp's filters; wider than the screen, they
+    // scroll sideways.
     return Semantics(
       container: true,
       label: label,
       explicitChildNodes: true,
-      child: Padding(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
         padding: padding,
-        child: LayoutBuilder(
-          builder: (context, box) => Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: dark ? const Color(0x1AFFFFFF) : const Color(0x0F000000),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: box.maxWidth - 4),
-                child: Row(
-                  children: [
-                    for (final (v, words) in chips)
-                      TapArea(
-                        child: Semantics(
-                          button: true,
-                          selected: v == on,
-                          enabled: !off.containsKey(v),
-                          label: words,
-                          hint: off[v],
-                          excludeSemantics: true,
-                          onTap: off.containsKey(v) ? null : () => onPick(v),
-                          child: TkPress(
-                            onTap: off.containsKey(v) ? null : () => onPick(v),
-                            scale: 0.95,
-                            child: AnimatedContainer(
-                              duration: _still(context) ? Duration.zero : const Duration(milliseconds: 200),
-                              curve: Curves.easeOut,
-                              constraints: const BoxConstraints(minHeight: 34),
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: v == on ? (dark ? const Color(0xFF3A3B3A) : look.card) : const Color(0x00000000),
-                                borderRadius: BorderRadius.circular(10),
-                                boxShadow: v == on && !dark ? const [BoxShadow(color: Color(0x1F000000), blurRadius: 3, offset: Offset(0, 1))] : null,
-                              ),
-                              child: Text(words, style: tkText(size: 13, weight: 600, color: off.containsKey(v) ? t.muted : t.text)),
-                            ),
-                          ),
-                        ),
+        child: Row(
+          children: [
+            for (final (i, (v, words)) in chips.indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              TapArea(
+                child: Semantics(
+                  button: true,
+                  selected: v == on,
+                  enabled: !off.containsKey(v),
+                  label: words,
+                  hint: off[v],
+                  excludeSemantics: true,
+                  onTap: off.containsKey(v) ? null : () => onPick(v),
+                  child: TkPress(
+                    onTap: off.containsKey(v) ? null : () => onPick(v),
+                    scale: 0.95,
+                    child: AnimatedContainer(
+                      duration: _still(context) ? Duration.zero : const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      constraints: const BoxConstraints(minHeight: 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: v == on ? look.chipOn : look.soft, borderRadius: BorderRadius.circular(999)),
+                      child: Text(
+                        words,
+                        style: tkText(size: 14, weight: 500, color: off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : (v == on ? look.chipOnInk : look.icon)),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            ],
+          ],
         ),
       ),
     );
@@ -568,7 +557,7 @@ class TkSummary extends StatelessWidget {
     final t = TkTheme.tokens(context);
     const white = Color(0xFFFFFFFF);
     final soft = white.withValues(alpha: 0.78);
-    final bigStyle = tkText(size: 38, weight: 700, lineHeight: 1.15, letterSpacing: -1, color: white);
+    final bigStyle = tkText(size: 30, weight: 700, lineHeight: 1.15, letterSpacing: -0.4, color: white);
     return Semantics(
       container: true,
       label: semanticsLabel,
@@ -577,8 +566,7 @@ class TkSummary extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
         decoration: BoxDecoration(
           color: t.brand,
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [BoxShadow(color: t.brand.withValues(alpha: 0.16), blurRadius: 18, offset: const Offset(0, 6))],
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,7 +678,7 @@ class TkSection extends StatelessWidget {
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              padding: const EdgeInsets.only(left: 4, bottom: 2),
               child: Row(
                 children: [
                   Expanded(
@@ -699,7 +687,8 @@ class TkSection extends StatelessWidget {
                         Flexible(
                           child: Semantics(
                             header: true,
-                            child: Text(title!, style: tkDisplay(size: 20, lineHeight: 1.25, letterSpacing: -0.4, color: t.text)),
+                            // Calm: a small grey label over the rows, as WhatsApp's settings.
+                            child: Text(title!, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
                           ),
                         ),
                         if (count != null && count! > 0) ...[
@@ -734,7 +723,7 @@ class TkSection extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text('See all', style: tkText(size: 14, weight: 600, color: t.muted)),
+                                Text('See all', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).limeInk)),
                               ],
                             ),
                           ),
@@ -744,7 +733,14 @@ class TkSection extends StatelessWidget {
                 ],
               ),
             ),
-          if (rows.isNotEmpty) TkPanel(inset: inset, children: rows),
+          if (rows.isNotEmpty)
+            // One summary too long to fit whole: all of the section's short.
+            TkShortFigures(
+              short: children.whereType<TkListRow>().any(
+                (r) => r.summary && r.amountKobo != null && !tkAmountFits(context, naira(r.amountKobo!), tkText(size: 15.5, weight: 600).copyWith(fontFeatures: tkTabular)),
+              ),
+              child: TkPanel(inset: inset, children: rows),
+            ),
         ],
       ),
     );
@@ -771,11 +767,13 @@ class TkPanel extends StatelessWidget {
     return Container(
       padding: padding,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
+      // Calm: flat on the page, as WhatsApp's lists; a hairline under the
+      // words, not the icon, sets the rows apart.
+      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < children.length; i++) ...[if (i > 0) Container(height: 1, margin: EdgeInsets.only(left: inset), color: look.line), children[i]],
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) Container(height: 1, margin: EdgeInsets.only(left: math.max(0, inset - 8)), color: look.line), children[i]],
         ],
       ),
     );
@@ -809,11 +807,31 @@ class TkListRow extends StatelessWidget {
     this.subLines = 2,
     this.titleLines,
     this.amountColor,
+    this.subColor,
+    this.danger = false,
+    this.amountKobo,
+    this.summary = false,
   });
+
+  /// The amount in kobo, in [amount]'s place: drawn by the large-figure
+  /// rules (docs/spec/mobile-app-look.md, "Large figures"). A record (a
+  /// payment, an invoice) is always whole, under the title when it is too
+  /// long to sit beside it; a [summary] (a period's total, a label's
+  /// spend) is short ("₦2.48bn") when the whole does not fit, and so is
+  /// every summary in its section ([TkSection]).
+  final int? amountKobo;
+  final bool summary;
+
+  /// Red words and icon (Sign out, Delete your account), as WhatsApp's.
+  final bool danger;
 
   /// The amount's own colour (money in, in the lime's ink, as a bank's
   /// list draws it); the text's colour unless given.
   final Color? amountColor;
+
+  /// The line under the title in a colour of its own (the bank's name for
+  /// an account, in the accent once checked); grey when null.
+  final Color? subColor;
 
   /// A tile of its own, 40 px round (a business's photo), in place of the
   /// letters or the icon.
@@ -869,28 +887,26 @@ class TkListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+    // Calm (docs/spec/mobile-app-look.md, "Rows"): a place to go has its
+    // grey line icon, no coloured square ([square] says only that it is
+    // one); a thing with an icon has it on a grey round; a person or a
+    // business their letters on their own colour, as WhatsApp's. Only
+    // a row that warns keeps a colour.
     final small = square != null && icon != null;
-    final size = small ? 30.0 : 40.0;
-    // The tile: an icon white on a small coloured square (a place to go);
-    // an icon on a soft round tile; or the letters on a face's gradient
-    // (warm or red when the row warns).
+    final size = small ? 28.0 : 40.0;
     final Widget face;
     if (this.face != null) {
       face = SizedBox(width: size, height: size, child: this.face);
     } else if (small) {
-      face = Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: square, borderRadius: BorderRadius.circular(9)),
-        alignment: Alignment.center,
-        child: TkIcon(icon!, size: 17, stroke: 2.2, color: const Color(0xFFFFFFFF)),
-      );
-    } else if (icon != null || tone == CardTone.warn || tone == CardTone.danger) {
+      face = SizedBox(width: size, height: size, child: Center(child: TkIcon(icon!, size: 23, stroke: 1.8, color: danger ? t.danger : look.icon)));
+    } else {
       final (bg, ink) = switch (tone) {
         CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
         CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
-        _ => (t.tkLimeSoft, dark ? t.brandDark : t.brand),
+        // A thing's icon on a grey round; a person's or business's letters
+        // on their own colour, as WhatsApp's.
+        _ when icon != null => (tkFaceGrey(context), look.icon),
+        _ => tkFaceTint(context, letters ?? title),
       };
       face = Container(
         width: size,
@@ -898,24 +914,20 @@ class TkListRow extends StatelessWidget {
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
         alignment: Alignment.center,
         child: icon != null
-            ? TkIcon(icon!, size: 20, stroke: 2, color: ink)
-            : Text(tkInitials(letters ?? title), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: 13.5, weight: 700, color: ink)),
-      );
-    } else {
-      final g = tkFaceFor(letters ?? title);
-      face = Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: g),
-        ),
-        alignment: Alignment.center,
-        child: Text(tkInitials(letters ?? title), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: 13.5, weight: 700, color: const Color(0xFFFFFFFF))),
+            ? TkIcon(icon!, size: 20, stroke: 1.9, color: ink)
+            : Text(tkInitials(letters ?? title), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: 14, weight: 600, color: ink)),
       );
     }
+    final amountStyle = tkText(size: 15.5, weight: 600, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular);
+    final whole = amountKobo == null ? amount : naira(amountKobo!);
+    final shown = amountKobo != null && summary && (TkShortFigures.of(context) || !tkAmountFits(context, whole!, amountStyle))
+        ? nairaShort(amountKobo!)
+        : whole;
+    // A record's amount too long to sit beside the words goes under them,
+    // whole: never cut, never short.
+    final below = shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45);
     final (pillBg, pillInk) = statusAccent != null ? (statusAccent!.fill.withValues(alpha: 0.16), statusAccent!.ink) : switch (statusTone) {
-      CardTone.lime => (look.lime.withValues(alpha: 0.18), look.limeInk),
+      CardTone.lime => (look.lime.withValues(alpha: 0.18), t.muted),
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
@@ -928,7 +940,7 @@ class TkListRow extends StatelessWidget {
           onTap: onTap,
           scale: 0.985,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: small ? 11 : 10),
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: small ? 14 : 11),
             child: Row(
               children: [
                 if (leading != null)
@@ -960,7 +972,7 @@ class TkListRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: small ? 16 : 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -970,7 +982,7 @@ class TkListRow extends StatelessWidget {
                         // A setting's words wrap beside its switch, as drawn.
                         maxLines: titleLines ?? (trailing is TkSwitch ? 2 : 1),
                         overflow: TextOverflow.ellipsis,
-                        style: tkText(size: 15.5, weight: 500, lineHeight: 1.3, color: t.text),
+                        style: tkText(size: 16.5, lineHeight: 1.3, color: danger ? t.danger : t.text),
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.
@@ -978,7 +990,14 @@ class TkListRow extends StatelessWidget {
                           sub,
                           maxLines: subLines,
                           overflow: TextOverflow.ellipsis,
-                          style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
+                          style: tkText(size: 14, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
+                        ),
+                      // Under the words, whole on one line: wider than the row
+                      // (billions at the largest text), it shrinks, never cut.
+                      if (below)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shown, maxLines: 1, softWrap: false, style: amountStyle)),
                         ),
                       if (level != null)
                         Padding(
@@ -1006,42 +1025,129 @@ class TkListRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (amount != null || status != null) ...[
+                if ((shown != null && !below) || status != null) ...[
                   const SizedBox(width: 10),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (amount != null)
-                          Text(
-                            amount!,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      // Never cut: the words beside it give way.
+                      if (shown != null && !below) Text(shown, maxLines: 1, softWrap: false, style: amountStyle),
+                      // Calm: a state in words, no pill; coloured only when
+                      // it is something to act on.
+                      if (status != null) ...[
+                        if (shown != null && !below) const SizedBox(height: 3),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
+                          child: Text(
+                            status!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tkText(size: 15, weight: 650, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular),
+                            style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk),
                           ),
-                        if (status != null) ...[
-                          if (amount != null) const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                            decoration: BoxDecoration(color: pillBg, borderRadius: BorderRadius.circular(999)),
-                            child: Text(
-                              status!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tkText(size: 11.5, weight: 700, color: pillInk),
-                            ),
-                          ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ],
                 if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-                // A row that opens has its chevron, after its amount too (as drawn).
-                if (chevron && onTap != null && status == null && leading == null && trailing is! TkSwitch) ...[
-                  const SizedBox(width: 6),
-                  ExcludeSemantics(child: TkIcon('chevron', size: 16, color: t.muted.withValues(alpha: 0.6))),
+                // Calm, as WhatsApp's: no chevron; the row's look says it opens.
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One movement of money, as a bank app's list draws it (docs/spec/
+/// mobile-app-look.md, "Money pages"): a round icon tinted by which way it
+/// went (green in, grey out), who or what, its line (type · time), the
+/// signed amount at the end, money in green, always whole; its state only
+/// when it is not plain success (Pending, Failed, To match), amber or red.
+class TkMoneyRow extends StatelessWidget {
+  const TkMoneyRow({
+    super.key,
+    required this.title,
+    required this.sub,
+    required this.amount,
+    required this.into,
+    this.green = true,
+    this.icon,
+    this.status,
+    this.statusTone = CardTone.warn,
+    this.onTap,
+    this.semanticsLabel,
+  });
+  final String title;
+  final String sub;
+
+  /// Signed, whole ("+₦25,000", "−₦3,456").
+  final String amount;
+
+  /// Money in: the green round and, when [green], the green amount.
+  final bool into;
+  final bool green;
+
+  /// The icon in the round; else which way it went.
+  final String? icon;
+
+  /// Only when it is not plain success.
+  final String? status;
+  final CardTone statusTone;
+  final VoidCallback? onTap;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final amountStyle = tkText(size: 16, weight: 600, color: into && green ? look.accent : t.text).copyWith(fontFeatures: tkTabular);
+    final below = !tkAmountFits(context, amount, amountStyle, share: 0.45);
+    final state = status == null
+        ? null
+        : Text(status!, maxLines: 1, style: tkText(size: 13, weight: 500, color: statusTone == CardTone.danger ? look.redInk : (statusTone == CardTone.plain ? t.muted : look.orangeInk)));
+    final figure = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: amountStyle));
+    return MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        label: semanticsLabel,
+        child: TkPress(
+          onTap: onTap,
+          scale: 0.985,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: into ? look.chipOn : look.soft, shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: TkIcon(icon ?? (into ? 'b-money-in' : 'b-money-out'), size: 20, stroke: 2, color: into ? look.accent : look.icon),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: t.text)),
+                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      if (below) ...[
+                        const SizedBox(height: 3),
+                        Row(children: [Flexible(child: figure), if (state != null) ...[const SizedBox(width: 10), state]]),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!below) ...[
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [Text(amount, maxLines: 1, softWrap: false, style: amountStyle), if (state != null) ...[const SizedBox(height: 3), state]],
+                  ),
                 ],
               ],
             ),
@@ -1050,6 +1156,25 @@ class TkListRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether a figure fits beside a row's words: at most [share] of the row
+/// (the phone's width less the page's sides), at the text size in force.
+bool tkAmountFits(BuildContext context, String words, TextStyle style, {double share = 0.4}) {
+  final tp = TextPainter(text: TextSpan(text: words, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
+  final fits = tp.width <= (MediaQuery.sizeOf(context).width - 40) * share;
+  tp.dispose();
+  return fits;
+}
+
+/// A section whose summaries are all short, because one of them would not
+/// fit whole: figures side by side read alike ([TkSection]).
+class TkShortFigures extends InheritedWidget {
+  const TkShortFigures({super.key, required this.short, required super.child});
+  final bool short;
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TkShortFigures>()?.short ?? false;
+  @override
+  bool updateShouldNotify(TkShortFigures old) => old.short != short;
 }
 
 /// A choice's tick, at the end of a [TkListRow] (`chevron: false`) chosen
@@ -1094,20 +1219,21 @@ class TkTiles extends StatelessWidget {
         child: TkPress(
           onTap: x.onTap,
           scale: 0.95,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
-            decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
+          // Calm: no card; the icon on a grey square, its word under it, as
+          // the shortcuts on Today.
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
             child: Column(
               children: [
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
                     Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(14)),
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(16)),
                       alignment: Alignment.center,
-                      child: TkIcon(x.icon, size: 21, color: dark ? t.brandDark : t.brand),
+                      child: TkIcon(x.icon, size: 23, stroke: 1.9, color: dark ? t.brandDark : t.brand),
                     ),
                     if (x.badge > 0)
                       Positioned(
@@ -1137,7 +1263,7 @@ class TkTiles extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text),
+                  style: tkText(size: 13, weight: 500, lineHeight: 1.2, color: t.text),
                 ),
               ],
             ),
@@ -1270,15 +1396,16 @@ class TkFormGroup extends StatelessWidget {
       children: [
         if (title != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-            child: Semantics(header: true, child: Text(title!, style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+            // Calm: the group's small grey label, as a section's.
+            child: Semantics(header: true, child: Text(title!, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted))),
           ),
         Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-          decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 2),
+          decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(12)),
           child: TkTheme.recolour(
             context,
-            (x) => x.copyWith(field: look.ground, tkSoft: look.ground),
+            (x) => x.copyWith(field: look.soft, tkSoft: look.soft),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

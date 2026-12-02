@@ -375,9 +375,9 @@ class TkPillChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = on ? (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF))) : (t.field, t.text);
+    // Calm: as TkChips, the chosen pill tinted green, the others grey.
+    final look = TkLook.of(context);
+    final (bg, ink) = on ? (look.chipOn, look.chipOnInk) : (look.soft, look.icon);
     return TapArea(
       child: Semantics(
         button: true,

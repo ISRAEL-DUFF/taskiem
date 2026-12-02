@@ -33,12 +33,10 @@ import '../screens/chat_link.dart' show hoursLines;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill;
 import 'door.dart' show BusinessFace, photoUrl;
 import 'explore.dart' show categoryLook;
 import 'my_chat.dart';
 import 'people_cards.dart' show shareWithPeople;
-import 'words.dart' show CardTone;
 
 /// The reasons a business is reported for in Discover, in the web's words
 /// (web/src/lib/discover.ts DISCOVER_REPORT_REASONS).
@@ -70,6 +68,16 @@ String kmWords(double? km) {
 
 /// A result's line under its name: "Food and drinks · Yaba · 2.4 km away".
 String resultLine(DiscoverResult r) => [r.categoryName, r.area, kmWords(r.km)].where((x) => x.isNotEmpty).join(' · ');
+
+/// A result's hours line under its name, without the open or closed words
+/// its status already says at the row's end ("Open now, closes at 18:00"
+/// under, "Open now" at the end: "Closes at 18:00"), so the line fits.
+String hoursAfterMark(String line, bool open) {
+  final mark = openNowWords(open);
+  if (!line.startsWith(mark)) return line;
+  final rest = line.substring(mark.length).replaceFirst(RegExp(r'^[,.;]?\s*'), '');
+  return rest.isEmpty ? line : '${rest[0].toUpperCase()}${rest.substring(1)}';
+}
 
 /// Several categories' names in words: "Food and drinks", "Food and
 /// drinks or Fashion", "Food and drinks, Fashion or Beauty", and past three
@@ -289,7 +297,6 @@ class _DiscoverTabState extends State<DiscoverTab> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final results = _results;
     return TkScreen(
       title: 'Discover',
@@ -322,13 +329,13 @@ class _DiscoverTabState extends State<DiscoverTab> {
                   key: ValueKey('discover ${r.business}'),
                   title: r.name,
                   // The category, area and how far; the hours' line under it.
-                  sub: [resultLine(r), if (r.line.isNotEmpty) r.line].join('\n'),
+                  sub: [resultLine(r), if (r.line.isNotEmpty) hoursAfterMark(r.line, r.openNow)].join('\n'),
                   face: BusinessFace(name: r.name, urls: r.photo, size: 40),
                   // Open or closed only with hours: none, no mark.
                   status: r.line.isEmpty ? null : openNowWords(r.openNow),
-                  statusAccent: r.line.isNotEmpty && r.openNow ? (fill: look.lime, ink: look.limeInk) : null,
                   semanticsLabel: [r.name, resultLine(r), r.line].where((x) => x.isNotEmpty).join(', '),
-                  trailing: r.canChat ? TkSmallButton(label: 'Chat', primary: true, semantics: 'Chat with ${r.name}', onPressed: () => _chat(r)) : null,
+                  // Chat in green words: the page's rows have no filled buttons.
+                  trailing: r.canChat ? TkTextButton(label: 'Chat', semantics: 'Chat with ${r.name}', onTap: () => _chat(r)) : null,
                   onTap: () => _profile(r),
                 ),
             ],
@@ -338,7 +345,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
         if (results != null && _more)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Center(child: TkSmallButton(label: _loadingMore ? 'Loading…' : 'Show more businesses', onPressed: _loadingMore ? null : _next)),
+            child: Center(child: TkTextButton(label: _loadingMore ? 'Loading…' : 'Show more businesses', onTap: _loadingMore ? null : _next)),
           ),
         if (results != null) Text('Businesses choose to be found here.', textAlign: TextAlign.center, style: tkHint(t)),
       ],
@@ -438,7 +445,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
               children: [
                 Center(child: BusinessFace(name: p.name, urls: p.photo?.urls, size: 72, letterSize: 26)),
                 const SizedBox(height: 12),
-                Semantics(header: true, child: Text(p.name, textAlign: TextAlign.center, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
+                Semantics(header: true, child: Text(p.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
                 if ((p.tagline ?? '').isNotEmpty)
                   Padding(padding: const EdgeInsets.only(top: 4), child: Text(p.tagline!, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
                 // No category or area: no line.
@@ -450,32 +457,34 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
                 // Open or closed, and when, only for a business with hours.
                 if (p.line.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Center(child: CardPill(openNowWords(p.openNow), p.openNow ? CardTone.lime : CardTone.plain)),
+                  // A state in words, not a pill.
+                  Text(openNowWords(p.openNow), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
                   Padding(padding: const EdgeInsets.only(top: 6), child: Text(p.line, textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted))),
                 ],
                 const SizedBox(height: 16),
-                // As a top card's (TkButtonRow): Chat, Their shop, Book side
-                // by side; sharing a link under them.
+                // The page's one filled button, Chat; Their shop, Book and
+                // sharing a link as green words under it.
                 if (canChat) ...[
-                  TkButtonRow([
-                    TkSmallButton(label: _busy ? 'Opening…' : 'Chat', semantics: 'Chat with ${p.name}', primary: true, icon: 'b-chat', onPressed: _busy ? null : () => _chat()),
-                    if (p.hasShop) TkSmallButton(label: 'Their shop', icon: 'b-store', onPressed: _busy ? null : () => _chat(tool: 'shop')),
-                    if (p.hasBook) TkSmallButton(label: 'Book', icon: 'b-calendar', onPressed: _busy ? null : () => _chat(tool: 'book')),
-                  ]),
-                  const SizedBox(height: 6),
+                  Semantics(
+                    label: 'Chat with ${p.name}',
+                    button: true,
+                    excludeSemantics: true,
+                    child: TkCta(label: _busy ? 'Opening…' : 'Chat', icon: 'b-chat', onTap: _busy ? null : () => _chat()),
+                  ),
                   // Shared into a chat with a person (people-chatting §10.1):
                   // their card, opened live; Chat starts their own chat.
-                  Center(
-                    child: Semantics(
-                      label: 'Share ${p.name} with someone',
-                      button: true,
-                      excludeSemantics: true,
-                      child: TkLink(
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      if (p.hasShop) TkTextButton(label: 'Their shop', onTap: _busy ? null : () => _chat(tool: 'shop')),
+                      if (p.hasBook) TkTextButton(label: 'Book', onTap: _busy ? null : () => _chat(tool: 'book')),
+                      TkTextButton(
                         label: 'Share with someone',
-                        bold: true,
+                        semantics: 'Share ${p.name} with someone',
                         onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'business', businessId: widget.business), what: p.name),
                       ),
-                    ),
+                    ],
                   ),
                 ] else ...[
                   Semantics(
@@ -488,7 +497,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
                   ),
                   if ((p.shop ?? '').isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    TkButtonRow([TkSmallButton(label: 'Visit their page', onPressed: () => _visit(p.shop!))]),
+                    Center(child: TkTextButton(label: 'Visit their page', onTap: () => _visit(p.shop!))),
                   ],
                 ],
               ],

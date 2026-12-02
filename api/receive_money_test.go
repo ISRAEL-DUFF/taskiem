@@ -305,8 +305,26 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	if st2["withdraw_workflow_id"] != wf || !strings.Contains(deployed(), `"0123456780"`) {
 		t.Errorf("a new account: %v", st2)
 	}
-	run := owner.must(201, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}, "Idempotency-Key", "wd-1")
-	same := owner.must(200, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}, "Idempotency-Key", "wd-1")
+	// A person confirms a withdrawal (the founder, 2 December 2026): with
+	// no proof the answer names the ways; a wrong PIN is counted; the PIN
+	// starts it.
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || e["step_up"] != "required" || e["operation"] != "receive_money.withdraw" {
+		t.Fatalf("a withdrawal with no proof: %d %v", st, e)
+	}
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}); st != 403 || e["code"] != "no_pin" {
+		t.Fatalf("a PIN with none set: %d %v", st, e)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), pinHash("4829")); err != nil {
+		t.Fatal(err)
+	}
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || fmt.Sprint(e["methods"]) != "[pin]" {
+		t.Fatalf("the ways with a PIN set: %d %v", st, e)
+	}
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "1111"}, "Idempotency-Key", "wd-1"); st != 403 || e["code"] != "pin_wrong" || !strings.Contains(fmt.Sprint(e["error"]), "4 tries left") {
+		t.Fatalf("a wrong PIN: %d %v", st, e)
+	}
+	run := owner.must(201, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}, "Idempotency-Key", "wd-1")
+	same := owner.must(200, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}, "Idempotency-Key", "wd-1")
 	if run["run_id"] != same["run_id"] || run["workflow_id"] != wf {
 		t.Errorf("withdrawals: %v %v", run, same)
 	}

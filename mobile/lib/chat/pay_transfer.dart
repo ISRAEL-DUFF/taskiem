@@ -225,7 +225,7 @@ class TransferCard extends StatelessWidget {
           Semantics(
             label: 'Send exactly ${naira(s.amountKobo)}',
             excludeSemantics: true,
-            child: Text(naira(s.amountKobo), style: tkDisplay(size: 30, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
+            child: Text(naira(s.amountKobo), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
           ),
           const SizedBox(height: 6),
           _Account(s: s),
@@ -411,7 +411,7 @@ class _Account extends StatelessWidget {
       if (s.name.isNotEmpty) row('Account name', s.name, s.name, 'account name'),
     ];
     return Container(
-      decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

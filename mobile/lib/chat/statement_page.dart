@@ -20,7 +20,7 @@ import '../theme/theme.dart';
 import 'bills_page.dart' show openBill;
 import 'invoices_page.dart' show openInvoice;
 import 'money_sheets.dart' show dateLabel;
-import 'words.dart' show naira;
+import 'words.dart' show CardTone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -94,52 +94,77 @@ class _StatementPageState extends State<StatementPage> with Polling {
         if (_error != null) TkErrorBox(_error!),
         if (st == null && _error == null) const TkLoading(rows: 3, label: 'Loading the statement…'),
         if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing is open between you and $business.'),
-        if (theyOwe != null) ..._side(theyOwe, 'They owe you', 'Your invoices to them', 'invoice'),
-        if (weOwe != null) ..._side(weOwe, 'You owe them', 'Their bills to you', 'bill'),
+        // The page's one figure on top: what they owe, or what you owe when
+        // nothing is open from them; the other side as rows.
+        if (theyOwe != null) ..._side(theyOwe, 'They owe you', 'Your invoices to them', 'invoice', top: true),
+        if (weOwe != null) ..._side(weOwe, 'You owe them', 'Their bills to you', 'bill', top: theyOwe == null || _quiet(theyOwe)),
         if (theyOwe != null && weOwe == null) Text('Nothing open from them to you.', style: tkText(size: 13, color: TkTheme.tokens(context).muted)),
       ],
     );
   }
 
-  List<Widget> _side(Map<String, dynamic> side, String title, String docsTitle, String kind) {
+  static bool _quiet(Map<String, dynamic> side) => _int(side['owed_kobo']) == 0 && _maps(side['documents']).isEmpty;
+
+  List<Widget> _side(Map<String, dynamic> side, String title, String docsTitle, String kind, {required bool top}) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final avail = side['available_kobo'] == null ? null : _int(side['available_kobo']);
     final limit = side['credit_limit_kobo'] == null ? null : _int(side['credit_limit_kobo']);
     final owed = _int(side['owed_kobo']);
+    final over = avail != null && avail < 0;
+    final oldest = _str(side['oldest_due']).isNotEmpty ? 'oldest due ${dateLabel(_str(side['oldest_due']))}' : null;
     final sub = [
       if (_int(side['overdue_kobo']) > 0) 'Overdue ${naira(_int(side['overdue_kobo']))}',
       if (side['terms_days'] != null) termsWords(_int(side['terms_days'])),
     ];
     final docs = _maps(side['documents']);
-    // As drawn: what is owed large, the credit limit as a bar; the
-    // documents under it; a side with nothing open is one quiet line.
-    if (owed == 0 && docs.isEmpty) return [Text(kind == 'invoice' ? 'Nothing open from you to them.' : 'Nothing open from them to you.', style: tkText(size: 13, color: t.muted))];
+    // Calm (docs/spec/mobile-app-look.md, "Simple pages"): the page's one
+    // figure on top, with how much of the credit is used as a bar; every
+    // other figure a row (the credit limit, what is left, the other side's
+    // total); the documents under it. A side with nothing open is one quiet line.
+    if (_quiet(side)) return [Text(kind == 'invoice' ? 'Nothing open from you to them.' : 'Nothing open from them to you.', style: tkText(size: 13, color: t.muted))];
+    final credit = [
+      if (limit != null && limit > 0) ...[
+        TkListRow(title: 'Credit limit', icon: 'b-card', square: look.blue, amountKobo: limit, summary: true),
+        TkListRow(
+          title: 'Left to use',
+          icon: 'b-card',
+          square: look.blue,
+          amountKobo: avail == null || avail < 0 ? 0 : avail,
+          summary: true,
+          status: over ? 'Over the limit' : null,
+          statusTone: CardTone.danger,
+        ),
+      ],
+    ];
     return [
-      TkTopCard(
-        semanticsLabel: title,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkEyebrow(title, color: kind == 'invoice' ? look.limeInk : look.orangeInk, trailing: _str(side['oldest_due']).isNotEmpty ? 'oldest due ${dateLabel(_str(side['oldest_due']))}' : null),
-            const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(owed), style: tkFigure(context))),
-            if (sub.isNotEmpty) Text(sub.join(' · '), style: tkText(size: 13, color: t.muted)),
-            if (limit != null && limit > 0) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: Text('Credit limit ${naira(limit)}', style: tkText(size: 12.5, color: t.muted))),
-                  Text('Left to use ${naira(avail == null || avail < 0 ? 0 : avail)}', style: tkText(size: 12.5, color: t.muted)),
-                ],
-              ),
+      if (top)
+        TkTopCard(
+          semanticsLabel: title,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkEyebrow(title, color: kind == 'invoice' ? look.limeInk : look.orangeInk, trailing: oldest),
               const SizedBox(height: 6),
-              TkProgress(((limit - (avail ?? limit)) / limit).clamp(0.0, 1.0), color: avail != null && avail < 0 ? look.red : look.lime, semanticsLabel: 'Credit used'),
-              if (avail != null && avail < 0) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Over the limit', style: tkText(size: 12.5, weight: 700, color: look.redInk))),
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(owed), style: tkFigure(context))),
+              if (sub.isNotEmpty) Text(sub.join(' · '), style: tkText(size: 13, color: t.muted)),
+              if (limit != null && limit > 0) ...[
+                const SizedBox(height: 12),
+                TkProgress(((limit - (avail ?? limit)) / limit).clamp(0.0, 1.0), color: over ? look.red : look.accent, semanticsLabel: 'Credit used'),
+              ],
             ],
+          ),
+        )
+      else
+        TkSection(
+          title: title,
+          inset: 56,
+          children: [
+            TkListRow(title: 'In all', icon: kind == 'invoice' ? 'b-money-in' : 'b-money-out', square: look.blue, sub: [?oldest, ...sub].join(' · '), amountKobo: owed, summary: true),
+            ...credit,
           ],
         ),
-      ),
+      if (top && credit.isNotEmpty) TkSection(title: 'Credit', inset: 56, children: credit),
       TkSection(
         title: docsTitle,
         inset: 56,
@@ -155,7 +180,7 @@ class _StatementPageState extends State<StatementPage> with Polling {
                 if (_int(d['paid_kobo']) > 0) '${naira(_int(d['paid_kobo']))} of ${naira(_int(d['total_kobo']))} paid',
                 if (d['disputed'] == true) 'queried',
               ].join(' · '),
-              amount: naira(_int(d['due_kobo'])),
+              amountKobo: _int(d['due_kobo']),
               onTap: () async {
                 await (kind == 'invoice' ? openInvoice(context, widget.auth, _str(d['id'])) : openBill(context, widget.auth, _str(d['reference'])));
                 // Paid or changed there: the statement read again.

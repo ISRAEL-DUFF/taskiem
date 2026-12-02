@@ -41,6 +41,7 @@ import '../screens/you_pin.dart' show pinDigits;
 import '../theme/look.dart';
 import 'approve.dart' show TkTextBox;
 import 'pay_sheet.dart' show paymentName, paymentSentWords, paymentWhere, purposeWords;
+import 'pin_pad.dart';
 import 'words.dart' show naira;
 
 /// The ways the app confirms a payment, in the order it tries them.
@@ -110,6 +111,14 @@ class PayConfirm extends ChangeNotifier {
   final pin = TextEditingController();
   final code = TextEditingController();
 
+  /// The PIN sheet (pin_pad.dart), set by the screen that pays: the PIN
+  /// is asked for only when Pay is tapped, as a bank app asks. Without
+  /// it, the digits are typed in [pin] on the sheet.
+  Future<PinOutcome> Function(PinAsk ask)? pinPad;
+
+  /// "Forgot PIN?" on the PIN sheet: the PIN's own page.
+  VoidCallback? onForgotPin;
+
   bool _gone = false;
 
   void _changed() {
@@ -137,7 +146,7 @@ class PayConfirm extends ChangeNotifier {
   bool get ready {
     if (busy) return false;
     return switch (way) {
-      PayWay.pin => pin.text.replaceAll(RegExp(r'\D'), '').length == pinDigits,
+      PayWay.pin => pinPad != null || pin.text.replaceAll(RegExp(r'\D'), '').length == pinDigits,
       PayWay.code => code.text.replaceAll(RegExp(r'\D'), '').length == 6,
       PayWay.none => false,
       _ => true,
@@ -339,12 +348,15 @@ class PayConfirm extends ChangeNotifier {
       if (way == PayWay.fingerprint) {
         final p = await _fingerprint(tellPayee: tellPayee, sendReceipt: sendReceipt);
         if (p != null) return p;
-        // The fingerprint said no: the next way, shown first.
+        // The fingerprint said no: the next way, shown first; the PIN's
+        // sheet at once (Pay was tapped).
         if (!_asked) {
           final sent = await _ask();
           if (sent != null) return sent;
         }
         _choose();
+        final pad = pinPad;
+        if (way == PayWay.pin && pad != null) return await _payByPad(pad, tellPayee: tellPayee, sendReceipt: sendReceipt);
         return null;
       }
       if (!_asked) {
@@ -353,13 +365,18 @@ class PayConfirm extends ChangeNotifier {
         if (sent != null) return sent;
         if (again && !wasAgain) return null;
         _choose();
-        // A new step to show: the pad, or why the passkey.
-        if (way != PayWay.passkey || why != shown) return null;
+        // A new step to show: why the passkey (the PIN's sheet opens now:
+        // Pay was tapped).
+        if (!(way == PayWay.passkey || (way == PayWay.pin && pinPad != null)) || why != shown) return null;
       }
       switch (way) {
         case PayWay.pin:
-          tried = true;
-          return await _send(pin: pin.text.replaceAll(RegExp(r'\D'), ''), tellPayee: tellPayee, sendReceipt: sendReceipt);
+          final pad = pinPad;
+          if (pad == null) {
+            tried = true;
+            return await _send(pin: pin.text.replaceAll(RegExp(r'\D'), ''), tellPayee: tellPayee, sendReceipt: sendReceipt);
+          }
+          return await _payByPad(pad, tellPayee: tellPayee, sendReceipt: sendReceipt);
         case PayWay.code:
           tried = true;
           return await _send(totp: code.text.replaceAll(RegExp(r'\D'), ''), tellPayee: tellPayee, sendReceipt: sendReceipt);
@@ -384,6 +401,54 @@ class PayConfirm extends ChangeNotifier {
     } finally {
       busy = false;
       _changed();
+    }
+  }
+
+  /// The PIN sheet slides in: the fourth digit sends it; a wrong PIN keeps
+  /// the sheet with the tries left; a PIN that cannot pay closes it for
+  /// the next way (its words on the screen). The fingerprint or passkey
+  /// chosen on the sheet pays at once.
+  Future<Payment?> _payByPad(Future<PinOutcome> Function(PinAsk ask) pad, {bool? tellPayee, bool? sendReceipt}) async {
+    Payment? paid;
+    final limit = pinLimit;
+    final outcome = await pad(
+      PinAsk(
+        line: '${naira(_p.amountKobo)} to ${paymentName(_p)}',
+        note: limit == null ? null : 'Your PIN pays up to ${naira(limit)} now.',
+        fingerprint: _can(PayWay.fingerprint),
+        passkey: _passkeyUsable,
+        submit: (digits) async {
+          try {
+            tried = true;
+            paid = await _send(pin: digits, tellPayee: tellPayee, sendReceipt: sendReceipt);
+            return const PinOk();
+          } on ApiError catch (e) {
+            if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
+            _refused(e);
+            return const PinStop();
+          } on Object catch (e) {
+            error = errorWords(e);
+            return const PinStop();
+          }
+        },
+      ),
+    );
+    switch (outcome) {
+      case PinOutcome.done:
+        return paid;
+      case PinOutcome.fingerprint:
+        pick(PayWay.fingerprint);
+        return _fingerprint(tellPayee: tellPayee, sendReceipt: sendReceipt);
+      case PinOutcome.passkey:
+        pick(PayWay.passkey);
+        final proof = await passkeyProof(auth, 'money.pay', 'payment:${_p.id}');
+        tried = true;
+        return await _send(passkey: proof, tellPayee: tellPayee, sendReceipt: sendReceipt);
+      case PinOutcome.forgot:
+        onForgotPin?.call();
+        return null;
+      case PinOutcome.cancelled:
+        return null;
     }
   }
 
@@ -486,6 +551,9 @@ class PayConfirm extends ChangeNotifier {
             color: look.teal,
           ),
         );
+      case PayWay.pin when pinPad != null:
+        // Asked on the PIN sheet when Pay is tapped: nothing here.
+        break;
       case PayWay.pin:
         out.add(
           TkFormGroup(
@@ -589,6 +657,9 @@ class _ConfirmPaymentSheetState extends State<ConfirmPaymentSheet> {
     _c.pin.addListener(() => setState(() {}));
     _c.code.addListener(() => setState(() {}));
     _c.look();
+    // The PIN on its own sheet, only when Pay is tapped.
+    _c.pinPad = (ask) => askPin(context, ask);
+    _c.onForgotPin = () => openPinSettings(context, widget.auth);
   }
 
   @override

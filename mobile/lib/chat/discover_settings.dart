@@ -255,24 +255,28 @@ class _Note extends StatelessWidget {
   final Color colour;
   final String icon;
 
-  // As the app's callout (TkCallout): tinted in its colour, its tile, the
-  // words (all of them: a callout cuts at two lines).
+  // As the app's callout (TkCallout), calm: a quiet soft note with its grey
+  // line icon (red stays red), the words (all of them: a callout cuts at
+  // two lines).
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-      decoration: BoxDecoration(color: colour.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TkSquare(icon, color: colour),
-          const SizedBox(width: 10),
-          Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).text))),
-        ],
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+        decoration: BoxDecoration(color: colour == look.red ? colour.withValues(alpha: 0.12) : look.soft, borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TkSquare(icon, color: colour),
+            const SizedBox(width: 10),
+            Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).text))),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The listing as customers see it in Discover.
@@ -291,7 +295,7 @@ class _Preview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow('YOUR LISTING', color: look.limeInk, icon: 'b-search', trailing: now.tag),
+          TkEyebrow('Your listing', color: look.limeInk, icon: 'b-search', trailing: now.tag),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -314,7 +318,7 @@ class _Preview extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (l.canChat) const CardPill('Chat', CardTone.lime),
+              if (l.canChat) const CardPill('Chat', CardTone.plain),
               if (l.hasShop) const CardPill('Their shop', CardTone.plain),
               if (l.hasBook) const CardPill('Book', CardTone.plain),
               if (l.photos.isNotEmpty) CardPill(l.photos.length == 1 ? '1 photo' : '${l.photos.length} photos', CardTone.plain),

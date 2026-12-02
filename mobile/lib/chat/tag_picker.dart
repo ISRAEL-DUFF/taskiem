@@ -124,7 +124,7 @@ class TagPicker extends StatelessWidget {
                         Padding(
                           // `.tk-picker-label { padding: 10px 10px 6px }`
                           padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                          child: Text(g.label.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+                          child: Text(g.label, style: tkText(size: 13, weight: 500, color: t.muted)),
                         ),
                       for (final s in g.items) _Pick(s: s, first: identical(s, first), onTap: () => onPick(s)),
                     ],
@@ -159,9 +159,9 @@ class _Pick extends StatelessWidget {
     final softInk = dark ? t.brandDark : t.brand;
     final Widget icon = switch (s.kind) {
       // Not linked (found in Explore): soft, not lime.
-      'business' when s.explore != null => _icon(t.tkLimeSoft, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 800, lineHeight: 1, color: softInk))),
-      'business' => _icon(t.brandDark, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 800, lineHeight: 1, color: t.brandDarkText))),
-      'customer' => _icon(t.tkLimeSoft, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 800, lineHeight: 1, color: softInk))),
+      'business' when s.explore != null => _icon(t.tkLimeSoft, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 700, lineHeight: 1, color: softInk))),
+      'business' => _icon(t.brandDark, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 700, lineHeight: 1, color: t.brandDarkText))),
+      'customer' => _icon(t.tkLimeSoft, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 700, lineHeight: 1, color: softInk))),
       'invoice' => _icon(t.tkLimeSoft, child: TkIcon('invoices', size: 20, color: softInk)),
       'order' => _icon(t.tkLimeSoft, child: TkIcon('orders', size: 20, color: softInk)),
       'bill' => _icon(t.tkBlueBg, child: TkIcon('money', size: 20, color: t.tkBlueInk)),

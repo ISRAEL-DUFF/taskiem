@@ -200,9 +200,10 @@ void main() {
   testWidgets('the list: everything in one run, each row with its day, in, out and net; more on a tap', (t) async {
     final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
     expect(lists(sent).first, 'movements=true', reason: 'all time, as a bank’s list opens');
-    expect(find.text('+₦37,345'), findsOneWidget, reason: 'money in; no day headings with their nets');
-    expect(find.text('−₦3,456'), findsWidgets, reason: 'money out, and Diesel');
-    expect(find.text('+₦33,889'), findsOneWidget, reason: 'the net');
+    expect(find.text('₦37,345'), findsOneWidget, reason: 'money in, on the panel');
+    expect(find.text('₦3,456'), findsOneWidget, reason: 'money out, on the panel');
+    expect(find.text('−₦3,456'), findsWidgets, reason: 'Diesel');
+    expect(find.text('Net +₦33,889 · 4 transactions'), findsOneWidget, reason: 'the net');
     expect(find.text('₦500 out still pending'), findsOneWidget);
     // No day headings: each row says its own day.
     expect(find.text('Today'), findsNothing);

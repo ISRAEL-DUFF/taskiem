@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'icon.dart';
 import 'motion.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'tap_area.dart';
 
@@ -264,6 +265,49 @@ class TkLink extends StatelessWidget {
               style: bold
                   ? tkText(size: 14, weight: 700, color: TkTheme.of(context).mode == TkMode.dark ? t.brandDark : t.brand)
                   : tkText(size: 13, color: t.accent, decoration: TextDecoration.underline),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row's or a section's action in words (calm, docs/spec/mobile-app-look.md,
+/// "Simple pages"): green, no box, 48 px to press. A page has one filled
+/// button (`TkCta`); its other actions are these (Say, Order them, Count
+/// the shelf).
+class TkTextButton extends StatelessWidget {
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false});
+
+  /// Red words, for what removes or ends something (Remove, Unlink).
+  final bool danger;
+  final String label;
+  final String? semantics;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final ink = danger ? t.danger : TkLook.of(context).accent;
+    return TapArea(
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: semantics ?? label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Center(
+                widthFactor: 1,
+                child: Text(label, maxLines: 1, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
+              ),
             ),
           ),
         ),
