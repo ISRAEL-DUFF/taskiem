@@ -542,7 +542,9 @@ class PayConfirm extends ChangeNotifier {
 
   /// The main button's icon for the way.
   String? get actionIcon => switch (way) {
-    PayWay.fingerprint || PayWay.passkey => 'fingerprint',
+    PayWay.fingerprint => 'fingerprint',
+    // The passkey's own key, as its note above: not the fingerprint's.
+    PayWay.passkey => 'b-key',
     _ => null,
   };
 
