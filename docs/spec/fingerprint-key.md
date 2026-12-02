@@ -92,12 +92,18 @@ The phone app:
   Settings and the business's Settings): this phone on or off, what it
   pays and what is left today, and every phone it is on for, each with
   Remove.
-- The Pay sheet: with a key on this phone, Pay uses the fingerprint for a
-  payment within ₦500,000 that is not to a changed account or a row of a
-  list, with "Use my passkey or PIN instead"; otherwise "Pay with my
-  fingerprint". When the server refuses, the sheet says why and goes back to
-  the passkey or PIN. With no key, and a phone with a fingerprint or face
-  set up, "Pay by fingerprint from now on" turns it on there and then.
+- The Pay sheet, and every other place the app confirms a payment
+  (`lib/chat/pay_confirm.dart`): **the fingerprint first, then the PIN,
+  then the passkey** (2 December 2026; [chat-pay-people.md, How a payment
+  is confirmed in the app](chat-pay-people.md#how-a-payment-is-confirmed-in-the-app-2-december-2026)).
+  With a key on this phone, Pay uses the fingerprint for a payment within
+  ₦500,000 that is not to a changed account or a row of a list ("Pays with
+  your fingerprint", with "Use PIN instead" and "Use passkey instead" where
+  they can pay it). When the server refuses (its day's limit, the owner's
+  OK), the sheet goes on to the PIN pad, or to the passkey with one line
+  why. With no key, and a phone with a fingerprint or face set up, "Pay by
+  fingerprint from now on" turns it on there and then. The web keeps the
+  passkey first.
 
 The web: Account › Fingerprint on your phones lists the phones and removes
 them (`web/src/pages/PayFingerprint.tsx`).

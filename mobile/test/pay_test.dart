@@ -228,6 +228,8 @@ void main() {
               'error': 'confirm with your passkey',
               'step_up': 'required',
               'methods': ['passkey'],
+              'pin_why': 'no_pin',
+              'pin_words': 'You have no PIN set: confirm with your passkey.',
             }),
             403,
             headers: _json,
@@ -260,6 +262,8 @@ void main() {
     expect(find.text('Bayo, rider · Guaranty Trust Bank · ••6789'), findsOneWidget);
     expect(find.text('First payment to this account'), findsOneWidget);
     expect(find.text('Pay ₦45,000'), findsOneWidget);
+    // No PIN set and no fingerprint here: the passkey, said why first.
+    expect(find.text('You have no PIN set, so it needs your passkey.'), findsOneWidget);
     await looks(t, 'pay-check');
 
     await t.tap(find.text('Pay ₦45,000'));
@@ -281,20 +285,27 @@ void main() {
     expect(api.sent('POST', '/v1/payments/p1/cancel'), isEmpty);
   });
 
-  testWidgets('the same payment in the last day: said, and Pay again sends again', (t) async {
+  testWidgets('the same payment in the last day: said as the sheet opens, and Pay again sends again with the passkey', (t) async {
     phone(t);
     final was = passkeys;
-    passkeys = FakePasskeys();
+    final fake = FakePasskeys();
+    passkeys = fake;
     addTearDown(() => passkeys = was);
     final api = _Api();
-    var tries = 0;
     api.routes['POST /v1/me/step-up/options'] = (_) => {
       'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'},
     };
     api.routes['POST /v1/payments/p2/confirm'] = (r) {
-      tries++;
       final b = jsonDecode(r.body) as Map<String, dynamic>;
       if (b['again'] != true) return _err(409, 'pay_again', 'You paid Bayo, rider ₦45,000 in the last day. Pay again?');
+      if (b['passkey'] == null) {
+        return _err(403, '', 'confirm with your passkey', {
+          'step_up': 'required',
+          'methods': ['passkey'],
+          'pin_why': 'pin_passkey_only',
+          'pin_words': 'The account changed since it was last paid: confirm this one with your passkey.',
+        });
+      }
       return http.Response(jsonEncode({'payment': payment('p2', status: 'waiting_ok')}), 202, headers: _json);
     };
     final closed = <Object?>[];
@@ -308,53 +319,66 @@ void main() {
     await settle(t);
     expect(find.text('The account changed since they were last paid'), findsOneWidget);
     expect(find.text('Cancel it'), findsOneWidget);
-    await t.tap(find.text('Pay ₦45,000'));
-    await settle(t);
+    // Asked as it opens, with no proof: the same payment again is said.
     expect(find.text('You paid Bayo, rider ₦45,000 in the last day. Pay again?'), findsOneWidget);
     expect(find.text('Pay again ₦45,000'), findsOneWidget);
+    // A changed account: the passkey, said why before it is asked for.
+    expect(find.text('Needs your passkey'), findsOneWidget);
+    expect(find.text('You changed this account’s details since you last paid it, so it needs your passkey.'), findsOneWidget);
+    expect(find.text('Use PIN instead'), findsNothing);
     await snap(t, 'pay-again');
     await t.tap(find.text('Pay again ₦45,000'));
     await settle(t);
-    expect(tries, 2);
-    expect(api.sent('POST', '/v1/payments/p2/confirm').last['again'], true);
+    expect(fake.asked, hasLength(1));
+    final sent = api.sent('POST', '/v1/payments/p2/confirm');
+    expect(sent.last['again'], true);
+    expect(sent.last['passkey'], isA<Map<String, dynamic>>());
     expect(find.text('Sent for the owner’s OK'), findsWidgets);
     await t.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('no passkey on this phone: paying takes a passkey, so it is not paid here', (t) async {
-    phone(t);
-    final was = passkeys;
-    passkeys = _NoPasskeys();
-    addTearDown(() => passkeys = was);
-    final api = _Api();
-    // No PIN offered: the passkey only.
-    api.routes['POST /v1/payments/p3/confirm'] = (_) => _err(403, '', 'confirm with your passkey', {
-      'step_up': 'required',
-      'methods': ['passkey'],
-    });
-    await t.pumpWidget(
-      TaskiemApp(
-        mode: TkMode.light,
-        home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: api.auth(), payment: Payment.fromJson(payment('p3')))), []),
-      ),
-    );
-    await settle(t);
-    expect(find.text('Use a code from your authenticator instead'), findsNothing);
-    await t.tap(find.text('Pay ₦45,000'));
-    await settle(t);
-    expect(find.textContaining('Paying takes a passkey'), findsOneWidget);
-    expect(find.text('A code from your authenticator app'), findsNothing);
-    expect(find.text('Your PIN'), findsNothing);
-    expect(find.text('Use my PIN instead'), findsNothing);
-    // Asked once, with no proof: nothing was sent to pay it.
-    expect(api.sent('POST', '/v1/payments/p3/confirm'), [<String, dynamic>{}]);
-  });
-
   for (final mode in [TkMode.light, TkMode.dark]) {
-    testWidgets('no passkey on this phone, the PIN offered: the app’s own PIN pad pays (${mode.name})', (t) async {
+    testWidgets('the passkey needed and this phone cannot use one: pay it from the web, or less with the PIN (${mode.name})', (t) async {
       phone(t);
       final was = passkeys;
       passkeys = _NoPasskeys();
+      addTearDown(() => passkeys = was);
+      final api = _Api();
+      // Over the PIN's limit: the passkey only.
+      api.routes['POST /v1/payments/p3/confirm'] = (_) => _err(403, '', 'confirm with your passkey', {
+        'step_up': 'required',
+        'methods': ['passkey'],
+        'pin_why': 'pin_limit',
+        'pin_words': 'Over your PIN’s limit of ₦100,000 a payment: use your passkey for this one.',
+      });
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: mode,
+          home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: api.auth(), payment: Payment.fromJson(payment('p3', kobo: 15000000)))), []),
+        ),
+      );
+      await settle(t);
+      expect(find.text('Pay this one from the web'), findsOneWidget);
+      expect(
+        find.text('This phone can’t use your passkey. Pay this one from the web with your passkey, or pay less than ₦100,000 with your PIN.'),
+        findsOneWidget,
+      );
+      expect(find.text('Your PIN'), findsNothing);
+      expect(find.text('Use PIN instead'), findsNothing);
+      await snap(t, 'pay-from-web-${mode.name}');
+      // Pay waits: nothing is sent to pay it.
+      await t.tap(find.text('Pay ₦150,000'));
+      await settle(t);
+      expect(api.sent('POST', '/v1/payments/p3/confirm'), [<String, dynamic>{}]);
+    });
+  }
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('no fingerprint here, the PIN offered: the PIN pad at once, never the passkey first (${mode.name})', (t) async {
+      phone(t);
+      final was = passkeys;
+      final fake = FakePasskeys();
+      passkeys = fake;
       addTearDown(() => passkeys = was);
       final api = _Api();
       var wrong = 0;
@@ -381,13 +405,12 @@ void main() {
         ),
       );
       await settle(t);
-      await t.tap(find.text('Pay ₦45,000'));
-      await settle(t);
-      // The pad, in a group, its limit said; no "Paying takes a passkey".
+      // The pad as the sheet opens, its limit said; the passkey a choice.
       expect(find.text('Your PIN'), findsWidgets);
       expect(find.textContaining('Pays up to ₦100,000 now'), findsOneWidget);
-      expect(find.textContaining('Paying takes a passkey'), findsNothing);
-      expect(find.text('Use my passkey instead'), findsNothing);
+      expect(find.text('Needs your passkey'), findsNothing);
+      expect(find.text('Use passkey instead'), findsOneWidget);
+      await snap(t, 'pay-pin-first-${mode.name}');
       final pad = find.descendant(of: find.byKey(const ValueKey('pay-pin')), matching: find.byType(EditableText));
       await t.enterText(pad, '1111');
       await settle(t);
@@ -397,8 +420,10 @@ void main() {
       await t.tap(find.text('Pay ₦45,000'));
       await settle(t);
       expect(wrong, 1);
+      // A wrong PIN: the pad stays, emptied, the tries left said.
       expect(find.text('That PIN is not right. 4 tries left.'), findsOneWidget);
       expect(find.text('•'), findsNothing);
+      expect(find.text('Your PIN'), findsWidgets);
       await snap(t, 'pay-pin-${mode.name}');
       await t.enterText(pad, '4829');
       await settle(t);
@@ -407,6 +432,7 @@ void main() {
       final sent = api.sent('POST', '/v1/payments/p4/confirm');
       expect(sent.last, {'pin': '4829'});
       expect(sent.any((b) => b.containsKey('passkey')), isFalse);
+      expect(fake.asked, isEmpty);
       expect(find.text('Sent to the bank'), findsWidgets);
       await t.pump(const Duration(seconds: 2));
       await settle(t);
@@ -414,7 +440,7 @@ void main() {
     });
   }
 
-  testWidgets('the PIN over its limit: use your passkey for this one; or Use my PIN instead when the passkey is closed', (t) async {
+  testWidgets('Use passkey instead, then Use PIN instead: the way switches and pays', (t) async {
     phone(t);
     final was = passkeys;
     final fake = FakePasskeys()..cancel = true;
@@ -424,13 +450,106 @@ void main() {
     api.routes['POST /v1/me/step-up/options'] = (_) => {
       'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'},
     };
-    api.routes['POST /v1/payments/p5/confirm'] = (r) {
+    api.routes['POST /v1/payments/p6/confirm'] = (r) {
       final b = jsonDecode(r.body) as Map<String, dynamic>;
-      if (b['pin'] != null) return _err(403, 'pin_limit', 'Over your PIN’s limit of ₦200,000 a day (₦20,000 left today): use your passkey for this one.');
+      if (b['pin'] == '4829') return http.Response(jsonEncode({'payment': payment('p6', status: 'sending')}), 202, headers: _json);
       return _err(403, '', 'confirm with your passkey, or your PIN', {
         'step_up': 'required',
         'methods': ['passkey', 'pin'],
-        'pin_limit_kobo': 2000000,
+        'pin_limit_kobo': 10000000,
+      });
+    };
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: api.auth(), payment: Payment.fromJson(payment('p6')))), []),
+      ),
+    );
+    await settle(t);
+    await t.tap(find.text('Use passkey instead'));
+    await settle(t);
+    expect(find.text('Your PIN'), findsNothing);
+    // Chosen by the person: no reason line, straight to the passkey.
+    expect(find.text('Needs your passkey'), findsNothing);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    expect(fake.asked, hasLength(1));
+    // The passkey's sheet closed: the PIN is still there to choose.
+    await t.tap(find.text('Use PIN instead'));
+    await settle(t);
+    expect(find.text('Use passkey instead'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('pay-pin')), matching: find.byType(EditableText)), '4829');
+    await settle(t);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    expect(api.sent('POST', '/v1/payments/p6/confirm').last, {'pin': '4829'});
+    expect(find.text('Sent to the bank'), findsWidgets);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('over the PIN’s limit, no fingerprint: the passkey, said why before it is asked for (${mode.name})', (t) async {
+      phone(t);
+      final was = passkeys;
+      final fake = FakePasskeys();
+      passkeys = fake;
+      addTearDown(() => passkeys = was);
+      final api = _Api();
+      api.routes['POST /v1/me/step-up/options'] = (_) => {
+        'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'},
+      };
+      api.routes['POST /v1/payments/p7/confirm'] = (r) => (jsonDecode(r.body) as Map).containsKey('passkey')
+          ? http.Response(jsonEncode({'payment': payment('p7', status: 'sending', kobo: 15000000)}), 202, headers: _json)
+          : _err(403, '', 'confirm with your passkey', {
+              'step_up': 'required',
+              'methods': ['passkey'],
+              'pin_why': 'pin_limit',
+              'pin_words': 'Over your PIN’s limit of ₦100,000 a payment: use your passkey for this one.',
+            });
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: mode,
+          home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: api.auth(), payment: Payment.fromJson(payment('p7', kobo: 15000000)))), []),
+        ),
+      );
+      await settle(t);
+      expect(find.text('Needs your passkey'), findsOneWidget);
+      expect(find.text('This is above your PIN’s limit, so it needs your passkey.'), findsOneWidget);
+      expect(find.text('Your PIN'), findsNothing);
+      expect(find.text('Use PIN instead'), findsNothing);
+      expect(fake.asked, isEmpty);
+      await snap(t, 'pay-passkey-why-${mode.name}');
+      // The line was on the sheet: Pay asks for the passkey at once.
+      await t.tap(find.text('Pay ₦150,000'));
+      await settle(t);
+      expect(fake.asked, hasLength(1));
+      expect(api.sent('POST', '/v1/payments/p7/confirm').last['passkey'], isA<Map<String, dynamic>>());
+      await t.pump(const Duration(seconds: 2));
+    });
+  }
+
+  testWidgets('the PIN cannot pay it after all (over today’s limit, locked): on to the passkey with its words', (t) async {
+    phone(t);
+    final was = passkeys;
+    final fake = FakePasskeys()..cancel = true;
+    passkeys = fake;
+    addTearDown(() => passkeys = was);
+    final api = _Api();
+    api.routes['POST /v1/me/step-up/options'] = (_) => {
+      'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'},
+    };
+    var locked = false;
+    api.routes['POST /v1/payments/p5/confirm'] = (r) {
+      final b = jsonDecode(r.body) as Map<String, dynamic>;
+      if (b['pin'] != null) {
+        return locked
+            ? _err(403, 'pin_locked', 'Your PIN is locked after too many wrong tries, until 14:05. Use your passkey instead.')
+            : _err(403, 'pin_limit', 'Over your PIN’s limit of ₦200,000 a day (₦20,000 left today): use your passkey for this one.');
+      }
+      return _err(403, '', 'confirm with your passkey, or your PIN', {
+        'step_up': 'required',
+        'methods': ['passkey', 'pin'],
+        'pin_limit_kobo': 10000000,
       });
     };
     await t.pumpWidget(
@@ -440,22 +559,38 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.text('Use my PIN instead'), findsNothing);
+    final pad = find.descendant(of: find.byKey(const ValueKey('pay-pin')), matching: find.byType(EditableText));
+    await t.enterText(pad, '4829');
+    await settle(t);
     await t.tap(find.text('Pay ₦45,000'));
     await settle(t);
-    // The passkey's sheet closed: the PIN is offered.
-    expect(fake.asked, hasLength(1));
-    await t.tap(find.text('Use my PIN instead'));
+    expect(find.text('Needs your passkey'), findsOneWidget);
+    expect(find.text('This is above your PIN’s limit, so it needs your passkey.'), findsOneWidget);
+    expect(find.text('Your PIN'), findsNothing);
+    expect(find.text('Use PIN instead'), findsNothing);
+    // Said first: the passkey only on the next tap.
+    expect(fake.asked, isEmpty);
+    await t.tap(find.text('Pay ₦45,000'));
     await settle(t);
-    expect(find.text('Use my passkey instead'), findsOneWidget);
+    expect(fake.asked, hasLength(1));
+
+    // Locked: the server's words, then the passkey.
+    locked = true;
+    final api2 = _Api()..routes.addAll(api.routes);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: api2.auth(), payment: Payment.fromJson(payment('p5')))), []),
+      ),
+    );
+    await settle(t);
     await t.enterText(find.descendant(of: find.byKey(const ValueKey('pay-pin')), matching: find.byType(EditableText)), '4829');
     await settle(t);
     await t.tap(find.text('Pay ₦45,000'));
     await settle(t);
-    expect(find.text('Use your passkey for this one'), findsOneWidget);
-    expect(find.textContaining('₦20,000 left today'), findsOneWidget);
+    expect(find.text('Your PIN is locked after too many wrong tries, until 14:05. Use your passkey instead.'), findsOneWidget);
     expect(find.text('Your PIN'), findsNothing);
-    expect(find.text('Use my PIN instead'), findsNothing);
   });
 
   testWidgets('Pay an account number: 10 digits, the bank from the list, its name checked as it is prepared', (t) async {

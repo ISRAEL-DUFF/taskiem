@@ -317,6 +317,9 @@ void main() {
 
   testWidgets('a batch’s foot: the fees, and by how much the balance is short', (t) async {
     phone(t);
+    final was = passkeys;
+    passkeys = FakePasskeys();
+    addTearDown(() => passkeys = was);
     final api = _Api();
     final rows = [payment('b1', kobo: 1000000), payment('b2', kobo: 2000000)];
     final b = {
