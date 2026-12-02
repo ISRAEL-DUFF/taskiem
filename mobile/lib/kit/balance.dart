@@ -7,6 +7,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
@@ -81,17 +82,12 @@ class TkBalanceCard extends StatelessWidget {
     final faint = _white.withValues(alpha: 0.14);
     final large = MediaQuery.textScalerOf(context).scale(10) > 15;
     final a = account;
-    return Container(
+    // Money pages (docs/spec/mobile-app-look.md, "Money pages"), as a bank
+    // app's: the balance the hero on the pine card, the account under it
+    // with Copy and Share, the round actions under the card on the page.
+    final card = Container(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color.alphaBlend(t.brandDark.withValues(alpha: 0.10), t.brand), t.brand],
-        ),
-        boxShadow: [BoxShadow(color: t.brand.withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 6))],
-      ),
+      decoration: BoxDecoration(color: t.brand, borderRadius: BorderRadius.circular(22)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -100,7 +96,7 @@ class TkBalanceCard extends StatelessWidget {
               ExcludeSemantics(child: TkIcon('b-bank', size: 16, stroke: 2.2, color: t.brandDark)),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(label.toUpperCase(), semanticsLabel: label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: 700, letterSpacing: 0.5, color: t.brandDark)),
+                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.brandDark)),
               ),
               if (onOpen != null) _Pill(label: openLabel, icon: 'b-arrow', after: true, onTap: onOpen!, semantics: openLabel),
             ],
@@ -166,7 +162,7 @@ class TkBalanceCard extends StatelessWidget {
                       final buttons = Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (onCopy != null) _Round(icon: 'b-copy', onTap: onCopy!, semantics: 'Copy the account number'),
+                          if (onCopy != null) _Pill(label: 'Copy', icon: 'b-copy', onTap: onCopy!, semantics: 'Copy the account number'),
                           if (onCopy != null && onShare != null) const SizedBox(width: 8),
                           if (onShare != null) _Round(icon: 'b-share', onTap: onShare!, semantics: 'Share the account details'),
                         ],
@@ -176,18 +172,23 @@ class TkBalanceCard extends StatelessWidget {
                     }(),
             ),
           ],
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            if (large)
-              Wrap(spacing: 8, runSpacing: 10, children: [for (final x in actions) SizedBox(width: 120, child: _Action(x))])
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [for (final x in actions) Expanded(child: _Action(x))],
-              ),
-          ],
         ],
       ),
+    );
+    if (actions.isEmpty) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        const SizedBox(height: 16),
+        if (large)
+          Wrap(spacing: 8, runSpacing: 10, children: [for (final (i, x) in actions.indexed) SizedBox(width: 120, child: _Action(x, main: i == 0))])
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [for (final (i, x) in actions.indexed) Expanded(child: _Action(x, main: i == 0))],
+          ),
+      ],
     );
   }
 }
@@ -269,8 +270,11 @@ class _Round extends StatelessWidget {
 
 /// One round action: a lime circle with its pine icon, its word under it.
 class _Action extends StatelessWidget {
-  const _Action(this.a);
+  const _Action(this.a, {this.main = false});
   final TkBalanceAction a;
+
+  /// The first (Add money): lime, filled; the others a green tint.
+  final bool main;
 
   @override
   Widget build(BuildContext context) {
@@ -291,15 +295,15 @@ class _Action extends StatelessWidget {
                 Container(
                   width: 48,
                   height: 48,
-                  decoration: BoxDecoration(color: t.brandDark, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: main ? t.brandDark : TkLook.of(context).chipOn, shape: BoxShape.circle),
                   alignment: Alignment.center,
-                  child: TkIcon(a.icon, size: 21, stroke: 2.2, color: t.brandDarkText),
+                  child: TkIcon(a.icon, size: 21, stroke: 2.2, color: main ? t.brandDarkText : TkLook.of(context).accent),
                 ),
                 const SizedBox(height: 6),
                 // One word, on one line: made smaller rather than broken.
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(a.label, textAlign: TextAlign.center, maxLines: 1, style: tkText(size: 12.5, weight: 600, lineHeight: 1.2, color: const Color(0xFFFFFFFF))),
+                  child: Text(a.label, textAlign: TextAlign.center, maxLines: 1, style: tkText(size: 13, weight: 500, lineHeight: 1.2, color: t.text)),
                 ),
               ],
             ),

@@ -197,18 +197,19 @@ void main() {
 
   List<String> lists(List<String> sent) => [for (final s in sent) if (s.startsWith('GET /v1/money/entries ')) s.substring('GET /v1/money/entries '.length)];
 
-  testWidgets('the list: everything in one run, each row with its day, in, out and net; more on a tap', (t) async {
+  testWidgets('the list: everything in one run, by day with each day’s net, in, out and net; more on a tap', (t) async {
     final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
     expect(lists(sent).first, 'movements=true', reason: 'all time, as a bank’s list opens');
-    expect(find.text('+₦37,345'), findsOneWidget, reason: 'money in; no day headings with their nets');
-    expect(find.text('−₦3,456'), findsWidgets, reason: 'money out, and Diesel');
-    expect(find.text('+₦33,889'), findsOneWidget, reason: 'the net');
+    expect(find.text('₦37,345'), findsOneWidget, reason: 'money in, on the panel');
+    expect(find.text('₦3,456'), findsOneWidget, reason: 'money out, on the panel');
+    expect(find.text('−₦3,456'), findsWidgets, reason: 'Diesel');
+    expect(find.text('Net +₦33,889 · 4 transactions'), findsOneWidget, reason: 'the net');
     expect(find.text('₦500 out still pending'), findsOneWidget);
-    // No day headings: each row says its own day.
-    expect(find.text('Today'), findsNothing);
-    expect(find.text('Yesterday'), findsNothing);
-    expect(find.textContaining('Today 09:00'), findsOneWidget);
-    expect(find.textContaining('Yesterday 16:00'), findsOneWidget);
+    // Day headings, as a bank's list: each with its net.
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.textContaining('09:00'), findsWidgets);
+    expect(find.textContaining('16:00'), findsWidgets);
     expect(find.text('Cash from Bisi'), findsOneWidget);
     expect(find.text('+₦12,345'), findsOneWidget);
     expect(find.text('Successful'), findsWidgets);

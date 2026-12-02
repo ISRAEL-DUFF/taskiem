@@ -104,6 +104,35 @@ A money app shows billions; agreed with the founder:
 - `test/big_figures_test.dart` checks it on a 340 px phone at the usual and
   the largest text; `test/calm_test.dart` fails on a money figure cut with "…".
 
+### Money pages (4 December 2026)
+
+Taskiem is also a bank app, as OPay's and Moniepoint's; the founder asked
+that the Wallet, Transactions, one transaction and Money read as one. Drawn
+and agreed, calm still:
+
+- **The wallet** (`TkBalanceCard`): one pine card, no shadow, the balance
+  the hero with its eye, the ledger line, the account with a Copy pill and
+  Share. The round actions sit **under** the card on the page: the first
+  (Add money) lime and filled, the others a green tint with a green icon.
+- **A money row** (`txRow`, built on `TkMoneyRow`): a round tinted icon
+  (green for money in, grey for out), who or what, "time · kind · where",
+  the signed amount (money in green once it has settled), and the state in
+  coloured words only when it is not plain success (Pending orange, Failed
+  red, Reversed grey, To match orange). No chevrons, no pills.
+- **Transactions**: the search, All / Money in / Money out chips, money in
+  and out on one soft panel split in two (`txInOut`), "Net … · N
+  transactions" and what is pending under it, then the rows **by day**,
+  each day's heading with its net; a row under a day says only its time.
+- **One transaction, a receipt**: a round mark (tick, clock, cross), "Money
+  in · <what>", the amount large and signed, its state, the date; the
+  details on a soft panel; Show who paid in words; what it paid for; what
+  happened; **Share receipt** (`TkCta`) and Copy reference in words.
+- **Money**: the net whole, money in and out on two soft panels
+  (`txInOut(apart: true)`), the small chart, Needs a look, Where it came
+  from, **Recent** (the period's last three `txRow`s, All transactions for
+  the rest), then Go to, In this period, Spending, By channel, Settings.
+  Nothing it showed before is gone.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

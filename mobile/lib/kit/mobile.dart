@@ -1052,6 +1052,104 @@ class TkListRow extends StatelessWidget {
   }
 }
 
+/// One movement of money, as a bank app's list draws it (docs/spec/
+/// mobile-app-look.md, "Money pages"): a round icon tinted by which way it
+/// went (green in, grey out), who or what, its line (type · time), the
+/// signed amount at the end, money in green, always whole; its state only
+/// when it is not plain success (Pending, Failed, To match), amber or red.
+class TkMoneyRow extends StatelessWidget {
+  const TkMoneyRow({
+    super.key,
+    required this.title,
+    required this.sub,
+    required this.amount,
+    required this.into,
+    this.green = true,
+    this.icon,
+    this.status,
+    this.statusTone = CardTone.warn,
+    this.onTap,
+    this.semanticsLabel,
+  });
+  final String title;
+  final String sub;
+
+  /// Signed, whole ("+₦25,000", "−₦3,456").
+  final String amount;
+
+  /// Money in: the green round and, when [green], the green amount.
+  final bool into;
+  final bool green;
+
+  /// The icon in the round; else which way it went.
+  final String? icon;
+
+  /// Only when it is not plain success.
+  final String? status;
+  final CardTone statusTone;
+  final VoidCallback? onTap;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final amountStyle = tkText(size: 16, weight: 600, color: into && green ? look.accent : t.text).copyWith(fontFeatures: tkTabular);
+    final below = !tkAmountFits(context, amount, amountStyle, share: 0.45);
+    final state = status == null
+        ? null
+        : Text(status!, maxLines: 1, style: tkText(size: 13, weight: 500, color: statusTone == CardTone.danger ? look.redInk : (statusTone == CardTone.plain ? t.muted : look.orangeInk)));
+    final figure = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: amountStyle));
+    return MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        label: semanticsLabel,
+        child: TkPress(
+          onTap: onTap,
+          scale: 0.985,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: into ? look.chipOn : look.soft, shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: TkIcon(icon ?? (into ? 'b-money-in' : 'b-money-out'), size: 20, stroke: 2, color: into ? look.accent : look.icon),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: t.text)),
+                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      if (below) ...[
+                        const SizedBox(height: 3),
+                        Row(children: [Flexible(child: figure), if (state != null) ...[const SizedBox(width: 10), state]]),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!below) ...[
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [Text(amount, maxLines: 1, softWrap: false, style: amountStyle), if (state != null) ...[const SizedBox(height: 3), state]],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Whether a figure fits beside a row's words: at most [share] of the row
 /// (the phone's width less the page's sides), at the text size in force.
 bool tkAmountFits(BuildContext context, String words, TextStyle style, {double share = 0.4}) {

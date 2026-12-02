@@ -169,7 +169,13 @@ void main() {
               '/v1/money/summary' => ok(_summary),
               '/v1/money/spending' => ok(spending),
               '/v1/money/entries' => ok({
-                'entries': [],
+                'entries': [
+                  // Recent on Money: the period's last few movements.
+                  if (req.url.queryParameters['movements'] == 'true') ...[
+                    {'id': 'M1', 'movement': 'M1', 'kind': 'payment', 'direction': 'in', 'amount_kobo': 2500000, 'status': 'settled', 'channel': 'paystack/main', 'when': '2026-11-12T08:00:00Z', 'to_match': false, 'statuses': 1},
+                    {'id': 'M2', 'movement': 'M2', 'kind': 'expense', 'direction': 'out', 'amount_kobo': 345600, 'status': 'settled', 'channel': 'cash', 'when': '2026-11-11T15:00:00Z', 'description': 'Diesel', 'to_match': false, 'statuses': 1},
+                  ],
+                ],
                 'totals': {'count': 0, 'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'other_currencies': 0},
                 'channels': [],
               }),

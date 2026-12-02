@@ -48,6 +48,7 @@ import 'product_form.dart' show formKey;
 import 'stock_page.dart' show feeInput;
 import 'pages_page.dart' show PlacedPages;
 import 'thread.dart' show showHeadMenu;
+import 'transactions_page.dart' show Movement, openTransaction, openTransactions, txInOut, txPeriodFrom, txRow;
 import 'words.dart' show CardTone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -280,6 +281,9 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
 
   int _asked = 0;
 
+  /// The period's last few transactions (Recent), as a bank app's home.
+  List<Movement>? _recent;
+
   DateTime get _now => (widget.now ?? DateTime.now)();
 
   /// Someone who may see stock but not the money (table.read without
@@ -327,6 +331,12 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     } on Object catch (e) {
       if (mounted && asked == _asked) setState(() => _error = errorWords(e));
     }
+    try {
+      final r = await widget.auth.api.listMoneyEntries(movements: 'true', limit: '3', from: p.from, to: p.to);
+      if (mounted && asked == _asked) setState(() => _recent = r.entries);
+    } on Object {
+      // No Recent shown; the rest of the page stands.
+    }
     // What it is set against: read once for each period, not each time
     // the page reads again.
     final c = comparedWith(_choice, p);
@@ -358,7 +368,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
       _from.text = p.from;
       _to.text = p.to;
     }
-    setState(() => (_choice = v, _sum = null, _then = null, _thenFor = null));
+    setState(() => (_choice = v, _sum = null, _then = null, _thenFor = null, _recent = null));
     _load();
   }
 
@@ -472,6 +482,9 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         if (_error != null) TkErrorBox(_error!),
         if (problem == null && s == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the period’s money…'),
         if (s != null) _headline(context, p, s, inPending, outPending),
+        // Money pages (docs/spec/mobile-app-look.md): in and out on two soft
+        // panels, money in green, each figure whole (smaller, never cut).
+        if (s != null) txInOut(context, inFigure: naira(_int(s['in_settled_kobo'])), outFigure: naira(_int(s['out_settled_kobo'])), apart: true),
         if (s != null)
           TkTopCard(
             child: Column(
@@ -489,16 +502,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 ],
               ],
             ),
-          ),
-        // Calm (docs/spec/mobile-app-look.md, "Simple pages"): the sides as
-        // rows, their figures at the end, short when too long to fit.
-        if (s != null)
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(title: 'Money in', icon: 'b-money-in', square: look.lime, amountKobo: _int(s['in_settled_kobo']), summary: true),
-              TkListRow(title: 'Money out', icon: 'b-money-out', square: look.orange, amountKobo: _int(s['out_settled_kobo']), summary: true),
-            ],
           ),
         TkSection(
           title: 'Needs a look',
@@ -559,6 +562,19 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               ),
             );
           }(),
+        // Recent, as a bank app's home: the period's last few, All
+        // transactions for the rest (the same period).
+        if (s != null && (_recent ?? const []).isNotEmpty)
+          TkSection(
+            title: 'Recent',
+            inset: 60,
+            seeAllLabel: 'All transactions',
+            onSeeAll: () {
+              final x = txPeriodFrom(_choice, p);
+              openTransactions(context, widget.auth, period: x.period, custom: x.custom, now: widget.now);
+            },
+            children: [for (final m in _recent!) txRow(context, m, now: _now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+          ),
         TkSection(
           title: 'Go to',
           inset: 56,
