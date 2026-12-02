@@ -38,9 +38,10 @@ import '../theme/theme.dart';
 import 'chat_link_page.dart' show shareWords;
 import 'money_page.dart' show openMoney;
 import 'pay_chip.dart' show payFormsOf;
-import 'pay_sheet.dart' show PaySheet;
+import 'pay_sheet.dart' show openPay, PaySheet;
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'things_page.dart' show ThingsPage, thingsOnly;
+import 'withdraw.dart' show AutoTransfersPage, WithdrawalAccountPage, openWithdraw, sweepWords;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
 import 'words.dart' show naira;
 
@@ -193,7 +194,7 @@ Future<bool> walletSend(BuildContext context, Auth auth) async {
     showTkToast(context, 'Sending money is not set up for you. Ask an owner.');
     return false;
   }
-  final paid = await showTkSheet<Object>(context, (_) => PaySheet(auth: auth, action: action, from: 'tools'));
+  final paid = await openPay<Object>(context, (_) => PaySheet(auth: auth, action: action, from: 'tools'));
   return paid != null;
 }
 
@@ -267,12 +268,27 @@ class _WalletCardState extends State<WalletCard> {
         semantics: 'Money: money in and out, invoices, bills',
         onTap: () => openMoney(context, auth, now: widget.now),
       ),
-      (
-        icon: 'b-download',
-        label: 'Statement',
-        semantics: 'Statement: a PDF or CSV',
-        onTap: () => showTxExport(context, auth, TxFilter(period: 'month', channel: w.hasWallet ? walletChannel : ''), now: _now),
-      ),
+      // Withdraw to the business's own bank, on the phone (the founder,
+      // 2 December 2026); Statement is the page's row. With no wallet of
+      // its own, Statement here.
+      if (w.hasWallet && w.receive != null)
+        (
+          icon: 'b-out',
+          label: 'Withdraw',
+          semantics: auth.can('run.start') ? 'Withdraw to your bank' : 'Withdraw: only for those who may start withdrawals',
+          onTap: auth.can('run.start')
+              ? () async {
+                  if (await openWithdraw(context, auth, w.receive!, available: w.available)) widget.onChanged?.call();
+                }
+              : null,
+        )
+      else
+        (
+          icon: 'b-download',
+          label: 'Statement',
+          semantics: 'Statement: a PDF or CSV',
+          onTap: () => showTxExport(context, auth, TxFilter(period: 'month', channel: w.hasWallet ? walletChannel : ''), now: _now),
+        ),
     ];
   }
 
@@ -417,13 +433,9 @@ class _WalletPageState extends State<WalletPage> {
     }
   }
 
-  String _sweepWords(ReceiveMoney r) {
-    final s = r.sweep;
-    if (s == null || s.mode == 'off') return 'Off';
-    final day = s.day == null || s.day!.isEmpty ? 'week' : '${s.day![0].toUpperCase()}${s.day!.substring(1)}';
-    if (s.mode == 'weekly') return 'Every $day${(s.time ?? '').isEmpty ? '' : ' at ${s.time}'}';
-    return 'When it holds more than ${naira(s.aboveKobo)}';
-  }
+
+  /// An owner changes where withdrawals go and automatic transfers.
+  bool get _owner => (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -457,7 +469,7 @@ class _WalletPageState extends State<WalletPage> {
       titleSize: 30,
       back: !widget.tab,
       backLabel: widget.backLabel,
-      description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it; Money, for the period’s money in and out, invoices, bills, statements and fees. Withdrawals and automatic transfers to your bank are set on the web, under Settings, Payments.',
+      description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it; Money, for the period’s money in and out, invoices, bills, statements and fees. Withdraw sends the wallet’s money to the business’s own bank account, after an owner’s OK; automatic transfers send it there on their own.',
       onRefresh: _load,
       children: [
         WalletCard(auth: widget.auth, read: w, onChanged: _load, now: widget.now),
@@ -477,14 +489,32 @@ class _WalletPageState extends State<WalletPage> {
             title: 'Your wallet',
             inset: 56,
             children: [
+              // Set on the phone (the founder, 2 December 2026): owners
+              // change them; the rest see them.
               TkListRow(
-                title: 'Withdraw to your bank',
-                sub: to == null ? 'Choose your bank account, on the web' : '${to.bankName ?? 'Your bank'} ••${to.accountNumber.length > 4 ? to.accountNumber.substring(to.accountNumber.length - 4) : to.accountNumber} · on the web',
+                title: 'Withdrawal account',
+                sub: to == null ? (_owner ? 'Choose the bank account withdrawals go to' : 'An owner chooses it') : '${to.accountName} · ${to.bankName ?? 'Your bank'} ${to.accountNumber.length > 4 ? '••${to.accountNumber.substring(to.accountNumber.length - 4)}' : to.accountNumber}',
                 icon: 'b-bank',
                 square: look.violet,
-                onTap: () => _web(context, widget.auth, '/settings/payments'),
+                onTap: _owner
+                    ? () async {
+                        final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: r));
+                        if (saved != null) await _load();
+                      }
+                    : null,
               ),
-              TkListRow(title: 'Automatic transfers', sub: '${_sweepWords(r)} · on the web', icon: 'b-clock', square: look.blue, onTap: () => _web(context, widget.auth, '/settings/payments')),
+              TkListRow(
+                title: 'Automatic transfers',
+                sub: sweepWords(r.sweep),
+                icon: 'b-clock',
+                square: look.blue,
+                onTap: _owner
+                    ? () async {
+                        final saved = await openPay<ReceiveMoney>(context, (_) => AutoTransfersPage(auth: widget.auth, setting: r));
+                        if (saved != null) await _load();
+                      }
+                    : null,
+              ),
               TkListRow(
                 title: 'Statement',
                 sub: 'A PDF or CSV of the wallet, for any period',

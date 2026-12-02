@@ -1240,7 +1240,7 @@ class _BatchSheetState extends State<BatchSheet> {
       statusTone: s.tone,
       waiting: p.status == 'waiting_ok',
       semanticsLabel: '${paymentName(p)}, ${naira(p.amountKobo)}, ${s.words}. $sub.',
-      onTap: p.status == 'prepared' ? null : () => unawaited(showTkSheet<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
+      onTap: p.status == 'prepared' ? null : () => unawaited(openPay<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
     );
     // Its run waits for this person's own OK, which did not reach it:
     // confirming it again (a passkey) gives it.

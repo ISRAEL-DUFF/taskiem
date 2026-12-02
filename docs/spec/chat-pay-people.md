@@ -658,10 +658,14 @@ confirmed again.
    the chooser then goes on to the next way and says why.
 2. **The PIN** when the server offers it: the sheet asks `POST
    /v1/payments/{id}/confirm` with no proof as it opens, and `pin` among
-   the answer's `methods` (with `pin_limit_kobo`) shows the app's PIN pad
-   at once, never the passkey first. A wrong PIN keeps the pad with the
-   tries left; a PIN that cannot pay after all (locked, over the day's
-   limit) goes on to the next way with the server's words.
+   the answer's `methods` (with `pin_limit_kobo`) makes the PIN the way,
+   never the passkey first. **Since 2 December 2026 (the founder) the PIN
+   is asked for only when Pay is tapped**, on its own sheet that slides in
+   over the confirmation (four dots and the app's own pad; the fourth
+   digit sends it), as a bank app asks: never on the page before it. A
+   wrong PIN keeps the sheet with the tries left; a PIN that cannot pay
+   after all (locked, over the day's limit) closes it and goes on to the
+   next way with the server's words.
 3. **The passkey** only when neither can pay it, with one line why on the
    sheet before the passkey is asked for: "This is above your PIN and
    fingerprint limits, so it needs your passkey.", "You changed this

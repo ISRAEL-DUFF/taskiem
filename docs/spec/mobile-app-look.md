@@ -1037,7 +1037,51 @@ Left different on purpose:
 
 ### Paying a person
 
-Built 21 November 2026 in the same look, from the plan (no drawing yet).
+**Send money, as a bank app's (the founder, 2 December 2026).** Never a
+sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
+
+1. **Send money:** what it is paid from and its balance on one line, with
+   Add money (the wallet's own number under it). Then From a photo, who (a
+   saved @name, or the account number and the bank), and **the bank's name
+   for the account right under the bank, alone, in the accent with a small
+   tick**, as soon as both are in. No box: a bank with no such account
+   says so in red under it. Then the amount, **Narration (optional)** (on
+   their bank statement and in the records; `note`), then **Label
+   (optional)**: Bill, Wages, Delivery, Refund, Stock bought, Other.
+   **Nothing is chosen for them**, a rider's or a staff member's either;
+   one tapped again is let go. Continue is fixed at the bottom
+   (`TkPageScreen(foot:)`).
+2. **Choose a bank** (`PayBankPage`): a page, **its search fixed under the
+   head** (`TkPageScreen(under:)`) while the banks scroll; the likely banks
+   for the number first, each with the bank's name for it checked as the
+   page opens (an owner's), then All banks.
+3. **Confirm:** "You are sending", the amount large, the face, name and
+   where; the details (amount, fee, balance after, narration, label) on
+   the soft colour; what to look at first as one coloured line each (a
+   first payment, a changed account, the message's other name, the same
+   payment again); After paying. **No PIN here**: Pay ₦… at the bottom.
+4. **Pay tapped:** the PIN's sheet slides in (`askPin`,
+   `chat/pin_pad.dart`): Enter your PIN, what it pays and to whom, four
+   dots, the app's own pad (never the phone's keyboard); the fourth digit
+   sends it; a wrong PIN shakes and empties the dots with the tries left;
+   the fingerprint key on the pad, Use passkey instead, Forgot PIN?. With
+   this phone's fingerprint on, Pay brings the phone's own prompt instead.
+   `PayConfirm.pinPad` makes every place a payment is confirmed ask so.
+5. **Sent:** the mark (a tick once paid, a clock while it goes), "Transfer
+   sent", the amount, to whom, the narration, the details; Share receipt,
+   Put it in the chat, Done. A payment opened later reads the same.
+
+**Withdraw** (`chat/withdraw.dart`): the Wallet card's round button (in
+Statement's place; Statement is the page's row). The saved account at the
+top (Change, owners), the amount with All of it, Continue; Confirm, then
+the PIN's sheet (**the server checks it**: `POST
+/v1/receive-money/withdraw {pin}`, or a passkey or code); then "Waiting for
+an owner's OK" (two owners' over the business's amount). **The withdrawal
+account** and **Automatic transfers** (Off, every week, above an amount;
+keep in the wallet) are owners' pages on the phone, never "on the web".
+
+Built 21 November 2026 in the same look, from the plan (no drawing yet);
+the parts above replace the sheet, the top card and the callouts below.
 
 - **The Pay sheet** is the chat's form for the action, with its own
   kinds: a saved account as @name chips under its box, an account number

@@ -74,6 +74,8 @@ render and compare.
 | A choice of a few inside a filters sheet (a date range, a status) | `TkChoiceChips` (`kit/filters.dart`): pills that wrap, not a row that scrolls |
 | A wallet's balance (the Wallet tab) | `TkBalanceCard` (`kit/balance.dart`): pine, the figure with an eye, the account number with Copy and Share, round actions; `WalletCard` (`chat/wallet_page.dart`) reads and fills it |
 | A list of money movements | `txRow` (`chat/transactions_page.dart`, on `TkMoneyRow`): a round tinted icon, who, time and reference, the signed amount (money in green once settled), the state in coloured words only when not plain success; one run, no day headings (each row says its own day). Never a `TkListRow` for a transaction (docs/spec/mobile-app-look.md, "Money pages") |
+| Paying or withdrawing (Send money, a payment, Withdraw) | Its own pages, never a sheet: `openPay(context, (_) => PaySheet(...))`, with the page's button fixed at the bottom (`TkPageScreen(foot:)`); the PIN only when Pay is tapped, on its sheet (`askPin`, `chat/pin_pad.dart`; `PayConfirm.pinPad`); the bank's name right under the bank, in the accent; Narration and Label optional, nothing chosen for them (docs/spec/mobile-app-look.md, "Paying a person") |
+| A list to choose from with a search (banks) | A page with the search fixed under the head (`TkPageScreen(under: TkSearchBox(...))`, as `PayBankPage`): only the list scrolls |
 | Money in and out side by side | `txInOut(context, inFigure:, outFigure:)` (one soft panel split in two; `apart: true` for two panels, as Money) |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |

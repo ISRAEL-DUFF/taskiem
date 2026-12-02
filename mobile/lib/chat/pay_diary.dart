@@ -18,7 +18,7 @@ import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
 import 'cards.dart' show DiaryLine;
 import 'pay_many.dart' show BatchSheet, batchStatus;
-import 'pay_sheet.dart' show PaymentSheet, payDiaryState;
+import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState;
 import 'payments_page.dart' show openPayment;
 
 /// A payment's (or a batch's) diary line, with how it stands now. Tapping
@@ -98,7 +98,7 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
                   try {
                     final again = (await widget.auth.api.payAgain(id: p!.id)).payment;
                     if (!context.mounted) return;
-                    await showTkSheet<Payment>(context, (_) => PaymentSheet(auth: widget.auth, payment: again, fresh: true));
+                    await openPay<Payment>(context, (_) => PaymentSheet(auth: widget.auth, payment: again, fresh: true));
                   } on Object {
                     if (context.mounted) unawaited(openPayment(context, widget.auth, p!.id));
                   }

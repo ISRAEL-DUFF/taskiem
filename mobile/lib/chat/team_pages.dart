@@ -28,7 +28,7 @@ import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel;
 import 'give_task.dart' show GiveTask, roleWords, weekdays, whoChoices;
 import 'groups.dart' show askSure, pickOneOf;
-import 'pay_sheet.dart' show PaySheet, paymentSentWords, staffPayAction;
+import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, staffPayAction;
 import 'payroll_page.dart' show PayrollStaffPage, maySeePayroll;
 import 'money_sheets.dart' show dateLabel;
 import 'words.dart' show CardTone, naira;
@@ -831,9 +831,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
   /// Pay on a staff member: the Pay sheet, to the account linked to them,
   /// for wages unless changed.
   Future<void> _pay(String name) async {
-    final paid = await showTkSheet<Payment>(
-      context,
-      (_) => PaySheet(auth: widget.auth, action: staffPayAction(name), staffId: widget.user, initial: const {'for': 'wages'}, from: 'tools'),
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: staffPayAction(name), staffId: widget.user, from: 'tools'),
     );
     if (paid != null && mounted) showTkToast(context, '${paymentSentWords(paid)}: ${naira(paid.amountKobo)} to $name');
   }

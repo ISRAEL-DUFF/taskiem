@@ -56,7 +56,7 @@ Future<Payment?> openPayment(BuildContext context, Auth auth, String id) async {
     return null;
   }
   if (!context.mounted) return null;
-  return showTkSheet<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
+  return openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
 }
 
 class SentPaymentsPage extends StatefulWidget {
@@ -214,7 +214,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   }
 
   Future<void> _open(Payment p) async {
-    await showTkSheet<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p));
+    await openPay<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p));
     await _load();
   }
 

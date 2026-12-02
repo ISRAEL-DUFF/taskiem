@@ -5,12 +5,16 @@
 // wallet, the offer of one; a balance that could not be read said so.
 
 import 'dart:convert';
+import 'dart:io' show File;
 
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
+import 'package:taskiem/chat/withdraw.dart';
 import 'package:taskiem/chat/chat_link_page.dart' show shareWords;
 import 'package:taskiem/chat/money_page.dart' show MoneyPage;
 import 'package:taskiem/chat/transactions_page.dart' show TxExportSheet;
@@ -53,12 +57,12 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Auth signIn(List<String> sent, {bool wallet = true, bool balance = true}) {
+  Auth signIn(List<String> sent, {bool wallet = true, bool balance = true, bool owner = false, Future<http.Response?> Function(http.Request req)? write}) {
     final f = Fixture('chats');
     http.Response ok(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
-    return f.auth(
+    final a = f.auth(
       also: (req) async {
-        if (req.method != 'GET') return null;
+        if (req.method != 'GET') return write?.call(req);
         sent.add('GET ${req.url.path} ${req.url.query}');
         return switch (req.url.path) {
           '/v1/settings/receive-money' => ok(wallet ? _receive : {'available': true, 'plan': true, 'on': false, 'default_owner_type': 'client_end_business', 'two_approvers_above_kobo': 0}),
@@ -79,6 +83,16 @@ void main() {
         };
       },
     );
+    if (owner) {
+      // An owner who may start withdrawals.
+      final j = jsonDecode(File('${f.dir}/${f.answers['/v1/me']!['file']}').readAsStringSync()) as Map<String, dynamic>;
+      a.me = Me.fromJson({
+        ...j,
+        'roles': ['owner'],
+        'permissions': [...(j['permissions'] as List), 'run.start', 'money.pay'],
+      });
+    }
+    return a;
   }
 
   Future<(List<String>, Auth)> open(WidgetTester t, {bool wallet = true, bool balance = true, double height = 1400}) async {
@@ -118,8 +132,11 @@ void main() {
     expect(sent, contains('GET /v1/money/entries limit=8&movements=true&channel=iswallet%2Ftaskiem'), reason: 'the wallet’s own transactions');
     expect(find.text('Kemi Stores'), findsOneWidget);
     expect(find.text('+₦180,000'), findsOneWidget);
-    expect(find.text('GTBank ••6789 · on the web'), findsOneWidget);
-    expect(find.text('Every Friday at 18:00 · on the web'), findsOneWidget);
+    // Set on the phone now (the founder, 2 December 2026): no "on the web".
+    expect(find.text('Ada Obi · GTBank ••6789'), findsOneWidget);
+    expect(find.text('Every Friday at 18:00'), findsOneWidget);
+    expect(find.textContaining('on the web'), findsNothing);
+    expect(find.text('Withdraw'), findsOneWidget, reason: 'Withdraw on the card');
     expect(find.bySemanticsLabel('Send money: only for those who may pay people'), findsOneWidget, reason: 'the fixture’s person may not pay people');
     await looks(t, 'wallet');
 
@@ -141,8 +158,10 @@ void main() {
     await t.tap(find.bySemanticsLabel('Close'));
     await t.pumpAndSettle();
 
-    // Statement: the export, of the wallet, this month.
-    await t.tap(find.bySemanticsLabel('Statement: a PDF or CSV'));
+    // Statement: the export, of the wallet, this month (the page's row:
+    // Withdraw has the card's place).
+    await t.ensureVisible(find.text('Statement'));
+    await t.tap(find.text('Statement'));
     await t.pumpAndSettle();
     expect(find.byType(TxExportSheet), findsOneWidget);
     expect(find.text('Taskiem wallet'), findsWidgets);
@@ -166,6 +185,95 @@ void main() {
     await t.tap(find.bySemanticsLabel('Back to Wallet').last);
     await settle(t);
     expect(find.byType(MoneyPage), findsNothing);
+  });
+
+  testWidgets('Withdraw on the phone: to the saved account, the PIN on its sheet, then waiting for the OK; the account and automatic transfers', (t) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <String>[];
+    final bodies = <String, List<Map<String, dynamic>>>{};
+    http.Response ok(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
+    final auth = signIn(
+      sent,
+      owner: true,
+      write: (req) async {
+        final b = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
+        (bodies['${req.method} ${req.url.path}'] ??= []).add(b);
+        return switch ('${req.method} ${req.url.path}') {
+          'POST /v1/receive-money/withdraw' =>
+            b['pin'] == '4829'
+                ? ok({'run_id': 'r1', 'workflow_id': 'w1', 'request_id': 'k', 'created': true}, 201)
+                : ok({'error': 'That PIN is not right. 4 tries left.', 'code': 'pin_wrong'}, 403),
+          'PUT /v1/settings/receive-money/sweep' => ok({
+            ..._receive,
+            'sweep': {'mode': 'above', 'above_kobo': b['above_kobo'], 'keep_kobo': b['keep_kobo'], 'fee_allowance_kobo': 5000, 'minimum_kobo': 100000},
+          }),
+          _ => null,
+        };
+      },
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now, tab: true)));
+    await settle(t);
+
+    // Withdraw: the saved account, how much.
+    await t.tap(find.bySemanticsLabel('Withdraw to your bank'));
+    await settle(t);
+    expect(find.byType(WithdrawPage), findsOneWidget);
+    expect(find.text('Ada Obi'), findsOneWidget);
+    expect(find.text('GTBank · ••6789'), findsOneWidget);
+    expect(find.text('Available ₦125,340.50'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText)), '50000');
+    await settle(t);
+    await looks(t, 'withdraw');
+    await t.tap(find.text('Continue'));
+    await settle(t);
+
+    // Confirm: the amount large, to whom; the PIN only on Withdraw.
+    expect(find.text('You are withdrawing'), findsOneWidget);
+    expect(find.text('An owner'), findsOneWidget);
+    expect(find.byType(PinPadSheet), findsNothing);
+    await looks(t, 'withdraw-confirm');
+    await t.tap(find.text('Withdraw ₦50,000'));
+    await settle(t);
+    expect(find.text('Withdraw ₦50,000 to Ada Obi'), findsOneWidget);
+    await typePin(t, '1111');
+    await settle(t);
+    expect(find.text('That PIN is not right. 4 tries left.'), findsOneWidget);
+    await typePin(t, '4829');
+    await settle(t);
+    expect(bodies['POST /v1/receive-money/withdraw']!.last, {'amount_kobo': 5000000, 'pin': '4829'});
+    // Asked for: waiting for the approvers' OK.
+    expect(find.text('Waiting for an owner’s OK'), findsOneWidget);
+    await looks(t, 'withdraw-waiting');
+    await t.tap(find.text('Done'));
+    await settle(t);
+    expect(find.byType(WithdrawPage), findsNothing);
+
+    // Automatic transfers: above an amount, keeping some.
+    await t.ensureVisible(find.text('Automatic transfers'));
+    await t.tap(find.text('Automatic transfers'));
+    await settle(t);
+    expect(find.byType(AutoTransfersPage), findsOneWidget);
+    await t.tap(find.text('Above an amount'));
+    await settle(t);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('sweep-above')), matching: find.byType(EditableText)), '200000');
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('sweep-keep')), matching: find.byType(EditableText)), '50000');
+    await settle(t);
+    await looks(t, 'auto-transfers');
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(bodies['PUT /v1/settings/receive-money/sweep']!.single, {'mode': 'above', 'above_kobo': 20000000, 'keep_kobo': 5000000});
+    expect(find.byType(AutoTransfersPage), findsNothing);
+
+    // The withdrawal account: owners change it.
+    await t.ensureVisible(find.text('Withdrawal account'));
+    await t.tap(find.text('Withdrawal account'));
+    await settle(t);
+    expect(find.byType(WithdrawalAccountPage), findsOneWidget);
+    expect(find.text('Withdrawals and automatic transfers only ever go here.'), findsOneWidget);
+    await looks(t, 'withdrawal-account');
   });
 
   testWidgets('the Wallet as the bottom bar’s tab: no Back', (t) async {

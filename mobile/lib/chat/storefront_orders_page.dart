@@ -22,7 +22,7 @@ import '../kit/modal.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkSavedTick, TkSheet, showTkSheet;
-import 'pay_sheet.dart' show PaySheet, nairaTyped, refundPayAction;
+import 'pay_sheet.dart' show openPay, PaySheet, nairaTyped, refundPayAction;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel, formatDuration, lagosDay, lagosTime, whenLabel;
@@ -891,9 +891,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
           onTap: _busy
               ? null
               : () => unawaited(
-                  showTkSheet<void>(
-                    context,
-                    (_) => PaySheet(
+                  openPay<void>(context, (_) => PaySheet(
                       auth: _auth,
                       action: refundPayAction('${o['reference']}'),
                       initial: {'amount': nairaTyped(refundKobo), 'for': 'a refund'},

@@ -21,7 +21,7 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/mobile.dart';
 import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
-import 'pay_sheet.dart' show PaySheet;
+import 'pay_sheet.dart' show openPay, PaySheet;
 import '../kit/icon.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -245,9 +245,7 @@ class _MenuCardState extends State<MenuCard> {
     // A payment (confirm: passkey): the Pay sheet prepares it and pays it
     // with a passkey; nothing is sent to Taskiem as words.
     if (a.confirm == 'passkey' && fields.isNotEmpty) {
-      final paid = await showTkSheet<Payment>(
-        context,
-        (_) => PaySheet(auth: widget.auth, action: a, initial: picked ? widget.menu.values : const {}),
+      final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: a, initial: picked ? widget.menu.values : const {}),
       );
       if (paid != null && mounted) _fold(a);
       return;

@@ -33,6 +33,8 @@ class TkPageScreen extends StatelessWidget {
     this.under,
     this.titleSize,
     this.menu = const [],
+    this.foot,
+    this.onBack,
   });
 
   /// The page's quieter actions, under ⋮ with About this page (calm, as
@@ -47,6 +49,14 @@ class TkPageScreen extends StatelessWidget {
 
   /// Stays under the head as the page scrolls (chips to filter by).
   final Widget? under;
+
+  /// Stays at the bottom as the page scrolls: the page's main button (a
+  /// bank app's Continue, Pay).
+  final Widget? foot;
+
+  /// The back arrow's own step (a page with steps of its own); the route
+  /// is popped when null.
+  final VoidCallback? onBack;
 
   /// False for a page that is a tab of its own (the Money tab): no Back.
   final bool back;
@@ -69,7 +79,7 @@ class TkPageScreen extends StatelessWidget {
     // typed in it (a page is a few cards, not a long list).
     Widget list = SingleChildScrollView(
       physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 28 + pad.bottom),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -94,7 +104,7 @@ class TkPageScreen extends StatelessWidget {
               child: Row(
                 children: [
                   if (back) ...[
-                    ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), () => Navigator.of(context).maybePop()),
+                    ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), onBack ?? () => Navigator.of(context).maybePop()),
                     const SizedBox(width: 4),
                   ],
                   Expanded(
@@ -141,6 +151,7 @@ class TkPageScreen extends StatelessWidget {
             ),
             ?under,
             Expanded(child: list),
+            if (foot != null) Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),
           ],
         ),
       ),
