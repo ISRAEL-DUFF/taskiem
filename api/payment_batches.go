@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // Paying several people (paying people, phase 3): a batch is a list of
@@ -835,16 +836,16 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 	out := make([]batchLine, 0, len(lines))
 	for i, l := range lines {
 		bl := batchLine{Line: i + 1, Text: l}
-		rd := saved.Read(l)
-		number := rd.Details["account_number"]
+		// Each line read by the understanding engine, as a line of a list
+		// to pay: ten digits on it are its account unless a word says they
+		// are a reference.
+		rd := understanding.ReadPayment(l, understanding.Options{Paying: true})
+		number := rd.Get("account_number")
+		bank := rd.Get("bank")
 		if number == "" {
-			// In a list to pay, ten digits on a line are its account.
 			for _, run := range append(strings.Fields(l), payDigitRun.FindAllString(l, -1)...) {
 				if n, err := saved.AccountNumber(run); err == nil {
-					number = n
-					if b := saved.BankNamed(l); b != "" {
-						rd.Details["bank_name"] = b
-					}
+					number, bank = n, saved.BankNamed(l)
 					break
 				}
 			}
@@ -854,7 +855,7 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 			out = append(out, bl)
 			continue
 		}
-		bl.AccountNumber, bl.BankName, bl.Name = number, rd.Details["bank_name"], rd.Title
+		bl.AccountNumber, bl.BankName, bl.Name = number, bank, rd.Get("name")
 		bl.AmountKobo = readPayAmount(l, number)
 		if bl.Name == "" {
 			bl.Name = lineName(l, number)
