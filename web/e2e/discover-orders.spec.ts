@@ -147,7 +147,7 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await biz.goto("/settings/discover");
   await expect(biz.getByTestId("discover-tag")).toHaveText("Listed");
   await expect(biz.getByTestId("discover-listed")).toBeChecked();
-  await expect(biz.getByTestId("discover-default")).toHaveText("On by default, because your shop's page is published.");
+  await expect(biz.getByTestId("discover-default")).toHaveText("On by default, because other businesses can find you in Explore or your shop's page is published.");
   await expect(biz.getByTestId("discover-preview-row")).toContainText(name);
   await expect(biz.getByTestId("discover-preview-chat")).toBeVisible();
   await check(biz, "/settings/discover", 1280);
@@ -173,7 +173,14 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await expect.poll(() => searches).toContainEqual({ q: name });
   await check(page, "/you/discover", 390);
   await page.getByTestId("discover-search").fill("");
-  await page.getByTestId("discover-categories").getByRole("button", { name: "Food and drinks" }).click();
+  // Filters: every category in a sheet, ticked, several at once.
+  await page.getByTestId("discover-filters-open").click();
+  await page.getByTestId("discover-filters-sheet-food").click();
+  await expect(page.getByTestId("discover-filters-sheet-food")).toHaveAttribute("aria-pressed", "true");
+  await check(page, "Discover's filters", 390);
+  await page.getByTestId("discover-filters-sheet-done").click();
+  await expect(page.getByTestId("discover-filters-sheet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove Food and drinks" })).toBeVisible();
   await expect(page.getByTestId("discover-result").filter({ hasText: name })).toBeVisible();
   await page.screenshot({ path: "test-results/discover-390.png" });
 
@@ -191,8 +198,8 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   // its results, without searching again.
   const searched = searches.length;
   await page.goBack();
-  await expect(page).toHaveURL(/\/you\/discover\?category=food$/);
-  await expect(page.getByTestId("discover-categories").getByRole("button", { name: "Food and drinks" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/\/you\/discover\?categories=food$/);
+  await expect(page.getByRole("button", { name: "Remove Food and drinks" })).toBeVisible();
   await expect(page.getByTestId("discover-result").filter({ hasText: name })).toBeVisible();
   await page.waitForTimeout(500);
   expect(searches.length).toBe(searched);
@@ -211,10 +218,13 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await page.reload();
   await page.getByTestId("discover-shop").click();
+  // The shop to browse (Shop.tsx); its bag checked out in the sheet.
+  await expect(page.getByTestId("shop")).toBeVisible();
+  await page.getByTestId("shop").getByRole("button", { name: "Add Jollof rice to the bag" }).click();
+  await page.getByTestId("shop-bag-bar").click();
+  await page.getByTestId("shop-checkout").click();
   const sheet = page.getByTestId("shop-sheet");
   await expect(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: "One more Jollof rice" }).click();
-  await sheet.getByTestId("shop-check").click();
   await sheet.getByLabel("Deliver it to me").check();
   await sheet.getByLabel("Where to").selectOption("Yaba");
   await sheet.getByLabel("Your address").fill("12 Herbert Macaulay Way");
@@ -289,8 +299,9 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await page.getByTestId("discover-search").fill(name);
   await page.getByTestId("discover-result").filter({ hasText: name }).getByRole("link", { name, exact: true }).click();
   await page.getByTestId("discover-shop").click();
-  await page.getByTestId("shop-sheet").getByRole("button", { name: "One more Chapman" }).click();
-  await page.getByTestId("shop-check").click();
+  await page.getByTestId("shop").getByRole("button", { name: "Add Chapman to the bag" }).click();
+  await page.getByTestId("shop-bag-bar").click();
+  await page.getByTestId("shop-checkout").click();
   await page.getByTestId("shop-sheet").getByLabel("Deliver it to me").check();
   await expect(page.getByTestId("shop-saved-addresses").getByRole("radio", { name: /Work/ })).toBeChecked();
   await expect(page.getByTestId("shop-sheet").getByLabel("Your address")).toHaveCount(0);
@@ -678,17 +689,27 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
   await page.getByTestId("discover-near").click();
   await expect.poll(() => bodies.at(-1)).toEqual({});
 
-  // A category tapped while the typing has not settled: both are searched,
-  // and the old timer does not undo the category.
+  // Categories chosen while the typing has not settled: both are
+  // searched, and the old timer does not undo the categories; several at
+  // once, in the list's order, paged through together.
   await page.getByTestId("discover-search").fill("bread");
-  await page.getByTestId("discover-categories").getByRole("button", { name: "Hair and beauty" }).click();
+  await page.getByTestId("discover-filters-open").click();
+  await page.getByTestId("discover-filters-sheet-beauty").click();
+  await page.getByTestId("discover-filters-sheet-food").click();
+  await page.getByTestId("discover-filters-sheet-done").click();
   await page.waitForTimeout(700);
-  expect(bodies.at(-1)).toEqual({ q: "bread", category: "beauty" });
-  await expect(page.getByTestId("discover-categories").getByRole("button", { name: "Hair and beauty" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page).toHaveURL(/\/you\/discover\?q=bread&category=beauty$/);
-  await page.getByTestId("discover-categories").getByRole("button", { name: "Hair and beauty" }).click();
-  await page.getByTestId("discover-search").fill("");
+  expect(bodies.at(-1)).toEqual({ q: "bread", categories: ["food", "beauty"] });
+  await expect(page.getByTestId("discover-filters-open")).toHaveAccessibleName("Filters 2 on");
+  await expect(page).toHaveURL(/\/you\/discover\?q=bread&categories=food%2Cbeauty$/);
+  await page.getByTestId("discover-more").click();
+  await expect.poll(() => bodies.at(-1)).toEqual({ q: "bread", categories: ["food", "beauty"], offset: 20 });
+  await page.getByRole("button", { name: "Remove Food and drinks" }).click();
+  await expect.poll(() => bodies.at(-1)).toEqual({ q: "bread", categories: ["beauty"] });
+  // Clear: the words, the area and the filters, all at once.
+  await page.getByTestId("discover-filters-clear").click();
   await expect.poll(() => bodies.at(-1)).toEqual({});
+  await expect(page.getByTestId("discover-search")).toHaveValue("");
+  await expect(page.getByTestId("discover-filters-open")).toHaveAccessibleName("Filters all categories");
 
   // Too many searches: said plainly, with Try again.
   refuse = true;
@@ -726,7 +747,7 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
 for (const width of [390, 360])
   test(`Deleting an account with stand-ins at ${width} px: a business in the way, a wrong password, a new device proving itself first`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    const me = { ...PERSON, factors: { passkey: false, totp: false, password: true }, second_proof: { required: false, device_proved: false, ways: { passkey: false, email: false, pin: false, password: true } } };
+    const me = { ...PERSON, factors: { passkey: false, totp: false, password: true }, second_proof: { required: false, device_proved: false, ways: { passkey: false, email: false, password: true } } };
     await page.route("**/v1/me", (r) => r.fulfill(json(me)));
     let step = 0;
     const bodies: unknown[] = [];
@@ -745,7 +766,7 @@ for (const width of [390, 360])
           ),
         );
       if (step === 2) return r.fulfill(json({ error: "That password is not right.", password_wrong: true }, 401));
-      if (step === 3) return r.fulfill(json({ error: "this is a new device", second_proof_required: true, ways: { passkey: false, email: false, pin: false, password: true } }, 401));
+      if (step === 3) return r.fulfill(json({ error: "this is a new device", second_proof_required: true, ways: { passkey: false, email: false, password: true } }, 401));
       return r.fulfill(json({ deleted: true, businesses_told: 2 }));
     });
     await page.route("**/v1/auth/second-proof/password", (r) => r.fulfill(json({ proved: true })));

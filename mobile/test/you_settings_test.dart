@@ -66,7 +66,8 @@ void main() {
       return answer({}, 204);
     };
     await settings(t, api);
-    expect(find.text('Only you see your photo. Businesses never do.'), findsOneWidget);
+    // Calm: said to a screen reader with the photo's link, not a line under it.
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.hint == 'Only you see your photo. Businesses never do.'), findsOneWidget);
     await press(t, find.text('Add a photo'));
     final put = api.sent('PUT', '/v1/me/photo').single;
     expect(put.headers['content-type'], startsWith('multipart/form-data'));

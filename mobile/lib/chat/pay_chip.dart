@@ -31,7 +31,7 @@ import 'menu_card.dart' show catalogueOf;
 import 'my_chat.dart' show sayFailure;
 import 'pay_collect.dart' show MessageFrom, addReadingToList;
 import 'pay_save.dart' show PaySaveSheet, PaySaved, maySaveFromMessages;
-import 'pay_sheet.dart' show PaySheet, noAccountInPhoto;
+import 'pay_sheet.dart' show openPay, PaySheet, noAccountInPhoto;
 import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto;
 import 'words.dart' show naira;
 
@@ -133,9 +133,7 @@ Future<void> payFromChatPhoto(BuildContext context, Auth auth, String path) => _
     showTkToast(context, askToSave);
     return;
   }
-  await showTkSheet<Payment>(
-    context,
-    (_) => PaySheet(auth: auth, action: fill.action, initial: fill.initial, from: 'message', said: r.name ?? '', saidIn: 'photo'),
+  await openPay<Payment>(context, (_) => PaySheet(auth: auth, action: fill.action, initial: fill.initial, from: 'message', said: r.name ?? '', saidIn: 'photo'),
   );
 });
 
@@ -263,7 +261,7 @@ class _PayChipState extends State<PayChip> {
     _opening = true;
     // From a linked business's chat: its diary line goes there (H7).
     final where = widget.from?.kind == 'link' ? widget.from!.chat : null;
-    final paid = await showTkSheet<Payment>(context, (_) => PaySheet(auth: widget.auth, action: action, initial: initial, from: 'message', said: r.name ?? '', where: where));
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: action, initial: initial, from: 'message', said: r.name ?? '', where: where));
     _opening = false;
     if (paid == null || !mounted) return;
     // Read again: the chip says it was paid.

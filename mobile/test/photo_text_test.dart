@@ -29,7 +29,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
 import 'pay_test.dart' show payment;
-import 'support.dart' show Fixture, loadFonts, snap;
+import 'support.dart' show Fixture, loadFonts, snap, chooseHeld, heldActions;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -250,13 +250,13 @@ void main() {
     expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(api.sent('POST', '/v1/payments/name-check').last, {'account_number': '0123456789', 'bank_codes': ['058']});
-    expect(find.text('The bank says CHIDI OKEKE'), findsOneWidget);
-    expect(find.text('The photo says Chidi Okafor; the bank says CHIDI OKEKE.'), findsOneWidget);
+    expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);
+    // The photo's other name: said on Confirm.
     await snap(t, 'photo-pay-filled');
-    await t.ensureVisible(find.text('a delivery'));
-    await t.tap(find.text('a delivery'));
+    await t.ensureVisible(find.text('Delivery'));
+    await t.tap(find.text('Delivery'));
     await settle(t);
-    await t.tap(find.text('Next'));
+    await t.tap(find.text('Continue'));
     await settle(t);
     expect(api.sent('POST', '/v1/payments').single, {
       'account_number': '0123456789',
@@ -378,12 +378,13 @@ void main() {
     await settle(t);
     await snap(t, 'photo-chat');
     // The photo's bubble: the last from the customer (its time in it).
-    await t.longPress(find.text('14:10').last);
+    final times = find.text('14:10');
+    final lowest = [for (var i = 0; i < times.evaluate().length; i++) times.at(i)]..sort((a, b) => t.getCenter(a).dy.compareTo(t.getCenter(b).dy));
+    await t.longPress(lowest.last);
     await settle(t);
-    expect(find.text('Save as…'), findsOneWidget);
-    expect(find.text('Save the account'), findsOneWidget);
+    expect(heldActions(t), containsAll(['Save as…', 'Save the account']));
     await snap(t, 'photo-chat-menu');
-    await t.tap(find.text('Pay this account'));
+    await chooseHeld(t, 'Pay this account');
     await settle(t);
     await settle(t);
     // Fetched as the chat fetches it, put in a file for a moment, read on
@@ -397,7 +398,7 @@ void main() {
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
-    expect(find.text('The bank says CHIDI OKAFOR'), findsOneWidget);
+    expect(find.bySemanticsLabel('The bank says CHIDI OKAFOR'), findsOneWidget);
     // Opened filled in: not offered again.
     expect(find.bySemanticsLabel(RegExp('^Fill this in from a photo')), findsNothing);
     await snap(t, 'photo-chat-pay');

@@ -15,6 +15,16 @@ class TkTokens {
   final Color panel;
   /// `--panel-2`
   final Color panel2;
+  /// `--doc-pdf`
+  final Color docPdf;
+  /// `--doc-word`
+  final Color docWord;
+  /// `--doc-excel`
+  final Color docExcel;
+  /// `--doc-powerpoint`
+  final Color docPowerpoint;
+  /// `--doc-other`
+  final Color docOther;
   /// `--chat-wallpaper`
   final Color chatWallpaper;
   /// `--chat-in`
@@ -115,6 +125,10 @@ class TkTokens {
   final Color fieldFocus;
   /// `--on-photo`
   final Color onPhoto;
+  /// `--on-photo-warn`
+  final Color onPhotoWarn;
+  /// `--on-photo-danger`
+  final Color onPhotoDanger;
   /// `--tk-on-pine`
   final Color tkOnPine;
   /// `--tk-pine-ink`
@@ -192,6 +206,11 @@ class TkTokens {
     required this.bg,
     required this.panel,
     required this.panel2,
+    required this.docPdf,
+    required this.docWord,
+    required this.docExcel,
+    required this.docPowerpoint,
+    required this.docOther,
     required this.chatWallpaper,
     required this.chatIn,
     required this.chatOut,
@@ -242,6 +261,8 @@ class TkTokens {
     required this.fieldHover,
     required this.fieldFocus,
     required this.onPhoto,
+    required this.onPhotoWarn,
+    required this.onPhotoDanger,
     required this.tkOnPine,
     required this.tkPineInk,
     required this.tkSoft,
@@ -285,6 +306,11 @@ class TkTokens {
     Color? bg,
     Color? panel,
     Color? panel2,
+    Color? docPdf,
+    Color? docWord,
+    Color? docExcel,
+    Color? docPowerpoint,
+    Color? docOther,
     Color? chatWallpaper,
     Color? chatIn,
     Color? chatOut,
@@ -335,6 +361,8 @@ class TkTokens {
     Color? fieldHover,
     Color? fieldFocus,
     Color? onPhoto,
+    Color? onPhotoWarn,
+    Color? onPhotoDanger,
     Color? tkOnPine,
     Color? tkPineInk,
     Color? tkSoft,
@@ -376,6 +404,11 @@ class TkTokens {
         bg: bg ?? this.bg,
         panel: panel ?? this.panel,
         panel2: panel2 ?? this.panel2,
+        docPdf: docPdf ?? this.docPdf,
+        docWord: docWord ?? this.docWord,
+        docExcel: docExcel ?? this.docExcel,
+        docPowerpoint: docPowerpoint ?? this.docPowerpoint,
+        docOther: docOther ?? this.docOther,
         chatWallpaper: chatWallpaper ?? this.chatWallpaper,
         chatIn: chatIn ?? this.chatIn,
         chatOut: chatOut ?? this.chatOut,
@@ -426,6 +459,8 @@ class TkTokens {
         fieldHover: fieldHover ?? this.fieldHover,
         fieldFocus: fieldFocus ?? this.fieldFocus,
         onPhoto: onPhoto ?? this.onPhoto,
+        onPhotoWarn: onPhotoWarn ?? this.onPhotoWarn,
+        onPhotoDanger: onPhotoDanger ?? this.onPhotoDanger,
         tkOnPine: tkOnPine ?? this.tkOnPine,
         tkPineInk: tkPineInk ?? this.tkPineInk,
         tkSoft: tkSoft ?? this.tkSoft,
@@ -469,6 +504,11 @@ const tkLight = TkTokens(
   bg: Color(0xFFF1F4EF),
   panel: Color(0xFFFFFFFF),
   panel2: Color(0xFFF6F8F4),
+  docPdf: Color(0xFFC4321F),
+  docWord: Color(0xFF2B579A),
+  docExcel: Color(0xFF1D6F42),
+  docPowerpoint: Color(0xFFC43E1C),
+  docOther: Color(0xFF55615A),
   chatWallpaper: Color(0xFFEFEAE2),
   chatIn: Color(0xFFFFFFFF),
   chatOut: Color(0xFFD9FDD3),
@@ -519,6 +559,8 @@ const tkLight = TkTokens(
   fieldHover: Color(0xFFE9EAEA),
   fieldFocus: Color(0xFFEEF1F0),
   onPhoto: Color(0xFFFFFFFF),
+  onPhotoWarn: Color(0xFFB54708),
+  onPhotoDanger: Color(0xFFB42318),
   tkOnPine: Color(0xFFFFFFFF),
   tkPineInk: Color(0xFF0D3B2E),
   tkSoft: Color(0xFFF1F4EF),
@@ -561,6 +603,11 @@ const tkDark = TkTokens(
   bg: Color(0xFF0D0E0C),
   panel: Color(0xFF151614),
   panel2: Color(0xFF1A1B19),
+  docPdf: Color(0xFFF97066),
+  docWord: Color(0xFF8AB4F8),
+  docExcel: Color(0xFF6FCF97),
+  docPowerpoint: Color(0xFFFF9B7A),
+  docOther: Color(0xFF9A9D95),
   chatWallpaper: Color(0xFF0E1512),
   chatIn: Color(0xFF1F2A26),
   chatOut: Color(0xFF0F4A37),
@@ -611,6 +658,8 @@ const tkDark = TkTokens(
   fieldHover: Color(0xFF282927),
   fieldFocus: Color(0xFF22251A),
   onPhoto: Color(0xFFFFFFFF),
+  onPhotoWarn: Color(0xFFB54708),
+  onPhotoDanger: Color(0xFFB42318),
   tkOnPine: Color(0xFFFFFFFF),
   tkPineInk: Color(0xFFEDEDEA),
   tkSoft: Color(0xFF1F2A26),

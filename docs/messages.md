@@ -46,6 +46,20 @@ A process that stops halfway through a send leaves the message to be tried again
 | `TASKIEM_SMS_COUNTRIES` | `234` | Calling codes SMS may go to. International premium routes are where SMS-pumping fraud makes its money, so add a country only when a business needs it |
 | `TASKIEM_MESSAGE_FROM` | `TASKIEM_ALERT_FROM` | The no-reply address emails come from, sent through `TASKIEM_SMTP_URL` |
 | `TASKIEM_MESSAGE_HASH_KEY` | — | 32 bytes, base64 (`openssl rand -base64 32`). Keys the recipient hash the limits count by; required once anything queues messages |
+| `TASKIEM_PHONE_CODES_TO_CHAT` | — (off) | **Testing only, never production.** `staging` turns on the phone codes test mode below; any other value refuses to start |
+
+### Phone codes test mode (staging only)
+
+**Testing only, never production: anyone who can open the app sees codes for new numbers.**
+
+While Termii's sender ID and WhatsApp's `taskiem_otp` template wait for approval, staging cannot send a person their own codes. With `TASKIEM_PHONE_CODES_TO_CHAT=staging` (that exact word; any other value stops the server at start), no code goes by WhatsApp or SMS, and every start logs a warning saying so. Each phone code (signing in or up, a new number and the old one, the PIN, paying by fingerprint, deleting the account) instead goes:
+
+- **to the person's Taskiem chat** when the number belongs to an account, or the code is for the signed-in person: a message from Taskiem, "Your Taskiem code is 482913. It expires in 10 minutes. Never share it with anyone. (Test mode: codes come here instead of by SMS.)", in their Taskiem chat in each business they are in, which every signed-in device follows. The answer says `sent_via: taskiem_chat` and carries no code; the app and the web say "We sent your code to your Taskiem chat".
+- **back to the app** (`sent_via: test`, `test_code`) for a number with no account (signing up), for an account in no business (it has no Taskiem chat), and for signing in to an account that is signed in nowhere (no device would see the chat; the code is put in the chat as well). The app and the web show it in a "Test mode" note with a button that fills it in.
+
+The code is issued, limited (five an hour per number), kept hashed, single use, locked after five wrong tries and expires after 10 minutes as ever. Codes sent while it is on are recorded as SMS. The chat sign-in code (`/v1/auth/chat/start`), the WhatsApp sign-up in the app and linking a WhatsApp number still go by WhatsApp only.
+
+Turn it off by removing the line and restarting.
 
 Check the configuration before customers rely on it:
 

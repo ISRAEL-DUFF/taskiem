@@ -28,7 +28,6 @@ phoneVerify
 phoneCreate
 secondProofEmailStart
 secondProofEmailVerify
-secondProofPin
 secondProofPassword
 secondProofPasskeyOptions
 secondProofPasskey
@@ -53,6 +52,14 @@ linkMessages
 sendLinkMessage
 readLinkChat
 linkTyping
+# A link typed in any chat's box: its card (chat-previews-and-editing.md §2)
+previewLink
+# Editing a sent message, in every chat (chat-previews-and-editing.md §3)
+editLinkMessage
+editPeopleMessage
+editGroupMessage
+editMyChatMessage
+editCustomerMessage
 
 # Taskiem's conversation (M3)
 taskiemHistory
@@ -379,6 +386,7 @@ putStaffPayAccount
 getMePin
 putMePin
 deleteMePin
+mePinCode
 getPayCollection
 addPayCollection
 clearPayCollection
@@ -467,6 +475,11 @@ addThing
 patchThing
 getMoneySpending
 
+# Money › Transactions: the money log one movement to a row, and one
+# movement on its own (docs/spec/transactions-page.md)
+listMoneyEntries
+getMoneyEntry
+
 # Staff and pay from Taskiem (P4b-2): Team, adding someone, changing pay and
 # details, ending employment, held account changes, My pay
 listPayrollBanks
@@ -515,3 +528,18 @@ getPayrollPayslip
 sendPayrollPayslipLink
 getMyPayslips
 getMyPayslip
+
+# Paying by fingerprint: a key on this phone (docs/spec/fingerprint-key.md)
+getMeFingerprint
+addMeFingerprint
+fingerprintCode
+removeMeFingerprint
+fingerprintPayChallenge
+fingerprintPayConfirm
+# The wallet page: the business's Taskiem wallet, its number and balance
+getReceiveMoney
+getReceiveMoneyBalance
+listReceiveMoneyBanks
+putReceiveMoneySweep
+putReceiveMoneyWithdrawals
+withdrawToBank

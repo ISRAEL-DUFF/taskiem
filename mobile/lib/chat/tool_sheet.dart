@@ -38,7 +38,7 @@ void openToolPage(BuildContext context, Tool tool, Auth auth) {
     'tables' => TablesPage(auth: auth),
     'invoices' => InvoicesPage(auth: auth),
     'bills' => BillsPage(auth: auth),
-    'money' => MoneyPage(auth: auth),
+    'money' => MoneyPage(auth: auth, backLabel: 'Back'),
     'purchases' => SuppliersPage(auth: auth),
     _ => null,
   };

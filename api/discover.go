@@ -57,8 +57,9 @@ func discoverPerson(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	return person, true
 }
 
-// discoverSearch is POST /v1/discover/search {q, area, category, near:
-// {lat, lng}, offset}: listings, nearest first when near is given. A POST,
+// discoverSearch is POST /v1/discover/search {q, area, category,
+// categories, near: {lat, lng}, offset}: listings (in any of the
+// categories), nearest first when near is given. A POST,
 // so the person's place travels in the body, where no address bar,
 // history or access log keeps it.
 func (s *Server) discoverSearch(w http.ResponseWriter, r *http.Request) {
@@ -76,9 +77,17 @@ func (s *Server) discoverSearch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A search is up to 100 letters, and an area up to 80.")
 		return
 	}
-	if in.Category != "" && !links.IsCategory(in.Category) {
-		writeErr(w, http.StatusBadRequest, "That is not one of Discover's categories.")
+	// One category (the apps before Filters) or several, together; each
+	// one of Discover's, each once, so never more than there are.
+	if len(in.Categories) > discover.MaxCategories {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("A search names up to %d categories.", discover.MaxCategories))
 		return
+	}
+	for _, c := range in.Wanted() {
+		if !links.IsCategory(c) {
+			writeErr(w, http.StatusBadRequest, "That is not one of Discover's categories.")
+			return
+		}
 	}
 	if in.Near != nil && (math.IsNaN(in.Near.Lat) || math.IsNaN(in.Near.Lng) || in.Near.Lat < -90 || in.Near.Lat > 90 || in.Near.Lng < -180 || in.Near.Lng > 180) {
 		writeErr(w, http.StatusBadRequest, "near is a latitude (-90 to 90) and a longitude (-180 to 180).")

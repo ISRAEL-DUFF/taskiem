@@ -881,7 +881,7 @@ class _PageScreenState extends State<PageScreen> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(b.error != null || b.working != null ? '—' : b.shown ?? '', style: tkFigure(context, size: 42)),
+            child: Text(b.error != null || b.working != null ? '—' : b.shown ?? '', style: tkFigure(context, size: 30)),
           ),
           if (change != null) ...[const SizedBox(height: 6), TkTrend(change.words, up: change.up)],
           if (change == null && figureLine(b) != null) ...[

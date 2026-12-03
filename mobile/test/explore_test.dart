@@ -294,10 +294,9 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
 
-      expect(find.bySemanticsLabel('Food and drinks 2 businesses'), findsOneWidget);
+      expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget, reason: 'the categories behind Filters, not a row that scrolls sideways');
       expect(find.text('Featured'), findsOneWidget);
       expect(find.text('Lagos Grains'), findsOneWidget);
-      expect(find.text('Food and drinks'), findsWidgets, reason: "a card's categories, by name, as chips");
       final list = t.state<ScrollableState>(_list);
       Future<void> down(Finder f) async {
         list.position.jumpTo(0);
@@ -322,16 +321,35 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       expect(RecentlyViewed.read().map((c) => c.name), ['Trusty Traders']);
 
-      // A category: its businesses in the sections' place; tapped again, back.
+      // Filters: every category in a sheet with its count, several at
+      // once; their businesses in the sections' place, the chosen ones as
+      // chips with ✕; Clear, back to the sections.
       list.position.jumpTo(0);
       await t.pump();
-      await t.tap(find.bySemanticsLabel('Food and drinks 2 businesses'));
+      await t.tap(find.bySemanticsLabel('Filters: all categories'));
+      await t.pumpAndSettle();
+      expect(find.text('2 businesses'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('filter food')));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('filter farm')));
+      await t.pump();
+      expect(find.text('2 chosen'), findsOneWidget);
+      await t.tap(find.text('Show businesses'));
+      await t.pumpAndSettle();
       await _settle(t);
-      expect(asked.last, {'section': 'category', 'category': 'food'});
+      expect(asked.last, {'section': 'category', 'categories': 'food,farm'});
+      expect(find.bySemanticsLabel('Filters, 2 on'), findsOneWidget);
+      expect(find.bySemanticsLabel('Remove Farm produce'), findsOneWidget);
+      expect(find.text('Food and drinks or Farm produce'), findsOneWidget);
       expect(find.text('Mama Put Foods'), findsOneWidget);
+      expect(find.text('Food and drinks'), findsWidgets, reason: "a card's categories, by name, as chips");
       expect(find.text('Featured'), findsNothing);
-      await t.tap(find.bySemanticsLabel('Food and drinks 2 businesses'));
+      await t.tap(find.bySemanticsLabel('Remove Farm produce'));
       await _settle(t);
+      expect(asked.last, {'section': 'category', 'categories': 'food'});
+      await t.tap(find.bySemanticsLabel('Clear the search and filters'));
+      await _settle(t);
+      expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget);
       expect(find.text('Featured'), findsOneWidget);
       await down(find.text('Recently viewed'));
     });
@@ -386,7 +404,7 @@ void main() {
           await t.tap(find.bySemanticsLabel('Find a business to link with'));
           await t.pumpAndSettle();
           await _settle(t);
-          expect(find.bySemanticsLabel('Food and drinks 5 businesses'), findsOneWidget);
+          expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget);
           expect(find.text('Featured'), findsOneWidget);
           // Down the page: every section drawn without overflowing.
           final list = t.state<ScrollableState>(_list);

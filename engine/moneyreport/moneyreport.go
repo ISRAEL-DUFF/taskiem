@@ -371,10 +371,28 @@ func addBody(list []invoicing.BodyAmount, b invoicing.BodyAmount) []invoicing.Bo
 // ExportLog writes the period's money log as CSV: one line per movement,
 // its latest status, money in positive and out negative.
 func ExportLog(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, w io.Writer) error {
+	return ExportLogOf(ctx, tx, tenant, from, to, Filter{}, w)
+}
+
+// ExportLogOf is ExportLog of only the movements the filter finds (the
+// Transactions page's filters: in or out, an account, a status, matched
+// or not, a search); its dates are from and to.
+func ExportLogOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, f Filter, w io.Writer) error {
+	args := []any{tenant, from, to}
+	only := ""
+	if f.Narrowed() {
+		f.From, f.To, f.Movement = &from, &to, nil
+		ids, err := MovementIDs(ctx, tx, tenant, f)
+		if err != nil {
+			return err
+		}
+		args = append(args, ids)
+		only = " AND m.movement = ANY($4)"
+	}
 	rows, err := tx.Query(ctx, `SELECT m.movement, COALESCE(m.occurred_at, m.recorded_at), m.recorded_at, m.direction, m.kind, m.status, m.amount,
 			COALESCE(m.fee_kobo, 0), m.currency, m.channel, m.reference, COALESCE(m.description, m.note, ''), COALESCE(m.vendor, ''), COALESCE(m.category, ''), m.source,
 			`+matchedInvoices+`, `+matchedOrders+`
-		FROM (`+latest+`) m ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, tenant, from, to)
+		FROM (`+latest+only+`) m ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, args...)
 	if err != nil {
 		return err
 	}

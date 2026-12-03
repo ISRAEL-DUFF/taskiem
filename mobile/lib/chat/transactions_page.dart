@@ -1,0 +1,1045 @@
+// Transactions (docs/spec/transactions-page.md; the web's
+// pages/Transactions.tsx, lib/transactions.ts), as a phone bank's list:
+// every movement of the business's money log, in and out, newest first,
+// in one run like the Wallet's recent ones, each row with its own day and time; a search box always in view (a name, a
+// reference, an amount) and Filters beside it (when, money in or out, a
+// status, an account, matched or not), the filters on as chips with ✕
+// and Clear; what is shown summed up (in, out, net); more as the list is
+// scrolled; Export in the head (a PDF statement or a CSV of exactly what
+// the filters show) through the phone's share sheet; and one transaction
+// on its own page: its amount large with its status, when, the reference
+// with Copy, the fee, the account, who, what it paid for, each status it
+// had, and Share receipt.
+
+import 'dart:async' show Timer, unawaited;
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart' show showDatePicker;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart' show GetMoneyEntryResponse, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
+import '../app/auth.dart';
+import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
+import '../kit/forms.dart' show errorWords;
+import '../kit/icon.dart' show TkIcon;
+import '../kit/kit.dart' show TkSmallButton, TkTextButton;
+import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
+import '../kit/look.dart' show TkCallout, TkSquare, TkTopCard, tkFigure, tkTabular;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkRoute, TkSection, TkTick;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/page.dart' show TkPageScreen;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkLines, TkPickBox, showTkSheet;
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'attachments.dart' show handOffFile;
+import 'book_sheet.dart' show lagosDay, lagosTime;
+import 'cards.dart' show CardPill;
+import 'chat_link_page.dart' show shareWords;
+import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
+import 'invoices_page.dart' show openInvoice;
+import 'money_page.dart' show Period, lagosDate, periodFor, periodProblem, periodWords;
+import 'money_sheets.dart' show dateLabel;
+import 'storefront_orders_page.dart' show openStorefrontOrder;
+import 'words.dart' show CardTone, listTime, naira;
+
+typedef Movement = ListMoneyEntriesResponseEntriesItem;
+
+void _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
+
+/// Opens Transactions: every transaction unless a period or an account is
+/// given.
+void openTransactions(BuildContext context, Auth auth, {String period = 'all', Period? custom, String channel = '', String backLabel = 'Back to Money', DateTime Function()? now}) =>
+    _push(context, MoneyTransactionsPage(auth: auth, period: period, custom: custom, channel: channel, backLabel: backLabel, now: now));
+
+/// Transactions for the period Money shows: the same choice, or its dates.
+({String period, Period? custom}) txPeriodFrom(String choice, Period p) =>
+    choice != 'custom' && txPeriods.any((c) => c.$1 == choice) ? (period: choice, custom: null) : (period: 'custom', custom: p);
+
+// --- the filters ---
+
+/// The periods offered: everything first, then Money's, then dates.
+const txPeriods = [
+  ('all', 'All time'),
+  ('today', 'Today'),
+  ('week', 'This week'),
+  ('month', 'This month'),
+  ('last_month', 'Last month'),
+  ('custom', 'Choose dates'),
+];
+
+const txDirections = [('', 'All'), ('in', 'Money in'), ('out', 'Money out')];
+
+/// The statuses the server keeps, as a bank says them.
+const txStatuses = [('', 'Any'), ('settled', 'Successful'), ('pending', 'Pending'), ('failed', 'Failed'), ('reversed', 'Reversed')];
+
+const txMatched = [('', 'Any'), ('yes', 'Matched'), ('no', 'Not matched')];
+
+/// What the list is narrowed to.
+class TxFilter {
+  const TxFilter({this.period = 'all', this.custom = (from: '', to: ''), this.direction = '', this.status = '', this.channel = '', this.matched = '', this.q = ''});
+  final String period;
+  final Period custom;
+  final String direction;
+  final String status;
+  final String channel;
+  final String matched;
+  final String q;
+
+  TxFilter copy({String? period, Period? custom, String? direction, String? status, String? channel, String? matched, String? q}) => TxFilter(
+    period: period ?? this.period,
+    custom: custom ?? this.custom,
+    direction: direction ?? this.direction,
+    status: status ?? this.status,
+    channel: channel ?? this.channel,
+    matched: matched ?? this.matched,
+    q: q ?? this.q,
+  );
+
+  /// The period it means, or null for all time.
+  Period? periodAt(DateTime now) => period == 'all' ? null : periodFor(period, now, custom);
+
+  /// Why the chosen dates will be refused, or null.
+  String? problemAt(DateTime now) => period == 'custom' ? periodProblem(custom) : null;
+
+  /// Whether anything but the period narrows it.
+  bool get narrowed => direction.isNotEmpty || status.isNotEmpty || channel.isNotEmpty || matched.isNotEmpty || q.trim().isNotEmpty;
+
+  /// The period in words: "This month", "1 Oct 2026 to 31 Oct 2026".
+  String periodWordsAt(DateTime now) {
+    final p = periodAt(now);
+    if (p == null) return 'All time';
+    if (period == 'custom') return periodWords(p);
+    return txPeriods.firstWhere((c) => c.$1 == period, orElse: () => (period, periodWords(p))).$2;
+  }
+
+  /// The filters on, as chips: their key and words (the search is in its
+  /// box, not a chip).
+  List<(String, String)> chipsAt(DateTime now) => [
+    if (period != 'all') ('period', periodWordsAt(now)),
+    if (direction.isNotEmpty) ('direction', _words(txDirections, direction)),
+    if (status.isNotEmpty) ('status', _words(txStatuses, status)),
+    if (channel.isNotEmpty) ('channel', whereWords(channel)),
+    if (matched.isNotEmpty) ('matched', _words(txMatched, matched)),
+  ];
+
+  /// The filter without one of its chips.
+  TxFilter without(String key) => switch (key) {
+    'period' => copy(period: 'all'),
+    'direction' => copy(direction: ''),
+    'status' => copy(status: ''),
+    'channel' => copy(channel: ''),
+    'matched' => copy(matched: ''),
+    _ => this,
+  };
+
+  /// Everything off but the words searched.
+  TxFilter cleared() => TxFilter(q: q);
+
+  /// The query the list and the export share (no period for all time).
+  Map<String, String> queryAt(DateTime now) {
+    final p = periodAt(now);
+    final words = q.trim();
+    return {
+      if (p != null) 'from': p.from,
+      if (p != null) 'to': p.to,
+      if (direction.isNotEmpty) 'direction': direction,
+      if (status.isNotEmpty) 'status': status,
+      if (channel.isNotEmpty) 'channel': channel,
+      if (matched.isNotEmpty) 'matched': matched,
+      if (words.isNotEmpty) 'q': words,
+    };
+  }
+}
+
+String _words(List<(String, String)> list, String v) => list.firstWhere((c) => c.$1 == v, orElse: () => (v, v)).$2;
+
+// --- words (lib/transactions.ts) ---
+
+const _kindWords = {
+  'payment': 'Payment',
+  'account_credit': 'Transfer to an account',
+  'payout': 'Paid out',
+  'refund': 'Refund',
+  'pos_sale': 'Card sale',
+  'fee': 'Fee',
+  'statement': 'From a statement',
+  'cash': 'Cash',
+  'expense': 'Expense',
+  'correction': 'Correction',
+};
+
+/// What kind of money it is, in words.
+String kindWords(String kind) => _kindWords[kind] ?? kind.replaceAll('_', ' ');
+
+/// Where it moved, in words; "Taskiem wallet" for Taskiem's own.
+String whereWords(String? channel) {
+  if (channel == null || channel.isEmpty) return '';
+  if (channel == 'iswallet/taskiem') return 'Taskiem wallet';
+  return channelWords(channel);
+}
+
+/// A row's title: what was typed or the vendor, else the kind.
+String txTitle({String? description, String? vendor, required String kind}) =>
+    (description ?? '').isNotEmpty ? description! : ((vendor ?? '').isNotEmpty ? vendor! : kindWords(kind));
+
+/// Its amount with which way it went: "+₦4,500", "−₦1,200", "No amount".
+String txAmount({int? amountKobo, required String direction, String? currency}) {
+  if (amountKobo == null) return 'No amount';
+  final amount = (currency ?? '').isNotEmpty ? '$currency ${(amountKobo / 100).toStringAsFixed(2)}' : naira(amountKobo);
+  return '${direction == 'in' ? '+' : '−'}$amount';
+}
+
+/// A sum with its sign: "+₦4,500", "−₦1,200", "₦0".
+String signedNaira(int kobo) => kobo == 0 ? naira(0) : '${kobo > 0 ? '+' : '−'}${naira(kobo.abs())}';
+
+/// Taskiem's own references in the money log (`entered:` and an id, `sale:` and a key,
+/// `posting:` and an id…): keys it keeps to record each movement once, which mean
+/// nothing to a person (as the web's shownReference).
+final _internalReference = RegExp(r'^(entered|chat|sale|rider-fee|remittance|posting|delivery|delivery-fee|tnt|payment|payments|purchase|thing-sale|withdraw):');
+
+/// The reference as a person sees it: '' for one of Taskiem's own.
+String shownReference(String? ref) => ref == null || _internalReference.hasMatch(ref) ? '' : ref;
+
+/// A row's line: the time, the account, the reference, what it counts
+/// towards: "10:00 · Paystack (main) · P-1 · invoice INV-0104".
+///
+/// On a row that says "To match" as its state ([matchShown]) not again.
+String txSub(Movement m, DateTime now, {bool matchShown = false}) {
+  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final ref = shownReference(m.reference);
+  final parts = <String>[
+    txStamp(m.when, now),
+    if (title != kindWords(m.kind)) kindWords(m.kind),
+    whereWords(m.channel),
+    if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
+    if ((m.towards ?? '').isNotEmpty) m.towards!,
+    if (m.toMatch && !matchShown) 'To match',
+  ].where((s) => s.isNotEmpty);
+  return parts.toSet().join(' · ');
+}
+
+/// The money's status, as a bank says it, and its pill's tone.
+({String word, CardTone tone}) txMoneyStatus(String status) => switch (status) {
+  'failed' => (word: 'Failed', tone: CardTone.danger),
+  'reversed' => (word: 'Reversed', tone: CardTone.plain),
+  'pending' => (word: 'Pending', tone: CardTone.warn),
+  _ => (word: 'Successful', tone: CardTone.lime),
+};
+
+/// Where it stands for the business: the money's status when it is not
+/// successful, else whether it is matched (one transaction's page).
+({String word, CardTone tone}) txStatus({required String status, required bool toMatch, String? towards, required String direction, String? currency}) {
+  if (status != 'settled') return txMoneyStatus(status);
+  if (toMatch) return (word: 'To match', tone: CardTone.warn);
+  if ((towards ?? '').isNotEmpty) return (word: 'Matched', tone: CardTone.lime);
+  if (direction == 'in' && (currency ?? '').isEmpty) return (word: 'Not matched', tone: CardTone.plain);
+  return (word: direction == 'in' ? 'Received' : 'Paid', tone: CardTone.lime);
+}
+
+/// When a row was, on the row itself (the list runs on, with no day
+/// headings, as the Wallet's recent ones do): "Today 09:00", "Yesterday
+/// 16:00", "24 Nov 11:00", and the year when it is not this one.
+String txStamp(DateTime when, DateTime now) {
+  final iso = when.toUtc().toIso8601String();
+  final time = lagosTime(iso);
+  final day = txDay(when, now);
+  if (day == 'Today' || day == 'Yesterday') return '$day $time';
+  final label = dateLabel(lagosDay(iso));
+  final year = ' ${lagosDate(now).substring(0, 4)}';
+  return '${label.endsWith(year) ? label.substring(0, label.length - year.length) : label} $time';
+}
+
+/// The day a row falls on: "Today", "Yesterday", "24 Nov 2026".
+String txDay(DateTime when, DateTime now) {
+  final d = lagosDay(when.toUtc().toIso8601String());
+  final today = lagosDate(now);
+  if (d == today) return 'Today';
+  if (d == lagosDate(now.subtract(const Duration(days: 1)))) return 'Yesterday';
+  return dateLabel(d);
+}
+
+/// The rows by their Lagos day, newest first as they come.
+List<({String day, List<Movement> rows})> txByDay(List<Movement> list, DateTime now) {
+  final out = <({String day, List<Movement> rows})>[];
+  for (final m in list) {
+    final day = txDay(m.when, now);
+    if (out.isNotEmpty && out.last.day == day) {
+      out.last.rows.add(m);
+    } else {
+      out.add((day: day, rows: [m]));
+    }
+  }
+  return out;
+}
+
+/// A day's successful naira money in less out.
+int txNet(List<Movement> rows) => rows.fold(0, (n, m) {
+  if (m.status != 'settled' || (m.currency ?? '').isNotEmpty || m.amountKobo == null) return n;
+  return n + (m.direction == 'in' ? m.amountKobo! : -m.amountKobo!);
+});
+
+/// The summary strip's figures: money in, out and the net, each with its
+/// line.
+({String inWords, String outWords, String net, String inLine, String outLine, String netLine}) txSummary(MoneyTotals t) => (
+  inWords: signedNaira(t.inSettledKobo),
+  outWords: signedNaira(-t.outSettledKobo),
+  net: signedNaira(t.inSettledKobo - t.outSettledKobo),
+  inLine: 'Successful',
+  outLine: t.feesKobo > 0 ? '${naira(t.feesKobo)} in fees' : 'Successful',
+  netLine: t.count == 1 ? '1 transaction' : '${t.count} transactions',
+);
+
+/// What is still pending, and money in another currency, or ''.
+String txAsideLine(MoneyTotals t) => [
+  if (t.inPendingKobo > 0 || t.outPendingKobo > 0)
+    '${[if (t.inPendingKobo > 0) '${naira(t.inPendingKobo)} in', if (t.outPendingKobo > 0) '${naira(t.outPendingKobo)} out'].join(' and ')} still pending',
+  if (t.otherCurrencies == 1) '1 in another currency is not in these sums',
+  if (t.otherCurrencies > 1) '${t.otherCurrencies} in other currencies are not in these sums',
+].join('. ');
+
+const _sourceWords = {
+  'event': 'Told by the payments account',
+  'lookup': 'Checked with the payments account',
+  'step': 'From a workflow',
+  'upload': 'From an uploaded statement',
+  'entered': 'Entered by hand',
+};
+
+/// How it came into the log, in words.
+String sourceWords(String s) => _sourceWords[s] ?? s;
+
+const _statusWords = {'settled': 'Successful', 'pending': 'Pending', 'failed': 'Failed', 'reversed': 'Reversed'};
+
+/// "25 Nov 2026, 09:00", in Lagos.
+String txWhen(DateTime when) {
+  final iso = when.toUtc().toIso8601String();
+  return '${dateLabel(lagosDay(iso))}, ${lagosTime(iso)}';
+}
+
+/// One transaction as a row of a list (Transactions, the Wallet's
+/// recent ones): which way it went, who or what, the time and reference,
+/// the amount signed (money in in the lime's ink) and its status.
+Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap}) {
+  final s = txMoneyStatus(m.status);
+  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
+  final sub = txSub(m, now, matchShown: m.toMatch && m.status == 'settled');
+  final into = m.direction == 'in';
+  // A bank app's row (docs/spec/mobile-app-look.md, "Money pages"): its state
+  // said only when it is not plain success; one waiting to be matched says so.
+  final settled = m.status == 'settled';
+  return TkMoneyRow(
+    key: ValueKey('tx ${m.movement ?? m.id}'),
+    title: title,
+    sub: sub,
+    into: into,
+    green: settled,
+    amount: amount,
+    status: !settled ? s.word : (m.toMatch ? 'To match' : null),
+    statusTone: !settled ? s.tone : CardTone.warn,
+    semanticsLabel: '$title, ${into ? 'money in' : 'money out'} $amount, $sub, ${s.word}${m.toMatch ? ', to match' : ''}',
+    onTap: onTap,
+  );
+}
+
+/// Opens one transaction's page.
+Future<void> openTransaction(BuildContext context, Auth auth, Movement m, {DateTime Function()? now}) =>
+    Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: auth, id: m.id, row: m, now: now)));
+
+// --- the list ---
+
+class MoneyTransactionsPage extends StatefulWidget {
+  const MoneyTransactionsPage({super.key, required this.auth, this.period = 'all', this.custom, this.channel = '', this.backLabel = 'Back to Money', this.now});
+  final Auth auth;
+
+  /// The period to open on (all time, or Money's own), the dates of a
+  /// period chosen by hand, and an account (the Wallet's).
+  final String period;
+  final Period? custom;
+  final String channel;
+  final String backLabel;
+  final DateTime Function()? now;
+
+  @override
+  State<MoneyTransactionsPage> createState() => _MoneyTransactionsPageState();
+}
+
+class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
+  late TxFilter _f = TxFilter(
+    period: txPeriods.any((c) => c.$1 == widget.period) && (widget.period != 'custom' || widget.custom != null) ? widget.period : 'all',
+    custom: widget.custom ?? (from: '', to: ''),
+    channel: widget.channel,
+  );
+  final _q = TextEditingController();
+  Timer? _typing;
+  List<Movement>? _rows;
+  MoneyTotals? _totals;
+  List<String> _channels = const [];
+  String? _next;
+  String? _error;
+  bool _more = false;
+  int _asked = 0;
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _q.addListener(() {
+      if (_q.text == _f.q) return;
+      _typing?.cancel();
+      _typing = Timer(const Duration(milliseconds: 350), () => _set(_f.copy(q: _q.text)));
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _set(TxFilter f) {
+    setState(() => _f = f);
+    _load();
+  }
+
+  Future<ListMoneyEntriesResponse> _ask({String? cursor}) {
+    final q = _f.queryAt(_now);
+    return widget.auth.api.listMoneyEntries(
+      movements: 'true',
+      from: q['from'],
+      to: q['to'],
+      direction: q['direction'],
+      status: q['status'],
+      channel: q['channel'],
+      matched: q['matched'],
+      q: q['q'],
+      cursor: cursor,
+    );
+  }
+
+  Future<void> _load() async {
+    if (_f.problemAt(_now) != null) {
+      setState(() => (_rows = null, _totals = null, _next = null));
+      return;
+    }
+    final asked = ++_asked;
+    try {
+      final r = await _ask();
+      if (!mounted || asked != _asked) return;
+      setState(() {
+        _rows = r.entries;
+        _totals = r.totals;
+        _channels = r.channels ?? _channels;
+        _next = r.next;
+        _error = null;
+      });
+    } on Object catch (e) {
+      if (mounted && asked == _asked) setState(() => _error = errorWords(e));
+    }
+  }
+
+  Future<void> _older() async {
+    final next = _next;
+    if (next == null || _more) return;
+    final asked = _asked;
+    setState(() => _more = true);
+    try {
+      final r = await _ask(cursor: next);
+      if (!mounted || asked != _asked) return;
+      setState(() => (_rows = [...?_rows, ...r.entries], _next = r.next));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _more = false);
+    }
+  }
+
+  Future<void> _filters() async {
+    final f = await showTkSheet<TxFilter>(context, (_) => TxFilterSheet(filter: _f, channels: _channels, now: _now));
+    if (f != null && mounted) _set(f.copy(q: _f.q));
+  }
+
+  void _clear() {
+    _typing?.cancel();
+    _q.text = '';
+    _set(const TxFilter());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final now = _now;
+    final problem = _f.problemAt(now);
+    final rows = _rows;
+    final totals = _totals;
+    final chips = _f.chipsAt(now);
+    // More as the list nears its end, as a bank's list loads it; Show
+    // more stays for whoever wants to press it.
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 300 && _next != null && !_more) unawaited(_older());
+        return false;
+      },
+      child: TkPageScreen(
+        title: 'Transactions',
+        titleSize: 30,
+        backLabel: widget.backLabel,
+        description: 'Every payment in and out of the business, newest first. Search by name, reference or amount; Filters narrows it by date, money in or out, status and account; Export shares exactly what is shown.',
+        action: problem == null
+            ? TkHeadButton(icon: 'b-download', label: 'Export these transactions', onTap: () => showTxExport(context, widget.auth, _f, now: now))
+            : null,
+        under: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSearchBox(controller: _q, hint: 'Name, reference or amount', label: 'Search transactions', margin: const EdgeInsets.only(bottom: 4)),
+              // As a bank app's list: all, money in, money out, a press away.
+              TkChips<String>(
+                label: 'Show',
+                padding: const EdgeInsets.only(top: 6, bottom: 6),
+                chips: [for (final (v, w) in txDirections) (v, w)],
+                on: _f.direction,
+                onPick: (v) => _set(_f.copy(direction: v)),
+              ),
+              TkFilterBar(
+                chosen: chips,
+                allWords: 'all transactions',
+                onOpen: _filters,
+                onRemove: (k) => _set(_f.without(k)),
+                onClear: chips.isEmpty && _f.q.trim().isEmpty ? null : _clear,
+              ),
+            ],
+          ),
+        ),
+        onRefresh: _load,
+        children: [
+          if (problem != null) TkCallout(leading: TkSquare('b-calendar', color: look.orange), title: problem, sub: 'Choose the dates again in Filters.', color: look.orange),
+          if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+          if (totals != null && problem == null && totals.count > 0) ..._summary(context, totals, now),
+          if (rows == null && _error == null && problem == null) const TkLoading(rows: 5, label: 'Loading the transactions…'),
+          if (rows != null && rows.isEmpty)
+            TkEmpty(
+              icon: 'money',
+              title: _f.narrowed || _f.period != 'all' ? 'No transactions match' : 'No money has moved yet',
+              line: _f.narrowed || _f.period != 'all'
+                  ? [
+                      ...chips.map((c) => c.$2),
+                      if (_f.q.trim().isNotEmpty) '“${_f.q.trim()}”',
+                    ].join(' · ')
+                  : 'Money in and out shows here as it moves.',
+              action: _f.narrowed || _f.period != 'all' ? TkSmallButton(label: 'Clear filters', raised: true, onPressed: _clear) : null,
+            ),
+          // One run, as on main: each row says its own day; no day headings.
+          if (rows != null && rows.isNotEmpty)
+            TkSection(
+              inset: 60,
+              children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+            ),
+          if (_next != null && rows != null)
+            Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
+          if (rows != null && rows.isNotEmpty && _next == null)
+            Center(child: Text('That is everything${_f.period == 'all' && !_f.narrowed ? '' : ' for these filters'}.', style: tkText(size: 13, color: t.muted))),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _summary(BuildContext context, MoneyTotals totals, DateTime now) {
+    final t = TkTheme.tokens(context);
+    final s = txSummary(totals);
+    final aside = txAsideLine(totals);
+    final words = _f.periodWordsAt(now);
+    return [
+      Semantics(
+        container: true,
+        label: 'Shown: $words${_f.narrowed ? ', filtered' : ''}. Money in ${s.inWords}, money out ${s.outWords}, net ${s.net}, ${s.netLine}',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Money pages: in and out side by side on a soft panel, money in
+            // green; the net and what is pending in a line under them.
+            txInOut(context, inFigure: s.inWords.replaceFirst('+', ''), outFigure: s.outWords.replaceFirst('−', ''), inLine: s.inLine, outLine: s.outLine),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Net ${s.net} · ${s.netLine}', style: tkText(size: 13.5, color: t.muted))),
+            if (aside.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 0), child: Text(aside, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))),
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+/// The Filters sheet: when (a period, or dates from and to), money in or
+/// out, a status, an account, matched or not; Clear all, and Apply.
+class TxFilterSheet extends StatefulWidget {
+  const TxFilterSheet({super.key, required this.filter, required this.channels, required this.now});
+  final TxFilter filter;
+  final List<String> channels;
+  final DateTime now;
+
+  @override
+  State<TxFilterSheet> createState() => _TxFilterSheetState();
+}
+
+class _TxFilterSheetState extends State<TxFilterSheet> {
+  late TxFilter _f = widget.filter;
+
+  Future<void> _date(bool first) async {
+    final now = widget.now;
+    // A date picked turns the period into dates of its own, starting from
+    // the period chosen (or today).
+    final base = _f.period == 'custom' ? _f.custom : (_f.periodAt(now) ?? (from: lagosDate(now), to: lagosDate(now)));
+    final had = first ? base.from : base.to;
+    final today = DateTime.parse('${lagosDate(now)}T12:00:00');
+    final start = DateTime.tryParse('${had}T12:00:00') ?? today;
+    final d = await showDatePicker(context: context, initialDate: start.isAfter(today) ? today : start, firstDate: DateTime(today.year - 5), lastDate: today);
+    if (d == null || !mounted) return;
+    final day = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    setState(() => _f = _f.copy(period: 'custom', custom: first ? (from: day, to: base.to) : (from: base.from, to: day)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final now = widget.now;
+    final n = _f.chipsAt(now).length;
+    final problem = _f.problemAt(now);
+    final shown = _f.periodAt(now);
+    final channels = {...widget.channels, if (_f.channel.isNotEmpty) _f.channel}.toList();
+    Widget chips(String label, List<(String, String)> list, String on, ValueChanged<String> pick) => TkFormGroup(
+      title: label,
+      children: [TkChoiceChips<String>(label: label, chips: list, on: on, onPick: pick)],
+    );
+    return TkFormSheet(
+      title: 'Filters',
+      crumb: n == 0 ? 'All transactions' : (n == 1 ? '1 on' : '$n on'),
+      second: 'Clear all',
+      onSecond: n == 0 ? null : () => setState(() => _f = const TxFilter()),
+      action: 'Apply',
+      onAction: problem != null ? null : () => Navigator.of(context).pop(_f),
+      children: [
+        TkFormGroup(
+          title: 'Date',
+          children: [
+            TkChoiceChips<String>(
+              label: 'Date',
+              chips: [for (final c in txPeriods) if (c.$1 != 'custom') c],
+              on: _f.period,
+              onPick: (v) => setState(() => _f = _f.copy(period: v)),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TkKitField(label: 'From', field: false, child: TkPickBox(label: 'From', shown: shown == null || shown.from.isEmpty ? 'Any day' : dateLabel(shown.from), onTap: () => _date(true))),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TkKitField(label: 'To', field: false, child: TkPickBox(label: 'To', shown: shown == null || shown.to.isEmpty ? 'Today' : dateLabel(shown.to), onTap: () => _date(false))),
+                ),
+              ],
+            ),
+            if (problem != null)
+              Semantics(
+                liveRegion: true,
+                child: Padding(padding: const EdgeInsets.only(top: 8), child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger))),
+              ),
+          ],
+        ),
+        chips('Type', txDirections, _f.direction, (v) => setState(() => _f = _f.copy(direction: v))),
+        chips('Status', txStatuses, _f.status, (v) => setState(() => _f = _f.copy(status: v))),
+        if (channels.isNotEmpty)
+          TkSection(
+            title: 'Account',
+            inset: 56,
+            children: [
+              for (final c in ['', ...channels])
+                Semantics(
+                  checked: _f.channel == c,
+                  child: TkListRow(
+                    key: ValueKey('channel $c'),
+                    title: c.isEmpty ? 'Every account' : whereWords(c),
+                    sub: c == 'cash' ? 'Cash taken and paid by hand' : '',
+                    subLines: 1,
+                    icon: c == 'cash' ? 'b-cash' : 'b-bank',
+                    square: look.violet,
+                    chevron: false,
+                    trailing: TkTick(_f.channel == c),
+                    onTap: () => setState(() => _f = _f.copy(channel: c)),
+                  ),
+                ),
+            ],
+          ),
+        chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
+      ],
+    );
+  }
+}
+
+// --- export ---
+
+/// Export: a PDF statement or a CSV of exactly what the filters show, for
+/// a period (the list's own, or this month for all time: an export is at
+/// most 400 days), through the phone's share sheet.
+Future<void> showTxExport(BuildContext context, Auth auth, TxFilter f, {required DateTime now}) =>
+    showTkSheet<void>(context, (_) => TxExportSheet(auth: auth, filter: f, now: now));
+
+class TxExportSheet extends StatefulWidget {
+  const TxExportSheet({super.key, required this.auth, required this.filter, required this.now});
+  final Auth auth;
+  final TxFilter filter;
+  final DateTime now;
+
+  @override
+  State<TxExportSheet> createState() => _TxExportSheetState();
+}
+
+class _TxExportSheetState extends State<TxExportSheet> {
+  late String _period = widget.filter.period == 'all' ? 'month' : widget.filter.period;
+  String _format = 'pdf';
+  bool _busy = false;
+
+  TxFilter get _f => widget.filter.copy(period: _period);
+
+  Future<void> _go() async {
+    final f = _f;
+    final p = f.periodAt(widget.now);
+    if (p == null) return;
+    setState(() => _busy = true);
+    try {
+      final q = Uri(queryParameters: {...f.queryAt(widget.now), if (_format == 'pdf') 'format': 'pdf'}).query;
+      final bytes = await widget.auth.transport.bytes('/v1/money/exports/log?$q');
+      final name = _format == 'pdf' ? 'statement-${p.from}-to-${p.to}.pdf' : 'transactions-${p.from}-to-${p.to}.csv';
+      await handOffFile(Uint8List.fromList(bytes), name, _format == 'pdf' ? 'application/pdf' : 'text/csv', null);
+      if (mounted) Navigator.of(context).pop();
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        showTkToast(context, errorWords(e), error: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final f = _f;
+    final on = [...f.chipsAt(widget.now).where((c) => c.$1 != 'period').map((c) => c.$2), if (f.q.trim().isNotEmpty) '“${f.q.trim()}”'];
+    final periods = [
+      for (final c in txPeriods)
+        if (c.$1 != 'all' && (c.$1 != 'custom' || widget.filter.period == 'custom')) (c.$1, c.$1 == 'custom' ? periodWords(widget.filter.custom) : c.$2),
+    ];
+    Widget format(String v, String title, String sub, String icon) => Semantics(
+      checked: _format == v,
+      child: TkListRow(
+        key: ValueKey('format $v'),
+        title: title,
+        sub: sub,
+        icon: icon,
+        square: v == 'pdf' ? look.red : look.teal,
+        chevron: false,
+        trailing: TkTick(_format == v),
+        onTap: () => setState(() => _format = v),
+      ),
+    );
+    return TkFormSheet(
+      title: 'Export',
+      crumb: on.isEmpty ? 'Every transaction of the period' : 'Only what the filters show',
+      action: _busy ? 'Getting it…' : (_format == 'pdf' ? 'Share the statement' : 'Share the CSV'),
+      onAction: _busy ? null : _go,
+      children: [
+        TkFormGroup(
+          title: 'Period',
+          children: [TkChoiceChips<String>(label: 'Period to export', chips: periods, on: _period, onPick: (v) => setState(() => _period = v))],
+        ),
+        if (on.isNotEmpty) TkFormGroup(title: 'Filters', children: [TkLines([('Only', on.join(' · '))])]),
+        TkSection(
+          title: 'Format',
+          inset: 56,
+          children: [
+            format('pdf', 'PDF statement', 'To send or print: the totals and each transaction', 'b-note'),
+            format('csv', 'CSV spreadsheet', 'For your accountant or a spreadsheet', 'b-list'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// --- one transaction ---
+
+class MoneyTransactionPage extends StatefulWidget {
+  const MoneyTransactionPage({super.key, required this.auth, required this.id, this.row, this.now});
+  final Auth auth;
+  final String id;
+
+  /// Its row in the list, shown while the rest is read.
+  final Movement? row;
+  final DateTime Function()? now;
+
+  @override
+  State<MoneyTransactionPage> createState() => _MoneyTransactionPageState();
+}
+
+class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
+  GetMoneyEntryResponse? _a;
+  String? _error;
+  bool _reveal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await widget.auth.api.getMoneyEntry(id: widget.id, reveal: _reveal ? 'true' : null);
+      if (mounted) setState(() => (_a = r, _error = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = errorWords(e));
+    }
+  }
+
+  Future<void> _copy(String ref) async {
+    await Clipboard.setData(ClipboardData(text: ref));
+    if (mounted) showTkToast(context, 'Reference copied');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final now = (widget.now ?? DateTime.now)();
+    final a = _a;
+    final d = a?.entry;
+    final row = widget.row;
+    final direction = d?.direction ?? row?.direction ?? 'in';
+    final title = d != null
+        ? txTitle(description: d.description, vendor: d.vendor, kind: d.kind)
+        : row != null
+        ? txTitle(description: row.description, vendor: row.vendor, kind: row.kind)
+        : 'Transaction';
+    final amount = txAmount(amountKobo: d?.amountKobo ?? row?.amountKobo, direction: direction, currency: d?.currency ?? row?.currency);
+    final moneyStatus = d?.status ?? row?.status;
+    final status = moneyStatus == null ? null : txMoneyStatus(moneyStatus);
+    final when = d?.when ?? row?.when;
+    final who = (a?.payer ?? '').isNotEmpty ? a!.payer! : (d?.vendor ?? '');
+    final out = direction == 'out';
+    final ref = shownReference(d?.reference ?? row?.reference);
+    final where = whereWords(d?.channel ?? row?.channel);
+    final match = d == null ? null : txStatus(status: d.status, toMatch: d.toMatch, towards: d.towards, direction: d.direction, currency: d.currency);
+    // A receipt, as a bank app's (docs/spec/mobile-app-look.md, "Money
+    // pages"): the state's mark, which way and what, the amount large and
+    // signed, the state, when; the details on one soft panel; Share receipt
+    // the one filled button.
+    void share() => shareWords(
+      [
+        '${out ? 'Money out' : 'Money in'}: $amount',
+        title,
+        if (status != null) status.word,
+        if (when != null) txWhen(when),
+        if (ref.isNotEmpty) 'Reference: $ref',
+        if (where.isNotEmpty) where,
+        if (widget.auth.me?.tenantName != null) 'From ${widget.auth.me!.tenantName}, with Taskiem',
+      ].join('\n'),
+    );
+    final (mark, markInk, markBg) = switch (moneyStatus) {
+      'failed' => ('b-x', look.redInk, look.red.withValues(alpha: 0.14)),
+      'reversed' => ('b-x', t.muted, look.soft),
+      'pending' => ('b-clock', look.orangeInk, look.orange.withValues(alpha: 0.16)),
+      _ => ('b-check', look.accent, look.chipOn),
+    };
+    return TkPageScreen(
+      title: 'Transaction',
+      backLabel: 'Back to Transactions',
+      onRefresh: _load,
+      children: [
+        TkTopCard(
+          semanticsLabel: '${out ? 'Money out' : 'Money in'}: $amount${status == null ? '' : ', ${status.word}'}${when == null ? '' : ', ${txWhen(when)}'}',
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
+          child: Column(
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(color: markBg, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: TkIcon(mark, size: 28, stroke: 2.6, color: markInk),
+              ),
+              const SizedBox(height: 12),
+              Text('${out ? 'Money out' : 'Money in'} · $title', textAlign: TextAlign.center, style: tkText(size: 15, weight: 500, color: t.muted)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30, color: !out && moneyStatus == 'settled' ? look.accent : null)),
+              ),
+              if (status != null) ...[const SizedBox(height: 6), CardPill(status.word, status.tone)],
+              if (when != null) ...[const SizedBox(height: 8), Text(txWhen(when), style: tkText(size: 13, color: t.muted))],
+            ],
+          ),
+        ),
+        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (d == null && _error == null) const TkLoading(rows: 3, label: 'Loading the transaction…'),
+        if (d != null && d.toMatch && widget.auth.can('invoice.manage'))
+          TkCallout(
+            leading: TkSquare('b-receipt', color: look.orange),
+            title: 'Not matched yet',
+            sub: 'Match it to the invoice or order it paid for.',
+            color: look.orange,
+            button: 'Match',
+            semantics: 'Match it to an invoice or order',
+            onPressed: () => _push(context, InvoiceMatchPage(auth: widget.auth)),
+          ),
+        if (d != null)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+            child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkLines([
+                if (ref.isNotEmpty) ('Reference', ref),
+                ('What', kindWords(d.kind)),
+                if (who.isNotEmpty) (out ? 'To' : 'From', [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · ')),
+                ('Fee', (d.feeKobo ?? 0) > 0 ? naira(d.feeKobo!) : 'None'),
+                ('Account', where.isEmpty ? '—' : where),
+                if (match != null && d.status == 'settled') ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
+                if ((d.description ?? '').isNotEmpty && d.description != title) ('Description', d.description!),
+                if ((d.category ?? '').isNotEmpty) ('Label', d.category!),
+                if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
+                if (d.direction == 'in' && (d.currency ?? '').isEmpty && (d.leftKobo ?? 0) > 0) ('Not counted yet', naira(d.leftKobo!)),
+                if ((d.currency ?? '').isNotEmpty) ('Currency', '${d.currency}: not in your naira totals'),
+                ('Heard', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
+              ]),
+            ],
+          ),
+          ),
+        if (d != null && (a?.payer ?? '').isNotEmpty && a?.revealed != true && widget.auth.can('pii.reveal'))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkTextButton(
+              label: 'Show who paid',
+              semantics: 'Show who paid. It is recorded in the audit log',
+              onTap: () {
+                setState(() => _reveal = true);
+                _load();
+              },
+            ),
+          ),
+        if (d != null)
+          TkSection(
+            title: 'What it paid for',
+            inset: 56,
+            children: [
+              if (d.counts.isEmpty)
+                TkListRow(
+                  title: d.direction == 'in' ? 'Not matched yet' : 'Nothing',
+                  sub: d.direction == 'in' ? 'Not counted towards an invoice or order' : 'Money out is not matched',
+                  icon: 'b-receipt',
+                  square: t.muted,
+                  chevron: false,
+                ),
+              for (final c in d.counts)
+                TkListRow(
+                  title: '${c.what == 'invoice' ? 'Invoice' : c.what == 'order' ? 'Order' : 'Sale'} ${c.number}',
+                  icon: c.what == 'invoice' ? 'b-receipt' : 'b-bag',
+                  square: c.what == 'invoice' ? look.blue : look.teal,
+                  amountKobo: c.amountKobo,
+                  chevron: c.what != 'sale',
+                  onTap: switch (c.what) {
+                    'invoice' => () => openInvoice(context, widget.auth, c.id),
+                    'order' => () => openStorefrontOrder(context, widget.auth, c.number),
+                    _ => null,
+                  },
+                ),
+            ],
+          ),
+        if (d != null && d.history.length > 1)
+          TkSection(
+            title: 'What happened',
+            inset: 56,
+            children: [
+              for (final h in d.history)
+                TkListRow(
+                  title: _statusWords[h.status] ?? h.status,
+                  sub: listTime(h.at, now),
+                  icon: 'b-clock',
+                  square: switch (h.status) {
+                    'failed' => look.red,
+                    'pending' => look.blue,
+                    'reversed' => t.muted,
+                    _ => look.lime,
+                  },
+                  amountKobo: h.amountKobo,
+                  chevron: false,
+                ),
+            ],
+          ),
+        if (d != null)
+          Row(
+            children: [
+              Expanded(child: TkCta(label: 'Share receipt', icon: 'b-share', onTap: share)),
+              if (ref.isNotEmpty) ...[const SizedBox(width: 8), TkTextButton(label: 'Copy reference', onTap: () => _copy(ref))],
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+
+/// Money in and money out side by side on the soft colour, as a bank
+/// app's (docs/spec/mobile-app-look.md, "Money pages"): each its word
+/// with the way it went, its figure whole (smaller when long, never cut),
+/// money in green, a line under it when there is one. One panel split in
+/// two, or two panels [apart] (Money).
+Widget txInOut(BuildContext context, {required String inFigure, required String outFigure, String? inLine, String? outLine, bool apart = false}) {
+  final t = TkTheme.tokens(context);
+  final look = TkLook.of(context);
+  Widget side(String words, String icon, String figure, String? line, Color ink, Color iconInk) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: apart ? 14 : 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            TkIcon(icon, size: 15, stroke: 2.2, color: iconInk),
+            const SizedBox(width: 6),
+            Flexible(child: Text(words, style: tkText(size: 13, weight: 500, color: t.muted))),
+          ],
+        ),
+        const SizedBox(height: 4),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkText(size: 19, weight: 700, color: ink).copyWith(fontFeatures: tkTabular))),
+        if (line != null && line.isNotEmpty) ...[const SizedBox(height: 2), Text(line, style: tkText(size: 12.5, color: t.muted))],
+      ],
+    ),
+  );
+  final money = side('Money in', 'b-money-in', inFigure, inLine, look.accent, look.accent);
+  final out = side('Money out', 'b-money-out', outFigure, outLine, t.text, look.icon);
+  final box = BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16));
+  if (apart) {
+    Widget panel(Widget c) => Container(padding: const EdgeInsets.symmetric(vertical: 12), decoration: box, child: c);
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: panel(money)), const SizedBox(width: 10), Expanded(child: panel(out))]),
+    );
+  }
+  return Container(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    decoration: box,
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [Expanded(child: money), Container(width: 1, color: look.line), Expanded(child: out)],
+      ),
+    ),
+  );
+}

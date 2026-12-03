@@ -22,6 +22,7 @@ const paths: Record<string, string> = {
   keys: "M15 7a4 4 0 11-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0115 7zm1 3h.01",
   menu: "M4 6h16M4 12h16M4 18h16",
   close: "M6 6l12 12M18 6L6 18",
+  filter: "M4 7h16M7 12h10M10 17h4",
   search: "M11 18a7 7 0 100-14 7 7 0 000 14zm9 2l-4.3-4.3",
   plus: "M12 5v14M5 12h14",
   forms: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5",
@@ -44,6 +45,8 @@ const paths: Record<string, string> = {
   bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
   invoices: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
   money: "M3 6h18v12H3zM12 9a3 3 0 100 6 3 3 0 000-6zM6.5 9.5v.01M17.5 14.5v.01",
+  // Money › Transactions: money going both ways.
+  transactions: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
   info: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8v.01",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M12 14h2M16 14h.01",
   // The message menu's: reply, copy, forward, delete.
@@ -96,6 +99,10 @@ const paths: Record<string, string> = {
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   store: "M4 20V10l8-6 8 6v10zM9 20v-6h6v6",
   tag: "M20 12l-8 8-9-9V3h8zM7.5 7.5h.01",
+  // The shop (docs/spec/mobile-app-look.md, "The shop"): saved, the bag, shared.
+  heart: "M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z",
+  bag: "M6 8h12l-1 12H7zM9 8V7a3 3 0 0 1 6 0v1",
+  share: "M12 15V4M8 8l4-4 4 4M5 13v6h14v-6",
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

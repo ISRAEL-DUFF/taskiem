@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -712,9 +713,10 @@ func setTellTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, in confirmIn) error
 // an authenticator code (docs/spec/chat-pay-people.md, Safety: a passkey
 // for every payment; the PIN, its fallback for one payment, is
 // payments_pin.go's, and never a batch's). Asked for with no proof, it
-// names the passkey as the only way; a code given is refused (403
-// passkey) without being spent.
-func (s *Server) payPasskey(w http.ResponseWriter, r *http.Request, proof stepUpProof, op, target, what, doing string) (string, bool) {
+// names the passkey as the only way (with [extra]: why the PIN cannot pay
+// it, for one payment); a code given is refused (403 passkey) without
+// being spent.
+func (s *Server) payPasskey(w http.ResponseWriter, r *http.Request, proof stepUpProof, op, target, what, doing string, extra map[string]any) (string, bool) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": what + " are made by a person who confirms with a passkey, not with an API key", "step_up": "required"})
@@ -734,7 +736,9 @@ func (s *Server) payPasskey(w http.ResponseWriter, r *http.Request, proof stepUp
 		if f.Passkey {
 			methods, msg = []string{"passkey"}, "confirm with your passkey"
 		}
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": op, "target": target})
+		out := map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": op, "target": target}
+		maps.Copy(out, extra)
+		writeJSON(w, http.StatusForbidden, out)
 		return "", false
 	}
 	method, ok := s.personStepUp(w, r, stepUpProof{Passkey: proof.Passkey}, op, target, what, doing)
@@ -808,10 +812,14 @@ func (s *Server) confirmPayment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if in.Passkey == nil && in.TOTP == "" && s.payOfferPin(w, r, x, revote) {
-		return
+	var pinWhy map[string]any
+	if in.Passkey == nil && in.TOTP == "" {
+		var offered bool
+		if offered, pinWhy = s.payOfferPin(w, r, x, revote); offered {
+			return
+		}
 	}
-	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpConfirm, "payment:"+id.String(), "Payments", "paying")
+	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpConfirm, "payment:"+id.String(), "Payments", "paying", pinWhy)
 	if !ok {
 		return
 	}

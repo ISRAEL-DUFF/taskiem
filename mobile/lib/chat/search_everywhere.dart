@@ -32,6 +32,9 @@ import 'saved_accounts.dart' show SavedAccountsPage, savedKinds;
 import 'stock_page.dart' show StockPage;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'tags.dart';
+import 'transactions_page.dart' show MoneyTransactionsPage;
+import 'money_page.dart' show MoneyPage;
+import 'wallet_page.dart' show WalletPage;
 import 'ref_card.dart' show refStatusWords, shortDate;
 import '../kit/mobile.dart' show TkRoute;
 
@@ -181,6 +184,33 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
     return out;
   }
 
+  /// The app's own pages a person looks for by name (the Wallet, Money,
+  /// Transactions), for those who see the money.
+  List<(TagSuggestion, String, Widget Function())> _pages() {
+    final auth = widget.chats.auth;
+    if (!auth.can('invoice.read')) return const [];
+    final now = widget.chats.now;
+    final all = [
+      (
+        TagSuggestion(kind: 'page', id: 'wallet', name: 'Wallet', sub: 'Balance, account number, add money, send', words: 'balance account number add money fund send statement'),
+        'b-bank',
+        () => WalletPage(auth: auth, backLabel: 'Back to Search', now: now),
+      ),
+      (
+        TagSuggestion(kind: 'page', id: 'money', name: 'Money', sub: 'Money in and out, invoices, bills, fees', words: 'money in out net kept period leaks match invoices bills bank statement cash expenses fees labels riders channel'),
+        'b-money',
+        () => MoneyPage(auth: auth, backLabel: 'Back to Search', now: now),
+      ),
+      (
+        TagSuggestion(kind: 'page', id: 'transactions', name: 'Transactions', sub: 'Every payment in and out: search, filter, export', words: 'payments history statement export money in out'),
+        'b-swap',
+        () => MoneyTransactionsPage(auth: auth, backLabel: 'Back to Search', now: now),
+      ),
+    ];
+    final found = suggest([for (final x in all) x.$1], _words, limit: null);
+    return [for (final s in found) all.firstWhere((x) => identical(x.$1, s))];
+  }
+
   List<TagSuggestion> _chats() => suggest([
     for (final c in widget.chats.conversations)
       if (c.state == 'active') TagSuggestion(kind: 'business', id: c.link, name: c.name, sub: 'Linked business'),
@@ -293,6 +323,19 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
     final groups = words.isEmpty
         ? const <Widget>[]
         : <Widget>[
+            if (on('action'))
+              _group('page', 'Pages', [
+                for (final (s, icon, page) in _pages())
+                  TkListRow(
+                    title: s.name,
+                    sub: s.sub ?? '',
+                    subLines: 1,
+                    titleLines: 1,
+                    icon: icon,
+                    square: look.lime,
+                    onTap: () => unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page()))),
+                  ),
+              ]),
             if (on('action'))
               _group('action', 'Actions', [
                 for (final (s, a, tp) in _actions())

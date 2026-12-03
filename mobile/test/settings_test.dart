@@ -19,6 +19,7 @@ import 'package:taskiem/screens/signed_in.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'lock_test.dart' show FakeUnlocker;
+import 'looks.dart';
 import 'support.dart';
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
@@ -64,6 +65,7 @@ void main() {
       }
       if (key == 'GET /v1/settings/chat-tools') return _json({'chat_tools': true});
       if (key == 'GET /v1/devices') return _json({'devices': <Object>[]});
+      if (key == 'GET /v1/me/devices') return _json({'devices': <Object>[]});
       if (key == 'GET /v1/me/businesses') return _json({'businesses': <Object>[]});
       return null;
     });
@@ -124,6 +126,23 @@ void main() {
     await t.pumpAndSettle();
   });
 
+  testWidgets('the account\'s phone: Add a phone with none, Change number with one', (t) async {
+    await open(t, user: {'id': 'u1', 'name': 'Ada Obi', 'email': 'ada@kitchen.ng'});
+    final add = find.text('Add a phone');
+    await t.ensureVisible(add);
+    expect(add, findsOneWidget);
+    expect(find.text('To sign in and set your PIN with a code'), findsOneWidget);
+  });
+
+  testWidgets('the account\'s phone, saved: shown with Change number', (t) async {
+    await open(t, user: {'id': 'u1', 'name': 'Ada Obi', 'email': 'ada@kitchen.ng', 'phone': '+2348031239001'});
+    await looks(t, 'business-settings');
+    final change = find.text('Change number');
+    await t.ensureVisible(change);
+    expect(change, findsOneWidget);
+    expect(find.text('Add a phone'), findsNothing);
+  });
+
   testWidgets('S1: the app lock is off until turned on, and every change is made with the phone\'s own unlock', (t) async {
     final o = await open(t, page: 'App lock');
     expect(o.prefs.lock, isFalse, reason: 'off, as WhatsApp\'s');
@@ -137,6 +156,7 @@ void main() {
     await settle(t);
     expect(o.prefs.lockAfter, const Duration(minutes: 1));
     expect(find.textContaining('after 1 minute away'), findsOneWidget);
+    await looks(t, 'settings-app-lock');
     await t.tap(find.text('Immediately'));
     await settle(t);
     expect(o.prefs.lockAfter, Duration.zero);
@@ -242,7 +262,7 @@ void main() {
           linked = true;
           return _json({'number': '+2348031239001'});
         },
-        'GET /v1/me/pin': (_) => _json({'set': pinSet, 'change_without': true}),
+        'GET /v1/me/pin': (_) => _json({'set': pinSet, 'digits': 4, 'ways': ['code'], 'code_to': '+234••••••9001'}),
       },      page: 'WhatsApp',
     );
     await field(t, 'Your WhatsApp number', '+2348031239001');
@@ -256,6 +276,7 @@ void main() {
     expect(find.text('+2348031239001'), findsOneWidget, reason: 'the number linked, large on the top card');
     // The PIN for approving here is the person's one PIN, on its own page.
     expect(find.text('Your PIN'), findsOneWidget);
+    await looks(t, 'settings-whatsapp');
     await t.tap(find.text('Set your PIN'));
     await settle(t);
     expect(o.asked.any((a) => a.$1 == 'GET' && a.$2 == '/v1/me/pin'), isTrue);
@@ -289,6 +310,7 @@ void main() {
     await press(t, 'Link Telegram');
     expect((o.asked.lastWhere((a) => a.$1 != 'GET').$1, o.asked.lastWhere((a) => a.$1 != 'GET').$2), ('POST', '/v1/me/telegram'));
     expect(o.asked.lastWhere((a) => a.$1 != 'GET').$3, {'totp': '123456'});
+    await looks(t, 'settings-telegram');
     await press(t, 'Open Telegram');
     expect(opened, [Uri.parse('https://t.me/TaskiemBot?start=abc')]);
     await t.tap(find.bySemanticsLabel('Back to Settings'));
@@ -300,6 +322,7 @@ void main() {
     expect(o.asked.lastWhere((a) => a.$1 != 'GET').$3, {'totp': '654321'});
     expect(find.textContaining('press Confirm in the message'), findsOneWidget);
     expect(find.bySemanticsLabel('Send the Confirm again'), findsOneWidget);
+    await looks(t, 'settings-slack');
   });
 
   testWidgets('a passkey alone: linking says to do it where the passkey is', (t) async {

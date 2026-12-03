@@ -37,8 +37,9 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'people_test.dart';
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, chooseHeld;
 
 /// A stand-in live connection: each open is a controller the test writes to.
 class _Streams {
@@ -625,7 +626,8 @@ void main() {
     await openPeople(t, api);
     await t.longPress(find.text('Bring the cake'));
     await settle(t);
-    await press(t, find.text('Delete'));
+    await chooseHeld(t, 'Delete');
+    await settle(t);
     expect(find.text(deleteForEveryoneNote), findsOneWidget);
     expect(deleteForEveryoneNote, contains('screenshots they made before stay'));
     expect(find.text('Delete for everyone'), findsOneWidget);
@@ -633,7 +635,8 @@ void main() {
     await settle(t);
     await t.longPress(find.text('Yes, see you at 6').last);
     await settle(t);
-    await press(t, find.text('Delete'));
+    await chooseHeld(t, 'Delete');
+    await settle(t);
     expect(find.text('Delete for everyone'), findsNothing, reason: 'theirs: for me only');
     expect(find.text(deleteForEveryoneNote), findsNothing);
     await drain(t);
@@ -689,6 +692,7 @@ void main() {
       // Each decision a row (why under it); its whole story a tap away.
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/seen'), hasLength(1), reason: 'opened: seen');
+      await looks(t, 'your-standing');
       await press(t, find.bySemanticsLabel(RegExp(r'^Warning, ')));
       expect(find.text('A moderator looked at your appeal and kept the decision. They said: The messages were spam.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Close').last);

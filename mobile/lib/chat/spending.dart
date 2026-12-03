@@ -54,7 +54,8 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
     letters: none ? null : l.name,
     icon: none ? 'b-hash' : null,
     sub: spendingLine(l),
-    amount: naira(l.kobo),
+    amountKobo: l.kobo,
+    summary: true,
     semanticsLabel: '${none ? 'Not labelled' : l.name}: ${naira(l.kobo)}, ${spendingLine(l)}',
   );
 }
@@ -195,7 +196,7 @@ class _SpendingPageState extends State<SpendingPage> {
               children: [
                 TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Bought to keep left out'),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 40))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 30))),
                 Text(
                   '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}',
                   style: tkText(size: 13, lineHeight: 1.4, color: t.muted),

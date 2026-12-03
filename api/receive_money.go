@@ -970,6 +970,85 @@ func workflowWaiting(ctx context.Context, tx pgx.Tx, wf *uuid.UUID, name, change
 
 type withdrawReq struct {
 	AmountKobo int64 `json:"amount_kobo"`
+	// A person confirms the withdrawal: their PIN (the phone's pad), or a
+	// passkey or authenticator code for receive_money.withdraw on the
+	// business (the web's step-up).
+	PIN     string          `json:"pin,omitempty"`
+	TOTP    string          `json:"totp,omitempty"`
+	Passkey *credentialJSON `json:"passkey,omitempty"`
+}
+
+// withdrawStepUp is the step-up a withdrawal is confirmed for.
+const withdrawStepUp = "receive_money.withdraw"
+
+// withdrawProof holds a person's withdrawal to their PIN, passkey or
+// authenticator code (the founder, 2 December 2026: as a bank app asks for
+// the PIN before money leaves). Wrong PINs count with every other PIN try
+// (five in 15 minutes lock it). With no proof it answers 403 step_up with
+// the ways the person has, "pin" first. An API key is not asked: it has no
+// second factor, and the approval rule still holds what it starts. It
+// returns how it was confirmed ("" for a key), or false once it answered.
+func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withdrawReq) (string, bool) {
+	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
+		return "", true
+	}
+	target := p.TenantID.String()
+	if req.PIN != "" {
+		t, err := s.tryPin(r.Context(), p.UserID, req.PIN)
+		switch {
+		case err != nil:
+			s.fail(w, r, err)
+			return "", false
+		case t.None:
+			s.payFail(w, r, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Set one under Settings, or confirm with your passkey."))
+			return "", false
+		case t.LockedUntil != nil:
+			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead."))
+			return "", false
+		case !t.Right:
+			if err := s.tx(r, func(tx pgx.Tx) error {
+				if err := auditTx(r, tx, "receive_money.withdraw.pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
+					return err
+				}
+				return auditTx(r, tx, "receive_money.withdraw.pin_locked", target, map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
+			}); err != nil {
+				s.fail(w, r, err)
+				return "", false
+			}
+			if t.NowLocked {
+				s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead."))
+				return "", false
+			}
+			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures)))
+			return "", false
+		}
+		return payStepUpPIN, true
+	}
+	if req.Passkey != nil || req.TOTP != "" {
+		return s.personStepUp(w, r, stepUpProof{TOTP: req.TOTP, Passkey: req.Passkey}, withdrawStepUp, target, "Withdrawals", "withdrawing")
+	}
+	methods := []string{}
+	if _, err := s.pinForPay(r.Context(), p.UserID); err == nil {
+		methods = append(methods, "pin")
+	}
+	f, _, err := s.factorsOf(r.Context(), p.TenantID, p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return "", false
+	}
+	if f.Passkey {
+		methods = append(methods, "passkey")
+	}
+	if f.TOTP {
+		methods = append(methods, "totp")
+	}
+	msg := "confirm the withdrawal with your PIN, passkey or authenticator code"
+	if len(methods) == 0 {
+		msg = "set a PIN, or add a passkey under Account, first: withdrawing needs one"
+	}
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": withdrawStepUp, "target": target})
+	return "", false
 }
 
 // maxWithdrawKobo is the most one withdrawal moves: the template's
@@ -999,6 +1078,10 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.PayoutAccount == nil || m.WithdrawWorkflow == nil {
 		s.fail(w, r, fmt.Errorf("%w: choose the bank account withdrawals go to first", errConflict))
+		return
+	}
+	with, ok := s.withdrawProof(w, r, req)
+	if !ok {
 		return
 	}
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
@@ -1033,7 +1116,7 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		return auditTx(r, tx, "receive_money.withdraw", ref.ID.String(), map[string]any{"amount_kobo": req.AmountKobo, "created": created})
+		return auditTx(r, tx, "receive_money.withdraw", ref.ID.String(), map[string]any{"amount_kobo": req.AmountKobo, "created": created, "confirmed_with": with})
 	}); err != nil {
 		s.fail(w, r, err)
 		return

@@ -37,7 +37,7 @@ import 'words.dart' show naira;
 /// Where the sheet starts: an item in the bag, a past order's lines, a
 /// category picked in "@", or Make an offer from its tile.
 class OrderStart {
-  const OrderStart({this.itemId, this.last, this.category, this.offer = false, this.qty});
+  const OrderStart({this.itemId, this.last, this.category, this.offer = false, this.qty, this.review = false});
   final String? itemId;
 
   /// What goes in the bag at first (an alert's Reorder: the low item, or
@@ -48,6 +48,10 @@ class OrderStart {
   final Map<String, dynamic>? last;
   final String? category;
   final bool offer;
+
+  /// Straight to the review, with [qty] (the shop's bag checked out): back
+  /// closes the sheet, to the bag.
+  final bool review;
 }
 
 /// Opens the order sheet; the future ends with what was sent, said.
@@ -59,13 +63,14 @@ Future<String?> showOrderSheet(
   OrderStart? start,
   bool browse = false,
   void Function(String words)? onSent,
+  ValueChanged<Map<String, int>>? onQty,
 }) => showTkSheet<String>(
   context,
-  (_) => OrderSheet(chats: chats, link: link, business: business, start: start, browse: browse, onSent: onSent),
+  (_) => OrderSheet(chats: chats, link: link, business: business, start: start, browse: browse, onSent: onSent, onQty: onQty),
 );
 
 class OrderSheet extends StatefulWidget {
-  const OrderSheet({super.key, required this.chats, required this.link, required this.business, this.start, this.browse = false, this.onSent});
+  const OrderSheet({super.key, required this.chats, required this.link, required this.business, this.start, this.browse = false, this.onSent, this.onQty});
   final ChatsData chats;
   final String link;
   final String business;
@@ -78,6 +83,9 @@ class OrderSheet extends StatefulWidget {
   /// Sent (an order, an offer, a quote asked), with its words: told even
   /// when the sheet was closed while it was sending.
   final void Function(String words)? onSent;
+
+  /// The bag changed (opened from the shop, whose bag it is too).
+  final ValueChanged<Map<String, int>>? onQty;
 
   @override
   State<OrderSheet> createState() => _OrderSheetState();
@@ -102,9 +110,15 @@ class _OrderSheetState extends State<OrderSheet> {
   bool _stockOff = false;
 
   // What the person does.
-  late Map<String, int> _qty = {...?widget.start?.qty};
+  late Map<String, int> _bag = {...?widget.start?.qty};
+  Map<String, int> get _qty => _bag;
+  set _qty(Map<String, int> q) {
+    _bag = q;
+    widget.onQty?.call(q);
+  }
+
   bool _seeded = false;
-  bool _review = false;
+  late bool _review = widget.start?.review ?? false;
   final _search = TextEditingController();
   String? _chip;
   final _note = TextEditingController();
@@ -437,7 +451,7 @@ class _OrderSheetState extends State<OrderSheet> {
       title: _review ? 'Review your order' : (widget.browse ? '$_biz\'s shop' : 'Order from $_biz'),
       lead: _review ? null : ChatAvatar(name: _biz, size: 48, letterSize: 16),
       sub: _review ? null : (storefront ? 'Their storefront prices · $updated' : 'Your prices · $updated'),
-      onBack: _review ? () => setState(() => _review = false) : null,
+      onBack: !_review ? null : (widget.start?.review ?? false) ? () => Navigator.of(context).maybePop() : () => setState(() => _review = false),
       bareFooter: !_review,
       footer: widget.browse
           ? null
@@ -457,14 +471,14 @@ class _OrderSheetState extends State<OrderSheet> {
                   children: [
                     Expanded(child: Text(_offering ? 'Your offer' : 'Total', style: tkText(size: 15, color: t.text))),
                     if (_offering && offerKobo != null && offerKobo > 0 && offerProblem.isEmpty) ...[
-                      Text(naira(offerKobo), style: tkText(size: 22, weight: 800, color: t.text)),
+                      Text(naira(offerKobo), style: tkText(size: 22, weight: 700, color: t.text)),
                       const SizedBox(width: 6),
                       Text(
                         naira(bag.total),
                         style: tkText(size: 15, color: t.muted).copyWith(decoration: TextDecoration.lineThrough),
                       ),
                     ] else
-                      Text(naira(bag.total), style: tkText(size: 22, weight: 800, color: t.text)),
+                      Text(naira(bag.total), style: tkText(size: 22, weight: 700, color: t.text)),
                   ],
                 ),
                 if (stops != null) ...[const SizedBox(height: 12), Text(stops, style: tkText(size: 14, color: t.muted))],
@@ -561,7 +575,7 @@ class _OrderSheetState extends State<OrderSheet> {
                   header: true,
                   label: sec.label,
                   excludeSemantics: true,
-                  child: Text(sec.label.toUpperCase(), style: tkText(size: 13, weight: 700, letterSpacing: 0.78, color: t.muted)),
+                  child: Text(sec.label, style: tkText(size: 13, weight: 500, color: t.muted)),
                 ),
               ),
             // ChatBuyer.tsx `.tk-order-list.tk-stagger`: rows follow the sheet up.
@@ -746,34 +760,49 @@ class _OrderSheetState extends State<OrderSheet> {
     );
   }
 
-  Widget _sizesGrid(TkTokens t, PriceItem product) {
-    final taken = product.sizes.fold<int>(0, (a, z) => a + (_qty[z.id] ?? 0));
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('${product.min > 1 ? 'At least ${product.min} in all. ' : ''}${taken > 0 ? '$taken so far.' : ''}', style: tkText(size: 14, color: t.muted)),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, box) {
-              final cols = math.max(1, ((box.maxWidth + 8) / (84 + 8)).floor());
-              final w = (box.maxWidth - 8 * (cols - 1)) / cols;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final z in product.sizes)
-                    SizedBox(
-                      width: w,
-                      child: _SizeCell(size: z, qty: _qty[z.id] ?? 0, onQty: (n) => setState(() => _qty = {..._qty, z.id: n})),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
+  Widget _sizesGrid(TkTokens t, PriceItem product) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: SizesGrid(product: product, qty: _qty, onQty: (id, n) => setState(() => _qty = {..._qty, id: n})),
+  );
+}
+
+/// `.tk-order-sizes`: a product's sizes and colours to order by, a box each
+/// (how many), those off sale greyed; its minimum and how many so far
+/// above. The order sheet's, and the shop's item screen for a supplier's
+/// product (shop.dart).
+class SizesGrid extends StatelessWidget {
+  const SizesGrid({super.key, required this.product, required this.qty, required this.onQty});
+  final PriceItem product;
+  final Map<String, int> qty;
+  final void Function(String size, int n) onQty;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final taken = product.sizes.fold<int>(0, (a, z) => a + (qty[z.id] ?? 0));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('${product.min > 1 ? 'At least ${product.min} in all. ' : ''}${taken > 0 ? '$taken so far.' : ''}', style: tkText(size: 14, color: t.muted)),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, box) {
+            final cols = math.max(1, ((box.maxWidth + 8) / (84 + 8)).floor());
+            final w = (box.maxWidth - 8 * (cols - 1)) / cols;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final z in product.sizes)
+                  SizedBox(
+                    width: w,
+                    child: _SizeCell(size: z, qty: qty[z.id] ?? 0, onQty: (n) => onQty(z.id, n)),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -801,7 +830,7 @@ class BagBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Opacity(opacity: 0.8, child: Text(count, style: tkText(size: 13, color: t.tkOnPine))),
-          Text(total, style: tkText(size: 20, weight: 800, letterSpacing: -0.2, color: t.tkOnPine)),
+          Text(total, style: tkText(size: 20, weight: 700, letterSpacing: -0.2, color: t.tkOnPine)),
         ],
       ),
     );
@@ -824,7 +853,7 @@ class BagBar extends StatelessWidget {
                 mainAxisSize: stack ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(child: Text(go, style: tkText(size: 15, weight: 800, color: t.brand))),
+                  Flexible(child: Text(go, style: tkText(size: 15, weight: 700, color: t.brand))),
                   const SizedBox(width: 6),
                   TkIcon(goIcon, size: 18, color: t.brand),
                 ],
@@ -867,7 +896,7 @@ class QtyStepper extends StatelessWidget {
     // A soft track, − and + on round card buttons, the number lime-inked
     // and the track lime-tinted once something is picked
     // (docs/spec/mobile-app-look.md, "The chat").
-    final bg = on ? look.lime.withValues(alpha: 0.22) : look.ground;
+    final bg = on ? look.lime.withValues(alpha: 0.22) : look.soft;
     final ink = on ? look.limeInk : t.text;
     Widget step(String sign, String label, VoidCallback? onTap) => TapArea(child: Semantics(
       button: true,
@@ -908,7 +937,7 @@ class QtyStepper extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 28),
               child: Semantics(
                 liveRegion: true,
-                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 800, color: ink)),
+                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, color: ink)),
               ),
             ),
             step('+', 'One more $name', onMore),

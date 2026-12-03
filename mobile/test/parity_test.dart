@@ -238,7 +238,7 @@ final screens = <String, Screen>{
     drive: (t) async {
       await _loaded(t);
       // As the web half scrolls the thread to its end.
-      final s = t.widget<SingleChildScrollView>(find.byType(SingleChildScrollView)).controller!;
+      final s = t.state<ThreadViewState<ThreadMessage>>(find.byType(ThreadView<ThreadMessage>)).scroll;
       s.jumpTo(s.position.maxScrollExtent);
       await t.pumpAndSettle();
     },
@@ -330,6 +330,15 @@ final screens = <String, Screen>{
       await t.tap(find.bySemanticsLabel('Run it'));
       await _loaded(t);
       final all = find.bySemanticsLabel('See all of Open tickets');
+      // Built as the thread comes near it, then read (large text: further
+      // up from the end).
+      final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
+      thread.scroll.jumpTo(thread.scroll.position.maxScrollExtent);
+      await _loaded(t);
+      for (var i = 0; i < 40 && all.evaluate().isEmpty; i++) {
+        thread.scroll.jumpTo(thread.scroll.position.pixels - 300);
+        await _loaded(t);
+      }
       await t.ensureVisible(all);
       await t.pumpAndSettle();
       await t.tap(all);
@@ -380,7 +389,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       // As the web half: the thread alone scrolled, the briefing at its top.
       final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
-      final view = t.renderObject<RenderBox>(find.byType(SingleChildScrollView));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
       final card = t.renderObject<RenderBox>(find.byType(BriefingCard));
       final top = card.localToGlobal(Offset.zero, ancestor: view).dy;
       thread.scroll.jumpTo(thread.scroll.offset + top);
@@ -396,7 +405,7 @@ final screens = <String, Screen>{
     drive: (t) async {
       await _loaded(t);
       final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
-      final view = t.renderObject<RenderBox>(find.byType(SingleChildScrollView));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
       final card = t.renderObject<RenderBox>(find.bySemanticsLabel(RegExp('^Needs your OK')));
       final top = card.localToGlobal(Offset.zero, ancestor: view).dy;
       thread.scroll.jumpTo(thread.scroll.offset + top);
@@ -413,7 +422,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       // As the web half: the approval at the thread's top, then Approve.
       final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
-      final view = t.renderObject<RenderBox>(find.byType(SingleChildScrollView));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
       final card = t.renderObject<RenderBox>(find.bySemanticsLabel(RegExp('^Needs your OK')));
       thread.scroll.jumpTo(thread.scroll.offset + card.localToGlobal(Offset.zero, ancestor: view).dy);
       await t.pumpAndSettle();
@@ -525,7 +534,7 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-tunde', "Mama Tunde's Market"),
     drive: (t) async {
       await _hold(t);
-      await t.tap(find.bySemanticsLabel('Reply'));
+      await chooseHeld(t, 'Reply');
       await t.pumpAndSettle();
     },
   ),
@@ -533,7 +542,7 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-tunde', "Mama Tunde's Market"),
     drive: (t) async {
       await _hold(t);
-      await t.tap(find.bySemanticsLabel('Delete for me'));
+      await chooseHeld(t, 'Delete');
       await t.pumpAndSettle();
     },
   ),
@@ -742,18 +751,19 @@ Future<void> _hold(WidgetTester t) async {
   await _loaded(t);
   await t.longPress(find.textContaining('Good morning ma', findRichText: true));
   await t.pumpAndSettle();
-  // The reactions' pill is placed once the menu is measured.
-  await t.pump(const Duration(milliseconds: 50));
-  await t.pumpAndSettle();
 }
 
-/// Their shop from the tools panel, the first item it can add in the bag;
+/// The plain list of their prices (the order sheet: Your orders, New order;
+/// the tools panel's Their shop opens the shop now), the first item it can
+/// add in the bag;
 /// with [review], its review.
 Future<void> _shop(WidgetTester t, {bool review = false}) async {
   await _loaded(t);
   await t.tap(find.bySemanticsLabel('Open tools'));
   await _loaded(t);
-  await t.tap(find.bySemanticsLabel(RegExp('^Their shop')));
+  await t.tap(find.bySemanticsLabel(RegExp('^Your orders, ')));
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('New order'));
   await _loaded(t);
   // At large text the head can fill the sheet: the first row scrolled to.
   final more = find.bySemanticsLabel(RegExp('^One more '));

@@ -32,11 +32,33 @@ class TkLook {
     required this.line,
     required this.bar,
     required this.on,
+    required this.chatPicked,
+    required this.soft,
+    required this.icon,
+    required this.chipOn,
+    required this.chipOnInk,
+    required this.accent,
   });
 
-  /// The page's ground, the cards on it (no border: the ground sets them
-  /// apart), the hairline between rows, the bottom bar's frosted colour,
-  /// and the open tab's colour.
+  /// The one green of words and marks that act or say all is well (a
+  /// green action in words, the unread count, a chart's money in):
+  /// WhatsApp's, a shade darker so it keeps 4.5:1 on white; lime in the dark.
+  final Color accent;
+
+  /// A shade on the page (calm, docs/spec/mobile-app-look.md): a field's
+  /// box, the search pill, a chip, a shortcut's square, a quiet note.
+  final Color soft;
+
+  /// A row's grey line icon, and the head's plain icons.
+  final Color icon;
+
+  /// The chosen chip and the open tab's pill, and the words on it.
+  final Color chipOn, chipOnInk;
+
+  /// The page's ground and the cards on it, one colour in the calm look
+  /// (WhatsApp's flat pages: no card sets rows apart, a hairline does),
+  /// the hairline between rows, the bottom bar's colour, and the open
+  /// tab's colour.
   final Color ground, card, line, bar, on;
 
   final Color lime, teal, orange, red, blue, violet;
@@ -44,6 +66,10 @@ class TkLook {
 
   /// The top card's light, at its top left (dark only; none in light).
   final Color glow;
+
+  /// A held message's row in the chat, tinted across the thread as
+  /// WhatsApp's selection is.
+  final Color chatPicked;
 
   /// Whether this is the look on your own pine bubble in the light.
   bool get onPine => identical(this, tkLookOnPine);
@@ -69,11 +95,17 @@ const tkLookLight = TkLook(
   blueInk: Color(0xFF2559C9),
   violetInk: Color(0xFF5B45C9),
   glow: Color(0x00000000),
-  ground: Color(0xFFF2F3F0),
+  ground: Color(0xFFFFFFFF),
   card: Color(0xFFFFFFFF),
-  line: Color(0x12000000),
-  bar: Color(0xDBF8F9F7),
+  line: Color(0xFFE9EDEF),
+  bar: Color(0xFFFFFFFF),
   on: Color(0xFF0D3B2E),
+  chatPicked: Color(0x2E13C2A3),
+  soft: Color(0xFFF0F2F5),
+  icon: Color(0xFF54656F),
+  chipOn: Color(0xFFD8FDD2),
+  chipOnInk: Color(0xFF0D3B2E),
+  accent: Color(0xFF1A7F52),
 );
 
 /// The light look on pine (your own bubble in the light): the dark look's
@@ -99,6 +131,12 @@ const tkLookOnPine = TkLook(
   line: Color(0x12000000),
   bar: Color(0xDBF8F9F7),
   on: Color(0xFFC8F169),
+  chatPicked: Color(0x332FE0C0),
+  soft: Color(0x29FFFFFF),
+  icon: Color(0xFFC8F169),
+  chipOn: Color(0xFF1D3A2D),
+  chipOnInk: Color(0xFFC8F169),
+  accent: Color(0xFFC8F169),
 );
 
 const tkLookDark = TkLook(
@@ -114,12 +152,18 @@ const tkLookDark = TkLook(
   redInk: Color(0xFFFF7A8E),
   blueInk: Color(0xFF8DB6FF),
   violetInk: Color(0xFFBDB2FF),
-  glow: Color(0x14B6F23A),
-  ground: Color(0xFF000000),
-  card: Color(0xFF1A1B1A),
-  line: Color(0x14FFFFFF),
-  bar: Color(0xDB121212),
+  glow: Color(0x00000000),
+  ground: Color(0xFF0B0D0C),
+  card: Color(0xFF0B0D0C),
+  line: Color(0xFF1F2622),
+  bar: Color(0xFF0B0D0C),
   on: Color(0xFFC8F169),
+  chatPicked: Color(0x332FE0C0),
+  soft: Color(0xFF1F2622),
+  icon: Color(0xFFAEBAC1),
+  chipOn: Color(0xFF1D3A2D),
+  chipOnInk: Color(0xFFC8F169),
+  accent: Color(0xFFB6F23A),
 );
 
 /// A person's or a business's letters on one of these, chosen by the name,
@@ -133,3 +177,24 @@ const tkFaces = <List<Color>>[
 ];
 
 List<Color> tkFaceFor(String name) => tkFaces[name.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff) % tkFaces.length];
+
+/// A face with no photo, as WhatsApp's (founder, 2 December 2026): a pale
+/// ground and a deep ink of one colour, the first three WhatsApp's own
+/// (teal, peach, tan), then blue, violet, green. In the dark a deep ground
+/// and a light ink.
+const tkFaceTintsLight = <(Color, Color)>[
+  (Color(0xFFCBF2EF), Color(0xFF046961)),
+  (Color(0xFFFEE2D7), Color(0xFFC3522A)),
+  (Color(0xFFF4DED1), Color(0xFF835436)),
+  (Color(0xFFDBE9FB), Color(0xFF2A5B9C)),
+  (Color(0xFFE9E0FB), Color(0xFF5B3FA3)),
+  (Color(0xFFDCF5D6), Color(0xFF2E6B2A)),
+];
+const tkFaceTintsDark = <(Color, Color)>[
+  (Color(0xFF0F3B38), Color(0xFF7FDAD0)),
+  (Color(0xFF4A2A1F), Color(0xFFFFB59A)),
+  (Color(0xFF3F3025), Color(0xFFE3B896)),
+  (Color(0xFF1D3150), Color(0xFFA8C7F5)),
+  (Color(0xFF2F2650), Color(0xFFC9B6F7)),
+  (Color(0xFF203A1F), Color(0xFFA7E29D)),
+];

@@ -246,7 +246,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
                 ),
             ],
           ),
-        if (_more) Center(child: TkSmallButton(label: _loading ? 'Loading…' : 'Show older', onPressed: _loading ? null : _older)),
+        if (_more) Center(child: TkTextButton(label: _loading ? 'Loading…' : 'Show older', onTap: _loading ? null : _older)),
       ],
     );
   }

@@ -150,10 +150,12 @@ func (s *Server) deleteAccountStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent := s.issuePhoneCode(w, r, number, "delete", &person, req.Via)
-	if sent == "" {
+	if !sent.ok() {
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"sent_via": sent, "expires_in": int(phoneCodeTTL.Seconds())})
+	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds())}
+	sent.put(out, "")
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // deleteAccountPasskeyOptions is POST /v1/me/delete/passkey/options: a

@@ -319,7 +319,7 @@ void main() {
   testWidgets('M8 fixes 15: the cash owed failing to read leaves the pay shown', (t) async {
     await open(t, (c) => RidersPayPage(auth: c.auth), owedFails: true);
     expect(find.text('The cash owed could not be read.'), findsOneWidget);
-    expect(find.text('DUE TO RIDERS NOW'), findsOneWidget);
+    expect(find.text('Due to riders now'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Add bank account for Musa')), findsOneWidget);
   });
 

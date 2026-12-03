@@ -64,6 +64,7 @@ import { Templates } from "./pages/Templates";
 import { Billing, BillingBanner } from "./pages/Billing";
 import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
+import { SignInWayStep } from "./pages/SignInWay";
 import { Signup, TermsBanner, VerifyEmail } from "./pages/Signup";
 import { Guide, Start } from "./pages/Start";
 import { OnboardingProvider, useOnboarding } from "./onboarding";
@@ -112,6 +113,7 @@ import {
   MoneyStatements,
 } from "./pages/Money";
 import { MoneyLabels } from "./pages/MoneyLabels";
+import { MoneyTransaction, MoneyTransactions } from "./pages/Transactions";
 import { ThingPage, ThingsPage } from "./pages/Things";
 import {
   SchoolClasses,
@@ -357,6 +359,9 @@ function Shell() {
     );
   // The gate role: one screen, whatever the address; the server refuses every other route.
   if (me.gate_only) return <GateHome />;
+  // New to the apps with no way to prove a new phone is theirs: one first,
+  // before the business opens (taskiem-for-everyone §5.4).
+  if (me.user?.sign_in_way_step) return alone(<SignInWayStep />);
   // Where this business or workspace starts (taskiem-for-everyone §18.2).
   const opens = me.tenant_kind === "workflows" ? "/workflows" : "/home";
   if (loc.pathname === "/login")
@@ -521,6 +526,13 @@ function SignedIn() {
       "money",
       invoiceAccess(can).see && areaOn(me.areas, "money"),
     ],
+    // Under Money: every payment in and out (pages/Transactions.tsx).
+    [
+      "/money/transactions",
+      "Transactions",
+      "transactions",
+      invoiceAccess(can).see && areaOn(me.areas, "money"),
+    ],
     // Things we have, for those who may see stock but not the money
     // (what a business buys §5.3): Money shows them only this.
     [
@@ -621,6 +633,12 @@ function SignedIn() {
       key={to}
       to={to}
       end={to === "/settings" || to === "/forms" || to === "/storefront" || to === "/pages"}
+      // Transactions has its own row under Money: Money is not lit there too.
+      className={
+        to === "/money"
+          ? ({ isActive }) => (isActive && !pathname.startsWith("/money/transactions") ? "active" : "")
+          : undefined
+      }
     >
       <Icon name={icon} />
       {label}
@@ -961,6 +979,8 @@ function SignedIn() {
                     element={<MoneyStatements />}
                   />
                   <Route path="/money/entries" element={<MoneyEntries />} />
+                  <Route path="/money/transactions" element={<MoneyTransactions />} />
+                  <Route path="/money/transactions/:id" element={<MoneyTransaction />} />
                   <Route path="/money/fees" element={<MoneyFees />} />
                   <Route path="/payments" element={<PaymentsPage />} />
                   <Route path="/payments/several" element={<PayListPage />} />

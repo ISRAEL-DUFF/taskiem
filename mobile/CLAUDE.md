@@ -1,10 +1,35 @@
 # The phone app: how its screens are built
 
-The app has its own look ("Direction B"), settled with the founder in
-November 2026 and written up in `docs/spec/mobile-app-look.md`. Every screen
-away from the web-matched chat is built in it. A screen that works but looks
-like the old app (a paragraph under the title, full-width grey buttons,
-cards of long wrapped lines, underlined links) is **not done**.
+The app has its own look: **calm, as WhatsApp's** (settled with the
+founder on 1 December 2026, done on every page by 2 December). It is
+written up at the top of `docs/spec/mobile-app-look.md` ("The look"); the
+sections further down say what each area holds and how it behaves, and
+where they name an older look (Direction B) the top wins. Every screen away
+from the web-matched chat is built in it:
+
+- white pages (near-black in the dark), no cards: rows flat on the page, a
+  hairline under the words;
+- grey line icons, never coloured squares; a face with no photo its
+  initials on its own colour, as WhatsApp's (`TkFace`, `ChatAvatar`,
+  `tkFaceTint`), never typed in;
+- small grey section labels in sentence case, never capitals;
+- one green accent (pine in the light, lime in the dark); red only for
+  danger; other colours only in charts and status pills;
+- Inter only; titles 20 (a page) or 22 (a tab); rows 16.5 with a 14 grey
+  line; figures 30 at most, and only where the figure is the page's point;
+- the head one row: the back arrow, the title, plain grey icons;
+- simple pages: one figure on top, every other figure a row, one filled
+  button (`TkCta`), other actions green words (`TkTextButton`), states as
+  words (colour only when there is something to do), no chevrons, and
+  **nothing a page shows left out** ("Simple pages");
+- large figures: a summary row short only when it does not fit
+  (`amountKobo:` + `summary: true`), a record always whole
+  (`amountKobo:`), never a money figure cut with "…" ("Large figures").
+
+A screen that works but looks like the old app (a paragraph under the
+title, full-width grey buttons, cards of long wrapped lines, coloured
+squares, capitals over a figure, a big bold title) is **not done**.
+`test/calm_test.dart` fails on the commonest slips.
 
 To build or change a screen, use the `mobile-screen` skill
 (`.claude/skills/mobile-screen/`): it has the steps and the scripts to
@@ -29,19 +54,29 @@ render and compare.
 
 | For | Use |
 | --- | --- |
-| A page | `TkPageScreen(title:, backLabel: 'Back to X', titleSize: 30, children:)` (22 for one document). A tab: `TkScreen`. |
+| A page | `TkPageScreen(title:, backLabel: 'Back to X', children:)`: the head is one row, the title at 20 (`titleSize` is kept for old callers and draws nothing more). A tab: `TkScreen`. |
 | A group of rows | `TkSection(title:, children: [TkListRow(...)])` |
-| One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)`; `trailing:` for a switch or button, `chevron: false, trailing: TkTick(on)` for a choice with a tick (never `TkRadio`) |
-| The card at the top | `TkTopCard`; `MyPhotoCard` for the person |
+| One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)` (calm: drawn as a grey line icon; `square:` only says it is a place to go); `trailing:` for a switch or button, `chevron: false, trailing: TkTick(on)` for a choice with a tick (never `TkRadio`); `danger: true` for Sign out or Delete |
+| The card at the top | `TkTopCard` (flat in the calm look); `TkPineCard` for the page's one green card (Today's money in); `MyPhotoCard` for the person (WhatsApp's profile row) |
 | Fields | `TkFormGroup(title:, children: [TkKitField(label:, child:)])` |
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
+| A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
-| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`) |
+| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw) |
+| A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
+| Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
+| A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
-| Filters | `TkChips` (`off:` for ones that cannot be chosen) |
+| Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |
+| A choice of a few inside a filters sheet (a date range, a status) | `TkChoiceChips` (`kit/filters.dart`): pills that wrap, not a row that scrolls |
+| A wallet's balance (the Wallet tab) | `TkBalanceCard` (`kit/balance.dart`): pine, the figure with an eye, the account number with Copy and Share, round actions; `WalletCard` (`chat/wallet_page.dart`) reads and fills it |
+| A list of money movements | `txRow` (`chat/transactions_page.dart`, on `TkMoneyRow`): a round tinted icon, who, time and reference, the signed amount (money in green once settled), the state in coloured words only when not plain success; one run, no day headings (each row says its own day). Never a `TkListRow` for a transaction (docs/spec/mobile-app-look.md, "Money pages") |
+| Paying or withdrawing (Send money, a payment, Withdraw) | Its own pages, never a sheet: `openPay(context, (_) => PaySheet(...))`, with the page's button fixed at the bottom (`TkPageScreen(foot:)`); the PIN only when Pay is tapped, on its sheet (`askPin`, `chat/pin_pad.dart`; `PayConfirm.pinPad`); the bank's name right under the bank, in the accent; Narration and Label optional, nothing chosen for them (docs/spec/mobile-app-look.md, "Paying a person") |
+| A list to choose from with a search (banks) | A page with the search fixed under the head (`TkPageScreen(under: TkSearchBox(...))`, as `PayBankPage`): only the list scrolls |
+| Money in and out side by side | `txInOut(context, inFigure:, outFigure:)` (one soft panel split in two; `apart: true` for two panels, as Money) |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |
 | A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |
@@ -51,6 +86,7 @@ render and compare.
 | A form filled from a photo (read on the phone, never sent) | `PhotoReadButton` + `readPhotoFromPhone`; a chat's photo `readChatPhoto` (`chat/photo_text.dart`), each giving a `PhotoReading` (its words, maybe ''); when the phone found nothing, `PhotoAI` (once per screen) says whether "Read it with AI" is offered: `PhotoAICallout` under the button in a sheet, `PhotoAI.offer` from a menu, then `readPhotoWithAI`; a chat photo's menu items `photoAccountItems` (`chat/save_as.dart`); tests swap `photoText` and `pickPhotoToRead` |
 | People to pay collected from messages | `PayListBar(auth:)` (`chat/pay_collect.dart`) above a chat's box; `addReadingToList` for Add to the list; a chat photo's `photoAccountItems(from:)` and `PayChip(from:)` take the message as `MessageFrom` |
 | A menu of actions | `pickAction` |
+| Holding messages in a chat (WhatsApp's selection) | `MessageSelection(actsOf:, onDelete:, onForward:)` with `HeldActs` per message, the head in `SelectionHead`, the thread in `SelectionScope` and `ThreadView(selection:)` (`chat/menu.dart`); tests use `heldActions` and `chooseHeld` (`test/support.dart`) |
 | "Are you sure?" | `askSure(danger: true)` |
 | Text that is several lines of facts | `TkLines` |
 
@@ -62,11 +98,20 @@ theme has.
 
 ## Do not use (on a new or redesigned screen)
 
+- A coloured square behind an icon, a card around rows, a gradient face:
+  the kit draws calm on its own; do not draw these by hand.
+- Capitals over a figure or a section (`toUpperCase()` on a label): sentence
+  case, grey.
+- A title over 22, a figure over 30, weights over 700, `InterTight`: one
+  type scale ("The look").
+- A colour typed in (`Color(0x…)`) for a page: the theme's tokens and
+  `TkLook.of(context)` (`soft`, `icon`, `chipOn`, `line`).
 - `TkButton` as a page's button: `TkCta` or `TkSmallButton`.
 - `TkErrorBox` or a raw red `Container` for a note: `TkCallout` (a failed
   save is a toast, as the screens beside it do).
-- A paragraph under the title: the description goes behind the head's (i)
-  (`TkPageScreen(description:)`).
+- A paragraph under the title: the description goes under the head's ⋮ as
+  About this page (`TkPageScreen(description:)`), with the page's other quiet
+  actions (`menu:`).
 - Underlined links: `TkLink(bold: true)`.
 - `TkLoadMore`'s auto-loading where the tests tap "Show more" themselves:
   a `TkSmallButton` the person taps.
@@ -90,6 +135,11 @@ theme has.
   the words (`BubbleFrame(inline: false)`).
 - **A chip stretched to the full width**: no `alignment:` on a chip's
   `Container`.
+- **The thread builds only what is near the view** (`ThreadView`, a lazy
+  list as WhatsApp's): a test looking for a message far from where the
+  chat opens moves to it first (`seeInThread` in `test/support.dart`).
+  What a chat reads besides its messages (tags, services, tools) waits
+  for the slide in (`afterSlideIn`, `kit/mobile.dart`).
 - **A sheet in the wrong look**: open sheets inside the app's look
   (`TkAppLook`); a screen pushed above it keeps it.
 - **A stand-in server that does not answer** shows "Something went wrong"

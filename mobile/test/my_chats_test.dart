@@ -26,6 +26,7 @@ import 'package:taskiem/app/route.dart';
 import 'package:taskiem/chat/book_sheet.dart' show forgetServices;
 import 'package:taskiem/chat/door.dart';
 import 'package:taskiem/chat/my_chat.dart';
+import 'package:taskiem/chat/shop.dart' show ShopBag;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/chat_link.dart';
@@ -187,7 +188,7 @@ void main() {
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
     expect(find.text('Yes! Big pack today.'), findsOneWidget);
     expect(find.text('2'), findsNWidgets(2), reason: 'two unread, on the row and on the Chats tab');
-    expect(find.text('Archived · 1'), findsOneWidget, reason: 'the Archived chip, with its count');
+    expect(find.text('Archived 1'), findsOneWidget, reason: 'the Archived chip, with its count');
     expect(find.text('Bola Stores'), findsNothing, reason: 'archived chats are apart');
     expect(find.text('No chats yet'), findsNothing);
 
@@ -195,6 +196,27 @@ void main() {
     expect(find.text('Open now, closes at 18:00'), findsOneWidget);
     expect(find.text('Hello, do you have jollof?'), findsOneWidget);
     expect(api.sent('POST', '/v1/me/chats/c1/read'), hasLength(1), reason: 'their messages read as shown');
+    await drain(t);
+  });
+
+  testWidgets('Archived: the chats put away, as the chats list draws them', (t) async {
+    phone(t);
+    final api = conversation();
+    api.routes['GET /v1/me/chats'] = (r) => r.url.queryParameters['archived'] == '1'
+        ? {
+            'chats': [chat(id: 'c2', name: 'Bola Stores', archived: true, unread: 0), chat(id: 'c3', name: 'Zainab Cakes', archived: true, unread: 1, muted: true)],
+            'unread': 0,
+          }
+        : {'chats': [chat()], 'unread': 2};
+    final data = MyChats(api.auth());
+    await t.runAsync(data.load);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ArchivedChatsScreen(data: data, onOpen: (_) async {}, now: () => at)));
+    await settle(t);
+    expect(find.text('Bola Stores'), findsOneWidget);
+    expect(find.text('Zainab Cakes'), findsOneWidget);
+    expect(find.text('Mama’s Kitchen'), findsNothing, reason: 'only the archived ones');
+    await looks(t, 'archived-chats');
+    data.dispose();
     await drain(t);
   });
 
@@ -344,13 +366,22 @@ void main() {
     await press(t, find.bySemanticsLabel('Chat tools'));
     expect(find.text('With Mama’s Kitchen', findRichText: true), findsOneWidget);
     await press(t, find.text('Their shop'));
-    expect(find.text('₦2,500 · Only 3 left'), findsOneWidget);
-    expect(find.text('M · Red'), findsOneWidget);
-    expect(find.text('Sold out'), findsOneWidget, reason: 'L is gone');
+    // The shop's screen: the items as photos, their marks and prices.
+    expect(find.bySemanticsLabel('Jollof rice, ₦2,500, Only 3 left'), findsOneWidget);
+    expect(find.bySemanticsLabel('Ankara shirt, ₦15,000'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
     await press(t, find.bySemanticsLabel('One more Jollof rice'));
-    await press(t, find.bySemanticsLabel('One more Jollof rice'));
-    expect(find.text('2 items'), findsOneWidget);
-    await press(t, find.text('Review order'));
+    expect(find.bySemanticsLabel('View bag: 2 items · ₦5,000'), findsOneWidget);
+    // Sizes are chosen on the item's own screen: L is gone.
+    await press(t, find.bySemanticsLabel('Ankara shirt, ₦15,000'));
+    expect(find.text('M · Red · ₦15,000'), findsOneWidget);
+    expect(find.text('L · Red · ₦15,000'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add to bag'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Back to the shop'));
+    await press(t, find.bySemanticsLabel('View bag: 2 items · ₦5,000'));
+    expect(find.text('Your bag'), findsOneWidget);
+    expect(find.text('₦2,500 each'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Check out, ₦5,000'));
     expect(find.text('2 × Jollof rice'), findsOneWidget);
     expect(find.text('You pay once Mama’s Kitchen accepts your order. They’ll send the pay link here.'), findsOneWidget);
     await press(t, find.text('Deliver it to me'));
@@ -373,6 +404,12 @@ void main() {
       'address': '12 Herbert Macaulay Way',
     });
     expect(find.text('Order MK-1050 sent to Mama’s Kitchen'), findsOneWidget);
+    // Placed: the bag emptied, and back to the chat.
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+    expect(find.text('Your bag'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^View bag')), findsNothing);
+    expect(ShopBag.of('c1').count, 0);
     await drain(t);
   });
 

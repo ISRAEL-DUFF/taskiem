@@ -33,6 +33,7 @@ import 'approve.dart' show TkTextBox;
 import 'deal.dart' show dealKobo;
 import 'groups.dart' show pickOneOf;
 import 'pay_collect.dart' show PayList, collectedRow, toPayWords;
+import 'pay_confirm.dart' show confirmPaymentInApp, severalNeedPasskey;
 import 'pay_sheet.dart';
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'saved_fill.dart' show readSaved;
@@ -1020,10 +1021,18 @@ class _BatchSheetState extends State<BatchSheet> {
 
   bool get _owner => (_auth.me?.roles as List?)?.contains('owner') ?? false;
 
+  // Whether this phone can use a passkey: a list takes nothing else.
+  bool _passkeyHere = true;
+
   @override
   void initState() {
     super.initState();
     _follow();
+    unawaited(
+      passkeys.available().then((v) {
+        if (mounted) setState(() => _passkeyHere = v);
+      }, onError: (Object _) {}),
+    );
   }
 
   @override
@@ -1067,7 +1076,7 @@ class _BatchSheetState extends State<BatchSheet> {
     setState(() => (_busy = true, _error = null));
     try {
       if (!await passkeys.available()) {
-        setState(() => _error = 'Paying several people takes a passkey: add one on this phone in Settings.');
+        setState(() => (_passkeyHere = false, _error = null));
         return;
       }
       _tried = true;
@@ -1126,7 +1135,7 @@ class _BatchSheetState extends State<BatchSheet> {
     });
     try {
       if (!await passkeys.available()) {
-        setState(() => _error = 'Your OK takes a passkey: add one on this phone in Settings.');
+        setState(() => _error = 'Your OK for a list needs your passkey, and this phone can’t use one. Give it from the web with your passkey.');
         return;
       }
       final b = await approveBatchWithProof(_auth, _b.id, payments: [for (final p in _toApprove) p.id]);
@@ -1194,11 +1203,13 @@ class _BatchSheetState extends State<BatchSheet> {
     }
   }
 
-  /// A row whose own OK did not reach it, confirmed again with a passkey.
+  /// A row whose own OK did not reach it, confirmed again in the app's
+  /// order (pay_confirm.dart): for a row of a list, the passkey, said why.
   Future<void> _confirmAgain(Payment p) async {
     setState(() => (_busy = true, _error = null));
     try {
-      await confirmPaymentWithProof(_auth, p);
+      final done = await confirmPaymentInApp(context, _auth, p);
+      if (done == null) return;
       if (mounted) showTkToast(context, 'Confirmed: ${paymentName(p)} is being paid.');
       await _reload();
     } on Object catch (e) {
@@ -1224,12 +1235,12 @@ class _BatchSheetState extends State<BatchSheet> {
       sub: sub,
       subLines: 2,
       titleLines: 1,
-      amount: naira(p.amountKobo),
+      amountKobo: p.amountKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'waiting_ok',
       semanticsLabel: '${paymentName(p)}, ${naira(p.amountKobo)}, ${s.words}. $sub.',
-      onTap: p.status == 'prepared' ? null : () => unawaited(showTkSheet<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
+      onTap: p.status == 'prepared' ? null : () => unawaited(openPay<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
     );
     // Its run waits for this person's own OK, which did not reach it:
     // confirming it again (a passkey) gives it.
@@ -1303,12 +1314,12 @@ class _BatchSheetState extends State<BatchSheet> {
             trailing: b.title.isEmpty || !(open || preparing) ? null : b.title,
           ),
           const SizedBox(height: 8),
-          Text(peopleWords(b.count), style: tkDisplay(size: 28, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
+          Text(peopleWords(b.count), style: tkDisplay(size: 22, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
           const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(naira(b.totalKobo), style: tkFigure(context, size: 34)),
+            child: Text(naira(b.totalKobo), style: tkFigure(context, size: 30)),
           ),
           if (facts.isNotEmpty) ...[const SizedBox(height: 4), Text(facts.join(' · '), style: tkText(size: 14, lineHeight: 1.35, color: t.muted))],
         ],
@@ -1355,6 +1366,18 @@ class _BatchSheetState extends State<BatchSheet> {
           color: look.orange,
         ),
       TkSection(title: 'Each person', count: open && prepared.isNotEmpty ? prepared.length : null, children: [for (final p in rows) _row(p)]),
+      // A list takes the passkey (payment_batches.go): said before it is
+      // asked for, and what to do when this phone cannot use one.
+      if (open && prepared.isNotEmpty)
+        _passkeyHere
+            ? TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Needs your passkey', sub: severalNeedPasskey, color: look.violet)
+            : TkCallout(
+                leading: TkSquare('b-key', color: look.orange),
+                title: 'Pay this list from the web',
+                sub: '$severalNeedPasskey This phone can’t use one: pay the list from the web, or pay each person on their own with your fingerprint or PIN.',
+                subLines: 4,
+                color: look.orange,
+              ),
       if (_error != null)
         TkCallout(
           leading: TkSquare('b-x', color: look.red),
@@ -1379,7 +1402,7 @@ class _BatchSheetState extends State<BatchSheet> {
         ].join(' · '),
         action: _busy ? 'Paying…' : 'Pay ${peopleWords(prepared.length)}',
         actionIcon: 'fingerprint',
-        onAction: _busy || preparing || prepared.isEmpty ? null : _pay,
+        onAction: _busy || preparing || prepared.isEmpty || !_passkeyHere ? null : _pay,
         second: widget.onBack != null && !_tried ? 'Back' : (partly ? 'Let the rest go' : 'Cancel it'),
         secondDanger: widget.onBack == null || _tried,
         onSecond: _busy ? null : (widget.onBack != null && !_tried ? widget.onBack : _cancel),

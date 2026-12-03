@@ -646,7 +646,7 @@ class _SizesEditorState extends State<SizesEditor> {
         if (cells.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Semantics(header: true, child: Text('How many of each', style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
+            child: Semantics(header: true, child: Text('How many of each', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted))),
           ),
           TkChoiceRow(
             radio: false,

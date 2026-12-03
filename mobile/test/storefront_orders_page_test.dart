@@ -21,6 +21,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'saved_stub.dart' show savedThing;
 import 'support.dart';
 
@@ -188,7 +189,8 @@ void main() {
 
   testWidgets('an order: its details; offered to a free rider; the match undone; the customer shown', (t) async {
     final r = await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
-    expect(find.text('ACCEPTED'), findsOneWidget);
+    await looks(t, 'storefront-order');
+    expect(find.text('Accepted'), findsWidgets, reason: 'the figure\'s label, and its step');
     expect(find.text('Jollof rice × 2'), findsOneWidget);
     expect(find.text('₦5,000'), findsOneWidget);
     expect(find.text('Delivery to Yaba'), findsOneWidget);
@@ -238,6 +240,7 @@ void main() {
         {'id': 'D0', 'rider': 'Tunde', 'status': 'declined', 'offered_at': '2026-11-12T09:55:00Z'},
       ],
     );
+    await looks(t, 'storefront-order-rider');
     expect(find.text('Bayo · picked up 11:20'), findsOneWidget);
     expect(find.text('fee ₦1,500'), findsOneWidget);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
@@ -261,6 +264,7 @@ void main() {
       (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
       order: _order(status: 'refund_due', more: {'paid_by': 'transfer'}),
     );
+    await looks(t, 'storefront-order-refund');
     expect(find.bySemanticsLabel('Refund through Paystack'), findsNothing);
     await t.tap(find.bySemanticsLabel('Mark refunded'));
     await t.pumpAndSettle();
@@ -285,6 +289,7 @@ void main() {
         more: {'service_name': 'Braids', 'starts_at': '2099-11-14T09:00:00Z', 'ends_at': '2099-11-14T10:30:00Z', 'fulfilment': null, 'basket': null},
       ),
     );
+    await looks(t, 'storefront-order-booking');
     expect(find.textContaining('Braids'), findsWidgets);
     expect(find.bySemanticsLabel('Move Braids OR-5K2Q'), findsOneWidget);
     expect(find.bySemanticsLabel('Cancel Braids OR-5K2Q'), findsOneWidget);
@@ -293,6 +298,7 @@ void main() {
 
   testWidgets('deliveries: the day’s; under way; how orders are offered saved; turned on, replacing their workflow after yes', (t) async {
     final r = await serve(t, (c) => DeliveriesPage(auth: c.auth), replaces: true);
+    await looks(t, 'deliveries');
     expect(find.text('OR-5K2Q'), findsOneWidget);
     expect(find.textContaining('Bayo · Yaba · fee ₦1,500 · not arrived in time'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('How orders are offered'));
@@ -353,6 +359,55 @@ void main() {
   });
 
   http.Response json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+
+  testWidgets('the list as a busy day shows it', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now),
+      also: (req) async => req.url.path == '/v1/storefront/orders'
+          ? json({
+              'orders': [
+                _order(status: 'received', more: {'id': 'S4', 'reference': 'OR-9TQ1', 'customer': {'name': 'Tunde Bakare', 'phone': '•••2210'}, 'created_at': '2026-11-12T11:58:00Z', 'payment': 'on_delivery', 'paid_at': null}),
+                _order(more: {'customer': {'name': 'Ngozi Eze', 'phone': '•••4567'}}),
+                _order(
+                  status: 'dispatched',
+                  more: {
+                    'id': 'S2',
+                    'reference': 'OR-3HF8',
+                    'customer': {'name': 'Amaka Obi', 'phone': '•••0912'},
+                    'basket': [
+                      {'name': 'Fried rice and chicken', 'quantity': 3, 'line_kobo': 1350000},
+                    ],
+                    'total_kobo': 1450000,
+                    'created_at': '2026-11-12T10:40:00Z',
+                  },
+                ),
+                _order(
+                  status: 'refund_due',
+                  more: {'id': 'S3', 'reference': 'OR-7MZ0', 'customer': {'name': 'Chidi Okafor', 'phone': '•••7781'}, 'total_kobo': 125000000, 'created_at': '2026-11-11T18:20:00Z'},
+                ),
+                _order(
+                  kind: 'booking',
+                  status: 'accepted',
+                  more: {
+                    'id': 'S5',
+                    'reference': 'BK-22',
+                    'customer': {'name': 'Halima Bello', 'phone': '•••3345'},
+                    'service_name': 'Braids',
+                    'starts_at': '2026-11-14T09:00:00Z',
+                    'ends_at': '2026-11-14T10:30:00Z',
+                    'fulfilment': null,
+                    'basket': null,
+                    'total_kobo': 1500000,
+                  },
+                ),
+              ],
+            })
+          : null,
+    );
+    expect(find.text('Chidi Okafor'), findsOneWidget);
+    await looks(t, 'storefront-orders');
+  });
 
   testWidgets('the delivery reads again with the order: a rider’s Delivered, and Confirm the fee, show', (t) async {
     var status = 'picked_up';
@@ -549,10 +604,10 @@ void main() {
     await t.pump(const Duration(seconds: 30));
     await t.fling(find.byType(Scrollable).first, const Offset(0, 400), 1000);
     await settle(t);
-    expect(find.text('COMPLETED'), findsWidgets);
+    expect(find.text('Completed'), findsWidgets);
     slow.complete(json({'order': _order()}));
     await settle(t);
-    expect(find.text('COMPLETED'), findsWidgets);
+    expect(find.text('Completed'), findsWidgets);
   });
 
   testWidgets('Orders from linked businesses leads to all your orders; one opened from it says Back to Orders', (t) async {

@@ -93,6 +93,13 @@ export function popularLine(c: Pick<ExploreCard, "links">): string | undefined {
   return `Linked with ${n}+ businesses`;
 }
 
+/** A search's cards in the categories chosen in Filters, when some are
+ * (the search itself is over every category). */
+export function inChosen(cards: ExploreCard[], chosen: string[]): ExploreCard[] {
+  if (chosen.length === 0) return cards;
+  return cards.filter((c) => (c.categories ?? []).some((k) => chosen.includes(k)));
+}
+
 /** The categories with businesses in them first, each group in the list's order. */
 export function chipOrder(cats: ExploreCategory[]): ExploreCategory[] {
   return [...cats.filter((c) => c.n > 0), ...cats.filter((c) => c.n === 0)];

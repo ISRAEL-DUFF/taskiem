@@ -2314,6 +2314,143 @@ paths:
                     format: date-time
         default:
           $ref: '#/components/responses/Error'
+  /v1/money/entries/{id}:
+    get:
+      operationId: getMoneyEntry
+      tags:
+      - Invoices
+      summary: One movement of the money log
+      description: "The Transactions page's entry (docs/spec/transactions-page.md): any of a movement's entries finds it. Its amount, fee, channel, reference and latest status, every status it had, and the invoices, orders and sales it counts towards. Who paid, as the rail said, is masked (B•••, ••6789) unless someone with pii.reveal asks with reveal=true, which is audited."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reveal
+        in: query
+        required: false
+        description: Who paid in full; needs pii.reveal, and is audited.
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The movement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry, revealed]
+                properties:
+                  revealed:
+                    type: boolean
+                  payer:
+                    type: string
+                    description: Who paid, as the rail said; masked unless revealed.
+                  payer_account:
+                    type: string
+                    description: The account they paid from; masked unless revealed.
+                  entry:
+                    type: object
+                    required: [id, movement, kind, direction, status, when, to_match, statuses, recorded_at, source, history, counts]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                        description: The entry that counts (its first settled money in); matching by hand takes it.
+                      movement:
+                        type: string
+                        format: uuid
+                      kind:
+                        type: string
+                        enum: [payment, account_credit, payout, refund, pos_sale, fee, statement, cash, expense, correction]
+                      direction:
+                        type: string
+                        enum: [in, out]
+                      amount_kobo:
+                        type: integer
+                      fee_kobo:
+                        type: integer
+                      status:
+                        type: string
+                        enum: [settled, pending, failed, reversed]
+                      channel:
+                        type: string
+                      reference:
+                        type: string
+                      when:
+                        type: string
+                        format: date-time
+                        description: When the money moved, as the rail or the person said; else when Taskiem heard.
+                      recorded_at:
+                        type: string
+                        format: date-time
+                        description: When Taskiem first heard of it.
+                      description:
+                        type: string
+                      vendor:
+                        type: string
+                      category:
+                        type: string
+                      note:
+                        type: string
+                      source:
+                        type: string
+                        description: How it came into the log (event, lookup, step, upload, entered).
+                      left_kobo:
+                        type: integer
+                      towards:
+                        type: string
+                      to_match:
+                        type: boolean
+                      currency:
+                        type: string
+                      statuses:
+                        type: integer
+                      history:
+                        type: array
+                        description: Every entry of the movement, oldest first.
+                        items:
+                          type: object
+                          required: [status, kind, at, source]
+                          properties:
+                            status:
+                              type: string
+                            kind:
+                              type: string
+                            amount_kobo:
+                              type: integer
+                            at:
+                              type: string
+                              format: date-time
+                            source:
+                              type: string
+                      counts:
+                        type: array
+                        description: The invoices, orders and sales it counts towards, and how much towards each.
+                        items:
+                          type: object
+                          required: [what, id, number, amount_kobo]
+                          properties:
+                            what:
+                              type: string
+                              enum: [invoice, order, sale]
+                            id:
+                              type: string
+                              format: uuid
+                            number:
+                              type: string
+                              description: The invoice's number, the order's or the sale's reference.
+                            amount_kobo:
+                              type: integer
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/entries/{id}/match:
     post:
       operationId: matchMoneyEntry
@@ -3024,10 +3161,70 @@ paths:
       - name: before
         in: query
         required: false
-        description: Only those recorded before this time (RFC 3339), for the next page.
+        description: Only those recorded before this time (RFC 3339), for the next page. Not with movements.
         schema:
           type: string
           format: date-time
+      - name: movements
+        in: query
+        required: false
+        description: "true: the Transactions page's list (docs/spec/transactions-page.md). One row per movement of money, with its latest status (a payout pending then settled is one row), newest first by when it happened, 50 a page unless limit says; the filters below apply, the next page comes from cursor, and the first page carries totals and channels. The other filters are refused without it."
+        schema:
+          type: boolean
+      - name: direction
+        in: query
+        required: false
+        description: With movements. Money in or money out only.
+        schema:
+          type: string
+          enum: [in, out]
+      - name: channel
+        in: query
+        required: false
+        description: With movements. One channel only, as channels lists them ("paystack/main", "cash").
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        description: With movements. The first day (Lagos), by when the money moved.
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        description: With movements. The last day (Lagos), included.
+        schema:
+          type: string
+          format: date
+      - name: matched
+        in: query
+        required: false
+        description: "With movements. yes: counted towards an invoice, order or sale; no: settled naira money in counted towards none yet."
+        schema:
+          type: string
+          enum: ["yes", "no"]
+      - name: status
+        in: query
+        required: false
+        description: "With movements. The movement's latest status only: settled (successful), pending, failed or reversed."
+        schema:
+          type: string
+          enum: [settled, pending, failed, reversed]
+      - name: q
+        in: query
+        required: false
+        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), or an amount in naira ("4,500") matched exactly. Who paid, as the rail said, is sealed and not searched.
+        schema:
+          type: string
+          maxLength: 100
+      - name: cursor
+        in: query
+        required: false
+        description: With movements. The next page, as next gave it.
+        schema:
+          type: string
       responses:
         '200':
           description: The entries
@@ -3037,6 +3234,16 @@ paths:
                 type: object
                 required: [entries]
                 properties:
+                  next:
+                    type: string
+                    description: With movements, when there may be more. Pass it as cursor for the next page.
+                  totals:
+                    $ref: '#/components/schemas/MoneyTotals'
+                  channels:
+                    type: array
+                    description: With movements, on the first page. Every channel the money log has money on, for the channel filter.
+                    items:
+                      type: string
                   entries:
                     type: array
                     items:
@@ -3084,6 +3291,13 @@ paths:
                         currency:
                           type: string
                           description: The money's currency when it is not naira, such as "USD". Its amounts are then in that currency's smallest unit, nothing counts it towards an invoice or order, and it is in no naira total.
+                        movement:
+                          type: string
+                          format: uuid
+                          description: With movements. The movement's first entry; id is the entry that counts (its first settled money in), which matching by hand takes.
+                        statuses:
+                          type: integer
+                          description: With movements. How many entries the movement has (a payout pending, then settled, is two).
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -3420,7 +3634,7 @@ paths:
       tags:
       - Invoices
       summary: Export the money log, invoices or a journal
-      description: "A CSV of the period: log (one line per movement, its latest status), invoices (sent in the period; customers named only with reveal), or journal (double-entry postings, debits equal to credits). Audited."
+      description: "A CSV of the period: log (one line per movement, its latest status), invoices (sent in the period; customers named only with reveal), or journal (double-entry postings, debits equal to credits). The log takes the Transactions page's filters (direction, channel, status, matched, q, as GET /v1/money/entries?movements=true; refused for the others), and with format=pdf it is a statement: the business, the period and the filters, money in, out, net and fees, then each movement oldest first, at most 2,000 (400 beyond, to choose a shorter period or take the CSV). Who paid is on neither. Audited (money.export, with the filters used but not the words searched)."
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -3456,13 +3670,52 @@ paths:
         schema:
           type: boolean
         description: invoices only, with pii.reveal - the customers' names
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum: [in, out]
+        description: log only - money in or out only
+      - name: channel
+        in: query
+        schema:
+          type: string
+        description: log only - one channel ("paystack/main", "cash")
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [settled, pending, failed, reversed]
+        description: log only - the movement's latest status
+      - name: matched
+        in: query
+        schema:
+          type: string
+          enum: ["yes", "no"]
+        description: log only - counted towards an invoice, order or sale, or settled naira money in counted towards none
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+        description: log only - words or an amount, as the Transactions page's search
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [csv, pdf]
+        description: csv unless given; pdf (the log only) - a statement
       responses:
         '200':
-          description: The CSV
+          description: The CSV, or the log's statement as a PDF
           content:
             text/csv:
               schema:
                 type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/classes:
@@ -8092,7 +8345,7 @@ paths:
       tags:
       - Payments
       summary: Send a prepared payment, with a passkey or the person's PIN
-      description: 'A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `pin_new` a PIN set or changed in the last 24 hours, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'': five wrong in 15 minutes lock it for 15 minutes) and `pin_locked`. With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it.'
+      description: 'A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'': five wrong in 15 minutes lock it for 15 minutes) and `pin_locked`. With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment; when it cannot, `pin_why` says why (`no_pin`, `pin_locked`, `pin_limit`, `pin_passkey_only`) with `pin_words`, its words, so the app can say why the passkey is asked for. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8166,6 +8419,109 @@ paths:
       responses:
         '200':
           description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/payments/{id}/fingerprint:
+    post:
+      operationId: fingerprintPayChallenge
+      tags:
+      - Payments
+      summary: The words for this phone's fingerprint key to sign, to send a payment
+      description: 'Paying with the fingerprint (docs/spec/fingerprint-key.md): when the fingerprint may confirm this payment, a challenge bound to it and to `key_id` (one of the person''s keys, GET /v1/me/fingerprint), good once for two minutes, with `limit_kobo` (what the fingerprint may still pay in one payment now). The fingerprint pays at most ₦500,000 a payment and ₦1,000,000 a day across the person''s fingerprint-confirmed payments in every business (Lagos''s day), the role''s own limits too; never a payment to a changed account, one that would wait for the owner''s OK, or a batch. Refusals (403, with `code`): `fingerprint_limit`, `fingerprint_passkey_only`, `no_fingerprint` (the key is not the person''s: removed, or replaced); otherwise as POST /v1/payments/{id}/confirm refuses it (409 `pay_again` without `again`, `not_prepared`).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id: {type: string, format: uuid}
+                again: {type: boolean}
+      responses:
+        '200':
+          description: The words to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                    description: The words the phone signs, as they are (the payment, its amount and a one-use nonce)
+                  expires_in: {type: integer}
+                  limit_kobo: {type: integer, format: int64}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/payments/{id}/fingerprint/confirm:
+    post:
+      operationId: fingerprintPayConfirm
+      tags:
+      - Payments
+      summary: Send a prepared payment with the phone's fingerprint
+      description: 'The challenge from POST /v1/payments/{id}/fingerprint, signed by the key on the phone after its fingerprint or face check (ECDSA P-256 over SHA-256, DER, base64). It sends the payment as POST /v1/payments/{id}/confirm does, the payer''s own OK with step-up `fingerprint`. Refusals (403, with `code`): `fingerprint_limit` and `fingerprint_passkey_only` (checked again), `fingerprint_expired` (the challenge is not this payment''s and this key''s, was used, or is old), `fingerprint_wrong` (the signature does not check; audited); otherwise as POST /v1/payments/{id}/confirm refuses it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id, challenge, signature]
+              properties:
+                key_id: {type: string, format: uuid}
+                challenge: {type: string}
+                signature:
+                  type: string
+                  description: Base64 DER ECDSA signature of the challenge
+                again: {type: boolean}
+                tell_payee:
+                  type: boolean
+                  description: The sheet's Tell them in the chat, as it is confirmed
+                send_receipt:
+                  type: boolean
+                  description: The sheet's Send them a receipt, as it is confirmed
+      responses:
+        '202':
+          description: Sent
           content:
             application/json:
               schema:
@@ -10480,6 +10836,8 @@ paths:
               additionalProperties: false
               required: [text]
               properties:
+                preview:
+                  $ref: '#/components/schemas/LinkPreviewChoice'
                 text:
                   type: string
                   maxLength: 4000
@@ -11622,7 +11980,7 @@ paths:
       operationId: linkFile
       tags:
       - Links
-      summary: A message's photo, PDF or voice note
+      summary: A message's photo, PDF, document or voice note
       description: This business's own copy, by the message's id, streamed through the API (a photo or voice note inline, a PDF as a download).
       security:
       - sessionCookie: []
@@ -11641,6 +11999,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: preview
+        in: query
+        required: false
+        description: "1: the picture of the file's PDF's first page (a WebP, 640 pixels wide), drawn now for an older PDF that has none; 404 for any other file, or a PDF with no picture"
+        schema:
+          type: string
+          enum: ['1']
+      - name: view
+        in: query
+        required: false
+        description: "1: a PDF to read inside Taskiem's viewer: inline, with Content-Security-Policy sandbox; every other file stays a download"
+        schema:
+          type: string
+          enum: ['1']
       responses:
         '200':
           description: The file
@@ -11670,6 +12042,215 @@ paths:
                 type: string
                 format: binary
             audio/mp4:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/msword:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-excel:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-powerpoint:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.presentationml.presentation:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.text:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.spreadsheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.presentation:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/previews/{id}:
+    get:
+      operationId: linkPreviewImage
+      tags:
+      - Links
+      summary: The picture of a message's link preview
+      description: >-
+        This business's own copy of the picture, by the message's id, streamed through the API: no phone or browser loads it from the page's site.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: size
+        in: query
+        required: false
+        description: small for the picture at 320 pixels on its longest side; else 800
+        schema:
+          type: string
+          enum: [small]
+      responses:
+        '200':
+          description: The picture, a JPEG or a PNG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-preview:
+    post:
+      operationId: previewLink
+      tags:
+      - Links
+      summary: Preview a link being typed
+      description: >-
+        The card of a link typed in a chat's message box (docs/spec/chat-previews-and-editing.md §2.2), for a chat the person can
+        write in: chat is link:<link>, customer:<chat>, people:<chat>, group:<group> or door:<chat> (a person's chat with a business).
+        The same limits and remembered pages as sending. The card, and its picture, are held 30 minutes for the message sent with it
+        (preview: {id}); a picture never sent is never kept.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url, chat]
+              properties:
+                url:
+                  type: string
+                  maxLength: 4000
+                chat:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, url, host, title]
+                properties:
+                  id:
+                    type: string
+                    description: "What the message is sent with: preview {id}"
+                  url:
+                    type: string
+                  host:
+                    type: string
+                  title:
+                    type: string
+                  description:
+                    type: string
+                  site:
+                    type: string
+                  taskiem:
+                    type: string
+                    enum: [order, invoice, payment, form, chat, store, link]
+                  image:
+                    type: object
+                    additionalProperties: false
+                    required: [id, w, h]
+                    description: Its picture, at GET /v1/link-preview/{id}/image
+                    properties:
+                      id:
+                        type: string
+                      w:
+                        type: integer
+                      h:
+                        type: integer
+        '204':
+          description: No card for this link (none could be made, or not now)
+        '403':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-preview/{id}/image:
+    get:
+      operationId: heldLinkPreviewImage
+      tags:
+      - Links
+      summary: The picture of a link being typed
+      description: >-
+        The picture of a card made for your message box, while it is held.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+      - name: size
+        in: query
+        required: false
+        description: small for the picture at 320 pixels on its longest side; else 800
+        schema:
+          type: string
+          enum: [small]
+      responses:
+        '200':
+          description: The picture, a JPEG or a PNG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
               schema:
                 type: string
                 format: binary
@@ -12105,6 +12686,92 @@ paths:
                       $ref: '#/components/schemas/LinkMessage'
                   typing:
                     type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/messages/{id}:
+    patch:
+      operationId: editLinkMessage
+      tags:
+      - Links
+      summary: Edit a message we sent
+      description: 'The words of a text, or a file''s caption, changed by the person who sent it, within 30 minutes of sending (docs/spec/chat-previews-and-editing.md §3). `edits` is the count of edits the message had when the client showed it: behind it, the answer is 409 `{stale: true}` (edited since on another device). Refused with 403 `{not_editable: reason}`: `not_yours`, `too_old`, `card`, `money`, `taskiem_acted`, `deleted`, `forwarded` or `voice`; 422 for words a new message could not have. Every copy changes at once, with its link preview made again when the first link changed; nobody is notified and the chat does not move up the list. By the member who sent it, not others of the business. The earlier wording is kept for this business''s audit log only (GET …/edits), never shown in the chat; the audit entry is `link.message.edit`. The other side''s people told on Telegram or Slack see it changed there; on WhatsApp they are sent "✏️ Edited: …" quoting it. `mentions` (optional) are its @ mentions now; a # tag cannot be added. Refused once the link has ended (409).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: chat.trade
+      x-taskiem-all-environments: true
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkMessageEdit'
+      responses:
+        '200':
+          description: The message as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    $ref: '#/components/schemas/LinkMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/messages/{id}/edits:
+    get:
+      operationId: listLinkMessageEdits
+      tags:
+      - Links
+      summary: A message's earlier wordings
+      description: 'For the audit log: each earlier wording of one of this business''s own messages, who changed it and when, the oldest first. The other business keeps none of them, and the chat never shows them.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: audit.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The earlier wordings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [edits]
+                properties:
+                  edits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LinkMessageEarlier'
         default:
           $ref: '#/components/responses/Error'
   /v1/link-chats/{link}/messages/{id}/hide:
@@ -12731,6 +13398,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: preview
+        in: query
+        required: false
+        description: "1: the picture of the file's PDF's first page (a WebP, 640 pixels wide), drawn now for an older PDF that has none; 404 for any other file, or a PDF with no picture"
+        schema:
+          type: string
+          enum: ['1']
+      - name: view
+        in: query
+        required: false
+        description: "1: a PDF to read inside Taskiem's viewer: inline, with Content-Security-Policy sandbox; every other file stays a download"
+        schema:
+          type: string
+          enum: ['1']
       responses:
         '200':
           description: The file
@@ -12760,6 +13441,101 @@ paths:
                 type: string
                 format: binary
             audio/mp4:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/msword:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-excel:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-powerpoint:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.presentationml.presentation:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.text:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.spreadsheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.presentation:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/previews/{message}:
+    get:
+      operationId: customerPreviewImage
+      tags:
+      - Customers
+      summary: The picture of a message's link preview
+      description: >-
+        The business's own copy of the picture.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: size
+        in: query
+        required: false
+        description: small for the picture at 320 pixels on its longest side; else 800
+        schema:
+          type: string
+          enum: [small]
+      responses:
+        '200':
+          description: The picture, a JPEG or a PNG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
               schema:
                 type: string
                 format: binary
@@ -13036,6 +13812,8 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                preview:
+                  $ref: '#/components/schemas/LinkPreviewChoice'
                 text:
                   type: string
                   maxLength: 2000
@@ -13076,6 +13854,48 @@ paths:
                 $ref: '#/components/schemas/CustomerMessage'
         '201':
           description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}:
+    patch:
+      operationId: editCustomerMessage
+      tags:
+      - Customers
+      summary: Edit a reply you sent to a customer
+      description: 'The words of a text, or a file''s caption, changed by the person who sent it, within 30 minutes of sending (docs/spec/chat-previews-and-editing.md §3). `edits` is the count of edits the message had when the client showed it: behind it, the answer is 409 `{stale: true}` (edited since on another device). Refused with 403 `{not_editable: reason}`: `not_yours`, `too_old`, `card`, `money`, `taskiem_acted`, `deleted`, `forwarded` or `voice`; 422 for words a new message could not have. Every copy changes at once, with its link preview made again when the first link changed; nobody is notified and the chat does not move up the list. By the member who wrote it. The audit entry is `customer_chat.message.edit`. In the app the customer''s copy changes; on WhatsApp, where a message cannot be changed, the customer is sent "✏️ Edited: …". An order''s or Taskiem''s own words, cards and offers are not edited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEdit'
+      responses:
+        '200':
+          description: The message as it is now
           content:
             application/json:
               schema:
@@ -13481,7 +14301,7 @@ paths:
       tags:
       - Links
       summary: Businesses to browse
-      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
+      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -13504,6 +14324,12 @@ paths:
         schema:
           type: string
         description: With section=category, the category's key (one of categories)
+      - name: categories
+        in: query
+        required: false
+        schema:
+          type: string
+        description: With section=category, several categories' keys, comma-separated (the businesses in any of them); beside category or in its place
       - name: ids
         in: query
         required: false
@@ -19655,7 +20481,12 @@ paths:
         `sms_unavailable` when SMS was asked for and this server has no SMS provider. 400 `phone_invalid` for a number that
         is not one (engine/phone). `sent_via` says how the code actually went: `whatsapp` only when WhatsApp took it, `sms`
         when it went by SMS, asked for or because WhatsApp refused it; a person who gets nothing on WhatsApp asks again
-        with `via: "sms"`. docs/spec/taskiem-for-everyone.md §5.1.'
+        with `via: "sms"`. docs/spec/taskiem-for-everyone.md §5.1. In staging''s test mode (TASKIEM_PHONE_CODES_TO_CHAT=staging,
+        docs/messages.md; never production) no code goes by WhatsApp or SMS, on this and every other phone code
+        (/v1/me/phone/start, /v1/me/pin/code, /v1/me/fingerprint/code, /v1/me/delete/start): `sent_via: taskiem_chat` when
+        it was put in the Taskiem chat of the number''s account (or the signed-in person) on a device that is signed in;
+        `sent_via: test` with `test_code`, the code itself, for a number with no account, an account in no business (it
+        has no Taskiem chat) or one signed in nowhere.'
       security: []
       requestBody:
         required: true
@@ -19687,7 +20518,10 @@ paths:
                 properties:
                   sent_via:
                     type: string
-                    enum: [whatsapp, sms]
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
                   expires_in:
                     type: integer
         default:
@@ -25160,10 +25994,16 @@ paths:
                 properties:
                   sent_via:
                     type: string
-                    enum: [whatsapp, sms]
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
                   old_sent_via:
                     type: string
-                    enum: [whatsapp, sms]
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  old_test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
                   expires_in:
                     type: integer
                   needs_old_code:
@@ -25276,40 +26116,6 @@ paths:
                 $ref: '#/components/schemas/DeviceProved'
         default:
           $ref: '#/components/responses/Error'
-  /v1/auth/second-proof/pin:
-    post:
-      operationId: secondProofPin
-      tags:
-      - Authentication
-      summary: Prove it is you with your chat PIN
-      description: 'The chat PIN (set on WhatsApp) proves the device this session is on. Wrong PINs are counted as on
-        WhatsApp: five in 15 minutes lock it (429 `locked`); a wrong one answers 401 with `tries_left`. The check and its
-        count are one, so guesses sent side by side cannot pass the lock, and a right PIN while locked is refused. Limited
-        per person and per address. 409 with no PIN set.'
-      security:
-      - sessionCookie: []
-        csrfHeader: []
-      - sessionToken: []
-      - apiKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [pin]
-              properties:
-                pin:
-                  type: string
-      responses:
-        '200':
-          description: Proved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DeviceProved'
-        default:
-          $ref: '#/components/responses/Error'
   /v1/auth/second-proof/password:
     post:
       operationId: secondProofPassword
@@ -25317,8 +26123,9 @@ paths:
       - Authentication
       summary: Prove it is you with your password
       description: 'The person''s password proves the device this session is on, where it is one of their `ways`
-        (`password`: set, usable in a business of theirs, on a confirmed email where this server sends email; 409
-        otherwise). Limited as signing in is; 401 for a wrong password.'
+        (`password`: set, usable in a business of theirs, and chosen by the person or on a confirmed email where this
+        server sends email; 409 otherwise). Limited as signing in is; 401 `password_wrong` for a wrong password (the
+        session goes on).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -25621,6 +26428,8 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                preview:
+                  $ref: '#/components/schemas/LinkPreviewChoice'
                 text:
                   type: string
                   maxLength: 4000
@@ -25646,6 +26455,46 @@ paths:
                 $ref: '#/components/schemas/PersonMessage'
         '200':
           description: The message already sent with this client_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/messages/{message}:
+    patch:
+      operationId: editMyChatMessage
+      tags:
+      - You
+      summary: Edit a message you sent to a business
+      description: 'The words of a text, or a file''s caption, changed by the person who sent it, within 30 minutes of sending (docs/spec/chat-previews-and-editing.md §3). `edits` is the count of edits the message had when the client showed it: behind it, the answer is 409 `{stale: true}` (edited since on another device). Refused with 403 `{not_editable: reason}`: `not_yours`, `too_old`, `card`, `money`, `taskiem_acted`, `deleted`, `forwarded` or `voice`; 422 for words a new message could not have. Every copy changes at once, with its link preview made again when the first link changed; nobody is notified and the chat does not move up the list. Your copy and the business''s change; a message the business read an order from keeps its words (`taskiem_acted`), and one sent on WhatsApp cannot be changed here (`elsewhere`).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEdit'
+      responses:
+        '200':
+          description: The message as it is now
           content:
             application/json:
               schema:
@@ -25727,6 +26576,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: preview
+        in: query
+        required: false
+        description: "1: the picture of the file's PDF's first page (a WebP, 640 pixels wide), drawn now for an older PDF that has none; 404 for any other file, or a PDF with no picture"
+        schema:
+          type: string
+          enum: ['1']
+      - name: view
+        in: query
+        required: false
+        description: "1: a PDF to read inside Taskiem's viewer: inline, with Content-Security-Policy sandbox; every other file stays a download"
+        schema:
+          type: string
+          enum: ['1']
       responses:
         '200':
           description: The file
@@ -25756,6 +26619,93 @@ paths:
                 type: string
                 format: binary
             audio/mp4:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/msword:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-excel:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-powerpoint:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.presentationml.presentation:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.text:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.spreadsheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.presentation:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/previews/{message}:
+    get:
+      operationId: personPreviewImage
+      tags:
+      - You
+      summary: The picture of a message's link preview
+      description: >-
+        Your own copy of the picture, in your chat with a business.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The picture, a JPEG or a PNG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
               schema:
                 type: string
                 format: binary
@@ -26636,11 +27586,15 @@ paths:
       description: 'Businesses the public may find in Discover (taskiem-for-everyone §10): by name, what they sell (`q`:
         "rice", "hair", "cakes"; each word must match the start of a word of the listing, as typed or as a singular:
         "cakes" finds "cake", "dresses" finds "dress", "buses" finds "bus"), `area` (the start of a word of the listing''s
-        area: "ikeja" finds "Ikeja GRA") and `category` (a key of GET /v1/discover/categories). Words that are all left
+        area: "ikeja" finds "Ikeja GRA") and `categories` (keys of GET /v1/discover/categories, up to 13: a listing in any of them; a listing is in the
+        category its Discover settings chose, else in each its profile picked; `category`, one key, is still taken
+        beside them for older apps). Each word also matches everyday words for the listing''s categories
+        ("restaurant" finds Food and drinks, "salon" Beauty and personal care). Words that are all left
         out ("the", "near me", single letters) find nothing. With `near`, the person''s place for this search only, the
         nearest businesses that gave a place come first, each with `km`. A POST so the place travels in the body: nothing
-        of a search is kept or logged. Only businesses listed in Discover with a category, an area, a photo and hours,
-        not hidden. A number that could be a phone finds nothing. 20 a page (`offset`, 0 to 200, else 400; `more` is true
+        of a search is kept or logged. Every business listed in Discover (findable in Explore or listed there, and
+        not turned off) that is not hidden, with what it has: `photo` is `{}` without one (show its initials),
+        `category` and `area` are "" without, `line` is "" without hours. A number that could be a phone finds nothing. 20 a page (`offset`, 0 to 200, else 400; `more` is true
         only while another page waits within 200). Each result keeps `line`, the hours line under its name. A personal
         session reaches it, and so does a business session for its person; API keys are refused (403). 30 searches a
         minute per person (429).'
@@ -26664,6 +27618,13 @@ paths:
                   maxLength: 80
                 category:
                   type: string
+                  description: One category's key (older apps); taken with categories
+                categories:
+                  type: array
+                  maxItems: 13
+                  items:
+                    type: string
+                  description: Categories' keys; a listing in any of them
                 near:
                   type: object
                   required: [lat, lng]
@@ -26822,9 +27783,10 @@ paths:
       - Customers
       summary: The business's listing in Discover
       description: '"Found by the public in the Taskiem app" (taskiem-for-everyone §10): whether the business is listed
-        (`listed`: its own choice `chosen`, else the `default`, on with a published storefront; never for a workflows
-        workspace), what the listing lacks to be shown (`missing`: `category`, `area`, `photo`, `hours`, and
-        `missing_line` in words), whether it is shown, why not when it is hidden (`hidden`: `removed` by Taskiem''s
+        (`listed`: its own choice `chosen`, else the `default`, on while the business is findable in Explore or its
+        storefront is published; never for a workflows workspace), what the listing could still add so customers see
+        more (`missing`: `category`, `area`, `photo`, `hours`, and `missing_line`, a suggestion in words; a listing is
+        shown without them), whether it is shown, why not when it is hidden (`hidden`: `removed` by Taskiem''s
         moderators with `removed_note`, `reported` by several people until a moderator looks, `suspended` with its
         page), why it has no Chat button (`chat_off`: `orders_off` or `chats_off`), and the listing as it shows. Reading
         it writes the listing to the index again.'
@@ -28447,6 +29409,8 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                preview:
+                  $ref: '#/components/schemas/LinkPreviewChoice'
                 text:
                   type: string
                   maxLength: 16000
@@ -28588,6 +29552,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: preview
+        in: query
+        required: false
+        description: "1: the picture of the file's PDF's first page (a WebP, 640 pixels wide), drawn now for an older PDF that has none; 404 for any other file, or a PDF with no picture"
+        schema:
+          type: string
+          enum: ['1']
+      - name: view
+        in: query
+        required: false
+        description: "1: a PDF to read inside Taskiem's viewer: inline, with Content-Security-Policy sandbox; every other file stays a download"
+        schema:
+          type: string
+          enum: ['1']
       responses:
         '200':
           description: The file
@@ -28597,6 +29575,117 @@ paths:
                 type: string
                 format: binary
             application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/msword:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-excel:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-powerpoint:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.presentationml.presentation:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.text:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.spreadsheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.presentation:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/previews/{message}:
+    get:
+      operationId: groupPreviewImage
+      tags:
+      - People
+      summary: The picture of a group message's link preview
+      description: >-
+        The group's sealed copy of the picture, opened, for a member who sees the message.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The picture, a JPEG or a PNG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
               schema:
                 type: string
                 format: binary
@@ -28681,6 +29770,45 @@ paths:
       responses:
         '204':
           description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: editGroupMessage
+      tags:
+      - People
+      summary: Edit a message you sent to a group
+      description: 'The words of a text, or a file''s caption, changed by the person who sent it, within 30 minutes of sending (docs/spec/chat-previews-and-editing.md §3). `edits` is the count of edits the message had when the client showed it: behind it, the answer is 409 `{stale: true}` (edited since on another device). Refused with 403 `{not_editable: reason}`: `not_yours`, `too_old`, `card`, `money`, `taskiem_acted`, `deleted`, `forwarded` or `voice`; 422 for words a new message could not have. Every copy changes at once, with its link preview made again when the first link changed; nobody is notified and the chat does not move up the list. While you are in the group. `mentions` (optional) are the members it mentions now, by id (only @ mentions exist in groups). Sealed again under the group''s key; no audit entry is written.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupMessageEdit'
+      responses:
+        '200':
+          description: The message as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMessage'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/groups/{id}/messages/{message}/info:
@@ -30206,6 +31334,8 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                preview:
+                  $ref: '#/components/schemas/LinkPreviewChoice'
                 text:
                   type: string
                   maxLength: 4000
@@ -30334,6 +31464,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: preview
+        in: query
+        required: false
+        description: "1: the picture of the file's PDF's first page (a WebP, 640 pixels wide), drawn now for an older PDF that has none; 404 for any other file, or a PDF with no picture"
+        schema:
+          type: string
+          enum: ['1']
+      - name: view
+        in: query
+        required: false
+        description: "1: a PDF to read inside Taskiem's viewer: inline, with Content-Security-Policy sandbox; every other file stays a download"
+        schema:
+          type: string
+          enum: ['1']
       responses:
         '200':
           description: The file
@@ -30363,6 +31507,93 @@ paths:
                 type: string
                 format: binary
             audio/mp4:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/msword:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-excel:
+              schema:
+                type: string
+                format: binary
+            application/vnd.ms-powerpoint:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.presentationml.presentation:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.text:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.spreadsheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.oasis.opendocument.presentation:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/people/{id}/previews/{message}:
+    get:
+      operationId: peoplePreviewImage
+      tags:
+      - People
+      summary: The picture of a message's link preview
+      description: >-
+        Your own sealed copy of the picture, opened.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The picture, a JPEG or a PNG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
               schema:
                 type: string
                 format: binary
@@ -30447,6 +31678,45 @@ paths:
       responses:
         '204':
           description: Done
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: editPeopleMessage
+      tags:
+      - People
+      summary: Edit a message you sent
+      description: 'The words of a text, or a file''s caption, changed by the person who sent it, within 30 minutes of sending (docs/spec/chat-previews-and-editing.md §3). `edits` is the count of edits the message had when the client showed it: behind it, the answer is 409 `{stale: true}` (edited since on another device). Refused with 403 `{not_editable: reason}`: `not_yours`, `too_old`, `card`, `money`, `taskiem_acted`, `deleted`, `forwarded` or `voice`; 422 for words a new message could not have. Every copy changes at once, with its link preview made again when the first link changed; nobody is notified and the chat does not move up the list. Both copies are sealed again, each under its owner''s key, and searched by the new words only; no audit entry is written.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEdit'
+      responses:
+        '200':
+          description: The message as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleMessage'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/people/{id}/messages/{message}/paid:
@@ -31552,7 +32822,10 @@ paths:
                 properties:
                   sent_via:
                     type: string
-                    enum: [whatsapp, sms]
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
                   expires_in:
                     type: integer
         default:
@@ -32718,6 +33991,132 @@ paths:
           $ref: '#/components/responses/NoContent'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/fingerprint:
+    get:
+      operationId: getMeFingerprint
+      tags:
+      - Account
+      summary: Your phones that pay by fingerprint
+      description: 'The person''s phones with a fingerprint key (docs/spec/fingerprint-key.md), never the keys; the fingerprint''s limits and what it may still pay today; and `proofs`, the ways they can prove turning it on (`passkey`, `totp`, `pin`, `code` to their phone).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeFingerprint'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addMeFingerprint
+      tags:
+      - Account
+      summary: Pay by fingerprint on this phone
+      description: 'Keeps this phone''s public key (an ECDSA P-256 key made in its secure hardware, usable only after its fingerprint or face check; DER SubjectPublicKeyInfo, base64) for the person and this phone (`device.id`, the app''s install), replacing its earlier one. Proved as setting the PIN is: a passkey (asked for `account.reauth` / `fingerprint.add`), an authenticator code, the PIN (wrong tries counted with every use of it) or the code from POST /v1/me/fingerprint/code. Otherwise 403 `proof_needed` with `reauth` (the ways to prove); 401 `code_wrong` for a wrong code. A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [public_key, device]
+              properties:
+                public_key: {type: string}
+                device:
+                  type: object
+                  additionalProperties: false
+                  required: [id, name, platform]
+                  properties:
+                    id: {type: string, format: uuid}
+                    name: {type: string}
+                    platform: {type: string, enum: [android, ios]}
+                passkey: {type: object}
+                totp: {type: string}
+                pin: {type: string}
+                code: {type: string}
+      responses:
+        '201':
+          description: On for this phone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device]
+                properties:
+                  device:
+                    $ref: '#/components/schemas/FingerprintDevice'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/fingerprint/code:
+    post:
+      operationId: fingerprintCode
+      tags:
+      - Account
+      summary: A code to your phone, to turn on paying by fingerprint
+      description: 'A one-time code to the person''s verified phone number (its own purpose), by WhatsApp or SMS. 409 when they have no phone number; 429 for too many codes.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                via: {type: string, enum: [whatsapp, sms]}
+      responses:
+        '202':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent_via, expires_in]
+                properties:
+                  sent_via: {type: string, enum: [whatsapp, sms, taskiem_chat, test]}
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
+                  expires_in: {type: integer}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/fingerprint/{id}:
+    delete:
+      operationId: removeMeFingerprint
+      tags:
+      - Account
+      summary: Stop paying by fingerprint on a phone
+      description: No proof needed (it only takes a way to pay away). 404 when it is not one of the person's. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Removed
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/terms:
     post:
       operationId: answerTerms
@@ -32849,7 +34248,11 @@ paths:
       tags:
       - Account
       summary: Change or set the password
-      description: Ends the person's other sessions.
+      description: 'Ends the person''s other sessions. With a password, `current_password`; without one, a passkey or
+        authenticator code. Someone with no factor at all, signed in by a code to their phone or chat within the last
+        minutes, sets their first password with nothing more: it is then a way to prove a new device
+        (docs/spec/taskiem-for-everyone.md §5.4), and the device it was set on, let in without one, counts as proved.
+        A single sign-on account gets none (403).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33412,7 +34815,7 @@ paths:
       tags:
       - Account
       summary: Your PIN
-      description: 'The person''s one PIN (it approves on WhatsApp and pays within its limit). `pays_from`: when it may pay; `change_without`: it may be set now without a passkey (none set yet, or signed in moments ago), and then pays 24 hours on.'
+      description: 'The person''s one four-digit PIN (it approves on WhatsApp and pays within its limits). `ways`: what may confirm setting or changing it now (`code` to the phone `code_to`, `passkey`, `totp`); `renew`: the last PIN was removed when PINs became four digits, and none is set since.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -33431,7 +34834,7 @@ paths:
       tags:
       - Account
       summary: Set or change your PIN
-      description: 'Six digits, not one repeated nor a run. With a passkey (asked for `account.reauth` / `pin.set`) or an authenticator code it pays at once; without, it may be set only as a first PIN (at sign-up) or moments after signing in again, and pays 24 hours on. Otherwise 403 `proof_needed` with `reauth` (the ways to prove). A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited.'
+      description: 'Four digits, not one repeated nor a run. Confirmed by a `code` from POST /v1/me/pin/code, a passkey (asked for `account.reauth` / `pin.set`) or an authenticator code; it pays at once. Otherwise 403 `proof_needed` with `reauth` (the ways to prove); a wrong or expired code 401 `code_wrong`, too many 429 `locked`. A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited (`pin.set`, with `via`).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33447,6 +34850,7 @@ paths:
               required: [pin]
               properties:
                 pin: {type: string}
+                code: {type: string}
                 passkey: {type: object}
                 totp: {type: string}
       responses:
@@ -33472,6 +34876,51 @@ paths:
       responses:
         '204':
           description: Removed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/pin/code:
+    post:
+      operationId: mePinCode
+      tags:
+      - Account
+      summary: Ask for a code to set your PIN
+      description: 'A six-digit code to the account''s phone (by WhatsApp, else SMS; `via: "sms"` asks for SMS), good only for setting or changing the PIN (PUT /v1/me/pin {code}), for 10 minutes. 409 `no_phone` for an account with no phone (it confirms with its passkey); 429 as other codes are limited; 403 for an API key. A personal session reaches it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                via:
+                  type: string
+                  enum: [whatsapp, sms]
+      responses:
+        '202':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sent_via, expires_in, code_to]
+                properties:
+                  sent_via:
+                    type: string
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
+                  expires_in:
+                    type: integer
+                  code_to:
+                    type: string
+                    description: The phone the code went to, masked
         default:
           $ref: '#/components/responses/Error'
   /v1/me/whatsapp/pin:
@@ -33500,7 +34949,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/WhatsAppPin'
         '400':
-          description: Not six digits, or too easy to guess.
+          description: Not four digits, or too easy to guess.
           content:
             application/json:
               schema:
@@ -39915,7 +41364,10 @@ paths:
       description: |
         Starts a run of the withdrawal workflow for the amount, to the kept bank account; nothing is paid until the approval rule's
         approvers approve. The Idempotency-Key (one is made when it is left out) is the payment's key: asking again with it answers
-        the same run and never pays twice.
+        the same run and never pays twice. A person confirms it (the founder, 2 December 2026): with their PIN (the phone's pad;
+        wrong PINs count with every other PIN try, five in 15 minutes lock it: 403 pin_wrong, pin_locked, no_pin), or a passkey or
+        authenticator code for the step-up receive_money.withdraw on the business. With none, 403 step_up required names the ways
+        the person has (pin first) with its operation and target. An API key is not asked: the approval rule holds what it starts.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -39942,6 +41394,16 @@ paths:
                   type: integer
                   format: int64
                   minimum: 100
+                pin:
+                  type: string
+                  description: The person's PIN, typed in the app's own pad
+                totp:
+                  type: string
+                  description: An authenticator code, for the step-up receive_money.withdraw
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.withdraw on the business
       responses:
         '201':
           description: The withdrawal's run.
@@ -45940,7 +47402,7 @@ components:
           $ref: '#/components/schemas/SecondProofWays'
         tries_left:
           type: integer
-          description: A wrong chat PIN (POST /v1/auth/second-proof/pin, 401) leaves this many tries before the lock.
+          description: A wrong PIN (401, paying or approving) leaves this many tries before the lock.
         locked:
           type: boolean
       additionalProperties: true
@@ -47222,16 +48684,14 @@ components:
     SecondProofWays:
       type: object
       description: 'The second proofs a person could give (docs/spec/taskiem-for-everyone.md §5.4): `passkey` (POST
-        /v1/auth/second-proof/passkey), `email` (a link to their real email, confirmed or not), `pin` (the chat PIN), and
-        `password` (POST /v1/auth/second-proof/password: set, usable in a business of theirs, on a confirmed email where
-        this server sends email).'
-      required: [passkey, email, pin, password]
+        /v1/auth/second-proof/passkey), `email` (a link to their real email, confirmed or not), and `password` (POST
+        /v1/auth/second-proof/password: set, usable in a business of theirs, and chosen by the person or on a confirmed
+        email where this server sends email). The PIN is for paying and approving only, never a second proof.'
+      required: [passkey, email, password]
       properties:
         passkey:
           type: boolean
         email:
-          type: boolean
-        pin:
           type: boolean
         password:
           type: boolean
@@ -47292,8 +48752,6 @@ components:
                   type: boolean
                 email:
                   type: boolean
-                pin:
-                  type: boolean
                 password:
                   type: boolean
         user:
@@ -47319,6 +48777,16 @@ components:
             email_placeholder:
               type: boolean
               description: The sign-in name receives no mail (an account made in chat); the web app offers Add your email.
+            needs_sign_in_way:
+              type: boolean
+              description: 'The person is in a business and has no way to prove a new device is theirs (no passkey, email
+                or password; the PIN is not one, docs/spec/taskiem-for-everyone.md §5.4): a sign-in by a code to their
+                phone or chat lets them in from any device, so the apps ask them to add one (on Today and Account).'
+            sign_in_way_step:
+              type: boolean
+              description: 'The person has no such way and their account is new to the apps (made since 25 November 2026,
+                or never opened on a phone or browser before): the apps ask for one as a step, which cannot be skipped
+                before a business is entered or started. Others are reminded instead.'
         totp:
           type: boolean
           description: Whether an authenticator is enrolled.
@@ -52320,14 +53788,26 @@ components:
     MePin:
       type: object
       additionalProperties: false
-      required: [set, change_without]
+      required: [set, digits, ways]
       properties:
         set: {type: boolean}
         set_at: {type: string, format: date-time}
         locked_until: {type: string, format: date-time}
-        pays_from: {type: string, format: date-time}
-        change_without: {type: boolean}
-        change_without_until: {type: string, format: date-time}
+        digits:
+          type: integer
+          description: How many digits a PIN is (4)
+        ways:
+          type: array
+          description: What may confirm setting or changing the PIN now
+          items:
+            type: string
+            enum: [code, passkey, totp]
+        code_to:
+          type: string
+          description: The phone a code goes to, masked; only with `code` among the ways
+        renew:
+          type: boolean
+          description: The last PIN was removed when PINs became four digits, and none is set since
     StaffPayAccount:
       type: object
       description: The saved account payments to a staff member go to (outside payroll), masked
@@ -52342,6 +53822,33 @@ components:
         linked_by: {type: string}
         linked_by_name: {type: string}
         linked_at: {type: string, format: date-time}
+    FingerprintDevice:
+      type: object
+      additionalProperties: false
+      description: A phone that pays by fingerprint
+      required: [id, device_id, name, platform, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        device_id: {type: string, format: uuid}
+        name: {type: string}
+        platform: {type: string, enum: [android, ios]}
+        created_at: {type: string, format: date-time}
+        last_used_at: {type: string, format: date-time}
+    MeFingerprint:
+      type: object
+      additionalProperties: false
+      required: [devices, one_kobo, day_kobo, left_today_kobo, proofs]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/FingerprintDevice'
+        one_kobo: {type: integer, format: int64}
+        day_kobo: {type: integer, format: int64}
+        left_today_kobo: {type: integer, format: int64}
+        proofs:
+          type: array
+          items: {type: string, enum: [passkey, totp, pin, code]}
     PayLimit:
       type: object
       additionalProperties: false
@@ -53383,7 +54890,7 @@ components:
           description: The business's own choice; null leaves it to the default.
         default:
           type: boolean
-          description: On with a published storefront.
+          description: On while the business is findable in Explore or its storefront is published.
         workspace:
           type: boolean
           description: A workflows workspace, never listed.
@@ -53399,13 +54906,17 @@ components:
           $ref: '#/components/schemas/DiscoverLocation'
         missing:
           type: array
+          description: What the listing could still add so customers see more; it is shown without them.
           items:
             type: string
             enum: [category, area, photo, hours]
         missing_line:
           type: string
+          description: The suggestion in words ("Add a photo and your hours so customers can see more.").
         shown:
           type: boolean
+          description: Listed and not hidden, so the public find it.
+
         hidden:
           type: string
           enum: [removed, reported, suspended]
@@ -53518,6 +55029,14 @@ components:
       additionalProperties: false
       required: [id, mine, kind, body, read_at, created_at]
       properties:
+        edited_at:
+          type: string
+          format: date-time
+          description: When its sender last changed its words; shown as "Edited" (docs/spec/chat-previews-and-editing.md §3).
+        edits:
+          type: integer
+          minimum: 0
+          description: How many times it was edited; an edit names the count it saw.
         id:
           type: string
           format: uuid
@@ -53535,6 +55054,8 @@ components:
           description: Who wrote it on the business's side (a first name), when someone did.
         card:
           $ref: '#/components/schemas/CustomerCard'
+        preview:
+          $ref: '#/components/schemas/LinkPreview'
         attachment:
           $ref: '#/components/schemas/ChatAttachment'
         offer:
@@ -53601,6 +55122,26 @@ components:
           type: integer
         name:
           type: string
+        pages:
+          type: integer
+          description: A PDF's page count, once its picture is drawn
+        protected:
+          type: boolean
+          description: A password-protected PDF (no page count, no picture)
+        preview:
+          type: string
+          enum: [ready, none, failed]
+          description: "The picture of a PDF's first page, from its file route with ?preview=1 - ready, none (a protected PDF) or failed; missing while it is drawn, and on files sent before pictures were drawn"
+        w:
+          type: integer
+          description: A photo's, or the PDF picture's, width in pixels
+        h:
+          type: integer
+          description: A photo's, or the PDF picture's, height in pixels
+        doc:
+          type: string
+          enum: [word, excel, powerpoint, opendocument, csv, text]
+          description: A document's family, for its icon
     ChatListItem:
       type: object
       additionalProperties: false
@@ -53797,6 +55338,14 @@ components:
       required: [id, group_id, mine, sender_id, sender, kind, body, created_at]
       description: One message of a group as a member sees it.
       properties:
+        edited_at:
+          type: string
+          format: date-time
+          description: When its sender last changed its words; shown as "Edited" (docs/spec/chat-previews-and-editing.md §3).
+        edits:
+          type: integer
+          minimum: 0
+          description: How many times it was edited; an edit names the count it saw.
         id:
           type: string
           format: uuid
@@ -53836,6 +55385,8 @@ components:
           $ref: '#/components/schemas/PeopleCard'
         location:
           $ref: '#/components/schemas/PeopleLocation'
+        preview:
+          $ref: '#/components/schemas/LinkPreview'
         attachment:
           $ref: '#/components/schemas/ChatAttachment'
         reply_to:
@@ -54500,6 +56051,14 @@ components:
       required: [id, mine, kind, body, read_at, created_at]
       description: One message of the person's copy of a people chat, opened.
       properties:
+        edited_at:
+          type: string
+          format: date-time
+          description: When its sender last changed its words; shown as "Edited" (docs/spec/chat-previews-and-editing.md §3).
+        edits:
+          type: integer
+          minimum: 0
+          description: How many times it was edited; an edit names the count it saw.
         id:
           type: string
           format: uuid
@@ -54515,6 +56074,8 @@ components:
           $ref: '#/components/schemas/PeopleCard'
         location:
           $ref: '#/components/schemas/PeopleLocation'
+        preview:
+          $ref: '#/components/schemas/LinkPreview'
         attachment:
           $ref: '#/components/schemas/ChatAttachment'
         reply_to:
@@ -55548,6 +57109,14 @@ components:
       additionalProperties: false
       required: [id, mine, kind, body, read_at, created_at]
       properties:
+        edited_at:
+          type: string
+          format: date-time
+          description: When its sender last changed its words; shown as "Edited" (docs/spec/chat-previews-and-editing.md §3).
+        edits:
+          type: integer
+          minimum: 0
+          description: How many times it was edited; an edit names the count it saw.
         id:
           type: string
           format: uuid
@@ -55561,8 +57130,13 @@ components:
           type: string
         sender_name:
           type: string
+        sender:
+          type: string
+          description: Who of the business sent a reply (a member's user id); Edit is offered to that member alone
         card:
           $ref: '#/components/schemas/CustomerCard'
+        preview:
+          $ref: '#/components/schemas/LinkPreview'
         attachment:
           $ref: '#/components/schemas/ChatAttachment'
         offer:
@@ -55713,11 +57287,139 @@ components:
                 type: string
               price_kobo:
                 type: integer
+    LinkPreview:
+      type: object
+      additionalProperties: false
+      required: [url, host, title]
+      description: >-
+        The first link's preview (docs/spec/chat-previews-and-editing.md §2), made by Taskiem's server when the message was sent
+        and kept with it. Its picture, when it has one, is Taskiem's own copy, at the chat's previews route; never the page's site.
+      properties:
+        url:
+          type: string
+        host:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        site:
+          type: string
+          description: The site's own name, when it gives one
+        taskiem:
+          type: string
+          enum: [order, invoice, payment, form, chat, store, link]
+          description: A link to Taskiem itself, not fetched as a page; shown as a plain card ("Taskiem · Order link")
+        image:
+          type: object
+          additionalProperties: false
+          required: [w, h]
+          description: The page's picture, its size; wide pictures go across the card, small or square ones in a square on the left
+          properties:
+            w:
+              type: integer
+            h:
+              type: integer
+    MessageEdit:
+      type: object
+      additionalProperties: false
+      required: [text, edits]
+      description: An edit of a sent message (docs/spec/chat-previews-and-editing.md §3).
+      properties:
+        text:
+          type: string
+          maxLength: 4000
+          description: The new words (or caption; may be empty for a file).
+        edits:
+          type: integer
+          minimum: 0
+          description: The count of edits the message had when the client showed it (`edits` on the message).
+    LinkMessageEdit:
+      type: object
+      additionalProperties: false
+      required: [text, edits]
+      description: An edit of a message to a linked business.
+      properties:
+        text:
+          type: string
+          maxLength: 4000
+        edits:
+          type: integer
+          minimum: 0
+        mentions:
+          type: array
+          maxItems: 10
+          description: "Its @ mentions of linked businesses now, each {kind: business, link}; left out, those still named in the words are kept. A # tag cannot be added by editing."
+          items:
+            type: object
+    GroupMessageEdit:
+      type: object
+      additionalProperties: false
+      required: [text, edits]
+      description: An edit of a group message.
+      properties:
+        text:
+          type: string
+          maxLength: 4000
+        edits:
+          type: integer
+          minimum: 0
+        mentions:
+          type: array
+          maxItems: 256
+          description: The members it mentions now; left out, those it mentioned are kept.
+          items:
+            type: string
+            format: uuid
+    LinkMessageEarlier:
+      type: object
+      additionalProperties: false
+      required: [id, edited_by, edited_at, message]
+      description: An earlier wording of a message, kept for the audit log.
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+          format: uuid
+        edited_by:
+          type: string
+          description: The member who changed it (their actor id).
+        edited_at:
+          type: string
+          format: date-time
+        words_before:
+          type: string
+        caption_before:
+          type: string
+    LinkPreviewChoice:
+      description: >-
+        What a message is sent with: the card the composer showed ({id}, from POST /v1/link-preview), or false when the person
+        closed it. Left out, the server makes the preview as the message is sent.
+      oneOf:
+      - type: boolean
+        enum: [false]
+      - type: object
+        additionalProperties: false
+        required: [id]
+        properties:
+          id:
+            type: string
+            maxLength: 64
     LinkMessage:
       type: object
       additionalProperties: false
       required: [id, link, mine, kind, created_at]
       properties:
+        edited_at:
+          type: string
+          format: date-time
+          description: When its sender last changed its words; shown as "Edited" (docs/spec/chat-previews-and-editing.md §3).
+        edits:
+          type: integer
+          minimum: 0
+          description: How many times it was edited; an edit names the count it saw.
         id:
           type: string
           format: uuid
@@ -55740,13 +57442,16 @@ components:
         sender_name:
           type: string
           description: The first name of the member who wrote it
+        sender:
+          type: string
+          description: Who of this business sent it (a member's user id, or a workflow or key), on this side's own messages only; Edit is offered to that member alone
         card:
           $ref: '#/components/schemas/LinkDocCard'
         attachment:
           type: object
           additionalProperties: false
           required: [kind, type, size]
-          description: A photo, a PDF or a voice note; GET /v1/link-chats/{link}/files/{id} streams it
+          description: A photo, a PDF, a document or a voice note; GET /v1/link-chats/{link}/files/{id} streams it
           properties:
             kind:
               type: string
@@ -55758,23 +57463,31 @@ components:
               format: int64
             name:
               type: string
+            pages:
+              type: integer
+              description: A PDF's page count, once its picture is drawn
+            protected:
+              type: boolean
+              description: A password-protected PDF (no page count, no picture)
+            preview:
+              type: string
+              enum: [ready, none, failed]
+              description: "The picture of a PDF's first page, from its file route with ?preview=1 - ready, none (a protected PDF) or failed; missing while it is drawn, and on files sent before pictures were drawn"
+            w:
+              type: integer
+              description: A photo's, or the PDF picture's, width in pixels
+            h:
+              type: integer
+              description: A photo's, or the PDF picture's, height in pixels
+            doc:
+              type: string
+              enum: [word, excel, powerpoint, opendocument, csv, text]
+              description: A document's family, for its icon
         forwarded:
           type: boolean
           description: Forwarded from another conversation
         preview:
-          type: object
-          additionalProperties: false
-          required: [url, host, title]
-          description: The first link's preview, fetched by the sender's side when it was sent
-          properties:
-            url:
-              type: string
-            host:
-              type: string
-            title:
-              type: string
-            description:
-              type: string
+          $ref: '#/components/schemas/LinkPreview'
         mentions:
           type: array
           maxItems: 10
@@ -55827,6 +57540,26 @@ components:
                   format: int64
                 name:
                   type: string
+                pages:
+                  type: integer
+                  description: A PDF's page count, once its picture is drawn
+                protected:
+                  type: boolean
+                  description: A password-protected PDF (no page count, no picture)
+                preview:
+                  type: string
+                  enum: [ready, none, failed]
+                  description: "The picture of a PDF's first page, from its file route with ?preview=1 - ready, none (a protected PDF) or failed; missing while it is drawn, and on files sent before pictures were drawn"
+                w:
+                  type: integer
+                  description: A photo's, or the PDF picture's, width in pixels
+                h:
+                  type: integer
+                  description: A photo's, or the PDF picture's, height in pixels
+                doc:
+                  type: string
+                  enum: [word, excel, powerpoint, opendocument, csv, text]
+                  description: A document's family, for its icon
         read_at:
           type: string
           format: date-time
@@ -56705,6 +58438,27 @@ components:
         credit_kobo:
           type: integer
           description: How much of the customer's credit this send counted towards the invoice
+    MoneyTotals:
+      type: object
+      description: "The Transactions page's totals: every movement the filter finds, not only the page. Naira only, as the Money page's summary counts them (each movement's latest status); money in another currency is counted in other_currencies and in no sum."
+      required: [count, in_settled_kobo, in_pending_kobo, out_settled_kobo, out_pending_kobo, fees_kobo, other_currencies]
+      properties:
+        count:
+          type: integer
+        in_settled_kobo:
+          type: integer
+        in_pending_kobo:
+          type: integer
+        out_settled_kobo:
+          type: integer
+        out_pending_kobo:
+          type: integer
+        fees_kobo:
+          type: integer
+          description: The fees of settled movements.
+        other_currencies:
+          type: integer
+          description: How many movements are in a currency other than naira.
     MoneyPart:
       type: object
       required: [amount_kobo]

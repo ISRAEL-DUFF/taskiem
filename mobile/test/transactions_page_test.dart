@@ -1,0 +1,374 @@
+// Transactions (docs/spec/transactions-page.md; the web's
+// pages/Transactions.tsx), as a phone bank's list: every payment in and
+// out, in one run with each row's day, in, out and net for what is shown; the
+// search always in view and Filters beside it (when, in or out, status,
+// account, matched), the filters on as chips with ✕ and Clear; more on a
+// tap; Export as a PDF statement or a CSV of exactly what is shown; one
+// transaction on its own page; and Money's own row to it.
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show ListMoneyEntriesResponseEntriesItem, MoneyTotals;
+import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/attachments.dart' show handOffFile;
+import 'package:taskiem/chat/chat_link_page.dart' show shareWords;
+import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
+import 'package:taskiem/chat/transactions_page.dart';
+import 'package:taskiem/chat/words.dart' show CardTone;
+import 'package:taskiem/main.dart';
+import 'package:taskiem/theme/theme.dart';
+
+import 'guidelines.dart';
+import 'looks.dart';
+import 'support.dart';
+
+// Wednesday 25 November 2026, 10:00 in Lagos.
+final _now = DateTime.utc(2026, 11, 25, 9);
+
+Map<String, dynamic> _row(String id, {required String kind, required String direction, int? amount, String status = 'settled', String? channel, String? reference, required String when, String? description, String? vendor, String? towards, bool toMatch = false, int? fee, int statuses = 1}) => {
+  'id': id,
+  'movement': id,
+  'kind': kind,
+  'direction': direction,
+  'amount_kobo': ?amount,
+  'fee_kobo': ?fee,
+  'status': status,
+  'channel': ?channel,
+  'reference': ?reference,
+  'when': when,
+  'description': ?description,
+  'vendor': ?vendor,
+  'towards': ?towards,
+  'to_match': toMatch,
+  'statuses': statuses,
+};
+
+final _first = [
+  _row('E1', kind: 'payment', direction: 'in', amount: 2500000, fee: 37500, channel: 'paystack/main', reference: 'P-1', when: '2026-11-25T08:00:00Z', towards: 'invoice INV-0104'),
+  _row('E2', kind: 'cash', direction: 'in', amount: 1234500, channel: 'cash', reference: 'Cash from Bisi', when: '2026-11-25T07:00:00Z', description: 'Cash from Bisi', toMatch: true),
+  _row('E3', kind: 'expense', direction: 'out', amount: 345600, channel: 'cash', reference: 'x', when: '2026-11-24T15:00:00Z', description: 'Diesel', vendor: 'Total'),
+];
+final _second = [
+  _row('E4', kind: 'payout', direction: 'out', amount: 4000000, status: 'reversed', channel: 'iswallet/taskiem', reference: 'T-1', when: '2026-11-20T10:00:00Z', statuses: 2),
+];
+
+final _totals = {
+  'count': 4,
+  'in_settled_kobo': 3734500,
+  'in_pending_kobo': 0,
+  'out_settled_kobo': 345600,
+  'out_pending_kobo': 50000,
+  'fees_kobo': 37500,
+  'other_currencies': 0,
+};
+
+final _detail = {
+  'revealed': false,
+  'payer': 'B•••',
+  'payer_account': '••6789',
+  'entry': {
+    ..._first.first,
+    'recorded_at': '2026-11-25T08:00:02Z',
+    'source': 'event',
+    'history': [
+      {'status': 'pending', 'kind': 'payment', 'amount_kobo': 2500000, 'at': '2026-11-25T08:00:02Z', 'source': 'event'},
+      {'status': 'settled', 'kind': 'payment', 'amount_kobo': 2500000, 'at': '2026-11-25T08:05:00Z', 'source': 'event'},
+    ],
+    'counts': [
+      {'what': 'invoice', 'id': 'I1', 'number': 'INV-0104', 'amount_kobo': 2500000},
+    ],
+  },
+};
+
+void main() {
+  setUpAll(loadFonts);
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+  }
+
+  test('the words of a row, the totals, the days and the filters', () {
+    final e1 = ListMoneyEntriesResponseEntriesItem.fromJson(_first[0]);
+    final e2 = ListMoneyEntriesResponseEntriesItem.fromJson(_first[1]);
+    final e3 = ListMoneyEntriesResponseEntriesItem.fromJson(_first[2]);
+    final e4 = ListMoneyEntriesResponseEntriesItem.fromJson(_second[0]);
+    expect(txTitle(description: e1.description, vendor: e1.vendor, kind: e1.kind), 'Payment');
+    expect(txTitle(description: null, vendor: 'Total', kind: 'expense'), 'Total');
+    expect(txAmount(amountKobo: 2500000, direction: 'in'), '+₦25,000');
+    expect(txAmount(amountKobo: 345600, direction: 'out'), '−₦3,456');
+    expect(txAmount(amountKobo: 5000, direction: 'in', currency: 'USD'), '+USD 50.00');
+    expect(txAmount(amountKobo: null, direction: 'in'), 'No amount');
+    expect(signedNaira(-120000), '−₦1,200');
+    expect(signedNaira(0), '₦0');
+    expect(txSub(e1, _now), 'Today 09:00 · Paystack (main) · P-1 · invoice INV-0104');
+    expect(txSub(e2, _now), 'Today 08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
+    expect(txSub(e3, _now), 'Yesterday 16:00 · Expense · Cash · x');
+    // Taskiem's own references never show; a payments account's do.
+    for (final r in ['entered:87a17496', 'sale:k', 'posting:p', 'chat:n', 'tnt:x', 'purchase:y', 'thing-sale:z', 'withdraw:w']) {
+      expect(shownReference(r), '', reason: r);
+    }
+    for (final r in ['P-1', 'T1234567890']) {
+      expect(shownReference(r), r);
+    }
+    expect(whereWords('iswallet/taskiem'), 'Taskiem wallet');
+    expect(txMoneyStatus('settled'), (word: 'Successful', tone: CardTone.lime));
+    expect(txMoneyStatus('pending'), (word: 'Pending', tone: CardTone.warn));
+    expect(txMoneyStatus('failed'), (word: 'Failed', tone: CardTone.danger));
+    expect(txMoneyStatus(e4.status), (word: 'Reversed', tone: CardTone.plain));
+    expect(txStatus(status: 'settled', toMatch: true, direction: 'in'), (word: 'To match', tone: CardTone.warn));
+    expect(txStatus(status: 'settled', toMatch: false, towards: 'invoice X', direction: 'in'), (word: 'Matched', tone: CardTone.lime));
+    expect(txStatus(status: 'settled', toMatch: false, direction: 'in'), (word: 'Not matched', tone: CardTone.plain));
+    expect(txStatus(status: 'pending', toMatch: false, direction: 'out'), (word: 'Pending', tone: CardTone.warn));
+    final days = txByDay([e1, e2, e3, e4], _now);
+    expect([for (final g in days) '${g.day} ${g.rows.length}'], ['Today 2', 'Yesterday 1', '20 Nov 2026 1']);
+    expect([for (final g in days) txNet(g.rows)], [3734500, -345600, 0], reason: 'a reversed payout is in no net');
+    final totals = MoneyTotals.fromJson(_totals);
+    final s = txSummary(totals);
+    expect((s.inWords, s.outWords, s.net, s.outLine, s.netLine), ('+₦37,345', '−₦3,456', '+₦33,889', '₦375 in fees', '4 transactions'));
+    expect(txAsideLine(totals), '₦500 out still pending');
+
+    // The filters: all time to start; each one a chip; the query shared by
+    // the list and the export.
+    const f = TxFilter();
+    expect(f.periodWordsAt(_now), 'All time');
+    expect(f.periodAt(_now), isNull);
+    expect(f.chipsAt(_now), isEmpty);
+    expect(f.queryAt(_now), isEmpty);
+    final g = f.copy(period: 'month', direction: 'out', status: 'pending', channel: 'iswallet/taskiem', matched: 'no', q: ' bisi ');
+    expect(g.chipsAt(_now), [('period', 'This month'), ('direction', 'Money out'), ('status', 'Pending'), ('channel', 'Taskiem wallet'), ('matched', 'Not matched')]);
+    expect(g.queryAt(_now), {'from': '2026-11-01', 'to': '2026-11-25', 'direction': 'out', 'status': 'pending', 'channel': 'iswallet/taskiem', 'matched': 'no', 'q': 'bisi'});
+    expect(g.without('status').status, '');
+    expect(g.without('period').period, 'all');
+    expect(g.cleared().queryAt(_now), {'q': 'bisi'}, reason: 'Clear all in the sheet keeps the words in the box');
+    expect(f.copy(period: 'custom', custom: (from: '2026-11-05', to: '2026-11-01')).problemAt(_now), 'The last day is on or after the first.');
+    expect(f.narrowed, isFalse);
+    expect(f.copy(q: '4,500').narrowed, isTrue);
+    expect(txPeriodFrom('today', (from: '2026-11-25', to: '2026-11-25')), (period: 'today', custom: null));
+    expect(txPeriodFrom('yesterday', (from: '2026-11-24', to: '2026-11-24')), (period: 'custom', custom: (from: '2026-11-24', to: '2026-11-24')));
+  });
+
+  Auth signIn(List<String> sent, {bool empty = false}) {
+    final f = Fixture('chats');
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+    final auth = f.auth(
+      also: (req) async {
+        final p = req.url.path;
+        if (req.method != 'GET') return null;
+        sent.add('GET $p ${req.url.query}');
+        final q = req.url.queryParameters;
+        if (p == '/v1/money/entries' && q['movements'] == 'true') {
+          if (q['cursor'] == 'c1') return ok({'entries': _second});
+          if (empty) return ok({'entries': [], 'totals': {..._totals, 'count': 0}, 'channels': ['cash']});
+          final rows = [
+            for (final r in _first)
+              if ((q['direction'] == null || r['direction'] == q['direction']) && (q['q'] == null || jsonEncode(r).toLowerCase().contains(q['q']!.toLowerCase()))) r,
+          ];
+          return ok({'entries': rows, if (rows.length == _first.length) 'next': 'c1', 'totals': _totals, 'channels': ['cash', 'iswallet/taskiem', 'paystack/main']});
+        }
+        if (p.startsWith('/v1/money/entries/')) return ok(q['reveal'] == 'true' ? {..._detail, 'revealed': true, 'payer': 'Bola Ade', 'payer_account': '0123456789'} : _detail);
+        if (p == '/v1/money/exports/log') return http.Response(q['format'] == 'pdf' ? '%PDF-1.4' : 'date,amount\n', 200, headers: {'content-type': q['format'] == 'pdf' ? 'application/pdf' : 'text/csv'});
+        if (p == '/v1/money/summary') return ok({'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'channels': [], 'invoices_paid': 0, 'invoices_paid_kobo': 0, 'leaks_opened': 0, 'leaks_opened_kobo': 0, 'leaks_open': 0, 'leaks_open_kobo': 0, 'recovered_kobo': 0, 'unit': 'hour', 'buckets': []});
+        return null;
+      },
+    );
+    return auth;
+  }
+
+  Future<List<String>> open(WidgetTester t, Widget Function(Auth a) home, {double height = 1600, TkMode mode = TkMode.light, bool empty = false}) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = Size(390, height);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <String>[];
+    final auth = signIn(sent, empty: empty);
+    await t.pumpWidget(TaskiemApp(mode: mode, home: home(auth)));
+    await settle(t);
+    return sent;
+  }
+
+  List<String> lists(List<String> sent) => [for (final s in sent) if (s.startsWith('GET /v1/money/entries ')) s.substring('GET /v1/money/entries '.length)];
+
+  testWidgets('the list: everything in one run, each row with its day, in, out and net; more on a tap', (t) async {
+    final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
+    expect(lists(sent).first, 'movements=true', reason: 'all time, as a bank’s list opens');
+    expect(find.text('₦37,345'), findsOneWidget, reason: 'money in, on the panel');
+    expect(find.text('₦3,456'), findsOneWidget, reason: 'money out, on the panel');
+    expect(find.text('−₦3,456'), findsWidgets, reason: 'Diesel');
+    expect(find.text('Net +₦33,889 · 4 transactions'), findsOneWidget, reason: 'the net');
+    expect(find.text('₦500 out still pending'), findsOneWidget);
+    // No day headings: each row says its own day.
+    expect(find.text('Today'), findsNothing);
+    expect(find.text('Yesterday'), findsNothing);
+    expect(find.textContaining('Today 09:00'), findsOneWidget);
+    expect(find.textContaining('Yesterday 16:00'), findsOneWidget);
+    expect(find.text('Cash from Bisi'), findsOneWidget);
+    expect(find.text('+₦12,345'), findsOneWidget);
+    expect(find.text('Successful'), findsWidgets);
+    expect(find.textContaining('To match'), findsOneWidget);
+    expect(find.bySemanticsLabel('Search transactions'), findsOneWidget);
+    expect(find.bySemanticsLabel('Filters: all transactions'), findsOneWidget);
+    await looks(t, 'transactions');
+    await snap(t, 'transactions');
+
+    await t.ensureVisible(find.text('Show more'));
+    await t.tap(find.text('Show more'));
+    await settle(t);
+    expect(lists(sent).last, 'movements=true&cursor=c1');
+    expect(find.text('Paid out'), findsOneWidget);
+    expect(find.text('Reversed'), findsOneWidget);
+    expect(find.text('Show more'), findsNothing);
+    expect(find.text('That is everything.'), findsOneWidget);
+  });
+
+  testWidgets('Filters: a date, in or out, a status and an account applied; chips with ✕; a search; Clear', (t) async {
+    final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
+    await t.tap(find.bySemanticsLabel('Filters: all transactions'));
+    await t.pumpAndSettle();
+    expect(find.text('All transactions'), findsOneWidget);
+    Finder inSheet(String label) => find.descendant(of: find.byType(TxFilterSheet), matching: find.bySemanticsLabel(label));
+    await t.tap(inSheet('This month'));
+    await t.tap(inSheet('Money out'));
+    await t.tap(inSheet('Pending'));
+    await t.pump();
+    expect(find.text('3 on'), findsOneWidget);
+    await t.ensureVisible(find.text('Taskiem wallet'));
+    await t.tap(find.text('Taskiem wallet'));
+    await t.pump();
+    await snap(t, 'transactions-filters');
+    await t.tap(find.text('Apply'));
+    await settle(t);
+    expect(lists(sent).last, 'movements=true&direction=out&channel=iswallet%2Ftaskiem&from=2026-11-01&to=2026-11-25&status=pending');
+    expect(find.bySemanticsLabel('Filters, 4 on'), findsOneWidget);
+    for (final chip in ['This month', 'Money out', 'Pending', 'Taskiem wallet']) {
+      expect(find.bySemanticsLabel('Remove $chip'), findsOneWidget, reason: chip);
+    }
+    expect(find.text('Diesel'), findsOneWidget);
+    expect(find.text('Cash from Bisi'), findsNothing);
+
+    // A chip's ✕ takes it off.
+    await t.tap(find.bySemanticsLabel('Remove Money out'));
+    await settle(t);
+    expect(lists(sent).last, 'movements=true&channel=iswallet%2Ftaskiem&from=2026-11-01&to=2026-11-25&status=pending');
+
+    // The search, kept as the filters change.
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('Search transactions')), matching: find.byType(EditableText)), 'bisi');
+    await t.pump(const Duration(milliseconds: 400));
+    await settle(t);
+    expect(lists(sent).last, endsWith('&q=bisi'));
+    expect(find.text('Cash from Bisi'), findsOneWidget);
+
+    // Clear: everything, the words too.
+    await t.tap(find.bySemanticsLabel('Clear the search and filters'));
+    await settle(t);
+    expect(lists(sent).last, 'movements=true');
+    expect(find.bySemanticsLabel('Filters: all transactions'), findsOneWidget);
+  });
+
+  testWidgets('Export: a PDF statement or a CSV of what the filters show, shared', (t) async {
+    final shared = <String>[];
+    final was = handOffFile;
+    handOffFile = (Uint8List bytes, String name, String type, Rect? from) async => shared.add('$name $type');
+    addTearDown(() => handOffFile = was);
+    final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, channel: 'iswallet/taskiem', now: () => _now));
+    await t.tap(find.bySemanticsLabel('Export these transactions'));
+    await t.pumpAndSettle();
+    expect(find.text('Only what the filters show'), findsOneWidget);
+    expect(find.text('Taskiem wallet'), findsWidgets);
+    await snap(t, 'transactions-export');
+    await t.tap(find.text('Share the statement'));
+    await settle(t);
+    expect(sent.last, 'GET /v1/money/exports/log from=2026-11-01&to=2026-11-25&channel=iswallet%2Ftaskiem&format=pdf', reason: 'this month for all time; the filters kept');
+    expect(shared.last, 'statement-2026-11-01-to-2026-11-25.pdf application/pdf');
+
+    await t.tap(find.bySemanticsLabel('Export these transactions'));
+    await t.pumpAndSettle();
+    await t.tap(find.descendant(of: find.byType(TxExportSheet), matching: find.bySemanticsLabel('Last month')));
+    await t.tap(find.text('CSV spreadsheet'));
+    await t.pump();
+    await t.tap(find.text('Share the CSV'));
+    await settle(t);
+    expect(sent.last, 'GET /v1/money/exports/log from=2026-10-01&to=2026-10-31&channel=iswallet%2Ftaskiem');
+    expect(shared.last, 'transactions-2026-10-01-to-2026-10-31.csv text/csv');
+  });
+
+  testWidgets('nothing found: the filters named, Clear filters', (t) async {
+    final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, period: 'last_month', channel: 'cash', now: () => _now), empty: true);
+    expect(find.text('No transactions match'), findsOneWidget);
+    expect(find.text('Last month · Cash'), findsOneWidget);
+    expect(find.text('MONEY IN'), findsNothing, reason: 'no sums of nothing');
+    await t.tap(find.text('Clear filters'));
+    await settle(t);
+    expect(lists(sent).last, 'movements=true');
+  });
+
+  testWidgets('one transaction: its amount and status, details, Copy reference and Share receipt, what it paid for, what happened', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    final words = <String>[];
+    final was = shareWords;
+    shareWords = (w) async => words.add(w);
+    addTearDown(() => shareWords = was);
+    final sent = await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E1', now: () => _now), height: 1500);
+    expect(sent.first, 'GET /v1/money/entries/E1 ');
+    expect(find.text('+₦25,000'), findsOneWidget);
+    expect(find.text('Successful'), findsWidgets);
+    expect(find.text('25 Nov 2026, 09:00'), findsOneWidget);
+    expect(find.text('P-1'), findsOneWidget);
+    expect(find.text('B••• · ••6789'), findsOneWidget);
+    expect(find.text('₦375'), findsOneWidget);
+    expect(find.text('Invoice INV-0104'), findsOneWidget);
+    expect(find.text('What happened'), findsOneWidget);
+    expect(find.textContaining('Told by the payments account'), findsOneWidget);
+    await looks(t, 'transaction');
+    await snap(t, 'transaction');
+    await t.tap(find.text('Copy reference'));
+    await t.pump();
+    expect(copied, 'P-1');
+    expect(find.text('Reference copied'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    await t.tap(find.text('Share receipt'));
+    await t.pump();
+    expect(words.single, startsWith('Money in: +₦25,000\nPayment\nSuccessful\n25 Nov 2026, 09:00\nReference: P-1\nPaystack (main)'));
+    await t.ensureVisible(find.text('Show who paid'));
+    await t.tap(find.text('Show who paid'));
+    await settle(t);
+    expect(sent.last, 'GET /v1/money/entries/E1 reveal=true');
+    expect(find.text('Bola Ade · 0123456789'), findsOneWidget);
+    expect(find.text('Show who paid'), findsNothing);
+  });
+
+  testWidgets('the Wallet tab: See all is every transaction', (t) async {
+    final sent = await open(t, (a) => WalletPage(auth: a, now: () => _now, tab: true), height: 3200);
+    await t.tap(find.bySemanticsLabel('See all transactions'));
+    await settle(t);
+    expect(lists(sent).last, 'movements=true');
+    expect(find.text('Cash from Bisi'), findsOneWidget);
+  });
+
+  testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
+    final auth = signIn([]);
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: MoneyTransactionsPage(auth: auth, now: () => _now)), drive: settle);
+    await expectLargeText(
+      t,
+      TaskiemApp(mode: TkMode.dark, home: MoneyTransactionsPage(auth: auth, now: () => _now)),
+      drive: (t) async {
+        await settle(t);
+        await t.tap(find.bySemanticsLabel('Filters: all transactions'));
+        await t.pumpAndSettle();
+      },
+    );
+    await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: MoneyTransactionPage(auth: auth, id: 'E1', now: () => _now)), drive: settle);
+  });
+}

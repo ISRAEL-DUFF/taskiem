@@ -357,7 +357,7 @@ func (s *Server) confirmBatch(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpBatch, "batch:"+id.String(), "Payments", "paying")
+	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpBatch, "batch:"+id.String(), "Payments", "paying", nil)
 	if !ok {
 		return
 	}
@@ -533,7 +533,7 @@ func (s *Server) approveBatch(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusConflict, "changed", "What waits changed since it was shown: look at it again."))
 		return
 	}
-	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpApprove, "batch:"+id.String(), "Approvals", "approving payments")
+	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpApprove, "batch:"+id.String(), "Approvals", "approving payments", nil)
 	if !ok {
 		return
 	}

@@ -9,15 +9,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/addresses.dart';
+import 'package:taskiem/chat/discover.dart' show hoursAfterMark;
 import 'package:taskiem/chat/discover_settings.dart';
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/chat/shop.dart' show ShopBag;
 
 import 'my_chats_test.dart' show Api, answer, at, chat, conversation, drain, openChat, phone, press, settle, typeIn;
 import 'guidelines.dart';
 import 'support.dart' show loadFonts;
+import 'looks.dart';
 
 Map<String, dynamic> order({
   String ref = 'MK-1042',
@@ -95,7 +98,7 @@ void main() {
     await press(t, find.text('Orders').first);
     expect(find.text('No orders yet'), findsOneWidget);
     await press(t, find.text('Discover').first);
-    expect(find.text('No businesses found'), findsOneWidget);
+    expect(find.text('No businesses in Discover yet'), findsOneWidget, reason: 'nothing asked and nothing listed: said plainly');
     await drain(t);
   });
 
@@ -196,6 +199,42 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Discover: a business found only through Explore shows with what it has (no photo, category, area or hours)', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/me/orders'] = (_) => {'orders': <Object>[], 'next': null, 'waiting_count': 0};
+    api.routes['GET /v1/discover/categories'] = (_) => {'categories': <Object>[]};
+    api.routes['POST /v1/discover/search'] = (_) => {
+      'results': [
+        {'business': 'b5', 'name': 'Dayo Cement Depot', 'photo': <String, dynamic>{}, 'category': '', 'category_name': '', 'area': '', 'open_now': false, 'line': '', 'can_chat': true},
+      ],
+      'more': false,
+    };
+    api.routes['GET /v1/discover/b5'] = (_) => {
+      'business': 'b5',
+      'name': 'Dayo Cement Depot',
+      'category_name': '',
+      'photos': <Object>[],
+      'hours': {'days': List.filled(7, null)},
+      'open_now': false,
+      'line': '',
+      'can_chat': true,
+      'has_shop': false,
+      'has_book': false,
+    };
+    await openYou(t, api);
+    await press(t, find.text('Discover').first);
+    expect(find.text('Dayo Cement Depot'), findsOneWidget);
+    expect(find.text('DC'), findsOneWidget, reason: 'no photo: its initials');
+    expect(find.text('Closed now'), findsNothing, reason: 'no hours: no open or closed mark');
+    expect(find.text('Open now'), findsNothing);
+    await press(t, find.text('Dayo Cement Depot'));
+    expect(find.text('Closed now'), findsNothing, reason: 'the profile: no hours, no pill');
+    expect(find.text('Opening hours'), findsNothing, reason: 'no week of "Closed"');
+    expect(find.bySemanticsLabel('Chat with Dayo Cement Depot'), findsWidgets);
+    await drain(t);
+  });
+
   testWidgets('Discover: categories, a search and more, too fast said plainly, Chat from a row', (t) async {
     phone(t);
     final api = you();
@@ -221,22 +260,37 @@ void main() {
     await press(t, find.text('Discover').first);
     expect(api.body(api.sent('POST', '/v1/discover/search').first), <String, dynamic>{});
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
-    expect(find.text('Food and drinks · Yaba\nOpen now, closes at 18:00'), findsOneWidget, reason: 'the hours line under the category and area');
+    expect(find.text('Food and drinks · Yaba\nCloses at 18:00'), findsOneWidget, reason: 'the hours line under the category and area, Open now at the end');
     expect(find.text('Open now'), findsOneWidget);
     expect(find.text('Closed now'), findsOneWidget);
     expect(find.bySemanticsLabel('Chat with Bola Stores'), findsNothing, reason: 'not taking chats');
+    await looks(t, 'discover-tab');
 
     await press(t, find.text('Show more businesses'));
     expect(api.body(api.sent('POST', '/v1/discover/search').last), {'offset': 2}, reason: 'after the results given');
     expect(find.text('Zainab Cakes'), findsOneWidget);
 
+    // Filters: the categories in a sheet, several at once, in the list's
+    // order; the ones chosen as chips with ✕, paged through by Show more.
+    expect(find.text('Beauty and personal care'), findsNothing, reason: 'no row of chips that scrolls sideways');
+    await press(t, find.bySemanticsLabel('Filters: all categories'));
+    expect(find.text('All categories'), findsOneWidget);
     await press(t, find.text('Beauty and personal care'));
-    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'category': 'beauty'});
+    await press(t, find.text('Food and drinks'));
+    expect(find.text('2 chosen'), findsOneWidget);
+    await press(t, find.text('Show businesses'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food', 'beauty']});
+    expect(find.bySemanticsLabel('Filters, 2 on'), findsOneWidget);
+    await press(t, find.text('Show more businesses'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food', 'beauty'], 'offset': 2}, reason: 'the next page of the same filters');
+    await press(t, find.bySemanticsLabel('Remove Food and drinks'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['beauty']});
+    expect(find.bySemanticsLabel('Remove Beauty and personal care'), findsOneWidget);
 
     await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'rice');
     await settle(t);
     await settle(t);
-    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'q': 'rice', 'category': 'beauty'});
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'q': 'rice', 'categories': ['beauty']});
 
     fast = true;
     await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');
@@ -304,6 +358,7 @@ void main() {
     expect(find.bySemanticsLabel('Our jollof'), findsOneWidget);
     expect(find.text('09:00–18:00'), findsOneWidget);
     expect(find.text('3 Montgomery Road, Yaba'), findsOneWidget);
+    await looks(t, 'discover-profile');
     await press(t, find.text('Open in your map'));
     expect(opened, [Uri.parse('https://maps.example/mk')]);
 
@@ -360,6 +415,7 @@ void main() {
     final added = api.body(api.sent('POST', '/v1/me/addresses').last);
     expect(added, {'label': 'Work', 'line': '5 Broad Street', 'area': '', 'landmark': '', 'phone': '08031234567', 'default': true});
     expect(find.text('Work'), findsOneWidget);
+    await looks(t, 'saved-addresses');
 
     await press(t, find.text('Work'));
     await press(t, find.text('Delete'));
@@ -406,8 +462,11 @@ void main() {
     Future<void> toCheck() async {
       await press(t, find.bySemanticsLabel('Chat tools'));
       await press(t, find.text('Their shop'));
-      await press(t, find.bySemanticsLabel('One more Jollof rice'));
-      await press(t, find.text('Review order'));
+      // The shop's screens (shop.dart): into the bag, then its checkout.
+      ShopBag.of('c1').clear();
+      await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+      await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+      await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
     }
 
     await openChat(t, api);
@@ -456,8 +515,8 @@ void main() {
       'category': category,
       'hours': hours,
       'missing': category == null ? ['category'] : <String>[],
-      'missing_line': category == null ? 'Customers can\'t find you in Discover until you add a category.' : null,
-      'shown': listed && category != null && !hidden,
+      'missing_line': category == null ? 'Add your category so customers can see more.' : null,
+      'shown': listed && !hidden, // shown without a category (00810)
       'hidden': hidden ? 'reported' : null,
       'chat_off': 'orders_off',
       'listing': {
@@ -488,9 +547,10 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
     await settle(t);
-    expect(find.text('Customers can\'t find you in Discover until you add a category.'), findsOneWidget);
+    expect(find.text('Add your category so customers can see more.'), findsOneWidget);
     expect(find.text('Your Orders area is off, so your listing shows without Chat.'), findsOneWidget);
     expect(find.text('Their shop'), findsOneWidget, reason: 'the listing\'s preview');
+    await looks(t, 'discover-settings');
 
     await press(t, find.text('Category'));
     await press(t, find.text('Food and drinks'));
@@ -537,6 +597,9 @@ void main() {
   });
 
   test('where a listing stands, in words', () {
+    expect(hoursAfterMark('Open now, closes at 18:00', true), 'Closes at 18:00');
+    expect(hoursAfterMark('Closed now. Opens tomorrow at 09:00', false), 'Opens tomorrow at 09:00');
+    expect(hoursAfterMark('Open 24 hours', true), 'Open 24 hours');
     expect(discoverHiddenWords('removed'), 'Taskiem’s moderators took your listing out of Discover.');
     expect(discoverChatOffWords('chats_off'), 'You aren’t taking chats in the app, so your listing shows without Chat.');
     expect(discoverHiddenWords(null), isNull);

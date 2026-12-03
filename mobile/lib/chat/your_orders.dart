@@ -23,10 +23,10 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'book_sheet.dart' show lagosTime, whenLabel;
-import 'cards.dart' show CardPill;
 import 'door.dart';
 import 'my_chat.dart';
 import 'people_cards.dart' show shareWithPeople;
@@ -270,16 +270,13 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('FOUND WITH YOUR NUMBER', color: TkLook.of(context).orangeInk, icon: 'b-phone'),
+                TkEyebrow('Found with your number', color: t.muted, icon: 'b-phone'),
                 const SizedBox(height: 8),
                 Semantics(liveRegion: true, child: Text(waitingWords(_waiting), style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 const SizedBox(height: 4),
                 Text('Nothing of them shows until you say so.', style: tkText(size: 12.5, color: t.muted)),
                 const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkSmallButton(label: _waiting == 1 ? 'It’s mine' : 'These are mine', primary: true, onPressed: _theseAreMine),
-                ),
+                TkCta(label: _waiting == 1 ? 'It’s mine' : 'These are mine', onTap: _theseAreMine),
               ],
             ),
           ),
@@ -298,9 +295,10 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
                   title: o.business,
                   sub: yourOrderLine(o, listTime(o.madeAt, now)),
                   face: BusinessFace(name: o.business, urls: o.photo?.urls, size: 40),
-                  amount: o.pay ? '${naira(o.dueKobo)} due' : naira(o.totalKobo),
+                  amount: o.pay ? '${naira(o.dueKobo)} due' : null,
+                  amountKobo: o.pay ? null : o.totalKobo,
                   status: yourOrderStatus(o.state),
-                  statusTone: doorTone(o.state),
+                  statusTone: calmOrderTone(o.state, pay: o.pay),
                   waiting: o.pay,
                   semanticsLabel:
                       '${orderWord(o.kind, o.bookingType)} ${o.reference} with ${o.business}: ${o.earlier == true ? earlierWords : o.summary}, ${yourOrderStatus(o.state)}, ${naira(o.totalKobo)}${o.pay ? ', ${naira(o.dueKobo)} to pay' : ''}',
@@ -313,11 +311,20 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
         if (_next != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show older orders', onPressed: _more ? null : _older)),
+            child: Center(child: TkTextButton(label: _more ? 'Loading…' : 'Show older orders', onTap: _more ? null : _older)),
           ),
       ],
     );
   }
+}
+
+/// An order's state in words, calm (docs/spec/mobile-app-look.md, "Simple
+/// pages"): grey when all is well, orange while something is theirs to
+/// pay, red for one that did not go ahead.
+CardTone calmOrderTone(String state, {bool pay = false}) {
+  final tone = doorTone(state);
+  if (tone == CardTone.danger) return CardTone.danger;
+  return pay ? CardTone.warn : CardTone.plain;
 }
 
 /// A delivery's steps, as the rider goes.
@@ -418,8 +425,20 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
               children: [
                 Row(
                   children: [
-                    Expanded(child: TkEyebrow('${word.toUpperCase()} · ${o.reference}', color: look.limeInk)),
-                    CardPill(yourOrderStatus(o.state), doorTone(o.state)),
+                    Expanded(child: TkEyebrow('$word · ${o.reference}', color: t.muted)),
+                    // Its state in words, not a pill.
+                    Text(
+                      yourOrderStatus(o.state),
+                      style: tkText(
+                        size: 13.5,
+                        weight: 500,
+                        color: switch (calmOrderTone(o.state, pay: o.pay && !earlier)) {
+                          CardTone.danger => look.redInk,
+                          CardTone.warn => look.orangeInk,
+                          _ => t.muted,
+                        },
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -462,29 +481,31 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                   ),
                 ],
                 const SizedBox(height: 14),
-                // As a top card's (TkButtonRow): Pay first when there is
-                // something to pay, then Chat; sharing a link under them.
-                TkButtonRow([
-                  if (o.pay && !earlier) TkSmallButton(label: 'Pay ${naira(o.dueKobo)}', primary: true, onPressed: _pay),
-                  TkSmallButton(
-                    label: 'Chat about this',
-                    primary: earlier || !o.pay,
-                    icon: 'b-chat',
-                    onPressed: () => chatAboutOrder(context, widget.auth, widget.onOpenChat, business: widget.business, chat: o.chatId, reference: widget.reference),
-                  ),
-                ]),
-                // Shared into a chat with a person (people-chatting §10.1):
-                // they see it live only if it is theirs too.
-                if (!earlier) ...[
-                  const SizedBox(height: 6),
-                  Center(
-                    child: TkLink(
-                      label: 'Share with someone',
-                      bold: true,
-                      onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'order', businessId: widget.business, reference: widget.reference), what: '$word ${widget.reference}'),
-                    ),
-                  ),
-                ],
+                // One filled button: Pay when there is something to pay,
+                // else Chat; the rest in green words under it. Sharing goes
+                // into a chat with a person (people-chatting §10.1): they
+                // see it live only if it is theirs too.
+                if (o.pay && !earlier)
+                  TkCta(label: 'Pay ${naira(o.dueKobo)}', onTap: _pay)
+                else
+                  TkCta(label: 'Chat about this', onTap: () => chatAboutOrder(context, widget.auth, widget.onOpenChat, business: widget.business, chat: o.chatId, reference: widget.reference)),
+                const SizedBox(height: 4),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  children: [
+                    if (o.pay && !earlier)
+                      TkTextButton(
+                        label: 'Chat about this',
+                        onTap: () => chatAboutOrder(context, widget.auth, widget.onOpenChat, business: widget.business, chat: o.chatId, reference: widget.reference),
+                      ),
+                    if (!earlier)
+                      TkTextButton(
+                        label: 'Share with someone',
+                        onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'order', businessId: widget.business, reference: widget.reference), what: '$word ${widget.reference}'),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -505,11 +526,13 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                     // A rider has it: how far they have got, shared into a
                     // chat with a person (people-chatting §10.1).
                     const SizedBox(height: 12),
-                    TkSmallButton(
-                      label: 'Share the delivery',
-                      icon: 'b-share',
-                      semantics: 'Share the delivery of $word ${widget.reference} with someone',
-                      onPressed: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'delivery', businessId: widget.business, reference: widget.reference), what: 'The delivery of $word ${widget.reference}'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TkTextButton(
+                        label: 'Share the delivery',
+                        semantics: 'Share the delivery of $word ${widget.reference} with someone',
+                        onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'delivery', businessId: widget.business, reference: widget.reference), what: 'The delivery of $word ${widget.reference}'),
+                      ),
                     ),
                   ],
                 ),

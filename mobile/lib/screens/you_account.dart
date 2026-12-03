@@ -27,6 +27,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
 import 'sign_in.dart' show CodeBoxes;
+import 'test_code.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'second_proof.dart';
@@ -66,8 +67,11 @@ class MyFace extends StatelessWidget {
 /// The photo on You's settings: change it, or take it away. Only the
 /// person sees it.
 class MyPhotoCard extends StatefulWidget {
-  const MyPhotoCard({super.key, required this.auth, this.pickers = const Pickers(), this.name, this.lines = const []});
+  const MyPhotoCard({super.key, required this.auth, this.pickers = const Pickers(), this.name, this.lines = const [], this.onQr});
   final Auth auth;
+
+  /// Your link and QR code, as the QR at the end of WhatsApp's profile row.
+  final VoidCallback? onQr;
   final Pickers pickers;
 
   /// As the top of Settings (main's YouCard): the name beside the face,
@@ -123,32 +127,41 @@ class _MyPhotoCardState extends State<MyPhotoCard> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final has = myPhotoUrl(widget.auth.me) != null;
+    const note = 'Only you see your photo. Businesses never do.';
+    // Calm (docs/spec/mobile-app-look.md, Settings), as WhatsApp's profile
+    // row: the face, the name and the phone, the photo's words as green
+    // links under them, the QR at the end.
+    final links = Wrap(
+      spacing: 16,
+      children: [
+        Semantics(
+          hint: note,
+          child: TkLink(label: _busy ? 'Saving…' : (has ? 'Change photo' : 'Add a photo'), bold: true, onTap: _busy ? null : _change),
+        ),
+        if (has) TkLink(label: 'Remove', bold: true, onTap: _busy ? null : _remove),
+      ],
+    );
     return Row(
       children: [
         MyFace(auth: widget.auth, size: 64),
-        const SizedBox(width: 14),
+        const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (widget.name != null) ...[
-                Text(widget.name!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkDisplay(size: 19, letterSpacing: -0.3, color: t.text)),
-                for (final l in widget.lines) Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
-                const SizedBox(height: 8),
+                Text(widget.name!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 20, weight: 500, lineHeight: 1.25, color: t.text)),
+                for (final l in widget.lines) Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: t.muted)),
+                links,
+              ] else ...[
+                links,
+                Text(note, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
               ],
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  TkSmallButton(label: _busy ? 'Saving…' : (has ? 'Change photo' : 'Add a photo'), onPressed: _busy ? null : _change),
-                  if (has) TkSmallButton(label: 'Remove', onPressed: _busy ? null : _remove),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text('Only you see your photo. Businesses never do.', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
             ],
           ),
         ),
+        if (widget.onQr != null)
+          TkHeadButton(icon: 'b-qr', label: 'Your link and QR code', onTap: widget.onQr!),
       ],
     );
   }
@@ -395,10 +408,11 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
                     key: ValueKey('privacy ${b.businessId}'),
                     title: b.business,
                     sub: _line(b),
-                    trailing: TkSmallButton(
+                    // In green words: the page has no filled button per row.
+                    trailing: TkTextButton(
                       label: 'Ask to erase',
                       semantics: 'Ask ${b.business} to erase your details',
-                      onPressed: () => chatWithBusiness(
+                      onTap: () => chatWithBusiness(
                         context,
                         widget.auth,
                         widget.onOpenChat,
@@ -474,6 +488,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   final _code = TextEditingController();
   final _password = TextEditingController();
   String? _sentVia;
+
+  /// Staging's test mode: the code itself (TestCodeCallout).
+  String? _testCode;
   bool _busy = false;
   String? _error;
 
@@ -516,7 +533,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   void _sendCode({bool sms = false}) => _run(() async {
     final r = await widget.auth.api.deleteAccountStart(body: DeleteAccountStartRequest(via: sms ? 'sms' : null));
     _code.clear();
-    setState(() => (_way = _Proof.code, _sentVia = r.sentVia));
+    setState(() => (_way = _Proof.code, _sentVia = r.sentVia, _testCode = r.testCode));
   });
 
   /// The deletion itself, with [proof]; a phone that must first prove it is
@@ -623,12 +640,15 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    'We sent a code to ${showPhone(phone)}${_sentVia == 'sms' ? ' by SMS' : (_sentVia == null ? '' : ' on ${_sentVia == 'telegram' ? 'Telegram' : 'WhatsApp'}')}.',
+                    testModeVia(_sentVia)
+                        ? '${sentToWords(_sentVia, showPhone(phone))}.'
+                        : 'We sent a code to ${showPhone(phone)}${_sentVia == 'sms' ? ' by SMS' : (_sentVia == null ? '' : ' on ${_sentVia == 'telegram' ? 'Telegram' : 'WhatsApp'}')}.',
                     style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
                   ),
                 ),
+                if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
                 TkKitField(label: 'Code', field: false, child: CodeBoxes(key: const ValueKey('delete-code'), controller: _code)),
-                if (_sentVia != 'sms') Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
+                if (_sentVia != 'sms' && !testModeVia(_sentVia)) Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
                 TkCta(label: _busy ? 'Deleting…' : 'Delete my account', danger: true, onTap: _busy ? null : _withCode),
               ],
               if (_way == _Proof.password) ...[

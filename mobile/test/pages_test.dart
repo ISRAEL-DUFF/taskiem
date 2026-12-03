@@ -270,7 +270,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageScreen(auth: api.auth(), name: 'tickets', backLabel: 'Back to Pages')));
     await settle(t);
     expect(find.text('Tickets'), findsWidgets);
-    expect(find.text('OPEN TICKETS'), findsOneWidget);
+    expect(find.text('Open tickets'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
     expect(find.textContaining('up 40% on last week'), findsOneWidget);
     expect(find.text('₦2,500.50'), findsOneWidget);

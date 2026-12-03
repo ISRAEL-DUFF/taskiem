@@ -28,7 +28,6 @@ import '../screens/settings_more.dart' show SettingsNote, SettingsPage;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill;
 import 'groups.dart' show pickAction, pickOneOf, askSure;
 import 'my_chat.dart' show sayFailure;
 import 'composer.dart' show Pickers;
@@ -561,7 +560,9 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                     sub: x.hint.isEmpty ? '@${x.name}' : '@${x.name} · ${(shown != null ? '${savedShortHint(x)} $shown' : x.hint).replaceAll(' ', '\u00a0')}',
                     icon: x.kind == 'custom' ? 'b-box' : (savedKinds[x.kind]?.icon ?? 'b-note'),
                     square: x.kind == 'custom' ? look.violet : (!bank ? look.teal : (c.checked ? look.lime : look.orange)),
-                    trailing: bank ? CardPill(c.checked ? 'Checked' : 'Not checked', c.checked ? CardTone.lime : CardTone.warn) : null,
+                    // Calm: a state in words, orange only when there is something to do.
+                    status: bank ? (c.checked ? 'Checked' : 'Not checked') : null,
+                    statusTone: c.checked ? CardTone.plain : CardTone.warn,
                     semanticsLabel: bank ? '${x.title}, @${x.name}, ${x.hint}. ${c.words}' : '${x.title}, @${x.name}, ${x.hint}',
                     // A file opens for whoever sees it, staff too.
                     onTap: x.toChange ? () => _row(x) : (x.kind == 'file' ? () => _openFile(x) : null),

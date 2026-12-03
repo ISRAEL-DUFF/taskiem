@@ -34,7 +34,8 @@ import (
 //     takes a passkey and nothing else);
 //   - wrong PINs are counted with the approvals' (taskiem_wa_pin_result:
 //     five in 15 minutes lock it for 15 minutes); there is no reset by
-//     text, and a PIN set or changed in the last 24 hours cannot pay yet.
+//     text. A PIN pays as soon as it is set (it is set behind a code to
+//     the phone, a passkey or an authenticator: pin_me.go).
 //
 // Then everything confirmPayment does: still as prepared, claimed under
 // the lock, the limits, sent, and the payer's own OK with step-up "pin".
@@ -47,17 +48,16 @@ const (
 
 // pinPayState is the person's PIN as paying sees it.
 type pinPayState struct {
-	hash     string
-	setAt    time.Time
-	locked   *time.Time
-	paysFrom time.Time
+	hash   string
+	setAt  time.Time
+	locked *time.Time
 }
 
-// pinForPay reads the person's PIN: no_pin, pin_locked or pin_new when it
-// cannot pay now.
+// pinForPay reads the person's PIN: no_pin or pin_locked when it cannot
+// pay now.
 func (s *Server) pinForPay(ctx context.Context, user uuid.UUID) (pinPayState, error) {
 	var st pinPayState
-	err := s.Store.Pool.QueryRow(ctx, `SELECT s.pin_hash, s.set_at, s.locked_until, taskiem_pin_pays_from($1) FROM taskiem_wa_pin_state($1) s`, user).Scan(&st.hash, &st.setAt, &st.locked, &st.paysFrom)
+	err := s.Store.Pool.QueryRow(ctx, `SELECT s.pin_hash, s.set_at, s.locked_until FROM taskiem_wa_pin_state($1) s`, user).Scan(&st.hash, &st.setAt, &st.locked)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return st, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set: confirm with your passkey.")
@@ -66,11 +66,6 @@ func (s *Server) pinForPay(ctx context.Context, user uuid.UUID) (pinPayState, er
 	case st.locked != nil:
 		return st, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+st.locked.In(lagosTZ).Format("15:04")+
 			". Use your passkey instead.")
-	case time.Now().Before(st.paysFrom):
-		// Set without a passkey (a first PIN, or reset by signing in
-		// again): it pays 24 hours on (pin_me.go).
-		return st, refusePay(http.StatusForbidden, "pin_new", "Your PIN was set without your passkey in the last 24 hours, so it can pay from "+
-			st.paysFrom.In(lagosTZ).Format("15:04 on 2 Jan")+". Use your passkey until then.")
 	}
 	return st, nil
 }
@@ -132,24 +127,28 @@ func (s *Server) payPinCheck(ctx context.Context, p *Principal, x payment, again
 // payOfferPin answers confirmPayment's step-up when the person's PIN can
 // confirm this payment: 403 step_up with "pin" among the methods and the
 // PIN's limit for it now (pin_limit_kobo). False leaves the answer to
-// payPasskey (the passkey only).
-func (s *Server) payOfferPin(w http.ResponseWriter, r *http.Request, x payment, revote bool) bool {
+// payPasskey (the passkey only), with why the PIN cannot pay it when that
+// is one of its refusals (pin_why: no_pin, pin_locked, pin_limit or
+// pin_passkey_only; pin_words: the refusal's words), so the app can say
+// why the passkey is asked for (docs/spec/chat-pay-people.md, Safety).
+func (s *Server) payOfferPin(w http.ResponseWriter, r *http.Request, x payment, revote bool) (bool, map[string]any) {
 	p := principalFrom(r.Context())
 	if revote || p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
-		return false
+		return false, nil
 	}
 	left, err := s.payPinCheck(r.Context(), p, x, true)
 	if err != nil {
 		var pr payRefused
 		if !errors.As(err, &pr) {
 			s.Logger.Warn("payments: offering the PIN", "payment", x.ID, "err", err)
+			return false, nil
 		}
-		return false
+		return false, map[string]any{"pin_why": pr.code, "pin_words": pr.msg}
 	}
 	f, _, err := s.factorsOf(r.Context(), p.TenantID, p.UserID)
 	if err != nil {
 		s.Logger.Warn("payments: offering the PIN", "payment", x.ID, "err", err)
-		return false
+		return false, nil
 	}
 	methods, msg := []string{payStepUpPIN}, "confirm with your PIN"
 	if f.Passkey {
@@ -157,7 +156,7 @@ func (s *Server) payOfferPin(w http.ResponseWriter, r *http.Request, x payment, 
 	}
 	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": payOpConfirm,
 		"target": "payment:" + x.ID.String(), "pin_limit_kobo": left})
-	return true
+	return true, nil
 }
 
 // confirmPaymentPin is POST /v1/payments/{id}/confirm {pin, again?}: the
@@ -178,7 +177,7 @@ func (s *Server) confirmPaymentPin(w http.ResponseWriter, r *http.Request, id uu
 // payByPin confirms payment id for the person in r with their PIN: the
 // app's pad and WhatsApp's form both. A wrong PIN is refused pin_wrong
 // (tries left said) or pin_locked; a payment the PIN may not confirm,
-// pin_limit, pin_passkey_only, pin_new or no_pin, before the PIN is
+// pin_limit, pin_passkey_only or no_pin, before the PIN is
 // checked; anything else as confirmPayment refuses it.
 // ticks are the sheet's Tell them in the chat and Send them a receipt,
 // kept only once the PIN is right and the payment is claimed, as the

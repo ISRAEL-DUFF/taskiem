@@ -453,3 +453,146 @@ export function Sheet({
     </>
   );
 }
+
+/** One choice of a filters sheet: its key, its name, and how many are in
+ * it when the server says (Explore's categories). */
+export interface FilterChoice {
+  key: string;
+  name: string;
+  n?: number;
+}
+
+/** "1 business", "12 businesses". */
+export const businessesWords = (n: number) => (n === 1 ? "1 business" : `${n} businesses`);
+
+/** Filters (docs/spec/mobile-app-look.md, "Filters"): the Filters button,
+ * with how many are on, under the search; the filters chosen as chips,
+ * each with ✕ that takes it off; and Clear when onClear is given
+ * (everything back: the words and the area too where the page has them).
+ * The app's TkFilterBar (mobile/lib/kit/filters.dart). */
+export function FilterBar({
+  chosen,
+  onOpen,
+  onRemove,
+  onClear,
+  testid = "filters",
+}: {
+  chosen: { key: string; name: string }[];
+  onOpen?: () => void;
+  onRemove: (key: string) => void;
+  onClear?: () => void;
+  testid?: string;
+}) {
+  const n = chosen.length;
+  return (
+    <div className="tk-filters" data-testid={testid}>
+      <div className="tk-filters-row">
+        <button
+          type="button"
+          className="tk-filters-open"
+          disabled={!onOpen}
+          aria-haspopup="dialog"
+          onClick={onOpen}
+          data-testid={`${testid}-open`}
+        >
+          <Icon name="filter" />
+          Filters
+          {n > 0 && " "}
+          {n > 0 && <span className="tk-filters-n">{n}</span>}
+          {/* Read as "Filters all categories" or "Filters 2 on". */}
+          <span className="sr-only">{n === 0 ? "all categories" : "on"}</span>
+        </button>
+        {onClear && (
+          <button type="button" className="tk-filters-clear" aria-label="Clear the search and filters" onClick={onClear} data-testid={`${testid}-clear`}>
+            Clear
+          </button>
+        )}
+      </div>
+      {n > 0 && (
+        <ul className="tk-filters-on" aria-label="Filters on">
+          {chosen.map((c) => (
+            <li key={c.key}>
+              <button type="button" className="tk-filter-chip" aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.key)}>
+                {c.name}
+                <Icon name="close" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The filters sheet: every choice as a row with a tick, several at once
+ * (none is every one), Clear all, and the main button. onDone has the keys
+ * ticked, in the list's order, once the sheet has gone. The app's
+ * pickFilters. */
+export function FilterSheet({
+  choices,
+  chosen,
+  onDone,
+  onClose,
+  title = "Filters",
+  section = "Categories",
+  action = "Show businesses",
+  testid = "filters-sheet",
+}: {
+  choices: FilterChoice[];
+  chosen: string[];
+  onDone: (keys: string[]) => void;
+  onClose: () => void;
+  title?: string;
+  section?: string;
+  action?: string;
+  testid?: string;
+}) {
+  const [picked, setPicked] = useState<string[]>(chosen);
+  const [done, setDone] = useState<string[] | null>(null);
+  const n = picked.length;
+  const flip = (key: string) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
+  return (
+    <Sheet
+      title={title}
+      sub={n === 0 ? "All categories" : `${n} chosen`}
+      onClose={() => (done ? onDone(done) : onClose())}
+      shut={done !== null}
+      testid={testid}
+      footer={
+        <div className="tk-filters-foot">
+          <button type="button" className="tk-filters-clearall" disabled={n === 0} onClick={() => setPicked([])} data-testid={`${testid}-clear`}>
+            Clear all
+          </button>
+          <button
+            type="button"
+            className="tk-cta"
+            onClick={() => setDone(choices.filter((c) => picked.includes(c.key)).map((c) => c.key))}
+            data-testid={`${testid}-done`}
+          >
+            {action}
+          </button>
+        </div>
+      }
+    >
+      <h3 className="tk-filters-section">{section}</h3>
+      <ul className="tk-filter-rows" aria-label={section}>
+        {choices.map((c) => {
+          const on = picked.includes(c.key);
+          return (
+            <li key={c.key}>
+              <button type="button" className="tk-filter-row" aria-pressed={on} onClick={() => flip(c.key)} data-testid={`${testid}-${c.key}`}>
+                <span className="tk-filter-row-words">
+                  <span className="tk-filter-row-name">{c.name}</span>
+                  {c.n !== undefined && <span className="tk-filter-row-n">{businessesWords(c.n)}</span>}
+                </span>
+                <span className="tk-filter-tick" aria-hidden="true">
+                  {on && <Icon name="check" />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
+  );
+}

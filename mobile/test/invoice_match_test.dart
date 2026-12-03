@@ -15,6 +15,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _suggestion(String id, String number, int score, {Map<String, dynamic>? split, String kind = 'invoice'}) => {
@@ -191,6 +192,7 @@ void main() {
     expect(find.text('Strong'), findsOneWidget);
     expect(find.text('Paystack (main)'), findsNothing, reason: 'it is in a line with its word');
     expect(find.textContaining('Paystack (main)'), findsOneWidget);
+    await looks(t, 'invoice-match');
     await t.tap(find.bySemanticsLabel('Match to INV-0001'));
     await settle(t);
     expect(sent.single, 'POST /v1/money/suggestions/S1/confirm {}');
@@ -313,6 +315,7 @@ void main() {
     );
     expect(find.text('No invoice suggested'), findsOneWidget);
     expect(find.text('Held for you: entered by hand. Nothing was counted towards an invoice.'), findsOneWidget);
+    await looks(t, 'invoice-match-unsuggested');
   });
 
   testWidgets('the customer’s money: owed, credit, a payer forgotten, an account issued', (t) async {

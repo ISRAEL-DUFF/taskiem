@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me, Thing;
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/money_page.dart' show MoneyPage;
+import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/chat/spending.dart';
 import 'package:taskiem/chat/things_page.dart';
 import 'package:taskiem/kit/kit.dart' show TkRadio;
@@ -349,6 +350,14 @@ void main() {
     await settle(t);
     expect(find.text('Sewing machine'), findsOneWidget);
     expect(sent, contains('GET /v1/things?group=label'));
+
+    // The Wallet tab, in Money's old place: the same, and no wallet read.
+    await t.pumpWidget(const SizedBox());
+    final sent2 = await open(t, (a) => WalletPage(auth: a, tab: true), perms: const ['table.read']);
+    expect(sent2.where((s) => s.contains('/v1/money/') || s.contains('receive-money')), isEmpty);
+    expect(find.text('Things we have'), findsOneWidget);
+    expect(find.text('The money itself is for those who manage it.'), findsOneWidget);
+    expect(find.text('Available balance'), findsNothing);
   });
 
   test('searchThings and thingsOnly', () {

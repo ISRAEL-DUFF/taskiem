@@ -16,6 +16,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 final _statement = {
@@ -83,9 +84,10 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('They owe you')), findsWidgets);
     expect(find.text('Over the limit'), findsOneWidget);
     expect(find.textContaining('14 days to pay'), findsOneWidget);
-    expect(find.textContaining('Left to use ₦0'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Left to use[\s\S]*₦0')), findsOneWidget);
     expect(find.textContaining('Was due 1 Nov 2026 · ₦10,000 of ₦30,000 paid'), findsOneWidget);
     expect(find.textContaining('No due date · queried'), findsOneWidget);
+    await looks(t, 'statement');
     await t.tap(find.text('INV-0007'));
     await t.pumpAndSettle();
     expect(find.byType(InvoicePage), findsOneWidget);

@@ -638,6 +638,57 @@ Easy paying from a message is also easy paying of a scammer's message, so these 
 | A payroll approved, locked or paid again from a chat message | Payrolla's own code, sent to the person's own phone or authenticator, for one action on one run, within 5 minutes; never kept by Taskiem ([confirming with Payrolla's code](#confirming-with-payrollas-code)) |
 | Something goes wrong later | Every payment is in the money log and the audit log with who prepared, who approved and who confirmed it, and why |
 
+### How a payment is confirmed in the app (2 December 2026)
+
+The founder asked why the phone app reached for the passkey when a PIN was
+set. Decided: **on the phone app, a payment is confirmed with the
+fingerprint first, then the PIN, and only then the passkey.** The server's
+limits stay as they are; the web is unchanged (the passkey first, the PIN
+when the browser has no passkey or it is put away).
+
+One chooser does it for every place the app sends a payment
+(`mobile/lib/chat/pay_confirm.dart`): the Pay sheet, a payment opened from
+the Payments page, a chat, the diary or a pay chip, and a row of a list
+confirmed again.
+
+1. **The fingerprint** when this phone has the person's pay key
+   ([fingerprint-key.md](fingerprint-key.md)) and the payment is within
+   ₦500,000, not to a changed account and not a row of a list. The
+   server's challenge refuses the rest (its day's limit, the owner's OK);
+   the chooser then goes on to the next way and says why.
+2. **The PIN** when the server offers it: the sheet asks `POST
+   /v1/payments/{id}/confirm` with no proof as it opens, and `pin` among
+   the answer's `methods` (with `pin_limit_kobo`) makes the PIN the way,
+   never the passkey first. **Since 2 December 2026 (the founder) the PIN
+   is asked for only when Pay is tapped**, on its own sheet that slides in
+   over the confirmation (four dots and the app's own pad; the fourth
+   digit sends it), as a bank app asks: never on the page before it. A
+   wrong PIN keeps the sheet with the tries left; a PIN that cannot pay
+   after all (locked, over the day's limit) closes it and goes on to the
+   next way with the server's words.
+3. **The passkey** only when neither can pay it, with one line why on the
+   sheet before the passkey is asked for: "This is above your PIN and
+   fingerprint limits, so it needs your passkey.", "You changed this
+   account's details since you last paid it, so it needs your passkey.",
+   "This one waits for the owner's OK, so it needs your passkey.", "You
+   have no PIN set, so it needs your passkey.", the PIN's lock with its
+   time; a list: "Paying several people at once needs your passkey." The
+   server says why the PIN cannot pay with the no-proof answer
+   (`pin_why`: `no_pin`, `pin_locked`, `pin_limit`, `pin_passkey_only`;
+   `pin_words`, its words), added for this.
+4. **An authenticator code** only where the server offers one (payments
+   take none today).
+
+When the passkey is needed and this phone cannot use one, or the person
+has none, the sheet says so instead of a dead end: "This phone can't use
+your passkey. Pay this one from the web with your passkey, or pay less
+than ₦100,000 with your PIN." A list says to pay it from the web, or each
+person on their own. The person can still choose: "Use fingerprint
+instead", "Use PIN instead", "Use passkey instead" where more than one way
+can pay it. Every proof is for that one payment; the same payment again
+(`again`) goes with whichever way pays. Lists (`payment_batches.go`) and
+the owner's OK in Approvals stay passkey only.
+
 ## Data model, engine and API
 
 A payment is a record first and a workflow run second: the chat creates the record, a managed workflow pays it, and the record carries the result back. One payment and a batch share the same tables; payroll fills a batch.
@@ -733,7 +784,7 @@ The founder answered the open questions. Where the text above says otherwise, th
 | --- | --- | --- |
 | 1 | Who may pay at all | **Owners, and roles the owner chooses**, from the first release. Every staff role starts at a limit of ₦0, so nothing changes until the owner gives a role the right to pay and sets its limit. Staff pay the business's saved accounts only ([saved objects](saved-objects.md) §7.3) |
 | 2 | A business with no payments provider | **Pay is shown, with the step to connect.** The step offers two paths. First, **Open a Taskiem wallet**: a business with no account at any provider is given **iswallet**, Taskiem's own wallet, which covers its payment needs (being paid and paying). It asks for an email and the director's BVN, in plain words and with why. Second, **I already have an account with…** Paystack, Flutterwave, Moniepoint or Anchor. On owners' screens the wallet is "your Taskiem wallet", never "iswallet". Only the owner sees the step; staff see "Ask the owner to set up payments". After it, the person lands back on the Pay sheet with what they typed. Money leaves from the wallet's balance, so the sheet shows the balance and **Add money** (the wallet's own account number). Saved accounts work without a provider; only paying waits. **The step itself is built in the build plan's S0**, before this plan's first phase, so a saved account's name can be checked from the first day; this plan adds the balance, **Add money** and paying |
-| 3 | A fallback for owners with no passkey | **A PIN, not a code by text.** A passkey first, a six-digit PIN as the fallback. It is the PIN people already set for approvals on WhatsApp (`api/whatsapp_pin.go`): one PIN for a person, called "your PIN", never a business's. A lower limit when a payment is confirmed by PIN (proposed ₦100,000 a payment, and a day's total). **Passkey only** for changing a saved account's number and for the owner's OK on a changed account. Locked after 5 wrong tries. Asked for only in the app's own pad or WhatsApp's secure form, never in a message ("Taskiem will never ask for your PIN in a message"). A first PIN may be set at sign-up, once the phone is verified (today setting one needs a passkey or an authenticator). **No reset by text:** a forgotten PIN is reset with a passkey, or by signing in again and waiting 24 hours before the new PIN can pay. **Built 22 November 2026** (`api/payments_pin.go`): ₦100,000 a payment and ₦200,000 a day across the person's PIN-confirmed payments in every business, in the app's PIN pad and in WhatsApp's form for one payment; batches stay passkey only; Telegram and Slack keep the link |
+| 3 | A fallback for owners with no passkey | **A PIN, not a code by text.** A passkey first, a PIN as the fallback (six digits when settled; **four since 25 November 2026**, [transaction-pin.md](transaction-pin.md)). It is the PIN people already set for approvals on WhatsApp (`api/whatsapp_pin.go`): one PIN for a person, called "your PIN", never a business's. A lower limit when a payment is confirmed by PIN (proposed ₦100,000 a payment, and a day's total). **Passkey only** for changing a saved account's number and for the owner's OK on a changed account. Locked after 5 wrong tries. Asked for only in the app's own pad or WhatsApp's secure form, never in a message ("Taskiem will never ask for your PIN in a message"). A first PIN may be set at sign-up, once the phone is verified (today setting one needs a passkey or an authenticator). **No reset by text:** a forgotten PIN is reset with a passkey, or by signing in again and waiting 24 hours before the new PIN can pay. **Changed 25 November 2026** ([transaction-pin.md](transaction-pin.md)): the PIN is four digits; setting or changing it is confirmed by a one-time code to the person's verified phone (or a passkey, or an authenticator code), and it pays at once: the 24-hour hold, the first-PIN rule and the sign-in-moments-ago rule are gone, and a phone with no passkey sets it with the code. The six-digit PINs were removed, and their owners are asked for a new one. **Built 22 November 2026** (`api/payments_pin.go`): ₦100,000 a payment and ₦200,000 a day across the person's PIN-confirmed payments in every business, in the app's PIN pad and in WhatsApp's form for one payment; batches stay passkey only; Telegram and Slack keep the link |
 | 4 | Who bears a payout's fee | **The business paying.** The payee receives the full amount. The sheet shows the fee and the balance after, before the passkey or PIN ("₦45,000 + ₦25 fee"). The fee is its own line in the money log, as bank charges. The balance check includes it. A batch shows the total of fees. Limits apply to the amount, not the fee. Taskiem adds nothing on top in this plan |
 | 5 | Payslips | **The full breakdown:** basic pay, allowances, deductions and the net. Private to the person's own chat; a notification says only "Your payslip for November is ready". On WhatsApp it is a short message with a link, opened after the person proves who they are. It can be saved as a PDF with the business's name |
 | 6 | Does the person paid see it in the chat? | **Yes**, as a card in the conversation, as bill payments do. Posted only when the provider confirms; a failed or reversed payment updates the same card. It shows the amount, what for, the date and the last four digits of their own account; not who approved, the payer's balance or the fee. Not for wages, an owner paying their own saved account, or refunds to customers. **Tell them in the chat** is a tick on the Pay sheet, on by default. A payee not on Taskiem gets nothing unless the payer picks **Send them a receipt** |

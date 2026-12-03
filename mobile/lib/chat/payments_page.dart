@@ -56,7 +56,7 @@ Future<Payment?> openPayment(BuildContext context, Auth auth, String id) async {
     return null;
   }
   if (!context.mounted) return null;
-  return showTkSheet<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
+  return openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
 }
 
 class SentPaymentsPage extends StatefulWidget {
@@ -173,7 +173,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       sub: '${peopleWords(b.count)} · $when',
       subLines: 1,
       titleLines: 1,
-      amount: naira(b.totalKobo),
+      amountKobo: b.totalKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: b.status == 'prepared' || b.waiting > 0,
@@ -214,7 +214,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   }
 
   Future<void> _open(Payment p) async {
-    await showTkSheet<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p));
+    await openPay<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p));
     await _load();
   }
 
@@ -235,7 +235,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       sub: '${p.account} · ${purposeWords(p)} · $when',
       subLines: 1,
       titleLines: 1,
-      amount: naira(p.amountKobo),
+      amountKobo: p.amountKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'prepared',

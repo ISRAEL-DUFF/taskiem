@@ -15,7 +15,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../kit/look.dart';
 import '../kit/mobile.dart' show TkChips, TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart';
@@ -29,7 +29,7 @@ import 'product_form.dart' show sizesWords;
 import 'purchases_page.dart' show PurchasesCard, SuppliesPage;
 import 'stock_items.dart';
 import 'things_page.dart' show ThingsPage;
-import 'words.dart' show Tone, naira;
+import 'words.dart' show CardTone, Tone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int? _int(Object? v) => (v as num?)?.toInt();
@@ -296,45 +296,76 @@ class _StockPageState extends State<StockPage> {
           if (sales != null) ..._salesToday(t, sales, items),
           // The stock items did not load: say so, never "nothing is low".
           if (_listError case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'What you count did not load', sub: e, color: look.red, subLines: 3),
-          TkHighlights(
-            tiles: [
-              if (_listError == null)
-              TkHighlight(
-                label: 'Low',
-                icon: 'b-box',
-                color: look.orangeInk,
-                trailing: low.isEmpty ? null : (low.length == 1 ? '1 item' : '${low.length} items'),
-                value: low.isEmpty ? 'None' : 'Order ${low.length}',
-                line: low.isEmpty ? 'nothing at its low level' : 'to reach your levels',
-                semanticsLabel: low.isEmpty ? 'Low on stock: none' : 'Low on stock: ${low.length}. Order them',
-                onTap: low.isEmpty ? null : () => _supplies(items),
-              ),
-              TkHighlight(
-                label: 'At cost',
-                icon: 'b-bars',
-                color: look.tealInk,
-                value: compactNaira(value),
-                line: 'on your shelves',
-                semanticsLabel: 'Your stock at cost: ${naira(value)}',
-              ),
-              if (_lastCount case final c?)
-                TkHighlight(
-                  wide: true,
-                  label: 'Last count',
-                  icon: 'b-check',
-                  color: (_int(c['lost_kobo']) ?? 0) > 0 ? look.redInk : look.limeInk,
-                  trailing: whenLabel(c['counted_at'] as String? ?? ''),
-                  value: (_int(c['lost_kobo']) ?? 0) > 0 ? '${naira(_int(c['lost_kobo'])!)} missing' : 'Nothing missing',
-                  line: '${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'} counted${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
-                  semanticsLabel: 'Last count: ${(_int(c['lost_kobo']) ?? 0) > 0 ? '${naira(_int(c['lost_kobo'])!)} missing' : 'nothing missing'}',
+          // Calm (docs/spec/mobile-app-look.md, "Simple pages"): what needs a
+          // look as rows, each figure at its end, every figure kept.
+          () {
+            final unsold = _maps(sales?['unsold']);
+            final unsoldKobo = unsold.fold(0, (n, u) => n + (_int(u['amount_kobo']) ?? 0));
+            final c = _lastCount;
+            final lost = c == null ? 0 : (_int(c['lost_kobo']) ?? 0);
+            return TkSection(
+              title: 'Needs a look',
+              inset: 56,
+              children: [
+                if (unsold.isNotEmpty)
+                  TkListRow(
+                    title: unsold.length == 1 ? '1 terminal sale to explain' : '${unsold.length} terminal sales to explain',
+                    sub: '${naira(unsoldKobo)} · say what was sold',
+                    icon: 'b-cash',
+                    square: look.orange,
+                    // Say: the oldest first (as drawn).
+                    trailing: TkTextButton(
+                      label: 'Say',
+                      semantics: 'Say what the terminal sales were, the oldest first',
+                      onTap: items.isNotEmpty
+                          ? () => _open(
+                                (c) => _SaleForm(auth: widget.auth, items: items, entry: unsold.first),
+                                'What was sold for ${naira(_int(unsold.first['amount_kobo']) ?? 0)}',
+                              )
+                          : null,
+                    ),
+                  ),
+                if (_listError == null)
+                  TkListRow(
+                    title: low.isEmpty ? 'Nothing low' : 'Low: order ${low.length}',
+                    sub: low.isEmpty ? 'Nothing at its low level' : 'To reach your levels',
+                    icon: 'b-box',
+                    square: look.orange,
+                    amount: low.isEmpty ? null : (low.length == 1 ? '1 item' : '${low.length} items'),
+                    amountColor: look.orangeInk,
+                    semanticsLabel: low.isEmpty ? 'Low on stock: none' : 'Low on stock: ${low.length}. Order them',
+                    onTap: low.isEmpty ? null : () => _supplies(items),
+                  ),
+                if (c != null)
+                  TkListRow(
+                    title: 'Last count',
+                    sub: '${whenLabel(c['counted_at'] as String? ?? '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'} counted${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+                    icon: 'b-check',
+                    square: lost > 0 ? look.red : look.lime,
+                    amountKobo: lost > 0 ? lost : null,
+                    amount: lost > 0 ? null : 'Nothing missing',
+                    amountColor: lost > 0 ? look.redInk : null,
+                    status: lost > 0 ? 'missing' : null,
+                    statusTone: CardTone.danger,
+                    semanticsLabel: 'Last count: ${lost > 0 ? '${naira(lost)} missing' : 'nothing missing'}',
+                  ),
+                TkListRow(
+                  title: 'At cost',
+                  sub: 'On your shelves',
+                  icon: 'b-bars',
+                  square: look.teal,
+                  amountKobo: value,
+                  summary: true,
+                  semanticsLabel: 'Your stock at cost: ${naira(value)}',
                 ),
-            ],
-          ),
+              ],
+            );
+          }(),
           if (_listError == null)
           TkSection(
             title: 'Running low',
             count: low.length,
-            trailing: low.isEmpty ? null : TkSmallButton(label: 'Order them', semantics: 'Order what is low', onPressed: () => _supplies(items)),
+            trailing: low.isEmpty ? null : TkTextButton(label: 'Order them', semantics: 'Order what is low', onTap: () => _supplies(items)),
             empty: rows.any((r) => r.lowLevel != null)
                 ? 'Nothing is at or below its low level.'
                 : 'Give what you count a low level, and it shows here when it runs low.',
@@ -498,11 +529,19 @@ class _StockPageState extends State<StockPage> {
   Widget _stockRow(TkLook look, StockItemRow r, List<Map<String, dynamic>> items, {bool size = false}) {
     final words = size && r.soldAs.isNotEmpty ? variantWords(r.soldAs.first.variant) : '';
     final facts = stockItemFacts(r);
-    return TkListRow(
+    final row = TkListRow(
       title: words.isNotEmpty ? words : r.name,
       letters: size ? null : r.name,
       icon: size ? 'tag' : null,
-      sub: size ? ['Of ${r.groupName}', if (r.soldAs.isEmpty) 'Not sold', if (facts.isNotEmpty) facts].join(' · ') : stockItemSub(r),
+      semanticsLabel: size ? '${words.isNotEmpty ? words : r.name}, of ${r.groupName}' : null,
+      // A size sits under its product (calm, as drawn): what it is of is
+      // said by where it is, and to a screen reader.
+      sub: size
+          ? () {
+              final w = [if (r.soldAs.isEmpty) 'Not sold', if (facts.isNotEmpty) facts].join(' · ');
+              return w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
+            }()
+          : stockItemSub(r),
       amount: stockQuantity(r.count, r.unit),
       status: r.low ? 'Low' : null,
       statusAccent: (fill: look.orange, ink: look.orangeInk),
@@ -510,6 +549,7 @@ class _StockPageState extends State<StockPage> {
       levelColor: r.low ? look.orange : look.lime,
       onTap: () => _itemActions(_asItem(r, items), sized: size),
     );
+    return size ? Padding(padding: const EdgeInsets.only(left: 40), child: row) : row;
   }
 
   /// A product sold in sizes and colours, over their stock items: how
@@ -561,14 +601,12 @@ class _StockPageState extends State<StockPage> {
     final look = TkLook.of(context);
     final by = byHowLine(day);
     final count = _int(day['count']) ?? 0;
-    final unsold = _maps(day['unsold']);
     final sales = _maps(day['sales']);
     final canSell = items.isNotEmpty;
     final waiting = _int(day['waiting']) ?? 0;
     final perHour = salesByHour(sales);
     final first = perHour.indexWhere((x) => x > 0), last = perHour.lastIndexWhere((x) => x > 0);
     final from = first < 0 ? 8 : math.min(8, first), to = math.max(19, last);
-    final unsoldKobo = unsold.fold(0, (n, u) => n + (_int(u['amount_kobo']) ?? 0));
     return [
       TkTopCard(
         semanticsLabel: 'Today’s sales',
@@ -577,7 +615,7 @@ class _StockPageState extends State<StockPage> {
           children: [
             TkEyebrow('Today’s sales', color: look.limeInk, trailing: count == 1 ? '1 sale' : '$count sales'),
             const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(day['total_kobo']) ?? 0, style: tkFigure(context, size: 40))),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(day['total_kobo']) ?? 0, style: tkFigure(context, size: 30))),
             Text(
               count == 0
                   ? 'No sales recorded today.'
@@ -589,36 +627,8 @@ class _StockPageState extends State<StockPage> {
               TkMiniBars(values: perHour.sublist(from, to + 1), color: look.lime, picked: perHour.indexOf(perHour.reduce(math.max)) - from, height: 44),
             ],
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: TkSmallButton(
-                    label: 'Record a sale',
-                    icon: 'b-cart',
-                    primary: true,
-                    onPressed: canSell ? () => _open((c) => _SaleForm(auth: widget.auth, items: items), 'Record a sale') : null,
-                  ),
-                ),
-              ],
-            ),
-            if (unsold.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              TkCallout(
-                leading: TkSquare('b-cash', color: look.orange),
-                title: unsold.length == 1 ? '1 terminal sale to explain' : '${unsold.length} terminal sales to explain',
-                sub: '${naira(unsoldKobo)} · say what was sold',
-                color: look.orange,
-                // Say: the oldest first (as drawn).
-                button: 'Say',
-                semantics: 'Say what the terminal sales were, the oldest first',
-                onPressed: canSell
-                    ? () => _open(
-                          (c) => _SaleForm(auth: widget.auth, items: items, entry: unsold.first),
-                          'What was sold for ${naira(_int(unsold.first['amount_kobo']) ?? 0)}',
-                        )
-                    : null,
-              ),
-            ],
+            // The page's one filled button (calm).
+            TkCta(label: 'Record a sale', icon: 'b-cart', onTap: canSell ? () => _open((c) => _SaleForm(auth: widget.auth, items: items), 'Record a sale') : null),
           ],
         ),
       ),
@@ -639,28 +649,18 @@ class _StockPageState extends State<StockPage> {
           inset: 56,
           children: [
             for (final u in unsold)
-              Row(
-                children: [
-                  Expanded(
-                    child: TkListRow(
-                      title: naira(_int(u['amount_kobo']) ?? 0),
-                      sub: 'On the terminal · ${whenLabel(u['at'] as String? ?? '')}',
-                      icon: 'b-cash',
-                      square: look.orange,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: TkSmallButton(
-                      label: 'Say',
-                      semantics: 'Say what was sold for ${naira(_int(u['amount_kobo']) ?? 0)}',
-                      primary: true,
-                      onPressed: canSell
-                          ? () => _open((c) => _SaleForm(auth: widget.auth, items: items, entry: u), 'What was sold for ${naira(_int(u['amount_kobo']) ?? 0)}')
-                          : null,
-                    ),
-                  ),
-                ],
+              TkListRow(
+                title: naira(_int(u['amount_kobo']) ?? 0),
+                sub: 'On the terminal · ${whenLabel(u['at'] as String? ?? '')}',
+                icon: 'b-cash',
+                square: look.orange,
+                trailing: TkTextButton(
+                  label: 'Say',
+                  semantics: 'Say what was sold for ${naira(_int(u['amount_kobo']) ?? 0)}',
+                  onTap: canSell
+                      ? () => _open((c) => _SaleForm(auth: widget.auth, items: items, entry: u), 'What was sold for ${naira(_int(u['amount_kobo']) ?? 0)}')
+                      : null,
+                ),
               ),
           ],
         ),
@@ -673,7 +673,7 @@ class _StockPageState extends State<StockPage> {
                 title: saleTitle(x),
                 letters: _maps(x['lines']).firstOrNull?['item'] as String? ?? '₦',
                 sub: saleSub(x),
-                amount: naira(_int(x['amount_kobo']) ?? 0),
+                amountKobo: _int(x['amount_kobo']) ?? 0,
                 status: x['status'] == 'waiting' ? 'Waiting' : null,
                 statusAccent: (fill: look.orange, ink: look.orangeInk),
               ),
@@ -1269,33 +1269,38 @@ class _CountsCardState extends State<_CountsCard> {
     final bad = typed.isNotEmpty && kobo == null;
     return TkPageCard(
       title: 'Counts and losses',
-      trailing: TkSmallButton(label: 'Count the shelf', primary: true, onPressed: widget.items.isEmpty ? null : _count),
+      trailing: TkTextButton(label: 'Count the shelf', onTap: widget.items.isEmpty ? null : _count),
       children: [
         if (_shrinkError != null) TkErrorBox(_shrinkError!),
+        // Calm: the month and the latest counts as rows, each figure at
+        // its end (as drawn), every fact kept.
         if (s != null)
-          Text(
-            'This month: ${shrinkLine(s).replaceAll(RegExp(r'\.$'), '')}.${worst != null ? ' Lost most: ${worst['item']} (${worst['lost']}${(_int(worst['lost_kobo']) ?? 0) > 0 ? ', ${naira(_int(worst['lost_kobo'])!)}' : ''}).' : ''}',
-            style: tkHint(t),
+          TkListRow(
+            title: 'This month',
+            sub: '${shrinkLine(s).replaceAll(RegExp(r'\.$'), '')}.${worst != null ? ' Lost most: ${worst['item']} (${worst['lost']}${(_int(worst['lost_kobo']) ?? 0) > 0 ? ', ${naira(_int(worst['lost_kobo'])!)}' : ''}).' : ''}',
+            subLines: 4,
+            icon: 'b-bars',
+            square: TkLook.of(context).teal,
           ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        if (counts.isNotEmpty)
-          LinkSection(
-            top: 12,
-            title: 'Latest counts',
-            rows: [
-              for (final c in counts.take(5))
-                (
-                  letter: '#',
-                  icon: null,
-                  tone: null,
-                  title: '${c['reference']} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${c['full'] == true ? ', every item' : ''}',
-                  badge: (_int(c['lost_kobo']) ?? 0) > 0 ? '${naira(_int(c['lost_kobo'])!)} missing' : (_int(c['changed']) == 1 ? '1 change' : '${_int(c['changed']) ?? 0} changes'),
-                  badgeTone: (_int(c['lost_kobo']) ?? 0) > 0 ? Tone.warn : Tone.muted,
-                  sub: '${whenLabel(c['counted_at'] as String? ?? '')}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
-                  actions: null,
-                ),
-            ],
+        if (counts.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 2),
+            child: Text('Latest counts', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
           ),
+          for (final c in counts.take(5))
+            TkListRow(
+              title: '${c['reference']} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${c['full'] == true ? ', every item' : ''}',
+              sub: '${whenLabel(c['counted_at'] as String? ?? '')}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+              icon: 'b-hash',
+              square: TkLook.of(context).blue,
+              amountKobo: (_int(c['lost_kobo']) ?? 0) > 0 ? _int(c['lost_kobo']) : null,
+              amountColor: TkLook.of(context).redInk,
+              status: (_int(c['lost_kobo']) ?? 0) > 0 ? 'missing' : (_int(c['changed']) == 1 ? '1 change' : '${_int(c['changed']) ?? 0} changes'),
+              statusTone: (_int(c['lost_kobo']) ?? 0) > 0 ? CardTone.danger : CardTone.plain,
+              semanticsLabel: (_int(c['lost_kobo']) ?? 0) > 0 ? '${c['reference']}: ${naira(_int(c['lost_kobo'])!)} missing' : null,
+            ),
+        ],
         if (_hasLimit) ...[
           const SizedBox(height: 14),
           TkKitField(
