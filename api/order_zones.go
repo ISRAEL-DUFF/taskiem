@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"sync"
@@ -135,7 +136,7 @@ func zoneForAddress(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, address st
 					return z, true, nil
 				}
 			}
-		} else if err != pgx.ErrNoRows {
+		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return storefront.Zone{}, false, err
 		}
 	}

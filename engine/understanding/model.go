@@ -530,7 +530,7 @@ func (a *Analysis) settle(f Frame, r Reading) Reading {
 		if fd.Required && !has {
 			r.Missing = append(r.Missing, fd.Name)
 		}
-		if slices.Contains(r.Unsure, fd.Name) && !(has && v.How == "model") {
+		if slices.Contains(r.Unsure, fd.Name) && (!has || v.How != "model") {
 			unsure = append(unsure, fd.Name)
 		}
 		if fd.Anchor && has {

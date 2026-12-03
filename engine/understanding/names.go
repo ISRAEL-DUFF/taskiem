@@ -68,7 +68,7 @@ func (a *Analysis) readPurposes() {
 	toks := a.doc.toks
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
-		start := -1
+		var start int
 		switch {
 		case t.canon == "for" && !a.used[i]:
 			start = i + 1
@@ -235,7 +235,7 @@ func (a *Analysis) nameScore(run []int, acct int) float64 {
 	switch {
 	case caps || upper:
 		s += 0.1
-	case hits == 0 && !(a.lowerOnly() && near):
+	case hits == 0 && (!a.lowerOnly() || !near):
 		// Words in lower case no list knows: not a name, unless the whole
 		// message is in lower case and they are beside the account.
 		s -= 0.25
@@ -542,7 +542,7 @@ func (a *Analysis) endsAccountLine(i int) bool {
 		return false
 	}
 	for j := i + 1; j < len(toks) && toks[j].line == toks[i].line; j++ {
-		if toks[j].typ != tPunct && !(toks[j].typ == tWord && filler[toks[j].canon]) {
+		if toks[j].typ != tPunct && (toks[j].typ != tWord || !filler[toks[j].canon]) {
 			return false
 		}
 	}

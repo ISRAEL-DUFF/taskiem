@@ -177,7 +177,7 @@ func (s *Server) waUnitCommand(ctx context.Context, c *chat, text string) (bool,
 	unit, name, base := unitOne(m[1]), strings.TrimSpace(m[2]), unitOne(m[4])
 	per, err := strconv.ParseInt(m[3], 10, 64)
 	if err != nil || per < 1 || per > 1_000_000 || unit == base {
-		return false, nil
+		return false, nil //nolint:nilerr // not a size: these are not the words of one
 	}
 	if !c.p.Can(PermTableEdit) {
 		return true, c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))

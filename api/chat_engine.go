@@ -177,9 +177,6 @@ func refStateSaid(text string) bool {
 	return false
 }
 
-// deliveryOrderWords say an order, a delivery.
-var deliveryOrderWords = []string{"order", "orders", "delivery", "deliveries"}
-
 // bookingWords say a booking is meant.
 var bookingWords = []string{"booking", "bookings", "appointment", "appointments", "appt", "session", "slot", "reschedule"}
 

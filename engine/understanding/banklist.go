@@ -121,7 +121,7 @@ func listNames(name string) []string {
 	w := listWordsOf(name)
 	var core []string
 	for i, x := range w {
-		if listWords[x] && !(x == "and" && (i+1 >= len(w) || w[i+1] != "loans")) {
+		if listWords[x] && (x != "and" || i+1 < len(w) && w[i+1] == "loans") {
 			continue
 		}
 		core = append(core, x)

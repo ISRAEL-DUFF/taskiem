@@ -26,13 +26,12 @@ var months = map[string]time.Month{
 
 // dateHit is a day or a time read at tokens [i, j).
 type dateHit struct {
-	i, j    int
-	day     time.Time // midnight in Lagos, or zero
-	hour    int       // -1 when no time
-	min     int
-	how     string
-	conf    float64
-	dayOnly bool
+	i, j int
+	day  time.Time // midnight in Lagos, or zero
+	hour int       // -1 when no time
+	min  int
+	how  string
+	conf float64
 }
 
 func (a *Analysis) readDates() {

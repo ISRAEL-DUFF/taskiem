@@ -171,7 +171,7 @@ func placeCapsOnly(w string, addressed bool) bool {
 // notPlaces are everyday words a letter from a place's name ("Future" is
 // not Fufure, "ankara" not Kankara): never read as that place.
 var notPlaces = set("future", "futures", "machine", "machines", "contain", "contains", "bursary", "challenges", "ankara", "shinkafa",
-	"kitchen", "station", "stations", "garden", "gardens", "office", "offices", "estates", "markets", "plazas", "centre", "center",
+	"kitchen", "station", "stations", "garden", "gardens", "office", "offices", "estates", "markets", "plazas", "centre", "center", //nolint:misspell // as people write it
 	"church", "school", "schools", "street", "streets", "avenue", "highway", "junction", "roundabout", "behind", "beside", "opposite",
 	"delivery", "deliver", "address", "location", "landmark", "tomorrow", "morning", "evening", "afternoon", "please", "thanks")
 
@@ -562,7 +562,7 @@ func (a *Analysis) placeHits(spans [][2]int, addressed bool) []placeHit {
 		if len(hit) > 0 {
 			h := placeHit{text: a.Text[t.start:toks[i+n-1].end], start: t.start, places: hit}
 			if j := i + n; j < len(toks) && toks[j].typ == tWord && roadWords[toks[j].canon] && toks[j].line == t.line &&
-				!(toks[j].canon == "close" && j+1 < len(toks) && toks[j+1].canon == "to") &&
+				(toks[j].canon != "close" || j+1 >= len(toks) || toks[j+1].canon != "to") &&
 				!slices.ContainsFunc(hit, func(p Place) bool { return streetNamed.MatchString(p.Name) }) {
 				h.road = toks[j].end
 			}
@@ -877,7 +877,7 @@ func (a *Analysis) AddressIn() (Address, bool) {
 var politeWords = set("please", "pls", "plz", "pleasee", "thanks", "thank", "thx", "kindly", "asap", "urgently")
 
 // dayWords say a day ("Lekki tomorrow").
-var dayWords = set("today", "tomorrow", "tmrw", "tmr", "tomorow", "tommorow", "tonight", "monday", "tuesday", "wednesday", "thursday",
+var dayWords = set("today", "tomorrow", "tmrw", "tmr", "tomorow", "tommorow", "tonight", "monday", "tuesday", "wednesday", "thursday", //nolint:misspell // as people write it
 	"friday", "saturday", "sunday")
 
 // whenCues before a day or a time say when ("by 6pm", "on Friday").
@@ -948,7 +948,7 @@ func timeAt(toks []token, i int) bool {
 	}
 	_, m := months[toks[j].canon]
 	// "5 May Street" is a street's name.
-	return m && !(j+1 < len(toks) && roadWords[toks[j+1].canon])
+	return m && (j+1 >= len(toks) || !roadWords[toks[j+1].canon])
 }
 
 // numberRe is where a house number may start.

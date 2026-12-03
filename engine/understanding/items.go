@@ -51,7 +51,7 @@ func (l ItemLine) String() string {
 // unit for one.
 var itemUnits = map[string]string{
 	"ctn": "carton", "ctns": "carton", "pcs": "piece", "pc": "piece", "pkt": "packet", "pkts": "packet", "btl": "bottle", "btls": "bottle",
-	"kgs": "kg", "kilos": "kilo", "ltr": "litre", "ltrs": "litre", "liter": "litre", "liters": "litre", "doz": "dozen", "dzn": "dozen",
+	"kgs": "kg", "kilos": "kilo", "ltr": "litre", "ltrs": "litre", "liter": "litre", "liters": "litre", "doz": "dozen", "dzn": "dozen", //nolint:misspell // as people write it
 	"crt": "crate", "crts": "crate", "bx": "box", "pk": "pack", "pks": "pack", "loaves": "loaf",
 }
 
@@ -144,7 +144,7 @@ var itemRefWords = set("receipt", "ref", "reference", "invoice", "inv", "txn", "
 var fractionWords = set("half", "quarter", "½", "¼", "¾")
 
 // sizeUnits are a thing's own size, glued to its number ("25kg bag").
-var sizeUnits = set("kg", "kgs", "g", "gram", "grams", "l", "ltr", "litre", "litres", "liter", "ml", "cl", "cm", "mm", "inch", "w")
+var sizeUnits = set("kg", "kgs", "g", "gram", "grams", "l", "ltr", "litre", "litres", "liter", "ml", "cl", "cm", "mm", "inch", "w") //nolint:misspell // as people write it
 
 // numberWords are how many, written out.
 var numberWords = map[string]int64{"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -445,7 +445,7 @@ func (a *Analysis) nameGoesOn(seg []int, j int) bool {
 		return true
 	}
 	if toks[j-1].canon == "size" || toks[j-1].canon == "sz" {
-		return !(j+1 < len(toks) && toks[j+1].glued && toks[j+1].line == t.line)
+		return j+1 >= len(toks) || !toks[j+1].glued || toks[j+1].line != t.line
 	}
 	if !a.nameWordAt(j-1) || len(t.text) > 3 || j+1 >= len(toks) || toks[j+1].glued || a.countAfter(j) {
 		return false

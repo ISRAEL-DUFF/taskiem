@@ -76,7 +76,7 @@ func moneyLast(w []string) (int64, []string, bool) {
 	last := w[n-1]
 	_, firstIsCount := wholeNumber(w[0])
 	kobo, ok := storefront.ParsePrice(last)
-	if !ok || !(looksLikeMoney(last) || n >= 3 && kobo >= 10000 || !firstIsCount) {
+	if !ok || !looksLikeMoney(last) && (n < 3 || kobo < 10000) && firstIsCount {
 		return 0, w, false
 	}
 	w = w[:n-1]

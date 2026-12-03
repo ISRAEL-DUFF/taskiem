@@ -154,7 +154,7 @@ func (a *Analysis) digitRuns() [][]int {
 		if len(cur) > 0 {
 			last := toks[cur[len(cur)-1]]
 			between := a.Text[last.end:t.start]
-			if t.line != last.line || !(strings.TrimSpace(between) == "" || strings.TrimSpace(between) == "-") || len(between) > 3 {
+			if t.line != last.line || strings.TrimSpace(between) != "" && strings.TrimSpace(between) != "-" || len(between) > 3 {
 				flush()
 			}
 		}
@@ -457,7 +457,7 @@ var (
 	spacedMultipliers = map[string]float64{"k": 1e3, "thousand": 1e3, "million": 1e6, "mil": 1e6, "billion": 1e9, "bn": 1e9}
 	currencyWords     = set("n", "ngn", "naira")
 	unitWords         = set("bags", "bag", "pieces", "piece", "pcs", "pc", "kg", "g", "kilo", "kilos", "cartons", "carton", "units", "unit",
-		"items", "item", "days", "day", "hours", "hour", "hrs", "mins", "minutes", "years", "yrs", "months", "weeks", "litres", "liters",
+		"items", "item", "days", "day", "hours", "hour", "hrs", "mins", "minutes", "years", "yrs", "months", "weeks", "litres", "liters", //nolint:misspell // as people write it
 		"l", "ml", "x", "times", "people", "persons", "pairs", "dozen", "crates", "crate", "tins", "tin", "packs", "pack", "plates", "plate",
 		"am", "pm", "percent", "st", "nd", "rd", "th")
 	thousandsRe = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d{1,2})?$|^\d+(\.\d{1,2})?$`)

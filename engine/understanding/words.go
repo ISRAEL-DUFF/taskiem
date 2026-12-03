@@ -210,7 +210,7 @@ func (a *Analysis) Rest(phrases ...string) string {
 	for j := i + n; j < len(toks) && toks[j].line == toks[i].line; j++ {
 		t := toks[j]
 		if t.typ == tPunct && (t.text == "." || t.text == "!" || t.text == "?") && (j+1 >= len(toks) || toks[j+1].start > t.end) &&
-			!(t.text == "." && j > i+n && (shortForms[toks[j-1].fold] && toks[j-1].end == t.start || j+1 < len(toks) && a.placeAt(j+1))) {
+			(t.text != "." || j <= i+n || (!shortForms[toks[j-1].fold] || toks[j-1].end != t.start) && (j+1 >= len(toks) || !a.placeAt(j+1))) {
 			break
 		}
 		end = t.end

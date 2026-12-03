@@ -111,7 +111,7 @@ var notNameWords = set(
 	"man", "woman", "boy", "girl", "people", "person", "market", "shop", "store", "goods", "cloth", "clothes", "fabric", "food", "rice",
 	"beans", "oil", "fuel", "transport", "rent", "school", "fees", "fee", "salary", "wages", "wage", "stock", "delivery", "dispatch",
 	"rider", "driver", "customer", "supplier", "staff", "sister", "brother", "mother", "father", "mum", "mom", "dad", "wife", "husband",
-	"friend", "son", "daughter", "cousin", "neighbour", "neighbor", "landlord", "tenant", "boss", "work", "job", "business", "office",
+	"friend", "son", "daughter", "cousin", "neighbour", "neighbor", "landlord", "tenant", "boss", "work", "job", "business", "office", //nolint:misspell // as people write it
 	"house", "home", "car", "bike", "phone", "call", "text", "whatsapp", "sms", "email", "mail", "yesterday", "week", "month", "year",
 	"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "price", "cost", "change", "cash", "card", "pos",
 	"otp", "pin", "code", "order", "orders", "invoice", "receipt", "ref", "reference", "tracking", "number", "account", "details",
@@ -130,6 +130,6 @@ var notNameWords = set(
 	// people by what they do or are to someone
 	"tailor", "mechanic", "carpenter", "plumber", "electrician", "vendor", "seller", "trader", "landlady", "aunty", "auntie", "uncle",
 	"cook", "cleaner", "gateman", "security", "teacher", "doctor", "nurse", "pastor", "barber", "hairdresser", "painter", "welder",
-	"bricklayer", "labourer", "laborer", "worker", "workers", "agent", "marketer", "partner", "client", "guy", "babe", "dear", "person's",
+	"bricklayer", "labourer", "laborer", "worker", "workers", "agent", "marketer", "partner", "client", "guy", "babe", "dear", "person's", //nolint:misspell // as people write it
 	"belong", "belongs", "owner", "owns", "own",
 )

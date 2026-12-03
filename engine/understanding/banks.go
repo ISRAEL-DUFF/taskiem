@@ -255,7 +255,7 @@ func (a *Analysis) readBanks() {
 	}
 	toks := a.doc.toks
 	for i := 0; i < len(toks); i++ {
-		if toks[i].typ != tWord && !(toks[i].typ == tNum && toks[i].text == "9") {
+		if toks[i].typ != tWord && (toks[i].typ != tNum || toks[i].text != "9") {
 			continue
 		}
 		if e, n, ok := a.bankAt(d, i); ok {

@@ -154,7 +154,7 @@ var shorthand = map[string]string{
 	"nr": "number", "num": "number", "nos": "number",
 	"tnx": "thanks", "thx": "thanks", "thnks": "thanks", "tanks": "thanks", "tnks": "thanks",
 	"trf": "transfer", "trsf": "transfer", "xfer": "transfer",
-	"tmrw": "tomorrow", "tmr": "tomorrow", "tomoro": "tomorrow", "tommorow": "tomorrow", "tomorow": "tomorrow", "2moro": "tomorrow",
+	"tmrw": "tomorrow", "tmr": "tomorrow", "tomoro": "tomorrow", "tommorow": "tomorrow", "tomorow": "tomorrow", "2moro": "tomorrow", //nolint:misspell // as people write it
 	"ref": "reference", "refno": "reference",
 }
 

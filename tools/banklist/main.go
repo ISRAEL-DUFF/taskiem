@@ -106,7 +106,7 @@ func main() {
 	if err := enc.Encode(f); err != nil {
 		fail(err)
 	}
-	if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil { //nolint:gosec // a data file kept in the repository
 		fail(err)
 	}
 }
@@ -242,7 +242,7 @@ func Diff(old, new []Bank) []string {
 		switch {
 		case !ok:
 			out = append(out, fmt.Sprintf("gone    %s %s", b.Code, b.Name))
-		case !slices.Contains(names, b.Name) && !(len(names) == 1 && len(o[b.Code]) == 1):
+		case !slices.Contains(names, b.Name) && (len(names) != 1 || len(o[b.Code]) != 1):
 			out = append(out, fmt.Sprintf("gone    %s %s", b.Code, b.Name))
 		}
 	}
