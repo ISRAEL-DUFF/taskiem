@@ -1,6 +1,6 @@
 # Schools: results
 
-**Status: for review (3 December 2026).** Decided with the founder on 3
+**Status: for review (3 December 2026); its open questions answered the same day.** Decided with the founder on 3
 December 2026; nothing is built yet. Extends [schools.md](schools.md), whose
 record (classes, sessions, terms, students, families, enrollments), roles,
 family page and clearance it uses as they are.
@@ -23,7 +23,7 @@ family page and clearance it uses as they are.
 14. [Screens](#14-screens)
 15. [Build plan](#15-build-plan)
 16. [Out of scope](#16-out-of-scope)
-17. [Open questions](#17-open-questions)
+17. [Questions answered](#17-questions-answered)
 
 ## 1. Summary
 
@@ -51,6 +51,11 @@ Made with the founder on 3 December 2026.
 | 5 | Where | **Web and phone**: set-up, uploads, checking, publishing and report cards on both. |
 | 6 | Withholding for fees | **The school chooses** (a setting): withhold from students not cleared (today's clearance rule and overrides), or send to everyone. Staff always see every result. |
 | 7 | First version | **Full term results**, including third term's cumulative results (the session's average). **Promotion stays manual**, as now. |
+| 8 | Tied positions | **The school chooses** (a setting): 1st, 2nd, 2nd, 4th (the default) or 1st, 2nd, 2nd, 3rd. |
+| 9 | A missed exam (blank or `ABS`) | **The school chooses** (a setting): left out of the average and marked absent (the default), or counted as zero. The report card shows `ABS` either way. |
+| 10 | A student moved class mid-term | **Their scores follow them** to the class they end the term in, for the subjects both classes take; they are ranked there. |
+| 11 | Who sees results before publishing | **Results staff and their own teachers**: owners, admins, people with `school.results.manage` or `.approve`, each subject teacher their subject's scores, the class teacher their class. Others with only `school.read` (bursars) see them once published. |
+| 12 | Charging | **Part of Schools**: every school with the area gets results, no add-on. |
 
 ## 3. Words used here
 
@@ -86,7 +91,9 @@ before a term's first upload, after it only for terms to come.
   Neatness, Politeness, Sports…) rated 1 to 5, with the meaning of each
   number.
 - **Positions**: shown or not (some schools do not rank), and how ties are
-  shown (1st, 2nd, 2nd, 4th: the usual).
+  shown: 1st, 2nd, 2nd, 4th (the default) or 1st, 2nd, 2nd, 3rd.
+- **A missed exam**: left out of the student's average and marked absent
+  (the default), or counted as zero.
 - **The report card**: the school's logo and name (from its theme), the
   head's name and signature (an image, optional), and what it shows (below).
 - **Withholding** (§10): withhold from students not cleared, or send to
@@ -134,10 +141,11 @@ answers a plan to confirm:
     sheet), or an assessment the school does not use;
   - the sheet's hidden class and term not the class and term chosen;
   - a total or grade column (ignored, and said so: Taskiem works them out).
-- **A blank cell is not taken, never zero**: a student with no exam score in
-  a subject has no total in it, is marked **absent** in that subject on the
-  report, and the subject is left out of their average. A cell with `ABS`
-  is the same. A sheet with any cell it cannot read saves nothing (the
+- **A blank cell is not taken**: a student with no exam score in a subject
+  is marked **absent** (`ABS`) in it. By the school's setting the subject
+  is then left out of their average (the default) or counted with the exam
+  as zero; it is never read as zero by accident. A cell with `ABS` is the
+  same. A sheet with any cell it cannot read saves nothing (the
   statement upload's rule), and lists every problem.
 - **The plan**: how many students and subjects, the problems if any, and a
   preview of what Taskiem works out (§6): each student's average and
@@ -162,8 +170,11 @@ From the raw scores and the school's set-up, always, never from a sheet:
   **grade** and word from the scale; **pass** or **fail** by the pass mark.
 - **Per student**: subjects taken, **total of totals**, **average** (total
   of totals ÷ subjects taken, to one decimal place), **position in class**
-  by average (ties share a position; the next is skipped), and the number of
-  subjects passed.
+  by average (ties share a position; the next is skipped or not, by the
+  school's setting), and the number of subjects passed.
+- **A student moved class during the term**: the scores they had follow them
+  to the class they end the term in, for the subjects both classes take;
+  they are ranked there, and the old class's results no longer count them.
 - **Per subject in the class**: class average, highest and lowest total,
   and each student's **position in the subject**.
 - **Third term** (cumulative): for each subject, the first, second and third
@@ -267,7 +278,11 @@ When a class is published:
 | `school.results.manage` | Set up results; download templates and upload any sheet; type comments, attendance and ratings; ask for corrections | owner, admin, operator, and the **Exam officer** role template |
 | `school.results.approve` | Check, approve, publish; approve corrections; the head's comments | owner (and roles given it: **Head teacher** template) |
 | *(by assignment)* | A **subject teacher** uploads their subject's sheet for their class; a **class teacher** types their class's comments, attendance and ratings | a staff member named in set-up; no permission of their own |
-| `school.read` | See every result and report card | as today |
+| `school.read` | See every **published** result and report card | as today |
+
+**Before publishing**, a class's results are seen only by owners and
+admins, people with `school.results.manage` or `.approve`, each subject
+teacher (their own subject's scores) and the class teacher (their class).
 
 Teachers who only upload need a Taskiem account in the business (a staff
 member), signed in on the web or the phone; they see only their classes and
@@ -278,7 +293,7 @@ templates are offered when results are turned on.
 
 | Record | Holds | Rules |
 | --- | --- | --- |
-| **Results set-up** | Assessments (name, maximum, order), grading scale (bands), pass mark, ratings, positions shown, withholding, comment templates | One per school; a term keeps the set-up it was scored with |
+| **Results set-up** | Assessments (name, maximum, order), grading scale (bands), pass mark, ratings, positions shown and how ties are shown, how a missed exam counts, withholding, comment templates | One per school; a term keeps the set-up it was scored with |
 | **Subject** | Name, short name | Unique per school |
 | **Class subject** | A class's subject in a session, its teacher | Unique per class, subject and session |
 | **Sheet upload** | Class, term, subject (or all), the file, who and when, what it changed | Kept; the file sealed like other uploads |
@@ -357,16 +372,10 @@ and attendance by the day; transcripts across sessions beyond the third
 term's cumulative report; parents' sign-in (the family page stays
 link-based).
 
-## 17. Open questions
+## 17. Questions answered
 
-1. **Ties in position**: 1st, 2nd, 2nd, 4th (proposed), or 1st, 2nd, 2nd,
-   3rd?
-2. **Students who miss an exam**: proposed: the subject is left out of their
-   average and marked absent. Some schools instead count it as zero; a
-   setting?
-3. **A student moved between classes mid-term**: their scores follow them
-   (proposed), or stay with the class that scored them?
-4. **Who may see unpublished results**: proposed: people with
-   `school.results.manage` or `.approve`, and each teacher their own
-   subject's; owners and admins always.
-5. **Charging**: is results a part of the Schools plan, or its own add-on?
+The review's open questions were answered with the founder on 3 December
+2026 (decisions 8 to 12 above): ties and missed exams are the school's
+setting, scores follow a student who moves class, unpublished results are
+for results staff and the student's own teachers, and results come with
+the Schools area at no extra charge. None are open.
