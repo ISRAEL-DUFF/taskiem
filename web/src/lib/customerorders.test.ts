@@ -10,6 +10,9 @@ import {
   workingOn,
   type OrderDraft,
   newProductName,
+  priceKobo,
+  priceProblem,
+  askedFor,
 } from "./customerorders";
 
 const draft = (o: Partial<OrderDraft>): OrderDraft => ({
@@ -85,6 +88,30 @@ describe("customer orders", () => {
     expect(newProductName("a pack of puff puff")).toBe("Puff puff");
     expect(newProductName("Malt")).toBe("Malt");
     expect(newProductName(undefined)).toBe("");
+    // How many is said once: a number after it is the name's.
+    expect(newProductName("3 crates of 33 export")).toBe("33 export");
+    expect(newProductName("2 cartons of 7up")).toBe("7up");
+  });
+
+  it("reads a typed price as the server reads money", () => {
+    expect(priceKobo("1.5k")).toBe(150000);
+    expect(priceKobo("5k")).toBe(500000);
+    expect(priceKobo("1,500")).toBe(150000);
+    expect(priceKobo("₦1,500.50")).toBe(150050);
+    expect(priceKobo("2m")).toBe(200000000);
+    expect(priceKobo("")).toBeUndefined();
+    expect(priceKobo("abc")).toBeNaN();
+    expect(priceProblem("five")).toMatch(/naira/);
+    expect(priceProblem("0")).toMatch(/more than/);
+    expect(priceProblem("1.5k")).toBe("");
+  });
+
+  it("shows what they asked for in their own unit", () => {
+    expect(askedFor({ asked_for: "2 cartons" })).toBe("Asked for 2 cartons");
+    expect(askedFor({ said_unit: "crates", said_quantity: 3 })).toBe(
+      "Asked for 3 crates",
+    );
+    expect(askedFor({ quantity: 2 })).toBe("");
   });
 
   it("words a line", () => {
@@ -98,7 +125,9 @@ describe("customer orders", () => {
     expect(lineKobo({ item_id: "1", quantity: 2, no_price: true })).toBe(
       undefined,
     );
-    expect(lineNote({ said: "1 shawarma" })).toMatch(/Not in your products yet/);
+    expect(lineNote({ said: "1 shawarma" })).toMatch(
+      /Not in your products yet/,
+    );
     expect(lineNote({ item_id: "1", out: true, left: 3 })).toBe("Only 3 left.");
     expect(lineNote({ item_id: "1", out: true, left: 0 })).toBe(
       "Out of stock.",

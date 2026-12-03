@@ -26,6 +26,12 @@ export interface OrderLine {
   quantity?: number;
   price_kobo?: number;
   no_price?: boolean;
+  /** The unit and how many the customer said, while it is asked. */
+  said_unit?: string;
+  said_quantity?: number;
+  /** What they asked for in their own unit, once converted or asked
+   *  ("2 cartons"), for staff to see where the number came from. */
+  asked_for?: string;
   /** Not on sale now, or fewer left than asked. */
   out?: boolean;
   left?: number;
@@ -185,16 +191,59 @@ const NUMBER_WORDS = new Set(
  *  does the same). */
 export function newProductName(said: string | undefined): string {
   const w = (said ?? "").trim().split(/\s+/).filter(Boolean);
-  const setAside = (x: string) =>
-    /^\d+$/.test(x) ||
-    NUMBER_WORDS.has(x.toLowerCase()) ||
-    UNITS.has(x.toLowerCase()) ||
-    x.toLowerCase() === "of";
+  // How many is said once: a number after it is the name's ("3 crates of
+  // 33 export" is "33 export").
+  let counted = false;
+  const setAside = (x: string) => {
+    const lower = x.toLowerCase();
+    if (/^\d+$/.test(x) || NUMBER_WORDS.has(lower)) {
+      if (counted) return false;
+      counted = true;
+      return true;
+    }
+    return UNITS.has(lower) || lower === "of";
+  };
   while (w.length > 1 && setAside(w[0] ?? "")) {
     w.shift();
   }
   const name = w.join(" ");
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
+}
+
+/** A price as typed, in kobo, read as the server reads money: "1,500",
+ *  "₦1,500.50", "1.5k" (₦1,500), "2m". undefined when empty; NaN when it
+ *  is not an amount. */
+export function priceKobo(text: string): number | undefined {
+  const t = text
+    .replace(/[₦,\s]/g, "")
+    .replace(/^(NGN|N)/i, "")
+    .toLowerCase();
+  if (t === "") return undefined;
+  const m = /^(\d+(?:\.\d+)?)(k|m)?$/.exec(t);
+  if (!m) return NaN;
+  const n =
+    Number(m[1]) * (m[2] === "k" ? 1_000 : m[2] === "m" ? 1_000_000 : 1);
+  if (!m[2] && /\.\d{3,}$/.test(m[1] ?? "")) return NaN;
+  return Math.round(n * 100);
+}
+
+/** Why a typed price cannot be used yet, or "" when it can. */
+export function priceProblem(text: string): string {
+  const k = priceKobo(text);
+  if (k === undefined) return "";
+  if (Number.isNaN(k))
+    return "Type the price in naira, like 1500, 1,500 or 1.5k.";
+  if (k < 1) return "A price is more than ₦0.";
+  return "";
+}
+
+/** The customer's own unit, shown under a line whose number came from it:
+ *  "Asked for 2 cartons". "" when they said none. */
+export function askedFor(l: OrderLine): string {
+  if (l.asked_for) return `Asked for ${l.asked_for}`;
+  if (l.said_unit && l.said_quantity)
+    return `Asked for ${l.said_quantity} ${l.said_unit}`;
+  return "";
 }
 
 /** What a line comes to, or "" when it has no item, quantity or price. */

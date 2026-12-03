@@ -25,6 +25,10 @@ type ItemLine struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
 	Span Span   `json:"span"`
+	// Unsure: how many was said as less than one or a part of one ("1
+	// and half carton", "1.5 kg"): counts are whole, so it is not read
+	// (Quantity 0), and the message is not one to act on unasked.
+	Unsure bool `json:"unsure,omitempty"`
 	// qty is where how many was written, when it was a number: the
 	// amount reader may have taken it for money ("3 bread").
 	qty Span
@@ -47,12 +51,17 @@ func (l ItemLine) String() string {
 var itemUnits = map[string]string{
 	"ctn": "carton", "ctns": "carton", "pcs": "piece", "pc": "piece", "pkt": "packet", "pkts": "packet", "btl": "bottle", "btls": "bottle",
 	"kgs": "kg", "kilos": "kilo", "ltr": "litre", "ltrs": "litre", "liter": "litre", "liters": "litre", "doz": "dozen", "dzn": "dozen",
+	"crt": "crate", "crts": "crate", "bx": "box", "pk": "pack", "pks": "pack", "loaves": "loaf",
 }
 
 // thingUnits are the units for one (the stock words' own, engine/stock).
 var thingUnits = set("bag", "carton", "crate", "piece", "pack", "packet", "tin", "bottle", "box", "sachet", "roll", "dozen", "kg", "kilo",
 	"litre", "tuber", "basket", "paint", "mudu", "derica", "keg", "jerrycan", "set", "pair", "ream", "bundle", "tray", "can", "jar",
-	"tube", "bucket", "sack", "unit", "plate", "wrap", "loaf", "bar", "cup", "gallon", "yard", "portion", "pot", "bunch", "packs", "rubber")
+	"tube", "bucket", "sack", "unit", "plate", "wrap", "loaf", "bar", "cup", "gallon", "yard", "portion", "pot", "bunch", "rubber")
+
+// packUnits hold several of a thing: how many is in one is the business's
+// to say, never guessed (a carton of Indomie is 40 here, 20 there).
+var packUnits = set("carton", "crate", "bag", "pack", "packet", "dozen", "box", "tray", "bundle", "sack", "basket", "ream")
 
 // itemUnit is a word as a unit for one, or "".
 func itemUnit(w string) string {
@@ -72,6 +81,69 @@ func itemUnit(w string) string {
 	}
 	return ""
 }
+
+// UnitOne is a unit as written ("ctns", "Pcs", "cartons") as the unit
+// for one ("carton", "piece"); "" when it is no unit the reader knows.
+func UnitOne(w string) string { return itemUnit(strings.ToLower(strings.TrimSpace(w))) }
+
+// PackUnit reports whether a unit holds several of a thing (a carton, a
+// crate, a bag, a dozen): its size is asked for, not guessed.
+func PackUnit(w string) bool { return packUnits[UnitOne(w)] }
+
+// DozenOf is how many one of a unit is whatever the business: a dozen is
+// 12. 0 for every other unit.
+func DozenOf(w string) int64 {
+	if UnitOne(w) == "dozen" {
+		return 12
+	}
+	return 0
+}
+
+// streetEnds are the words that end a street's name (places.go's), and
+// placeWords those of them no thing is named by: a line named so is an
+// address read as a thing.
+var (
+	streetEnds = set(strings.Split(streetWords, "|")...)
+	placeWords = set("street", "str", "road", "rd", "avenue", "ave", "crescent", "cres", "lane", "estate", "highway", "expressway",
+		"boulevard", "blvd", "junction", "bypass", "layout")
+)
+
+// Place reports whether the line's name is a place's (a word of it is
+// a street's: "Allen avenue"), not a thing's.
+func (l ItemLine) Place() bool {
+	for _, w := range strings.Fields(strings.ToLower(l.Name)) {
+		if placeWords[strings.Trim(w, ".,")] {
+			return true
+		}
+	}
+	return false
+}
+
+// itemAddressCues say the rest of the sentence is where it goes, not
+// more things ("deliver to 15 Allen avenue").
+var itemAddressCues = []string{"deliver to", "deliver am to", "deliver it to", "delivered to", "delivery to", "delivery address", "address",
+	"addr", "send to", "send it to", "send am to", "bring it to", "bring am to", "drop at", "drop it at", "drop off at", "drop am for",
+	"drop am at", "located at", "i live at", "i'm at", "i am at", "location", "pick up at", "my place at", "my house at", "my shop at"}
+
+// houseWords come before a house's number ("No 3", "Plot 12").
+var houseWords = set("no", "number", "plot", "block", "blk", "flat", "house", "shop", "suite")
+
+// ordinalEnds make a number a place in a list: "2nd", "1st".
+var ordinalEnds = set("st", "nd", "rd", "th")
+
+// ordinalWords point at a line by its place ("the second one").
+var ordinalWords = set("first", "second", "third", "fourth", "fifth", "last")
+
+// itemRefWords say a number beside them is a reference, not money or how
+// many ("receipt 12345", "order no 7").
+var itemRefWords = set("receipt", "ref", "reference", "invoice", "inv", "txn", "transaction", "trx", "tracking", "waybill", "ticket", "awb",
+	"rrr", "teller", "slip")
+
+// fractionWords are less than one of a thing ("half carton").
+var fractionWords = set("half", "quarter", "½", "¼", "¾")
+
+// sizeUnits are a thing's own size, glued to its number ("25kg bag").
+var sizeUnits = set("kg", "kgs", "g", "gram", "grams", "l", "ltr", "litre", "litres", "liter", "ml", "cl", "cm", "mm", "inch", "w")
 
 // numberWords are how many, written out.
 var numberWords = map[string]int64{"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -96,8 +168,23 @@ var itemBreak = set("and", "plus", "&", "with")
 
 // Items are the lines of things in the words after the first of the
 // phrases said (the whole message when none is given or said), skipping
-// the words except (an action's own).
+// the words except (an action's own). None when the reading is not sure
+// (see ItemsAll): nothing is done on half a reading.
 func (a *Analysis) Items(except []string, after ...string) []ItemLine {
+	lines, unsure := a.ItemsAll(except, after...)
+	if unsure {
+		return nil
+	}
+	return lines
+}
+
+// ItemsAll are the lines of things as Items reads them, every one kept,
+// and whether the reading is not sure: a line said in part of one ("1 and
+// half carton"), one that points at another by its place ("the 2nd one
+// should be ofada"), or one named as a place ("Allen avenue"). Where it
+// goes ("deliver to 15 Allen avenue"), a house's number ("No 3") and a
+// reference's ("receipt 12345") are never lines.
+func (a *Analysis) ItemsAll(except []string, after ...string) ([]ItemLine, bool) {
 	toks := a.doc.toks
 	start := 0
 	if len(after) > 0 {
@@ -111,34 +198,52 @@ func (a *Analysis) Items(except []string, after ...string) []ItemLine {
 			skip[w] = true
 		}
 	}
+	aside, pointed := a.itemsAside()
+	unsure := pointed
 	var out []ItemLine
 	var seg []int
 	flush := func() {
 		if l, ok := a.itemLine(seg, skip); ok {
 			out = append(out, l)
+			if l.Unsure || l.Place() {
+				unsure = true
+			}
 		}
 		seg = seg[:0]
 	}
 	for j := start; j < len(toks); j++ {
 		t := toks[j]
-		switch {
-		case len(seg) > 0 && t.line != toks[seg[len(seg)-1]].line:
+		if len(seg) > 0 && t.line != toks[seg[len(seg)-1]].line {
 			flush()
 		}
 		switch {
+		case aside[j]:
+			flush()
+		case fractionWords[t.text]:
+			seg = append(seg, j)
 		case t.typ == tPunct && (t.text == "," || t.text == ";" || t.text == "+" || t.text == "&" || t.text == "." || t.text == "/"):
 			flush()
 		case t.typ == tWord && itemBreak[t.canon]:
+			// "1 and half carton": one line, said in part.
+			if len(seg) > 0 && toks[seg[len(seg)-1]].typ == tNum && j+1 < len(toks) && (fractionWords[toks[j+1].canon] ||
+				toks[j+1].canon == "a" && j+2 < len(toks) && fractionWords[toks[j+2].canon]) {
+				seg = append(seg, j)
+				continue
+			}
 			flush()
 		case t.typ == tNum && a.quantityAt(j):
 			// A plain number before a thing's name is how many, though the
 			// amount reader took it ("3 bread", "2 chicken"): it starts a
-			// line.
-			if len(seg) > 0 && a.lineHasName(seg) {
+			// line, unless it is the count of the name before it ("rice 3
+			// bags").
+			if len(seg) > 0 && a.lineHasName(seg) && !a.countAfter(j) {
 				flush()
 			}
 			seg = append(seg, j)
-		case t.typ == tPunct || t.typ == tEmail || a.taken(j):
+		case t.typ == tNum && (a.partAt(j) || j+2 < len(toks) && toks[j+1].canon == "and" && (fractionWords[toks[j+2].canon] || toks[j+2].canon == "a")):
+			// "1.5 kg": how many, said in part.
+			seg = append(seg, j)
+		case t.typ == tPunct || t.typ == tEmail || a.taken(j) && !a.nameNumberAt(j):
 			// Money, a name, a date: not part of a thing, but they end
 			// one ("2 rice 5k 3 beans").
 			if len(seg) > 0 && a.lineHasName(seg) {
@@ -149,7 +254,189 @@ func (a *Analysis) Items(except []string, after ...string) []ItemLine {
 		}
 	}
 	flush()
-	return out
+	return out, unsure
+}
+
+// itemsAside are the tokens that are never part of a thing: where it
+// goes, after a word that says so, to the end of its sentence ("deliver
+// to 15 Allen avenue"); a house's number and its street ("No 3 Bode
+// Thomas street"); a line pointed at by its place ("2nd one should be
+// ofada"), to the end of its clause; a reference and its number
+// ("receipt 12345"). pointed: a line was pointed at so.
+func (a *Analysis) itemsAside() (map[int]bool, bool) {
+	toks := a.doc.toks
+	aside := map[int]bool{}
+	pointed := false
+	// Where it goes.
+	for from := 0; from < len(toks); {
+		i, n := a.phraseFrom(itemAddressCues, from)
+		if i < 0 {
+			break
+		}
+		j := i
+		for ; j < len(toks) && toks[j].line == toks[i].line; j++ {
+			t := toks[j]
+			if j >= i+n && t.typ == tPunct && (t.text == "." || t.text == "!" || t.text == "?") && (j+1 >= len(toks) || toks[j+1].start > t.end) {
+				break
+			}
+			aside[j] = true
+		}
+		from = j + 1
+	}
+	clause := func(j int) {
+		for k := j; k < len(toks) && toks[k].line == toks[j].line; k++ {
+			if t := toks[k]; t.typ == tPunct && (t.text == "," || t.text == ";" || t.text == "." || t.text == "!" || t.text == "?") {
+				break
+			}
+			aside[k] = true
+		}
+	}
+	for j, t := range toks {
+		if aside[j] {
+			continue
+		}
+		switch {
+		case t.typ == tNum && j+1 < len(toks) && toks[j+1].glued && ordinalEnds[toks[j+1].canon]:
+			// "2nd one", "the 1st one": a place in a list.
+			pointed = true
+			clause(j)
+		case t.typ == tWord && ordinalWords[t.canon] && j+1 < len(toks) && toks[j+1].line == t.line && (toks[j+1].canon == "one" || toks[j+1].canon == "ones"):
+			pointed = true
+			clause(j)
+		case t.typ == tNum:
+			if end, ok := a.houseAt(j); ok {
+				for k := j; k <= end; k++ {
+					aside[k] = true
+				}
+				if j > 0 && houseWords[toks[j-1].canon] && toks[j-1].line == t.line {
+					aside[j-1] = true
+				}
+			} else if ref := a.refBefore(j); ref >= 0 {
+				for k := ref; k <= j; k++ {
+					aside[k] = true
+				}
+			}
+		}
+	}
+	return aside, pointed
+}
+
+// houseAt reports whether number j is a house's: after "No", "Plot" and
+// the like, or before a street's name and the word that ends it ("15
+// Allen avenue"), with no unit or thing's word between. end is the last
+// token of the address read so.
+func (a *Analysis) houseAt(j int) (int, bool) {
+	toks := a.doc.toks
+	t := toks[j]
+	if strings.ContainsAny(t.text, ".,") || len(t.text) > 5 {
+		return 0, false
+	}
+	after := j
+	if j+1 < len(toks) && toks[j+1].glued && toks[j+1].typ == tWord && len(toks[j+1].text) == 1 {
+		after = j + 1 // "12b"
+	}
+	for k := after + 1; k < len(toks) && k <= after+6 && toks[k].line == t.line; k++ {
+		w := toks[k]
+		if w.typ != tWord {
+			break
+		}
+		if streetEnds[w.canon] || streetEnds[w.fold] {
+			if k > after+1 {
+				return a.sentenceEnd(k), true
+			}
+			break
+		}
+		if itemUnit(w.canon) != "" || numberWords[w.canon] > 0 || itemStop[w.canon] || fractionWords[w.canon] {
+			break
+		}
+	}
+	if j > 0 && toks[j-1].line == t.line && houseWords[toks[j-1].canon] && (toks[j-1].canon != "no" || capitalised(toks[j-1].text)) {
+		return a.sentenceEnd(j), true // "No 3", "Plot 12"
+	}
+	return 0, false
+}
+
+// sentenceEnd is the last token of the sentence token j is in, on its
+// line: an address goes on to its area ("15 Allen avenue, Ikeja").
+func (a *Analysis) sentenceEnd(j int) int {
+	toks := a.doc.toks
+	end := j
+	for k := j + 1; k < len(toks) && toks[k].line == toks[j].line; k++ {
+		if w := toks[k]; w.typ == tPunct && (w.text == "." || w.text == "!" || w.text == "?") && (k+1 >= len(toks) || toks[k+1].start > w.end) {
+			break
+		}
+		end = k
+	}
+	return end
+}
+
+// refBefore is the first token of a reference's words before number j
+// ("receipt 12345", "ref no: 778", "order no 7"); -1 when none.
+func (a *Analysis) refBefore(j int) int {
+	toks := a.doc.toks
+	k, joined := j-1, false
+	for k >= 0 && toks[k].line == toks[j].line && refJoins[toks[k].canon] && !itemRefWords[toks[k].canon] && j-k <= 3 {
+		k, joined = k-1, true
+	}
+	if k < 0 || toks[k].line != toks[j].line || toks[k].typ != tWord {
+		return -1
+	}
+	if itemRefWords[toks[k].canon] || joined && (toks[k].canon == "order" || toks[k].canon == "orders") {
+		return k
+	}
+	return -1
+}
+
+// countAfter reports whether number j is how many of the name before it:
+// a unit after it and nothing of a thing after that ("rice 3 bags 45k").
+func (a *Analysis) countAfter(j int) bool {
+	toks := a.doc.toks
+	if j+1 >= len(toks) || toks[j+1].line != toks[j].line || itemUnit(toks[j+1].canon) == "" {
+		return false
+	}
+	for k := j + 2; k < len(toks) && toks[k].line == toks[j].line; k++ {
+		t := toks[k]
+		switch {
+		case t.typ == tPunct || a.taken(k) || t.typ == tWord && itemBreak[t.canon]:
+			return true
+		case t.typ == tWord && !itemStop[t.canon]:
+			return false
+		case t.typ == tNum && a.quantityAt(k):
+			return true
+		}
+	}
+	return true
+}
+
+// nameNumberAt reports whether number j is part of a thing's name: glued
+// to a word that is no unit, measure or money ("7up", "3in1").
+func (a *Analysis) nameNumberAt(j int) bool {
+	toks := a.doc.toks
+	if j+1 >= len(toks) || toks[j].typ != tNum || strings.ContainsAny(toks[j].text, ".,") {
+		return false
+	}
+	n := toks[j+1]
+	return n.glued && n.line == toks[j].line && n.typ == tWord && itemUnit(n.canon) == "" && !sizeUnits[n.canon] && !ordinalEnds[n.canon] &&
+		gluedMultipliers[n.canon] == 0 && !currencyWords[n.canon] && n.canon != "x"
+}
+
+// sizeAt reports whether number j is a thing's size, glued to its
+// measure ("25kg", "50cl").
+func (a *Analysis) sizeAt(j int) bool {
+	toks := a.doc.toks
+	return j+1 < len(toks) && toks[j].typ == tNum && toks[j+1].glued && toks[j+1].typ == tWord && sizeUnits[toks[j+1].canon]
+}
+
+// partAt reports whether number j is how many said in part: a number
+// with a point before a unit ("1.5 kg").
+func (a *Analysis) partAt(j int) bool {
+	toks := a.doc.toks
+	t := toks[j]
+	if t.typ != tNum || !strings.Contains(t.text, ".") || strings.Contains(t.text, ",") || j+1 >= len(toks) {
+		return false
+	}
+	n := toks[j+1]
+	return n.line == t.line && n.typ == tWord && (itemUnit(n.canon) != "" || sizeUnits[n.canon])
 }
 
 // lineHasName reports whether a run of tokens has a thing's name in it
@@ -157,41 +444,73 @@ func (a *Analysis) Items(except []string, after ...string) []ItemLine {
 func (a *Analysis) lineHasName(seg []int) bool {
 	for _, j := range seg {
 		t := a.doc.toks[j]
-		if t.typ == tWord && !itemStop[t.canon] && itemUnit(t.canon) == "" && numberWords[t.canon] == 0 {
+		if t.typ == tWord && !itemStop[t.canon] && itemUnit(t.canon) == "" && numberWords[t.canon] == 0 && !fractionWords[t.canon] {
+			return true
+		}
+		if t.typ == tNum && a.nameNumberAt(j) {
 			return true
 		}
 	}
 	return false
 }
 
-// itemLine reads one run of tokens: how many, the unit, the name.
+// itemLine reads one run of tokens: how many, the unit, the name. After
+// how many and the unit, a number is the name's ("3 crates of 33
+// export"), as one glued to a word is ("7up"); a size before the unit
+// stays with the name ("2 25kg bags of rice" is 2 bags of 25kg rice);
+// how many and its unit after the name are the line's ("rice 3 bags").
 func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 	toks := a.doc.toks
 	var l ItemLine
-	first, last, from := -1, -1, -1
+	first, last, from, end := -1, -1, -1, -1
+	counted := false // how many was said, in whole or in part
+	size := ""
+	in := func(k int) bool { return k < len(seg) }
 	for k, j := range seg {
 		t := toks[j]
 		w := t.canon
-		if first < 0 && from < 0 && (t.typ == tNum || numberWords[w] > 0 && k+1 < len(seg) || itemUnit(w) != "" && k+1 < len(seg)) {
+		if first < 0 && from < 0 && (t.typ == tNum || numberWords[w] > 0 && in(k+1) || itemUnit(w) != "" && in(k+1) || fractionWords[t.text]) {
 			from = j
 		}
 		if first < 0 {
 			// Before the name: how many, its unit, "of"; stop words.
 			switch {
-			case t.typ == tNum && l.Quantity == 0:
+			case t.typ == tNum && !counted && a.nameNumberAt(j):
+				// "7up": the name.
+			case t.typ == tNum && !counted && strings.Contains(t.text, "."):
+				counted, l.Unsure = true, true
+				continue
+			case t.typ == tNum && !counted && !a.sizeAt(j):
 				n, err := strconv.ParseInt(strings.ReplaceAll(t.text, ",", ""), 10, 64)
 				if err != nil || n <= 0 || n > 100000 {
 					return ItemLine{}, false
 				}
-				l.Quantity, l.qty = n, Span{t.start, t.end}
+				counted, l.Quantity, l.qty = true, n, Span{t.start, t.end}
 				continue
-			case t.typ == tWord && numberWords[w] > 0 && l.Quantity == 0 && k+1 < len(seg):
-				l.Quantity = numberWords[w]
-				if w == "dozen" {
-					l.Unit = "dozen"
+			case t.typ == tNum && a.sizeAt(j) && in(k+1) && seg[k+1] == j+1:
+				// "25kg": the thing's size, kept with its name.
+				size = a.Text[t.start:toks[j+1].end]
+				continue
+			case size != "" && k > 0 && seg[k-1] == j-1 && sizeUnits[w] && t.glued:
+				continue // the size's measure
+			case t.typ == tNum && (a.nameNumberAt(j) || l.Unit != "" || k > 0 && toks[seg[k-1]].canon == "of"):
+				// "3 crates of 33 export": the name.
+			case fractionWords[t.text] || fractionWords[w]:
+				counted, l.Unsure, l.Quantity = true, true, 0
+				continue
+			case w == "a" && in(k+1) && fractionWords[toks[seg[k+1]].canon]:
+				continue
+			case t.typ == tWord && w == "dozen" && l.Unit == "" && in(k+1):
+				// "a dozen eggs", "2 dozen eggs", "dozen eggs": by the dozen.
+				if !counted {
+					counted, l.Quantity = true, 1
 				}
+				l.Unit = "dozen"
 				continue
-			case t.typ == tWord && itemUnit(w) != "" && l.Unit == "" && k+1 < len(seg):
+			case t.typ == tWord && numberWords[w] > 0 && !counted && in(k+1):
+				counted, l.Quantity = true, numberWords[w]
+				continue
+			case t.typ == tWord && itemUnit(w) != "" && l.Unit == "" && in(k+1):
 				l.Unit = itemUnit(w)
 				continue
 			case w == "of" || itemStop[w] || skip[w]:
@@ -200,6 +519,19 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 				continue
 			}
 			first = j
+		} else if t.glued && k > 0 && seg[k-1] == j-1 && last == j-1 {
+			// Glued to the name: part of it ("3in1", "coca-cola").
+		} else if t.typ == tNum && !counted && in(k+1) && itemUnit(toks[seg[k+1]].canon) != "" {
+			// "rice 3 bags": how many and the unit, after the name.
+			n, err := strconv.ParseInt(strings.ReplaceAll(t.text, ",", ""), 10, 64)
+			if err == nil && n > 0 && n <= 100000 {
+				counted, l.Quantity, l.qty = true, n, Span{t.start, t.end}
+				if l.Unit == "" {
+					l.Unit = itemUnit(toks[seg[k+1]].canon)
+				}
+				end = seg[k+1]
+			}
+			break
 		} else if t.typ == tWord && (itemStop[w] && w != "of" && w != "and" || skip[w]) || t.typ == tNum {
 			break
 		}
@@ -209,17 +541,24 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 		return ItemLine{}, false
 	}
 	l.Name = strings.TrimSpace(a.Text[toks[first].start:toks[last].end])
+	if size != "" {
+		l.Name = size + " " + l.Name
+	}
 	l.Span = Span{toks[first].start, toks[last].end}
 	if from < 0 || from > first {
 		from = first
 	}
-	l.Text = strings.TrimSpace(a.Text[toks[from].start:toks[last].end])
+	if end < last {
+		end = last
+	}
+	l.Text = strings.TrimSpace(a.Text[toks[from].start:toks[end].end])
 	if len([]rune(l.Name)) > 120 {
 		return ItemLine{}, false
 	}
 	// A word alone, with no number or unit, that is an everyday word, a
 	// title or a unit: not a thing ("Deliver", "Mama", "per crate").
-	if l.Quantity == 0 && l.Unit == "" && first == last && (filler[toks[first].canon] || titles[toks[first].canon] || nameTitles[toks[first].canon] || itemUnit(toks[first].canon) != "") {
+	if !counted && l.Unit == "" && first == last && size == "" && (filler[toks[first].canon] || titles[toks[first].canon] ||
+		nameTitles[toks[first].canon] || itemUnit(toks[first].canon) != "" || itemStop[toks[first].canon]) {
 		return ItemLine{}, false
 	}
 	return l, true
@@ -227,7 +566,9 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 
 // quantityAt reports whether token j is a plain whole number (no naira,
 // no "k", no comma) right before a word on its line that is no unit of
-// time or money: how many of a thing.
+// time or money: how many of a thing. A number glued to a word that is
+// no unit is part of a name ("7up"), and one glued to "st", "nd", "rd"
+// or "th" is a place in a list ("2nd").
 func (a *Analysis) quantityAt(j int) bool {
 	toks := a.doc.toks
 	t := toks[j]
@@ -237,8 +578,17 @@ func (a *Analysis) quantityAt(j int) bool {
 	if j > 0 && toks[j-1].line == t.line && (toks[j-1].text == "₦" || toks[j-1].text == "#" || currencyWords[toks[j-1].canon]) {
 		return false
 	}
+	if j > 0 && t.glued && toks[j-1].typ == tWord {
+		return false // "3in1", "x2": part of the word before
+	}
 	n := toks[j+1]
+	if n.line == t.line && a.sizeAt(j+1) {
+		return true // "2 25kg bags"
+	}
 	if n.line != t.line || n.typ != tWord || n.glued && (gluedMultipliers[n.canon] > 0) || spacedMultipliers[n.canon] > 0 || currencyWords[n.canon] {
+		return false
+	}
+	if n.glued && (ordinalEnds[n.canon] || a.nameNumberAt(j)) {
 		return false
 	}
 	if itemStop[n.canon] && numberWords[n.canon] == 0 {
@@ -257,8 +607,24 @@ func (a *Analysis) quantityAt(j int) bool {
 func (a *Analysis) MoneyBesides(lines []ItemLine) (Entity, bool) {
 	var best Entity
 	found := false
+	// A reference's or a house's number, or one in a thing's name ("33
+	// export", "7up"), is no money.
+	aside, _ := a.itemsAside()
+	notMoney := func(sp Span) bool {
+		for j, t := range a.doc.toks {
+			if t.start >= sp.Start && t.end <= sp.End && aside[j] {
+				return true
+			}
+		}
+		for _, l := range lines {
+			if sp.Start >= l.Span.Start && sp.End <= l.Span.End {
+				return true
+			}
+		}
+		return false
+	}
 	for _, e := range a.All(KindAmount) {
-		used := false
+		used := notMoney(e.Span)
 		for _, l := range lines {
 			if l.Quantity > 0 && e.Span.Start <= l.qty.Start && e.Span.End >= l.qty.End && l.qty.End > 0 {
 				used = true
@@ -279,7 +645,7 @@ func (a *Analysis) MoneyBesides(lines []ItemLine) (Entity, bool) {
 	toks := a.doc.toks
 	for j := len(toks) - 1; j >= 0; j-- {
 		t := toks[j]
-		if t.typ != tNum || a.quantityAt(j) {
+		if t.typ != tNum || a.quantityAt(j) || notMoney(Span{t.start, t.end}) || a.nameNumberAt(j) || a.sizeAt(j) {
 			continue
 		}
 		used := false
@@ -296,6 +662,19 @@ func (a *Analysis) MoneyBesides(lines []ItemLine) (Entity, bool) {
 		break
 	}
 	return Entity{}, false
+}
+
+// Plain reports whether words are only units, how many and everyday
+// words ("cartons", "the one", "please send"): they name no thing, so no
+// item is learnt for them.
+func Plain(words string) bool {
+	for _, w := range strings.Fields(strings.ToLower(words)) {
+		c := canonical(fold(w))
+		if itemUnit(c) == "" && numberWords[c] == 0 && !itemStop[c] && !filler[c] && !fractionWords[c] {
+			return false
+		}
+	}
+	return true
 }
 
 // takenBesidesMoney reports whether token j is in an entity that is not

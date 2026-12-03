@@ -21,6 +21,9 @@ import {
   type OrderDraft,
   type OrderLine,
   newProductName,
+  askedFor,
+  priceKobo,
+  priceProblem,
   type OrdersOfChat,
   type PickItem,
 } from "../lib/customerorders";
@@ -375,6 +378,9 @@ function LineRow({
       {l.said && l.item_id && (
         <span className="customer-order-said">They wrote “{l.said}”</span>
       )}
+      {askedFor(l) && (
+        <span className="customer-order-said">{askedFor(l)}</span>
+      )}
       {note && <span className="customer-order-warn">{note}</span>}
       {l.ask && (
         <span
@@ -458,24 +464,31 @@ function LineRow({
           <label htmlFor={`${ids}-price`}>Price, ₦</label>
           <input
             id={`${ids}-price`}
-            inputMode="decimal"
             value={price}
-            onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))}
+            aria-describedby={
+              priceProblem(price) ? `${ids}-price-why` : undefined
+            }
+            onChange={(e) => setPrice(e.target.value)}
           />
           <button
             type="button"
             className="small"
-            disabled={busy || !Number(price)}
+            disabled={busy || !!priceProblem(price) || !priceKobo(price)}
             onClick={() =>
               change({
                 op: "price",
                 line: i,
-                price_kobo: Math.round(Number(price) * 100),
+                price_kobo: priceKobo(price),
               })
             }
           >
             Set
           </button>
+        </span>
+      )}
+      {l.item_id && l.no_price && priceProblem(price) && (
+        <span className="customer-order-warn" id={`${ids}-price-why`}>
+          {priceProblem(price)}
         </span>
       )}
       <span className="customer-order-row customer-order-tools">
@@ -581,7 +594,7 @@ function NotInCatalogue({
             op: "new_product",
             line: i,
             name: name.trim(),
-            price_kobo: Math.round(Number(price) * 100),
+            price_kobo: priceKobo(price),
           },
           `${name.trim()} added to your products`,
         );
@@ -597,15 +610,22 @@ function NotInCatalogue({
       <label htmlFor={`${ids}-price`}>Price for one, ₦</label>
       <input
         id={`${ids}-price`}
-        inputMode="decimal"
         value={price}
-        onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))}
+        aria-describedby={priceProblem(price) ? `${ids}-price-why` : undefined}
+        onChange={(e) => setPrice(e.target.value)}
       />
+      {priceProblem(price) && (
+        <span className="customer-order-warn" id={`${ids}-price-why`}>
+          {priceProblem(price)}
+        </span>
+      )}
       <span className="tk-chatcard-actions">
         <button
           type="submit"
           className="small primary"
-          disabled={busy || !name.trim() || !Number(price)}
+          disabled={
+            busy || !name.trim() || !!priceProblem(price) || !priceKobo(price)
+          }
         >
           Add
         </button>

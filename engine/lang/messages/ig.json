@@ -5126,6 +5126,26 @@
       "text": "A na-agụ *{name}* n'{base}. {base} ole bụ otu {unit}? Ziga ya dịka *1 {unit} of {name} is 40 {base}*, wee ziga ire ahụ ọzọ.",
       "reviewed": false
     },
+    "wa.unit.unknown": {
+      "text": "A na-agụ *{name}* na {base}. {base} ole bụ {unit} otu? Ziga ya dị ka *1 {unit} of {name} is 40 {base}*, wee ziga ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* ole dị n'otu {unit}? Ziga ya dị ka *1 {unit} of {name} is 40 pieces*, wee ziga ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Nke a bụ ọnụahịa, ọ bụghị ọnụ ọgụgụ dị n'otu {unit}. Iji kwuo ọnụ ọgụgụ, ziga ya dị ka *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "Emechaala: iwu ndị kwuru *{words}* ga-adakọ ọzọ na aha ngwaahịa gị.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Ọ dịghị ngwaahịa e debere maka *{words}*, ya mere ọ dịghị ihe a ga-echefu.",
+      "reviewed": false
+    },
     "wa.sale.converted": {
       "text": "Agụrụ ya dịka: {list}.",
       "reviewed": false

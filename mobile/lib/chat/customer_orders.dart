@@ -94,9 +94,17 @@ const _numberWords = {'a', 'an', 'one', 'two', 'three', 'four', 'five', 'six', '
 /// customer wrote ("3 crates of malt" is "Malt").
 String newProductName(String? said) {
   final w = (said ?? '').trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  // How many is said once: a number after it is the name's ("3 crates of
+  // 33 export" is "33 export").
+  var counted = false;
   bool aside(String x) {
     final l = x.toLowerCase();
-    return RegExp(r'^\d+$').hasMatch(x) || _numberWords.contains(l) || _units.contains(l) || l == 'of';
+    if (RegExp(r'^\d+$').hasMatch(x) || _numberWords.contains(l)) {
+      if (counted) return false;
+      counted = true;
+      return true;
+    }
+    return _units.contains(l) || l == 'of';
   }
 
   while (w.length > 1 && aside(w.first)) {
@@ -104,6 +112,37 @@ String newProductName(String? said) {
   }
   final name = w.join(' ');
   return name.isEmpty ? '' : name[0].toUpperCase() + name.substring(1);
+}
+
+/// customerorders.ts priceKobo: a typed price in kobo, read as the server
+/// reads money ("1,500", "₦1,500.50", "1.5k", "2m"); null when empty, -1
+/// when it is not an amount.
+int? priceKobo(String text) {
+  final t = text.replaceAll(RegExp(r'[₦,\s]'), '').replaceFirst(RegExp(r'^(NGN|N)', caseSensitive: false), '').toLowerCase();
+  if (t.isEmpty) return null;
+  final m = RegExp(r'^(\d+(?:\.\d+)?)(k|m)?$').firstMatch(t);
+  if (m == null) return -1;
+  if (m.group(2) == null && RegExp(r'\.\d{3,}$').hasMatch(m.group(1)!)) return -1;
+  final n = double.parse(m.group(1)!) * (m.group(2) == 'k' ? 1000 : (m.group(2) == 'm' ? 1000000 : 1));
+  return (n * 100).round();
+}
+
+/// customerorders.ts priceProblem: why a typed price cannot be used yet,
+/// or '' when it can (or nothing is typed).
+String priceProblem(String text) {
+  final k = priceKobo(text);
+  if (k == null) return '';
+  if (k < 0) return 'Type the price in naira, like 1500, 1,500 or 1.5k.';
+  if (k < 1) return 'A price is more than ₦0.';
+  return '';
+}
+
+/// customerorders.ts askedFor: the customer's own unit, under a line whose
+/// number came from it ("Asked for 2 cartons"); '' when they said none.
+String askedFor(Map<String, dynamic> l) {
+  if (_str(l['asked_for']).isNotEmpty) return 'Asked for ${_str(l['asked_for'])}';
+  if (_str(l['said_unit']).isNotEmpty && _int(l['said_quantity']) > 0) return 'Asked for ${_int(l['said_quantity'])} ${_str(l['said_unit'])}';
+  return '';
 }
 
 /// customerorders.ts lineKobo: what a line comes to, if it can be said.
@@ -754,7 +793,8 @@ class _LineRowState extends State<_LineRow> {
     final itemId = _str(l['item_id']);
     final qty = _int(l['quantity']);
     final n = int.tryParse(_howMany.text) ?? 0;
-    final price = num.tryParse(_price.text.trim()) ?? 0;
+    final price = priceKobo(_price.text) ?? 0;
+    final newPrice = priceKobo(_newPrice.text) ?? 0;
     Widget round(String icon, String label, VoidCallback? go) => TapArea(
       child: Semantics(
         button: true,
@@ -798,6 +838,7 @@ class _LineRowState extends State<_LineRow> {
             ),
           ),
           if (_str(l['said']).isNotEmpty && itemId.isNotEmpty) Text('They wrote “${l['said']}”', style: tkText(size: 13, color: t.muted)),
+          if (askedFor(l).isNotEmpty) Text(askedFor(l), style: tkText(size: 13, color: t.muted)),
           if (note.isNotEmpty) Text(note, style: tkText(size: 13, color: t.tkWarnInk)),
           if (ask != null)
             Container(
@@ -901,6 +942,11 @@ class _LineRowState extends State<_LineRow> {
                     label: 'Price for one, in naira',
                     child: TkTextBox(controller: _newPrice, money: true, height: 40, size: 15, hint: 'Price for one, ₦'),
                   ),
+                  if (priceProblem(_newPrice.text).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(priceProblem(_newPrice.text), style: tkText(size: 13, color: t.tkWarnInk)),
+                    ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -908,14 +954,14 @@ class _LineRowState extends State<_LineRow> {
                         label: 'Add',
                         primary: true,
                         semantics: 'Add ${_newName.text.trim()} to your products',
-                        onPressed: busy || _newName.text.trim().isEmpty || (num.tryParse(_newPrice.text.trim()) ?? 0) <= 0
+                        onPressed: busy || _newName.text.trim().isEmpty || newPrice <= 0
                             ? null
                             : () async {
                                 await widget.change({
                                   'op': 'new_product',
                                   'line': i,
                                   'name': _newName.text.trim(),
-                                  'price_kobo': ((num.tryParse(_newPrice.text.trim()) ?? 0) * 100).round(),
+                                  'price_kobo': newPrice,
                                 });
                                 if (mounted) setState(() => _adding = false);
                               },
@@ -942,11 +988,13 @@ class _LineRowState extends State<_LineRow> {
                   TkSmallButton(
                     label: 'Set',
                     semantics: 'Set the price of $what',
-                    onPressed: busy || price <= 0 ? null : () => widget.change({'op': 'price', 'line': i, 'price_kobo': (price * 100).round()}),
+                    onPressed: busy || price <= 0 ? null : () => widget.change({'op': 'price', 'line': i, 'price_kobo': price}),
                   ),
                 ],
               ),
             ),
+          if (itemId.isNotEmpty && l['no_price'] == true && priceProblem(_price.text).isNotEmpty)
+            Text(priceProblem(_price.text), style: tkText(size: 13, color: t.tkWarnInk)),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,

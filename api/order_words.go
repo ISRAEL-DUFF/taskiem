@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Things a business's customers ask for that are not in its catalogue
@@ -39,6 +41,13 @@ func lineThingWords(said string) string {
 	return w
 }
 
+// learnable reports whether a line's words may name an item learnt for
+// them: not only a unit or everyday words ("cartons", "the one"), and not
+// a delivery area's key (order_zones.go keeps those as "zone <place>").
+func learnable(words string) bool {
+	return words != "" && !strings.HasPrefix(words, "zone ") && !understanding.Plain(words)
+}
+
 // keepOrderWords keeps a line's words for the item staff gave it.
 func keepOrderWords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, words, itemID, by string) error {
 	if words == "" || itemID == "" || len(itemID) > 100 {
@@ -60,15 +69,17 @@ func clipBy(by string) string {
 	return by
 }
 
-// withOrderWords names, on each line of an order read that names no
-// catalogue item, the item its words were given before ("malt" is
-// Malta Guinness here), for read.Match to match as the catalogue's own
-// name.
+// withOrderWords puts, on each line of an order read that names no
+// catalogue item, the item its words were given before ("malt" is Malta
+// Guinness here), for read.Match to use only when the catalogue's own
+// names fit none of the words or several, and only while that item is on
+// sale: a product added since that the words name is still matched, or
+// asked about.
 func withOrderWords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, said *read.Said, items []storefront.Item) error {
 	var keys []string
 	for _, l := range said.Lines {
 		if l.Item == "" {
-			if k := lineThingWords(l.Words); k != "" {
+			if k := lineThingWords(l.Words); learnable(k) {
 				keys = append(keys, k)
 			}
 		}
@@ -93,22 +104,51 @@ func withOrderWords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, said *read
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	names := map[string]string{}
-	for _, it := range items {
-		names[it.ID] = it.Name
-		for _, z := range it.Sizes {
-			names[z.ID] = z.Name(it)
-		}
-	}
 	for i, l := range said.Lines {
 		if l.Item != "" {
 			continue
 		}
-		if name := names[known[lineThingWords(l.Words)]]; name != "" {
-			said.Lines[i].Item = name
+		if k := lineThingWords(l.Words); learnable(k) {
+			said.Lines[i].Learned = known[k]
 		}
 	}
 	return nil
+}
+
+// forgetWordsRe reads "forget order words zobo".
+var forgetWordsRe = regexp.MustCompile(`(?i)^\s*forget\s+(?:the\s+)?order\s+words?\s+["“']?(.+?)["”']?\s*[.!]?\s*$`)
+
+// waForgetOrderWords answers "forget order words zobo": the item staff
+// gave those words is no longer put on orders that say them; they are
+// matched by the catalogue's names again. False when the words are not
+// that.
+func (s *Server) waForgetOrderWords(ctx context.Context, c *chat, text string) (bool, error) {
+	m := forgetWordsRe.FindStringSubmatch(text)
+	if m == nil || c.tenant.ID == uuid.Nil || c.p == nil {
+		return false, nil
+	}
+	if !c.p.Can(PermTableEdit) && !c.p.Can(PermStorefrontManage) {
+		return true, c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))
+	}
+	said := strings.TrimSpace(m[1])
+	var keys []string
+	for _, k := range []string{strings.Join(strings.Fields(lang.Fold(said)), " "), lineThingWords(said)} {
+		if k != "" && !strings.HasPrefix(k, "zone ") {
+			keys = append(keys, k)
+		}
+	}
+	var gone int64
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM order_words WHERE tenant_id = $1 AND words = ANY($2)`, c.tenant.ID, keys)
+		gone = tag.RowsAffected()
+		return err
+	}); err != nil {
+		return true, err
+	}
+	if gone == 0 {
+		return true, c.say(ctx, s, c.t("wa.order_words.none", "words", whatsapp.SafeText(said)))
+	}
+	return true, c.say(ctx, s, c.t("wa.order_words.forgot", "words", whatsapp.SafeText(said)))
 }
 
 // draftNewProduct adds a thing a customer asked for to the business's

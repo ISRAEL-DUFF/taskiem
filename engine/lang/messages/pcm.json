@@ -5277,6 +5277,26 @@
       "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send di sale again.",
       "reviewed": false
     },
+    "wa.unit.unknown": {
+      "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send am again.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "How many *{name}* dey inside 1 {unit}? Send am like *1 {unit} of {name} is 40 pieces*, then send am again.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Dat one na price, no be how many dey inside {unit}. To talk how many, send am like *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "E don do: orders wey talk *{words}* go match your products by dia name again.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "No product dey kept for *{words}*, so nothing to forget.",
+      "reviewed": false
+    },
     "wa.sale.converted": {
       "text": "Na so we count am: {list}.",
       "reviewed": false

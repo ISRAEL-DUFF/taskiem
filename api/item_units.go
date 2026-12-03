@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -24,15 +25,23 @@ import (
 // the thing is sold or counted by. With none known, Taskiem asks; it
 // never guesses a carton's size.
 
-// unitOne is a unit as one, in lower case: "Cartons" is "carton".
-func unitOne(u string) string { return strings.ToLower(stock.Singular(strings.TrimSpace(u))) }
+// unitOne is a unit as one, in lower case, as the item reader knows it
+// ("Cartons", "ctns" and "ctn" are "carton"; "pcs" is "piece"), else as
+// the stock words make one of several.
+func unitOne(u string) string {
+	u = strings.TrimSpace(u)
+	if one := understanding.UnitOne(u); one != "" {
+		return one
+	}
+	return strings.ToLower(stock.Singular(u))
+}
 
 // unitMany is a unit as several: "piece" is "pieces", "box" "boxes".
 func unitMany(u string) string {
 	u = unitOne(u)
 	switch {
-	case u == "":
-		return ""
+	case u == "", u == "dozen":
+		return u // "2 dozen"
 	case strings.HasSuffix(u, "s"), strings.HasSuffix(u, "x"), strings.HasSuffix(u, "ch"), strings.HasSuffix(u, "sh"):
 		return u + "es"
 	}
@@ -54,7 +63,12 @@ func sameUnit(a, b string) bool { return unitOne(a) == unitOne(b) }
 // the business told it; ok false when it never did.
 func unitPerTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, item, unit string) (int64, bool, error) {
 	var per int64
-	err := tx.QueryRow(ctx, `SELECT per FROM item_units WHERE tenant_id = $1 AND item = $2 AND unit = $3`, tenant, matchKey(item), unitOne(unit)).Scan(&per)
+	// Kept before units were read through the item reader's table, a unit
+	// may be under the word as written ("ctn"): found too, the unit for
+	// one first.
+	one, old := unitOne(unit), strings.ToLower(stock.Singular(strings.TrimSpace(unit)))
+	err := tx.QueryRow(ctx, `SELECT per FROM item_units WHERE tenant_id = $1 AND item = $2 AND unit IN ($3, $4) ORDER BY unit = $3 DESC LIMIT 1`,
+		tenant, matchKey(item), one, old).Scan(&per)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -77,10 +91,59 @@ func keepUnitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, item, unit str
 // kg", "a crate of eggs = 30 pieces").
 var unitIsRe = regexp.MustCompile(`(?i)^\s*(?:1|one|a|an)\s+([a-z]+)\s+(?:of\s+)?(.+?)\s+(?:is|=|na|has|contains|get|carries|holds)\s+(\d{1,7})\s+([a-z]+)\s*[.!]?\s*$`)
 
+// moneyWords after a number say it is a price, not how many ("8500
+// naira", "8500 N").
+var moneyWords = map[string]bool{"naira": true, "n": true, "ngn": true, "k": true, "kobo": true, "thousand": true, "bucks": true}
+
+// unitCount is how many of what a thing is counted by n of unit is, the
+// thing's unit base ("" when it has none): as said when unit is its own,
+// none, or one thing's own (a bottle, a plate, of a thing with no unit);
+// converted by what the business told, or a dozen's 12; else known is
+// false, and how big the unit is must be asked: never guessed.
+func unitCount(per func(unit string) (int64, bool, error), base, unit string, n int64) (qty int64, converted, known bool, err error) {
+	if unit == "" || sameUnit(base, unit) || base == "" && !understanding.PackUnit(unit) {
+		return n, false, true, nil
+	}
+	p, ok, err := per(unit)
+	if err != nil {
+		return 0, false, false, err
+	}
+	if !ok {
+		p, ok = understanding.DozenOf(unit), understanding.DozenOf(unit) > 0
+	}
+	if !ok || n*p > 1_000_000_000 {
+		return 0, false, false, nil
+	}
+	return n * p, true, true, nil
+}
+
+// unitUnknown asks how big a unit of a thing is: in its own unit's words
+// (key) when it has one, else as a count.
+func unitUnknown(c *chat, key, name, unit, base string) string {
+	if base == "" {
+		return c.t("wa.unit.unknown_count", "name", whatsapp.SafeText(name), "unit", unitOne(unit))
+	}
+	return c.t(key, "name", whatsapp.SafeText(name), "unit", unitOne(unit), "base", unitMany(base))
+}
+
+// countedAs says a line converted: "2 cartons = 80 pieces", "2 cartons =
+// 80" for a thing with no unit.
+func countedAs(n int64, unit string, qty int64, base string) string {
+	out := fmt.Sprintf("%d %s = %d", n, unitWords(n, unit), qty)
+	if base != "" {
+		out += " " + unitWords(qty, base)
+	}
+	return out
+}
+
 // waUnitCommand answers "1 carton of Indomie is 40 pieces": kept for the
 // thing, which must be the business's, counted or sold in the second unit
 // when it says one. False when the words are not that.
 func (s *Server) waUnitCommand(ctx context.Context, c *chat, text string) (bool, error) {
+	// "forget order words zobo" (order_words.go), with the units' words.
+	if done, err := s.waForgetOrderWords(ctx, c, text); done || err != nil {
+		return done, err
+	}
 	m := unitIsRe.FindStringSubmatch(text)
 	if m == nil || c.tenant.ID == uuid.Nil || c.p == nil {
 		return false, nil
@@ -92,6 +155,10 @@ func (s *Server) waUnitCommand(ctx context.Context, c *chat, text string) (bool,
 	}
 	if !c.p.Can(PermTableEdit) {
 		return true, c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))
+	}
+	if moneyWords[strings.ToLower(m[4])] {
+		// "1 carton of indomie is 8500 naira": a price, not how many.
+		return true, c.say(ctx, s, c.t("wa.unit.money", "unit", unit, "name", whatsapp.SafeText(name)))
 	}
 	// The thing: one of the stock's or the catalogue's, by its name.
 	type thing struct{ name, unit string }
@@ -166,37 +233,46 @@ func convertUnits(d *read.Draft, items []storefront.Item, perOf func(item, unit 
 			continue
 		}
 		base := units[l.ItemID]
-		if base == "" || sameUnit(base, l.SaidUnit) {
-			l.SaidUnit, l.SaidQuantity = "", 0
-			continue
-		}
-		per, ok, err := perOf(l.Name, l.SaidUnit)
+		qty, converted, known, err := unitCount(func(unit string) (int64, bool, error) { return perOf(l.Name, unit) }, base, l.SaidUnit, l.SaidQuantity)
 		if err != nil {
 			return err
 		}
-		if ok && l.SaidQuantity*per <= read.MaxQuantity {
-			l.Quantity = l.SaidQuantity * per
+		said := fmt.Sprintf("%d %s", l.SaidQuantity, unitWords(l.SaidQuantity, l.SaidUnit))
+		switch {
+		case known && !converted:
+			// In its own unit, or a count: as said.
+		case known && qty <= read.MaxQuantity:
+			l.Quantity, l.AskedFor = qty, said
 			if l.Ask != nil && l.Ask.Kind == read.AskHowMany {
 				l.Ask = nil
 			}
+		default:
+			// Asked, the customer's words kept on the line until staff
+			// answer (learnDraftUnit).
+			l.Quantity, l.AskedFor = 0, said
+			if base == "" {
+				l.Ask = &read.Question{Kind: read.AskHowMany, About: l.Name,
+					Text: fmt.Sprintf("They asked for %s. How many %s is that?", said, l.Name)}
+			} else {
+				l.Ask = &read.Question{Kind: read.AskHowMany, About: l.Name + " (" + unitMany(base) + ")",
+					Text: fmt.Sprintf("They asked for %s. %s is sold by the %s: how many %s?", said, l.Name, unitOne(base), unitMany(base))}
+			}
 			continue
 		}
-		said := fmt.Sprintf("%d %s", l.SaidQuantity, unitOne(l.SaidUnit))
-		if l.SaidQuantity > 1 {
-			said = fmt.Sprintf("%d %s", l.SaidQuantity, unitMany(l.SaidUnit))
-		}
-		l.Quantity = 0
-		l.Ask = &read.Question{Kind: read.AskHowMany, About: l.Name + " (" + unitMany(base) + ")",
-			Text: fmt.Sprintf("They asked for %s. %s is sold by the %s: how many %s?", said, l.Name, unitOne(base), unitMany(base))}
+		// Settled: the unit said is not asked or learnt again.
+		l.SaidUnit, l.SaidQuantity = "", 0
 	}
 	return nil
 }
 
 // learnDraftUnit keeps how many of what an item is sold by one of the
 // unit a customer said is, from staff's answer to how many it was ("2
-// cartons" answered 80: 40 to a carton).
+// cartons" answered 80: 40 to a carton). Only an answer to that question
+// teaches it: a later change of how many (80 cut to 60) is that order's
+// alone.
 func learnDraftUnit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l read.Line, quantity int64, by string) error {
-	if l.SaidUnit == "" || l.SaidQuantity < 1 || quantity < l.SaidQuantity || quantity%l.SaidQuantity != 0 || l.ItemID == "" {
+	if l.SaidUnit == "" || l.SaidQuantity < 1 || quantity < l.SaidQuantity || quantity%l.SaidQuantity != 0 || l.ItemID == "" ||
+		l.Ask == nil || l.Ask.Kind != read.AskHowMany {
 		return nil
 	}
 	return keepUnitTx(ctx, tx, tenant, l.Name, l.SaidUnit, quantity/l.SaidQuantity, by)

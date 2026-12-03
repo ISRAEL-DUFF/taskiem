@@ -5127,6 +5127,26 @@
       "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika sayarwar.",
       "reviewed": false
     },
+    "wa.unit.unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aikawa.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* nawa ne a cikin {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 pieces*, sannan ka sake aikawa.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Wannan farashi ne, ba adadin da ke cikin {unit} ba. Don faɗin adadi, aika kamar *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "An gama: odar da ta ce *{words}* za a sake daidaita ta da sunayen kayanka.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Ba a ajiye wani kaya don *{words}* ba, don haka babu abin da za a manta.",
+      "reviewed": false
+    },
     "wa.sale.converted": {
       "text": "An ƙirga haka: {list}.",
       "reviewed": false

@@ -63,6 +63,20 @@ void main() {
     expect(newProductName('a pack of puff puff'), 'Puff puff');
     expect(newProductName('Malt'), 'Malt');
     expect(newProductName(null), '');
+    // How many is said once: a number after it is the name's.
+    expect(newProductName('3 crates of 33 export'), '33 export');
+    // A price as the server reads money, or why not.
+    expect(priceKobo('1,500'), 150000);
+    expect(priceKobo('1.5k'), 150000);
+    expect(priceKobo('₦1,500.50'), 150050);
+    expect(priceKobo(''), null);
+    expect(priceKobo('abc'), -1);
+    expect(priceProblem('abc'), 'Type the price in naira, like 1500, 1,500 or 1.5k.');
+    expect(priceProblem('1,500'), '');
+    // What they asked for in their own unit.
+    expect(askedFor({'asked_for': '2 cartons'}), 'Asked for 2 cartons');
+    expect(askedFor({'said_unit': 'crates', 'said_quantity': 3}), 'Asked for 3 crates');
+    expect(askedFor({'quantity': 2}), '');
   });
 
   Future<List<String>> open(
