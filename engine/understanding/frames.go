@@ -247,6 +247,12 @@ func (a *Analysis) fillField(fd Field) (Value, bool, bool) {
 	return val(best), true, unsure
 }
 
+// KnownOf are the business's own things found of these kinds, as a known
+// field of them takes them (knownOf).
+func (a *Analysis) KnownOf(kinds []string) []Entity {
+	return a.knownOf(Field{Kind: KindKnown, Known: kinds}, a.All(KindKnown))
+}
+
 // knownOf are the entities of a known field's kinds (Field.Known): a
 // payee field is never filled by a member of staff. Of a reading in doubt
 // between things (Others), those of its kinds; when one is left, it is
@@ -255,28 +261,35 @@ func (a *Analysis) knownOf(fd Field, es []Entity) []Entity {
 	if fd.Kind != KindKnown || len(fd.Known) == 0 {
 		return es
 	}
-	kindOf := map[string]string{}
-	for _, k := range a.opt.Known {
-		kindOf[k.ID] = k.Kind
+	// fieldKind is the first of a thing's kinds the field takes: a thing
+	// listed as staff and rider fills a rider field as a rider.
+	fieldKind := func(kinds []string) string {
+		for _, k := range kinds {
+			if slices.Contains(fd.Known, k) {
+				return k
+			}
+		}
+		return ""
 	}
 	var out []Entity
 	for _, e := range es {
 		if len(e.Others) == 0 {
-			if slices.Contains(fd.Known, e.Code) {
+			if k := fieldKind(KindsOf(e)); k != "" {
+				e.Code = k
 				out = append(out, e)
 			}
 			continue
 		}
 		var others []string
 		for _, o := range e.Others {
-			if slices.Contains(fd.Known, kindOf[o]) {
+			if fieldKind(a.knownKinds(o)) != "" {
 				others = append(others, o)
 			}
 		}
 		switch len(others) {
 		case 0:
 		case 1:
-			e.Value, e.Code, e.Others, e.Confidence = others[0], kindOf[others[0]], nil, 0.8
+			e.Value, e.Code, e.Others, e.Confidence = others[0], fieldKind(a.knownKinds(others[0])), nil, 0.8
 			out = append(out, e)
 		default:
 			e.Others = others
