@@ -57285,9 +57285,12 @@ components:
           type: integer
         said_unit:
           type: string
-          description: The unit the customer said ("carton"), when it is not the one the item is sold by; how many of it is said_quantity
+          description: The unit the customer said ("carton"), when it is not the one the item is sold by, while how many is asked; how many of it is said_quantity
         said_quantity:
           type: integer
+        asked_for:
+          type: string
+          description: What the customer asked for in their own unit ("2 cartons"), once converted or asked, for staff to see where how many came from
         no_price:
           type: boolean
         out:

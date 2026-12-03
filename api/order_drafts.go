@@ -434,6 +434,11 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 		if !read.ApplyAnswers(&d.body.Draft, said, items, asked) {
 			return nil
 		}
+		// Lines they added, said in another unit: converted, or asked.
+		if err := convertDraftUnits(ctx, tx, tenant, &d.body.Draft, items); err != nil {
+			return err
+		}
+		d.body.keepNotSold(items)
 		read.Refresh(&d.body.Draft, items, d.body.priced)
 		if d.status == "asked" && len(d.body.Open()) == 0 {
 			// Every question answered: back with staff.
@@ -802,7 +807,10 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		// for the next order that says them.
 		var learn string
 		if c.Op == "choose" && c.Line >= 0 && c.Line < len(d.body.Lines) && d.body.Lines[c.Line].ItemID == "" && d.body.Lines[c.Line].Ask == nil {
-			learn = lineThingWords(d.body.Lines[c.Line].Said)
+			// Never words that are only a unit or everyday words.
+			if w := lineThingWords(d.body.Lines[c.Line].Said); learnable(w) {
+				learn = w
+			}
 		}
 		// A delivery area picked for an address read to a place: kept for
 		// that place.
@@ -826,6 +834,12 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		// An item just put on a line the customer said in another unit
+		// ("2 cartons" of a thing sold by the piece): converted, or asked.
+		if err := convertDraftUnits(ctx, tx, p.TenantID, &d.body.Draft, items); err != nil {
+			return err
+		}
+		d.body.keepNotSold(items)
 		read.Refresh(&d.body.Draft, items, d.body.priced)
 		if d.status == "asked" && len(d.body.Open()) == 0 {
 			// Staff settled what the customer was asked: back with staff.
@@ -874,6 +888,9 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		if l.Ask != nil && l.Ask.Kind == read.AskHowMany {
 			l.Ask = nil
 		}
+		// How many is staff's now: a unit the customer said is settled
+		// (learnt first, when this answered how big it is).
+		l.SaidUnit, l.SaidQuantity = "", 0
 	case "price":
 		if err := line(); err != nil {
 			return err
@@ -975,6 +992,35 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		return badDraft("op is choose, quantity, price, remove, add, details, not_sold or new_product")
 	}
 	return nil
+}
+
+// keepNotSold keeps, of the things said not to be sold, those not on the
+// order again (asked for once more, or put back by staff): the customer
+// is never told the business does not sell what the order holds.
+func (b *draftBody) keepNotSold(items []storefront.Item) {
+	if len(b.NotSold) == 0 {
+		return
+	}
+	on := map[string]bool{}
+	for _, l := range b.Lines {
+		for _, w := range []string{lineThingWords(l.Said), lineThingWords(l.Name)} {
+			if w != "" {
+				on[w] = true
+			}
+		}
+		for _, it := range items {
+			if it.ID == l.ItemID {
+				on[lineThingWords(it.Name)] = true
+			}
+		}
+	}
+	kept := b.NotSold[:0]
+	for _, n := range b.NotSold {
+		if !on[lineThingWords(n)] {
+			kept = append(kept, n)
+		}
+	}
+	b.NotSold = kept
 }
 
 // unprice forgets a price staff set on a line whose item changed.

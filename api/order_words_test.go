@@ -85,8 +85,15 @@ func TestCustomerOrdersWithThingsNotInTheCatalogue(t *testing.T) {
 	}
 	// Malt, added as a new product at ₦500, is on the line.
 	d = cashier.must(200, "PUT", "/v1/order-drafts/"+d["id"].(string), map[string]any{"version": d["version"], "op": "new_product", "line": 0, "name": "Malt", "price_kobo": 50000})
-	if l := lines(d)[0]; l["name"] != "Malt" || l["price_kobo"] != float64(50000) || l["quantity"] != float64(3) {
+	// Malt has no unit and they said crates: how many is asked, never
+	// guessed, their words shown.
+	if l := lines(d)[0]; l["name"] != "Malt" || l["price_kobo"] != float64(50000) || l["quantity"] != nil || l["asked_for"] != "3 crates" ||
+		l["ask"].(map[string]any)["text"] != "They asked for 3 crates. How many Malt is that?" {
 		t.Fatalf("new product: %s", toJSON(d))
+	}
+	d = cashier.must(200, "PUT", "/v1/order-drafts/"+d["id"].(string), map[string]any{"version": d["version"], "op": "quantity", "line": 0, "quantity": 72})
+	if l := lines(d)[0]; l["quantity"] != float64(72) || l["ask"] != nil || l["said_unit"] != nil || l["asked_for"] != "3 crates" {
+		t.Fatalf("answered: %s", toJSON(d))
 	}
 
 	// Only things not in the catalogue: still an order.

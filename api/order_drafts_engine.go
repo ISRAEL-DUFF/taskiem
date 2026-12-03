@@ -40,15 +40,20 @@ var (
 // line with how many, so no model is asked.
 func engineOrder(text string) (said read.Said, shaped, sure bool) {
 	an := understanding.Read(text, understanding.Options{})
-	lines := an.Items(orderWords)
+	// Where it goes, a house's number and a line pointed at by its place
+	// are never lines; a line said in part of one ("1 and half carton"),
+	// pointed at, or named as a place makes the reading not sure.
+	lines, unsure := an.ItemsAll(orderWords)
 	counted := 0
 	for _, l := range lines {
-		if l.Quantity > 0 {
+		if l.Quantity > 0 || l.Unsure {
+			// How many, or a part of one ("1 and half carton"): an order,
+			// though not one read for sure.
 			counted++
 		}
 	}
 	shaped = counted > 0
-	sure = shaped && counted == len(lines) && len(lines) <= read.MaxLines && an.Says(orderWords...) && !an.Says(notOrderWords...)
+	sure = shaped && !unsure && counted == len(lines) && len(lines) <= read.MaxLines && an.Says(orderWords...) && !an.Says(notOrderWords...)
 	if !shaped {
 		return read.Said{}, false, false
 	}

@@ -5974,6 +5974,31 @@
       "reviewed": true,
       "context": "A sale in a unit whose size Taskiem was never told"
     },
+    "wa.unit.unknown": {
+      "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then send it again.",
+      "reviewed": true,
+      "context": "A count corrected in a unit whose size Taskiem was never told"
+    },
+    "wa.unit.unknown_count": {
+      "text": "How many *{name}* come in 1 {unit}? Send it like *1 {unit} of {name} is 40 pieces*, then send it again.",
+      "reviewed": true,
+      "context": "A sale, order or count in a pack of a thing with no unit, whose size Taskiem was never told"
+    },
+    "wa.unit.money": {
+      "text": "That reads as a price, not how many come in a {unit}. To say how many, send it like *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": true,
+      "context": "The owner gave a unit's size as a price"
+    },
+    "wa.order_words.forgot": {
+      "text": "Done: orders that say *{words}* are matched by your products' names again.",
+      "reviewed": true,
+      "context": "After staff say to forget the product kept for a customer's words"
+    },
+    "wa.order_words.none": {
+      "text": "No product was kept for *{words}*, so there is nothing to forget.",
+      "reviewed": true,
+      "context": "Staff asked to forget words no product was kept for"
+    },
     "wa.sale.converted": {
       "text": "Counted as: {list}.",
       "reviewed": true,

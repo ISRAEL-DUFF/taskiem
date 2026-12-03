@@ -104,20 +104,21 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 			return true, c.say(ctx, s, c.t("wa.sale.which", "name", whatsapp.SafeText(l.Name), "list", strings.Join(names, ", ")))
 		}
 		it := match[0]
-		if l.Unit != "" && it.Unit != "" && !sameUnit(l.Unit, it.Unit) {
-			var per int64
+		if l.Unit != "" {
+			// In another unit than it is counted by, or in a pack of a thing
+			// with no unit: converted by what the business told, else asked.
 			var known bool
 			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 				var err error
-				per, known, err = unitPerTx(ctx, tx, c.tenant.ID, it.Name, l.Unit)
+				qty, _, known, err = unitCount(func(u string) (int64, bool, error) { return unitPerTx(ctx, tx, c.tenant.ID, it.Name, u) },
+					it.Unit, l.Unit, qty)
 				return err
 			}); err != nil {
 				return true, err
 			}
 			if !known {
-				return true, c.say(ctx, s, c.t("wa.order.unit_unknown", "name", whatsapp.SafeText(it.Name), "unit", unitOne(l.Unit), "base", unitMany(it.Unit)))
+				return true, c.say(ctx, s, unitUnknown(c, "wa.order.unit_unknown", it.Name, l.Unit, it.Unit))
 			}
-			qty *= per
 		}
 		asked = append(asked, stock.PurchaseLine{ItemID: it.ID, Quantity: qty})
 	}

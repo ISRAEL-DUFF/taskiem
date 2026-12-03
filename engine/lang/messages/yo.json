@@ -5128,6 +5128,26 @@
       "text": "A ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ bíi *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i.",
       "reviewed": false
     },
+    "wa.unit.unknown": {
+      "text": "À ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ báyìí: *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* mélòó ló wà nínú {unit} kan? Fi ránṣẹ́ báyìí: *1 {unit} of {name} is 40 pieces*, lẹ́yìn náà fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Iye owó ni èyí, kì í ṣe iye tó wà nínú {unit}. Láti sọ iye, fi ránṣẹ́ báyìí: *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "Ó ti parí: àwọn àṣẹ tó sọ *{words}* yóò tún bá orúkọ àwọn ọjà rẹ mu.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Kò sí ọjà tí a tọ́jú fún *{words}*, nítorí náà kò sí nǹkan láti gbàgbé.",
+      "reviewed": false
+    },
     "wa.sale.converted": {
       "text": "A kà á báyìí: {list}.",
       "reviewed": false
