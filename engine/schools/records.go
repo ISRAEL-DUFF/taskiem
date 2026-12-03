@@ -34,6 +34,7 @@ type RecordCounts struct {
 	Ratings  int `json:"ratings"`  // rated on every trait (0 when the school rates none)
 	Done     int `json:"done"`     // all of these
 	Traits   int `json:"traits"`   // the ratings the school uses
+	Head     int `json:"head"`     // with a head's comment (R5)
 }
 
 // StudentRecord is one student's record on the whole-class page.
@@ -47,6 +48,10 @@ type StudentRecord struct {
 	Comment     string         `json:"comment"`
 	Ratings     map[string]int `json:"ratings"`
 	Done        bool           `json:"done"`
+	// The head's comment, and the school's template for the student's
+	// average (R5).
+	HeadComment  string `json:"head_comment"`
+	HeadTemplate string `json:"head_template"`
 }
 
 // ClassRecords is the whole-class page: every student's record, in the
@@ -60,6 +65,13 @@ type ClassRecords struct {
 	DaysOpen     *int            `json:"days_open"`
 	Filled       RecordCounts    `json:"filled"`
 	Students     []StudentRecord `json:"students"`
+	// MayEdit: the viewer types the class teacher's part; MayHead: the
+	// head's comments (R5). State is the class's: neither is typed once it
+	// is approved. Templates are the school's head's comment templates.
+	MayEdit   bool              `json:"may_edit"`
+	MayHead   bool              `json:"may_head"`
+	State     string            `json:"state"`
+	Templates []CommentTemplate `json:"templates"`
 }
 
 // RecordEdit is one student's record as typed: it replaces what it gives.
@@ -82,10 +94,11 @@ type storedRecord struct {
 	daysPresent, daysOpen *int
 	comment               string
 	ratings               map[string]int
+	head                  string // the head's comment (R5)
 }
 
 func loadRecords(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, students []uuid.UUID) (map[uuid.UUID]storedRecord, error) {
-	rows, err := tx.Query(ctx, `SELECT student_id, days_present, days_open, teacher_comment, ratings FROM school_student_terms
+	rows, err := tx.Query(ctx, `SELECT student_id, days_present, days_open, teacher_comment, ratings, head_comment FROM school_student_terms
 		WHERE tenant_id = $1 AND term_id = $2 AND student_id = ANY($3)`, tenant, term, students)
 	if err != nil {
 		return nil, err
@@ -96,7 +109,7 @@ func loadRecords(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, student
 		var id uuid.UUID
 		var x storedRecord
 		var raw []byte
-		if err := rows.Scan(&id, &x.daysPresent, &x.daysOpen, &x.comment, &raw); err != nil {
+		if err := rows.Scan(&id, &x.daysPresent, &x.daysOpen, &x.comment, &raw, &x.head); err != nil {
 			return nil, err
 		}
 		x.ratings = map[string]int{}
@@ -165,6 +178,9 @@ func countRecords(students []uuid.UUID, recs map[uuid.UUID]storedRecord, traits 
 		if r.done(traits) {
 			c.Done++
 		}
+		if strings.TrimSpace(r.head) != "" {
+			c.Head++
+		}
 	}
 	return c
 }
@@ -180,17 +196,30 @@ func (c classTerm) ids() []uuid.UUID {
 	return ids
 }
 
-// ClassRecordsOf is the whole-class page, for those who may type it.
+// ClassRecordsOf is the whole-class page, for those who may type it: the
+// class teacher's part, or the head's comments.
 func (s *Schools) ClassRecordsOf(ctx context.Context, tx pgx.Tx, tenant, termID, class uuid.UUID, v Viewer) (ClassRecords, error) {
 	c, err := s.workClass(ctx, tx, tenant, termID, class, v)
 	if err != nil {
 		return ClassRecords{}, err
 	}
-	if !c.mayEditRecords(v) {
+	if !c.mayEditRecords(v) && !v.Approve {
 		return ClassRecords{}, ErrNotYours
 	}
 	ids := c.ids()
 	recs, err := loadRecords(ctx, tx, tenant, c.term.ID, ids)
+	if err != nil {
+		return ClassRecords{}, err
+	}
+	a, err := approvalOf(ctx, tx, tenant, c.term.ID, class, false)
+	if err != nil {
+		return ClassRecords{}, err
+	}
+	in, err := subjectsIn(ctx, tx, tenant, c.term.ID, class)
+	if err != nil {
+		return ClassRecords{}, err
+	}
+	now, err := resultsSetup(ctx, tx, tenant)
 	if err != nil {
 		return ClassRecords{}, err
 	}
@@ -199,13 +228,26 @@ func (s *Schools) ClassRecordsOf(ctx context.Context, tx pgx.Tx, tenant, termID,
 	if out.Traits == nil {
 		out.Traits = []string{}
 	}
+	n := 0
+	for _, sub := range c.cs.Subjects {
+		if _, ok := in[sub.SubjectID]; ok {
+			n++
+		}
+	}
+	out.State = stateWith(a, n, len(c.cs.Subjects))
+	out.MayEdit, out.MayHead = c.mayEditRecords(v) && !a.settled(), v.Approve && !a.settled()
+	out.Templates = now.CommentTemplates
+	if out.Templates == nil {
+		out.Templates = []CommentTemplate{}
+	}
 	if c.cs.ClassTeacher != nil {
 		out.ClassTeacher = c.cs.ClassTeacher.Name
 	}
 	for _, st := range c.work.students {
 		r := recs[st.StudentID]
 		x := StudentRecord{StudentID: st.StudentID, Name: st.Name, Admission: st.Admission, Average: st.Average, Position: st.Position,
-			DaysPresent: r.daysPresent, Comment: r.comment, Ratings: map[string]int{}, Done: r.done(c.setup.Ratings)}
+			DaysPresent: r.daysPresent, Comment: r.comment, Ratings: map[string]int{}, Done: r.done(c.setup.Ratings),
+			HeadComment: r.head, HeadTemplate: now.Template(st.Average)}
 		for _, t := range c.setup.Ratings {
 			if n := r.ratings[t]; n > 0 {
 				x.Ratings[t] = n
@@ -291,6 +333,9 @@ func (s *Schools) SaveClassRecords(ctx context.Context, tx pgx.Tx, tenant, termI
 	}
 	if !c.mayEditRecords(v) {
 		return SavedRecords{}, ErrNotYours
+	}
+	if err := locked(ctx, tx, tenant, c.term.ID, class, c.cs.Class); err != nil {
+		return SavedRecords{}, err
 	}
 	return s.saveRecords(ctx, tx, tenant, c, edit, by)
 }
@@ -408,6 +453,9 @@ func (s *Schools) SaveStudentRecord(ctx context.Context, tx pgx.Tx, tenant, term
 	}
 	if !c.mayEditRecords(v) {
 		return SavedRecords{}, ErrNotYours
+	}
+	if err := locked(ctx, tx, tenant, c.term.ID, class, c.cs.Class); err != nil {
+		return SavedRecords{}, err
 	}
 	if err := checkDaysOpen(daysOpen); err != nil {
 		return SavedRecords{}, err

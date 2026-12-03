@@ -4096,6 +4096,336 @@ paths:
                 $ref: '#/components/schemas/SavedRecords'
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/approve:
+    post:
+      operationId: approveClassResults
+      tags:
+      - Schools
+      summary: Approve a class's results
+      description: "Every subject must be in (409 otherwise). The second-person rule: someone who brought in any of the class's scores may not approve it while someone else approves results (409, naming them). Blank head's comments are filled in from the school's templates by each student's average. An approved class takes no sheet, score or comment until it is sent back. Audited (school.results.approve)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/reopen:
+    post:
+      operationId: reopenClassResults
+      tags:
+      - Schools
+      summary: Send an approved class back
+      description: "Back to collecting, with why; those who brought in its scores are told. 409 for a class not approved or already published. Audited (school.results.reopen)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: The class sent back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/publish:
+    post:
+      operationId: publishClassResults
+      tags:
+      - Schools
+      summary: Publish a class's results
+      description: "An approved class only (409 otherwise). Once published a score changes only by a correction a second person agrees to. Audited (school.results.publish)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/publish:
+    post:
+      operationId: publishTermResults
+      tags:
+      - Schools
+      summary: Publish every approved class in a term
+      description: "409 when no class is approved. Audited (school.results.publish)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The classes published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedTerm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/head-comments:
+    put:
+      operationId: putHeadComments
+      tags:
+      - Schools
+      summary: Save the head's comments for a class
+      description: "Each student given, replaced as typed (up to 500 characters; blank clears it). Not once the class is approved (409). Audited when anything changed (school.results.head_comments)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeadCommentsEdit'
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecords'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/students/{student}/scores:
+    put:
+      operationId: putStudentScores
+      tags:
+      - Schools
+      summary: Change one subject's scores for a student
+      description: "Before the class is approved (409 after: send it back, or once published ask for a correction). One score per assessment of the term's set-up, null for blank. By school.results.manage or the subject's teacher. Kept as a change of its own in the class's history. Audited when anything changed (school.results.scores)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoresEdit'
+      responses:
+        '200':
+          description: What the change does
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedScores'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/corrections:
+    post:
+      operationId: askCorrection
+      tags:
+      - Schools
+      summary: Ask for a correction to a published class
+      description: "A score (student_id, subject_id, scores) or a corrected sheet (class_id, subject_id for a subject's sheet, file_name, file), with why. Without confirm it is checked and what it would change answered with a hash; with the hash it is asked, and those who approve results (but the asker) are told. A sheet with anything it cannot take answers 422 sheet_unreadable, as an upload does. For school.results.manage and school.results.approve. Audited (school.results.correction.ask)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionAsk'
+      responses:
+        '200':
+          description: The correction checked, or asked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionPlan'
+        '422':
+          description: The sheet cannot be taken; nothing was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - code
+                - problems
+                - total
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                    - sheet_unreadable
+                  total:
+                    type: integer
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - row
+                      - column
+                      - why
+                      properties:
+                        row:
+                          type: string
+                        column:
+                          type: string
+                        why:
+                          type: string
+                        add_subject:
+                          type: string
+                          format: uuid
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/corrections/{id}:
+    post:
+      operationId: decideCorrection
+      tags:
+      - Schools
+      summary: Approve or decline a correction
+      description: "By someone who approves results and did not ask for it (409 for the asker). Approving makes the change: the results are worked out again and the class's history shows it; the asker is told. Audited (school.results.correction.approved or .declined)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionDecision'
+      responses:
+        '200':
+          description: The correction decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Correction'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/terms/{term}/students/{student}:
     put:
       operationId: putStudentRecord
@@ -51030,6 +51360,12 @@ components:
         withhold:
           type: boolean
           description: A published result waits for a family whose student is not cleared for the term
+        comment_templates:
+          type: array
+          maxItems: 10
+          description: The head's comment by the student's average (whole numbers, 0 to 100, not overlapping); left out keeps the school's
+          items:
+            $ref: '#/components/schemas/CommentTemplate'
         saved:
           type: boolean
         updated_at:
@@ -51192,6 +51528,20 @@ components:
                 - not_started
                 - collecting
                 - ready
+                - approved
+                - published
+              approval:
+                oneOf:
+                - $ref: '#/components/schemas/ClassApproval'
+                - type: 'null'
+              corrections:
+                type: integer
+                description: Corrections waiting for a decision
+        approved:
+          type: integer
+          description: Classes approved and not yet published
+        may_publish:
+          type: boolean
     SubjectChange:
       type: object
       required:
@@ -51388,6 +51738,11 @@ components:
               type: string
             class_teacher:
               type: string
+            head_comment:
+              type: string
+            head_template:
+              type: string
+              description: The school's template for the student's average
             ratings:
               type: array
               items:
@@ -51459,6 +51814,15 @@ components:
         done:
           type: boolean
           description: Days present, a comment and every rating are in
+        state:
+          type: string
+          enum: [not_started, collecting, ready, approved, published]
+        score_subjects:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The subjects whose scores the viewer may change for this student, before approving
     RecordCounts:
       type: object
       required: [students, days, comments, ratings, done, traits]
@@ -51479,6 +51843,9 @@ components:
         traits:
           type: integer
           description: The ratings the school uses
+        head:
+          type: integer
+          description: With a head's comment
     ClassRecords:
       type: object
       required: [term, class_id, class, class_teacher, traits, days_open, filled, students]
@@ -51500,11 +51867,24 @@ components:
           type: ['integer', 'null']
         filled:
           $ref: '#/components/schemas/RecordCounts'
+        may_edit:
+          type: boolean
+          description: Whether the viewer types the class teacher's part
+        may_head:
+          type: boolean
+          description: Whether the viewer types the head's comments
+        state:
+          type: string
+          enum: [not_started, collecting, ready, approved, published]
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentTemplate'
         students:
           type: array
           items:
             type: object
-            required: [student_id, name, admission_number, average, days_present, comment, ratings, done]
+            required: [student_id, name, admission_number, average, days_present, comment, ratings, done, head_comment, head_template]
             properties:
               student_id:
                 type: string
@@ -51527,6 +51907,10 @@ components:
                   type: integer
               done:
                 type: boolean
+              head_comment:
+                type: string
+              head_template:
+                type: string
     ClassRecordsEdit:
       type: object
       additionalProperties: false
@@ -51574,6 +51958,267 @@ components:
           type: ['integer', 'null']
         filled:
           $ref: '#/components/schemas/RecordCounts'
+    CommentTemplate:
+      type: object
+      additionalProperties: false
+      required: [from, to, text]
+      properties:
+        from:
+          type: integer
+          minimum: 0
+          maximum: 100
+        to:
+          type: integer
+          minimum: 0
+          maximum: 100
+        text:
+          type: string
+          maxLength: 300
+    ClassApproval:
+      type: object
+      required: [state, approved_by, approved_at, published_by, published_at, sent_back_by, sent_back_at, sent_back_reason]
+      properties:
+        state:
+          type: string
+          enum: [approved, published, sent_back]
+        approved_by:
+          type: string
+        approved_at:
+          type: ['string', 'null']
+          format: date-time
+        published_by:
+          type: string
+        published_at:
+          type: ['string', 'null']
+          format: date-time
+        sent_back_by:
+          type: string
+        sent_back_at:
+          type: ['string', 'null']
+          format: date-time
+        sent_back_reason:
+          type: string
+    ClassChecked:
+      type: object
+      required: [class_id, class, state, comments]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        state:
+          type: string
+        comments:
+          type: integer
+          description: Head's comments filled in from the templates on approving
+    PublishedTerm:
+      type: object
+      required: [term, classes]
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        classes:
+          type: array
+          items:
+            type: string
+    HeadCommentsEdit:
+      type: object
+      additionalProperties: false
+      required: [students]
+      properties:
+        students:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [student_id, comment]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              comment:
+                type: string
+                maxLength: 500
+    ScoresEdit:
+      type: object
+      additionalProperties: false
+      required: [subject_id, scores]
+      properties:
+        subject_id:
+          type: string
+          format: uuid
+        scores:
+          type: array
+          items:
+            type: ['number', 'null']
+    ResultChange:
+      type: object
+      required: [student_id, student, subject_id, subject, scores, was_total, now_total, was_grade, now_grade, was_position, now_position, now_tied]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student:
+          type: string
+        subject_id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+        scores:
+          type: array
+          items:
+            type: object
+            required: [assessment, was, now]
+            properties:
+              assessment:
+                type: string
+              was:
+                type: ['number', 'null']
+              now:
+                type: ['number', 'null']
+        was_total:
+          type: ['number', 'null']
+        now_total:
+          type: ['number', 'null']
+        was_grade:
+          type: string
+        now_grade:
+          type: string
+        was_position:
+          type: integer
+        now_position:
+          type: integer
+        now_tied:
+          type: boolean
+    ChangeSummary:
+      type: object
+      required: [changes, more, students, positions]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultChange'
+        more:
+          type: integer
+        students:
+          type: integer
+        positions:
+          type: integer
+          description: Students whose position in the class moves
+    ChangedScores:
+      type: object
+      required: [class_id, class, changed, summary]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        changed:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/ChangeSummary'
+    CorrectionAsk:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [score, sheet]
+        class_id:
+          type: ['string', 'null']
+          format: uuid
+        student_id:
+          type: ['string', 'null']
+          format: uuid
+        subject_id:
+          type: ['string', 'null']
+          format: uuid
+        scores:
+          type: ['array', 'null']
+          items:
+            type: ['number', 'null']
+        file_name:
+          type: string
+        file:
+          type: string
+          contentEncoding: base64
+        reason:
+          type: string
+          maxLength: 500
+        confirm:
+          type: string
+    Correction:
+      type: object
+      required: [id, kind, class_id, student, subject, file_name, summary, reason, state, asked_by, asked_at, decided_by, decided_at, decision_reason, may_decide]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [score, sheet]
+        class_id:
+          type: string
+          format: uuid
+        student:
+          type: string
+        subject:
+          type: string
+        file_name:
+          type: string
+        summary:
+          $ref: '#/components/schemas/ChangeSummary'
+        reason:
+          type: string
+        state:
+          type: string
+          enum: [waiting, approved, declined]
+        asked_by:
+          type: string
+        asked_at:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+        decided_at:
+          type: ['string', 'null']
+          format: date-time
+        decision_reason:
+          type: string
+        may_decide:
+          type: boolean
+    CorrectionPlan:
+      type: object
+      required: [class, summary, hash, correction]
+      properties:
+        class:
+          type: string
+        summary:
+          $ref: '#/components/schemas/ChangeSummary'
+        hash:
+          type: string
+        correction:
+          oneOf:
+          - $ref: '#/components/schemas/Correction'
+          - type: 'null'
+        sheet:
+          $ref: '#/components/schemas/SheetPlan'
+    CorrectionDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, decline]
+        reason:
+          type: string
+          maxLength: 500
     StudentLink:
       type: object
       required: [id, name]
@@ -51599,6 +52244,13 @@ components:
       - results
       - records
       - may_edit_records
+      - approval
+      - may_approve
+      - approve_blocked
+      - may_publish
+      - corrections
+      - may_correct
+      - may_head
       properties:
         records:
           description: How much of the comments, attendance and ratings are in; null for a subject teacher.
@@ -51622,6 +52274,28 @@ components:
           - not_started
           - collecting
           - ready
+          - approved
+          - published
+        approval:
+          oneOf:
+          - $ref: '#/components/schemas/ClassApproval'
+          - type: 'null'
+        may_approve:
+          type: boolean
+        approve_blocked:
+          type: string
+          description: Why the second-person rule stops the viewer approving, or empty
+        may_publish:
+          type: boolean
+        corrections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Correction'
+        may_correct:
+          type: boolean
+        may_head:
+          type: boolean
+          description: Whether the viewer types the head's comments
         in:
           type: integer
         may_upload_class:
@@ -51698,6 +52372,15 @@ components:
                 format: date-time
               students:
                 type: integer
+              kind:
+                type: string
+                enum: [sheet, edit, correction]
+              note:
+                type: string
+                description: A correction's reason
+              student:
+                type: string
+                description: An edit's or a score correction's student
               changes:
                 type: array
                 items:

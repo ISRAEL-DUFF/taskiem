@@ -26,6 +26,8 @@ export interface ResultsSetup {
   ties: Ties;
   missed_exam: MissedExam;
   withhold: boolean;
+  /** The head's comment by average (R5); left out keeps the school's. */
+  comment_templates?: CommentTemplate[];
   saved?: boolean;
   updated_at?: string | null;
 }
@@ -68,6 +70,8 @@ export interface SetupForm {
   ties: Ties;
   missed_exam: MissedExam;
   withhold: boolean;
+  /** The head's comment templates (R5). */
+  templates: TemplateRow[];
 }
 
 export function setupForm(x: ResultsSetup): SetupForm {
@@ -80,6 +84,7 @@ export function setupForm(x: ResultsSetup): SetupForm {
     ties: x.ties,
     missed_exam: x.missed_exam,
     withhold: x.withhold,
+    templates: (x.comment_templates ?? []).map((t) => ({ from: String(t.from), to: String(t.to), text: t.text })),
   };
 }
 
@@ -135,7 +140,7 @@ export function setupProblem(f: SetupForm): string {
   const ratings = ratingsOf(f.ratings);
   if (ratings.length > 12) return "A school may rate up to 12 things.";
   if (new Set(ratings.map((r) => r.toLowerCase())).size !== ratings.length) return "A rating is listed twice.";
-  return "";
+  return templatesProblem(f.templates);
 }
 
 /** The set-up to send, from a form with no problem. */
@@ -149,6 +154,7 @@ export function setupRequest(f: SetupForm): Omit<ResultsSetup, "saved" | "update
     ties: f.ties,
     missed_exam: f.missed_exam,
     withhold: f.withhold,
+    comment_templates: f.templates.map((t) => ({ from: Number(t.from), to: Number(t.to), text: t.text.trim() })),
   };
 }
 
@@ -189,7 +195,7 @@ export interface ResultTerm {
   current: boolean;
 }
 
-export type ClassState = "not_started" | "collecting" | "ready";
+export type ClassState = "not_started" | "collecting" | "ready" | "approved" | "published";
 
 export interface ResultsClassRow {
   class_id: string;
@@ -199,12 +205,18 @@ export interface ResultsClassRow {
   in: number;
   waiting: string[];
   state: ClassState;
+  approval: ClassApproval | null;
+  /** Corrections waiting for a decision. */
+  corrections: number;
 }
 
 export interface ResultsTerm {
   term: ResultTerm;
   terms: ResultTerm[];
   classes: ResultsClassRow[];
+  /** Classes approved and not yet published. */
+  approved: number;
+  may_publish: boolean;
 }
 
 export interface SubjectChange {
@@ -233,6 +245,12 @@ export interface SheetUpload {
   at: string;
   students: number;
   changes: SubjectChange[];
+  /** sheet, edit (a score changed in Taskiem) or correction. */
+  kind: "sheet" | "edit" | "correction";
+  /** A correction's reason. */
+  note: string;
+  /** An edit's or a score correction's student. */
+  student: string;
 }
 
 export interface SubjectScore {
@@ -299,7 +317,18 @@ export interface StudentTerm {
   pass_mark: number;
   positions: boolean;
   missed_exam_counts: MissedExam;
-  record: { days_present: number | null; days_open: number | null; comment: string; class_teacher: string; ratings: { name: string; value: number }[] };
+  record: {
+    days_present: number | null;
+    days_open: number | null;
+    comment: string;
+    class_teacher: string;
+    ratings: { name: string; value: number }[];
+    head_comment: string;
+    head_template: string;
+  };
+  state: ClassState;
+  /** The subjects whose scores the viewer may change, before approving. */
+  score_subjects: string[];
   /** The school's ratings, in order. */
   traits: string[];
   /** Whether the viewer may type the record (the class teacher, and those who set results up). */
@@ -333,6 +362,15 @@ export interface ClassResult {
   /** How much of the comments, attendance and ratings are in (null for a subject teacher). */
   records: RecordCounts | null;
   may_edit_records: boolean;
+  approval: ClassApproval | null;
+  may_approve: boolean;
+  /** Why the second-person rule stops the viewer approving, or "". */
+  approve_blocked: string;
+  may_publish: boolean;
+  corrections: Correction[];
+  may_correct: boolean;
+  /** Whether the viewer types the head's comments. */
+  may_head: boolean;
 }
 
 export interface SheetProblem {
@@ -362,10 +400,12 @@ export interface SheetPlan {
 export const termLabel = (t: ResultTerm) => `${t.name} ${t.session}`;
 
 /** A class's state in words, and the badge tone it shows in. */
-export const STATE_WORDS: Record<ClassState, { label: string; tone: "muted" | "warn" | "ok" }> = {
+export const STATE_WORDS: Record<ClassState, { label: string; tone: "muted" | "warn" | "ok" | "info" }> = {
   not_started: { label: "Not started", tone: "muted" },
   collecting: { label: "Collecting", tone: "warn" },
   ready: { label: "Ready to check", tone: "ok" },
+  approved: { label: "Approved", tone: "info" },
+  published: { label: "Published", tone: "muted" },
 };
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -379,8 +419,18 @@ export function namesLine(names: string[], show = 2): string {
 }
 
 /** A class row's line: "32 students · 6 of 9 subjects in · Mathematics and Civic waiting". */
-export function classLine(c: ResultsClassRow): string {
+export function classLine(c: ResultsClassRow, today = new Date()): string {
   const parts = [count(c.students, "student")];
+  const a = c.approval;
+  if (c.state === "published" && a?.published_at) {
+    parts.push(`published ${dayLabel(a.published_at, today)}`);
+    if (c.corrections > 0) parts.push(`${count(c.corrections, "correction")} waiting`);
+    return parts.join(" · ");
+  }
+  if (c.state === "approved" && a?.approved_at) {
+    parts.push(`approved by ${a.approved_by}, ${dayLabel(a.approved_at, today)}`);
+    return parts.join(" · ");
+  }
   if (c.subjects === 0) parts.push("no subjects yet");
   else parts.push(`${c.in} of ${count(c.subjects, "subject")} in`);
   if (c.in > 0 && c.waiting.length > 0) parts.push(`${namesLine(c.waiting)} waiting`);
@@ -394,8 +444,10 @@ export function changeLine(c: SubjectChange): string {
   return `${c.subject}: ${count(c.changed, "score")} changed`;
 }
 
-/** An upload's title: "Mathematics", or "Class sheet · Mathematics and English". */
+/** An upload's title: "Mathematics", "Class sheet · Mathematics and English", "Bayo Ade · Mathematics changed". */
 export function uploadTitle(u: SheetUpload): string {
+  if (u.kind === "edit") return `${u.student || "A student"} · ${u.subject ?? ""} changed`;
+  if (u.kind === "correction") return u.student ? `Correction · ${u.student} · ${u.subject ?? ""}` : `Correction · ${u.subject ?? "class sheet"}`;
   return u.subject ?? `Class sheet · ${namesLine(u.subjects)}`;
 }
 
@@ -507,6 +559,8 @@ export interface RecordCounts {
   ratings: number;
   done: number;
   traits: number;
+  /** With a head's comment (R5). */
+  head: number;
 }
 
 export interface StudentRecord {
@@ -519,6 +573,9 @@ export interface StudentRecord {
   comment: string;
   ratings: Record<string, number>;
   done: boolean;
+  head_comment: string;
+  /** The school's template for the student's average. */
+  head_template: string;
 }
 
 export interface ClassRecords {
@@ -530,6 +587,11 @@ export interface ClassRecords {
   days_open: number | null;
   filled: RecordCounts;
   students: StudentRecord[];
+  /** The viewer types the class teacher's part; the head's comments. */
+  may_edit: boolean;
+  may_head: boolean;
+  state: ClassState;
+  templates: CommentTemplate[];
 }
 
 export interface SavedRecords {
@@ -611,4 +673,214 @@ export function missedWords(days: number | null | undefined, open: number | null
   if (days == null || open == null || open <= 0) return "";
   const missed = open - days;
   return missed > 0 && missed * 5 >= open ? `missed ${missed} day${missed === 1 ? "" : "s"}` : "";
+}
+
+// --- checking, approving and publishing; corrections (R5) ---
+
+export interface CommentTemplate {
+  from: number;
+  to: number;
+  text: string;
+}
+
+export interface ClassApproval {
+  state: "approved" | "published" | "sent_back";
+  approved_by: string;
+  approved_at: string | null;
+  published_by: string;
+  published_at: string | null;
+  sent_back_by: string;
+  sent_back_at: string | null;
+  sent_back_reason: string;
+}
+
+export interface ResultChange {
+  student_id: string;
+  student: string;
+  subject_id: string;
+  subject: string;
+  scores: { assessment: string; was: number | null; now: number | null }[];
+  was_total: number | null;
+  now_total: number | null;
+  was_grade: string;
+  now_grade: string;
+  was_position: number;
+  now_position: number;
+  now_tied: boolean;
+}
+
+export interface ChangeSummary {
+  changes: ResultChange[];
+  more: number;
+  students: number;
+  positions: number;
+}
+
+export interface Correction {
+  id: string;
+  kind: "score" | "sheet";
+  class_id: string;
+  student: string;
+  subject: string;
+  file_name: string;
+  summary: ChangeSummary;
+  reason: string;
+  state: "waiting" | "approved" | "declined";
+  asked_by: string;
+  asked_at: string;
+  decided_by: string;
+  decided_at: string | null;
+  decision_reason: string;
+  may_decide: boolean;
+}
+
+export interface CorrectionPlan {
+  class: string;
+  summary: ChangeSummary;
+  hash: string;
+  correction: Correction | null;
+  sheet?: SheetPlan;
+}
+
+export const MAX_TEMPLATES = 10;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A day as a row shows it: "4 Dec", or "4 Dec 2025" in another year. */
+export function dayLabel(iso: string, today = new Date()): string {
+  const d = new Date(iso);
+  const y = d.getFullYear() === today.getFullYear() ? "" : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${y}`;
+}
+
+/** The head's comment template for an average (as the server matches it), or "". */
+export function templateFor(templates: CommentTemplate[], average: number | null): string {
+  if (average == null) return "";
+  const whole = Math.floor(average + 0.5);
+  return templates.find((t) => whole >= t.from && whole <= t.to)?.text ?? "";
+}
+
+/** What stands out in a class as the head checks it: tone and words, worst first. */
+export interface StandOut {
+  tone: "danger" | "warn" | "ok";
+  title: string;
+  sub?: string;
+}
+
+export function standOuts(r: ClassScores, records: RecordCounts | null): StandOut[] {
+  const out: StandOut[] = [];
+  for (const x of r.subjects) {
+    if (x.students > 0 && (x.students - x.passed) * 2 > x.students) {
+      out.push({
+        tone: "danger",
+        title: `${x.name}: ${x.students - x.passed} of ${x.students} failed`,
+        sub: `Class average ${x.average == null ? "—" : x.average.toFixed(1)} · pass mark ${r.pass_mark}`,
+      });
+    }
+  }
+  for (const st of r.students) {
+    if (st.missed_exam.length > 0) out.push({ tone: "warn", title: `${st.name} missed the ${namesLine(st.missed_exam)} exam` });
+  }
+  for (const st of r.students) {
+    if (st.counted >= 2 && (st.counted - st.passed) * 2 > st.counted) {
+      out.push({
+        tone: "warn",
+        title: `${st.name} failed ${st.counted - st.passed} of ${st.counted} subjects`,
+        sub: [st.average == null ? "" : `${pct(st.average)} average`, st.position ? ordinal(st.position) : ""].filter(Boolean).join(", "),
+      });
+    }
+  }
+  if (records) {
+    const n = records.students;
+    const parts = [`Days present ${records.days} of ${n}`];
+    if (records.traits > 0) parts.push(`ratings ${records.ratings} of ${n}`);
+    out.push({ tone: records.comments === n ? "ok" : "warn", title: `Class teacher's comments: ${records.comments} of ${n}`, sub: parts.join(" · ") });
+    const left = n - records.head;
+    out.push({
+      tone: left === 0 ? "ok" : "warn",
+      title: `Head's comments: ${records.head} of ${n}`,
+      sub: left === 0 ? undefined : `The other ${left} take your templates by average when you approve, unless you change them`,
+    });
+  }
+  return out;
+}
+
+/** "Exam 45 → 54 · total 72 → 81, grade B → A". */
+export function changeWords(c: ResultChange): string {
+  const parts = c.scores.map((m) => `${m.assessment} ${m.was == null ? "blank" : num(m.was)} → ${m.now == null ? "blank" : num(m.now)}`);
+  if (c.was_total != null && c.now_total != null && c.was_total !== c.now_total) {
+    parts.push(`total ${num(c.was_total)} → ${num(c.now_total)}${c.was_grade !== c.now_grade ? `, grade ${c.was_grade} → ${c.now_grade}` : ""}`);
+  } else if (c.now_total != null && c.was_total == null) {
+    parts.push(`total ${num(c.now_total)}, grade ${c.now_grade}`);
+  }
+  return parts.join(" · ");
+}
+
+/** "moves Emeka Obi from 2nd to 1st (tied)", or "". */
+export function moveWords(c: ResultChange): string {
+  if (!c.was_position || !c.now_position || c.was_position === c.now_position) return "";
+  return `moves ${c.student} from ${ordinal(c.was_position)} to ${ordinal(c.now_position)}${c.now_tied ? " (tied)" : ""}`;
+}
+
+/** What a correction does, in a line: its first change, and how many more. */
+export function summaryWords(s: ChangeSummary): string {
+  const first = s.changes[0];
+  if (!first) return "No score changes";
+  const rest = s.changes.length - 1 + s.more;
+  return rest > 0 ? `${changeWords(first)} · and ${count(rest, "more change")}` : changeWords(first);
+}
+
+/** A correction's title: "Emeka Obi · Mathematics", "Sheet · English Language". */
+export function correctionTitle(k: Correction): string {
+  if (k.kind === "score") return `${k.student} · ${k.subject}`;
+  return `Corrected sheet · ${k.subject || "the class"}`;
+}
+
+export const CORRECTION_WORDS: Record<Correction["state"], { label: string; tone: "warn" | "ok" | "muted" }> = {
+  waiting: { label: "Waiting", tone: "warn" },
+  approved: { label: "Approved", tone: "ok" },
+  declined: { label: "Declined", tone: "muted" },
+};
+
+/** "1 waiting · 1 approved". */
+export function correctionsLine(ks: Correction[]): string {
+  const n = (st: Correction["state"]) => ks.filter((k) => k.state === st).length;
+  const parts = [];
+  if (n("waiting")) parts.push(`${n("waiting")} waiting`);
+  if (n("approved")) parts.push(`${n("approved")} approved`);
+  if (n("declined")) parts.push(`${n("declined")} declined`);
+  return parts.join(" · ") || "None";
+}
+
+/** A score as typed: a number of up to two decimal places, 0 to max; null when blank; undefined when not one. */
+export function scoreOf(s: string, max: number): number | null | undefined {
+  const t = s.trim().replace(",", ".");
+  if (t === "") return null;
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return undefined;
+  const n = Number(t);
+  return n > max ? undefined : n;
+}
+
+/** The comment templates as the set-up page edits them. */
+export interface TemplateRow {
+  from: string;
+  to: string;
+  text: string;
+}
+
+/** What is wrong with the templates as typed, or "". */
+export function templatesProblem(rows: TemplateRow[]): string {
+  if (rows.length > MAX_TEMPLATES) return `Up to ${MAX_TEMPLATES} comment templates.`;
+  const bands: [number, number][] = [];
+  for (const [i, r] of rows.entries()) {
+    const from = /^\s*\d{1,3}\s*$/.test(r.from) ? Number(r.from) : NaN;
+    const to = /^\s*\d{1,3}\s*$/.test(r.to) ? Number(r.to) : NaN;
+    const text = r.text.trim();
+    if (!text) return `Give template ${i + 1} its comment.`;
+    if (text.length > 300) return `Template ${i + 1} is over 300 characters.`;
+    if (Number.isNaN(from) || Number.isNaN(to) || from > to || to > 100) return `Template ${i + 1} needs averages from a lower to a higher number, 0 to 100.`;
+    for (const [a, b] of bands) if (from <= b && to >= a) return `Template ${i + 1} overlaps another: an average can take one comment only.`;
+    bands.push([from, to]);
+  }
+  return "";
 }

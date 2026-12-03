@@ -14,9 +14,11 @@ import { showSchools } from "../lib/schools";
 import { saveFile } from "../lib/saveFile";
 import { plainly } from "./SchoolAccountParts";
 import { AreaOff, SchoolTabs } from "./Schools";
+import { ApprovedCard, CheckCard, CorrectionModal, CorrectionsCard, PublishAllModal } from "./SchoolResultsCheck";
 import {
   STATE_WORDS,
   absentLine,
+  correctionsLine,
   base64Of,
   classLine,
   filledLine,
@@ -53,6 +55,7 @@ export function SchoolResultsList() {
   const [params, setParams] = useSearchParams();
   const term = params.get("term") ?? "";
   const list = useLoad(() => get<ResultsTerm>(`/v1/schools/results/classes${term ? `?term=${encodeURIComponent(term)}` : ""}`), [term]);
+  const [publishing, setPublishing] = useState(false);
   if (!me?.schools) return <AreaOff title="Results" />;
   const full = showSchools(me.schools, can);
   const data = list.data;
@@ -61,8 +64,24 @@ export function SchoolResultsList() {
       <PageHeader
         title="Results"
         description={full ? "Each class's scores for the term. Teachers fill in a template, you upload it here, and Taskiem works out the totals, grades and positions." : "Your classes and subjects for the term. Download a template, fill in the scores, and upload it here."}
-        actions={full ? <Link className="button" to="/schools/results/setup">Set-up</Link> : undefined}
+        actions={
+          full || list.data?.may_publish ? (
+            <>
+              {full && (
+                <Link className="button" to="/schools/results/setup">
+                  Set-up
+                </Link>
+              )}
+              {list.data?.may_publish && (
+                <button type="button" className="primary" onClick={() => setPublishing(true)}>
+                  Publish {list.data.approved === 1 ? "1 approved class" : `${list.data.approved} approved classes`}
+                </button>
+              )}
+            </>
+          ) : undefined
+        }
       />
+      {publishing && data && <PublishAllModal data={data} onClose={() => setPublishing(false)} onDone={list.reload} />}
       {full && <SchoolTabs />}
       <ErrorBox error={list.error} />
       {!data && !list.error && <Skeleton rows={4} label="Loading the classes…" />}
@@ -93,7 +112,7 @@ export function SchoolResultsList() {
                     key={c.class_id}
                     to={`/schools/results/${data.term.id}/${c.class_id}`}
                     icon="schools"
-                    tone={s.tone === "ok" ? "ok" : s.tone === "warn" ? "warn" : "muted"}
+                    tone={s.tone}
                     title={c.class}
                     side={<StateTag state={c.state} />}
                     sub={<span data-testid="results-class-line">{classLine(c)}</span>}
@@ -142,7 +161,7 @@ export function SchoolResultsClass() {
       {c.view === "subjects" ? (
         <SubjectView c={c} onDownload={setDownload} onUpload={setUpload} />
       ) : (
-        <ClassView c={c} base={base} full={full} onDownload={setDownload} onUpload={setUpload} />
+        <ClassView c={c} base={base} full={full} onDownload={setDownload} onUpload={setUpload} onChanged={page.reload} />
       )}
       {download !== undefined && <TemplateModal c={c} start={download} onClose={() => setDownload(undefined)} />}
       {upload !== undefined && (
@@ -164,8 +183,11 @@ export function SchoolResultsClass() {
 type Open = (sheet: string) => void;
 
 /** The class's page for those who see the whole class. */
-function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open }) {
+function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open; onChanged: () => void }) {
   const [history, setHistory] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const settled = c.state === "approved" || c.state === "published";
+  const sentBack = c.approval?.state === "sent_back" ? c.approval : null;
   const act = useAction();
   const r = c.results;
   const mine = c.subjects.filter((s) => s.may_upload);
@@ -173,7 +195,7 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
   const waiting = c.subjects.filter((s) => !s.in).map((s) => s.name);
   const first = c.may_upload_class ? "" : (mine[0]?.subject_id ?? "");
   const worked = r.students.some((s) => s.taken > 0);
-  const done = c.state === "ready" && r.average != null;
+  const done = (c.state === "ready" || settled) && r.average != null;
   const share = c.subjects.length === 0 ? 0 : Math.round((c.in / c.subjects.length) * 100);
   const top = r.students.find((s) => s.average != null);
   let low: StudentResult | undefined;
@@ -197,6 +219,11 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
                 Download results
               </button>
             )}
+            {c.may_correct && (
+              <button type="button" className="primary" onClick={() => setCorrecting(true)}>
+                Ask for a correction
+              </button>
+            )}
             {mayUpload && (
               <>
                 <button type="button" onClick={() => onDownload(first)}>
@@ -211,6 +238,12 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
         }
       />
       <ErrorBox error={act.error} />
+      {sentBack && (
+        <p className="notice warn" data-testid="sent-back">
+          Sent back by {sentBack.sent_back_by}
+          {sentBack.sent_back_at ? `, ${fmtTime(sentBack.sent_back_at)}` : ""}: “{sentBack.sent_back_reason}”
+        </p>
+      )}
       <section className="hero" aria-label={`${c.class} results`} data-testid="results-hero">
         <div className="hero-top">
           <span className="hero-label">{termLabel(c.term)}</span>
@@ -223,8 +256,45 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
             </div>
             <p className="hero-sub">
               {c.students === 1 ? "1 student" : `${c.students} students`} · all {c.subjects.length === 1 ? "1 subject" : `${c.subjects.length} subjects`} in ·{" "}
-              {r.passed_all} passed every subject
+              {c.state === "published" && c.approval?.published_at
+                ? `published ${fmtTime(c.approval.published_at)} by ${c.approval.published_by}`
+                : `${r.passed_all} passed every subject`}
             </p>
+            {c.state === "approved" ? (
+              <dl className="hero-foot results-foot">
+                <div>
+                  <dt>Approved by</dt>
+                  <dd className="hero-foot-words">{c.approval?.approved_by}</dd>
+                </div>
+                <div>
+                  <dt>On</dt>
+                  <dd className="hero-foot-words">{c.approval?.approved_at ? fmtTime(c.approval.approved_at) : ""}</dd>
+                </div>
+                <div>
+                  <dt>Locked</dt>
+                  <dd className="hero-foot-words">Sheets, scores, comments</dd>
+                </div>
+              </dl>
+            ) : c.state === "published" ? (
+              <dl className="hero-foot results-foot">
+                {top && (
+                  <div>
+                    <dt>Top</dt>
+                    <dd className="hero-foot-words">
+                      {top.name}, {pct(top.average ?? 0)}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Corrections</dt>
+                  <dd className="hero-foot-words">{correctionsLine(c.corrections)}</dd>
+                </div>
+                <div>
+                  <dt>Approved by</dt>
+                  <dd className="hero-foot-words">{c.approval?.approved_by}</dd>
+                </div>
+              </dl>
+            ) : (
             <dl className="hero-foot results-foot">
               {top && (
                 <div>
@@ -245,6 +315,7 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
                 <dd>{r.missed_exam === 1 ? "1 student" : r.missed_exam === 0 ? "No one" : `${r.missed_exam} students`}</dd>
               </div>
             </dl>
+            )}
           </>
         ) : (
           <>
@@ -264,6 +335,10 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
         )}
       </section>
 
+      {c.may_approve && <CheckCard c={c} onDone={onChanged} />}
+      {c.state === "approved" && <ApprovedCard c={c} onDone={onChanged} />}
+      {c.state === "published" && <CorrectionsCard c={c} onDone={onChanged} />}
+      {correcting && <CorrectionModal c={c} onClose={() => setCorrecting(false)} onDone={onChanged} />}
       {worked && <StudentsCard c={c} />}
       {worked && (
         <section className="card" aria-labelledby="results-summary">
@@ -334,7 +409,13 @@ function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; ba
                   icon="arrow-up"
                   testid="results-upload"
                   title={uploadTitle(u)}
-                  sub={<span className="sub">{[u.by, fmtTime(u.at), u.file_name, uploadChanges(u.changes)].join(" · ")}</span>}
+                  sub={
+                    <span className="sub">
+                      {(u.kind === "edit" ? [u.by, fmtTime(u.at)] : u.kind === "correction" ? [`approved by ${u.by}`, fmtTime(u.at), u.note ? `“${u.note}”` : ""] : [u.by, fmtTime(u.at), u.file_name, uploadChanges(u.changes)])
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  }
                 />
               ))}
             </Items>

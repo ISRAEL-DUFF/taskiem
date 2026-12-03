@@ -1,0 +1,215 @@
+package api_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// Results, step R5 (docs/spec/school-results.md 8): a class approved only
+// once every subject is in, and not by its only checker when they brought
+// its scores in while someone else approves; locked once approved, sent
+// back with why; published, and seen then by those who see the school;
+// after that a score changes only by a correction a second person decides.
+func TestSchoolResultsApproval(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Hillside", "proprietor@hillside.test")
+	owner.must(200, "PUT", "/v1/settings/schools", map[string]any{"enabled": true})
+	owner.must(200, "PUT", "/v1/schools/results/setup", map[string]any{
+		"assessments":    []any{map[string]any{"name": "CA", "max": 40}, map[string]any{"name": "Exam", "max": 60}},
+		"scale":          []any{map[string]any{"from": 50, "to": 100, "grade": "P", "word": "Pass"}, map[string]any{"from": 0, "to": 49, "grade": "F", "word": "Fail"}},
+		"pass_mark":      50,
+		"ratings":        []any{},
+		"show_positions": true,
+		"ties":           "skip",
+		"missed_exam":    "absent",
+		"withhold":       false,
+		"comment_templates": []any{map[string]any{"from": 70, "to": 100, "text": "Excellent."},
+			map[string]any{"from": 0, "to": 69, "text": "Work harder."}},
+	})
+	musa := addMember(t, w, owner, "musa", "exam_officer")
+	head := addMember(t, w, owner, "adeyemi", "head_teacher")
+	kemi := addMember(t, w, owner, "kemi", "viewer") // teaches Mathematics
+	vic := addMember(t, w, owner, "vic", "viewer")   // sees the school
+	j1 := owner.must(201, "POST", "/v1/schools/classes", map[string]any{"name": "JSS 1", "arm": "A", "order": 7})["id"].(string)
+	sess := owner.must(201, "POST", "/v1/schools/sessions", map[string]any{"label": "2026/2027"})["id"].(string)
+	term := owner.must(201, "POST", "/v1/schools/sessions/"+sess+"/terms",
+		map[string]any{"name": "First term", "starts_on": "2026-09-14", "ends_on": "2026-12-11", "fees_due_on": "2026-09-14"})["id"].(string)
+	students := "Name,Admission number,Class,Guardian name,Phone\n" +
+		"Ada Obi,HS/001,JSS 1 A,Ijeoma Obi,08061112222\n" +
+		"Bayo Ade,HS/002,JSS 1 A,Kemi Ade,08061113333\n"
+	plan := owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students})
+	owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students, "confirm": plan["hash"]})
+	maths := owner.must(201, "POST", "/v1/schools/results/subjects", map[string]any{"name": "Mathematics"})["id"].(string)
+	english := owner.must(201, "POST", "/v1/schools/results/subjects", map[string]any{"name": "English Language"})["id"].(string)
+	owner.must(200, "PUT", "/v1/schools/results/classes/"+j1+"/subjects", map[string]any{"subjects": []any{
+		map[string]any{"subject_id": maths, "teacher_user_id": userID(t, kemi).String()}, map[string]any{"subject_id": english}}})
+	owner.must(200, "POST", "/v1/schools/terms/"+term+"/start", nil)
+	base := "/v1/schools/results/terms/" + term + "/classes/" + j1
+	sheet := func(c *client, subject, body string) {
+		t.Helper()
+		req := map[string]any{"file_name": "jss1a.csv", "file": []byte(body), "subject_id": subject}
+		p := c.must(200, "POST", base+"/sheets", req)
+		req["confirm"] = p["hash"]
+		c.must(200, "POST", base+"/sheets", req)
+	}
+	errOf := func(c *client, status int, method, path string, body any, say string) {
+		t.Helper()
+		if got := c.must(status, method, path, body); !strings.Contains(fmt.Sprint(got["error"]), say) {
+			t.Fatalf("%s %s: %v, want %q", method, path, got["error"], say)
+		}
+	}
+	sheet(musa, maths, "Admission no.,Name,Mathematics CA (40),Mathematics Exam (60)\nHS/001,Ada,35,50\nHS/002,Bayo,20,25\n")
+
+	// Not ready: a subject still to come in.
+	errOf(head, 409, "POST", base+"/approve", nil, "English Language still to come in")
+	if c := head.must(200, "GET", base, nil); c["state"] != "collecting" || c["may_approve"] != false || c["may_head"] != true || c["approval"] != nil {
+		t.Fatalf("collecting: %v %v %v", c["state"], c["may_approve"], c["approval"])
+	}
+
+	// The head types a comment; a subject's teacher changes one of their
+	// scores (and not another subject's), kept as a change of its own.
+	rs := head.must(200, "GET", base+"/records", nil)
+	ada := rs["students"].([]any)[0].(map[string]any)
+	bayo := rs["students"].([]any)[1].(map[string]any)["student_id"].(string)
+	if ada["name"] != "Ada Obi" || ada["head_template"] != "Excellent." || rs["may_head"] != true || rs["may_edit"] != true || len(rs["templates"].([]any)) != 2 {
+		t.Fatalf("the head's records page: %v", rs)
+	}
+	head.must(200, "PUT", base+"/head-comments", map[string]any{"students": []any{map[string]any{"student_id": ada["student_id"], "comment": " A star. "}}})
+	musa.must(403, "PUT", base+"/head-comments", map[string]any{"students": []any{}})
+	score := "/v1/schools/results/terms/" + term + "/students/" + bayo + "/scores"
+	kemi.must(403, "PUT", score, map[string]any{"subject_id": english, "scores": []any{10, 10}})
+	errOf(kemi, 400, "PUT", score, map[string]any{"subject_id": maths, "scores": []any{41, 25}}, "CA is out of 40")
+	ch := kemi.must(200, "PUT", score, map[string]any{"subject_id": maths, "scores": []any{22, 30}})
+	if c := ch["summary"].(map[string]any)["changes"].([]any)[0].(map[string]any); ch["changed"] != true || c["was_total"] != float64(45) || c["now_total"] != float64(52) ||
+		c["was_grade"] != "F" || c["now_grade"] != "P" {
+		t.Fatalf("a score changed: %v", ch)
+	}
+	if again := kemi.must(200, "PUT", score, map[string]any{"subject_id": maths, "scores": []any{22, 30}}); again["changed"] != false {
+		t.Fatalf("the same scores again: %v", again)
+	}
+	c := owner.must(200, "GET", base, nil)
+	if u := c["uploads"].([]any)[0].(map[string]any); u["kind"] != "edit" || u["student"] != "Bayo Ade" {
+		t.Fatalf("the change in the class's history: %v", u)
+	}
+
+	// English comes in; the exam officer who brought scores in does not
+	// approve results, so the head may.
+	sheet(musa, english, "Admission no.,Name,English Language CA (40),English Language Exam (60)\nHS/001,Ada,30,40\nHS/002,Bayo,20,30\n")
+	hc := head.must(200, "GET", base, nil)
+	if hc["state"] != "ready" || hc["may_approve"] != true || hc["approve_blocked"] != "" {
+		t.Fatalf("ready: %v %v %v", hc["state"], hc["may_approve"], hc["approve_blocked"])
+	}
+	musa.must(403, "POST", base+"/approve", nil)
+	ap := head.must(200, "POST", base+"/approve", nil)
+	if ap["state"] != "approved" || ap["comments"] != float64(1) { // Bayo's from the template; Ada's typed
+		t.Fatalf("approved: %v", ap)
+	}
+	errOf(head, 409, "POST", base+"/approve", nil, "approved already")
+	rs = head.must(200, "GET", base+"/records", nil)
+	if a, b := rs["students"].([]any)[0].(map[string]any), rs["students"].([]any)[1].(map[string]any); a["head_comment"] != "A star." || b["head_comment"] != "Work harder." || rs["may_head"] != false || rs["state"] != "approved" {
+		t.Fatalf("head's comments after approving: %v", rs)
+	}
+	c = musa.must(200, "GET", base, nil)
+	if c["state"] != "approved" || c["may_upload_class"] != false || c["may_edit_records"] != false || c["approval"].(map[string]any)["approved_by"] == "" {
+		t.Fatalf("approved class page: %v", c)
+	}
+
+	// Locked: no sheet, record, score or head's comment.
+	errOf(musa, 409, "POST", base+"/sheets", map[string]any{"file_name": "x.csv", "file": []byte("Admission no.\n")}, "approved: send them back")
+	errOf(owner, 409, "PUT", base+"/records", map[string]any{"days_open": 60}, "approved: send them back")
+	errOf(kemi, 409, "PUT", score, map[string]any{"subject_id": maths, "scores": []any{23, 30}}, "approved: send them back")
+	errOf(head, 409, "PUT", base+"/head-comments", map[string]any{"students": []any{}}, "approved: send them back")
+
+	// Sent back, with why; then the second-person rule: the owner brings a
+	// sheet in, and the head approves results too.
+	errOf(head, 400, "POST", base+"/reopen", map[string]any{"reason": " "}, "say why")
+	if rb := head.must(200, "POST", base+"/reopen", map[string]any{"reason": "Maths CA was for JSS 2"}); rb["state"] != "collecting" {
+		t.Fatalf("sent back: %v", rb)
+	}
+	c = owner.must(200, "GET", base, nil)
+	if c["state"] != "ready" || c["approval"].(map[string]any)["sent_back_reason"] != "Maths CA was for JSS 2" {
+		t.Fatalf("sent back class page: %v %v", c["state"], c["approval"])
+	}
+	sheet(owner, maths, "Admission no.,Name,Mathematics CA (40),Mathematics Exam (60)\nHS/001,Ada,36,50\nHS/002,Bayo,22,30\n")
+	c = owner.must(200, "GET", base, nil)
+	if c["may_approve"] != true || !strings.Contains(fmt.Sprint(c["approve_blocked"]), "adeyemi") {
+		t.Fatalf("the second-person rule: %v", c["approve_blocked"])
+	}
+	errOf(owner, 409, "POST", base+"/approve", nil, "You brought in some of these scores")
+	head.must(200, "POST", base+"/approve", nil)
+
+	// Published: those who see the school see it then, and only then.
+	if cs := vic.must(200, "GET", "/v1/schools/results/classes?term="+term, nil)["classes"].([]any); len(cs) != 0 {
+		t.Fatalf("unpublished, to a viewer: %v", cs)
+	}
+	vic.must(403, "GET", base, nil)
+	list := head.must(200, "GET", "/v1/schools/results/classes?term="+term, nil)
+	if list["approved"] != float64(1) || list["may_publish"] != true {
+		t.Fatalf("the list before publishing: %v", list)
+	}
+	if pt := head.must(200, "POST", "/v1/schools/results/terms/"+term+"/publish", nil); fmt.Sprint(pt["classes"]) != "[JSS 1 A]" {
+		t.Fatalf("published the term: %v", pt)
+	}
+	errOf(head, 409, "POST", "/v1/schools/results/terms/"+term+"/publish", nil, "no class's results are approved")
+	errOf(head, 409, "POST", base+"/reopen", map[string]any{"reason": "x"}, "ask for a correction instead")
+	if cs := vic.must(200, "GET", "/v1/schools/results/classes?term="+term, nil)["classes"].([]any); len(cs) != 1 || cs[0].(map[string]any)["state"] != "published" {
+		t.Fatalf("published, to a viewer: %v", cs)
+	}
+	if v := vic.must(200, "GET", base, nil); v["view"] != "class" || v["may_correct"] != false {
+		t.Fatalf("a viewer's published class: %v %v", v["view"], v["may_correct"])
+	}
+	errOf(kemi, 409, "PUT", score, map[string]any{"subject_id": maths, "scores": []any{23, 30}}, "published: ask for a correction")
+
+	// A correction: checked, asked, and decided by a second person.
+	corr := "/v1/schools/results/terms/" + term + "/corrections"
+	ask := map[string]any{"kind": "score", "student_id": bayo, "subject_id": maths, "scores": []any{22, 38}, "reason": "Added up wrongly"}
+	kemi.must(403, "POST", corr, ask)
+	pv := musa.must(200, "POST", corr, ask)
+	if s := pv["summary"].(map[string]any); pv["correction"] != nil || s["students"] != float64(1) ||
+		fmt.Sprint(s["changes"].([]any)[0].(map[string]any)["scores"]) != "[map[assessment:Exam now:38 was:30]]" {
+		t.Fatalf("a correction checked: %v", pv)
+	}
+	ask["confirm"] = "stale"
+	errOf(musa, 409, "POST", corr, ask, "not the one checked")
+	ask["confirm"] = pv["hash"]
+	k := musa.must(200, "POST", corr, ask)["correction"].(map[string]any)
+	if k["state"] != "waiting" || k["may_decide"] != false || k["student"] != "Bayo Ade" {
+		t.Fatalf("a correction asked: %v", k)
+	}
+	c = head.must(200, "GET", base, nil)
+	if cs := c["corrections"].([]any); len(cs) != 1 || cs[0].(map[string]any)["may_decide"] != true || c["may_correct"] != true {
+		t.Fatalf("the class's corrections: %v", c["corrections"])
+	}
+	if cl := head.must(200, "GET", "/v1/schools/results/classes?term="+term, nil)["classes"].([]any)[0].(map[string]any); cl["corrections"] != float64(1) {
+		t.Fatalf("corrections waiting on the list: %v", cl)
+	}
+	musa.must(403, "POST", "/v1/schools/results/corrections/"+k["id"].(string), map[string]any{"decision": "approve"})
+	if d := head.must(200, "POST", "/v1/schools/results/corrections/"+k["id"].(string), map[string]any{"decision": "approve"}); d["state"] != "approved" {
+		t.Fatalf("approved: %v", d)
+	}
+	errOf(owner, 409, "POST", "/v1/schools/results/corrections/"+k["id"].(string), map[string]any{"decision": "decline"}, "approved already")
+	st := owner.must(200, "GET", base+"/students/"+bayo, nil)
+	for _, sub := range st["result"].(map[string]any)["subjects"].([]any) {
+		if s := sub.(map[string]any); s["name"] == "Mathematics" && s["total"] != float64(60) {
+			t.Fatalf("Bayo's Mathematics after the correction: %v", s)
+		}
+	}
+	if u := owner.must(200, "GET", base, nil)["uploads"].([]any)[0].(map[string]any); u["kind"] != "correction" || u["note"] != "Added up wrongly" {
+		t.Fatalf("the correction in the class's history: %v", u)
+	}
+
+	// The asker never decides their own; a sheet may correct too.
+	sh := map[string]any{"kind": "sheet", "class_id": j1, "subject_id": english, "file_name": "english.csv", "reason": "Wrong exam column",
+		"file": []byte("Admission no.,Name,English Language CA (40),English Language Exam (60)\nHS/001,Ada,30,45\nHS/002,Bayo,20,30\n")}
+	sp := head.must(200, "POST", corr, sh)
+	if s := sp["summary"].(map[string]any); s["students"] != float64(1) || sp["sheet"] == nil {
+		t.Fatalf("a sheet correction checked: %v", sp)
+	}
+	sh["confirm"] = sp["hash"]
+	ks := head.must(200, "POST", corr, sh)["correction"].(map[string]any)
+	errOf(head, 409, "POST", "/v1/schools/results/corrections/"+ks["id"].(string), map[string]any{"decision": "approve"}, "you asked for this correction")
+	if d := owner.must(200, "POST", "/v1/schools/results/corrections/"+ks["id"].(string), map[string]any{"decision": "decline", "reason": "Check the script first"}); d["state"] != "declined" || d["decision_reason"] != "Check the script first" {
+		t.Fatalf("declined: %v", d)
+	}
+}

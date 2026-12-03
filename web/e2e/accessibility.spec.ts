@@ -1905,7 +1905,8 @@ for (const scheme of ["light", "dark"] as const)
             fulfil({
               term, class_id: "c1", class: "JSS 1A", result: amina, of: 32, assessments, positions: true, pass_mark: 40, missed_exam_counts: "absent",
               scale: [{ from: 70, to: 100, grade: "A", word: "Excellent" }, { from: 60, to: 69, grade: "B", word: "Very good" }, { from: 50, to: 59, grade: "C", word: "Good" }, { from: 0, to: 49, grade: "F", word: "Fail" }],
-              record: { days_present: 60, days_open: 64, comment: "A hardworking and polite student.", class_teacher: "Mrs Bello", ratings: [{ name: "Punctuality", value: 5 }, { name: "Neatness", value: 4 }] },
+              record: { days_present: 60, days_open: 64, comment: "A hardworking and polite student.", class_teacher: "Mrs Bello", ratings: [{ name: "Punctuality", value: 5 }, { name: "Neatness", value: 4 }], head_comment: "", head_template: "An excellent result. Keep it up." },
+              state: "ready", score_subjects: ["m", "e"],
               prev: { id: "z", name: "Emeka Obi" }, next: { id: "y", name: "Tunde Bakare" },
               traits: ["Punctuality", "Neatness", "Politeness", "Sports"], may_edit: true, done: false,
               session: {
@@ -1937,6 +1938,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
       const rec = (id: string, name: string, average: number, position: number, days: number | null, comment: string, ratings: Record<string, number>) => ({
         student_id: id, name, admission_number: id, average, position, days_present: days, comment, ratings, done: !!days && !!comment && Object.keys(ratings).length === 4,
+        head_comment: position === 2 ? "Well done. A fine term." : "", head_template: average >= 70 ? "An excellent result. Keep it up." : average >= 50 ? "A good result. Aim higher next term." : "A weak result. Work harder; we will help.",
       });
       await page.route(
         (u) => u.pathname === "/v1/schools/results/terms/t3/classes/c1/records",
@@ -1944,7 +1946,9 @@ for (const scheme of ["light", "dark"] as const)
           q.fulfill(
             fulfil({
               term, class_id: "c1", class: "JSS 1A", class_teacher: "Mrs Bello", traits: ["Punctuality", "Neatness", "Politeness", "Sports"], days_open: 62,
-              filled: { students: 6, days: 6, comments: 3, ratings: 3, done: 3, traits: 4 },
+              filled: { students: 6, days: 6, comments: 3, ratings: 3, done: 3, traits: 4, head: 2 },
+              may_edit: true, may_head: true, state: "ready",
+              templates: [{ from: 70, to: 100, text: "An excellent result. Keep it up." }, { from: 50, to: 69, text: "A good result. Aim higher next term." }, { from: 0, to: 49, text: "A weak result. Work harder; we will help." }],
               students: [
                 rec("x", "Chidinma Okafor", 78.6, 1, 61, "A brilliant term. Keep reaching higher.", { Punctuality: 5, Neatness: 5, Politeness: 4, Sports: 4 }),
                 rec("a", "Amina Yusuf", 72.4, 2, 58, "A hardworking and polite student. Keep it up.", { Punctuality: 5, Neatness: 4, Politeness: 5, Sports: 3 }),
@@ -1965,6 +1969,15 @@ for (const scheme of ["light", "dark"] as const)
       expect(vs, describe("a class's records", vs)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
+      // Step R5: the head's comments for the class.
+      await page.goto("/schools/results/t3/c1/head");
+      await expect(page.getByTestId("head-row")).toHaveCount(6);
+      await expect(page.getByTestId("head-done")).toHaveText("2 typed · 4 from templates");
+      await page.screenshot({ path: `test-results/results-head-${scheme}-${width}.png`, fullPage: true });
+      vs = await axe(page);
+      expect(vs, describe("the head's comments", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
       const pupil = (id: string, name: string, s: (number | null)[], total: number, grade: string, position: number) => ({
         student_id: id, name, admission_number: id, taken: 1, counted: 0, passed: 0, total: 0, average: null, grades: [], missed_exam: [],
         subjects: [sc("m", "Mathematics", s, total, grade, position)],
@@ -1975,6 +1988,7 @@ for (const scheme of ["light", "dark"] as const)
           q.fulfill(
             fulfil({
               term, class_id: "c1", class: "JSS 1A", students: 3, state: "collecting", in: 1, may_upload_class: false, view: "subjects", uploads: [], records: null, may_edit_records: false,
+              approval: null, may_approve: false, approve_blocked: "", may_publish: false, corrections: [], may_correct: false, may_head: false,
               subjects: [
                 { subject_id: "m", name: "Mathematics", teacher: { user_id: "u", name: "Mr Okon" }, in: true, by: "Mr Okon", at: new Date().toISOString(), in_class_sheet: false, may_upload: true },
                 { subject_id: "e", name: "English Language", teacher: null, in: false, in_class_sheet: false, may_upload: false },
@@ -1995,5 +2009,86 @@ for (const scheme of ["light", "dark"] as const)
       await page.screenshot({ path: `test-results/results-teacher-${scheme}-${width}.png`, fullPage: true });
       vs = await axe(page);
       expect(vs, describe("a subject teacher's view", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+
+// School results, step R5: a published class with a correction waiting for
+// a second person and one approved, and a class ready to check with what
+// stands out. The answers are stood in for (api/schools_approval_test.go
+// makes them for real).
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [1280, 390])
+    test(`Results checking and corrections pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const r = await page.request.post("/v1/signup", {
+        headers: { "X-Taskiem-Request": "1" },
+        data: { tenant: `Checks ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@checks.test`, name: "Ada Owner", password: "correct horse battery" },
+      });
+      expect(r.status(), await r.text()).toBe(201);
+      expect((await page.request.put("/v1/settings/schools", { headers: { "X-Taskiem-Request": "1" }, data: { enabled: true } })).ok()).toBeTruthy();
+      const fulfil = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+      const term = { id: "t1", name: "First term", session_id: "s", session: "2026/2027", current: true };
+      const assessments = [{ name: "CA1", max: 10 }, { name: "CA2", max: 10 }, { name: "CA3", max: 10 }, { name: "Exam", max: 70 }];
+      const sub = (id: string, name: string, total: number, grade: string, missed = false) => ({
+        subject_id: id, name, scores: [8, 9, 10, missed ? null : total - 27], total, grade, word: "", passed: total >= 40, missed_exam: missed, counted: !missed, position: 1,
+      });
+      const pupil = (id: string, name: string, average: number, position: number, passed: number, missed: string[] = []) => ({
+        student_id: id, name, admission_number: id, taken: 3, counted: 3 - missed.length, passed, total: average * 3, average, position, grades: [{ grade: "A", n: passed }], missed_exam: missed,
+        subjects: [sub("m", "Mathematics", Math.round(average), average >= 40 ? "B" : "F", missed.includes("Mathematics")), sub("e", "English Language", 70, "A"), sub("b", "Basic Science", 35, "F")],
+      });
+      const students = [pupil("x", "Chidinma Okafor", 78.6, 1, 3), pupil("a", "Amina Yusuf", 72.4, 2, 2), pupil("k", "Kelechi Umeh", 41, 3, 2, ["Mathematics"]), pupil("b", "Bola Ade", 36.8, 4, 1)];
+      const subjects = [
+        { subject_id: "m", name: "Mathematics", teacher: { user_id: "u", name: "Mr Okon" }, in: true, by: "Mr Okon", at: "2026-12-01T09:00:00Z", in_class_sheet: false, may_upload: false },
+        { subject_id: "e", name: "English Language", teacher: null, in: true, by: "Mrs Bello", at: "2026-12-01T09:00:00Z", in_class_sheet: false, may_upload: false },
+        { subject_id: "b", name: "Basic Science", teacher: null, in: true, by: "Mrs Bello", at: "2026-12-01T09:00:00Z", in_class_sheet: false, may_upload: false },
+      ];
+      const results = {
+        assessments, pass_mark: 40, positions: true, average: 57.2, ranked: 4, passed_all: 1, missed_exam: 1, students,
+        subjects: [
+          { subject_id: "m", name: "Mathematics", students: 3, average: 64.2, highest: 79, lowest: 37, passed: 2 },
+          { subject_id: "e", name: "English Language", students: 4, average: 70, highest: 70, lowest: 70, passed: 4 },
+          { subject_id: "b", name: "Basic Science", students: 4, average: 35, highest: 35, lowest: 35, passed: 0 },
+        ],
+      };
+      const change = { student_id: "a", student: "Amina Yusuf", subject_id: "m", subject: "Mathematics", scores: [{ assessment: "Exam", was: 45, now: 54 }],
+        was_total: 72, now_total: 81, was_grade: "B", now_grade: "A", was_position: 2, now_position: 1, now_tied: true };
+      const base = {
+        term, class_id: "c1", class: "SS 1 Science", students: 4, in: 3, subjects, may_upload_class: false, view: "class", results,
+        records: { students: 4, days: 4, comments: 4, ratings: 4, done: 4, traits: 2, head: 1 }, may_edit_records: false,
+      };
+      const published = {
+        ...base, state: "published", uploads: [], may_approve: false, approve_blocked: "", may_publish: false, may_correct: true, may_head: false,
+        approval: { state: "published", approved_by: "Mrs Adeyemi", approved_at: "2026-12-01T10:12:00Z", published_by: "Mrs Adeyemi", published_at: "2026-12-02T09:00:00Z", sent_back_by: "", sent_back_at: null, sent_back_reason: "" },
+        corrections: [
+          { id: "k1", kind: "score", class_id: "c1", student: "Amina Yusuf", subject: "Mathematics", file_name: "", summary: { changes: [change], more: 0, students: 1, positions: 2 },
+            reason: "Added up wrongly on the script", state: "waiting", asked_by: "Mr Okon", asked_at: "2026-12-13T09:20:00Z", decided_by: "", decided_at: null, decision_reason: "", may_decide: true },
+          { id: "k2", kind: "score", class_id: "c1", student: "Bola Ade", subject: "English Language", file_name: "",
+            summary: { changes: [{ ...change, student_id: "b", student: "Bola Ade", subject: "English Language", scores: [{ assessment: "CA2", was: 7, now: 9 }], was_total: 68, now_total: 70, was_grade: "B", now_grade: "A", was_position: 4, now_position: 4 }], more: 0, students: 1, positions: 0 },
+            reason: "Missed in the sheet", state: "approved", asked_by: "Mrs Bello", asked_at: "2026-12-10T09:20:00Z", decided_by: "Mrs Adeyemi", decided_at: "2026-12-10T11:00:00Z", decision_reason: "", may_decide: false },
+        ],
+      };
+      let page_ = published as Record<string, unknown>;
+      await page.route((u) => u.pathname === "/v1/schools/results/terms/t1/classes/c1", (q) => q.fulfill(fulfil(page_)));
+      await page.goto("/schools/results/t1/c1");
+      await expect(page.getByTestId("correction")).toHaveCount(2);
+      await page.screenshot({ path: `test-results/results-published-${scheme}-${width}.png`, fullPage: true });
+      let vs = await axe(page);
+      expect(vs, describe("a published class with corrections", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.getByRole("button", { name: "Ask for a correction" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.screenshot({ path: `test-results/results-ask-${scheme}-${width}.png`, fullPage: true });
+      vs = await axe(page);
+      expect(vs, describe("asking for a correction", vs)).toEqual([]);
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+
+      page_ = { ...base, state: "ready", uploads: [], may_approve: true, approve_blocked: "", may_publish: false, may_correct: false, may_head: true, approval: null, corrections: [] };
+      await page.reload();
+      await expect(page.getByTestId("check-lines")).toContainText("Basic Science: 4 of 4 failed");
+      await page.screenshot({ path: `test-results/results-check-${scheme}-${width}.png`, fullPage: true });
+      vs = await axe(page);
+      expect(vs, describe("a class ready to check", vs)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });

@@ -52,7 +52,10 @@ func TestSchoolResultsSheets(t *testing.T) {
 		fmt.Sprint(cs[0].(map[string]any)["waiting"]) != "[Mathematics English Language]" || list["term"].(map[string]any)["id"] != term {
 		t.Fatalf("classes: %v", list)
 	}
-	viewer.must(403, "GET", "/v1/schools/results/classes", nil)
+	// One who sees the school sees published classes only (R5): none yet.
+	if cs := viewer.must(200, "GET", "/v1/schools/results/classes", nil)["classes"].([]any); len(cs) != 0 {
+		t.Fatalf("a viewer's classes before publishing: %v", cs)
+	}
 	viewer.must(403, "GET", base+j1, nil)
 	if cs := tunde.must(200, "GET", "/v1/schools/results/classes", nil)["classes"].([]any); len(cs) != 1 || cs[0].(map[string]any)["class"] != "JSS 1 A" {
 		t.Fatalf("a teacher's classes: %v", cs)

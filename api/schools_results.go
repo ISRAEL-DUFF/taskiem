@@ -87,12 +87,16 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	r.Get("/schools/results/terms/{term}/classes/{class}/records", s.getClassRecords)
 	r.With(s.tenantWide).Put("/schools/results/terms/{term}/classes/{class}/records", s.putClassRecords)
 	r.With(s.tenantWide).Put("/schools/results/terms/{term}/students/{student}", s.putStudentRecord)
+	// Checking, approving and publishing, and corrections after (R5): the
+	// engine checks who may (approve for most; a subject's teacher may
+	// change its scores before approving).
+	s.schoolApprovalRoutes(r)
 }
 
 // resultsViewer is who asks, as the results engine checks them.
 func resultsViewer(r *http.Request) schools.Viewer {
 	p := principalFrom(r.Context())
-	return schools.Viewer{UserID: p.UserID, Manage: p.Can(PermSchoolResultsManage), Approve: p.Can(PermSchoolResultsApprove)}
+	return schools.Viewer{UserID: p.UserID, Manage: p.Can(PermSchoolResultsManage), Approve: p.Can(PermSchoolResultsApprove), Read: p.Can(PermSchoolRead)}
 }
 
 // resultsErr is schoolErr: a sheet or class not the person's is refused (403).

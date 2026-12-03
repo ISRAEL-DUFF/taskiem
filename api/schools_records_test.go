@@ -53,7 +53,7 @@ func TestSchoolResultsRecords(t *testing.T) {
 
 	// The class page: how much is in, and who may type it.
 	c := owner.must(200, "GET", base, nil)
-	if c["may_edit_records"] != true || fmt.Sprint(c["records"]) != "map[comments:0 days:0 done:0 ratings:0 students:3 traits:2]" {
+	if c["may_edit_records"] != true || fmt.Sprint(c["records"]) != "map[comments:0 days:0 done:0 head:0 ratings:0 students:3 traits:2]" {
 		t.Fatalf("the class page's records: %v %v", c["may_edit_records"], c["records"])
 	}
 	if b := bello.must(200, "GET", base, nil); b["view"] != "class" || b["may_edit_records"] != true {
@@ -101,7 +101,7 @@ func TestSchoolResultsRecords(t *testing.T) {
 		map[string]any{"student_id": ada, "days_present": 61, "comment": "  A brilliant term. ", "ratings": map[string]any{"Punctuality": 5, "Neatness": 4}},
 		map[string]any{"student_id": bayo, "days_present": 47},
 	}})
-	if saved["students"] != float64(2) || saved["days_open"] != float64(62) || fmt.Sprint(saved["filled"]) != "map[comments:1 days:2 done:1 ratings:1 students:3 traits:2]" {
+	if saved["students"] != float64(2) || saved["days_open"] != float64(62) || fmt.Sprint(saved["filled"]) != "map[comments:1 days:2 done:1 head:0 ratings:1 students:3 traits:2]" {
 		t.Fatalf("the class saved: %v", saved)
 	}
 	// Saving the same again changes nothing.

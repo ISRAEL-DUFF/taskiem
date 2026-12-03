@@ -6,7 +6,9 @@ and teachers, the permissions and roles) **R2** (templates, and score sheets
 uploaded with checks and plans), **R3** (results worked out: the class's
 students ranked and subjects summed up, one student's term, and the
 session at its last term) and **R4** (comments, attendance and ratings
-typed for one student or the whole class), on the web. One change from §12 in R2: the
+typed for one student or the whole class) and **R5** (checking, approving,
+publishing, the head's comments, and corrections decided by a second
+person), on the web. One change from §12 in R2: the
 uploaded file itself is not kept, only its record (name, fingerprint, the
 subjects and students it carried, what it changed, who and when); the scores
 it carried are. Extends [schools.md](schools.md), whose

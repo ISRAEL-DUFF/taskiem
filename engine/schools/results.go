@@ -54,10 +54,47 @@ type ResultsSetup struct {
 	// Withhold keeps a published result from a family whose student is not
 	// cleared for the term (told to see the bursar instead).
 	Withhold bool `json:"withhold"`
+	// CommentTemplates fill a blank head's comment by the student's average
+	// when a class is approved (R5).
+	CommentTemplates []CommentTemplate `json:"comment_templates"`
 	// Saved is false while the school has never saved its own: these are
 	// the defaults.
 	Saved     bool       `json:"saved"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// CommentTemplate is the head's comment for averages From to To
+// (inclusive, whole numbers).
+type CommentTemplate struct {
+	From int    `json:"from"`
+	To   int    `json:"to"`
+	Text string `json:"text"`
+}
+
+// MaxTemplates is how many comment templates a school may have.
+const MaxTemplates = 10
+
+// DefaultTemplates are the head's comments a school starts from.
+func DefaultTemplates() []CommentTemplate {
+	return []CommentTemplate{
+		{70, 100, "An excellent result. Keep it up."}, {60, 69, "A very good result. Well done."},
+		{50, 59, "A good result. Aim higher next term."}, {40, 49, "A fair result. More effort is needed."},
+		{0, 39, "A weak result. Work harder; we will help."},
+	}
+}
+
+// Template is the head's comment template for an average, or "".
+func (in ResultsSetup) Template(average *float64) string {
+	if average == nil {
+		return ""
+	}
+	whole := int(*average + 0.5)
+	for _, t := range in.CommentTemplates {
+		if whole >= t.From && whole <= t.To {
+			return t.Text
+		}
+	}
+	return ""
 }
 
 // DefaultResultsSetup is the set-up a school starts from: three CAs of 10
@@ -69,12 +106,13 @@ func DefaultResultsSetup() ResultsSetup {
 			{70, 100, "A", "Excellent"}, {60, 69, "B", "Very good"}, {50, 59, "C", "Good"},
 			{45, 49, "D", "Fair"}, {40, 44, "E", "Pass"}, {0, 39, "F", "Fail"},
 		},
-		PassMark:      40,
-		Ratings:       []string{},
-		ShowPositions: true,
-		Ties:          TiesSkip,
-		MissedExam:    MissedExamAbsent,
-		Withhold:      true,
+		PassMark:         40,
+		Ratings:          []string{},
+		ShowPositions:    true,
+		Ties:             TiesSkip,
+		MissedExam:       MissedExamAbsent,
+		Withhold:         true,
+		CommentTemplates: DefaultTemplates(),
 	}
 }
 
@@ -162,6 +200,27 @@ func (in *ResultsSetup) check() error {
 	if in.MissedExam != MissedExamAbsent && in.MissedExam != MissedExamCountZero {
 		return invalid("a missed exam is absent (left out of the average) or zero (counted as 0)")
 	}
+	if in.CommentTemplates == nil {
+		in.CommentTemplates = []CommentTemplate{}
+	}
+	if len(in.CommentTemplates) > MaxTemplates {
+		return invalid("up to %d head's comment templates", MaxTemplates)
+	}
+	ts := slices.Clone(in.CommentTemplates)
+	slices.SortFunc(ts, func(a, b CommentTemplate) int { return b.From - a.From })
+	for i := range ts {
+		t := &ts[i]
+		t.Text = clean(t.Text)
+		switch {
+		case t.Text == "" || len(t.Text) > 300:
+			return invalid("each head's comment template has words, up to 300 characters")
+		case t.From < 0 || t.To > 100 || t.From > t.To:
+			return invalid("the template \"%s\" runs from %d to %d: averages run from a lower to a higher one, within 0 to 100", t.Text, t.From, t.To)
+		case i > 0 && t.To >= ts[i-1].From:
+			return invalid("two head's comment templates both cover an average of %d", t.To)
+		}
+	}
+	in.CommentTemplates = ts
 	return nil
 }
 
@@ -185,10 +244,10 @@ func (s *Schools) ResultsSetupOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 
 func resultsSetup(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (ResultsSetup, error) {
 	var x ResultsSetup
-	var assessments, scale, ratings []byte
+	var assessments, scale, ratings, templates []byte
 	var at time.Time
-	err := tx.QueryRow(ctx, `SELECT assessments, scale, pass_mark, ratings, show_positions, ties, missed_exam, withhold, updated_at
-		FROM school_results_setup WHERE tenant_id = $1`, tenant).Scan(&assessments, &scale, &x.PassMark, &ratings, &x.ShowPositions, &x.Ties, &x.MissedExam, &x.Withhold, &at)
+	err := tx.QueryRow(ctx, `SELECT assessments, scale, pass_mark, ratings, show_positions, ties, missed_exam, withhold, comment_templates, updated_at
+		FROM school_results_setup WHERE tenant_id = $1`, tenant).Scan(&assessments, &scale, &x.PassMark, &ratings, &x.ShowPositions, &x.Ties, &x.MissedExam, &x.Withhold, &templates, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DefaultResultsSetup(), nil
 	}
@@ -198,13 +257,16 @@ func resultsSetup(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (ResultsSetu
 	for _, j := range []struct {
 		b []byte
 		v any
-	}{{assessments, &x.Assessments}, {scale, &x.Scale}, {ratings, &x.Ratings}} {
+	}{{assessments, &x.Assessments}, {scale, &x.Scale}, {ratings, &x.Ratings}, {templates, &x.CommentTemplates}} {
 		if err := json.Unmarshal(j.b, j.v); err != nil {
 			return x, err
 		}
 	}
 	if x.Ratings == nil {
 		x.Ratings = []string{}
+	}
+	if x.CommentTemplates == nil {
+		x.CommentTemplates = []CommentTemplate{}
 	}
 	x.Saved, x.UpdatedAt = true, &at
 	return x, nil
@@ -216,21 +278,26 @@ func (s *Schools) SaveResultsSetup(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	if err := need(ctx, tx, tenant); err != nil {
 		return ResultsSetup{}, false, err
 	}
-	if err := in.check(); err != nil {
-		return ResultsSetup{}, false, err
-	}
 	before, err := resultsSetup(ctx, tx, tenant)
 	if err != nil {
+		return ResultsSetup{}, false, err
+	}
+	if in.CommentTemplates == nil {
+		// Left out: the templates stay as they are.
+		in.CommentTemplates = before.CommentTemplates
+	}
+	if err := in.check(); err != nil {
 		return ResultsSetup{}, false, err
 	}
 	a, _ := json.Marshal(in.Assessments)
 	sc, _ := json.Marshal(in.Scale)
 	ra, _ := json.Marshal(in.Ratings)
-	if _, err := tx.Exec(ctx, `INSERT INTO school_results_setup (tenant_id, assessments, scale, pass_mark, ratings, show_positions, ties, missed_exam, withhold, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	ct, _ := json.Marshal(in.CommentTemplates)
+	if _, err := tx.Exec(ctx, `INSERT INTO school_results_setup (tenant_id, assessments, scale, pass_mark, ratings, show_positions, ties, missed_exam, withhold, updated_by, comment_templates)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (tenant_id) DO UPDATE SET assessments = $2, scale = $3, pass_mark = $4, ratings = $5, show_positions = $6, ties = $7,
-			missed_exam = $8, withhold = $9, updated_by = $10, updated_at = now()`,
-		tenant, a, sc, in.PassMark, ra, in.ShowPositions, in.Ties, in.MissedExam, in.Withhold, by); err != nil {
+			missed_exam = $8, withhold = $9, updated_by = $10, comment_templates = $11, updated_at = now()`,
+		tenant, a, sc, in.PassMark, ra, in.ShowPositions, in.Ties, in.MissedExam, in.Withhold, by, ct); err != nil {
 		return ResultsSetup{}, false, err
 	}
 	out, err := resultsSetup(ctx, tx, tenant)

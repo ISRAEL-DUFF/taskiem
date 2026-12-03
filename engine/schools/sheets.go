@@ -164,11 +164,13 @@ func (s *Schools) enrolled(ctx context.Context, tx pgx.Tx, tenant, term, class u
 }
 
 // Viewer is who asks: their user (zero for a key) and whether they set up
-// results (school.results.manage) or check them (school.results.approve).
+// results (school.results.manage), check them (school.results.approve), or
+// see the school (school.read: published results only).
 type Viewer struct {
 	UserID  uuid.UUID
 	Manage  bool
 	Approve bool
+	Read    bool
 }
 
 // teaching is what a person teaches in a class in a session.
@@ -230,7 +232,7 @@ func subjectsIn(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID) (
 	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (x.s) x.s, u.created_at, u.subject_id IS NULL,
 			COALESCE(NULLIF(btrim(us.name), ''), us.email, '')
 		FROM school_score_uploads u CROSS JOIN LATERAL unnest(u.subjects) AS x(s) LEFT JOIN users us ON us.id = u.uploaded_by_user
-		WHERE u.tenant_id = $1 AND u.term_id = $2 AND u.class_id = $3 ORDER BY x.s, u.created_at DESC`, tenant, term, class)
+		WHERE u.tenant_id = $1 AND u.term_id = $2 AND u.class_id = $3 AND u.kind <> 'edit' ORDER BY x.s, u.created_at DESC`, tenant, term, class)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +268,10 @@ type ResultsClassRow struct {
 	In       int       `json:"in"`
 	Waiting  []string  `json:"waiting"`
 	State    string    `json:"state"`
+	// Approval is who checked it (R5): set once approved, published or
+	// sent back; Corrections is how many wait for a decision.
+	Approval    *Approval `json:"approval"`
+	Corrections int       `json:"corrections"`
 }
 
 // ResultsTerm is the Results page: a term's classes and what each has in.
@@ -273,11 +279,16 @@ type ResultsTerm struct {
 	Term    ResultTerm        `json:"term"`
 	Terms   []ResultTerm      `json:"terms"`
 	Classes []ResultsClassRow `json:"classes"`
+	// Approved is how many classes are approved and not yet published;
+	// MayPublish is whether the viewer may publish them.
+	Approved   int  `json:"approved"`
+	MayPublish bool `json:"may_publish"`
 }
 
 // ResultsClasses lists a term's classes and what each has in: every class
 // for those who set results up or check them, a teacher's own classes for
-// a teacher; anyone else is refused (ErrNotYours).
+// a teacher, published classes for those who see the school; anyone else
+// is refused (ErrNotYours).
 func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, term *uuid.UUID, v Viewer) (ResultsTerm, error) {
 	if err := need(ctx, tx, tenant); err != nil {
 		return ResultsTerm{}, err
@@ -298,9 +309,9 @@ func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	rows, err = tx.Query(ctx, `SELECT c.id, c.name, c.arm,
 			(SELECT count(*) FROM school_enrollments e WHERE e.term_id = $2 AND e.class_id = c.id)
 		FROM school_classes c WHERE c.tenant_id = $1 AND c.deleted_at IS NULL
-		AND ($4 OR EXISTS (SELECT 1 FROM school_class_teachers ct WHERE ct.class_id = c.id AND ct.session_id = $3 AND ct.user_id = $5)
+		AND ($4 OR ($6 AND EXISTS (SELECT 1 FROM school_class_results r WHERE r.term_id = $2 AND r.class_id = c.id AND r.state = 'published')) OR EXISTS (SELECT 1 FROM school_class_teachers ct WHERE ct.class_id = c.id AND ct.session_id = $3 AND ct.user_id = $5)
 			OR EXISTS (SELECT 1 FROM school_class_subjects cs WHERE cs.class_id = c.id AND cs.session_id = $3 AND cs.teacher_user_id = $5))
-		ORDER BY c.class_order, lower(c.name), lower(c.arm)`, tenant, t.ID, t.SessionID, all, v.UserID)
+		ORDER BY c.class_order, lower(c.name), lower(c.arm)`, tenant, t.ID, t.SessionID, all, v.UserID, v.Read)
 	if err != nil {
 		return out, err
 	}
@@ -316,8 +327,29 @@ func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	if err != nil {
 		return out, err
 	}
-	if !all && len(list) == 0 {
+	if !all && !v.Read && len(list) == 0 {
 		return out, ErrNotYours
+	}
+	checked, err := approvals(ctx, tx, tenant, t.ID)
+	if err != nil {
+		return out, err
+	}
+	waiting := map[uuid.UUID]int{}
+	rows, err = tx.Query(ctx, `SELECT class_id, count(*) FROM school_results_corrections WHERE tenant_id = $1 AND term_id = $2 AND state = 'waiting' GROUP BY class_id`, tenant, t.ID)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var id uuid.UUID
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			rows.Close()
+			return out, err
+		}
+		waiting[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return out, err
 	}
 	for _, c := range list {
 		cs, err := s.ClassSubjectsOf(ctx, tx, tenant, c.id, &t.SessionID)
@@ -336,9 +368,14 @@ func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 				row.Waiting = append(row.Waiting, sub.Name)
 			}
 		}
-		row.State = stateOf(row.In, row.Subjects)
+		row.Approval, row.Corrections = checked[c.id], waiting[c.id]
+		row.State = stateWith(row.Approval, row.In, row.Subjects)
+		if row.State == ResultApproved {
+			out.Approved++
+		}
 		out.Classes = append(out.Classes, row)
 	}
+	out.MayPublish = v.Approve && out.Approved > 0
 	return out, nil
 }
 
@@ -372,6 +409,11 @@ type SheetUpload struct {
 	At       time.Time       `json:"at"`
 	Students int             `json:"students"`
 	Changes  []SubjectChange `json:"changes"`
+	// Kind is sheet, edit (a score changed in Taskiem) or correction; Note
+	// is the student an edit was for, or a correction's reason.
+	Kind    string `json:"kind"`
+	Note    string `json:"note"`
+	Student string `json:"student"`
 }
 
 // ClassResult is a class's results page for a term (R2: its sheets).
@@ -394,6 +436,18 @@ type ClassResult struct {
 	// whether the viewer may type them (R4).
 	Records        *RecordCounts `json:"records"`
 	MayEditRecords bool          `json:"may_edit_records"`
+	// Checking (R5): who approved, published or sent it back; whether the
+	// viewer may approve it (and, when the second-person rule stops them,
+	// why), publish it or send it back; its corrections after publishing,
+	// and whether the viewer may ask for one; whether they type the head's
+	// comments.
+	Approval       *Approval    `json:"approval"`
+	MayApprove     bool         `json:"may_approve"`
+	ApproveBlocked string       `json:"approve_blocked"`
+	MayPublish     bool         `json:"may_publish"`
+	Corrections    []Correction `json:"corrections"`
+	MayCorrect     bool         `json:"may_correct"`
+	MayHead        bool         `json:"may_head"`
 }
 
 // ClassResultOf is a class's results page: for those who set results up or
@@ -421,7 +475,32 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 		out.Subjects = append(out.Subjects, x)
 	}
-	out.State = stateOf(out.In, len(cs.Subjects))
+	if out.Approval, err = approvalOf(ctx, tx, tenant, t.ID, class, false); err != nil {
+		return out, err
+	}
+	out.State = stateWith(out.Approval, out.In, len(cs.Subjects))
+	settled := out.Approval.settled()
+	if settled {
+		out.MayUploadClass = false
+		for i := range out.Subjects {
+			out.Subjects[i].MayUpload = false
+		}
+	}
+	out.MayApprove = v.Approve && out.State == ResultReady && out.Students > 0
+	if out.MayApprove {
+		if out.ApproveBlocked, err = approveBlocked(ctx, tx, tenant, t.ID, class, v.UserID); err != nil {
+			return out, err
+		}
+	}
+	out.MayPublish = v.Approve && out.State == ResultApproved
+	out.MayHead = v.Approve && !settled
+	out.Corrections = []Correction{}
+	if out.State == ResultPublished && c.whole(v) {
+		if out.Corrections, err = corrections(ctx, tx, tenant, t.ID, class, v, nil, namesOf(c.students)); err != nil {
+			return out, err
+		}
+		out.MayCorrect = v.Manage || v.Approve
+	}
 	out.View, out.Results = c.scores(v)
 	if c.whole(v) {
 		ids := c.ids()
@@ -430,20 +509,25 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 			return out, err
 		}
 		n := countRecords(ids, recs, c.setup.Ratings)
-		out.Records, out.MayEditRecords = &n, c.mayEditRecords(v)
+		out.Records, out.MayEditRecords = &n, c.mayEditRecords(v) && !settled
 	}
-	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes,
+	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes, u.kind, u.note, u.student_id,
 			ARRAY(SELECT x.name FROM unnest(u.subjects) WITH ORDINALITY AS a(s, n) JOIN school_subjects x ON x.id = a.s ORDER BY a.n)
 		FROM school_score_uploads u LEFT JOIN school_subjects sub ON sub.id = u.subject_id LEFT JOIN users us ON us.id = u.uploaded_by_user
 		WHERE u.tenant_id = $1 AND u.term_id = $2 AND u.class_id = $3 ORDER BY u.created_at DESC LIMIT 50`, tenant, t.ID, class)
 	if err != nil {
 		return out, err
 	}
+	names := namesOf(c.students)
 	out.Uploads, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (SheetUpload, error) {
 		var u SheetUpload
 		var changes []byte
-		if err := r.Scan(&u.ID, &u.Subject, &u.FileName, &u.By, &u.At, &u.Students, &changes, &u.Subjects); err != nil {
+		var student *uuid.UUID
+		if err := r.Scan(&u.ID, &u.Subject, &u.FileName, &u.By, &u.At, &u.Students, &changes, &u.Kind, &u.Note, &student, &u.Subjects); err != nil {
 			return u, err
+		}
+		if student != nil {
+			u.Student = names[*student]
 		}
 		return u, json.Unmarshal(changes, &u.Changes)
 	})
@@ -1243,6 +1327,9 @@ func (s *Schools) Sheet(ctx context.Context, tx pgx.Tx, tenant, termID, class uu
 	if err != nil {
 		return SheetPlan{}, err
 	}
+	if err := locked(ctx, tx, tenant, f.term.ID, class, f.class.Class); err != nil {
+		return SheetPlan{}, err
+	}
 	fileName = strings.TrimSpace(fileName)
 	if fileName == "" || len(fileName) > 200 {
 		return SheetPlan{}, invalid("give the file's name, such as jss1-first-term.xlsx")
@@ -1254,10 +1341,25 @@ func (s *Schools) Sheet(ctx context.Context, tx pgx.Tx, tenant, termID, class uu
 	if confirm != plan.Hash {
 		return plan, refused("the sheet is not the one checked: check it again before saving")
 	}
+	before, err := subjectsIn(ctx, tx, tenant, f.term.ID, class)
+	if err != nil {
+		return plan, err
+	}
+	if err := s.saveSheet(ctx, tx, tenant, f, &plan, rows, cols, fileName, UploadSheet, "", v.UserID, by); err != nil {
+		return plan, err
+	}
+	return plan, tellReady(ctx, tx, tenant, f, before)
+}
+
+// saveSheet saves a sheet read and checked: its scores, and on a class
+// sheet the columns of the record it carries. kind is a sheet, or a
+// correction's sheet approved.
+func (s *Schools) saveSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, plan *SheetPlan, rows []sheetRow, cols sheetCols, fileName, kind, note string, userID uuid.UUID, by string) error {
+	class := f.class.ClassID
 	// The term keeps the set-up of its first upload.
 	setup, _ := json.Marshal(f.setup)
 	if _, err := tx.Exec(ctx, `INSERT INTO school_term_results_setup (tenant_id, term_id, setup) VALUES ($1, $2, $3) ON CONFLICT (term_id) DO NOTHING`, tenant, f.term.ID, setup); err != nil {
-		return plan, err
+		return err
 	}
 	var subs []uuid.UUID
 	for _, sub := range f.subjects() {
@@ -1270,21 +1372,21 @@ func (s *Schools) Sheet(ctx context.Context, tx pgx.Tx, tenant, termID, class uu
 		subjectID = &f.subject.SubjectID
 	}
 	var user *uuid.UUID
-	if v.UserID != uuid.Nil {
-		user = &v.UserID
+	if userID != uuid.Nil {
+		user = &userID
 	}
 	changes, _ := json.Marshal(plan.Changes)
 	upload := newID()
-	if _, err := tx.Exec(ctx, `INSERT INTO school_score_uploads (id, tenant_id, term_id, class_id, subject_id, file_name, file_hash, subjects, students, changes, uploaded_by_user, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, upload, tenant, f.term.ID, class, subjectID, fileName, plan.Hash, subs, plan.Students, changes, user, by); err != nil {
-		return plan, err
+	if _, err := tx.Exec(ctx, `INSERT INTO school_score_uploads (id, tenant_id, term_id, class_id, subject_id, file_name, file_hash, subjects, students, changes, uploaded_by_user, created_by, kind, note)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, upload, tenant, f.term.ID, class, subjectID, fileName, plan.Hash, subs, plan.Students, changes, user, by, kind, note); err != nil {
+		return err
 	}
 	students := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		students = append(students, r.student.ID)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = ANY($3) AND student_id = ANY($4)`, tenant, f.term.ID, subs, students); err != nil {
-		return plan, err
+		return err
 	}
 	batch := &pgx.Batch{}
 	for _, r := range rows {
@@ -1311,8 +1413,8 @@ func (s *Schools) Sheet(ctx context.Context, tx pgx.Tx, tenant, termID, class uu
 		}
 	}
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-		return plan, err
+		return err
 	}
 	plan.Saved = true
-	return plan, nil
+	return nil
 }

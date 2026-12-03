@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
@@ -310,3 +311,160 @@ test("a class's comments, attendance and ratings are typed in Taskiem", async ({
   await expect(page.getByTestId("records-line")).toHaveText("Days present: 2 of 2 · comments: 2 of 2 · ratings: 2 of 2");
   await page.screenshot({ path: "test-results/records-strip-dark-390.png", fullPage: true });
 });
+
+// Results, step R5 (docs/spec/school-results.md 8): the head checks what
+// stands out, types the head's comments and approves; one who brought the
+// scores in does not approve while another approver exists; an approved
+// class is sent back with why, approved again and published; after that a
+// score changes only by a correction a second person approves.
+test("a class's results are checked, approved, published and corrected by a second person", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const email = `owner-${Date.now()}@checkschool.test`;
+  const r = await page.request.post("/v1/signup", { ...h, data: { tenant: "Bello Check Academy", email, name: "Owner", password: PASSWORD } });
+  expect(r.status(), await r.text()).toBe(201);
+  expect((await page.request.put("/v1/settings/schools", { ...h, data: { enabled: true } })).ok()).toBeTruthy();
+  const cl = await page.request.post("/v1/schools/classes", { ...h, data: { name: "JSS 1", arm: "R", order: 7 } });
+  const classID = ((await cl.json()) as { id: string }).id;
+  const plan = await page.request.post("/v1/schools/students/import", { ...h, data: { csv: STUDENTS } });
+  expect((await page.request.post("/v1/schools/students/import", { ...h, data: { csv: STUDENTS, confirm: ((await plan.json()) as { hash: string }).hash } })).ok()).toBeTruthy();
+  const sess = await page.request.post("/v1/schools/sessions", { ...h, data: { label: "2026/2027" } });
+  const sessionID = ((await sess.json()) as { id: string }).id;
+  const term = await page.request.post(`/v1/schools/sessions/${sessionID}/terms`, { ...h, data: { name: "First term", starts_on: "2026-09-14", ends_on: "2026-12-11", fees_due_on: "2026-09-07" } });
+  const termID = ((await term.json()) as { id: string }).id;
+  expect((await page.request.post(`/v1/schools/terms/${termID}/start`, { ...h })).ok()).toBeTruthy();
+  const setup = (await (await page.request.get("/v1/schools/results/setup")).json()) as { defaults: Record<string, unknown> };
+  expect((await page.request.put("/v1/schools/results/setup", { ...h, data: setup.defaults })).ok()).toBeTruthy();
+  const sub = await page.request.post("/v1/schools/results/subjects", { ...h, data: { name: "Mathematics" } });
+  const subjectID = ((await sub.json()) as { id: string }).id;
+  expect((await page.request.put(`/v1/schools/results/classes/${classID}/subjects?session=${sessionID}`, { ...h, data: { class_teacher_user_id: null, subjects: [{ subject_id: subjectID, teacher_user_id: null }] } })).ok()).toBeTruthy();
+  const sheetPath = `/v1/schools/results/terms/${termID}/classes/${classID}/sheets`;
+  const sheet = Buffer.from("Admission no.,Name,Mathematics CA1,Mathematics CA2,Mathematics CA3,Mathematics Exam\nRES/001,Ada,8,9,10,60\nRES/002,Bayo,3,4,2,20\n").toString("base64");
+  const p = await page.request.post(sheetPath, { ...h, data: { file_name: "jss1r.csv", file: sheet } });
+  expect(p.ok(), await p.text()).toBeTruthy();
+  expect((await page.request.post(sheetPath, { ...h, data: { file_name: "jss1r.csv", file: sheet, confirm: ((await p.json()) as { hash: string }).hash } })).ok()).toBeTruthy();
+  // The head: a second person who approves results (adding a member needs the owner's email confirmed).
+  sql(`UPDATE users SET email_verified_at = now() WHERE lower(email) = lower('${email}')`);
+  const headEmail = `head-${Date.now()}@checkschool.test`;
+  const added = await page.request.post("/v1/members", { ...h, data: { email: headEmail, password: PASSWORD, roles: ["head_teacher"] } });
+  expect(added.status(), await added.text()).toBe(201);
+  const head = await (await browser.newContext()).newPage();
+  expect((await head.request.post("/v1/auth/login", { ...h, data: { email: headEmail, password: PASSWORD } })).ok()).toBeTruthy();
+  const classURL = `/schools/results/${termID}/${classID}`;
+  for (const x of [page, head]) {
+    await x.setViewportSize({ width: 1280, height: 900 });
+    await x.emulateMedia({ reducedMotion: "reduce" });
+  }
+
+  // The set-up offers the head's comment templates.
+  await page.goto("/schools/results/setup");
+  await expect(page.getByTestId("comment-template")).toHaveCount(5);
+  await expect(page.getByLabel("Template 1 comment")).toHaveValue("An excellent result. Keep it up.");
+
+  // Before approving, a score is changed from the student's page.
+  await page.goto(classURL);
+  await page.getByTestId("results-student").filter({ hasText: "Bayo Ade" }).click();
+  await page.getByTestId("score-change").click();
+  const sc = page.getByRole("dialog");
+  await sc.getByLabel("Exam (70)").fill("71");
+  await sc.getByRole("button", { name: "Save" }).click();
+  await expect(sc.getByText("Type each score as a number up to its most marks")).toBeVisible();
+  await sc.getByLabel("Exam (70)").fill("25");
+  await sc.getByRole("button", { name: "Save" }).click();
+  await expect(sc).toHaveCount(0);
+  await expect(page.getByTestId("student-subject").first()).toContainText("34");
+
+  // The owner brought the scores in and someone else approves: they may not.
+  await page.goto(classURL);
+  await expect(page.getByTestId("approve-blocked")).toContainText("You brought in some of these scores");
+  await expect(page.getByRole("button", { name: "Approve JSS 1 R" })).toBeDisabled();
+
+  // The head: what stands out, the head's comments, and approving.
+  await head.goto(classURL);
+  await expect(head.getByTestId("check-lines")).toContainText("Class teacher's comments: 0 of 2");
+  await expect(head.getByTestId("check-lines")).toContainText("Head's comments: 0 of 2");
+  await head.screenshot({ path: "test-results/check-ready-light-1280.png", fullPage: true });
+  const v1 = await axe(head);
+  expect(v1, describe("check (light)", v1)).toEqual([]);
+  await head.getByRole("link", { name: "Head's comments" }).click();
+  await expect(head.getByRole("heading", { level: 1, name: "Head's comments" })).toBeVisible();
+  await expect(head.getByTestId("head-row")).toHaveCount(2);
+  await expect(head.getByTestId("head-comment").first()).toHaveAttribute("placeholder", "An excellent result. Keep it up.");
+  await head.getByLabel("Head's comment for Ada Obi").fill("A star pupil. Keep reaching higher.");
+  await head.screenshot({ path: "test-results/head-comments-light-1280.png", fullPage: true });
+  const v2 = await axe(head);
+  expect(v2, describe("head's comments (light)", v2)).toEqual([]);
+  await head.getByRole("button", { name: "Save 1 change" }).click();
+  await expect(head.getByTestId("head-done")).toHaveText("1 typed · 1 from templates");
+  await head.goto(classURL);
+  await head.getByRole("button", { name: "Approve JSS 1 R" }).click();
+  const ap = head.getByRole("dialog");
+  await expect(ap).toContainText("1 typed · 1 from templates");
+  await head.screenshot({ path: "test-results/check-approve-light-1280.png" });
+  await ap.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(head.getByTestId("approved-card")).toBeVisible();
+  await expect(head.getByTestId("results-hero")).toContainText("Approved");
+  await head.screenshot({ path: "test-results/check-approved-light-1280.png", fullPage: true });
+
+  // Sent back with why, then approved again.
+  await head.getByRole("button", { name: "Send back" }).click();
+  const sb = head.getByRole("dialog");
+  await sb.getByRole("button", { name: "Send back" }).click();
+  await expect(sb.getByText("Say why it goes back")).toBeVisible();
+  await sb.getByLabel("Why").fill("The CA2 column was for JSS 2.");
+  await sb.getByRole("button", { name: "Send back" }).click();
+  await expect(head.getByTestId("sent-back")).toContainText("The CA2 column was for JSS 2.");
+  await head.getByRole("button", { name: "Approve JSS 1 R" }).click();
+  await head.getByRole("dialog").getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(head.getByTestId("approved-card")).toBeVisible();
+
+  // On a phone, in the dark: the approved class, and publishing every approved class from the list.
+  await head.setViewportSize({ width: 390, height: 900 });
+  await head.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await head.reload();
+  await expect(head.getByTestId("approved-card")).toBeVisible();
+  await head.screenshot({ path: "test-results/check-approved-dark-390.png", fullPage: true });
+  const v3 = await axe(head);
+  expect(v3, describe("approved phone (dark)", v3)).toEqual([]);
+  expect(await head.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await head.goto(`/schools/results?term=${termID}`);
+  await expect(head.getByTestId("results-class-line")).toContainText("approved by");
+  await head.getByRole("button", { name: "Publish 1 approved class" }).click();
+  await head.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(head.getByTestId("results-class-line")).toContainText("published");
+  await head.screenshot({ path: "test-results/results-list-dark-390.png", fullPage: true });
+
+  // Published: the owner asks for a correction; the head approves it.
+  await page.goto(classURL);
+  await page.getByRole("button", { name: "Ask for a correction" }).click();
+  const ask = page.getByRole("dialog");
+  await ask.getByLabel("Student").selectOption({ label: "Bayo Ade" });
+  await ask.getByLabel("Exam (70)").fill("35");
+  await ask.getByLabel("Why").fill("Added up wrongly on the script");
+  await ask.getByRole("button", { name: "Check the correction" }).click();
+  await expect(ask.getByTestId("change-note")).toContainText("Exam 25 → 35 · total 34 → 44");
+  await page.screenshot({ path: "test-results/correction-ask-light-1280.png" });
+  const v4 = await axe(page);
+  expect(v4, describe("ask for a correction (light)", v4)).toEqual([]);
+  await ask.getByRole("button", { name: "Ask for this correction" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByTestId("correction")).toHaveAttribute("data-state", "waiting");
+  await expect(page.getByTestId("correction").getByRole("button", { name: /Approve/ })).toHaveCount(0);
+  await head.setViewportSize({ width: 1280, height: 900 });
+  await head.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await head.goto(classURL);
+  await expect(head.getByTestId("correction-line")).toContainText("Exam 25 → 35");
+  await head.screenshot({ path: "test-results/corrections-light-1280.png", fullPage: true });
+  const v5 = await axe(head);
+  expect(v5, describe("corrections (light)", v5)).toEqual([]);
+  await head.getByTestId("correction").getByRole("button", { name: /^Approve/ }).click();
+  await expect(head.getByTestId("correction")).toHaveAttribute("data-state", "approved");
+  await head.getByTestId("results-student").filter({ hasText: "Bayo Ade" }).click();
+  await expect(head.getByTestId("student-subject").first()).toContainText("44");
+  await expect(head.getByTestId("student-head")).toHaveText("A weak result. Work harder; we will help.");
+});
+
+function sql(text: string): string {
+  const base = process.env.TASKIEM_TEST_DATABASE_URL;
+  if (!base) throw new Error("set TASKIEM_TEST_DATABASE_URL");
+  return execFileSync("psql", [base.replace(/\/[^/?]*(\?.*)?$/, "/taskiem_e2e$1"), "-v", "ON_ERROR_STOP=1", "-tAqc", text], { encoding: "utf8" }).trim();
+}

@@ -11,6 +11,7 @@ import { useAuth } from "../auth";
 import { ErrorBox, PageHeader, Skeleton, useLoad } from "../ui";
 import { AreaOff } from "./Schools";
 import { RecordModal } from "./SchoolResultsRecords";
+import { ScoreModal } from "./SchoolResultsCheck";
 import {
   bestSubject,
   namesLine,
@@ -34,6 +35,7 @@ export function SchoolResultsStudent() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [changing, setChanging] = useState(false);
+  const [scoring, setScoring] = useState(false);
   if (!me?.schools) return <AreaOff title="Results" />;
   const x = page.data;
   const back = `/schools/results/${term}/${classID}`;
@@ -119,7 +121,14 @@ export function SchoolResultsStudent() {
       </section>
 
       <section className="card" aria-labelledby="student-subjects">
-        <h2 id="student-subjects">{s ? "This term" : "Subjects"}</h2>
+        <div className="results-head">
+          <h2 id="student-subjects">{s ? "This term" : "Subjects"}</h2>
+          {x.score_subjects.length > 0 && st.subjects.length > 0 && (
+            <button type="button" onClick={() => setScoring(true)} data-testid="score-change">
+              Change a score<span className="sr-only"> for {st.name}</span>
+            </button>
+          )}
+        </div>
         {st.subjects.length === 0 ? (
           <p className="hint">No scores for {st.name} yet this term.</p>
         ) : (
@@ -287,9 +296,21 @@ export function SchoolResultsStudent() {
             {scaleLine(x.scale)} · pass mark {x.pass_mark}
           </dd>
           <dt>Head's comment</dt>
-          <dd>Typed when the class is checked</dd>
+          <dd data-testid="student-head">
+            {rec.head_comment || (rec.head_template ? `${rec.head_template} (the template, when the class is approved)` : "Typed when the class is checked")}
+          </dd>
         </dl>
       </section>
+      {scoring && (
+        <ScoreModal
+          x={x}
+          onClose={() => setScoring(false)}
+          onDone={() => {
+            setScoring(false);
+            page.reload();
+          }}
+        />
+      )}
       {editing && (
         <RecordModal
           key={st.student_id}

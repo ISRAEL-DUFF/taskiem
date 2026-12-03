@@ -2950,3 +2950,36 @@ table.record-table tbody th { font-weight: 600; background: none; color: var(--t
 .record-rate { width: auto; min-width: 64px; }
 .record-missed { color: var(--warn); font-weight: 500; font-size: 12.5px; }
 .record-done { margin: -6px 0 8px; }
+
+/* Results R5: checking, approving and corrections */
+.check-lines { list-style: none; margin: 4px 0 12px; padding: 0; }
+.check-lines li { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.check-lines li:first-child { border-top: 0; }
+.check-lines li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.check-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--muted); }
+.check-dot.danger { background: var(--danger); }
+.check-dot.warn { background: var(--warn); }
+.check-dot.ok { background: var(--ok); }
+.check-title { font-weight: 500; overflow-wrap: anywhere; }
+.check-sum { margin: 8px 0 12px; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px 14px; }
+.check-sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.check-sum > div:first-child { border-top: 0; }
+.check-sum dt { color: var(--muted); }
+.check-sum dd { margin: 0; font-weight: 600; text-align: right; }
+.score-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+label.score-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+label.score-field > span.score-name { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+label.score-field > span.score-was { font-size: 0.75rem; color: var(--muted); }
+label.score-field > input { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.results-lines li.results-template > input:not(.num) { flex: 1 1 240px; }
+.head-rows { list-style: none; margin: 0; padding: 0; }
+.head-rows li { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+.head-rows li:first-child { border-top: 0; }
+.head-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.head-teacher { margin: 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+label.head-field { position: relative; display: block; min-width: 0; }
+label.head-field textarea { width: 100%; box-sizing: border-box; }
+label.head-field > span.head-template { position: absolute; right: 8px; bottom: 10px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 0.72rem; pointer-events: none; }
+@media (max-width: 760px) {
+  .head-rows li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

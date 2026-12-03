@@ -10,6 +10,7 @@ import { plainly } from "./SchoolAccountParts";
 import { AreaOff, SchoolTabs } from "./Schools";
 import type { SchoolClass } from "../lib/schools";
 import {
+  MAX_TEMPLATES,
   MISSED_EXAM,
   TIES,
   assessmentsTotal,
@@ -66,6 +67,7 @@ function SetupCard({ manage }: { manage: boolean }) {
   const total = assessmentsTotal(form);
   const set = (f: Partial<SetupForm>) => setForm({ ...form, ...f });
   const setAssessment = (i: number, a: Partial<SetupForm["assessments"][number]>) => set({ assessments: form.assessments.map((x, j) => (j === i ? { ...x, ...a } : x)) });
+  const setTemplate = (i: number, t: Partial<SetupForm["templates"][number]>) => set({ templates: form.templates.map((x, j) => (j === i ? { ...x, ...t } : x)) });
   const setBand = (i: number, b: Partial<SetupForm["scale"][number]>) => set({ scale: form.scale.map((x, j) => (j === i ? { ...x, ...b } : x)) });
   return (
     <form
@@ -174,6 +176,29 @@ function SetupCard({ manage }: { manage: boolean }) {
             <input type="checkbox" checked={form.withhold} onChange={(e) => set({ withhold: e.target.checked })} aria-label="Hold back results until fees are cleared" />
             <span>Hold back results until fees are cleared</span>
           </label>
+        </section>
+
+        <section className="card" aria-labelledby="templates-heading">
+          <h2 id="templates-heading">Head's comment templates</h2>
+          <p className="hint">A blank head's comment takes the template for the student's average when the class is approved. Every comment can still be changed before approving.</p>
+          <ul className="results-lines" aria-label="Head's comment templates">
+            {form.templates.map((t, i) => (
+              <li key={i} data-testid="comment-template" className="results-template">
+                <input aria-label={`Template ${i + 1} from`} value={t.from} inputMode="numeric" onChange={(e) => setTemplate(i, { from: e.target.value })} className="num" />
+                <span aria-hidden="true">to</span>
+                <input aria-label={`Template ${i + 1} to`} value={t.to} inputMode="numeric" onChange={(e) => setTemplate(i, { to: e.target.value })} className="num" />
+                <input aria-label={`Template ${i + 1} comment`} value={t.text} onChange={(e) => setTemplate(i, { text: e.target.value })} placeholder="An excellent result. Keep it up." />
+                <button type="button" className="small" onClick={() => set({ templates: form.templates.filter((_, j) => j !== i) })}>
+                  Remove<span className="sr-only"> template {i + 1}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {form.templates.length < MAX_TEMPLATES && (
+            <button type="button" className="results-more" onClick={() => set({ templates: [...form.templates, { from: "", to: "", text: "" }] })}>
+              Add a band
+            </button>
+          )}
         </section>
 
         <section className="card" aria-labelledby="ratings-heading">

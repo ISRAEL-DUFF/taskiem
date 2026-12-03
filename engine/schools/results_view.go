@@ -82,6 +82,8 @@ type classTerm struct {
 	students []enrolledStudent
 	work     termResult
 	who      teaching
+	// shown: a viewer who sees the school only, at a published class.
+	shown bool
 }
 
 // workClass works a class's term out, for a viewer allowed to see it.
@@ -102,7 +104,15 @@ func (s *Schools) workClass(ctx context.Context, tx pgx.Tx, tenant, termID, clas
 		return c, err
 	}
 	if !v.Manage && !v.Approve && !c.who.any() {
-		return c, ErrNotYours
+		if !v.Read {
+			return c, ErrNotYours
+		}
+		if c.shown, err = published(ctx, tx, tenant, t.ID, class); err != nil {
+			return c, err
+		}
+		if !c.shown {
+			return c, ErrNotYours
+		}
 	}
 	if c.setup, err = termSetup(ctx, tx, tenant, t.ID); err != nil {
 		return c, err
@@ -127,7 +137,9 @@ func workTerm(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, setup Resu
 }
 
 // whole is whether the viewer sees the whole class.
-func (c classTerm) whole(v Viewer) bool { return v.Manage || v.Approve || c.who.classTeacher }
+func (c classTerm) whole(v Viewer) bool {
+	return v.Manage || v.Approve || c.who.classTeacher || c.shown
+}
 
 // scores is the class's worked-out term as the viewer may see it: all of
 // it, or a subject teacher's own subjects.
@@ -198,6 +210,11 @@ type TermRecord struct {
 	Comment      string   `json:"comment"`
 	ClassTeacher string   `json:"class_teacher"`
 	Ratings      []Rating `json:"ratings"`
+	// HeadComment is the head's; HeadTemplate is the school's template
+	// for the student's average, which approving fills in when it is blank
+	// (R5).
+	HeadComment  string `json:"head_comment"`
+	HeadTemplate string `json:"head_template"`
 }
 
 // SessionSubject is a subject across the session's terms.
@@ -241,6 +258,10 @@ type StudentTerm struct {
 	Traits  []string `json:"traits"`
 	MayEdit bool     `json:"may_edit"`
 	Done    bool     `json:"done"`
+	// State is the class's (R5); ScoreSubjects are the subjects whose
+	// scores the viewer may change for this student, before approving.
+	State         string      `json:"state"`
+	ScoreSubjects []uuid.UUID `json:"score_subjects"`
 }
 
 // StudentTermOf is one student's term in a class, for those who see the
@@ -291,7 +312,35 @@ func (s *Schools) StudentTermOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 			out.Record.Ratings = append(out.Record.Ratings, Rating{t, n})
 		}
 	}
-	out.Traits, out.MayEdit, out.Done = c.setup.Ratings, c.mayEditRecords(v), r.done(c.setup.Ratings)
+	a, err := approvalOf(ctx, tx, tenant, c.term.ID, class, false)
+	if err != nil {
+		return out, err
+	}
+	in, err := subjectsIn(ctx, tx, tenant, c.term.ID, class)
+	if err != nil {
+		return out, err
+	}
+	n := 0
+	for _, sub := range c.cs.Subjects {
+		if _, ok := in[sub.SubjectID]; ok {
+			n++
+		}
+	}
+	out.State = stateWith(a, n, len(c.cs.Subjects))
+	out.ScoreSubjects = []uuid.UUID{}
+	if !a.settled() {
+		for _, sub := range c.cs.Subjects {
+			if v.Manage || c.who.subjects[sub.SubjectID] {
+				out.ScoreSubjects = append(out.ScoreSubjects, sub.SubjectID)
+			}
+		}
+	}
+	now, err := resultsSetup(ctx, tx, tenant)
+	if err != nil {
+		return out, err
+	}
+	out.Record.HeadComment, out.Record.HeadTemplate = r.head, now.Template(out.Result.Average)
+	out.Traits, out.MayEdit, out.Done = c.setup.Ratings, c.mayEditRecords(v) && !a.settled(), r.done(c.setup.Ratings)
 	if out.Traits == nil {
 		out.Traits = []string{}
 	}
