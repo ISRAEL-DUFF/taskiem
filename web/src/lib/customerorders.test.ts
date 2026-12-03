@@ -98,7 +98,7 @@ describe("customer orders", () => {
     expect(lineKobo({ item_id: "1", quantity: 2, no_price: true })).toBe(
       undefined,
     );
-    expect(lineNote({ said: "1 shawarma" })).toMatch(/Not in your catalogue/);
+    expect(lineNote({ said: "1 shawarma" })).toMatch(/Not in your products yet/);
     expect(lineNote({ item_id: "1", out: true, left: 3 })).toBe("Only 3 left.");
     expect(lineNote({ item_id: "1", out: true, left: 0 })).toBe(
       "Out of stock.",
