@@ -2579,11 +2579,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "A soke ajiyar lokaci {ref}: {service}, {when}? Za a sanar da abokin ciniki ta saƙo.",
+      "text": "A soke ajiyar lokaci {ref} na {name}: {service}, {when}? Za a sanar da abokin ciniki ta saƙo.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "A matsar da ajiyar lokaci {ref} ({service}) daga {from} zuwa {to}? Za a sanar da abokin ciniki ta saƙo.",
+      "text": "A matsar da ajiyar lokaci {ref} na {name} ({service}) daga {from} zuwa {to}? Za a sanar da abokin ciniki ta saƙo.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {

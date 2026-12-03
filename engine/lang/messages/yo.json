@@ -2579,11 +2579,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "Fagilé ìfiṣúra {ref}: {service}, {when}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
+      "text": "Fagilé ìfiṣúra {ref} ti {name}: {service}, {when}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "Gbé ìfiṣúra {ref} ({service}) láti {from} sí {to}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
+      "text": "Gbé ìfiṣúra {ref} ti {name} ({service}) láti {from} sí {to}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {
