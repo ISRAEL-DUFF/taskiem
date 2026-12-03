@@ -2578,11 +2578,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "Kagbuo ndebanye oge {ref}: {service}, {when}? A ga-agwa onye ahịa site na ozi.",
+      "text": "Kagbuo ndebanye oge {ref} nke {name}: {service}, {when}? A ga-agwa onye ahịa site na ozi.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "Bugharịa ndebanye oge {ref} ({service}) site na {from} gaa {to}? A ga-agwa onye ahịa site na ozi.",
+      "text": "Bugharịa ndebanye oge {ref} nke {name} ({service}) site na {from} gaa {to}? A ga-agwa onye ahịa site na ozi.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {

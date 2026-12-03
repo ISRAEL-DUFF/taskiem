@@ -248,3 +248,71 @@ func (a *Analysis) placeAt(i int) bool {
 	}
 	return false
 }
+
+// Word is a word of the message near others, as written and folded (a
+// sign such as "@" is a word here too).
+type Word struct {
+	Text, Fold string
+	Span       Span
+}
+
+// Said is one time a phrase is said, or one entity, with the words just
+// before it (nearest first) and just after it, in its clause: on its line
+// and never past a comma, a full stop, "!", "?", ";" or ":".
+type Said struct {
+	Span          Span
+	Before, After []Word
+}
+
+// clauseEnds are the signs that end a clause.
+var clauseEnds = set(",", ".", "!", "?", ";", ":")
+
+// Saying are the times one of the phrases is said, each with up to n
+// words either side in its clause ("don't pay chidi": before pay, don't).
+func (a *Analysis) Saying(n int, phrases ...string) []Said {
+	var out []Said
+	toks := a.doc.toks
+	for from := 0; ; {
+		i, k := a.phraseFrom(phrases, from)
+		if i < 0 {
+			return out
+		}
+		out = append(out, a.Beside(Span{toks[i].start, toks[i+k-1].end}, n))
+		from = i + 1
+	}
+}
+
+// Beside is a span of the message (an amount read) with up to n words
+// either side of it in its clause ("45,000 each": after it, each).
+func (a *Analysis) Beside(sp Span, n int) Said {
+	out := Said{Span: sp}
+	toks := a.doc.toks
+	first, last := -1, -1
+	for i, t := range toks {
+		if t.start >= sp.Start && t.end <= sp.End {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		return out
+	}
+	word := func(t token) Word { return Word{Text: t.text, Fold: t.canon, Span: Span{t.start, t.end}} }
+	for j := first - 1; j >= 0 && len(out.Before) < n; j-- {
+		t := toks[j]
+		if t.line != toks[first].line || t.typ == tPunct && clauseEnds[t.text] {
+			break
+		}
+		out.Before = append(out.Before, word(t))
+	}
+	for j := last + 1; j < len(toks) && len(out.After) < n; j++ {
+		t := toks[j]
+		if t.line != toks[last].line || t.typ == tPunct && clauseEnds[t.text] {
+			break
+		}
+		out.After = append(out.After, word(t))
+	}
+	return out
+}

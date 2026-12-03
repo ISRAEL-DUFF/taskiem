@@ -62,6 +62,11 @@ type chatIntent struct {
 	// given ("at 8,500 each").
 	Money    string
 	MoneyCue []string
+	// Total: the money is the whole of it; said for each one ("at 45,000
+	// each"), it is times how many.
+	Total bool
+	// Pays: the owner pays someone; "Chidi should send me 5k" is not that.
+	Pays bool
 	// Said fills a field with a value when one of its words is said ("got
 	// spoilt", "expired": why, spoilt).
 	Said map[string]map[string][]string
@@ -102,8 +107,8 @@ var payWords = []string{"send", "sending", "pay", "paying", "transfer", "transfe
 
 // chatIntents are the actions the engine reads by themselves.
 var chatIntents = map[string]chatIntent{
-	"pay.account":   {Words: payWords, Needs: []string{"number"}, Weight: 1},
-	"pay.person":    {Words: payWords, Needs: []string{"who", "amount"}},
+	"pay.account":   {Words: payWords, Needs: []string{"number"}, Weight: 1, Pays: true},
+	"pay.person":    {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
 	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much"},
 		Who: "who", After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
@@ -120,7 +125,7 @@ var chatIntents = map[string]chatIntent{
 	"bookings.off": {Words: []string{"day off", "i'm off", "i am off", "off on", "won't be working", "will not be working", "not working on",
 		"we're closed", "we are closed", "closed on", "no bookings on", "won't work"}, Weight: 2, Day: "day", Needs: []string{"day"}},
 	// Things (phase 4): a sale, stock that came in, a count corrected.
-	"sales.sell": {Words: []string{"sold", "sell", "sale", "selling", "don sell"}, Weight: 1, Items: "what", Money: "amount", Credit: "paid",
+	"sales.sell": {Words: []string{"sold", "sell", "sale", "selling", "don sell"}, Weight: 1, Items: "what", Money: "amount", Total: true, Credit: "paid",
 		Asks: []string{"amount", "paid"},
 		Not:  []string{"how much", "sold out", "do you sell", "what did", "how many", "how did", "show", "today's sales", "sales today", "price", "prices"}, Needs: []string{"what"}},
 	"stock.add": {Words: []string{"came in", "come in", "arrived", "received", "restocked", "restock", "stock in", "supplied"}, Weight: 1,
@@ -184,7 +189,11 @@ type engineReading struct {
 	Unsure  []string
 	// Sure: every value it needs read, none in doubt: done with no model.
 	Sure bool
-	an   *understanding.Analysis
+	// conf is how sure its values are, at the least.
+	conf float64
+	// forwarded: someone else's words, sent on; never done by the engine.
+	forwarded bool
+	an        *understanding.Analysis
 }
 
 // engineSays reports whether the words say any action the engine reads,
@@ -212,7 +221,14 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 		weight int
 	}
 	var cands []cand
-	question := isQuestion(text)
+	// said are the actions whose words are said as meant, whether or not
+	// their values are read.
+	var said []chatAction
+	if isQuestion(text) {
+		// "Should I pay Chidi 5k?", "what is Ada's balance?": asked, not
+		// told; the model or the menus answer it.
+		return out
+	}
 	for _, a := range actions {
 		in, ok := chatIntents[a.ID]
 		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) {
@@ -221,10 +237,15 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 		if len(in.Also) > 0 && !an.Says(in.Also...) {
 			continue
 		}
-		if question && (in.Items != "" || in.One != "" || in.Booking || in.Day != "") {
-			// "How many cartons are missing?": asked, not recorded.
+		if saidNot(an, in.Words) {
+			// "Don't pay Chidi", "Ada hasn't paid": not this.
 			continue
 		}
+		if in.Pays && paysOwner(an, in.Words) {
+			// "Chidi should send me 5k": money to the owner, not from them.
+			continue
+		}
+		said = append(said, a)
 		values, miss, unsure, conf := engineValues(an, a)
 		needed := true
 		for _, n := range in.Needs {
@@ -257,7 +278,37 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 		return out
 	}
 	best := cands[0]
-	out.Action, out.Values, out.Missing, out.Unsure = best.a.ID, best.values, best.miss, best.unsure
+	// Words of a weightier action said, though its values were not all
+	// read ("send Chidi an invoice for 5k": an invoice, not a payment):
+	// that action, asked for the rest; never the lighter one done. Only a
+	// word weightier by two or more says so (an invoice, a balance, a
+	// booking): "Funke has paid 3,000 transfer" is not a payment to make.
+	var heavier []chatAction
+	top := best.weight
+	for _, a := range said {
+		in := chatIntents[a.ID]
+		if in.Weight < best.weight+2 || !saysOwn(an, in.Words, chatIntents[best.a.ID].Words) {
+			continue
+		}
+		switch {
+		case in.Weight > top:
+			heavier, top = []chatAction{a}, in.Weight
+		case in.Weight == top:
+			heavier = append(heavier, a)
+		}
+	}
+	switch {
+	case len(heavier) > 1:
+		for _, a := range heavier {
+			out.Others = append(out.Others, a.ID)
+		}
+		return out
+	case len(heavier) == 1:
+		values, miss, unsure, conf := engineValues(an, heavier[0])
+		out.Action, out.Values, out.Missing, out.Unsure, out.conf = heavier[0].ID, values, miss, unsure, conf
+		return out
+	}
+	out.Action, out.Values, out.Missing, out.Unsure, out.conf = best.a.ID, best.values, best.miss, best.unsure, best.conf
 	// What the action's command asks for or fills by itself is not missing
 	// to the engine (a sale's amount from the catalogue's prices).
 	if asks := chatIntents[best.a.ID].Asks; len(asks) > 0 {
@@ -271,16 +322,143 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 	return out
 }
 
-// questionWords start a question; "can", "could" and "will" start a
-// polite request as often ("can you move Ada's booking to Saturday?").
+// saysOwn reports whether the message says one of an action's words that
+// another's are not ("invoice" beside "send"; "send" says both payments).
+func saysOwn(an *understanding.Analysis, words, others []string) bool {
+	for _, w := range words {
+		if !slices.Contains(others, w) && an.Says(w) {
+			return true
+		}
+	}
+	return false
+}
+
+// notWords, said up to four words before an action's word, say it is
+// not meant: "don't pay Chidi", "Ada hasn't paid", "I didn't sell", "I'm
+// not off"; Hausa kar, kada, ban ("kar ka biya"), Igbo ejela and the
+// other e…la forms ("ejela nye"). notNext only right before it, or with
+// one helper word between: Pidgin "no send", "I no go pay", Yoruba "má
+// san", "má ṣe san". The words of Hausa, Igbo and Yoruba are drafts.
+var (
+	notWords = map[string]bool{"don't": true, "dont": true, "never": true, "not": true, "didn't": true, "didnt": true, "hasn't": true,
+		"hasnt": true, "haven't": true, "havent": true, "wasn't": true, "wasnt": true, "won't": true, "wont": true, "can't": true,
+		"cant": true, "cannot": true, "shouldn't": true, "shouldnt": true, "doesn't": true, "doesnt": true, "isn't": true, "stop": true,
+		"cancel": true, "kar": true, "kada": true, "ban": true, "bai": true, "ejela": true, "enyela": true, "ezitela": true,
+		"ezigala": true, "ezila": true, "akwula": true, "anaghi": true}
+	notNext    = map[string]bool{"no": true, "ma": true}
+	notHelpers = map[string]bool{"go": true, "fit": true, "dey": true, "se": true, "ka": true, "ki": true}
+)
+
+// saidNot reports whether one of the words is said with a word of not
+// before it in its clause.
+func saidNot(an *understanding.Analysis, words []string) bool {
+	for _, s := range an.Saying(4, words...) {
+		for i, w := range s.Before {
+			if notWords[w.Fold] || notNext[w.Fold] && (i == 0 || i == 1 && notHelpers[s.Before[0].Fold]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// toOwner are the words for the owner as the one paid: "send me", Igbo
+// "nye m", Yoruba "san mi", Hausa "min", "mana", Igbo "anyi" (us).
+var toOwner = map[string]bool{"me": true, "m": true, "us": true, "mi": true, "min": true, "mini": true, "mana": true, "anyi": true}
+
+// othersPay are the words between a payer named and the word of paying
+// when someone else is to pay ("Chidi should send", "tell Chidi to pay").
+var othersPay = map[string]bool{"should": true, "go": true, "to": true, "will": true, "must": true, "shall": true, "would": true,
+	"has": true, "have": true, "need": true, "needs": true, "wan": true, "fit": true}
+
+// paysOwner reports whether a word of paying says money to the owner,
+// not from them: "send me 5k", "nye m 5k", "send 5k to me", "Chidi
+// should send 5k".
+func paysOwner(an *understanding.Analysis, words []string) bool {
+	for _, s := range an.Saying(6, words...) {
+		if len(s.After) > 0 && toOwner[s.After[0].Fold] {
+			return true
+		}
+		for i := 0; i+1 < len(s.After); i++ {
+			if s.After[i].Fold == "to" && toOwner[s.After[i+1].Fold] && s.After[i+1].Fold != "m" {
+				return true
+			}
+		}
+		if len(s.Before) >= 2 && othersPay[s.Before[0].Fold] && saysName(an, s.Before[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// saysName reports whether a word is part of a name the message says: a
+// person's name read, or one of the business's own things.
+func saysName(an *understanding.Analysis, w understanding.Word) bool {
+	for _, k := range []understanding.Kind{understanding.KindName, understanding.KindKnown} {
+		for _, e := range an.All(k) {
+			if w.Span.Start >= e.Span.Start && w.Span.End <= e.Span.End {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(an.NameRuns(), func(r string) bool { return wordIn(r, w.Text) })
+}
+
+// wordIn reports whether words are in a run of words, as whole words,
+// case and a possessive aside.
+func wordIn(run, words string) bool {
+	norm := func(s string) string {
+		return " " + strings.ToLower(strings.Join(strings.Fields(noPossessive(s)), " ")) + " "
+	}
+	w := strings.TrimSpace(norm(words))
+	return w != "" && strings.Contains(norm(run), " "+w+" ")
+}
+
+// noPossessive is a name without the 's people put after it ("Ada's
+// balance": Ada).
+func noPossessive(s string) string {
+	s = strings.TrimSpace(s)
+	for _, cut := range []string{"'s", "’s", "'S"} {
+		if t := strings.TrimSuffix(s, cut); t != s {
+			return strings.TrimSpace(t)
+		}
+	}
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(s, "'"), "’"))
+}
+
+// questionWords start a question.
 var questionWords = map[string]bool{"how": true, "what": true, "which": true, "when": true, "where": true, "who": true, "why": true,
-	"is": true, "are": true, "do": true, "does": true, "did": true, "has": true, "have": true}
+	"is": true, "are": true, "do": true, "does": true, "did": true, "has": true, "have": true, "should": true, "shall": true,
+	"was": true, "were": true}
+
+// requestWords start a polite request as often as a question ("can you
+// move Ada's booking to Saturday?").
+var requestWords = map[string]bool{"can": true, "could": true, "will": true, "would": true}
+
+// pleaseWords may come first in a request ("pls can you…").
+var pleaseWords = map[string]bool{"pls": true, "please": true, "plz": true, "abeg": true, "biko": true, "kindly": true}
 
 // isQuestion reports whether a message asks something: it starts with a
-// question word.
+// question word, or ends with "?"; never "can you…", a request, nor "do
+// not…", which says not to.
 func isQuestion(text string) bool {
 	f := strings.Fields(strings.ToLower(strings.TrimSpace(text)))
-	return len(f) > 0 && questionWords[strings.Trim(f[0], ",.!?")]
+	for i := range f {
+		f[i] = strings.Trim(f[i], ",.!?")
+	}
+	for len(f) > 0 && pleaseWords[f[0]] {
+		f = f[1:]
+	}
+	if len(f) == 0 {
+		return false
+	}
+	if requestWords[f[0]] && len(f) > 1 && (f[1] == "you" || f[1] == "u" || f[1] == "una") {
+		return false
+	}
+	if f[0] == "do" && len(f) > 1 && f[1] == "not" {
+		return false
+	}
+	return questionWords[f[0]] || strings.HasSuffix(strings.TrimSpace(text), "?")
 }
 
 // engineValues are an action's values the analysis gives, as its fields
@@ -291,7 +469,13 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 	r := an.Fill(f)
 	values := map[string]string{}
 	conf := 1.0
-	preset := itemValues(an, in)
+	preset, unsure := itemValues(an, in)
+	unsure = append(unsure, r.Unsure...)
+	doubt := func(key string) {
+		if !slices.Contains(unsure, key) {
+			unsure = append(unsure, key)
+		}
+	}
 	for _, fl := range a.Fields {
 		if v, ok := preset[fl.Key]; ok {
 			if v != "" {
@@ -311,20 +495,30 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 			// A name no reader placed, written as one ("remind Ngozi of
 			// what she owes"): one, or none.
 			if runs := an.NameRuns(append(in.Words, "remind", "tell", "make", "record", "write")...); len(runs) == 1 {
-				values[fl.Key] = runs[0]
+				values[fl.Key] = noPossessive(runs[0])
 				conf = min(conf, 0.5)
 			}
 			continue
 		case !ok || v.Value == "":
 			continue
 		case fl.Key == in.Who && in.Who != "":
-			v.Value = an.TitleBefore(v.Value, v.Span)
+			v.Value = noPossessive(an.TitleBefore(v.Value, v.Span))
+		}
+		if v.How == "known-fuzzy" {
+			// One of the person's saved things one letter off ("pay emeke"
+			// for @emeka): read, never sure.
+			doubt(fl.Key)
 		}
 		conf = min(conf, v.Confidence)
 		val := v.Value
 		switch fl.Kind {
 		case "money":
 			val = nairaWords(v.Kobo)
+			if moneySaid(an) > 1 {
+				// "5k or 10k", "50k, sorry I mean 5k": which is meant is
+				// for the model, or the person, to say.
+				doubt(fl.Key)
+			}
 		case "choice":
 			if fd, _ := engineField(a, fl); fd.Kind == understanding.KindPurpose {
 				p, other, note := readPurpose(v.Value)
@@ -332,7 +526,7 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 				if p == "other" {
 					note = strings.TrimSpace(other + " " + note)
 				}
-				if note != "" && slices.ContainsFunc(a.Fields, func(x chatField) bool { return x.Key == "note" }) && values["note"] == "" {
+				if purposeNote(note) && slices.ContainsFunc(a.Fields, func(x chatField) bool { return x.Key == "note" }) && values["note"] == "" {
 					values["note"] = note
 				}
 				if !slices.Contains(fl.Choices, val) {
@@ -348,15 +542,72 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 			miss = append(miss, fl.Key)
 		}
 	}
-	return values, miss, r.Unsure, conf
+	return values, miss, unsure, conf
+}
+
+// moneySaid is how many amounts of money the message says.
+func moneySaid(an *understanding.Analysis) int {
+	n := 0
+	for _, e := range an.All(understanding.KindAmount) {
+		if e.Confidence >= 0.5 {
+			n++
+		}
+	}
+	return n
+}
+
+// noteFiller are words that say nothing of what a payment is for ("for
+// delivery o", "for delivery and 3k…").
+var noteFiller = map[string]bool{"and": true, "the": true, "for": true, "with": true, "then": true, "also": true, "now": true, "abeg": true,
+	"please": true, "pls": true, "sha": true, "too": true, "thanks": true, "but": true, "plus": true, "biko": true, "jare": true, "oo": true,
+	"ooo": true, "oh": true, "pay": true, "send": true, "him": true, "her": true, "them": true, "today": true}
+
+// purposeNote reports whether words after a payment's purpose read as more
+// of what it is for, not a stray word.
+func purposeNote(note string) bool {
+	for _, w := range strings.Fields(strings.ToLower(note)) {
+		w = strings.Trim(w, ",.!?;:")
+		if len([]rune(w)) >= 3 && !noteFiller[w] {
+			return true
+		}
+	}
+	return false
+}
+
+// eachWords after money say it is for one of the things ("45,000 each",
+// "45k per bag", "45k a bag"); before it, "@ 45k", "each at 45k".
+var (
+	eachAfter  = map[string]bool{"each": true, "per": true, "apiece": true}
+	eachBefore = map[string]bool{"@": true, "each": true, "per": true}
+	eachUnits  = map[string]bool{"piece": true, "one": true, "bag": true, "carton": true, "crate": true, "pack": true, "packet": true,
+		"tin": true, "bottle": true, "box": true, "sachet": true, "dozen": true, "kg": true, "kilo": true, "litre": true, "tuber": true,
+		"basket": true, "keg": true, "plate": true, "unit": true, "set": true, "pair": true, "roll": true, "yard": true, "tray": true, "sack": true}
+)
+
+// forEach reports whether money said is for one of the things, not all.
+func forEach(an *understanding.Analysis, sp understanding.Span) bool {
+	b := an.Beside(sp, 2)
+	if len(b.After) > 0 && eachAfter[b.After[0].Fold] {
+		return true
+	}
+	if len(b.After) > 1 && (b.After[0].Fold == "a" || b.After[0].Fold == "one") && eachUnits[strings.TrimSuffix(b.After[1].Fold, "s")] {
+		return true
+	}
+	for _, w := range b.Before {
+		if eachBefore[w.Fold] || w.Text == "@" {
+			return true
+		}
+	}
+	return false
 }
 
 // itemValues are an action's fields its things fill: the things listed,
 // the one corrected and by how many, the money besides them, the words
-// that say why. A field of these with nothing read is "" (not read by
-// the frame either).
-func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
+// that say why; and those read in doubt. A field of these with nothing
+// read is "" (not read by the frame either).
+func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, []string) {
 	out := map[string]string{}
+	var unsure []string
 	if in.When != "" || in.Day != "" {
 		// The time said, as the booking commands read it: "2026-12-05
 		// 11:00", or the day alone.
@@ -377,7 +628,7 @@ func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
 		}
 	}
 	if in.Items == "" && in.One == "" && in.Said == nil && in.Credit == "" {
-		return out
+		return out, nil
 	}
 	var lines []understanding.ItemLine
 	if in.Items != "" || in.One != "" {
@@ -393,29 +644,48 @@ func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
 	if in.One != "" {
 		out[in.One], out[in.By] = "", ""
 		if len(lines) == 1 {
+			// By how many, in the unit said ("2 cartons indomie spoilt":
+			// -2 carton), as the correction's words take it after the
+			// number.
 			n := max(lines[0].Quantity, 1)
-			out[in.One], out[in.By] = lines[0].Name, "-"+strconv.FormatInt(n, 10)
+			out[in.One], out[in.By] = lines[0].Name, strings.TrimSpace("-"+strconv.FormatInt(n, 10)+" "+lines[0].Unit)
 		}
 	}
 	if in.Money != "" {
 		out[in.Money] = ""
 		if in.MoneyCue == nil || an.Says(in.MoneyCue...) {
 			if m, ok := an.MoneyBesides(lines); ok {
-				out[in.Money] = nairaWords(m.Kobo)
+				kobo := m.Kobo
+				if in.Total && forEach(an, m.Span) {
+					// "3 bags of rice at 45,000 each": 135,000 in all; of
+					// several things, each one's is not known.
+					if len(lines) == 1 {
+						kobo *= max(lines[0].Quantity, 1)
+					} else {
+						kobo = 0
+						unsure = append(unsure, in.Money)
+					}
+				}
+				if kobo > 0 {
+					out[in.Money] = nairaWords(kobo)
+				}
 			}
 		}
 	}
 	if in.Credit != "" && an.Says(creditWords...) {
-		// On credit: to whom, as the words call them.
-		out[in.Credit] = ""
+		// On credit: to whom, as the words call them; no one named, who is
+		// asked, never a sale for cash.
+		out[in.Credit] = "credit"
 		who := ""
 		if n, ok := an.Best(understanding.KindName); ok && n.Confidence >= 0.5 {
 			who = an.TitleBefore(n.Value, n.Span)
 		} else if runs := an.NameRuns(append(in.Words, "credit", "account")...); len(runs) == 1 {
 			who = runs[0]
 		}
-		if who != "" {
+		if who = noPossessive(who); who != "" {
 			out[in.Credit] = "credit to " + who
+		} else {
+			unsure = append(unsure, in.Credit)
 		}
 	}
 	for field, byValue := range in.Said {
@@ -426,7 +696,7 @@ func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
 			}
 		}
 	}
-	return out
+	return out, unsure
 }
 
 // chatKnown are the person's own things the engine may find by name: the
@@ -512,8 +782,13 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 		if ref := s.findBooking(ctx, c, er.an, er.Action); ref != "" {
 			er.Values["ref"] = ref
 			er.Missing = slices.DeleteFunc(er.Missing, func(m string) bool { return m == "ref" })
-			er.Sure = len(er.Missing) == 0 && len(er.Unsure) == 0
+			er.Sure = len(er.Missing) == 0 && len(er.Unsure) == 0 && er.conf >= 0.5
 		}
+	}
+	if c.in.Forwarded {
+		// Someone else's words sent on ("pay Chidi 5k" forwarded is not the
+		// owner asking): never done from the engine's reading.
+		er.Sure, er.forwarded = false, true
 	}
 	c.engine = &er
 	if er.Action == "" || !er.Sure {
@@ -532,11 +807,23 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 // asks for what the words did not give (false when the engine read none).
 func (s *Server) waEngineRest(ctx context.Context, c *chat) (bool, error) {
 	er := c.engine
-	if er == nil || er.Action == "" {
+	if er == nil || er.Action == "" || er.forwarded {
 		return false, nil
 	}
 	c.engine = nil
-	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: sureValues(er.Values, er.Unsure)})
+}
+
+// sureValues are values without those read in doubt, which are asked
+// instead ("don't pay Chidi, pay Emeka 5k": who is asked, not Chidi).
+func sureValues(values map[string]string, unsure []string) map[string]string {
+	out := map[string]string{}
+	for k, v := range values {
+		if !slices.Contains(unsure, k) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // groundModel checks the model's values for an action against the
@@ -546,13 +833,13 @@ func (s *Server) waEngineRest(ctx context.Context, c *chat) (bool, error) {
 // engine read for the same action is added. Free words pass as they are.
 // It answers the values and the fields refused.
 func (s *Server) groundModel(ctx context.Context, c *chat, text string, a chatAction, given map[string]string) (map[string]string, []string) {
+	known := s.chatKnown(ctx, c)
 	an := (*understanding.Analysis)(nil)
 	if c.engine != nil && c.engine.an != nil {
 		an = c.engine.an
 	} else {
-		an = understanding.Read(text, understanding.Options{Known: s.chatKnown(ctx, c)})
+		an = understanding.Read(text, understanding.Options{Known: known})
 	}
-	known := s.chatKnown(ctx, c)
 	return groundValues(an, a, given, known)
 }
 
@@ -561,7 +848,9 @@ func (s *Server) groundModel(ctx context.Context, c *chat, text string, a chatAc
 func groundValues(an *understanding.Analysis, a chatAction, given map[string]string, known []understanding.Known) (map[string]string, []string) {
 	out := map[string]string{}
 	var refused []string
-	mine, _, _, _ := engineValues(an, a)
+	// What the engine read in doubt is never put in for the model's.
+	read, _, unsure, _ := engineValues(an, a)
+	mine := sureValues(read, unsure)
 	for _, fl := range a.Fields {
 		said := strings.TrimSpace(given[fl.Key])
 		fd, reads := engineField(a, fl)
@@ -585,10 +874,13 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			// One of the person's saved things of the field's kinds, though
 			// the message may call it otherwise ("wetin be mama number?" is
 			// @mum): never a thing they do not have.
+			// A payee is paid only when the message names it, by its name,
+			// a nickname or one letter off ("send 5k to my guy" is not
+			// @emeka, "pay Ada" not @adaeze).
 			name := strings.TrimPrefix(said, "@")
 			if slices.ContainsFunc(known, func(k understanding.Known) bool {
 				return slices.Contains(fd.Known, k.Kind) && strings.EqualFold(k.ID, name)
-			}) {
+			}) && (fl.Kind != "payee" || knownNamed(an, name)) {
 				out[fl.Key] = said
 			} else {
 				refused = append(refused, fl.Key)
@@ -596,10 +888,16 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			continue
 		}
 		v, ok := an.Check(fd, said)
-		if !ok && fd.Kind == understanding.KindName {
-			// A person's name the message holds as written, or one of the
-			// person's saved things it names ("@acme").
-			if v, ok = an.Check(understanding.Field{Kind: understanding.KindText}, said); !ok {
+		if fd.Kind == understanding.KindName {
+			// A person's name the message holds, written as a name (never
+			// "owes"), or one of the person's saved things it names
+			// ("@acme").
+			words := chatIntents[a.ID].Words
+			switch {
+			case ok && nameSaid(an, v.Value, words):
+			case nameSaid(an, said, words):
+				v, ok = understanding.Value{Value: noPossessive(said)}, true
+			default:
 				v, ok = an.Check(understanding.Field{Kind: understanding.KindKnown}, said)
 			}
 		}
@@ -617,6 +915,31 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 		}
 	}
 	return out, refused
+}
+
+// knownNamed reports whether the message names one of the person's saved
+// things, as the readers found it: by its name, a nickname, or one letter
+// off.
+func knownNamed(an *understanding.Analysis, id string) bool {
+	for _, e := range an.All(understanding.KindKnown) {
+		if strings.EqualFold(e.Value, id) || slices.ContainsFunc(e.Others, func(o string) bool { return strings.EqualFold(o, id) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// nameSaid reports whether words are a name the message writes as one: a
+// person's name read, or a run of words written as a name, never the
+// action's own words.
+func nameSaid(an *understanding.Analysis, name string, except []string) bool {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "@")
+	for _, e := range an.All(understanding.KindName) {
+		if wordIn(e.Value, name) || wordIn(an.Text[e.Span.Start:e.Span.End], name) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(an.NameRuns(except...), func(r string) bool { return wordIn(r, name) })
 }
 
 // engineHint is the engine's reading as the model is told it, beside the
@@ -687,21 +1010,16 @@ func (s *Server) findBooking(ctx context.Context, c *chat, an *understanding.Ana
 		s.Logger.Warn("chat understanding: reading bookings", "err", err)
 		return ""
 	}
-	// "Bola's booking": the name, without the 's.
-	name := strings.ToLower(strings.TrimSpace(who))
-	for _, cut := range []string{"'s", "’s", "s'"} {
-		name = strings.TrimSuffix(name, cut)
-	}
+	// "Bola's booking": the name, without the 's, as whole words of the
+	// customer's ("Ada" is not Adaeze, "Ola" not Bola).
+	name := noPossessive(who)
 	var found []string
 	for _, b := range list {
 		if b.StartsAt == nil {
 			continue
 		}
-		if name != "" {
-			cust := strings.ToLower(b.Customer.Name)
-			if cust == "" || !strings.Contains(" "+cust+" ", " "+name+" ") && !strings.Contains(cust, name) {
-				continue
-			}
+		if name != "" && !wordIn(b.Customer.Name, name) {
+			continue
 		}
 		if at != nil {
 			st := b.StartsAt.In(understanding.Lagos)

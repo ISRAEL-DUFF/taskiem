@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -345,5 +346,72 @@ func TestEngineOrderAddress(t *testing.T) {
 	}
 	if said, _, _ := engineOrder("2 jollof rice, I will pick up"); said.Address != "" {
 		t.Errorf("pickup: %+v", said)
+	}
+}
+
+// A model's payee must be named in the message (as written, a nickname or
+// one letter off), a name must be written as one, and what the engine
+// read in doubt never stands in for what the model was refused.
+func TestGroundValuesNamed(t *testing.T) {
+	known := []understanding.Known{{ID: "emeka", Kind: "payee", Name: "emeka"}, {ID: "adaeze", Kind: "payee", Name: "adaeze"},
+		{ID: "chidi", Kind: "payee", Name: "chidi"}}
+	opt := understanding.Options{Known: known}
+	person, _ := chatActionByID("pay.person")
+	an := understanding.Read("send 5k to my guy for a delivery", opt)
+	if got, refused := groundValues(an, person, map[string]string{"who": "@emeka", "amount": "5000"}, known); got["who"] != "" || !slices.Contains(refused, "who") {
+		t.Errorf("not named: %v refused %v", got, refused)
+	}
+	an = understanding.Read("pay Ada 5k or 10k", opt)
+	if got, _ := groundValues(an, person, map[string]string{"who": "adaeze", "amount": "10000"}, known); got["who"] != "" {
+		t.Errorf("Ada is not adaeze: %v", got)
+	}
+	an = understanding.Read("pay emeke 5k for a delivery", opt)
+	if got, _ := groundValues(an, person, map[string]string{"who": "emeka"}, known); got["who"] != "emeka" {
+		t.Errorf("one letter off: %v", got)
+	}
+	an = understanding.Read("don't pay chidi, pay emeka 5k for a delivery", opt)
+	if got, refused := groundValues(an, person, map[string]string{"who": "musa", "amount": "5000"}, known); got["who"] != "" || len(refused) != 1 {
+		t.Errorf("in doubt put in: %v refused %v", got, refused)
+	}
+	owe, _ := chatActionByID("owe.add")
+	an = understanding.Read("Ada owes me 5k for rice", opt)
+	if got, refused := groundValues(an, owe, map[string]string{"who": "owes", "amount": "5000"}, known); got["who"] != "Ada" || !slices.Contains(refused, "who") {
+		t.Errorf("a verb as a name: %v refused %v", got, refused)
+	}
+	if got, _ := groundValues(an, owe, map[string]string{"who": "Ada", "amount": "5000"}, known); got["who"] != "Ada" {
+		t.Errorf("a name: %v", got)
+	}
+}
+
+// Questions are asked, not told; a polite request is told; "do not" says
+// not to.
+func TestEngineQuestion(t *testing.T) {
+	for text, want := range map[string]bool{
+		"should I pay chidi 5k?": true, "how do I pay chidi": true, "is Ada owing me 5k?": true, "pay chidi 5k?": true,
+		"can you pay chidi 5k?": false, "pls could you move Ada's booking?": false, "do not pay chidi": false, "pay chidi 5k": false,
+	} {
+		if got := isQuestion(text); got != want {
+			t.Errorf("isQuestion(%q) = %v", text, got)
+		}
+	}
+}
+
+// A booking's customer is found by whole words of their name.
+func TestEngineWordIn(t *testing.T) {
+	for _, c := range []struct {
+		run, name string
+		want      bool
+	}{{"Adaeze Obi", "Ada", false}, {"Bola Ade", "Ola", false}, {"Kolade", "ade", false}, {"Bola Ade", "bola's", true}, {"Mama Tunde", "tunde", true}} {
+		if got := wordIn(c.run, c.name); got != c.want {
+			t.Errorf("wordIn(%q, %q) = %v", c.run, c.name, got)
+		}
+	}
+}
+
+// What the engine read in doubt is asked, not used.
+func TestEngineSureValues(t *testing.T) {
+	got := sureValues(map[string]string{"who": "chidi", "amount": "5000"}, []string{"who"})
+	if got["who"] != "" || got["amount"] != "5000" {
+		t.Errorf("sure values: %v", got)
 	}
 }

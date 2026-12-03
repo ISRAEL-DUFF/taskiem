@@ -2678,11 +2678,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "Cancel booking {ref}: {service}, {when}? We go text di customer.",
+      "text": "Cancel booking {ref} for {name}: {service}, {when}? We go text di customer.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "Move booking {ref} ({service}) from {from} go {to}? We go text di customer.",
+      "text": "Move booking {ref} for {name} ({service}) from {from} go {to}? We go text di customer.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {

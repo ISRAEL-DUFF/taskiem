@@ -2870,12 +2870,12 @@
       "context": "Done: a booking was cancelled"
     },
     "wa.booking.confirm_cancel": {
-      "text": "Cancel booking {ref}: {service}, {when}? The customer will be told by text.",
+      "text": "Cancel booking {ref} for {name}: {service}, {when}? The customer will be told by text.",
       "reviewed": true,
       "context": "Asks to confirm cancelling a booking"
     },
     "wa.booking.confirm_move": {
-      "text": "Move booking {ref} ({service}) from {from} to {to}? The customer will be told by text.",
+      "text": "Move booking {ref} for {name} ({service}) from {from} to {to}? The customer will be told by text.",
       "reviewed": true,
       "context": "Asks to confirm moving a booking"
     },
