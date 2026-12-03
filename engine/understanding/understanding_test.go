@@ -3,6 +3,7 @@ package understanding
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -347,7 +348,7 @@ func TestModelGrounded(t *testing.T) {
 	}
 	// An unusable answer leaves the rules' reading.
 	fake = &ai.Fake{Script: []ai.Response{{Text: "not json"}}}
-	if _, _, err := (&Helper{Provider: fake}).Ask(ctx, a, PayAccount, r); err != ErrUnusable {
+	if _, _, err := (&Helper{Provider: fake}).Ask(ctx, a, PayAccount, r); !errors.Is(err, ErrUnusable) {
 		t.Errorf("unusable answer: %v", err)
 	}
 }

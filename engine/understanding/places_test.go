@@ -16,7 +16,7 @@ func TestAddressCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	right, there, wrong, n := 0, 0, 0, 0
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {

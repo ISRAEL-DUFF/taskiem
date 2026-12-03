@@ -202,12 +202,9 @@ func TestEngineOrderAddressOnly(t *testing.T) {
 
 // The delivery area of an address among 30, each area's name read once.
 func BenchmarkZoneByPlace(b *testing.B) {
-	var names []string
-	for _, n := range []string{"Lekki Phase 1", "Lekki Phase 2", "Ajah", "Ikoyi", "VI", "Yaba", "Surulere", "Ikeja", "Maryland", "Gbagada",
+	names := []string{"Lekki Phase 1", "Lekki Phase 2", "Ajah", "Ikoyi", "VI", "Yaba", "Surulere", "Ikeja", "Maryland", "Gbagada",
 		"Ogba", "Agege", "Ikorodu", "Festac", "Apapa", "Ojo", "Isolo", "Oshodi", "Mushin", "Ilupeju", "Magodo", "Ketu", "Ojota", "Egbeda",
-		"Ikotun", "Idimu", "Iyana Ipaja", "Sangotedo", "Epe", "Badagry"} {
-		names = append(names, n)
-	}
+		"Ikotun", "Idimu", "Iyana Ipaja", "Sangotedo", "Epe", "Badagry"}
 	zones := zonesOf(names...)
 	ad, _ := understanding.ReadAddress("12 Admiralty Way, Lekki Phase 1")
 	for b.Loop() {
