@@ -82,6 +82,30 @@ String lineWords(Map<String, dynamic> l) {
   return '${_int(l['quantity']) > 0 ? '${_int(l['quantity'])} × ' : ''}${_str(l['name'])}';
 }
 
+const _units = {
+  'bag', 'bags', 'carton', 'cartons', 'ctn', 'ctns', 'crate', 'crates', 'piece', 'pieces', 'pcs', 'pc', 'pack', 'packs', 'packet', 'packets', //
+  'tin', 'tins', 'bottle', 'bottles', 'box', 'boxes', 'sachet', 'sachets', 'roll', 'rolls', 'dozen', 'kg', 'kilo', 'kilos', 'litre', 'litres', //
+  'tuber', 'tubers', 'basket', 'baskets', 'paint', 'mudu', 'derica', 'keg', 'kegs', 'tray', 'trays', 'plate', 'plates', 'wrap', 'wraps', //
+  'loaf', 'loaves', 'bar', 'bars', 'cup', 'cups', 'gallon', 'gallons', 'portion', 'portions',
+};
+const _numberWords = {'a', 'an', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'};
+
+/// customerorders.ts newProductName: a new product's name from what a
+/// customer wrote ("3 crates of malt" is "Malt").
+String newProductName(String? said) {
+  final w = (said ?? '').trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  bool aside(String x) {
+    final l = x.toLowerCase();
+    return RegExp(r'^\d+$').hasMatch(x) || _numberWords.contains(l) || _units.contains(l) || l == 'of';
+  }
+
+  while (w.length > 1 && aside(w.first)) {
+    w.removeAt(0);
+  }
+  final name = w.join(' ');
+  return name.isEmpty ? '' : name[0].toUpperCase() + name.substring(1);
+}
+
 /// customerorders.ts lineKobo: what a line comes to, if it can be said.
 int? lineKobo(Map<String, dynamic> l) {
   if (_str(l['item_id']).isEmpty || _int(l['quantity']) == 0 || l['no_price'] == true) return null;
@@ -90,7 +114,7 @@ int? lineKobo(Map<String, dynamic> l) {
 
 /// customerorders.ts lineNote: why a line waits, or what is short.
 String lineNote(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty && l['ask'] == null) return 'Not in your catalogue. Pick the item, or remove it.';
+  if (_str(l['item_id']).isEmpty && l['ask'] == null) return 'Not in your products yet: pick the item, add it, or say you don’t sell it.';
   if (l['no_price'] == true) return 'No price in your catalogue: give one.';
   if (l['out'] == true) return l['left'] != null && _int(l['left']) > 0 ? 'Only ${_int(l['left'])} left.' : 'Out of stock.';
   return '';
@@ -479,6 +503,14 @@ class _OrderCardState extends State<_OrderCard> {
                       busy: busy,
                       change: _change,
                     ),
+                  if ((d['not_sold'] as List?)?.isNotEmpty ?? false)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Not sold here, they will be told: ${(d['not_sold'] as List).join(', ')}',
+                        style: tkText(size: 13, color: t.muted),
+                      ),
+                    ),
                   if (items.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -686,18 +718,26 @@ class _LineRow extends StatefulWidget {
 class _LineRowState extends State<_LineRow> {
   final _howMany = TextEditingController();
   final _price = TextEditingController();
+  // A line that names nothing in the catalogue, added as a new product.
+  bool _adding = false;
+  late final _newName = TextEditingController(text: newProductName(_str(widget.l['said'])));
+  final _newPrice = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _howMany.addListener(() => setState(() {}));
     _price.addListener(() => setState(() {}));
+    _newName.addListener(() => setState(() {}));
+    _newPrice.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _howMany.dispose();
     _price.dispose();
+    _newName.dispose();
+    _newPrice.dispose();
     super.dispose();
   }
 
@@ -812,25 +852,79 @@ class _LineRowState extends State<_LineRow> {
                 ),
               ),
             ),
-          if (itemId.isEmpty && ask == null)
+          if (itemId.isEmpty && ask == null && !_adding)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: 'Pick the item…',
-                  semantics: 'The item for “${_str(l['said'])}”',
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final pick = await showTkModalChoices(
-                            context,
-                            title: 'The item for “${_str(l['said'])}”',
-                            choices: [for (final it in widget.items) (_str(it['id']), _str(it['name']))],
-                          );
-                          if (pick != null) await widget.change({'op': 'choose', 'line': i, 'item_id': pick});
-                        },
-                ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TkSmallButton(
+                    label: 'Pick the item…',
+                    semantics: 'The item for “${_str(l['said'])}”',
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final pick = await showTkModalChoices(
+                              context,
+                              title: 'The item for “${_str(l['said'])}”',
+                              choices: [for (final it in widget.items) (_str(it['id']), _str(it['name']))],
+                            );
+                            if (pick != null) await widget.change({'op': 'choose', 'line': i, 'item_id': pick});
+                          },
+                  ),
+                  TkSmallButton(
+                    label: 'Add as a product',
+                    semantics: 'Add “${_str(l['said'])}” to your products',
+                    onPressed: busy ? null : () => setState(() => _adding = true),
+                  ),
+                  TkSmallButton(
+                    label: 'We don’t sell it',
+                    semantics: 'We don’t sell “${_str(l['said'])}”: take it off and tell them',
+                    onPressed: busy ? null : () => widget.change({'op': 'not_sold', 'line': i}),
+                  ),
+                ],
+              ),
+            ),
+          if (itemId.isEmpty && ask == null && _adding)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    label: 'Product name',
+                    child: TkTextBox(controller: _newName, height: 40, size: 15, hint: 'Product name'),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: 'Price for one, in naira',
+                    child: TkTextBox(controller: _newPrice, money: true, height: 40, size: 15, hint: 'Price for one, ₦'),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      TkSmallButton(
+                        label: 'Add',
+                        primary: true,
+                        semantics: 'Add ${_newName.text.trim()} to your products',
+                        onPressed: busy || _newName.text.trim().isEmpty || (num.tryParse(_newPrice.text.trim()) ?? 0) <= 0
+                            ? null
+                            : () async {
+                                await widget.change({
+                                  'op': 'new_product',
+                                  'line': i,
+                                  'name': _newName.text.trim(),
+                                  'price_kobo': ((num.tryParse(_newPrice.text.trim()) ?? 0) * 100).round(),
+                                });
+                                if (mounted) setState(() => _adding = false);
+                              },
+                      ),
+                      const SizedBox(width: 8),
+                      TkSmallButton(label: 'Cancel', onPressed: busy ? null : () => setState(() => _adding = false)),
+                    ],
+                  ),
+                ],
               ),
             ),
           if (itemId.isNotEmpty && l['no_price'] == true)

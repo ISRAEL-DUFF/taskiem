@@ -9,6 +9,7 @@ import {
   payNow,
   workingOn,
   type OrderDraft,
+  newProductName,
 } from "./customerorders";
 
 const draft = (o: Partial<OrderDraft>): OrderDraft => ({
@@ -76,6 +77,14 @@ describe("customer orders", () => {
     expect(payNow({ fulfilment: "delivery", pay: "on_delivery" }, true)).toBe(
       "on_delivery",
     );
+  });
+
+  it("names a new product from what the customer wrote", () => {
+    expect(newProductName("3 crates of malt")).toBe("Malt");
+    expect(newProductName("2 bottles zobo")).toBe("Zobo");
+    expect(newProductName("a pack of puff puff")).toBe("Puff puff");
+    expect(newProductName("Malt")).toBe("Malt");
+    expect(newProductName(undefined)).toBe("");
   });
 
   it("words a line", () => {

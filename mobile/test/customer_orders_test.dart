@@ -56,9 +56,13 @@ void main() {
     expect(lineWords({'item_id': 'x', 'name': 'Jollof', 'quantity': 2}), '2 × Jollof');
     expect(lineWords({'said': 'small chops'}), '“small chops”');
     expect(lineKobo({'item_id': 'x', 'quantity': 2, 'price_kobo': 500}), 1000);
-    expect(lineNote({'said': 'x'}), 'Not in your catalogue. Pick the item, or remove it.');
+    expect(lineNote({'said': 'x'}), 'Not in your products yet: pick the item, add it, or say you don’t sell it.');
     expect(lineNote({'item_id': 'x', 'out': true, 'left': 2}), 'Only 2 left.');
     expect(workingOn([_draft(status: 'confirmed'), _draft(status: 'asked')])?['status'], 'asked');
+    expect(newProductName('3 crates of malt'), 'Malt');
+    expect(newProductName('a pack of puff puff'), 'Puff puff');
+    expect(newProductName('Malt'), 'Malt');
+    expect(newProductName(null), '');
   });
 
   Future<List<String>> open(
@@ -123,7 +127,7 @@ void main() {
     expect(find.text('ORDER FROM THEIR MESSAGE'), findsOneWidget);
     expect(find.text('4 items · ₦11,000'), findsOneWidget);
     expect(find.text('They wrote “jollof x2”'), findsOneWidget);
-    expect(find.text('Not in your catalogue. Pick the item, or remove it.'), findsOneWidget);
+    expect(find.text('Not in your products yet: pick the item, add it, or say you don’t sell it.'), findsOneWidget);
     expect(find.text('tomorrow'), findsOneWidget);
     // Answered: a choice, an item picked, how many, one more.
     await t.tap(find.bySemanticsLabel('Chapman · ₦1,500'));
@@ -161,6 +165,30 @@ void main() {
     await t.tap(find.bySemanticsLabel('Ask them'));
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/ask {"version":3}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a line not in the catalogue: added as a product, or not sold here', (t) async {
+    final sent = await open(t, [
+      _draft(more: {'not_sold': ['2 bottles of zobo']}),
+    ]);
+    expect(find.text('Not sold here, they will be told: 2 bottles of zobo'), findsOneWidget);
+    await t.ensureVisible(find.bySemanticsLabel('Add “small chops” to your products'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Add “small chops” to your products'));
+    await t.pumpAndSettle();
+    // The name from their words; Add waits for a price.
+    expect(find.text('Small chops'), findsWidgets);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel('Price for one, in naira'), matching: find.byType(EditableText)), '3000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Add Small chops to your products'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"new_product","line":2,"name":"Small chops","price_kobo":300000}');
+    await t.ensureVisible(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"not_sold","line":2}');
     await t.pump(const Duration(seconds: 5));
   });
 

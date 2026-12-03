@@ -5257,6 +5257,22 @@
       "text": "*{name}* no get price. Send di sale again with di amount, like *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.sale.unlisted": {
+      "text": "E never dey your products: {names}. We don write di money; we no count stock for am.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* never dey your products, so e no get price. Send di sale again with di amount, like *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "To put *{name}* for your products for {price}, send *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "To put *{name}* for your products, send *add product {name}* with im price, like *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "You sell {items} for {amount}, {how}?",
       "reviewed": false
@@ -8398,6 +8414,10 @@
       "text": "Total",
       "reviewed": false,
       "same": true
+    },
+    "customer.chat_not_sold": {
+      "text": "Sorry, we no dey sell: {items}.",
+      "reviewed": false
     },
     "customer.chat_pay_link": {
       "text": "Pay by bank transfer for here: {link}",

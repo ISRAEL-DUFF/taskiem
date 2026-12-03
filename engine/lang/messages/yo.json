@@ -5108,6 +5108,22 @@
       "text": "*{name}* kò ní iye owó. Fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú iye owó, bíi *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.sale.unlisted": {
+      "text": "Kò sí lára àwọn ọjà rẹ síbẹ̀: {names}. A ti kọ owó náà sílẹ̀; a kò ka ọjà fún un.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* kò sí lára àwọn ọjà rẹ síbẹ̀, nítorí náà kò ní iye owó. Fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú iye owó, bíi *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Láti fi *{name}* kún àwọn ọjà rẹ ní {price}, fi *add product {name} {price}* ránṣẹ́.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Láti fi *{name}* kún àwọn ọjà rẹ, fi *add product {name}* àti iye owó rẹ̀ ránṣẹ́, bíi *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "Ṣé o ta {items} ní {amount}, {how}?",
       "reviewed": false
@@ -8151,6 +8167,10 @@
     },
     "customer.chat_total": {
       "text": "Àpapọ̀",
+      "reviewed": false
+    },
+    "customer.chat_not_sold": {
+      "text": "Ẹ má bínú, a kò ta: {items}.",
       "reviewed": false
     },
     "customer.chat_pay_link": {

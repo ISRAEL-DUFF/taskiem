@@ -171,3 +171,31 @@ func (a *Analysis) runWord(i int) bool {
 	}
 	return capitalised(t.text) || names[t.canon]
 }
+
+// Rest is the rest of the line after the first of the phrases said, as
+// written (an address: "deliver to 12 Herbert Macaulay, Yaba"), up to the
+// end of its sentence; "" when none is said or nothing follows.
+func (a *Analysis) Rest(phrases ...string) string {
+	i, n := a.phraseAt(phrases)
+	if i < 0 || i+n >= len(a.doc.toks) {
+		return ""
+	}
+	toks := a.doc.toks
+	start := toks[i+n]
+	if start.line != toks[i].line {
+		return ""
+	}
+	end := start.end
+	for j := i + n; j < len(toks) && toks[j].line == toks[i].line; j++ {
+		t := toks[j]
+		if t.typ == tPunct && (t.text == "." || t.text == "!" || t.text == "?") && (j+1 >= len(toks) || toks[j+1].start > t.end) {
+			break
+		}
+		end = t.end
+	}
+	out := strings.Trim(strings.TrimSpace(a.Text[start.start:end]), " ,;:")
+	if len([]rune(out)) > 200 {
+		return ""
+	}
+	return out
+}

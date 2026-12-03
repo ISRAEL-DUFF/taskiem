@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -49,7 +50,25 @@ type chatIntent struct {
 	After map[string][]string
 	// Who is a field of a person's name, typed or saved.
 	Who string
+	// Items is the field that takes the things the message lists ("3
+	// bag of rice, 2 carton of indomie"), read by the engine's item
+	// reader with no catalogue (phase 4); One the field of the one thing
+	// a count is corrected for, and By its change, a minus for less.
+	Items, One, By string
+	// Money is the field of the money said besides how many of each
+	// thing ("3 bread … 12k"); only when one of MoneyCue is said, when
+	// given ("at 8,500 each").
+	Money    string
+	MoneyCue []string
+	// Said fills a field with a value when one of its words is said ("got
+	// spoilt", "expired": why, spoilt).
+	Said map[string]map[string][]string
 }
+
+// itemsSelfConfirm are the actions whose command shows what it will do
+// and asks Yes itself (a sale, stock in, a correction): done from the
+// engine's reading with no "Shall I" before it.
+var itemsSelfConfirm = map[string]bool{"sales.sell": true, "stock.add": true, "stock.adjust": true}
 
 // payWords say to pay, in English, Pidgin, Yoruba, Hausa and Igbo.
 var payWords = []string{"send", "sending", "pay", "paying", "transfer", "transferring", "wire", "remit", "dash",
@@ -67,6 +86,14 @@ var chatIntents = map[string]chatIntent{
 	"owe.send":    {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", Needs: []string{"who"}},
 	"money.spent": {Words: []string{"spent", "spend", "spending"}, After: map[string][]string{"what": {"on", "for"}}, Needs: []string{"amount"}},
 	"money.cash":  {Words: []string{"cash in", "cash out"}, Weight: 2, Needs: []string{"amount"}},
+	// Things (phase 4): a sale, stock that came in, a count corrected.
+	"sales.sell": {Words: []string{"sold", "sell", "sale", "selling", "don sell"}, Weight: 1, Items: "what", Money: "amount",
+		Not: []string{"how much", "sold out", "do you sell", "what did", "how many", "how did", "show", "today's sales", "sales today", "price", "prices"}, Needs: []string{"what"}},
+	"stock.add": {Words: []string{"came in", "come in", "arrived", "received", "restocked", "restock", "stock in", "supplied"}, Weight: 1,
+		Items: "what", Money: "cost", MoneyCue: []string{"each", "per", "@", "at"}, Not: []string{"how many", "has it"}, Needs: []string{"what"}},
+	"stock.adjust": {Words: []string{"spoilt", "spoiled", "spoil", "damaged", "expired", "missing", "stolen", "broken", "got lost"}, Weight: 1,
+		One: "item", By: "by", Needs: []string{"item"}, Said: map[string]map[string][]string{
+			"why": {"spoilt": {"spoilt", "spoiled", "spoil", "damaged", "expired", "broken"}, "missing": {"missing", "stolen", "got lost"}}}},
 }
 
 // knownKinds are the business's own things that fill a field of a kind.
@@ -151,9 +178,14 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 		weight int
 	}
 	var cands []cand
+	question := isQuestion(text)
 	for _, a := range actions {
 		in, ok := chatIntents[a.ID]
 		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) {
+			continue
+		}
+		if question && (in.Items != "" || in.One != "") {
+			// "How many cartons are missing?": asked, not recorded.
 			continue
 		}
 		values, miss, unsure, conf := engineValues(an, a)
@@ -197,6 +229,21 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 	return out
 }
 
+// questionWords start a question.
+var questionWords = map[string]bool{"how": true, "what": true, "which": true, "when": true, "where": true, "who": true, "why": true,
+	"is": true, "are": true, "do": true, "does": true, "did": true, "can": true, "could": true, "will": true}
+
+// isQuestion reports whether a message asks something: it ends with a
+// question mark, or starts with a question word.
+func isQuestion(text string) bool {
+	t := strings.TrimSpace(text)
+	if strings.HasSuffix(t, "?") {
+		return true
+	}
+	f := strings.Fields(strings.ToLower(t))
+	return len(f) > 0 && questionWords[strings.Trim(f[0], ",.!")]
+}
+
 // engineValues are an action's values the analysis gives, as its fields
 // take them; its needed fields not read, those in doubt, and how sure.
 func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, []string, []string, float64) {
@@ -205,7 +252,14 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 	r := an.Fill(f)
 	values := map[string]string{}
 	conf := 1.0
+	preset := itemValues(an, in)
 	for _, fl := range a.Fields {
+		if v, ok := preset[fl.Key]; ok {
+			if v != "" {
+				values[fl.Key] = v
+			}
+			continue
+		}
 		v, ok := r.Values[fl.Key]
 		switch {
 		case in.After[fl.Key] != nil && !ok:
@@ -256,6 +310,52 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 		}
 	}
 	return values, miss, r.Unsure, conf
+}
+
+// itemValues are an action's fields its things fill: the things listed,
+// the one corrected and by how many, the money besides them, the words
+// that say why. A field of these with nothing read is "" (not read by
+// the frame either).
+func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
+	out := map[string]string{}
+	if in.Items == "" && in.One == "" && in.Said == nil {
+		return out
+	}
+	var lines []understanding.ItemLine
+	if in.Items != "" || in.One != "" {
+		lines = an.Items(in.Words)
+	}
+	if in.Items != "" {
+		var w []string
+		for _, l := range lines {
+			w = append(w, l.String())
+		}
+		out[in.Items] = strings.Join(w, ", ")
+	}
+	if in.One != "" {
+		out[in.One], out[in.By] = "", ""
+		if len(lines) == 1 {
+			n := max(lines[0].Quantity, 1)
+			out[in.One], out[in.By] = lines[0].Name, "-"+strconv.FormatInt(n, 10)
+		}
+	}
+	if in.Money != "" {
+		out[in.Money] = ""
+		if in.MoneyCue == nil || an.Says(in.MoneyCue...) {
+			if m, ok := an.MoneyBesides(lines); ok {
+				out[in.Money] = nairaWords(m.Kobo)
+			}
+		}
+	}
+	for field, byValue := range in.Said {
+		out[field] = ""
+		for v, words := range byValue {
+			if an.Says(words...) {
+				out[field] = v
+			}
+		}
+	}
+	return out
 }
 
 // chatKnown are the person's own things the engine may find by name: the
@@ -341,6 +441,11 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 		return false, nil
 	}
 	s.Logger.Info("chat understanding: done by the engine", "action", er.Action)
+	if a, ok := chatActionByID(er.Action); ok && itemsSelfConfirm[a.ID] && a.Make != nil {
+		// Its command shows the things and asks Yes itself.
+		s.actionUsed(ctx, c, a.ID)
+		return true, s.waUnderstood(ctx, c, a.Make(er.Values))
+	}
 	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
 }
 

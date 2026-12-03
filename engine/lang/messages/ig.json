@@ -5106,6 +5106,22 @@
       "text": "*{name}* enweghị ọnụ ahịa. Zipu ire ahụ ọzọ na ego ahụ, dị ka *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.sale.unlisted": {
+      "text": "Ọ dịbeghị n'ngwaahịa gị: {names}. Edeela ego ahụ; agụghị ngwaahịa maka ya.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* adịbeghị n'ngwaahịa gị, ya mere o nweghị ọnụahịa. Zitekwa ire ahụ ọzọ na ego ole, dịka *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Iji tinye *{name}* n'ngwaahịa gị na {price}, ziga *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Iji tinye *{name}* n'ngwaahịa gị, ziga *add product {name}* na ọnụahịa ya, dịka *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "Ị rere {items} na {amount}, {how}?",
       "reviewed": false
@@ -8149,6 +8165,10 @@
     },
     "customer.chat_total": {
       "text": "Ngụkọta",
+      "reviewed": false
+    },
+    "customer.chat_not_sold": {
+      "text": "Ndo, anyị anaghị ere: {items}.",
       "reviewed": false
     },
     "customer.chat_pay_link": {

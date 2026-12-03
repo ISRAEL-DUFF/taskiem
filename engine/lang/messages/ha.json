@@ -5107,6 +5107,22 @@
       "text": "*{name}* ba shi da farashi. Sake aika sayarwar da adadin kuɗi, kamar *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.sale.unlisted": {
+      "text": "Babu a cikin kayayyakinka tukuna: {names}. An rubuta kuɗin; ba a ƙirga kaya a kansa ba.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* babu a cikin kayayyakinka tukuna, don haka ba shi da farashi. Sake aika sayarwar da adadin kuɗin, kamar *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Don ƙara *{name}* cikin kayayyakinka a {price}, aika *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Don ƙara *{name}* cikin kayayyakinka, aika *add product {name}* da farashinsa, kamar *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "An sayar da {items} a {amount}, {how}?",
       "reviewed": false
@@ -8150,6 +8166,10 @@
     },
     "customer.chat_total": {
       "text": "Jimilla",
+      "reviewed": false
+    },
+    "customer.chat_not_sold": {
+      "text": "Yi haƙuri, ba ma sayar da: {items}.",
       "reviewed": false
     },
     "customer.chat_pay_link": {

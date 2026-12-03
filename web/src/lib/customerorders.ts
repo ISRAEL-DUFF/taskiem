@@ -60,6 +60,8 @@ export interface OrderDraft {
   asked_at?: string;
   created_at: string;
   updated_at: string;
+  /** Things asked for that the business does not sell: told with the order. */
+  not_sold?: string[];
 }
 
 export interface PickItem {
@@ -166,6 +168,35 @@ export function lineWords(l: OrderLine): string {
   return `${l.quantity && l.quantity > 0 ? `${l.quantity} × ` : ""}${l.name ?? ""}`;
 }
 
+/** Units a customer writes before a thing ("3 crates of malt"). */
+const UNITS = new Set(
+  "bag bags carton cartons ctn ctns crate crates piece pieces pcs pc pack packs packet packets tin tins bottle bottles box boxes sachet sachets roll rolls dozen kg kilo kilos litre litres tuber tubers basket baskets paint mudu derica keg kegs tray trays plate plates wrap wraps loaf loaves bar bars cup cups gallon gallons portion portions".split(
+    " ",
+  ),
+);
+const NUMBER_WORDS = new Set(
+  "a an one two three four five six seven eight nine ten eleven twelve".split(
+    " ",
+  ),
+);
+
+/** A new product's name from what a customer wrote: "3 crates of malt" is
+ *  "Malt" (how many, the unit and "of" set aside; the server's item reader
+ *  does the same). */
+export function newProductName(said: string | undefined): string {
+  const w = (said ?? "").trim().split(/\s+/).filter(Boolean);
+  const setAside = (x: string) =>
+    /^\d+$/.test(x) ||
+    NUMBER_WORDS.has(x.toLowerCase()) ||
+    UNITS.has(x.toLowerCase()) ||
+    x.toLowerCase() === "of";
+  while (w.length > 1 && setAside(w[0] ?? "")) {
+    w.shift();
+  }
+  const name = w.join(" ");
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
+}
+
 /** What a line comes to, or "" when it has no item, quantity or price. */
 export function lineKobo(l: OrderLine): number | undefined {
   if (!l.item_id || !l.quantity || l.no_price) return undefined;
@@ -175,7 +206,7 @@ export function lineKobo(l: OrderLine): number | undefined {
 /** A note under a line: why it waits, or what is short. */
 export function lineNote(l: OrderLine): string {
   if (!l.item_id && !l.ask)
-    return "Not in your catalogue. Pick the item, or remove it.";
+    return "Not in your products yet: pick the item, add it, or say you don’t sell it.";
   if (l.no_price) return "No price in your catalogue: give one.";
   if (l.out)
     return l.left !== undefined && l.left > 0

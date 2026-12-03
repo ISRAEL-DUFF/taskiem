@@ -852,6 +852,19 @@ type saleChat struct {
 	Customer    string `json:"customer,omitempty"`
 	CustomerKey string `json:"customer_key,omitempty"`
 	CustomerID  string `json:"customer_id,omitempty"`
+	// Unlisted are the things sold that are not in the catalogue yet, as
+	// written: their money is recorded, nothing counted (phase 4).
+	Unlisted []string `json:"unlisted,omitempty"`
+}
+
+// unlistedID is a sale line's item for a thing not in the catalogue: its
+// words, kept apart from every item's id (no stock moves by it).
+func unlistedID(name string) string {
+	id := "unlisted:" + matchKey(name)
+	if len(id) > 100 {
+		id = id[:100]
+	}
+	return id
 }
 
 // creditSaleRe finds who a sale on credit is to: "… credit to Ada", "… on
@@ -1038,7 +1051,14 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 			if done, err := s.sizeNotSold(ctx, c, items, x.Name); done || err != nil {
 				return err
 			}
-			return c.say(ctx, s, c.t("wa.shop.no_item", "name", whatsapp.SafeText(x.Name)))
+			// Not in the catalogue yet: kept as written, its money
+			// recorded with the sale, nothing counted; adding it is offered
+			// once the sale is recorded.
+			name := strings.TrimSpace(x.Name)
+			sale.Lines = append(sale.Lines, stock.SaleLine{ItemID: unlistedID(name), Item: name, Quantity: x.Quantity, Unit: x.Unit})
+			sale.Unlisted = append(sale.Unlisted, name)
+			soldItems = append(soldItems, stock.Item{})
+			continue
 		case len(match) > 1:
 			names := make([]string, 0, min(shopPickMax, len(match)))
 			for _, it := range match[:min(shopPickMax, len(match))] {
@@ -1060,6 +1080,18 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 		soldItems = append(soldItems, it)
 	}
 	sale.Beyond = beyondTogether(soldItems, sale.Lines)
+	if len(sale.Unlisted) > 0 {
+		if said.AmountKobo == nil {
+			// Its price is not known: the sale's amount is needed.
+			return c.say(ctx, s, c.t("wa.sale.unlisted_amount", "name", whatsapp.SafeText(sale.Unlisted[0])))
+		}
+		if len(sale.Lines) == 1 && *said.AmountKobo%sale.Lines[0].Quantity == 0 {
+			// One thing alone: its price is the sale's, for one.
+			l := &sale.Lines[0]
+			l.PriceKobo = *said.AmountKobo / l.Quantity
+			l.LineKobo = *said.AmountKobo
+		}
+	}
 	if sale.AmountKobo == nil {
 		sale.AmountKobo = &total
 	}
@@ -1086,6 +1118,9 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 	}
 	if len(sale.Beyond) > 0 {
 		text += "\n" + c.t("wa.sale.beyond", "names", whatsapp.SafeText(strings.Join(sale.Beyond, ", ")))
+	}
+	if len(sale.Unlisted) > 0 {
+		text += "\n" + c.t("wa.sale.unlisted", "names", whatsapp.SafeText(strings.Join(sale.Unlisted, ", ")))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "stock_sale", StockChat: &stockChat{Sale: sale}}, text)
 }
@@ -1148,6 +1183,21 @@ func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 	}
 	if len(x.Short) > 0 {
 		lines = append(lines, c.t("wa.sale.short", "names", whatsapp.SafeText(strings.Join(x.Short, ", ")), "name", whatsapp.SafeText(x.Short[0])))
+	}
+	// What was not in the catalogue: adding it is one message away, with
+	// its price for one when the sale says it.
+	for _, name := range sale.Unlisted {
+		price := ""
+		for _, l := range x.Lines {
+			if l.Item == name && l.PriceKobo > 0 {
+				price = storefront.FormatNaira(l.PriceKobo)
+			}
+		}
+		if price != "" {
+			lines = append(lines, c.t("wa.sale.add_unlisted_price", "name", whatsapp.SafeText(name), "price", strings.TrimPrefix(price, "₦")))
+		} else {
+			lines = append(lines, c.t("wa.sale.add_unlisted", "name", whatsapp.SafeText(name)))
+		}
 	}
 	return c.say(ctx, s, strings.Join(lines, "\n"))
 }

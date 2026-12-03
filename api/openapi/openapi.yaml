@@ -14048,7 +14048,7 @@ paths:
       tags:
       - Customers
       summary: Change an order before it is confirmed
-      description: 'One change, made on the version the card shows: choose an item for a line (answering its question), set how many, set a price, remove a line, add an item, or set its delivery, address, time, note, delivery fee and how it is paid.'
+      description: 'One change, made on the version the card shows: choose an item for a line (answering its question), set how many, set a price, remove a line, add an item, or set its delivery, address, time, note, delivery fee and how it is paid. A line that named nothing in the catalogue is given a new product (new_product: its name and price, added to the catalogue on sale, for someone who looks after the page), or taken off as not sold (not_sold: the customer is told with the order). The words of a line whose item staff chose are kept for the business, so the next order that says them is matched.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -14076,7 +14076,11 @@ paths:
                   type: integer
                 op:
                   type: string
-                  enum: [choose, quantity, price, remove, add, details]
+                  enum: [choose, quantity, price, remove, add, details, not_sold, new_product]
+                name:
+                  type: string
+                  maxLength: 120
+                  description: A new product's name (new_product), with price_kobo its price
                 line:
                   type: integer
                 item_id:
@@ -57220,6 +57224,11 @@ components:
           type: string
         delivery_kobo:
           type: integer
+        not_sold:
+          type: array
+          description: The things asked for that the business does not sell, as the customer wrote them; told to them with the order
+          items:
+            type: string
         pay:
           type: string
           enum: [transfer, on_delivery, later]

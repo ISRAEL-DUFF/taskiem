@@ -5949,6 +5949,26 @@
       "reviewed": true,
       "context": "A sale with no amount, of an item with no price"
     },
+    "wa.sale.unlisted": {
+      "text": "Not in your products yet: {names}. The money is recorded; no stock is counted for it.",
+      "reviewed": true,
+      "context": "A sale of something not in the catalogue: its money is kept, its stock is not counted"
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* is not in your products yet, so it has no price. Send the sale again with the amount, like *sold 2 {name} 4,500 cash*.",
+      "reviewed": true,
+      "context": "A sale with no amount, of something not in the catalogue"
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "To add *{name}* to your products at {price}, send *add product {name} {price}*.",
+      "reviewed": true,
+      "context": "After a sale of something not in the catalogue: how to add it, at the price the sale says"
+    },
+    "wa.sale.add_unlisted": {
+      "text": "To add *{name}* to your products, send *add product {name}* and its price, like *add product {name} 1,500*.",
+      "reviewed": true,
+      "context": "After a sale of something not in the catalogue: how to add it"
+    },
     "wa.sale.confirm": {
       "text": "Sold {items} for {amount}, {how}?",
       "reviewed": true,
@@ -9698,6 +9718,11 @@
       "text": "Total",
       "reviewed": true,
       "context": "The total's line in that order"
+    },
+    "customer.chat_not_sold": {
+      "text": "Sorry, we don't sell: {items}.",
+      "reviewed": true,
+      "context": "In an order sent to a customer: the things they asked for that the business does not sell"
     },
     "customer.chat_pay_link": {
       "text": "Pay by bank transfer here: {link}",

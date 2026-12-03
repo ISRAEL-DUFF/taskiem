@@ -20,6 +20,7 @@ import {
   workingOn,
   type OrderDraft,
   type OrderLine,
+  newProductName,
   type OrdersOfChat,
   type PickItem,
 } from "../lib/customerorders";
@@ -257,6 +258,14 @@ function OrderCard({
               />
             ))}
           </ul>
+          {d.not_sold && d.not_sold.length > 0 && (
+            <p
+              className="customer-order-said"
+              data-testid="customer-order-not-sold"
+            >
+              Not sold here, they will be told: {d.not_sold.join(", ")}
+            </p>
+          )}
           <AddItem items={data.items} busy={act.busy} change={change} />
           <Details d={d} data={data} busy={act.busy} change={change} />
           <fieldset className="customer-order-pay">
@@ -441,6 +450,9 @@ function LineRow({
           </select>
         </span>
       )}
+      {!l.item_id && !l.ask && (
+        <NotInCatalogue l={l} i={i} busy={busy} change={change} />
+      )}
       {l.item_id && l.no_price && (
         <span className="customer-order-row">
           <label htmlFor={`${ids}-price`}>Price, ₦</label>
@@ -512,6 +524,101 @@ function LineRow({
         </button>
       </span>
     </li>
+  );
+}
+
+/** A line that names nothing in the catalogue: add it as a new product,
+ *  or say it is not sold here (the customer is told with the order). */
+function NotInCatalogue({
+  l,
+  i,
+  busy,
+  change,
+}: {
+  l: OrderLine;
+  i: number;
+  busy: boolean;
+  change: Change;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState(() => newProductName(l.said));
+  const [price, setPrice] = useState("");
+  const ids = useId();
+  if (!adding) {
+    return (
+      <span
+        className="tk-chatcard-actions"
+        data-testid="customer-order-unlisted"
+      >
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() => setAdding(true)}
+        >
+          Add as a product
+        </button>
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() =>
+            change({ op: "not_sold", line: i }, "Taken off: they will be told")
+          }
+        >
+          We don’t sell it
+        </button>
+      </span>
+    );
+  }
+  return (
+    <form
+      className="customer-order-row customer-order-new"
+      onSubmit={(e) => {
+        e.preventDefault();
+        change(
+          {
+            op: "new_product",
+            line: i,
+            name: name.trim(),
+            price_kobo: Math.round(Number(price) * 100),
+          },
+          `${name.trim()} added to your products`,
+        );
+      }}
+    >
+      <label htmlFor={`${ids}-name`}>Product name</label>
+      <input
+        id={`${ids}-name`}
+        value={name}
+        maxLength={120}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <label htmlFor={`${ids}-price`}>Price for one, ₦</label>
+      <input
+        id={`${ids}-price`}
+        inputMode="decimal"
+        value={price}
+        onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))}
+      />
+      <span className="tk-chatcard-actions">
+        <button
+          type="submit"
+          className="small primary"
+          disabled={busy || !name.trim() || !Number(price)}
+        >
+          Add
+        </button>
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() => setAdding(false)}
+        >
+          Cancel
+        </button>
+      </span>
+    </form>
   );
 }
 

@@ -46,6 +46,10 @@ type draftBody struct {
 	// Priced are the lines whose price staff set: kept when the catalogue's
 	// change.
 	Priced []int `json:"priced,omitempty"`
+	// NotSold are the things the customer asked for that the business does
+	// not sell, as they wrote them: taken off by staff, and the customer
+	// told with the order (phase 4).
+	NotSold []string `json:"not_sold,omitempty"`
 }
 
 func (b draftBody) total() int64 {
@@ -94,6 +98,9 @@ type orderDraftView struct {
 	AskedAt     *time.Time `json:"asked_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+	// NotSold are the things asked for that the business does not sell,
+	// told to the customer with the order.
+	NotSold []string `json:"not_sold,omitempty"`
 }
 
 // draftRow is a draft as read, opened.
@@ -205,7 +212,7 @@ func (d draftRow) view() orderDraftView {
 		Fulfilment: d.body.Fulfilment, Address: d.body.Address, When: d.body.When, Note: d.body.Note, Zone: d.body.Zone,
 		DeliveryKobo: d.body.DeliveryKobo, Pay: d.body.Pay, ItemsKobo: d.body.Total(), TotalKobo: d.body.total(),
 		Questions: len(d.body.Open()), Version: d.version, Reference: d.reference, OrderStatus: d.orderStatus,
-		ByReader: d.madeBy == "reader", AskedAt: d.askedAt, CreatedAt: d.createdAt, UpdatedAt: d.updatedAt}
+		ByReader: d.madeBy == "reader", AskedAt: d.askedAt, CreatedAt: d.createdAt, UpdatedAt: d.updatedAt, NotSold: d.body.NotSold}
 	if d.body.Fulfilment != "delivery" {
 		v.DeliveryKobo = 0
 	}
@@ -334,9 +341,30 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 	if err != nil || stopped {
 		return err
 	}
-	if open == nil && !read.MightOrder(text, items) {
+	// The understanding engine first (order_drafts_engine.go): plainly an
+	// order, it is read with no model; lines of things with how many are an
+	// order even when they name nothing in the catalogue.
+	engineSaid, shaped, sure := engineOrder(text)
+	if open == nil && !read.MightOrder(text, items) && !shaped {
 		return nil
 	}
+	var said read.Said
+	var askedIDs []string
+	if open == nil && sure {
+		said = engineSaid
+	} else {
+		var ok bool
+		if said, askedIDs, ok, err = s.readOrderByModel(ctx, tenant, model, text, items, open); !ok || err != nil {
+			return err
+		}
+	}
+	return s.draftFromSaid(ctx, tenant, chat, message, said, askedIDs, items, open)
+}
+
+// readOrderByModel reads a customer's message with the model: an order,
+// or answers to the questions the open draft asked. ok is false when the
+// model's answer is not one.
+func (s *Server) readOrderByModel(ctx context.Context, tenant uuid.UUID, model ai.Provider, text string, items []storefront.Item, open *draftRow) (read.Said, []string, bool, error) {
 	// The questions as numbered for the model, by the lines they wait on:
 	// an answer goes to its own line, whatever staff change meanwhile.
 	var asked []read.Question
@@ -353,7 +381,7 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 	if err != nil {
 		// Over the business's AI budget: the message is not read, and that
 		// is not a failure to log.
-		return nil //nolint:nilerr // no budget left is not an error here
+		return read.Said{}, nil, false, nil //nolint:nilerr // no budget left is not an error here
 	}
 	resp, err := model.Complete(ctx, req)
 	said, perr := read.Parse(resp)
@@ -369,8 +397,14 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 	s.recordModelCallFor(ctx, tenant, "system:orders", "order_read", "orderread", model, resp, outcome, errText)
 	release()
 	if outcome != "valid" {
-		return err
+		return read.Said{}, nil, false, err
 	}
+	return said, askedIDs, true, nil
+}
+
+// draftFromSaid puts what a customer's message says onto their thread's
+// order: answers onto the open draft, or a new draft of its lines.
+func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.UUID, said read.Said, askedIDs []string, items []storefront.Item, open *draftRow) error {
 	onto := func(tx pgx.Tx, id uuid.UUID, said read.Said, asked []string) error {
 		d, err := s.draftTx(ctx, tx, tenant, id.String(), true)
 		if err != nil {
@@ -389,9 +423,13 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 		}
 		return s.saveDraftTx(ctx, tx, &d, "reader")
 	}
-	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if open != nil {
 			return onto(tx, open.id, said, askedIDs)
+		}
+		// Words staff gave an item before ("malt" is Malta Guinness here).
+		if err := withOrderWords(ctx, tx, tenant, &said, items); err != nil {
+			return err
 		}
 		draft := read.Match(said, items)
 		if len(draft.Lines) == 0 {
@@ -671,7 +709,7 @@ func (s *Server) startOrderDraft(w http.ResponseWriter, r *http.Request) {
 // draftChange is one change to a draft, on the version it was made on.
 type draftChange struct {
 	Version int    `json:"version"`
-	Op      string `json:"op"` // choose, quantity, price, remove, add, details
+	Op      string `json:"op"` // choose, quantity, price, remove, add, details, not_sold, new_product
 	Line    int    `json:"line"`
 	ItemID  string `json:"item_id"`
 	// Answer is the customer's or staff's answer to the line's question
@@ -685,6 +723,8 @@ type draftChange struct {
 	Zone         *string `json:"zone"`
 	DeliveryKobo *int64  `json:"delivery_kobo"`
 	Pay          *string `json:"pay"`
+	// Name is a new product's name (new_product), with PriceKobo its price.
+	Name string `json:"name"`
 }
 
 // changeOrderDraft answers PUT /v1/order-drafts/{id}: one change, made on
@@ -696,6 +736,16 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 	if err := decodeBody(r, &c); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if c.Op == "new_product" {
+		// A thing not in the catalogue, added as a product and put on the
+		// line: made first, then chosen as any item is.
+		id, err := s.draftNewProduct(ctx, p, chi.URLParam(r, "id"), c)
+		if err != nil {
+			s.orderDraftFail(w, r, err)
+			return
+		}
+		c.Op, c.ItemID = "choose", id
 	}
 	items, err := s.catalogueFor(ctx, p.TenantID)
 	if err != nil {
@@ -714,8 +764,19 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		if c.Version != d.version {
 			return errDraftChanged
 		}
+		// A line that matched nothing, its item picked: its words are kept
+		// for the next order that says them.
+		var learn string
+		if c.Op == "choose" && c.Line >= 0 && c.Line < len(d.body.Lines) && d.body.Lines[c.Line].ItemID == "" && d.body.Lines[c.Line].Ask == nil {
+			learn = lineThingWords(d.body.Lines[c.Line].Said)
+		}
 		if err := applyDraftChange(&d.body, c, items); err != nil {
 			return err
+		}
+		if learn != "" {
+			if err := keepOrderWords(ctx, tx, p.TenantID, learn, c.ItemID, p.Actor()); err != nil {
+				return err
+			}
 		}
 		read.Refresh(&d.body.Draft, items, d.body.priced)
 		if d.status == "asked" && len(d.body.Open()) == 0 {
@@ -848,8 +909,22 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 				return badDraft("paid by transfer, when it arrives, or later")
 			}
 		}
+	case "not_sold":
+		// Not something the business sells: off the order, and the customer
+		// told with it.
+		if err := line(); err != nil {
+			return err
+		}
+		said := strings.TrimSpace(b.Lines[c.Line].Said)
+		if said == "" {
+			said = b.Lines[c.Line].Name
+		}
+		if said != "" && len(b.NotSold) < read.MaxLines {
+			b.NotSold = append(b.NotSold, said)
+		}
+		return applyDraftChange(b, draftChange{Op: "remove", Line: c.Line}, items)
 	default:
-		return badDraft("op is choose, quantity, price, remove, add or details")
+		return badDraft("op is choose, quantity, price, remove, add, details, not_sold or new_product")
 	}
 	return nil
 }
@@ -1157,6 +1232,9 @@ func (s *Server) tellChatOrder(ctx context.Context, p *Principal, d draftRow) er
 		fmt.Fprintf(&b, "\n%s  %s", t("customer.chat_delivery"), storefront.FormatNaira(d.body.DeliveryKobo))
 	}
 	fmt.Fprintf(&b, "\n%s  %s", t("customer.chat_total"), storefront.FormatNaira(d.body.total()))
+	if len(d.body.NotSold) > 0 {
+		b.WriteString("\n\n" + t("customer.chat_not_sold", "items", strings.Join(d.body.NotSold, ", ")))
+	}
 	switch d.body.Pay {
 	case storefront.ChatPayTransfer:
 		var link string
