@@ -32,73 +32,110 @@ var ErrUnusable = errors.New("understanding: the model's answer was not usable")
 type Masked struct {
 	Text    string
 	Numbers map[string]string // placeholder → digits
+	// Kinds is what the readers read each placeholder's number as: an
+	// account, a phone or a reference ("" when none of them).
+	Kinds map[string]Kind
 }
 
 // moneyShapeRe is money written with commas between its thousands
-// ("45,000,000.00"): a figure, not a number to hide.
-var moneyShapeRe = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d+)?$`)
+// ("45,000,000.00"): a figure, not a number to hide. Money does not start
+// with a 0: "0,123,456,789" is an account number written with commas.
+var moneyShapeRe = regexp.MustCompile(`^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$`)
+
+// decimalRe is a figure with kobo ("45000.50"): money, never a part of a
+// long number.
+var decimalRe = regexp.MustCompile(`^\d+\.\d{1,2}$`)
+
+// numberSeps may come between the groups of a long number: "0123 456
+// 789", "0123-456-789", "0123. 456. 789", "0123 , 456 , 789", "(0123)
+// 456-789", "0123/456/789".
+const numberSeps = " -.,/()"
 
 // longNumber is a long number of the message: where it is, its digits,
-// and whether it is a phone.
+// whether it is a phone, and what the readers read it as.
 type longNumber struct {
 	span   Span
 	digits string
 	phone  bool
+	kind   Kind
 }
 
 // longNumbers are the message's long numbers, in the order written: every
 // account number, phone and reference the readers found, and every other
 // run of digits of eight or more, spaced or dashed as an account number
-// may be ("012  345  6789", "0123 - 456 - 789"), on one line and between
-// tokens, so a figure on the next line ("45000") stays apart. Mask hides
-// them and Check holds a number to them.
+// may be ("012  345  6789", "0123 - 456 - 789"), or of ten or more grouped
+// by dots, commas, slashes or brackets ("0123. 456. 789", "(0123)
+// 456-789"), on one line and between tokens, so a figure on the next line
+// ("45000") stays apart. Money the readers read as money (a currency mark,
+// k or m, naira, a label: "₦ 45 000 000", "N45000000") is not one: the
+// model must read the amount. Mask hides them and Check holds a number to
+// them.
 func (a *Analysis) longNumbers() []longNumber {
 	toks := a.doc.toks
 	inEntity := make([]bool, len(toks))
+	money := make([]bool, len(toks))
 	var spans []longNumber
-	for _, e := range a.Entities {
-		if e.Kind != KindAccount && e.Kind != KindPhone && e.Kind != KindRef {
-			continue
-		}
-		spans = append(spans, longNumber{span: e.Span, phone: e.Kind == KindPhone})
-		for i := sort.Search(len(toks), func(k int) bool { return toks[k].start >= e.Span.Start }); i < len(toks) && toks[i].start < e.Span.End; i++ {
-			inEntity[i] = true
+	mark := func(sp Span, to []bool) {
+		for i := sort.Search(len(toks), func(k int) bool { return toks[k].start >= sp.Start }); i < len(toks) && toks[i].start < sp.End; i++ {
+			to[i] = true
 		}
 	}
-	// The other runs of digits, as digitRuns joins them.
+	for _, e := range a.Entities {
+		switch {
+		case e.Kind == KindAccount || e.Kind == KindPhone || e.Kind == KindRef:
+			spans = append(spans, longNumber{span: e.Span, phone: e.Kind == KindPhone, kind: e.Kind})
+			mark(e.Span, inEntity)
+		case e.Kind == KindAmount && e.Confidence >= minField && (e.How == "currency" || e.How == "shorthand" || e.How == "label"):
+			if d := digitsIn(e.Text); d != "" && d[0] != '0' {
+				mark(e.Span, money)
+			}
+		}
+	}
+	// The other runs of digits, as digitRuns joins them, and across dots,
+	// commas, slashes and brackets too.
 	var run []int
 	digits := 0
+	wide := false // groups apart by more than spaces and dashes
 	flush := func() {
-		if len(run) > 0 && digits >= 8 {
+		if len(run) > 0 && digits >= 8 && (!wide || digits >= 10) {
 			spans = append(spans, longNumber{span: Span{toks[run[0]].start, toks[run[len(run)-1]].end}})
 		}
-		run, digits = nil, 0
+		run, digits, wide = nil, 0, false
 	}
 	for i, t := range toks {
-		if inEntity[i] || t.typ != tNum {
-			if !(t.text == "-" && len(run) > 0) {
+		if inEntity[i] || money[i] {
+			flush()
+			continue
+		}
+		if t.typ != tNum {
+			if len(run) == 0 || t.typ != tPunct || !strings.Contains(numberSeps, t.text) {
 				flush()
 			}
 			continue
 		}
-		if !allDigits(t.text) {
-			// "0803.123.4567", "1234567890.5": one token; money written
-			// with commas ("45,000,000") is money, not hidden.
+		if !allDigits(t.text) && (moneyShapeRe.MatchString(t.text) || decimalRe.MatchString(t.text)) {
+			// Money written with commas ("45,000,000") or with kobo: not
+			// hidden, nor joined to the digits beside it.
 			flush()
-			if d := digitsIn(t.text); len(d) >= 8 && !moneyShapeRe.MatchString(t.text) {
-				spans = append(spans, longNumber{span: Span{t.start, t.end}})
-			}
 			continue
 		}
 		if len(run) > 0 {
 			last := toks[run[len(run)-1]]
 			between := a.Text[last.end:t.start]
-			if t.line != last.line || len(between) > 3 || strings.Trim(between, " -") != "" {
+			if t.line != last.line || len(between) > 6 || strings.Trim(between, numberSeps) != "" {
 				flush()
+			} else if strings.Trim(between, " -") != "" {
+				wide = true
 			}
 		}
+		// "0803.123.4567", "0,123,456,789": one token, hidden whole when
+		// it holds eight digits or more.
+		if !allDigits(t.text) && len(run) == 0 && len(digitsIn(t.text)) >= 8 {
+			spans = append(spans, longNumber{span: Span{t.start, t.end}})
+			continue
+		}
 		run = append(run, i)
-		digits += len(t.text)
+		digits += len(digitsIn(t.text))
 	}
 	flush()
 	// In the order written, a plus before a number taken with it, and
@@ -114,6 +151,7 @@ func (a *Analysis) longNumbers() []longNumber {
 		if n := len(out); n > 0 && s.span.Start < out[n-1].span.End {
 			out[n-1].span.End = max(out[n-1].span.End, s.span.End)
 			out[n-1].phone = out[n-1].phone || s.phone
+			out[n-1].kind = strongerKind(out[n-1].kind, s.kind)
 			continue
 		}
 		out = append(out, s)
@@ -126,9 +164,20 @@ func (a *Analysis) longNumbers() []longNumber {
 	return out
 }
 
+// strongerKind is what a number read twice is: an account before a phone
+// (a wallet's account is its phone), a phone before a reference.
+func strongerKind(x, y Kind) Kind {
+	for _, k := range []Kind{KindAccount, KindPhone, KindRef} {
+		if x == k || y == k {
+			return k
+		}
+	}
+	return ""
+}
+
 // Mask hides the long numbers in the analysis's text (longNumbers).
 func (a *Analysis) Mask() Masked {
-	m := Masked{Numbers: map[string]string{}}
+	m := Masked{Numbers: map[string]string{}, Kinds: map[string]Kind{}}
 	seen := map[string]string{}
 	n, p := 0, 0
 	var b strings.Builder
@@ -146,6 +195,7 @@ func (a *Analysis) Mask() Masked {
 			seen[x.digits] = ph
 			m.Numbers[ph] = x.digits
 		}
+		m.Kinds[ph] = strongerKind(m.Kinds[ph], x.kind)
 		b.WriteString(a.Text[at:x.span.Start])
 		b.WriteString(ph)
 		at = x.span.End
@@ -155,13 +205,139 @@ func (a *Analysis) Mask() Masked {
 	return m
 }
 
-// Unmask puts the digits back in place of the placeholders in s (a
-// model's answer, read from the masked message).
-func (m Masked) Unmask(s string) string {
-	for ph, d := range m.Numbers {
-		s = strings.ReplaceAll(s, ph, d)
+// placeholderRe is a placeholder as a model may give it back: whole
+// ("[NUMBER_2 (10 digits)]"), or cut short ("[NUMBER_2]", "NUMBER_2 (10
+// digits)", "PHONE_1").
+var placeholderRe = regexp.MustCompile(`\[?\b(NUMBER|PHONE)_(\d+)\b(?:\s*\(\s*\d*\s*digits?\s*\))?\]?`)
+
+// placeholderKey is a placeholder's kind and number ("NUMBER_2"), however
+// it is written.
+func placeholderKey(s string) string {
+	if m := placeholderRe.FindStringSubmatch(s); m != nil {
+		return m[1] + "_" + m[2]
 	}
-	return s
+	return ""
+}
+
+// Placeholder is the mask's placeholder s stands for, however the model
+// wrote it ("[NUMBER_2]" for "[NUMBER_2 (10 digits)]"); ok is false when s
+// is not one of them.
+func (m Masked) Placeholder(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if _, ok := m.Numbers[s]; ok {
+		return s, true
+	}
+	loc := placeholderRe.FindStringIndex(s)
+	if loc == nil || loc[0] != 0 || loc[1] != len(s) {
+		return "", false
+	}
+	key := placeholderKey(s)
+	for ph := range m.Numbers {
+		if placeholderKey(ph) == key {
+			return ph, true
+		}
+	}
+	return "", false
+}
+
+// Placeholders are the mask's placeholders written in s, each once.
+func (m Masked) Placeholders(s string) []string {
+	var out []string
+	for _, x := range placeholderRe.FindAllString(s, -1) {
+		if ph, ok := m.Placeholder(x); ok && !slices.Contains(out, ph) {
+			out = append(out, ph)
+		}
+	}
+	return out
+}
+
+// HasPlaceholder reports whether s holds anything written as a
+// placeholder, the mask's or not.
+func HasPlaceholder(s string) bool { return placeholderRe.MatchString(s) }
+
+// Unmask puts the digits back in place of the placeholders in s (a
+// model's answer, read from the masked message), however the model wrote
+// them. A placeholder that is not one of the mask's is never left for a
+// person to read: it is put as "…" (Unmasked says so).
+func (m Masked) Unmask(s string) string {
+	out, _ := m.Unmasked(s)
+	return out
+}
+
+// Unmasked is Unmask, and whether every placeholder in s was one of the
+// mask's: when one was not, the value is better asked for than used.
+func (m Masked) Unmasked(s string) (string, bool) {
+	ok := true
+	out := placeholderRe.ReplaceAllStringFunc(s, func(x string) string {
+		if ph, found := m.Placeholder(x); found {
+			return m.Numbers[ph]
+		}
+		ok = false
+		return "…"
+	})
+	return out, ok
+}
+
+// Hide masks the long numbers of other words put before the model with the
+// message (a hint of what was read from it): a number of the message by
+// its own placeholder, any other by a new one, added to the mask so the
+// answer is unmasked with it.
+func (m *Masked) Hide(s string) string {
+	if m.Numbers == nil {
+		m.Numbers = map[string]string{}
+	}
+	if m.Kinds == nil {
+		m.Kinds = map[string]Kind{}
+	}
+	byDigits := map[string]string{}
+	n, p := 0, 0
+	for ph, d := range m.Numbers {
+		byDigits[d] = ph
+		if strings.HasPrefix(ph, "[PHONE_") {
+			p++
+		} else {
+			n++
+		}
+	}
+	a := Read(s, Options{})
+	// The words as given where cleaning leaves them as they are (a hint's
+	// field names keep their "_"); the cleaned words where it does not.
+	text, spans := s, a.longNumbers()
+	at := 0
+	for k, x := range spans {
+		i := strings.Index(s[at:], a.Text[x.span.Start:x.span.End])
+		if i < 0 {
+			text = a.Text
+			break
+		}
+		spans[k].span = Span{at + i, at + i + x.span.End - x.span.Start}
+		at = spans[k].span.End
+	}
+	if text != s {
+		spans = a.longNumbers()
+	}
+	var b strings.Builder
+	at = 0
+	for _, x := range spans {
+		ph, ok := byDigits[x.digits]
+		if !ok {
+			if x.phone {
+				p++
+				ph = fmt.Sprintf("[PHONE_%d]", p)
+			} else {
+				n++
+				ph = fmt.Sprintf("[NUMBER_%d (%d digits)]", n, len(x.digits))
+			}
+			byDigits[x.digits] = ph
+			m.Numbers[ph] = x.digits
+			m.Kinds[ph] = x.kind
+		}
+		b.WriteString(text[at:x.span.Start])
+		b.WriteString(ph)
+		at = x.span.End
+	}
+	b.WriteString(text[at:])
+	return b.String()
 }
 
 func digitsIn(s string) string {
@@ -387,7 +563,9 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 	}
 	switch fd.Kind {
 	case KindAccount:
-		d, ok := m.Numbers[said]
+		// The placeholder as written, or cut short ("[NUMBER_2]").
+		ph, ok := m.Placeholder(said)
+		d := m.Numbers[ph]
 		if !ok {
 			// Digits the model saw only as a placeholder: it cannot have
 			// read them, so they are its own.
@@ -420,8 +598,12 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 		if !ok || e.Value == "" {
 			return Value{}, false
 		}
-		// The message must name that bank, as written or misspelt.
+		// The message must name that bank, as written or misspelt: not an
+		// everyday word the readers set aside ("I dont have access").
 		for _, x := range a.All(KindBank) {
+			if x.Confidence < minField && plainBankWord(x.Text) {
+				continue
+			}
 			if x.Value == e.Value || slices.Contains(x.Others, e.Value) {
 				v, _ := model(e.Value, x.Text, x.Span)
 				v.Code, v.Listed = e.Code, e.Listed
@@ -430,8 +612,10 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 		}
 		// Or written in the message as the model wrote it, a misspelling
 		// only of a long name: a short one a letter off is another word
-		// ("pay" is not OPay, "Kudi" is not Kuda).
-		if sp, ok := a.findWordsMin(said, 1, 6); ok {
+		// ("pay" is not OPay, "Kudi" is not Kuda). Never an everyday word
+		// that is a bank's name too ("access", "union"): only the readers,
+		// beside the number or the word bank, take it for the bank.
+		if sp, ok := a.findWordsMin(said, 1, 6); ok && !plainBankWord(a.Text[sp.Start:sp.End]) {
 			v, _ := model(e.Value, a.Text[sp.Start:sp.End], sp)
 			v.Code, v.Listed = e.Code, e.Listed
 			return v, true
@@ -447,7 +631,7 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 				return Value{}, false
 			}
 		}
-		if BankIn(said) != "" {
+		if BankIn(said) != "" || notAName(words) {
 			return Value{}, false
 		}
 		sp, ok := a.findWords(said, 0)
@@ -482,6 +666,11 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 		if !ok || len(said) > 80 {
 			return Value{}, false
 		}
+		// What a payment is for is never only the word of paying or a
+		// small word ("pay", "send it").
+		if fd.Kind == KindPurpose && onlyFiller(strings.Fields(said), false) {
+			return Value{}, false
+		}
 		return model(a.Text[sp.Start:sp.End], a.Text[sp.Start:sp.End], sp)
 	case KindChoice:
 		if slices.Contains(fd.Choices, said) {
@@ -514,8 +703,8 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 		return Value{}, false
 	case KindPhone, KindEmail, KindDate:
 		text := said
-		if d, ok := m.Numbers[said]; ok {
-			text = d
+		if ph, ok := m.Placeholder(said); ok {
+			text = m.Numbers[ph]
 		}
 		got := Read(text, a.opt)
 		for _, g := range got.All(fd.Kind) {
@@ -605,4 +794,88 @@ func (a *Analysis) findWordsMin(s string, fuzz, minLen int) (Span, bool) {
 		}
 	}
 	return Span{}, false
+}
+
+// onlyFiller reports whether words are only small words, words of paying
+// and greetings ("pay", "Good Morning", "abeg", "Thank You Sir"); with
+// names, the words that are never a name and titles too ("Oga", "Mr").
+func onlyFiller(words []string, names bool) bool {
+	seen := 0
+	for _, w := range words {
+		f := fold(strings.Trim(w, ",;:.!?()\"'"))
+		if f == "" {
+			continue
+		}
+		seen++
+		c := canonical(f)
+		if filler[f] || filler[c] || actionWords[f] || actionWords[c] {
+			continue
+		}
+		if names && (notNameWords[f] || notNameWords[c] || titles[f]) {
+			continue
+		}
+		return false
+	}
+	return seen > 0
+}
+
+// notAName reports whether a name a model gave is no name: only
+// greetings, titles, small words and words of paying ("Good Morning",
+// "Oga", "Thank You Sir").
+func notAName(words []string) bool { return onlyFiller(words, true) }
+
+// plainBankWord reports whether words are a bank's name that is an
+// everyday word too ("access", "union", "carbon"), read as the bank only
+// beside the number, the word bank or a bank's label.
+func plainBankWord(s string) bool {
+	joined := strings.Join(strings.Fields(fold(s)), "")
+	for _, bn := range baseDirectory.names {
+		if bn.joined == joined && (bn.plain || bn.common) {
+			return true
+		}
+	}
+	return false
+}
+
+// Holds reports whether the message holds the words of s (a value someone
+// else read for a free-text field): each of its words, small words aside,
+// is a word of the message (one letter off in a long word), and each of
+// its numbers one of the message's. Never a placeholder for a number.
+func (a *Analysis) Holds(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" || HasPlaceholder(s) {
+		return false
+	}
+	have := map[string]bool{}
+	var long []string
+	for _, t := range a.doc.toks {
+		if t.typ == tPunct {
+			continue
+		}
+		have[t.fold] = true
+		if t.typ == tNum {
+			have[digitsIn(t.text)] = true
+		} else if len(t.fold) >= 5 {
+			long = append(long, t.fold)
+		}
+	}
+	for _, x := range a.longNumbers() {
+		have[x.digits] = true
+	}
+	seen := 0
+	for _, t := range tokenise(clean(s)).toks {
+		if t.typ == tPunct {
+			continue
+		}
+		seen++
+		switch {
+		case have[t.fold]:
+		case t.typ == tNum && have[digitsIn(t.text)]:
+		case t.typ == tWord && (filler[t.fold] || filler[t.canon]):
+		case t.typ == tWord && len(t.fold) >= 5 && slices.ContainsFunc(long, func(w string) bool { return editDistance(w, t.fold, 1) <= 1 }):
+		default:
+			return false
+		}
+	}
+	return seen > 0
 }

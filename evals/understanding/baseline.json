@@ -3,35 +3,35 @@
   "suite": "evals/understanding",
   "provider": "fake",
   "model": "recorded",
-  "cases": 336,
+  "cases": 352,
   "rules": {
     "account_number": {
       "precision": 1,
-      "recall": 0.9964912280701754,
-      "right": 284,
-      "read": 284,
-      "there": 285
+      "recall": 0.9966666666666667,
+      "right": 299,
+      "read": 299,
+      "there": 300
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 118,
-      "read": 118,
-      "there": 118
+      "right": 123,
+      "read": 123,
+      "there": 123
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 274,
-      "read": 274,
-      "there": 274
+      "right": 288,
+      "read": 288,
+      "there": 288
     },
     "name": {
       "precision": 1,
-      "recall": 0.9927007299270073,
-      "right": 272,
-      "read": 272,
-      "there": 274
+      "recall": 0.9929328621908127,
+      "right": 281,
+      "read": 281,
+      "there": 283
     },
     "purpose": {
       "precision": 1,
@@ -45,30 +45,30 @@
     "account_number": {
       "precision": 1,
       "recall": 1,
-      "right": 285,
-      "read": 285,
-      "there": 285
+      "right": 300,
+      "read": 300,
+      "there": 300
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 118,
-      "read": 118,
-      "there": 118
+      "right": 123,
+      "read": 123,
+      "there": 123
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 274,
-      "read": 274,
-      "there": 274
+      "right": 288,
+      "read": 288,
+      "there": 288
     },
     "name": {
       "precision": 1,
       "recall": 1,
-      "right": 274,
-      "read": 274,
-      "there": 274
+      "right": 283,
+      "read": 283,
+      "there": 283
     },
     "purpose": {
       "precision": 1,
@@ -80,12 +80,12 @@
   },
   "rules_false_accounts": 0,
   "final_false_accounts": 0,
-  "model_calls": 8,
-  "refused": 4,
+  "model_calls": 18,
+  "refused": 12,
   "errors": 0,
   "usage": {
-    "input_tokens": 2268,
-    "output_tokens": 189,
+    "input_tokens": 5084,
+    "output_tokens": 526,
     "cache_creation_tokens": 0,
     "cache_read_tokens": 0
   },
@@ -1100,6 +1100,7 @@
       "asked": true,
       "refused": [
         "account_number",
+        "bank",
         "name"
       ]
     },
@@ -3266,6 +3267,190 @@
       "tags": [
         "negative",
         "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-model-greeting-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-greeting-two-banks",
+      "tags": [
+        "model",
+        "grounding",
+        "name"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-abeg-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-oga-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-thank-you-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-access-everyday",
+      "tags": [
+        "model",
+        "grounding",
+        "bank"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "bank"
+      ]
+    },
+    {
+      "id": "fix-model-purpose-pay",
+      "tags": [
+        "model",
+        "grounding",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "purpose"
+      ]
+    },
+    {
+      "id": "fix-model-short-placeholder",
+      "tags": [
+        "model",
+        "placeholder",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "fix-model-short-placeholder-bare",
+      "tags": [
+        "model",
+        "placeholder",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "fix-model-big-amount",
+      "tags": [
+        "model",
+        "amount"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "fix-big-amount-glued",
+      "tags": [
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-amount-spaced-kobo",
+      "tags": [
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-acct-glued",
+      "tags": [
+        "account",
+        "glued"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-ac-glued",
+      "tags": [
+        "account",
+        "glued"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-wide-digits",
+      "tags": [
+        "account",
+        "unicode"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-code-glued",
+      "tags": [
+        "negative",
+        "code"
       ],
       "rules": true,
       "final": true
