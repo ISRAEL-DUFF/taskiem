@@ -1196,7 +1196,7 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 				out[key] = mine[key]
 			}
 		}(fl.Key)
-		if !reads && fl.Kind != "choice" && an != nil && strings.ContainsAny(said, "0123456789[") && !groundText(an, said) {
+		if !reads && fl.Kind != "choice" && an != nil && !numbersHeld(an, said) {
 			// Free words with a number the message does not hold (an
 			// order's number, a note with an amount or an account): never
 			// the model's own, asked instead. Words may be the model's
@@ -1264,6 +1264,17 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 		}
 	}
 	return out, refused
+}
+
+// saidNumbers are the numbers in free words, and a number's placeholder.
+var saidNumbers = regexp.MustCompile(`\[[A-Z]+_\d+[^\]]*\]|\d[\d,.]*`)
+
+// numbersHeld reports whether every number in free words the model gave
+// is one the message holds ("20 yards of ankara fabric" for "ankara, 20
+// yards": the words may be the model's, the 20 is the message's).
+func numbersHeld(an *understanding.Analysis, said string) bool {
+	nums := saidNumbers.FindAllString(said, -1)
+	return len(nums) == 0 || groundText(an, strings.Join(nums, " "))
 }
 
 // businessThing is the business's own thing of these kinds a model's
