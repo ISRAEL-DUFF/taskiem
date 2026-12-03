@@ -7,7 +7,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/israel-duff/taskiem/engine/orders/read"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
@@ -184,5 +187,71 @@ func TestDebtWho(t *testing.T) {
 		if got := debtWho(in); got != want {
 			t.Errorf("debtWho(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Bookings in the owner's words: the time as the booking commands read
+// it, a day off by its day; the booking itself is found by the server.
+func TestEngineBookings(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, understanding.Lagos)
+	er := engineRead("move Ada's booking to Saturday 11am", chatActions, understanding.Options{Now: now})
+	if er.Action != "bookings.move" || er.Values["when"] != "2026-12-05 11:00" || er.Sure {
+		t.Errorf("move: %+v", er)
+	}
+	er = engineRead("I'm off on 25 December", chatActions, understanding.Options{Now: now})
+	if er.Action != "bookings.off" || er.Values["day"] != "2026-12-25" || !er.Sure {
+		t.Errorf("off: %+v", er)
+	}
+	if er := engineRead("can you cancel Ngozi's appointment?", chatActions, understanding.Options{Now: now}); er.Action != "bookings.cancel" {
+		t.Errorf("a polite request: %+v", er)
+	}
+}
+
+// Orders to a supplier by their lines, in the words people use.
+func TestOrderLinesWords(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"order 20 bags of rice and 10 cartons of indomie from Dangote": {"20 bags of rice and 10 cartons of indomie", "Dangote"},
+		"abeg order 5 bags of sugar from Mama Nkechi for me":           {"5 bags of sugar", "Mama Nkechi"},
+		"I need to order 3 crates of eggs from Farm Fresh.":            {"3 crates of eggs", "Farm Fresh"},
+	} {
+		m := orderLinesRe.FindStringSubmatch(in)
+		if m == nil || m[1] != want[0] || m[2] != want[1] {
+			t.Errorf("%q: %q", in, m)
+		}
+	}
+}
+
+// A customer's "2 cartons" of a thing sold by the piece: converted by
+// what the business told, else asked, their words shown; the same unit,
+// left as it is.
+func TestConvertUnits(t *testing.T) {
+	items := []storefront.Item{{ID: "i", Name: "Indomie", Unit: "piece", Available: true}, {ID: "e", Name: "Eggs", Unit: "crate", Available: true},
+		{ID: "m", Name: "Malt", Unit: "bottle", Available: true}}
+	d := read.Draft{Lines: []read.Line{
+		{ItemID: "i", Name: "Indomie", Quantity: 2, SaidUnit: "cartons", SaidQuantity: 2},
+		{ItemID: "e", Name: "Eggs", Quantity: 1, SaidUnit: "crate", SaidQuantity: 1},
+		{ItemID: "m", Name: "Malt", Quantity: 3, SaidUnit: "crates", SaidQuantity: 3},
+	}}
+	known := func(item, unit string) (int64, bool, error) {
+		if item == "Indomie" && unitOne(unit) == "carton" {
+			return 40, true, nil
+		}
+		return 0, false, nil
+	}
+	if err := convertUnits(&d, items, known); err != nil {
+		t.Fatal(err)
+	}
+	if l := d.Lines[0]; l.Quantity != 80 || l.Ask != nil {
+		t.Errorf("converted: %+v", l)
+	}
+	if l := d.Lines[1]; l.Quantity != 1 || l.SaidUnit != "" || l.Ask != nil {
+		t.Errorf("same unit: %+v", l)
+	}
+	if l := d.Lines[2]; l.Quantity != 0 || l.Ask == nil || l.Ask.Text != "They asked for 3 crates. Malt is sold by the bottle: how many bottles?" {
+		t.Errorf("asked: %+v %+v", l, l.Ask)
+	}
+	// Staff answer 72 for the 3 crates: 24 to a crate is kept.
+	if got := unitWords(1, "crates") + "/" + unitWords(2, "box"); got != "crate/boxes" {
+		t.Errorf("unit words: %q", got)
 	}
 }

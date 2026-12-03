@@ -5108,6 +5108,30 @@
       "text": "*{name}* kò ní iye owó. Fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú iye owó, bíi *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "A ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ bíi *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi àṣẹ náà ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "A kò tíì ń ka wọ́n, nítorí náà wọn kò sí nínú àṣẹ náà: {names}. Láti bẹ̀rẹ̀ sí ka ọ̀kan, fi *add 10 {first}* ránṣẹ́, lẹ́yìn náà paṣẹ rẹ̀.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Ó yé mi: {unit} kan ti *{name}* jẹ́ {base} {per}. Láti ìsinsìnyí, títà àti àṣẹ {name} ní {unit} yóò kà bẹ́ẹ̀.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "A ń ka *{name}* ní {unit}. Sọ iye {unit} tí ọ̀kan jẹ́, bíi *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "A ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ bíi *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "A kà á báyìí: {list}.",
+      "reviewed": false
+    },
     "wa.sale.unlisted": {
       "text": "Kò sí lára àwọn ọjà rẹ síbẹ̀: {names}. A ti kọ owó náà sílẹ̀; a kò ka ọjà fún un.",
       "reviewed": false

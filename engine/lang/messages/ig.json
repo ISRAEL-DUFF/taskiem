@@ -5106,6 +5106,30 @@
       "text": "*{name}* enweghị ọnụ ahịa. Zipu ire ahụ ọzọ na ego ahụ, dị ka *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "A na-agụ *{name}* n'{base}. {base} ole bụ otu {unit}? Ziga ya dịka *1 {unit} of {name} is 40 {base}*, wee ziga ịtụ ahụ ọzọ.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Amalitebeghị ịgụ ha, ya mere ha anọghị n'ịtụ ahụ: {names}. Iji malite ịgụ otu, ziga *add 10 {first}*, wee tụọ ya.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Aghọtala m: otu {unit} nke *{name}* bụ {base} {per}. Site ugbu a, ire na ịtụ {name} n'{unit} ga-agụ otu ahụ.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "A na-agụ *{name}* n'{unit}. Kwuo {unit} ole bụ otu, dịka *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "A na-agụ *{name}* n'{base}. {base} ole bụ otu {unit}? Ziga ya dịka *1 {unit} of {name} is 40 {base}*, wee ziga ire ahụ ọzọ.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "Agụrụ ya dịka: {list}.",
+      "reviewed": false
+    },
     "wa.sale.unlisted": {
       "text": "Ọ dịbeghị n'ngwaahịa gị: {names}. Edeela ego ahụ; agụghị ngwaahịa maka ya.",
       "reviewed": false

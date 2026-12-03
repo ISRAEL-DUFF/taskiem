@@ -5257,6 +5257,30 @@
       "text": "*{name}* no get price. Send di sale again with di amount, like *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send di order again.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "We never dey count dem, so dem no dey di order: {names}. To start to count one, send *add 10 {first}*, then order am.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "I don hear: 1 {unit} of *{name}* na {per} {base}. From now, sales and orders of {name} for {unit} go count like dat.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "*{name}* dey count for {unit}. Talk how many {unit} make one, like *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send di sale again.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "Na so we count am: {list}.",
+      "reviewed": false
+    },
     "wa.sale.unlisted": {
       "text": "E never dey your products: {names}. We don write di money; we no count stock for am.",
       "reviewed": false

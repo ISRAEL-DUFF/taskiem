@@ -113,4 +113,9 @@ func TestCustomerOrdersWithThingsNotInTheCatalogue(t *testing.T) {
 	if n := len(model.Requests()); n != 0 {
 		t.Fatalf("the model was asked %d times", n)
 	}
+	// With no model at all (AI not on the plan): a plain order is still read.
+	w.srv.AI = nil
+	if ls := lines(orderOf("+2348031110004", "please send 2 chapman")); len(ls) != 1 || ls[0]["name"] != "Chapman" {
+		t.Fatalf("no model: %v", ls)
+	}
 }

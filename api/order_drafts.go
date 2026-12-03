@@ -259,9 +259,10 @@ func (d draftRow) ready() string {
 // readCustomerOrder reads what a customer wrote into the thread's order:
 // their answers, and anything more they ask for, onto the draft being
 // worked on; else a new draft, when it orders anything. It runs after the
-// message is kept, away from the webhook (WhatsApp waits for no one), and
-// only within the plan's AI, the business's AI budget and a pace per
-// thread. Nothing is said to the customer.
+// message is kept, away from the webhook (WhatsApp waits for no one), at a
+// pace per thread: a plain order is read by the understanding engine on
+// every plan, the rest by the model only within the plan's AI and the
+// business's AI budget. Nothing is said to the customer.
 func (s *Server) readCustomerOrder(tenant, chat, message uuid.UUID, text string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
@@ -283,21 +284,33 @@ func (s *Server) readCustomerOrder(tenant, chat, message uuid.UUID, text string)
 // running at once on this server.
 var orderReads = make(chan struct{}, 8)
 
-// customerReadable reports whether a business's customers' messages are
-// read for orders: Orders on, a model, the plan's AI and budget left.
-func (s *Server) customerReadable(ctx context.Context, tenant uuid.UUID) (ai.Provider, bool) {
-	model := s.chatModel()
-	if model == nil || s.Orders == nil {
-		return nil, false
-	}
-	if s.Billing != nil && s.Billing.Require(ctx, tenant, billing.FeatureAI) != nil {
-		return nil, false
+// ordersReadable reports whether a business's customers' messages are
+// read for orders at all: Orders on. A plain order is read by the
+// understanding engine on every plan (the founder, 3 December 2026); the
+// model reads the rest only where customerReadable says.
+func (s *Server) ordersReadable(ctx context.Context, tenant uuid.UUID) bool {
+	if s.Orders == nil {
+		return false
 	}
 	var on areas.State
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
 		on, err = areas.Load(ctx, tx, tenant)
 		return err
 	}); err != nil || !on.On(areas.Orders) {
+		return false
+	}
+	return true
+}
+
+// customerReadable reports whether the model may read a business's
+// customers' messages for orders: Orders on, a model, the plan's AI and
+// budget left.
+func (s *Server) customerReadable(ctx context.Context, tenant uuid.UUID) (ai.Provider, bool) {
+	model := s.chatModel()
+	if model == nil || !s.ordersReadable(ctx, tenant) {
+		return nil, false
+	}
+	if s.Billing != nil && s.Billing.Require(ctx, tenant, billing.FeatureAI) != nil {
 		return nil, false
 	}
 	limit, used, err := s.aiBudget(ctx, tenant)
@@ -312,8 +325,7 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 	if !s.limiter("order-read:"+chat.String(), time.Minute, 6).Allow() || !s.limiter("order-read-tenant:"+tenant.String(), 2*time.Second, 30).Allow() {
 		return nil
 	}
-	model, ok := s.customerReadable(ctx, tenant)
-	if !ok {
+	if !s.ordersReadable(ctx, tenant) {
 		return nil
 	}
 	items, err := s.catalogueFor(ctx, tenant)
@@ -353,6 +365,12 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 	if open == nil && sure {
 		said = engineSaid
 	} else {
+		model, readable := s.customerReadable(ctx, tenant)
+		if !readable {
+			// No model here (none, AI not on the plan, or its budget spent):
+			// only what the engine reads plainly is read.
+			return nil
+		}
 		var ok bool
 		if said, askedIDs, ok, err = s.readOrderByModel(ctx, tenant, model, text, items, open); !ok || err != nil {
 			return err
@@ -434,6 +452,10 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 		draft := read.Match(said, items)
 		if len(draft.Lines) == 0 {
 			return nil
+		}
+		// "2 cartons" of a thing sold by the piece: converted, or asked.
+		if err := convertDraftUnits(ctx, tx, tenant, &draft, items); err != nil {
+			return err
 		}
 		var subject string
 		if err := tx.QueryRow(ctx, `SELECT subject_id FROM customer_conversations WHERE tenant_id = $1 AND id = $2`, tenant, chat).Scan(&subject); err != nil {
@@ -769,6 +791,13 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		var learn string
 		if c.Op == "choose" && c.Line >= 0 && c.Line < len(d.body.Lines) && d.body.Lines[c.Line].ItemID == "" && d.body.Lines[c.Line].Ask == nil {
 			learn = lineThingWords(d.body.Lines[c.Line].Said)
+		}
+		// How many, for a line said in another unit than its item is sold
+		// by: how big that unit is, learnt from the answer.
+		if c.Op == "quantity" && c.Line >= 0 && c.Line < len(d.body.Lines) {
+			if err := learnDraftUnit(ctx, tx, p.TenantID, d.body.Lines[c.Line], c.Quantity, p.Actor()); err != nil {
+				return err
+			}
 		}
 		if err := applyDraftChange(&d.body, c, items); err != nil {
 			return err

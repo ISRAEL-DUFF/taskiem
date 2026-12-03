@@ -364,6 +364,11 @@ func (s *Server) waPurchaseCommand(ctx context.Context, c *chat, text, cmd strin
 			return true, err
 		}
 	}
+	// "order 20 bags of rice and 10 cartons of indomie from Dangote": the
+	// lines from a supplier by name (supplier_lines.go).
+	if done, err := s.waOrderLines(ctx, c, text); done || err != nil {
+		return true, err
+	}
 	switch {
 	case cmd == "suppliers" || cmd == "my suppliers":
 		return true, s.waSuppliers(ctx, c)

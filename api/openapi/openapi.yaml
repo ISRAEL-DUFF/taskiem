@@ -57283,6 +57283,11 @@ components:
           type: integer
         price_kobo:
           type: integer
+        said_unit:
+          type: string
+          description: The unit the customer said ("carton"), when it is not the one the item is sold by; how many of it is said_quantity
+        said_quantity:
+          type: integer
         no_price:
           type: boolean
         out:

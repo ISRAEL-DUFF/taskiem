@@ -1,0 +1,128 @@
+package api
+
+import (
+	"context"
+	"regexp"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
+)
+
+// An order to a supplier by its lines (docs/spec/understanding.md, phase
+// 4): "order 20 bags of rice and 10 cartons of indomie from Dangote"
+// drafts a purchase order of those lines from any supplier, each matched
+// to the stock it adds to, as "order from Dangote" drafts what is low;
+// it is shown and sent on Yes, as those are. The lines are read by the
+// understanding engine's item reader. A line in another unit than its
+// item is counted by is converted by what the business told
+// (item_units.go), else asked for. Something not counted yet is said, not
+// ordered. One line from a linked supplier is ordered from its price
+// list instead (price_lists_chat.go).
+
+// orderLinesRe reads "order|buy|get … from <supplier>".
+var orderLinesRe = regexp.MustCompile(`(?is)^\s*(?:please\s+|pls\s+|abeg\s+)?(?:order|reorder|buy|get|i\s+need\s+to\s+order|i\s+want\s+to\s+order|we\s+need\s+to\s+order)\s+(.+?)\s+from\s+(.+?)(?:\s+(?:for\s+me|for\s+us|please|pls|today|tomorrow|asap|abeg))*\s*[.!]?\s*$`)
+
+// waOrderLines answers an order to a supplier by its lines; false when the
+// words are not one (no line with how many), or they are one line from a
+// linked supplier (its price list's order).
+func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, error) {
+	m := orderLinesRe.FindStringSubmatch(text)
+	if m == nil || !s.Purchases.Ready() || !s.Stock.Ready() {
+		return false, nil
+	}
+	lines := understanding.Read(m[1], understanding.Options{}).Items(nil)
+	counted := 0
+	for _, l := range lines {
+		if l.Quantity > 0 {
+			counted++
+		}
+	}
+	if counted == 0 {
+		return false, nil
+	}
+	if !c.p.Can(PermStorefrontManage) {
+		return true, c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
+	}
+	list, err := s.chatSuppliers(ctx, c)
+	if err != nil {
+		return true, err
+	}
+	sup, names, err := stock.FindSupplier(list, m[2])
+	if err != nil {
+		if len(names) > 0 {
+			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[2]), "list", whatsapp.SafeText(strings.Join(names, ", "))))
+		}
+		return true, c.say(ctx, s, c.t("wa.order.no_supplier", "name", whatsapp.SafeText(m[2])))
+	}
+	if sup.LinkID != nil && len(lines) == 1 {
+		return false, nil
+	}
+	items, err := s.Stock.Items(ctx, c.tenant.ID)
+	if err != nil {
+		return true, err
+	}
+	var asked []stock.PurchaseLine
+	var unlisted []string
+	for _, l := range lines {
+		qty := max(l.Quantity, 1)
+		match := matchStock(items, l.Name)
+		if len(match) > 1 {
+			var exact []stock.Item
+			for _, it := range match {
+				if matchKey(it.Name) == matchKey(l.Name) {
+					exact = append(exact, it)
+				}
+			}
+			match = exact
+		}
+		switch len(match) {
+		case 0:
+			unlisted = append(unlisted, l.Name)
+			continue
+		case 1:
+		default:
+			var names []string
+			for _, it := range match[:min(shopPickMax, len(match))] {
+				names = append(names, whatsapp.SafeText(it.Name))
+			}
+			return true, c.say(ctx, s, c.t("wa.sale.which", "name", whatsapp.SafeText(l.Name), "list", strings.Join(names, ", ")))
+		}
+		it := match[0]
+		if l.Unit != "" && it.Unit != "" && !sameUnit(l.Unit, it.Unit) {
+			var per int64
+			var known bool
+			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+				var err error
+				per, known, err = unitPerTx(ctx, tx, c.tenant.ID, it.Name, l.Unit)
+				return err
+			}); err != nil {
+				return true, err
+			}
+			if !known {
+				return true, c.say(ctx, s, c.t("wa.order.unit_unknown", "name", whatsapp.SafeText(it.Name), "unit", unitOne(l.Unit), "base", unitMany(it.Unit)))
+			}
+			qty *= per
+		}
+		asked = append(asked, stock.PurchaseLine{ItemID: it.ID, Quantity: qty})
+	}
+	if len(asked) == 0 {
+		return true, c.say(ctx, s, c.t("wa.order.lines_unlisted", "names", whatsapp.SafeText(strings.Join(unlisted, ", ")), "first", whatsapp.SafeText(unlisted[0])))
+	}
+	drafted, _, err := s.Purchases.DraftPurchase(ctx, c.tenant.ID, stock.DraftAsk{Supplier: sup.Name, Lines: asked, Actor: c.p.Actor(), Key: "wa-" + uuid.NewString()})
+	if err != nil {
+		return true, err
+	}
+	if len(drafted) == 0 {
+		return true, c.say(ctx, s, c.t("wa.order.none", "name", whatsapp.SafeText(sup.Name)))
+	}
+	note := ""
+	if len(unlisted) > 0 {
+		note = c.t("wa.order.lines_unlisted", "names", whatsapp.SafeText(strings.Join(unlisted, ", ")), "first", whatsapp.SafeText(unlisted[0]))
+	}
+	return true, s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID}, note)
+}

@@ -1187,6 +1187,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 		if on.On(areas.Storefront) || on.On(areas.Stock) {
+			// How a thing comes: "1 carton of Indomie is 40 pieces" (item_units.go).
+			if done, err := s.waUnitCommand(ctx, c, text); done || err != nil {
+				return err
+			}
 			if done, err := s.waShopCommand(ctx, c, text, cmd); done || err != nil {
 				return err
 			}

@@ -88,7 +88,8 @@ var itemStop = set("i", "we", "me", "you", "he", "she", "they", "my", "our", "yo
 	"also", "too", "only", "am", "na", "so", "e", "dem", "go", "bought", "buy", "brought", "supplied", "delivered", "and", "plus",
 	"credit", "deliver", "delivery", "before", "after", "tomorrow", "now", "need", "want", "like", "abeg", "good", "afternoon", "hello",
 	"hi", "ma", "sir", "madam", "pls", "kindly", "send", "bring", "order", "ordered", "can", "could", "would", "will", "should", "do",
-	"pick", "pickup", "up", "here", "there", "address", "thanks", "thank", "us", "him", "her", "customer", "customers", "again", "more")
+	"pick", "pickup", "up", "here", "there", "address", "thanks", "thank", "us", "him", "her", "customer", "customers", "again", "more",
+	"pay", "paid", "paying", "later", "owe", "owes", "owing", "account", "balance")
 
 // itemBreak are the words between two lines of things.
 var itemBreak = set("and", "plus", "&", "with")

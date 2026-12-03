@@ -5,12 +5,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
@@ -63,7 +65,31 @@ type chatIntent struct {
 	// Said fills a field with a value when one of its words is said ("got
 	// spoilt", "expired": why, spoilt).
 	Said map[string]map[string][]string
+	// Credit is the field of how a sale was paid: "on credit" said, it is
+	// "credit to <who>", the customer named in the words ("to Mama Tunde
+	// on credit"), whom the sale's debt is written against.
+	Credit string
+	// Asks are needed fields the action's own command asks for or fills
+	// by itself (a sale's amount from the catalogue's prices, cash when
+	// no way of paying is said): the engine is sure without them.
+	Asks []string
+	// Also: one of these must be said too ("move" says a booking only
+	// with "booking", "appointment"…).
+	Also []string
+	// When is the field of the time a message says ("to Saturday 11am"),
+	// written as the action's command reads it; Day of the day alone.
+	When, Day string
+	// Booking: its "ref" is the booking the words point to, by the
+	// customer's name or its time, found among the business's bookings
+	// (waEngine, findBooking).
+	Booking bool
 }
+
+// bookingWords say a booking is meant.
+var bookingWords = []string{"booking", "bookings", "appointment", "appointments", "appt", "session", "slot", "reschedule"}
+
+// creditWords say a sale is on credit.
+var creditWords = []string{"on credit", "credit", "on account", "go pay later", "will pay later", "pay me later"}
 
 // itemsSelfConfirm are the actions whose command shows what it will do
 // and asks Yes itself (a sale, stock in, a correction): done from the
@@ -86,9 +112,17 @@ var chatIntents = map[string]chatIntent{
 	"owe.send":    {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", Needs: []string{"who"}},
 	"money.spent": {Words: []string{"spent", "spend", "spending"}, After: map[string][]string{"what": {"on", "for"}}, Needs: []string{"amount"}},
 	"money.cash":  {Words: []string{"cash in", "cash out"}, Weight: 2, Needs: []string{"amount"}},
+	// Bookings (phase 4): moved, cancelled, a day off, in the owner's words;
+	// the booking found by its customer's name or its time.
+	"bookings.move": {Words: []string{"move", "shift", "reschedule", "push", "change"}, Also: bookingWords, Weight: 2, When: "when", Booking: true,
+		Needs: []string{"when"}},
+	"bookings.cancel": {Words: []string{"cancel"}, Also: bookingWords, Weight: 2, Booking: true},
+	"bookings.off": {Words: []string{"day off", "i'm off", "i am off", "off on", "won't be working", "will not be working", "not working on",
+		"we're closed", "we are closed", "closed on", "no bookings on", "won't work"}, Weight: 2, Day: "day", Needs: []string{"day"}},
 	// Things (phase 4): a sale, stock that came in, a count corrected.
-	"sales.sell": {Words: []string{"sold", "sell", "sale", "selling", "don sell"}, Weight: 1, Items: "what", Money: "amount",
-		Not: []string{"how much", "sold out", "do you sell", "what did", "how many", "how did", "show", "today's sales", "sales today", "price", "prices"}, Needs: []string{"what"}},
+	"sales.sell": {Words: []string{"sold", "sell", "sale", "selling", "don sell"}, Weight: 1, Items: "what", Money: "amount", Credit: "paid",
+		Asks: []string{"amount", "paid"},
+		Not:  []string{"how much", "sold out", "do you sell", "what did", "how many", "how did", "show", "today's sales", "sales today", "price", "prices"}, Needs: []string{"what"}},
 	"stock.add": {Words: []string{"came in", "come in", "arrived", "received", "restocked", "restock", "stock in", "supplied"}, Weight: 1,
 		Items: "what", Money: "cost", MoneyCue: []string{"each", "per", "@", "at"}, Not: []string{"how many", "has it"}, Needs: []string{"what"}},
 	"stock.adjust": {Words: []string{"spoilt", "spoiled", "spoil", "damaged", "expired", "missing", "stolen", "broken", "got lost"}, Weight: 1,
@@ -184,7 +218,10 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) {
 			continue
 		}
-		if question && (in.Items != "" || in.One != "") {
+		if len(in.Also) > 0 && !an.Says(in.Also...) {
+			continue
+		}
+		if question && (in.Items != "" || in.One != "" || in.Booking || in.Day != "") {
 			// "How many cartons are missing?": asked, not recorded.
 			continue
 		}
@@ -221,6 +258,11 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 	}
 	best := cands[0]
 	out.Action, out.Values, out.Missing, out.Unsure = best.a.ID, best.values, best.miss, best.unsure
+	// What the action's command asks for or fills by itself is not missing
+	// to the engine (a sale's amount from the catalogue's prices).
+	if asks := chatIntents[best.a.ID].Asks; len(asks) > 0 {
+		best.miss = slices.DeleteFunc(slices.Clone(best.miss), func(m string) bool { return slices.Contains(asks, m) })
+	}
 	// The action's own words say what its values are ("Ada paid 2,000
 	// cash": the money is what was paid), so a value read at the readers'
 	// least (0.5: money with no naira, a name left over) is enough, when
@@ -229,19 +271,16 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 	return out
 }
 
-// questionWords start a question.
+// questionWords start a question; "can", "could" and "will" start a
+// polite request as often ("can you move Ada's booking to Saturday?").
 var questionWords = map[string]bool{"how": true, "what": true, "which": true, "when": true, "where": true, "who": true, "why": true,
-	"is": true, "are": true, "do": true, "does": true, "did": true, "can": true, "could": true, "will": true}
+	"is": true, "are": true, "do": true, "does": true, "did": true, "has": true, "have": true}
 
-// isQuestion reports whether a message asks something: it ends with a
-// question mark, or starts with a question word.
+// isQuestion reports whether a message asks something: it starts with a
+// question word.
 func isQuestion(text string) bool {
-	t := strings.TrimSpace(text)
-	if strings.HasSuffix(t, "?") {
-		return true
-	}
-	f := strings.Fields(strings.ToLower(t))
-	return len(f) > 0 && questionWords[strings.Trim(f[0], ",.!")]
+	f := strings.Fields(strings.ToLower(strings.TrimSpace(text)))
+	return len(f) > 0 && questionWords[strings.Trim(f[0], ",.!?")]
 }
 
 // engineValues are an action's values the analysis gives, as its fields
@@ -318,7 +357,26 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 // the frame either).
 func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
 	out := map[string]string{}
-	if in.Items == "" && in.One == "" && in.Said == nil {
+	if in.When != "" || in.Day != "" {
+		// The time said, as the booking commands read it: "2026-12-05
+		// 11:00", or the day alone.
+		for _, f := range []string{in.When, in.Day} {
+			if f != "" {
+				out[f] = ""
+			}
+		}
+		if d, ok := an.Best(understanding.KindDate); ok {
+			switch {
+			case in.When != "" && len(d.Value) > 10:
+				if at, err := time.Parse(time.RFC3339, d.Value); err == nil {
+					out[in.When] = at.In(understanding.Lagos).Format("2006-01-02 15:04")
+				}
+			case in.Day != "":
+				out[in.Day] = d.Value[:min(10, len(d.Value))]
+			}
+		}
+	}
+	if in.Items == "" && in.One == "" && in.Said == nil && in.Credit == "" {
 		return out
 	}
 	var lines []understanding.ItemLine
@@ -345,6 +403,19 @@ func itemValues(an *understanding.Analysis, in chatIntent) map[string]string {
 			if m, ok := an.MoneyBesides(lines); ok {
 				out[in.Money] = nairaWords(m.Kobo)
 			}
+		}
+	}
+	if in.Credit != "" && an.Says(creditWords...) {
+		// On credit: to whom, as the words call them.
+		out[in.Credit] = ""
+		who := ""
+		if n, ok := an.Best(understanding.KindName); ok && n.Confidence >= 0.5 {
+			who = an.TitleBefore(n.Value, n.Span)
+		} else if runs := an.NameRuns(append(in.Words, "credit", "account")...); len(runs) == 1 {
+			who = runs[0]
+		}
+		if who != "" {
+			out[in.Credit] = "credit to " + who
 		}
 	}
 	for field, byValue := range in.Said {
@@ -436,6 +507,14 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 		return false, nil
 	}
 	er := engineRead(text, actions, understanding.Options{Known: s.chatKnown(ctx, c)})
+	if in := chatIntents[er.Action]; in.Booking && er.Values["ref"] == "" {
+		// The booking the words point to, among the business's.
+		if ref := s.findBooking(ctx, c, er.an, er.Action); ref != "" {
+			er.Values["ref"] = ref
+			er.Missing = slices.DeleteFunc(er.Missing, func(m string) bool { return m == "ref" })
+			er.Sure = len(er.Missing) == 0 && len(er.Unsure) == 0
+		}
+	}
 	c.engine = &er
 	if er.Action == "" || !er.Sure {
 		return false, nil
@@ -569,4 +648,71 @@ func engineHint(er *engineReading) string {
 		b.WriteString("; not read: " + strings.Join(er.Missing, ", "))
 	}
 	return b.String() + ".\n"
+}
+
+// findBooking is the reference of the one booking the words point to: by
+// its customer's name ("move Ada's booking to Saturday 11am"), and, to
+// cancel, by its day or time too; "" when none, or several.
+func (s *Server) findBooking(ctx context.Context, c *chat, an *understanding.Analysis, action string) string {
+	if s.Orders == nil || an == nil || c.tenant.ID == uuid.Nil {
+		return ""
+	}
+	who := ""
+	if n, ok := an.Best(understanding.KindName); ok && n.Confidence >= 0.5 {
+		who = n.Value
+	} else if runs := an.NameRuns(append(chatIntents[action].Words, bookingWords...)...); len(runs) == 1 {
+		who = runs[0]
+	}
+	var at *time.Time
+	whole := false
+	if action == "bookings.cancel" {
+		if d, ok := an.Best(understanding.KindDate); ok {
+			if t, err := time.Parse(time.RFC3339, d.Value); err == nil {
+				at, whole = &t, true
+			} else if t, err := time.ParseInLocation("2006-01-02", d.Value, understanding.Lagos); err == nil {
+				at = &t
+			}
+		}
+	}
+	if who == "" && at == nil {
+		return ""
+	}
+	now := time.Now().In(understanding.Lagos)
+	var list []storefront.Order
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		list, err = s.Orders.Bookings(ctx, tx, c.tenant.ID, now.Add(-12*time.Hour), now.AddDate(0, 2, 0))
+		return err
+	}); err != nil {
+		s.Logger.Warn("chat understanding: reading bookings", "err", err)
+		return ""
+	}
+	// "Bola's booking": the name, without the 's.
+	name := strings.ToLower(strings.TrimSpace(who))
+	for _, cut := range []string{"'s", "’s", "s'"} {
+		name = strings.TrimSuffix(name, cut)
+	}
+	var found []string
+	for _, b := range list {
+		if b.StartsAt == nil {
+			continue
+		}
+		if name != "" {
+			cust := strings.ToLower(b.Customer.Name)
+			if cust == "" || !strings.Contains(" "+cust+" ", " "+name+" ") && !strings.Contains(cust, name) {
+				continue
+			}
+		}
+		if at != nil {
+			st := b.StartsAt.In(understanding.Lagos)
+			if whole && !st.Equal(at.In(understanding.Lagos)) || !whole && st.Format("2006-01-02") != at.Format("2006-01-02") {
+				continue
+			}
+		}
+		found = append(found, b.Reference)
+	}
+	if len(found) != 1 {
+		return ""
+	}
+	return found[0]
 }

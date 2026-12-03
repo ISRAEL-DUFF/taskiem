@@ -240,6 +240,13 @@ func TestCreditSaleByChat(t *testing.T) {
 	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "1. Ada: ₦29,000 (2 line(s))") {
 		t.Errorf("who owes: %q", r)
 	}
+	// In the owner's own words (the understanding engine): the customer
+	// named, a debt against them.
+	if r := w.say(t, on, "we just sold a carton of Indomie to Mama Tunde on credit"); !strings.Contains(r, "Sold 1 carton Indomie for ₦10,000, on credit?") ||
+		!strings.Contains(r, "Mama Tunde") {
+		t.Fatalf("own words: %q", r)
+	}
+	w.say(t, on, "cancel")
 	// Stock, but not invoices: refused.
 	if r := w.say(t, sn, "sold 1 carton indomie credit to Ada"); !strings.Contains(r, "invoice.manage") {
 		t.Errorf("no invoices: %q", r)

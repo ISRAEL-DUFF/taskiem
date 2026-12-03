@@ -54,7 +54,7 @@ func engineOrder(text string) (said read.Said, shaped, sure bool) {
 	}
 	said = read.Said{Orderable: true}
 	for _, l := range lines {
-		said.Lines = append(said.Lines, read.SaidLine{Words: l.Text, Quantity: l.Quantity})
+		said.Lines = append(said.Lines, read.SaidLine{Words: l.Text, Quantity: l.Quantity, Unit: l.Unit})
 	}
 	switch {
 	case an.Says(pickupWords...):

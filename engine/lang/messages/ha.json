@@ -5107,6 +5107,30 @@
       "text": "*{name}* ba shi da farashi. Sake aika sayarwar da adadin kuɗi, kamar *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika odar.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Ba a fara ƙirga su ba, don haka ba su cikin odar: {names}. Don fara ƙirga ɗaya, aika *add 10 {first}*, sannan ka yi odarsa.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Na fahimta: {unit} ɗaya na *{name}* {base} {per} ne. Daga yanzu, sayarwa da odar {name} ta {unit} za a ƙirga haka.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "Ana ƙirga *{name}* da {unit}. Faɗi {unit} nawa ne ɗaya, kamar *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika sayarwar.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "An ƙirga haka: {list}.",
+      "reviewed": false
+    },
     "wa.sale.unlisted": {
       "text": "Babu a cikin kayayyakinka tukuna: {names}. An rubuta kuɗin; ba a ƙirga kaya a kansa ba.",
       "reviewed": false

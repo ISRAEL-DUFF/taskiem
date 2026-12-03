@@ -58,6 +58,10 @@ type SaidLine struct {
 	Item     string       `json:"item"`
 	Quantity int64        `json:"quantity"`
 	Choices  []SaidChoice `json:"choices"`
+	// Unit is the unit the words say ("carton" in "2 cartons of
+	// Indomie"), when the understanding engine read them; the model's
+	// lines have none.
+	Unit string `json:"unit,omitempty"`
 }
 
 // SaidChoice is a size, colour or other choice said with a line.
@@ -94,6 +98,11 @@ type Line struct {
 	PriceKobo int64  `json:"price_kobo,omitempty"`
 	// NoPrice: the item has no price in the catalogue; staff give one.
 	NoPrice bool `json:"no_price,omitempty"`
+	// SaidUnit and SaidQuantity are the unit and how many the customer
+	// said, when the unit is not the one the item is sold by ("2
+	// cartons" of a thing sold by the piece): converted, or asked.
+	SaidUnit     string `json:"said_unit,omitempty"`
+	SaidQuantity int64  `json:"said_quantity,omitempty"`
 	// Out: the item is not on sale now, or fewer are left than asked.
 	Out  bool   `json:"out,omitempty"`
 	Left *int64 `json:"left,omitempty"`
@@ -403,6 +412,9 @@ func clip(s string, n int) string {
 // exactly, else the customer's words; one item, or a question.
 func matchLine(sl SaidLine, es []entry, items []storefront.Item) Line {
 	l := Line{Said: clip(sl.Words, maxWords), Quantity: sl.Quantity}
+	if u := strings.TrimSpace(sl.Unit); u != "" && len(u) <= 40 {
+		l.SaidUnit, l.SaidQuantity = u, sl.Quantity
+	}
 	if l.Said == "" {
 		l.Said = clip(sl.Item, maxWords)
 	}

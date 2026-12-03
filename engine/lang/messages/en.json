@@ -5949,6 +5949,36 @@
       "reviewed": true,
       "context": "A sale with no amount, of an item with no price"
     },
+    "wa.order.unit_unknown": {
+      "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then the order again.",
+      "reviewed": true,
+      "context": "An order to a supplier in a unit whose size Taskiem was never told"
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Not counted yet, so not on the order: {names}. To count one, send *add 10 {first}*, then order it.",
+      "reviewed": true,
+      "context": "An order to a supplier names things the business does not count yet"
+    },
+    "wa.unit.kept": {
+      "text": "Got it: 1 {unit} of *{name}* is {per} {base}. Sales and orders of {name} by the {unit} count that way from now.",
+      "reviewed": true,
+      "context": "After the owner says how big a unit of a thing is"
+    },
+    "wa.unit.not_its_unit": {
+      "text": "*{name}* is counted in {unit}. Say how many {unit} one is, like *1 carton of {name} is 40 {unit}*.",
+      "reviewed": true,
+      "context": "The owner gave a unit's size in a unit the thing is not counted in"
+    },
+    "wa.sale.unit_unknown": {
+      "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then the sale again.",
+      "reviewed": true,
+      "context": "A sale in a unit whose size Taskiem was never told"
+    },
+    "wa.sale.converted": {
+      "text": "Counted as: {list}.",
+      "reviewed": true,
+      "context": "A sale's lines converted from the unit said to the one the item is counted in"
+    },
     "wa.sale.unlisted": {
       "text": "Not in your products yet: {names}. The money is recorded; no stock is counted for it.",
       "reviewed": true,

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -855,6 +856,9 @@ type saleChat struct {
 	// Unlisted are the things sold that are not in the catalogue yet, as
 	// written: their money is recorded, nothing counted (phase 4).
 	Unlisted []string `json:"unlisted,omitempty"`
+	// Converted say the lines sold in another unit than their item's, as
+	// converted ("2 cartons = 80 pieces").
+	Converted []string `json:"converted,omitempty"`
 }
 
 // unlistedID is a sale line's item for a thing not in the catalogue: its
@@ -1074,9 +1078,28 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 			return c.say(ctx, s, c.t("wa.sale.no_price", "name", whatsapp.SafeText(it.Name)))
 		}
 		unit := it.SaleUnit()
-		sale.Lines = append(sale.Lines, stock.SaleLine{ItemID: it.ID, Item: it.Name, Quantity: x.Quantity, Unit: unit, PriceKobo: price, LineKobo: price * x.Quantity,
+		qty := x.Quantity
+		if x.Unit != "" && unit != "" && !sameUnit(x.Unit, unit) {
+			// Sold in another unit than the item is counted by: converted by
+			// what the business told, else asked for, never guessed.
+			var per int64
+			var known bool
+			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+				var err error
+				per, known, err = unitPerTx(ctx, tx, c.tenant.ID, it.Name, x.Unit)
+				return err
+			}); err != nil {
+				return err
+			}
+			if !known {
+				return c.say(ctx, s, c.t("wa.sale.unit_unknown", "name", whatsapp.SafeText(it.Name), "unit", unitOne(x.Unit), "base", unitMany(unit)))
+			}
+			qty = x.Quantity * per
+			sale.Converted = append(sale.Converted, fmt.Sprintf("%d %s = %d %s", x.Quantity, unitWords(x.Quantity, x.Unit), qty, unitWords(qty, unit)))
+		}
+		sale.Lines = append(sale.Lines, stock.SaleLine{ItemID: it.ID, Item: it.Name, Quantity: qty, Unit: unit, PriceKobo: price, LineKobo: price * qty,
 			CostKobo: it.CostKobo})
-		total += price * x.Quantity
+		total += price * qty
 		soldItems = append(soldItems, it)
 	}
 	sale.Beyond = beyondTogether(soldItems, sale.Lines)
@@ -1121,6 +1144,9 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 	}
 	if len(sale.Unlisted) > 0 {
 		text += "\n" + c.t("wa.sale.unlisted", "names", whatsapp.SafeText(strings.Join(sale.Unlisted, ", ")))
+	}
+	if len(sale.Converted) > 0 {
+		text += "\n" + c.t("wa.sale.converted", "list", strings.Join(sale.Converted, ", "))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "stock_sale", StockChat: &stockChat{Sale: sale}}, text)
 }
