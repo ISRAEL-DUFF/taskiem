@@ -153,19 +153,21 @@ func (s *Server) waForgetOrderWords(ctx context.Context, c *chat, text string) (
 
 // draftNewProduct adds a thing a customer asked for to the business's
 // catalogue, on sale at the price staff give, for the draft's line it
-// was asked on (that line named nothing); it answers the new item's id.
-// Done once for a line, whatever is sent again (the row's key is the
-// draft's and the line's).
-func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID string, c draftChange) (string, error) {
+// was asked on (that line named nothing); it answers the new item's id
+// and the line's. Done once for a line, whatever is sent again (the
+// row's key is the draft's and the line's): sent again once it is made
+// (the line not filled, the order having moved on meanwhile), the
+// product of that name is the one put on the line, not refused.
+func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID string, c draftChange) (string, string, error) {
 	if !p.Can(PermStorefrontManage) && !p.Can(PermTableEdit) {
-		return "", customerSendErr{http.StatusForbidden, "only someone who looks after your page can add products"}
+		return "", "", customerSendErr{http.StatusForbidden, "only someone who looks after your page can add products"}
 	}
 	name := strings.Join(strings.Fields(c.Name), " ")
 	if name == "" || len([]rune(name)) > 120 {
-		return "", badDraft("a product's name is 1 to 120 characters")
+		return "", "", badDraft("a product's name is 1 to 120 characters")
 	}
-	if c.PriceKobo < 1 || c.PriceKobo > 1_000_000_000 {
-		return "", badDraft("a price is more than ₦0")
+	if c.PriceKobo < 1 || c.PriceKobo > maxPriceKobo {
+		return "", "", badDraft(priceRange)
 	}
 	var sf storefront.Storefront
 	var lineID string
@@ -189,21 +191,23 @@ func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID stri
 		return err
 	})
 	if errors.Is(err, storefront.ErrNotFound) {
-		return "", badDraft("make your page first: its catalogue holds your products")
+		return "", "", badDraft("make your page first: its catalogue holds your products")
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if sf.CatalogueTable == nil {
-		return "", badDraft("make your catalogue first")
+		return "", "", badDraft("make your catalogue first")
 	}
 	t, err := s.waGetTable(ctx, p.TenantID, *sf.CatalogueTable)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, it := range mustCatalogue(ctx, s, p.TenantID) {
 		if matchKey(it.Name) == matchKey(name) {
-			return "", badDraft(it.Name + " is in your catalogue already: pick it")
+			// Made already (this sent again), or there all along: the line
+			// still names nothing, so it is the one put on it.
+			return it.ID, lineID, nil
 		}
 	}
 	m := sf.CatalogueColumns
@@ -216,34 +220,34 @@ func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID stri
 	}
 	checked, err := datatables.CheckRow(t.Columns, row, true, false)
 	if err != nil {
-		return "", badDraft(strings.TrimPrefix(err.Error(), "invalid: "))
+		return "", "", badDraft(strings.TrimPrefix(err.Error(), "invalid: "))
 	}
 	tr, err := s.tableRowsFor(ctx, p.TenantID, t, tablesChatPurpose)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	out, err := tr.call(ctx, s, "insert_rows", map[string]any{"table": t.Name, "rows": []any{checked}}, "draft-product:"+draftID+":"+lineID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	rows := rowsOf(out)
 	if len(rows) == 0 {
-		return "", errors.New("orders: the new product's row was not returned")
+		return "", "", errors.New("orders: the new product's row was not returned")
 	}
 	id := ""
 	if m, ok := rows[0].(map[string]any); ok && m["id"] != nil {
 		id = cell(m["id"])
 	}
 	if id == "" {
-		return "", errors.New("orders: the new product's row has no id")
+		return "", "", errors.New("orders: the new product's row has no id")
 	}
 	if err := s.SyncStorefront(ctx, p.TenantID); err != nil {
-		return "", err
+		return "", "", err
 	}
 	catalogueSyncMu.Lock()
 	delete(catalogueSynced, p.TenantID)
 	catalogueSyncMu.Unlock()
-	return id, nil
+	return id, lineID, nil
 }
 
 // mustCatalogue is the catalogue, or none when it cannot be read.

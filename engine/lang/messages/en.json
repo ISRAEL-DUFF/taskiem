@@ -5969,6 +5969,21 @@
       "reviewed": true,
       "context": "The owner gave a unit's size in a unit the thing is not counted in"
     },
+    "wa.unit.no_unit": {
+      "text": "*{name}* has no unit, so it is counted one by one. Say how many pieces 1 {unit} is, like *1 {unit} of {name} is 40 pieces*, or give {name} its unit on the Stock page first.",
+      "reviewed": true,
+      "context": "The owner gave a unit's size in a pack or a measure for a thing with no unit"
+    },
+    "wa.unit.dozen_pack": {
+      "text": "*{name}* is counted in {base}, and a dozen is 12 pieces, not 12 {base}. Send it again in {base}, like *2 {base} of {name}*.",
+      "reviewed": true,
+      "context": "A dozen said of a thing counted in crates, cartons or another pack"
+    },
+    "wa.order.how_many": {
+      "text": "How many *{name}*? Send the order again with how many, like *order 10 {name} from {supplier}*.",
+      "reviewed": true,
+      "context": "An order to a supplier has a line with no number"
+    },
     "wa.sale.unit_unknown": {
       "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then the sale again.",
       "reviewed": true,

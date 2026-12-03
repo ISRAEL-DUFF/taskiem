@@ -772,7 +772,27 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 	if in.Money != "" {
 		out[in.Money] = ""
 		if in.MoneyCue == nil || an.Says(in.MoneyCue...) {
-			if m, ok := an.MoneyBesides(lines); ok {
+			each, doubtful := an.MoneyByLine(lines)
+			switch {
+			case doubtful, each != nil && !in.Total:
+				// Several amounts that do not pair with the lines ("2 rice
+				// and 3 beans 5k 2k"), or a cost for each of several things
+				// (one cost is kept): which is whose is asked.
+				unsure = append(unsure, in.Money)
+			case each != nil:
+				// Each line its own ("2 rice 5k and 3 beans 2k"): the sale
+				// is all of them; at so much each, times the line's count.
+				var kobo int64
+				for i, m := range each {
+					k := m.Kobo
+					if in.Total && forEach(an, m.Span) {
+						k *= max(lines[i].Quantity, 1)
+					}
+					kobo += k
+				}
+				out[in.Money] = nairaWords(kobo)
+			}
+			if m, ok := an.MoneyBesides(lines); ok && each == nil && !doubtful {
 				kobo := m.Kobo
 				if in.Total && forEach(an, m.Span) {
 					// "3 bags of rice at 45,000 each": 135,000 in all; of

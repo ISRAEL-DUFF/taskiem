@@ -1,6 +1,7 @@
 package understanding
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -161,7 +162,7 @@ var itemStop = set("i", "we", "me", "you", "he", "she", "they", "my", "our", "yo
 	"credit", "deliver", "delivery", "before", "after", "tomorrow", "now", "need", "want", "like", "abeg", "good", "afternoon", "hello",
 	"hi", "ma", "sir", "madam", "pls", "kindly", "send", "bring", "order", "ordered", "can", "could", "would", "will", "should", "do",
 	"pick", "pickup", "up", "here", "there", "address", "thanks", "thank", "us", "him", "her", "customer", "customers", "again", "more",
-	"pay", "paid", "paying", "later", "owe", "owes", "owing", "account", "balance")
+	"pay", "paid", "paying", "later", "owe", "owes", "owing", "account", "balance", "or")
 
 // itemBreak are the words between two lines of things.
 var itemBreak = set("and", "plus", "&", "with")
@@ -202,8 +203,11 @@ func (a *Analysis) ItemsAll(except []string, after ...string) ([]ItemLine, bool)
 	unsure := pointed
 	var out []ItemLine
 	var seg []int
+	// inName are the numbers read as part of a thing's name ("iPhone 13
+	// pro", "size 42").
+	inName := map[int]bool{}
 	flush := func() {
-		if l, ok := a.itemLine(seg, skip); ok {
+		if l, ok := a.itemLine(seg, skip, inName); ok {
 			out = append(out, l)
 			if l.Unsure || l.Place() {
 				unsure = true
@@ -231,6 +235,13 @@ func (a *Analysis) ItemsAll(except []string, after ...string) ([]ItemLine, bool)
 				continue
 			}
 			flush()
+		case t.typ == tNum && a.nameGoesOn(seg, j):
+			// After a name that has how many, a size glued to its measure
+			// ("Hennessy VS 70cl"), a number after "size" ("size 42") or
+			// one followed only by more of the name ("2 iPhone 13 pro",
+			// "2 HP 15 laptops"): the name's.
+			inName[j] = true
+			seg = append(seg, j)
 		case t.typ == tNum && a.quantityAt(j):
 			// A plain number before a thing's name is how many, though the
 			// amount reader took it ("3 bread", "2 chicken"): it starts a
@@ -242,6 +253,11 @@ func (a *Analysis) ItemsAll(except []string, after ...string) ([]ItemLine, bool)
 			seg = append(seg, j)
 		case t.typ == tNum && (a.partAt(j) || j+2 < len(toks) && toks[j+1].canon == "and" && (fractionWords[toks[j+2].canon] || toks[j+2].canon == "a")):
 			// "1.5 kg": how many, said in part.
+			seg = append(seg, j)
+		case t.typ == tWord && a.thingWordAt(seg, j):
+			// Written as a person's name, right after how many or the
+			// name before it ("4 Indomie Chicken", "1 Air Max 90"): the
+			// thing's.
 			seg = append(seg, j)
 		case t.typ == tPunct || t.typ == tEmail || a.taken(j) && !a.nameNumberAt(j):
 			// Money, a name, a date: not part of a thing, but they end
@@ -387,6 +403,96 @@ func (a *Analysis) refBefore(j int) int {
 	return -1
 }
 
+// lineCounted reports whether a run of tokens says how many or a unit
+// before its name ("2 iPhone", "a crate of", "cartons of").
+func (a *Analysis) lineCounted(seg []int) bool {
+	for _, j := range seg {
+		t := a.doc.toks[j]
+		if t.typ == tNum || t.typ == tWord && (numberWords[t.canon] > 0 || itemUnit(t.canon) != "") {
+			return true
+		}
+		if t.typ == tWord && !itemStop[t.canon] && !fractionWords[t.canon] {
+			return false
+		}
+	}
+	return false
+}
+
+// nameWordAt reports whether token j is a word of a thing's name: no
+// unit, how many, or a word around things.
+func (a *Analysis) nameWordAt(j int) bool {
+	t := a.doc.toks[j]
+	return t.typ == tWord && !itemStop[t.canon] && itemUnit(t.canon) == "" && numberWords[t.canon] == 0 && !fractionWords[t.canon] &&
+		!itemBreak[t.canon]
+}
+
+// nameGoesOn reports whether number j, right after the name of a line
+// that says how many, is part of that name: a size glued to its measure
+// ("Hennessy VS 70cl", "Peak milk 400g tin"), the number after "size"
+// ("Air Max 90 size 42"), or a model's number followed only by more of
+// the name, with no unit, money or new line after it ("iPhone 13 pro",
+// "HP 15 laptops"). "rice 3 bags" is how many of rice, not this.
+func (a *Analysis) nameGoesOn(seg []int, j int) bool {
+	toks := a.doc.toks
+	if len(seg) == 0 || seg[len(seg)-1] != j-1 || toks[j-1].line != toks[j].line || !a.lineHasName(seg) || !a.lineCounted(seg) {
+		return false
+	}
+	t := toks[j]
+	if strings.ContainsAny(t.text, ".,") || len(t.text) > 6 {
+		return false
+	}
+	if a.sizeAt(j) {
+		return true
+	}
+	if toks[j-1].canon == "size" || toks[j-1].canon == "sz" {
+		return !(j+1 < len(toks) && toks[j+1].glued && toks[j+1].line == t.line)
+	}
+	if !a.nameWordAt(j-1) || len(t.text) > 3 || j+1 >= len(toks) || toks[j+1].glued || a.countAfter(j) {
+		return false
+	}
+	// Only more of the name after it, to the end of the line's words.
+	named := false
+	for k := j + 1; k < len(toks) && toks[k].line == t.line; k++ {
+		w := toks[k]
+		if w.typ != tWord || a.taken(k) && !a.takenAsName(k) || itemBreak[w.canon] {
+			break
+		}
+		if itemUnit(w.canon) != "" || spacedMultipliers[w.canon] > 0 || currencyWords[w.canon] || w.canon == "or" {
+			return false
+		}
+		if itemStop[w.canon] {
+			break
+		}
+		named = true
+	}
+	return named
+}
+
+// takenAsName reports whether token j is taken only as a person's or a
+// business's name: written so, it may be a thing's ("Indomie Chicken").
+func (a *Analysis) takenAsName(j int) bool {
+	t := a.doc.toks[j]
+	found := false
+	for _, e := range a.Entities {
+		if e.Kind != KindPurpose && t.start >= e.Span.Start && t.end <= e.Span.End {
+			if e.Kind != KindName {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+// thingWordAt reports whether word j, read as a name, goes on a line of
+// things: right after its last token, in a line that says how many or a
+// unit ("4 Indomie Chicken", "2 cartons of Peak Milk").
+func (a *Analysis) thingWordAt(seg []int, j int) bool {
+	toks := a.doc.toks
+	return len(seg) > 0 && seg[len(seg)-1] == j-1 && toks[j-1].line == toks[j].line && a.takenAsName(j) && a.lineCounted(seg) &&
+		(toks[j-1].typ != tWord || !itemStop[toks[j-1].canon] || toks[j-1].canon == "of")
+}
+
 // countAfter reports whether number j is how many of the name before it:
 // a unit after it and nothing of a thing after that ("rice 3 bags 45k").
 func (a *Analysis) countAfter(j int) bool {
@@ -459,7 +565,7 @@ func (a *Analysis) lineHasName(seg []int) bool {
 // export"), as one glued to a word is ("7up"); a size before the unit
 // stays with the name ("2 25kg bags of rice" is 2 bags of 25kg rice);
 // how many and its unit after the name are the line's ("rice 3 bags").
-func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
+func (a *Analysis) itemLine(seg []int, skip map[string]bool, inName map[int]bool) (ItemLine, bool) {
 	toks := a.doc.toks
 	var l ItemLine
 	first, last, from, end := -1, -1, -1, -1
@@ -482,7 +588,7 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 				continue
 			case t.typ == tNum && !counted && !a.sizeAt(j):
 				n, err := strconv.ParseInt(strings.ReplaceAll(t.text, ",", ""), 10, 64)
-				if err != nil || n <= 0 || n > 100000 {
+				if err != nil || n <= 0 || n > maxCount {
 					return ItemLine{}, false
 				}
 				counted, l.Quantity, l.qty = true, n, Span{t.start, t.end}
@@ -493,8 +599,9 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 				continue
 			case size != "" && k > 0 && seg[k-1] == j-1 && sizeUnits[w] && t.glued:
 				continue // the size's measure
-			case t.typ == tNum && (a.nameNumberAt(j) || l.Unit != "" || k > 0 && toks[seg[k-1]].canon == "of"):
-				// "3 crates of 33 export": the name.
+			case t.typ == tNum && (a.nameNumberAt(j) || l.Unit != "" || k > 0 && toks[seg[k-1]].canon == "of" ||
+				counted && k > 0 && seg[k-1] == j-1 && toks[j-1].typ == tNum):
+				// "3 crates of 33 export", "2 33 export": the name.
 			case fractionWords[t.text] || fractionWords[w]:
 				counted, l.Unsure, l.Quantity = true, true, 0
 				continue
@@ -520,11 +627,13 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 			}
 			first = j
 		} else if t.glued && k > 0 && seg[k-1] == j-1 && last == j-1 {
-			// Glued to the name: part of it ("3in1", "coca-cola").
+			// Glued to the name: part of it ("3in1", "coca-cola", "70cl").
+		} else if t.typ == tNum && inName[j] && last == j-1 {
+			// "iPhone 13 pro", "size 42", "70cl": the name's.
 		} else if t.typ == tNum && !counted && in(k+1) && itemUnit(toks[seg[k+1]].canon) != "" {
 			// "rice 3 bags": how many and the unit, after the name.
 			n, err := strconv.ParseInt(strings.ReplaceAll(t.text, ",", ""), 10, 64)
-			if err == nil && n > 0 && n <= 100000 {
+			if err == nil && n > 0 && n <= maxCount {
 				counted, l.Quantity, l.qty = true, n, Span{t.start, t.end}
 				if l.Unit == "" {
 					l.Unit = itemUnit(toks[seg[k+1]].canon)
@@ -572,8 +681,20 @@ func (a *Analysis) itemLine(seg []int, skip map[string]bool) (ItemLine, bool) {
 func (a *Analysis) quantityAt(j int) bool {
 	toks := a.doc.toks
 	t := toks[j]
-	if t.typ != tNum || strings.ContainsAny(t.text, ".,") || len(t.text) > 5 || j+1 >= len(toks) {
+	if t.typ != tNum || strings.Contains(t.text, ".") || j+1 >= len(toks) {
 		return false
+	}
+	// A big number ("100000", "1,000", grouped by thousands) is how many
+	// only before a unit or a thing's name, up to a million.
+	big := strings.Contains(t.text, ",") || len(t.text) > 5
+	if big {
+		n, err := strconv.ParseInt(strings.ReplaceAll(t.text, ",", ""), 10, 64)
+		if !groupedRe.MatchString(t.text) || err != nil || n < 1 || n > maxCount {
+			return false
+		}
+		if a.taken(j+1) && !a.takenAsName(j+1) {
+			return false
+		}
 	}
 	if j > 0 && toks[j-1].line == t.line && (toks[j-1].text == "₦" || toks[j-1].text == "#" || currencyWords[toks[j-1].canon]) {
 		return false
@@ -584,6 +705,14 @@ func (a *Analysis) quantityAt(j int) bool {
 	n := toks[j+1]
 	if n.line == t.line && a.sizeAt(j+1) {
 		return true // "2 25kg bags"
+	}
+	// Two plain numbers in a row before a name, starting the words of a
+	// line: the first is how many, the second starts the name ("2 33
+	// export").
+	if !big && n.typ == tNum && n.line == t.line && !n.glued && !strings.ContainsAny(n.text, ".,") && len(n.text) <= 4 &&
+		j+2 < len(toks) && toks[j+2].line == t.line && !toks[j+2].glued && a.nameWordAt(j+2) && !a.taken(j+2) &&
+		(j == 0 || toks[j-1].line != t.line || toks[j-1].typ == tPunct || toks[j-1].typ == tWord && (itemStop[toks[j-1].canon] || itemBreak[toks[j-1].canon])) {
+		return true
 	}
 	if n.line != t.line || n.typ != tWord || n.glued && (gluedMultipliers[n.canon] > 0) || spacedMultipliers[n.canon] > 0 || currencyWords[n.canon] {
 		return false
@@ -601,38 +730,21 @@ func (a *Analysis) quantityAt(j int) bool {
 	return true
 }
 
+// maxCount is the most of a thing a line reads: a million.
+const maxCount = 1_000_000
+
+// groupedRe is a whole number, its thousands grouped by commas or not:
+// "1,000", "100000"; "1,5" and "10,00" are not.
+var groupedRe = regexp.MustCompile(`^(?:\d{1,3}(?:,\d{3})+|\d{1,7})$`)
+
 // MoneyBesides is the money a message says that is not how many of a
 // thing in lines ("3 bread … 12k": 12k), the surest, the last written
 // between equals; ok is false when there is none.
 func (a *Analysis) MoneyBesides(lines []ItemLine) (Entity, bool) {
 	var best Entity
 	found := false
-	// A reference's or a house's number, or one in a thing's name ("33
-	// export", "7up"), is no money.
-	aside, _ := a.itemsAside()
-	notMoney := func(sp Span) bool {
-		for j, t := range a.doc.toks {
-			if t.start >= sp.Start && t.end <= sp.End && aside[j] {
-				return true
-			}
-		}
-		for _, l := range lines {
-			if sp.Start >= l.Span.Start && sp.End <= l.Span.End {
-				return true
-			}
-		}
-		return false
-	}
-	for _, e := range a.All(KindAmount) {
-		used := notMoney(e.Span)
-		for _, l := range lines {
-			if l.Quantity > 0 && e.Span.Start <= l.qty.Start && e.Span.End >= l.qty.End && l.qty.End > 0 {
-				used = true
-			}
-		}
-		if used || e.Confidence < minField {
-			continue
-		}
+	notMoney := a.notMoney(lines)
+	for _, e := range a.moneyOf(lines, notMoney, minField) {
 		if !found || e.Confidence >= best.Confidence {
 			best, found = e, true
 		}
@@ -662,6 +774,92 @@ func (a *Analysis) MoneyBesides(lines []ItemLine) (Entity, bool) {
 		break
 	}
 	return Entity{}, false
+}
+
+// notMoney reports whether a span is no money besides the lines: a
+// reference's or a house's number, or one in a thing's name ("33
+// export", "7up").
+func (a *Analysis) notMoney(lines []ItemLine) func(Span) bool {
+	aside, _ := a.itemsAside()
+	return func(sp Span) bool {
+		for j, t := range a.doc.toks {
+			if t.start >= sp.Start && t.end <= sp.End && aside[j] {
+				return true
+			}
+		}
+		for _, l := range lines {
+			if sp.Start >= l.Span.Start && sp.End <= l.Span.End {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// moneyOf are the amounts of money a message says besides the lines,
+// as written: none is how many of a line, in a name, or a reference.
+func (a *Analysis) moneyOf(lines []ItemLine, notMoney func(Span) bool, least float64) []Entity {
+	var out []Entity
+	for _, e := range a.All(KindAmount) {
+		used := notMoney(e.Span)
+		for _, l := range lines {
+			if l.Quantity > 0 && e.Span.Start <= l.qty.Start && e.Span.End >= l.qty.End && l.qty.End > 0 {
+				used = true
+			}
+		}
+		if !used && (e.Confidence >= minField || e.Confidence >= least && e.Kobo >= 5000) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// MoneyByLine reads several amounts said with several lines: each, when
+// every line has its own written after it, before the next line ("2 rice
+// 5k and 3 beans 2k": 5k and 2k, in the lines' order); unsure when
+// there are several amounts that do not pair with the lines so ("2 rice
+// and 3 beans 5k 2k"), or one amount said between them ("2 rice 5k and 3
+// beans"). Neither with one line, or one amount after the lines or none:
+// MoneyBesides reads it.
+func (a *Analysis) MoneyByLine(lines []ItemLine) (each []Entity, unsure bool) {
+	// A plain number no reader was sure of is money here too, when it
+	// pairs with a line ("12 rice 1800 and 1 beans 1200").
+	money := a.moneyOf(lines, a.notMoney(lines), 0.2)
+	if len(money) == 0 || len(lines) < 2 {
+		return nil, false
+	}
+	starts := make([]int, len(lines))
+	for i, l := range lines {
+		starts[i] = l.Span.Start
+		if l.qty.End > 0 && l.qty.Start < starts[i] {
+			starts[i] = l.qty.Start
+		}
+	}
+	if len(money) == 1 {
+		// One amount between two lines ("2 rice 5k and 3 beans"): the
+		// first line's, or all of it, is not said.
+		m := money[0]
+		return nil, m.Span.Start >= lines[0].Span.End && m.Span.End <= starts[len(starts)-1]
+	}
+	each = make([]Entity, len(lines))
+	for _, m := range money {
+		at := -1
+		for i, l := range lines {
+			if m.Span.Start >= l.Span.End && (i+1 == len(lines) || m.Span.End <= starts[i+1]) {
+				at = i
+			}
+		}
+		if at < 0 || each[at].Kobo > 0 {
+			return nil, true
+		}
+		each[at] = m
+	}
+	for _, e := range each {
+		if e.Kobo <= 0 {
+			return nil, true
+		}
+	}
+	return each, false
 }
 
 // Plain reports whether words are only units, how many and everyday

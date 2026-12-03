@@ -95,20 +95,41 @@ var unitIsRe = regexp.MustCompile(`(?i)^\s*(?:1|one|a|an)\s+([a-z]+)\s+(?:of\s+)
 // naira", "8500 N").
 var moneyWords = map[string]bool{"naira": true, "n": true, "ngn": true, "k": true, "kobo": true, "thousand": true, "bucks": true}
 
+// measureUnits measure a thing rather than count it: a kg of a thing
+// counted one by one is not one of it.
+var measureUnits = map[string]bool{"kg": true, "kilo": true, "g": true, "gram": true, "litre": true, "l": true, "cl": true, "ml": true,
+	"paint": true, "mudu": true, "derica": true, "yard": true, "metre": true, "meter": true, "gallon": true}
+
+// measureUnit reports whether a unit measures ("kgs", "litres", "yard").
+func measureUnit(u string) bool { return measureUnits[unitOne(u)] }
+
+// countBase reports whether a thing's unit counts it one by one: none, a
+// piece, or one of the thing itself (a bottle, an egg), not a pack or a
+// measure. A dozen of it is 12.
+func countBase(base string) bool {
+	switch unitOne(base) {
+	case "", "piece", "unit", "each", "item", "one":
+		return true
+	}
+	return !understanding.PackUnit(base) && !measureUnit(base)
+}
+
 // unitCount is how many of what a thing is counted by n of unit is, the
 // thing's unit base ("" when it has none): as said when unit is its own,
 // none, or one thing's own (a bottle, a plate, of a thing with no unit);
-// converted by what the business told, or a dozen's 12; else known is
-// false, and how big the unit is must be asked: never guessed.
+// converted by what the business told, or a dozen's 12 when the thing is
+// counted one by one; else known is false, and how big the unit is must
+// be asked: never guessed. A pack or a measure (a carton, a kg) of a thing
+// with no unit is asked too, never taken as one.
 func unitCount(per func(unit string) (int64, bool, error), base, unit string, n int64) (qty int64, converted, known bool, err error) {
-	if unit == "" || sameUnit(base, unit) || base == "" && !understanding.PackUnit(unit) {
+	if unit == "" || sameUnit(base, unit) || base == "" && !understanding.PackUnit(unit) && !measureUnit(unit) {
 		return n, false, true, nil
 	}
 	p, ok, err := per(unit)
 	if err != nil {
 		return 0, false, false, err
 	}
-	if !ok {
+	if !ok && countBase(base) {
 		p, ok = understanding.DozenOf(unit), understanding.DozenOf(unit) > 0
 	}
 	if !ok || n*p > 1_000_000_000 {
@@ -120,6 +141,11 @@ func unitCount(per func(unit string) (int64, bool, error), base, unit string, n 
 // unitUnknown asks how big a unit of a thing is: in its own unit's words
 // (key) when it has one, else as a count.
 func unitUnknown(c *chat, key, name, unit, base string) string {
+	if understanding.DozenOf(unit) > 0 && !countBase(base) {
+		// A dozen is 12 pieces, and the thing is counted in crates: said in
+		// its own unit, never guessed.
+		return c.t("wa.unit.dozen_pack", "name", whatsapp.SafeText(name), "base", unitMany(base), "one", unitOne(base))
+	}
 	if base == "" {
 		return c.t("wa.unit.unknown_count", "name", whatsapp.SafeText(name), "unit", unitOne(unit))
 	}
@@ -199,6 +225,12 @@ func (s *Server) waUnitCommand(ctx context.Context, c *chat, text string) (bool,
 	it := found[0]
 	if it.unit != "" && !sameUnit(it.unit, base) {
 		return true, c.say(ctx, s, c.t("wa.unit.not_its_unit", "name", whatsapp.SafeText(it.name), "unit", unitMany(it.unit)))
+	}
+	if it.unit == "" && (understanding.PackUnit(base) || measureUnit(base)) {
+		// A thing with no unit is counted one by one: "1 bag of rice is 50
+		// kg" would make each kg one rice. Its size is said in pieces, or
+		// it is given its unit first.
+		return true, c.say(ctx, s, c.t("wa.unit.no_unit", "name", whatsapp.SafeText(it.name), "unit", unit))
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		return keepUnitTx(ctx, tx, c.tenant.ID, it.name, unit, per, c.p.Actor())

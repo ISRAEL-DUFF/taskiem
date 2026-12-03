@@ -5273,6 +5273,18 @@
       "text": "*{name}* dey count for {unit}. Talk how many {unit} make one, like *1 carton of {name} is 40 {unit}*.",
       "reviewed": false
     },
+    "wa.unit.no_unit": {
+      "text": "*{name}* no get unit, so we dey count am one by one. Talk how many pieces dey 1 {unit}, like *1 {unit} of {name} is 40 pieces*, or give {name} im unit for Stock page first.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "*{name}* dey count for {base}, and one dozen na 12 pieces, no be 12 {base}. Send am again for {base}, like *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "How many *{name}* you want? Send the order again with the number, like *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
     "wa.sale.unit_unknown": {
       "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send di sale again.",
       "reviewed": false
