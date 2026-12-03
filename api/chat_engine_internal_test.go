@@ -279,7 +279,7 @@ func TestZoneByPlace(t *testing.T) {
 			t.Errorf("%q: not read", addr)
 			continue
 		}
-		z, _, _ := zoneByPlace(ad, zones)
+		z, _ := zoneByPlace(ad, zones)
 		if z.Name != want {
 			t.Errorf("%q (%+v): zone %q, want %q", addr, ad, z.Name, want)
 		}
@@ -325,7 +325,7 @@ func TestZoneLearnt(t *testing.T) {
 	if _, ok, err := zoneForAddress(ctx, tx, tenant, "14 Herbert Macaulay Way, Yaba", zones); ok || err != nil {
 		t.Fatalf("picked with nothing to go by: %v %v", ok, err)
 	}
-	if err := learnZone(ctx, tx, tenant, "14 Herbert Macaulay Way, Yaba", "Mainland", "Ada"); err != nil {
+	if err := learnZone(ctx, tx, tenant, "14 Herbert Macaulay Way, Yaba", "Mainland", "Ada", zones); err != nil {
 		t.Fatal(err)
 	}
 	z, ok, err := zoneForAddress(ctx, tx, tenant, "3 Commercial Avenue, Yaba", zones)

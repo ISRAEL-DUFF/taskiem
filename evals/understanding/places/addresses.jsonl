@@ -63,3 +63,36 @@
 {"id": "ho-13", "text": "Gwarimpa, Abuja", "want": {"area": "Gwarinpa", "state": "Federal Capital Territory"}, "tags": ["holdout"], "source": "synthetic"}
 {"id": "ho-14", "text": "Yenagoa, Bayelsa", "want": {"area": "Yenagoa", "state": "Bayelsa"}, "tags": ["holdout"], "source": "synthetic"}
 {"id": "ho-15", "text": "Zaria, Kaduna State", "want": {"area": "Zaria", "state": "Kaduna"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "rev-1", "text": "Future Plaza, Lekki", "want": {"area": "Lekki", "state": "Lagos"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-2", "text": "Machine Village, Ojo", "want": {"area": "Ojo", "state": "Lagos"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-3", "text": "Akande Estate, Ikorodu", "want": {"area": "Ikorodu", "state": "Lagos"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-4", "text": "Future Plaza", "want": {}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-5", "text": "5 allen avenue, ankara", "want": {"street": "5 allen avenue"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-6", "text": "7 market road, shinkafa", "want": {"street": "7 market road"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-7", "text": "2 church street, contain", "want": {"street": "2 church street"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-8", "text": "Bursary, behind the school", "want": {"landmark": "behind the school"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-9", "text": "Challenges, near the market", "want": {"landmark": "near the market"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-10", "text": "Tudun Wada, Kano", "want": {"area": "Tudun Wada", "state": "Kano"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-11", "text": "Tudun Wada, Kaduna", "want": {"area": "Tudun Wada", "state": "Kaduna"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-12", "text": "Gudu, Sokoto", "want": {"area": "Gudu", "state": "Sokoto"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-13", "text": "Kaura, Kaduna", "want": {"area": "Kaura", "state": "Kaduna"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-14", "text": "behind central mosque, Dutse", "want": {"area": "Dutse", "state": "Jigawa", "landmark": "behind central mosque"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-15", "text": "Dutse, Abuja", "want": {"area": "Dutse Alhaji", "state": "Federal Capital Territory"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-16", "text": "Sabon Gari, Zaria", "want": {"area": "Sabon Gari", "state": "Kaduna"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-17", "text": "5 allen avenue ikeja", "want": {"street": "5 allen avenue", "area": "Ikeja", "state": "Lagos"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-18", "text": "no 3 bode thomas street surulere lagos", "want": {"street": "no 3 bode thomas street", "area": "Surulere", "state": "Lagos"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-19", "text": "15 bompai road kano", "want": {"street": "15 bompai road", "area": "Kano", "state": "Kano"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-20", "text": "Ikorodu Road", "want": {"street": "Ikorodu Road"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-21", "text": "Ikorodu Road, Ojota", "want": {"street": "Ikorodu Road", "area": "Ojota", "state": "Lagos"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-22", "text": "Plot 123 Cadastral Zone, Wuse 2", "want": {"street": "Plot 123 Cadastral Zone", "area": "Wuse 2", "state": "Federal Capital Territory"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-23", "text": "Flat 4, Block B, 1004 Estate", "want": {"street": "Flat 4, Block B"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-24", "text": "Rumuola, PH", "want": {"area": "Rumuola", "state": "Rivers"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-25", "text": "D-Line, Port Harcourt", "want": {"area": "D-Line", "state": "Rivers"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-26", "text": "Ado, Ekiti", "want": {"area": "Ado Ekiti", "state": "Ekiti"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-27", "text": "Oshogbo", "want": {"area": "Osogbo", "state": "Osun"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-28", "text": "Shagamu, Ogun State", "want": {"area": "Sagamu", "state": "Ogun"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-29", "text": "Samaru, Zaria", "want": {"area": "Samaru", "state": "Kaduna"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-30", "text": "Nasarawa, Kano", "want": {"area": "Nasarawa", "state": "Kano"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-31", "text": "Benin", "want": {"area": "Benin City", "state": "Edo"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-32", "text": "PH", "want": {"area": "Port Harcourt", "state": "Rivers"}, "tags": ["review"], "source": "synthetic"}
+{"id": "rev-33", "text": "Ibadan, Oyo", "want": {"area": "Ibadan", "state": "Oyo"}, "tags": ["review"], "source": "synthetic"}

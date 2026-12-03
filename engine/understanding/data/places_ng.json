@@ -1,5 +1,5 @@
 {
- "about": "Nigeria's 36 states and the FCT, their 774 local government areas (from the npm package nigerian-states-and-lgas 1.0.8, ISC licence, Chinonso Sunday Dimgba; Katsina's name put right), and the areas and towns people write in addresses that are not local governments by name (compiled for Taskiem, to be reviewed; Lagos, Abuja, Port Harcourt, Ibadan and the other big cities first). Used by engine/understanding/places.go.",
+ "about": "Nigeria's 36 states and the FCT, their 774 local government areas (from the npm package nigerian-states-and-lgas 1.0.8, ISC licence, Chinonso Sunday Dimgba; Katsina's name put right), and the areas and towns people write in addresses that are not local governments by name (compiled for Taskiem by hand, reviewed once against each place's local government and to be reviewed by people; Lagos, Abuja, Port Harcourt, Ibadan and the other big cities first). Used by engine/understanding/places.go.",
  "states": [
   {
    "name": "Abia",
@@ -2707,7 +2707,10 @@
   },
   {
    "name": "Osogbo",
-   "state": "Osun"
+   "state": "Osun",
+   "aliases": [
+    "Oshogbo"
+   ]
   },
   {
    "name": "Afijio",
@@ -3592,7 +3595,7 @@
   {
    "name": "Abule Egba",
    "state": "Lagos",
-   "lga": "Agege",
+   "lga": "Alimosho",
    "aliases": [
     "Abule-Egba"
    ]
@@ -3999,7 +4002,7 @@
   {
    "name": "Ajegunle",
    "state": "Lagos",
-   "lga": "Apapa"
+   "lga": "Ajeromi-Ifelodun"
   },
   {
    "name": "Kirikiri",
@@ -4264,7 +4267,7 @@
   {
    "name": "Kubwa",
    "state": "Federal Capital Territory",
-   "lga": "Abuja Municipal Area Council"
+   "lga": "Bwari"
   },
   {
    "name": "Lokogoma",
@@ -4304,7 +4307,7 @@
   {
    "name": "Dawaki",
    "state": "Federal Capital Territory",
-   "lga": "Abuja Municipal Area Council"
+   "lga": "Bwari"
   },
   {
    "name": "Karmo",
@@ -4332,9 +4335,12 @@
    "lga": "Abuja Municipal Area Council"
   },
   {
-   "name": "Dutse",
+   "name": "Dutse Alhaji",
    "state": "Federal Capital Territory",
-   "lga": "Abuja Municipal Area Council"
+   "lga": "Bwari",
+   "aliases": [
+    "Dutse"
+   ]
   },
   {
    "name": "Gaduwa",
@@ -4364,7 +4370,7 @@
   {
    "name": "Mpape",
    "state": "Federal Capital Territory",
-   "lga": "Abuja Municipal Area Council"
+   "lga": "Bwari"
   },
   {
    "name": "Wuse Zone 4",
@@ -4462,7 +4468,7 @@
   {
    "name": "Rumuola",
    "state": "Rivers",
-   "lga": "Port Harcourt"
+   "lga": "Obio/Akpor"
   },
   {
    "name": "Rumuomasi",
@@ -4817,7 +4823,7 @@
   {
    "name": "Sabon Gari",
    "state": "Kano",
-   "lga": "Nasarawa",
+   "lga": "Fagge",
    "aliases": [
     "Sabongari"
    ]
@@ -4976,11 +4982,6 @@
    ]
   },
   {
-   "name": "Benin",
-   "state": "Edo",
-   "lga": "Oredo"
-  },
-  {
    "name": "Ring Road Benin",
    "state": "Edo",
    "lga": "Oredo"
@@ -4993,7 +4994,7 @@
   {
    "name": "Uselu",
    "state": "Edo",
-   "lga": "Oredo"
+   "lga": "Egor"
   },
   {
    "name": "Sapele Road",
@@ -5013,7 +5014,7 @@
   {
    "name": "Ikpoba Hill",
    "state": "Edo",
-   "lga": "Oredo"
+   "lga": "Ikpoba Okha"
   },
   {
    "name": "Oba Market",
@@ -5088,7 +5089,7 @@
   {
    "name": "Sabon Tasha",
    "state": "Kaduna",
-   "lga": "Kaduna South"
+   "lga": "Chikun"
   },
   {
    "name": "Narayi",
@@ -5108,7 +5109,7 @@
   {
    "name": "Samaru",
    "state": "Kaduna",
-   "lga": "Zaria"
+   "lga": "Sabon Gari"
   },
   {
    "name": "Tudun Wada Zaria",
@@ -5261,12 +5262,10 @@
   {
    "name": "Sagamu",
    "state": "Ogun",
-   "lga": "Sagamu"
-  },
-  {
-   "name": "Shagamu",
-   "state": "Ogun",
-   "lga": "Sagamu"
+   "lga": "Sagamu",
+   "aliases": [
+    "Shagamu"
+   ]
   },
   {
    "name": "Owerri",
@@ -5451,12 +5450,12 @@
   {
    "name": "Airport Road Warri",
    "state": "Delta",
-   "lga": "Warri South"
+   "lga": "Uvwie"
   },
   {
    "name": "Ekpan",
    "state": "Delta",
-   "lga": "Warri South"
+   "lga": "Uvwie"
   },
   {
    "name": "Effurun",
@@ -5506,7 +5505,7 @@
   {
    "name": "Main Market Onitsha",
    "state": "Anambra",
-   "lga": "Onitsha South"
+   "lga": "Onitsha North"
   },
   {
    "name": "Fegge",
@@ -5556,7 +5555,10 @@
   {
    "name": "Ariaria Market",
    "state": "Abia",
-   "lga": "Aba South"
+   "lga": "Aba North",
+   "aliases": [
+    "Ariaria International Market"
+   ]
   },
   {
    "name": "Asa Road",
@@ -5581,7 +5583,7 @@
   {
    "name": "Oba Ile",
    "state": "Ondo",
-   "lga": "Akure South"
+   "lga": "Akure North"
   },
   {
    "name": "Ijapo",
@@ -5603,13 +5605,9 @@
    "state": "Ekiti",
    "lga": "Ado Ekiti",
    "aliases": [
-    "Ado-Ekiti"
+    "Ado-Ekiti",
+    "Ado"
    ]
-  },
-  {
-   "name": "Ado",
-   "state": "Ekiti",
-   "lga": "Ado Ekiti"
   },
   {
    "name": "Ajilosun",
@@ -5624,12 +5622,10 @@
   {
    "name": "Osogbo",
    "state": "Osun",
-   "lga": "Osogbo"
-  },
-  {
-   "name": "Oshogbo",
-   "state": "Osun",
-   "lga": "Osogbo"
+   "lga": "Osogbo",
+   "aliases": [
+    "Oshogbo"
+   ]
   },
   {
    "name": "Oke Fia",
@@ -5716,11 +5712,6 @@
   },
   {
    "name": "Tunga",
-   "state": "Niger",
-   "lga": "Chanchaga"
-  },
-  {
-   "name": "Bosso",
    "state": "Niger",
    "lga": "Chanchaga"
   },
@@ -5903,6 +5894,24 @@
    "name": "Okaka",
    "state": "Bayelsa",
    "lga": "Yenagoa"
+  },
+  {
+   "name": "Sabon Gari",
+   "state": "Kaduna",
+   "lga": "Sabon Gari",
+   "aliases": [
+    "Sabongari"
+   ]
+  },
+  {
+   "name": "Port Harcourt",
+   "state": "Rivers",
+   "lga": "Port Harcourt",
+   "aliases": [
+    "PH",
+    "Port-Harcourt",
+    "Portharcourt"
+   ]
   }
  ]
 }

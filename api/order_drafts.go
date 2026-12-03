@@ -804,13 +804,7 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		if c.Op == "choose" && c.Line >= 0 && c.Line < len(d.body.Lines) && d.body.Lines[c.Line].ItemID == "" && d.body.Lines[c.Line].Ask == nil {
 			learn = lineThingWords(d.body.Lines[c.Line].Said)
 		}
-		// A delivery area picked for an address read to a place: kept for
-		// that place.
-		if c.Op == "details" && c.Zone != nil && *c.Zone != "" && *c.Zone != d.body.Zone {
-			if err := learnZone(ctx, tx, p.TenantID, d.body.Address, *c.Zone, p.Actor()); err != nil {
-				return err
-			}
-		}
+		before := d.body
 		// How many, for a line said in another unit than its item is sold
 		// by: how big that unit is, learnt from the answer.
 		if c.Op == "quantity" && c.Line >= 0 && c.Line < len(d.body.Lines) {
@@ -819,6 +813,12 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := applyDraftChange(&d.body, c, items); err != nil {
+			return err
+		}
+		// A delivery area picked for the address (as it is now): kept for
+		// its place; an address changed under the area the reader picked:
+		// its own area and fee (order_zones.go).
+		if err := draftZoneChange(ctx, tx, p.TenantID, &d.body, before, c, p.Actor()); err != nil {
 			return err
 		}
 		if learn != "" {
