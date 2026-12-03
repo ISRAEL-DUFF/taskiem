@@ -79,6 +79,8 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	r.Get("/schools/results/classes", s.listResultsClasses)
 	r.Get("/schools/results/terms/{term}/classes/{class}", s.getClassResult)
 	r.Get("/schools/results/terms/{term}/classes/{class}/template", s.getResultsTemplate)
+	// Worked-out results (R3): one student's term, for those who see the whole class.
+	r.Get("/schools/results/terms/{term}/classes/{class}/students/{student}", s.getStudentTerm)
 	r.With(s.tenantWide).Post("/schools/results/terms/{term}/classes/{class}/sheets", s.postResultsSheet)
 }
 
@@ -125,6 +127,24 @@ func (s *Server) getClassResult(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	switch r.URL.Query().Get("format") {
+	case "":
+	case "csv":
+		var t schools.Template
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			var err error
+			t, err = s.schoolsSvc().ClassResultsCSV(r.Context(), tx, principalFrom(r.Context()).TenantID, term, class, resultsViewer(r))
+			return resultsErr(err)
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		sendFile(w, t)
+		return
+	default:
+		s.fail(w, r, fmt.Errorf("%w: format is csv", errBadRequest))
+		return
+	}
 	var x schools.ClassResult
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
@@ -166,10 +186,38 @@ func (s *Server) getResultsTemplate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	sendFile(w, t)
+}
+
+// sendFile answers a made file to download.
+func sendFile(w http.ResponseWriter, t schools.Template) {
 	w.Header().Set("Content-Type", t.ContentType)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+t.Name+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(t.Body)
+}
+
+func (s *Server) getStudentTerm(w http.ResponseWriter, r *http.Request) {
+	term, class, err := termClass(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	student, err := pathID(r, "student")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var x schools.StudentTerm
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		x, err = s.schoolsSvc().StudentTermOf(r.Context(), tx, principalFrom(r.Context()).TenantID, term, class, student, resultsViewer(r))
+		return resultsErr(err)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
 }
 
 // postResultsSheet serves POST .../sheets: {file_name, file (base64),

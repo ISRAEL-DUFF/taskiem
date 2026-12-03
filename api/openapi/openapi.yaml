@@ -3957,7 +3957,7 @@ paths:
       tags:
       - Schools
       summary: A class's results for a term
-      description: Its subjects, each in (who brought its scores in, and when) or waiting, and the sheets brought in. For those who set results up or check them, and the class's own teachers (403 for anyone else).
+      description: Its subjects, each in (who brought its scores in, and when) or waiting, the sheets brought in, and the results worked out from the scores in so far (each student's subjects, average and position; each subject's summary). For those who set results up or check them, and the class's own teachers (403 for anyone else); a subject teacher who is not the class teacher gets `view` `subjects` and their own subjects' scores only. `?format=csv` answers the class's results as a file, for those who see the whole class.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -3973,6 +3973,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - csv
       responses:
         '200':
           description: The class's results
@@ -3980,6 +3986,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClassResult'
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/students/{student}:
+    get:
+      operationId: getStudentTerm
+      tags:
+      - Schools
+      summary: One student's results for a term
+      description: Their subjects (each assessment's score, the total, grade and position in the subject), average and position in the class, the days present, the class teacher's comment and ratings, the students before and after them, and at the session's last term the session's figures. For those who see the whole class (403 for a subject teacher).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The student's term
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentTerm'
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/results/terms/{term}/classes/{class}/template:
@@ -51034,6 +51079,258 @@ components:
           type: integer
         new:
           type: boolean
+    SubjectScore:
+      type: object
+      description: One student's result in one subject. A null score is blank (on the exam, ABS).
+      required: [subject_id, name, scores, total, grade, word, passed, missed_exam, counted]
+      properties:
+        subject_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        scores:
+          type: array
+          items:
+            type: ['number', 'null']
+        total:
+          type: number
+        grade:
+          type: string
+        word:
+          type: string
+        passed:
+          type: boolean
+        missed_exam:
+          type: boolean
+        counted:
+          type: boolean
+          description: false when a missed exam leaves the subject out of the average
+        position:
+          type: integer
+          description: in the subject; left out when positions are not shown
+    StudentResult:
+      type: object
+      required: [student_id, name, admission_number, subjects, taken, counted, passed, total, average, grades, missed_exam]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        admission_number:
+          type: string
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectScore'
+        taken:
+          type: integer
+        counted:
+          type: integer
+        passed:
+          type: integer
+        total:
+          type: number
+        average:
+          type: ['number', 'null']
+        position:
+          type: integer
+        tied:
+          type: boolean
+        grades:
+          type: array
+          items:
+            type: object
+            required: [grade, 'n']
+            properties:
+              grade:
+                type: string
+              'n':
+                type: integer
+        missed_exam:
+          type: array
+          items:
+            type: string
+    SubjectSummary:
+      type: object
+      required: [subject_id, name, students, average, highest, lowest, passed]
+      properties:
+        subject_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        students:
+          type: integer
+        average:
+          type: ['number', 'null']
+        highest:
+          type: ['number', 'null']
+        lowest:
+          type: ['number', 'null']
+        passed:
+          type: integer
+    ClassScores:
+      type: object
+      description: A class's term worked out from its scores (never stored).
+      required: [assessments, pass_mark, positions, average, ranked, passed_all, missed_exam, students, subjects]
+      properties:
+        assessments:
+          type: array
+          items:
+            type: object
+            required: [name, max]
+            properties:
+              name:
+                type: string
+              max:
+                type: integer
+        pass_mark:
+          type: integer
+        positions:
+          type: boolean
+        average:
+          type: ['number', 'null']
+        ranked:
+          type: integer
+        passed_all:
+          type: integer
+        missed_exam:
+          type: integer
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentResult'
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectSummary'
+    StudentTerm:
+      type: object
+      required: [term, class_id, class, result, of, assessments, scale, pass_mark, positions, missed_exam_counts, record, prev, next, session]
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        result:
+          $ref: '#/components/schemas/StudentResult'
+        of:
+          type: integer
+        assessments:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              max:
+                type: integer
+        scale:
+          type: array
+          items:
+            type: object
+            properties:
+              from:
+                type: integer
+              to:
+                type: integer
+              grade:
+                type: string
+              word:
+                type: string
+        pass_mark:
+          type: integer
+        positions:
+          type: boolean
+        missed_exam_counts:
+          type: string
+          enum: [absent, zero]
+        record:
+          type: object
+          required: [days_present, days_open, comment, class_teacher, ratings]
+          properties:
+            days_present:
+              type: ['integer', 'null']
+            days_open:
+              type: ['integer', 'null']
+            comment:
+              type: string
+            class_teacher:
+              type: string
+            ratings:
+              type: array
+              items:
+                type: object
+                required: [name, value]
+                properties:
+                  name:
+                    type: string
+                  value:
+                    type: integer
+        prev:
+          oneOf:
+          - $ref: '#/components/schemas/StudentLink'
+          - type: 'null'
+        next:
+          oneOf:
+          - $ref: '#/components/schemas/StudentLink'
+          - type: 'null'
+        session:
+          description: At the session's last term, the session's figures; null otherwise.
+          oneOf:
+          - type: 'null'
+          - type: object
+            required: [terms, averages, subjects, average, of]
+            properties:
+              terms:
+                type: array
+                items:
+                  type: string
+              averages:
+                type: array
+                items:
+                  type: ['number', 'null']
+              subjects:
+                type: array
+                items:
+                  type: object
+                  required: [subject_id, name, totals, missed_exam, average]
+                  properties:
+                    subject_id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    totals:
+                      type: array
+                      items:
+                        type: ['number', 'null']
+                    missed_exam:
+                      type: array
+                      items:
+                        type: boolean
+                    average:
+                      type: ['number', 'null']
+              average:
+                type: ['number', 'null']
+              position:
+                type: integer
+              of:
+                type: integer
+    StudentLink:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     ClassResult:
       type: object
       required:
@@ -51046,6 +51343,8 @@ components:
       - subjects
       - uploads
       - may_upload_class
+      - view
+      - results
       properties:
         term:
           $ref: '#/components/schemas/ResultTerm'
@@ -51066,6 +51365,14 @@ components:
           type: integer
         may_upload_class:
           type: boolean
+        view:
+          type: string
+          enum:
+          - class
+          - subjects
+          description: class (the whole class) or subjects (a subject teacher's own subjects only)
+        results:
+          $ref: '#/components/schemas/ClassScores'
         subjects:
           type: array
           items:

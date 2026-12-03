@@ -20,14 +20,21 @@ import {
   base64Of,
   classLine,
   namesLine,
+  num,
+  ordinal,
+  pct,
   planChanges,
+  scoresLine,
+  studentLine,
   problemsTitle,
   templateName,
   termLabel,
   uploadChanges,
   uploadTitle,
   type ClassResult,
+  type ResultTerm,
   type ResultsTerm,
+  type StudentResult,
   type SheetPlan,
   type SheetProblem,
   type SubjectSheet,
@@ -126,84 +133,16 @@ export function SchoolResultsClass() {
       </>
     );
   }
-  const mine = c.subjects.filter((s) => s.may_upload);
-  const mayUpload = c.may_upload_class || mine.length > 0;
-  const waiting = c.subjects.filter((s) => !s.in).map((s) => s.name);
-  const first = c.may_upload_class ? "" : (mine[0]?.subject_id ?? "");
-  const pct = c.subjects.length === 0 ? 0 : Math.round((c.in / c.subjects.length) * 100);
   return (
     <>
       <p className="crumbs">
         <Link to={`/schools/results?term=${c.term.id}`}>Results</Link>
       </p>
-      <PageHeader
-        title={c.class}
-        actions={
-          mayUpload && (
-            <>
-              <button type="button" onClick={() => setDownload(first)}>
-                Download template
-              </button>
-              <button type="button" className="primary" onClick={() => setUpload(first)}>
-                Upload a sheet
-              </button>
-            </>
-          )
-        }
-      />
-      <section className="hero" aria-label={`${c.class} scores`} data-testid="results-hero">
-        <div className="hero-top">
-          <span className="hero-label">{termLabel(c.term)}</span>
-          <span className="hero-tag">{STATE_WORDS[c.state].label}</span>
-        </div>
-        <div className="hero-amount words" data-testid="results-in">
-          {c.subjects.length === 0 ? "No subjects yet" : `${c.in} of ${c.subjects.length} ${c.subjects.length === 1 ? "subject" : "subjects"} in`}
-        </div>
-        <p className="hero-sub">
-          {c.students === 1 ? "1 student" : `${c.students} students`}
-          {c.in > 0 && waiting.length > 0 && ` · ${namesLine(waiting)} waiting`}
-        </p>
-        {c.subjects.length > 0 && (
-          <div className="hero-bar" role="img" aria-label={`${pct}% of subjects in`}>
-            <span style={{ width: `${pct}%` }} />
-          </div>
-        )}
-      </section>
-
-      <section className="card" aria-labelledby="results-subjects">
-        <h2 id="results-subjects">Subjects</h2>
-        {c.subjects.length === 0 ? (
-          <EmptyState icon="schools" action={full ? <Link to="/schools/results/setup">Set up the class's subjects</Link> : undefined}>
-            {c.class} has no subjects for this session yet.
-          </EmptyState>
-        ) : (
-          <Items label="Subjects">
-            {c.subjects.map((s) => (
-              <SubjectRow key={s.subject_id} s={s} onDownload={() => setDownload(s.subject_id)} onUpload={() => setUpload(s.subject_id)} />
-            ))}
-          </Items>
-        )}
-      </section>
-
-      <section className="card" aria-labelledby="results-uploads">
-        <h2 id="results-uploads">Uploads</h2>
-        {c.uploads.length === 0 ? (
-          <p className="hint">No sheets uploaded for {termLabel(c.term)} yet.</p>
-        ) : (
-          <Items label="Uploads">
-            {c.uploads.map((u) => (
-              <Row
-                key={u.id}
-                icon="arrow-up"
-                testid="results-upload"
-                title={uploadTitle(u)}
-                sub={<span className="sub">{[u.by, fmtTime(u.at), u.file_name, uploadChanges(u.changes)].join(" · ")}</span>}
-              />
-            ))}
-          </Items>
-        )}
-      </section>
-
+      {c.view === "subjects" ? (
+        <SubjectView c={c} onDownload={setDownload} onUpload={setUpload} />
+      ) : (
+        <ClassView c={c} base={base} full={full} onDownload={setDownload} onUpload={setUpload} />
+      )}
       {download !== undefined && <TemplateModal c={c} start={download} onClose={() => setDownload(undefined)} />}
       {upload !== undefined && (
         <UploadModal
@@ -219,6 +158,350 @@ export function SchoolResultsClass() {
       )}
     </>
   );
+}
+
+type Open = (sheet: string) => void;
+
+/** The class's page for those who see the whole class. */
+function ClassView({ c, base, full, onDownload, onUpload }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open }) {
+  const [history, setHistory] = useState(false);
+  const act = useAction();
+  const r = c.results;
+  const mine = c.subjects.filter((s) => s.may_upload);
+  const mayUpload = c.may_upload_class || mine.length > 0;
+  const waiting = c.subjects.filter((s) => !s.in).map((s) => s.name);
+  const first = c.may_upload_class ? "" : (mine[0]?.subject_id ?? "");
+  const worked = r.students.some((s) => s.taken > 0);
+  const done = c.state === "ready" && r.average != null;
+  const share = c.subjects.length === 0 ? 0 : Math.round((c.in / c.subjects.length) * 100);
+  const top = r.students.find((s) => s.average != null);
+  let low: StudentResult | undefined;
+  for (const s of r.students) if (s.average != null && (!low || (s.average ?? 0) < (low.average ?? 0))) low = s;
+  return (
+    <>
+      <PageHeader
+        title={c.class}
+        actions={
+          <>
+            {worked && (
+              <button
+                type="button"
+                disabled={act.busy}
+                onClick={() =>
+                  void act.run(async () => {
+                    saveFile(await getBlob(`${base}?format=csv`), resultsFileName(c.class, c.term));
+                  }, "Results downloaded")
+                }
+              >
+                Download results
+              </button>
+            )}
+            {mayUpload && (
+              <>
+                <button type="button" onClick={() => onDownload(first)}>
+                  Download template
+                </button>
+                <button type="button" className="primary" onClick={() => onUpload(first)}>
+                  Upload a sheet
+                </button>
+              </>
+            )}
+          </>
+        }
+      />
+      <ErrorBox error={act.error} />
+      <section className="hero" aria-label={`${c.class} results`} data-testid="results-hero">
+        <div className="hero-top">
+          <span className="hero-label">{termLabel(c.term)}</span>
+          <span className="hero-tag">{STATE_WORDS[c.state].label}</span>
+        </div>
+        {done ? (
+          <>
+            <div className="hero-amount words" data-testid="results-average">
+              {pct(r.average ?? 0)} class average
+            </div>
+            <p className="hero-sub">
+              {c.students === 1 ? "1 student" : `${c.students} students`} · all {c.subjects.length === 1 ? "1 subject" : `${c.subjects.length} subjects`} in ·{" "}
+              {r.passed_all} passed every subject
+            </p>
+            <dl className="hero-foot results-foot">
+              {top && (
+                <div>
+                  <dt>Top</dt>
+                  <dd className="hero-foot-words">
+                    {top.name}, {pct(top.average ?? 0)}
+                  </dd>
+                </div>
+              )}
+              {low && (
+                <div>
+                  <dt>Lowest</dt>
+                  <dd>{pct(low.average ?? 0)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Missed an exam</dt>
+                <dd>{r.missed_exam === 1 ? "1 student" : r.missed_exam === 0 ? "No one" : `${r.missed_exam} students`}</dd>
+              </div>
+            </dl>
+          </>
+        ) : (
+          <>
+            <div className="hero-amount words" data-testid="results-in">
+              {c.subjects.length === 0 ? "No subjects yet" : `${c.in} of ${c.subjects.length} ${c.subjects.length === 1 ? "subject" : "subjects"} in`}
+            </div>
+            <p className="hero-sub">
+              {c.students === 1 ? "1 student" : `${c.students} students`}
+              {c.in > 0 && waiting.length > 0 && ` · ${namesLine(waiting)} waiting`}
+            </p>
+            {c.subjects.length > 0 && (
+              <div className="hero-bar" role="img" aria-label={`${share}% of subjects in`}>
+                <span style={{ width: `${share}%` }} />
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {worked && <StudentsCard c={c} />}
+      {worked && (
+        <section className="card" aria-labelledby="results-summary">
+          <h2 id="results-summary">Subjects</h2>
+          <div className="results-table" tabIndex={0} role="region" aria-label="Each subject across the class">
+            <table className="results-figures">
+              <thead>
+                <tr>
+                  <th scope="col">Subject</th>
+                  <th scope="col">Average</th>
+                  <th scope="col">Highest</th>
+                  <th scope="col">Lowest</th>
+                  <th scope="col">Passed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.subjects.map((x) => {
+                  const weak = x.students > 0 && x.passed * 2 < x.students;
+                  return (
+                    <tr key={x.subject_id} data-testid="results-summary-row">
+                      <th scope="row">{x.name}</th>
+                      <td className={weak ? "results-weak" : undefined}>{x.average == null ? "—" : x.average.toFixed(1)}</td>
+                      <td>{x.highest == null ? "—" : num(x.highest)}</td>
+                      <td>{x.lowest == null ? "—" : num(x.lowest)}</td>
+                      <td className={weak ? "results-weak" : undefined}>{x.students === 0 ? "—" : `${x.passed} of ${x.students}`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">Passed: a total of {r.pass_mark} or more, the school's pass mark.</p>
+        </section>
+      )}
+
+      <section className="card" aria-labelledby="results-subjects">
+        <div className="results-head">
+          <h2 id="results-subjects">{worked ? "Sheets" : "Subjects"}</h2>
+          {worked && c.uploads.length > 0 && (
+            <button type="button" className="small" aria-expanded={history} onClick={() => setHistory(!history)}>
+              Upload history
+            </button>
+          )}
+        </div>
+        {c.subjects.length === 0 ? (
+          <EmptyState icon="schools" action={full ? <Link to="/schools/results/setup">Set up the class's subjects</Link> : undefined}>
+            {c.class} has no subjects for this session yet.
+          </EmptyState>
+        ) : (
+          <Items label="Subjects">
+            {c.subjects.map((s) => (
+              <SubjectRow key={s.subject_id} s={s} onDownload={() => onDownload(s.subject_id)} onUpload={() => onUpload(s.subject_id)} />
+            ))}
+          </Items>
+        )}
+      </section>
+
+      {(!worked || history) && (
+        <section className="card" aria-labelledby="results-uploads">
+          <h2 id="results-uploads">Uploads</h2>
+          {c.uploads.length === 0 ? (
+            <p className="hint">No sheets uploaded for {termLabel(c.term)} yet.</p>
+          ) : (
+            <Items label="Uploads">
+              {c.uploads.map((u) => (
+                <Row
+                  key={u.id}
+                  icon="arrow-up"
+                  testid="results-upload"
+                  title={uploadTitle(u)}
+                  sub={<span className="sub">{[u.by, fmtTime(u.at), u.file_name, uploadChanges(u.changes)].join(" · ")}</span>}
+                />
+              ))}
+            </Items>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+const FIRST = 8;
+
+/** The class's students, ranked, each opening their own page. */
+function StudentsCard({ c }: { c: ClassResult }) {
+  const r = c.results;
+  const [q, setQ] = useState("");
+  const [all, setAll] = useState(false);
+  const needle = q.trim().toLowerCase();
+  const found = needle ? r.students.filter((s) => s.name.toLowerCase().includes(needle) || s.admission_number.toLowerCase().includes(needle)) : r.students;
+  const shown = needle || all ? found : found.slice(0, FIRST);
+  return (
+    <section className="card" aria-labelledby="results-students">
+      <div className="results-head">
+        <h2 id="results-students">Students</h2>
+        <input type="search" className="results-find" aria-label="Find a student" placeholder="Find a student" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {shown.length === 0 ? (
+        <p className="hint">No student in {c.class} matches “{q}”.</p>
+      ) : (
+        <Items label="Students">
+          {shown.map((s) => (
+            <Item
+              key={s.student_id}
+              to={`/schools/results/${c.term.id}/${c.class_id}/${s.student_id}`}
+              icon="members"
+              letter={s.position ? ordinal(s.position) : s.name.slice(0, 1).toUpperCase()}
+              title={
+                <>
+                  {s.position ? <span className="sr-only">{ordinal(s.position)}: </span> : null}
+                  {s.name}
+                </>
+              }
+              side={s.average == null ? "—" : pct(s.average)}
+              sub={<span data-testid="results-student-line">{studentLine(s)}</span>}
+              testid="results-student"
+            />
+          ))}
+          {!needle && !all && found.length > FIRST && (
+            <li>
+              <button type="button" className="results-all" onClick={() => setAll(true)}>
+                Show all {found.length} students
+              </button>
+            </li>
+          )}
+        </Items>
+      )}
+    </section>
+  );
+}
+
+/** A subject teacher's page: their own subjects' scores only. */
+function SubjectView({ c, onDownload, onUpload }: { c: ClassResult; onDownload: Open; onUpload: Open }) {
+  const r = c.results;
+  const mine = c.subjects.filter((s) => s.may_upload);
+  const [sid, setSid] = useState(mine[0]?.subject_id ?? "");
+  const sub = c.subjects.find((s) => s.subject_id === sid);
+  const sm = r.subjects.find((x) => x.subject_id === sid);
+  if (!sub) {
+    return (
+      <>
+        <PageHeader title={c.class} />
+        <EmptyState icon="schools">You are not named for a subject in {c.class} this session.</EmptyState>
+      </>
+    );
+  }
+  const rows = r.students
+    .map((s) => ({ s, x: s.subjects.find((x) => x.subject_id === sid) }))
+    .sort((a, b) => {
+      if (!a.x !== !b.x) return a.x ? -1 : 1;
+      const pa = a.x?.position ?? 0;
+      const pb = b.x?.position ?? 0;
+      if (pa && pb && pa !== pb) return pa - pb;
+      if (!pa !== !pb) return pa ? -1 : 1;
+      return a.s.name.localeCompare(b.s.name);
+    });
+  const missed = rows.filter((x) => x.x?.missed_exam).length;
+  return (
+    <>
+      <PageHeader
+        title={`${c.class} · ${sub.name}`}
+        actions={
+          <>
+            <button type="button" onClick={() => onDownload(sid)}>
+              Template
+            </button>
+            <button type="button" className="primary" onClick={() => onUpload(sid)}>
+              {sub.in ? "Upload again" : "Upload its sheet"}
+            </button>
+          </>
+        }
+      />
+      {mine.length > 1 && (
+        <Field label="Subject">
+          <select value={sid} onChange={(e) => setSid(e.target.value)}>
+            {mine.map((s) => (
+              <option key={s.subject_id} value={s.subject_id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <section className="hero" aria-label={`${sub.name} in ${c.class}`} data-testid="results-hero">
+        <div className="hero-top">
+          <span className="hero-label">{termLabel(c.term)}</span>
+          <span className="hero-tag">{sub.in ? "In" : "Waiting"}</span>
+        </div>
+        <div className="hero-amount words" data-testid="results-subject-average">
+          {sm?.average != null ? `${sm.average.toFixed(1)} class average` : "No scores yet"}
+        </div>
+        <p className="hero-sub">
+          {c.students === 1 ? "1 student" : `${c.students} students`}
+          {sm && sm.students > 0 && ` · ${sm.passed} passed · highest ${num(sm.highest ?? 0)}, lowest ${num(sm.lowest ?? 0)}`}
+        </p>
+        {sub.in && (
+          <dl className="hero-foot">
+            <div>
+              <dt>Uploaded</dt>
+              <dd className="hero-foot-words">{[sub.by, sub.at ? fmtTime(sub.at) : ""].filter(Boolean).join(", ")}</dd>
+            </div>
+            <div>
+              <dt>Missed the exam</dt>
+              <dd>{missed === 0 ? "No one" : missed === 1 ? "1 student" : `${missed} students`}</dd>
+            </div>
+          </dl>
+        )}
+      </section>
+      <section className="card" aria-labelledby="results-students">
+        <h2 id="results-students">Students</h2>
+        <Items label="Students">
+          {rows.map(({ s, x }) => (
+            <Row
+              key={s.student_id}
+              word={x?.position ? ordinal(x.position) : undefined}
+              letter={s.name}
+              title={
+                <>
+                  {x?.position ? <span className="sr-only">{ordinal(x.position)}: </span> : null}
+                  {s.name}
+                </>
+              }
+              side={<span className="item-figure">{x ? `${num(x.total)} ${x.missed_exam && !x.counted ? "ABS" : x.grade}` : "—"}</span>}
+              sub={<span className="sub">{x ? scoresLine(x, r.assessments) : "No score yet"}</span>}
+              testid="results-student"
+            />
+          ))}
+        </Items>
+      </section>
+      <p className="hint">
+        You teach {namesLine(mine.map((s) => s.name))} in {c.class}, so you see {mine.length === 1 ? "its" : "their"} scores only. The class teacher and those who set results up see the whole class.
+      </p>
+    </>
+  );
+}
+
+/** The class's results file name, as the server names it. */
+function resultsFileName(cls: string, term: ResultTerm): string {
+  return templateName(cls, null, term, "csv").replace(/\.csv$/, "-results.csv");
 }
 
 function SubjectRow({ s, onDownload, onUpload }: { s: SubjectSheet; onDownload: () => void; onUpload: () => void }) {

@@ -306,9 +306,11 @@ export function Items({ label, children }: { label?: string; children: ReactNode
 
 /** One row of Items. `tone` tints the icon: warn (amber), danger, ok, info, or the brand's.
  * `side` sits at the end of the title line (an amount, a time); `sideSub` under the text (a status). */
-export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid, className }: {
+export function Item({ to, icon, letter, tone, title, sub, side, sideSub, extra, testid, className }: {
   to: string;
   icon: string;
+  /** A short word in the icon's place (a position: 1st). */
+  letter?: string;
   tone?: "warn" | "danger" | "ok" | "info" | "muted";
   title: ReactNode;
   sub?: ReactNode;
@@ -321,8 +323,8 @@ export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid,
   return (
     <li className={className} data-testid={testid}>
       <Link className="item" to={to}>
-        <span className={tone ? `list-icon ${tone}` : "list-icon"}>
-          <Icon name={icon} />
+        <span className={(tone ? `list-icon ${tone}` : "list-icon") + (letter ? " word" : "")} aria-hidden={letter ? true : undefined}>
+          {letter ?? <Icon name={icon} />}
         </span>
         <span className="grow">
           <span className="item-top">
@@ -342,9 +344,11 @@ export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid,
 /** One row of Items with its own buttons instead of a link (a member, a
  * channel, a key): an icon or a letter on a tint, a title with something
  * at its end, lines under it, and the actions under those. */
-export function Row({ icon, letter, image, tone, title, side, sub, children, testid, className, attrs }: {
+export function Row({ icon, letter, word, image, tone, title, side, sub, children, testid, className, attrs }: {
   icon?: string;
   letter?: string;
+  /** A short word in the icon's place (a position: 1st). */
+  word?: string;
   /** A photo, in the icon's place (an item's picture). */
   image?: string;
   tone?: "warn" | "danger" | "ok" | "info" | "muted";
@@ -359,8 +363,8 @@ export function Row({ icon, letter, image, tone, title, side, sub, children, tes
 }) {
   return (
     <li className={className ? `act-row ${className}` : "act-row"} data-testid={testid} {...attrs}>
-      <span className={tone ? `list-icon ${tone}` : "list-icon"} aria-hidden="true">
-        {image ? <RowImage src={image} fallback={icon ?? "more"} /> : letter ? letter.slice(0, 1).toUpperCase() : <Icon name={icon ?? "more"} />}
+      <span className={(tone ? `list-icon ${tone}` : "list-icon") + (word ? " word" : "")} aria-hidden="true">
+        {image ? <RowImage src={image} fallback={icon ?? "more"} /> : word ? word : letter ? letter.slice(0, 1).toUpperCase() : <Icon name={icon ?? "more"} />}
       </span>
       <div className="grow">
         <div className="item-top">

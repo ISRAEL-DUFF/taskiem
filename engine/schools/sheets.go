@@ -385,29 +385,20 @@ type ClassResult struct {
 	Subjects       []SubjectSheet `json:"subjects"`
 	Uploads        []SheetUpload  `json:"uploads"`
 	MayUploadClass bool           `json:"may_upload_class"`
+	// View is class (the whole class) or subjects (a subject teacher's
+	// own); Results are worked out from the scores in so far.
+	View    string       `json:"view"`
+	Results *ClassScores `json:"results"`
 }
 
 // ClassResultOf is a class's results page: for those who set results up or
 // check them, and the class's own teachers.
 func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, class uuid.UUID, v Viewer) (ClassResult, error) {
-	if err := need(ctx, tx, tenant); err != nil {
-		return ClassResult{}, err
-	}
-	t, err := resultTerm(ctx, tx, tenant, &termID)
+	c, err := s.workClass(ctx, tx, tenant, termID, class, v)
 	if err != nil {
 		return ClassResult{}, err
 	}
-	cs, err := s.ClassSubjectsOf(ctx, tx, tenant, class, &t.SessionID)
-	if err != nil {
-		return ClassResult{}, err
-	}
-	who, err := teachingOf(ctx, tx, tenant, class, t.SessionID, v.UserID)
-	if err != nil {
-		return ClassResult{}, err
-	}
-	if !v.Manage && !v.Approve && !who.any() {
-		return ClassResult{}, ErrNotYours
-	}
+	t, cs, who := c.term, c.cs, c.who
 	out := ClassResult{Term: t, ClassID: class, Class: cs.Class, Subjects: []SubjectSheet{}, Uploads: []SheetUpload{}, MayUploadClass: v.Manage}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM school_enrollments WHERE tenant_id = $1 AND term_id = $2 AND class_id = $3`, tenant, t.ID, class).Scan(&out.Students); err != nil {
 		return out, err
@@ -426,6 +417,7 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		out.Subjects = append(out.Subjects, x)
 	}
 	out.State = stateOf(out.In, len(cs.Subjects))
+	out.View, out.Results = c.scores(v)
 	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes,
 			ARRAY(SELECT x.name FROM unnest(u.subjects) WITH ORDINALITY AS a(s, n) JOIN school_subjects x ON x.id = a.s ORDER BY a.n)
 		FROM school_score_uploads u LEFT JOIN school_subjects sub ON sub.id = u.subject_id LEFT JOIN users us ON us.id = u.uploaded_by_user

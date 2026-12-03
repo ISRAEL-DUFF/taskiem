@@ -2872,3 +2872,33 @@ dl.sheet-plan dd { color: var(--muted); overflow-wrap: anywhere; }
 .sheet-read h3 { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
 .sheet-read ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .badge.results-state { text-transform: none; }
+/* Results: positions in a row's icon, the figures tables (pages/SchoolResults*.tsx). */
+.list-icon.word { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.results-find { max-width: 240px; flex: 1 1 160px; }
+.results-all { width: 100%; border: 0; border-radius: 0; background: none; color: var(--accent); font-weight: 600; justify-content: flex-start; padding: 12px 16px; }
+.results-table { overflow-x: auto; margin-top: 4px; border-radius: var(--radius); }
+.results-table:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+table.results-figures { font-size: 14px; }
+table.results-figures th, table.results-figures td { padding: 9px 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.results-figures th:first-child, table.results-figures td:first-child { text-align: left; }
+table.results-figures tbody th { font-weight: 600; }
+table.results-figures tfoot td, table.results-figures tfoot th { font-weight: 700; }
+.results-weak { color: var(--danger); }
+.results-abs { color: var(--warn); font-weight: 600; }
+.results-foot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 560px) { .results-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.results-grade { font-weight: 600; }
+.results-narrow { display: none; list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.results-narrow li { padding: 11px 14px; border-top: 1px solid var(--border); display: grid; gap: 2px; }
+.results-narrow li:first-child { border-top: 0; }
+.results-narrow .item-figure { font-weight: 700; font-variant-numeric: tabular-nums; }
+.results-narrow .sub { font-size: 12.5px; color: var(--muted); }
+dl.student-record dt { min-width: 0; }
+@media (max-width: 640px) {
+  .results-wide { display: none; }
+  .results-narrow { display: block; }
+  dl.student-record { grid-template-columns: 1fr; }
+  dl.student-record dd { border-top: 0; padding-top: 0; }
+}
+table.results-figures tbody th, table.results-figures tfoot th { background: none; color: var(--text); text-transform: none; letter-spacing: 0; font-size: 14px; }
+@media (max-width: 640px) { table.results-figures th, table.results-figures td { padding: 8px 8px; } }

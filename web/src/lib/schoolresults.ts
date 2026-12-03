@@ -235,6 +235,83 @@ export interface SheetUpload {
   changes: SubjectChange[];
 }
 
+export interface SubjectScore {
+  subject_id: string;
+  name: string;
+  /** By assessment; null is blank (ABS on the exam). */
+  scores: (number | null)[];
+  total: number;
+  grade: string;
+  word: string;
+  passed: boolean;
+  missed_exam: boolean;
+  /** False when a missed exam leaves the subject out of the average. */
+  counted: boolean;
+  position?: number;
+}
+
+export interface StudentResult {
+  student_id: string;
+  name: string;
+  admission_number: string;
+  subjects: SubjectScore[];
+  taken: number;
+  counted: number;
+  passed: number;
+  total: number;
+  average: number | null;
+  position?: number;
+  tied?: boolean;
+  grades: { grade: string; n: number }[];
+  missed_exam: string[];
+}
+
+export interface SubjectSummary {
+  subject_id: string;
+  name: string;
+  students: number;
+  average: number | null;
+  highest: number | null;
+  lowest: number | null;
+  passed: number;
+}
+
+export interface ClassScores {
+  assessments: ResultsAssessment[];
+  pass_mark: number;
+  positions: boolean;
+  average: number | null;
+  ranked: number;
+  passed_all: number;
+  missed_exam: number;
+  students: StudentResult[];
+  subjects: SubjectSummary[];
+}
+
+export interface StudentTerm {
+  term: ResultTerm;
+  class_id: string;
+  class: string;
+  result: StudentResult;
+  of: number;
+  assessments: ResultsAssessment[];
+  scale: ResultsBand[];
+  pass_mark: number;
+  positions: boolean;
+  missed_exam_counts: MissedExam;
+  record: { days_present: number | null; days_open: number | null; comment: string; class_teacher: string; ratings: { name: string; value: number }[] };
+  prev: { id: string; name: string } | null;
+  next: { id: string; name: string } | null;
+  session: {
+    terms: string[];
+    averages: (number | null)[];
+    subjects: { subject_id: string; name: string; totals: (number | null)[]; missed_exam: boolean[]; average: number | null }[];
+    average: number | null;
+    position?: number;
+    of: number;
+  } | null;
+}
+
 export interface ClassResult {
   term: ResultTerm;
   class_id: string;
@@ -245,6 +322,9 @@ export interface ClassResult {
   subjects: SubjectSheet[];
   uploads: SheetUpload[];
   may_upload_class: boolean;
+  /** class: the whole class; subjects: a subject teacher's own subjects only. */
+  view: "class" | "subjects";
+  results: ClassScores;
 }
 
 export interface SheetProblem {
@@ -352,3 +432,60 @@ export function base64Of(dataURL: string): string {
   const at = dataURL.indexOf(",");
   return at < 0 ? "" : dataURL.slice(at + 1);
 }
+
+// --- worked-out results, step R3 (docs/spec/school-results.md 6) ---
+
+/** 1st, 2nd, 3rd, 11th, 22nd. */
+export function ordinal(n: number): string {
+  const t = n % 100;
+  const suf = t >= 11 && t <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suf}`;
+}
+
+/** A score or total as it is: 78, 69.5, 63.75. */
+export const num = (n: number) => String(Math.round(n * 100) / 100);
+
+/** An average to one decimal place: "72.4%". */
+export const pct = (n: number) => `${n.toFixed(1)}%`;
+
+/** A student's grades: "A 4 · B 2". */
+export const gradesWords = (st: StudentResult) => st.grades.map((g) => `${g.grade} ${g.n}`).join(" · ");
+
+/** A student's row line: "6 subjects · A 4 · B 2 · all passed", "5 subjects · missed the Basic Science exam · 4 passed". */
+export function studentLine(st: StudentResult): string {
+  if (st.taken === 0) return "No scores yet";
+  const parts = [count(st.counted, "subject")];
+  if (st.missed_exam.length > 0) parts.push(`missed the ${namesLine(st.missed_exam)} exam`);
+  else if (st.grades.length > 0) parts.push(gradesWords(st));
+  parts.push(st.counted > 0 && st.passed === st.counted ? "all passed" : `${st.passed} passed`);
+  return parts.join(" · ");
+}
+
+/** A student's position: "2nd of 32", "2nd of 32 (tied)". */
+export function positionWords(st: StudentResult, of: number, tied = true): string {
+  if (!st.position) return "";
+  return `${ordinal(st.position)} of ${of}${tied && st.tied ? " (tied)" : ""}`;
+}
+
+/** The scores of one subject, short: "CA1 8 · CA2 9 · CA3 10 · Exam 51", ABS for a blank exam. */
+export function scoresLine(x: SubjectScore, assessments: ResultsAssessment[]): string {
+  const last = assessments.length - 1;
+  return assessments.map((a, i) => `${a.name} ${x.scores[i] == null ? (i === last ? "ABS" : "–") : num(x.scores[i] as number)}`).join(" · ");
+}
+
+/** The subject a student did best in: "English Language, 86". */
+export function bestSubject(st: StudentResult): string {
+  let best: SubjectScore | undefined;
+  for (const x of st.subjects) if (x.counted && (!best || x.total > best.total)) best = x;
+  return best ? `${best.name}, ${num(best.total)}` : "";
+}
+
+/** A student's hero line: "6 subjects · all passed · 414 of 600". */
+export function studentSub(st: StudentResult): string {
+  if (st.counted === 0) return st.taken === 0 ? "No scores yet" : `Missed the ${namesLine(st.missed_exam)} exam`;
+  const parts = [count(st.counted, "subject"), st.passed === st.counted ? "all passed" : `${st.passed} of ${st.counted} passed`, `${num(st.total)} of ${st.counted * 100}`];
+  return parts.join(" · ");
+}
+
+/** The grading scale in a line: "A 70–100 · B 60–69 …". */
+export const scaleLine = (scale: ResultsBand[]) => scale.map((b) => `${b.grade} ${b.from}–${b.to}`).join(" · ");

@@ -1861,3 +1861,101 @@ for (const scheme of ["light", "dark"] as const)
       await check("/chat (a tool's card answer)");
       expect(found, found.join("\n\n")).toEqual([]);
     });
+
+// School results, step R3: one student at the session's last term (the
+// session's figures, a missed exam left out) and a subject teacher's view
+// of a class (their subject only). The class's answers are stood in for:
+// three terms of sheets would be slow to make here (the API tests make
+// them: api/schools_worked_test.go).
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [1280, 390])
+    test(`Results at the third term and a teacher's view pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const r = await page.request.post("/v1/signup", {
+        headers: { "X-Taskiem-Request": "1" },
+        data: { tenant: `Results ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@results.test`, name: "Ada Owner", password: "correct horse battery" },
+      });
+      expect(r.status(), await r.text()).toBe(201);
+      expect((await page.request.put("/v1/settings/schools", { headers: { "X-Taskiem-Request": "1" }, data: { enabled: true } })).ok()).toBeTruthy();
+      const fulfil = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+      const term = { id: "t3", name: "Third term", session_id: "s", session: "2026/2027", current: true };
+      const assessments = [
+        { name: "CA1", max: 10 },
+        { name: "CA2", max: 10 },
+        { name: "CA3", max: 10 },
+        { name: "Exam", max: 70 },
+      ];
+      const sc = (id: string, name: string, s: (number | null)[], total: number, grade: string, position: number | undefined, missed = false) => ({
+        subject_id: id, name, scores: s, total, grade, word: "", passed: total >= 40, missed_exam: missed, counted: !missed, position,
+      });
+      const amina = {
+        student_id: "a", name: "Amina Yusuf", admission_number: "JSS1/2025/002", taken: 6, counted: 5, passed: 5, total: 384, average: 76.8, position: 3, tied: false,
+        grades: [{ grade: "A", n: 3 }, { grade: "B", n: 1 }, { grade: "C", n: 1 }], missed_exam: ["Basic Science"],
+        subjects: [
+          sc("m", "Mathematics", [7, 9, 9, 54], 79, "A", 4), sc("e", "English Language", [9, 9, 8, 58], 84, "A", 2), sc("b", "Basic Science", [6, 7, 8, null], 21, "F", undefined, true),
+          sc("c", "Civic Education", [9, 9, 10, 57], 85, "A", 1), sc("u", "Business Studies", [7, 8, 6, 41], 62, "B", 8), sc("p", "Computer Studies", [6, 5, 6, 35], 52, "C", 10),
+        ],
+      };
+      await page.route(
+        (u) => u.pathname === "/v1/schools/results/terms/t3/classes/c1/students/a",
+        (q) =>
+          q.fulfill(
+            fulfil({
+              term, class_id: "c1", class: "JSS 1A", result: amina, of: 32, assessments, positions: true, pass_mark: 40, missed_exam_counts: "absent",
+              scale: [{ from: 70, to: 100, grade: "A", word: "Excellent" }, { from: 60, to: 69, grade: "B", word: "Very good" }, { from: 50, to: 59, grade: "C", word: "Good" }, { from: 0, to: 49, grade: "F", word: "Fail" }],
+              record: { days_present: 60, days_open: 64, comment: "A hardworking and polite student.", class_teacher: "Mrs Bello", ratings: [{ name: "Punctuality", value: 5 }, { name: "Neatness", value: 4 }] },
+              prev: { id: "z", name: "Emeka Obi" }, next: { id: "y", name: "Tunde Bakare" },
+              session: {
+                terms: ["First term", "Second term", "Third term"], averages: [72.4, 70.6, 76.8], average: 69.6, position: 2, of: 32,
+                subjects: [
+                  { subject_id: "m", name: "Mathematics", totals: [78, 74, 79], missed_exam: [false, false, false], average: 77 },
+                  { subject_id: "b", name: "Basic Science", totals: [63, 66, 21], missed_exam: [false, false, true], average: 64.5 },
+                  { subject_id: "p", name: "Computer Studies", totals: [48, null, 52], missed_exam: [false, false, false], average: 50 },
+                ],
+              },
+            }),
+          ),
+      );
+      await page.goto("/schools/results/t3/c1/a");
+      await expect(page.getByTestId("student-average")).toHaveText("76.8% average");
+      await expect(page.getByTestId("session-average")).toHaveText("69.6");
+      await expect(page.getByTestId("student-missed")).toContainText("Basic Science is left out of this term's average");
+      await page.screenshot({ path: `test-results/results-third-${scheme}-${width}.png`, fullPage: true });
+      let vs = await axe(page);
+      expect(vs, describe("a student at the third term", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+      const pupil = (id: string, name: string, s: (number | null)[], total: number, grade: string, position: number) => ({
+        student_id: id, name, admission_number: id, taken: 1, counted: 0, passed: 0, total: 0, average: null, grades: [], missed_exam: [],
+        subjects: [sc("m", "Mathematics", s, total, grade, position)],
+      });
+      await page.route(
+        (u) => u.pathname === "/v1/schools/results/terms/t3/classes/c1",
+        (q) =>
+          q.fulfill(
+            fulfil({
+              term, class_id: "c1", class: "JSS 1A", students: 3, state: "collecting", in: 1, may_upload_class: false, view: "subjects", uploads: [],
+              subjects: [
+                { subject_id: "m", name: "Mathematics", teacher: { user_id: "u", name: "Mr Okon" }, in: true, by: "Mr Okon", at: new Date().toISOString(), in_class_sheet: false, may_upload: true },
+                { subject_id: "e", name: "English Language", teacher: null, in: false, in_class_sheet: false, may_upload: false },
+              ],
+              results: {
+                assessments, pass_mark: 40, positions: true, average: null, ranked: 0, passed_all: 0, missed_exam: 0,
+                students: [pupil("x", "Chidinma Okafor", [10, 9, 10, 65], 94, "A", 1), pupil("y", "Bola Ade", [4, 3, 5, 10], 22, "F", 3), pupil("z", "Emeka Obi", [9, 9, 8, 62], 88, "A", 2)],
+                subjects: [{ subject_id: "m", name: "Mathematics", students: 3, average: 68, highest: 94, lowest: 22, passed: 2 }],
+              },
+            }),
+          ),
+      );
+      await page.goto("/schools/results/t3/c1");
+      await expect(page.getByRole("heading", { level: 1, name: "JSS 1A · Mathematics" })).toBeVisible();
+      await expect(page.getByTestId("results-subject-average")).toHaveText("68.0 class average");
+      await expect(page.getByTestId("results-student").first()).toContainText("Chidinma Okafor");
+      await expect(page.getByTestId("results-student").last()).toContainText("Bola Ade");
+      await page.screenshot({ path: `test-results/results-teacher-${scheme}-${width}.png`, fullPage: true });
+      vs = await axe(page);
+      expect(vs, describe("a subject teacher's view", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });

@@ -154,9 +154,22 @@ test("a class's score sheet is downloaded, checked and saved", async ({ page }) 
   await page.screenshot({ path: "test-results/results-plan.png", fullPage: true });
   await page.getByRole("button", { name: "Save these scores" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByTestId("results-in")).toHaveText("1 of 1 subject in");
+
+  // Step R3: the class's results, worked out. Ada 8+9+10+60 = 87 (A);
+  // Bayo 7+blank+8+50 = 65 (B): a blank CA counts as zero.
+  await expect(page.getByTestId("results-average")).toHaveText("76.0% class average");
+  const ranked = page.getByTestId("results-student");
+  await expect(ranked).toHaveCount(2);
+  await expect(ranked.nth(0)).toContainText("Ada Obi");
+  await expect(ranked.nth(0)).toContainText("87.0%");
+  await expect(ranked.nth(0).getByTestId("results-student-line")).toHaveText("1 subject · A 1 · all passed");
+  await expect(page.getByTestId("results-summary-row")).toContainText(["Mathematics76.087652 of 2"]);
   await expect(page.getByTestId("results-subject")).toHaveAttribute("data-in", "true");
+  await page.getByRole("button", { name: "Upload history" }).click();
   await expect(page.getByTestId("results-upload")).toContainText("first upload");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download results" }).click()]);
+  expect(file.suggestedFilename()).toBe("jss-1-r-first-term-2026-2027-results.csv");
+  const classURL = page.url();
 
   for (const [scheme, width] of [
     ["light", 1280],
@@ -164,17 +177,28 @@ test("a class's score sheet is downloaded, checked and saved", async ({ page }) 
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.reload();
-    await expect(page.getByTestId("results-upload")).toHaveCount(1);
+    await page.goto(classURL);
+    await expect(page.getByTestId("results-student")).toHaveCount(2);
     await page.screenshot({ path: `test-results/results-class-${scheme}-${width}.png`, fullPage: true });
     const v = await axe(page);
     expect(v, describe(`results class (${scheme})`, v)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    // One student.
+    await page.getByTestId("results-student").filter({ hasText: "Bayo Ade" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Bayo Ade" })).toBeVisible();
+    await expect(page.getByTestId("student-average")).toHaveText("65.0% average");
+    await expect(page.getByTestId("student-sub")).toHaveText("1 subject · all passed · 65 of 100");
+    await expect(page.getByRole("link", { name: /Previous/ })).toBeVisible();
+    await page.screenshot({ path: `test-results/results-student-${scheme}-${width}.png`, fullPage: true });
+    const vs = await axe(page);
+    expect(vs, describe(`results student (${scheme})`, vs)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
     await page.goto("/schools/results");
     await expect(page.getByTestId("results-class")).toContainText("Ready to check");
     await page.screenshot({ path: `test-results/results-list-${scheme}-${width}.png`, fullPage: true });
     const v2 = await axe(page);
     expect(v2, describe(`results list (${scheme})`, v2)).toEqual([]);
-    await page.goBack();
   }
 });

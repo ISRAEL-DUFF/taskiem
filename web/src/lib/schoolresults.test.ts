@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { absentLine, assessmentsTotal, base64Of, classLine, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -108,5 +108,52 @@ describe("score sheets (R2)", () => {
     expect(absentLine({ subject: "Mathematics", students: 2 })).toBe("2 students have a blank Mathematics score: marked absent, not zero");
     expect(problemsTitle(1)).toBe("Nothing was saved: 1 thing to fix");
     expect(base64Of("data:text/csv;base64,QUJD")).toBe("QUJD");
+  });
+});
+
+describe("worked-out results (R3)", () => {
+  const maths = { subject_id: "m", name: "Mathematics", scores: [8, 9, 10, 51], total: 78, grade: "A", word: "Excellent", passed: true, missed_exam: false, counted: true, position: 5 };
+  const sci = { subject_id: "s", name: "Basic Science", scores: [6, 7, null, null], total: 13, grade: "F", word: "Fail", passed: false, missed_exam: true, counted: false };
+  const st = {
+    student_id: "a",
+    name: "Amina Yusuf",
+    admission_number: "A/2",
+    subjects: [maths, { ...maths, subject_id: "e", name: "English", total: 86.5, position: 2 }],
+    taken: 2,
+    counted: 2,
+    passed: 2,
+    total: 164.5,
+    average: 82.25,
+    position: 2,
+    tied: true,
+    grades: [{ grade: "A", n: 2 }],
+    missed_exam: [],
+  };
+  const assessments = [
+    { name: "CA1", max: 10 },
+    { name: "CA2", max: 10 },
+    { name: "CA3", max: 10 },
+    { name: "Exam", max: 70 },
+  ];
+  it("words positions and numbers", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "111th"]);
+    expect(num(63.75)).toBe("63.75");
+    expect(num(78)).toBe("78");
+    expect(pct(72.4)).toBe("72.4%");
+    expect(pct(82)).toBe("82.0%");
+    expect(positionWords(st, 32)).toBe("2nd of 32 (tied)");
+    expect(positionWords(st, 32, false)).toBe("2nd of 32");
+  });
+  it("words a student", () => {
+    expect(studentLine(st)).toBe("2 subjects · A 2 · all passed");
+    expect(studentSub(st)).toBe("2 subjects · all passed · 164.5 of 200");
+    expect(bestSubject(st)).toBe("English, 86.5");
+    const missed = { ...st, subjects: [maths, sci], counted: 1, passed: 1, taken: 2, missed_exam: ["Basic Science"] };
+    expect(studentLine(missed)).toBe("1 subject · missed the Basic Science exam · all passed");
+    expect(studentLine({ ...st, taken: 0 })).toBe("No scores yet");
+    expect(studentSub({ ...missed, counted: 0, passed: 0 })).toBe("Missed the Basic Science exam");
+    expect(scoresLine(maths, assessments)).toBe("CA1 8 · CA2 9 · CA3 10 · Exam 51");
+    expect(scoresLine(sci, assessments)).toBe("CA1 6 · CA2 7 · CA3 – · Exam ABS");
+    expect(scaleLine([{ from: 70, to: 100, grade: "A", word: "Excellent" }, { from: 0, to: 69, grade: "F", word: "Fail" }])).toBe("A 70–100 · F 0–69");
   });
 });

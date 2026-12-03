@@ -1,0 +1,116 @@
+package api_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// Results, step R3 (docs/spec/school-results.md 6): a class's results
+// worked out from its scores (averages, positions with ties, a missed exam
+// left out, each subject's summary); a subject teacher sees their own
+// subject's scores only; one student's term; the class as a CSV file; and
+// at the session's last term, the session's figures.
+func TestSchoolResultsWorked(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Hillside", "proprietor@hillside.test")
+	owner.must(200, "PUT", "/v1/settings/schools", map[string]any{"enabled": true})
+	tunde := addMember(t, w, owner, "tunde", "viewer")
+	tid := userID(t, tunde).String()
+	j1 := owner.must(201, "POST", "/v1/schools/classes", map[string]any{"name": "JSS 1", "arm": "A", "order": 7})["id"].(string)
+	sess := owner.must(201, "POST", "/v1/schools/sessions", map[string]any{"label": "2026/2027"})["id"].(string)
+	terms := []string{}
+	for _, x := range [][3]string{{"First term", "2026-09-14", "2026-12-11"}, {"Second term", "2027-01-11", "2027-04-09"}, {"Third term", "2027-04-26", "2027-07-23"}} {
+		terms = append(terms, owner.must(201, "POST", "/v1/schools/sessions/"+sess+"/terms",
+			map[string]any{"name": x[0], "starts_on": x[1], "ends_on": x[2], "fees_due_on": x[1]})["id"].(string))
+	}
+	students := "Name,Admission number,Class,Guardian name,Phone\n" +
+		"Ada Obi,HS/001,JSS 1 A,Ijeoma Obi,08061112222\n" +
+		"Bayo Ade,HS/002,JSS 1 A,Kemi Ade,08061113333\n" +
+		"Chi Eze,HS/003,JSS 1 A,Ngozi Eze,08031234567\n"
+	plan := owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students})
+	owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students, "confirm": plan["hash"]})
+	sub := func(name string) string {
+		return owner.must(201, "POST", "/v1/schools/results/subjects", map[string]any{"name": name})["id"].(string)
+	}
+	maths, eng := sub("Mathematics"), sub("English Language")
+	owner.must(200, "PUT", "/v1/schools/results/classes/"+j1+"/subjects", map[string]any{"subjects": []any{
+		map[string]any{"subject_id": maths, "teacher_user_id": tid}, map[string]any{"subject_id": eng}}})
+	save := func(term, body string) {
+		t.Helper()
+		path := "/v1/schools/results/terms/" + term + "/classes/" + j1 + "/sheets"
+		p := owner.must(200, "POST", path, map[string]any{"file_name": "jss1a.csv", "file": []byte(body)})
+		owner.must(200, "POST", path, map[string]any{"file_name": "jss1a.csv", "file": []byte(body), "confirm": p["hash"]})
+	}
+	head := "Admission no.,Name,Mathematics CA1,Mathematics CA2,Mathematics CA3,Mathematics Exam,English Language CA1,English Language CA2,English Language CA3,English Language Exam,Days present,Teacher's comment\n"
+
+	// First term: Ada and Bayo tie on 82.0; Chi misses the English exam.
+	owner.must(200, "POST", "/v1/schools/terms/"+terms[0]+"/start", nil)
+	save(terms[0], head+
+		"HS/001,Ada,8,9,10,51,9,8,9,60,58,A hardworking student\n"+
+		"HS/002,Bayo,10,10,10,60,9,9,9,47,60,\n"+
+		"HS/003,Chi,5,4,,30,7,6,8,,50,\n")
+	base := "/v1/schools/results/terms/" + terms[0] + "/classes/" + j1
+	c := owner.must(200, "GET", base, nil)
+	res := c["results"].(map[string]any)
+	sts := res["students"].([]any)
+	st := func(i int) map[string]any { return sts[i].(map[string]any) }
+	if c["view"] != "class" || res["average"] != 67.7 || res["ranked"] != float64(3) || res["passed_all"] != float64(2) || res["missed_exam"] != float64(1) ||
+		st(0)["name"] != "Ada Obi" || st(0)["position"] != float64(1) || st(0)["tied"] != true || st(0)["average"] != float64(82) ||
+		st(1)["position"] != float64(1) || st(2)["name"] != "Chi Eze" || st(2)["position"] != float64(3) || st(2)["counted"] != float64(1) || fmt.Sprint(st(2)["missed_exam"]) != "[English Language]" {
+		t.Fatalf("class results: %v", res)
+	}
+	if m := res["subjects"].([]any)[0].(map[string]any); m["name"] != "Mathematics" || m["highest"] != float64(90) || m["lowest"] != float64(39) || m["passed"] != float64(2) || m["average"] != float64(69) {
+		t.Fatalf("Mathematics summary: %v", m)
+	}
+
+	// Tunde teaches Mathematics: its scores only, no one's average.
+	tc := tunde.must(200, "GET", base, nil)
+	tr := tc["results"].(map[string]any)
+	if tc["view"] != "subjects" || tr["average"] != nil || len(tr["subjects"].([]any)) != 1 || strings.Contains(fmt.Sprint(tr["students"]), "English") ||
+		tr["students"].([]any)[0].(map[string]any)["average"] != nil {
+		t.Fatalf("a subject teacher's view: %v", tr)
+	}
+	ada := st(0)["student_id"].(string)
+	tunde.must(403, "GET", base+"/students/"+ada, nil)
+	tunde.must(403, "GET", base+"?format=csv", nil)
+
+	// One student.
+	one := owner.must(200, "GET", base+"/students/"+ada, nil)
+	r := one["result"].(map[string]any)
+	rec := one["record"].(map[string]any)
+	if one["of"] != float64(3) || r["position"] != float64(1) || one["prev"] != nil || one["next"].(map[string]any)["name"] != "Bayo Ade" || one["session"] != nil ||
+		rec["days_present"] != float64(58) || rec["comment"] != "A hardworking student" ||
+		fmt.Sprint(r["subjects"].([]any)[0].(map[string]any)["scores"]) != "[8 9 10 51]" || r["subjects"].([]any)[1].(map[string]any)["position"] != float64(1) {
+		t.Fatalf("one student: %v", one)
+	}
+	owner.must(404, "GET", base+"/students/"+j1, nil)
+
+	// The class as a file.
+	code, hdr, body := owner.getRaw(t, base+"?format=csv")
+	lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(body), "\uFEFF")), "\n")
+	if code != 200 || !strings.Contains(hdr.Get("Content-Disposition"), "jss-1-a-first-term-2026-2027-results.csv") || len(lines) != 4 ||
+		lines[0] != "Admission no.,Name,Mathematics total,Mathematics grade,English Language total,English Language grade,Subjects,Passed,Total,Average,Position" ||
+		lines[1] != "HS/001,Ada Obi,78,A,86,A,2,2,164,82.0,1st" || lines[3] != "HS/003,Chi Eze,39,F,21,ABS,1,0,39,39.0,3rd" {
+		t.Fatalf("csv: %d %v\n%s", code, hdr, body)
+	}
+
+	// Second and third terms: at the third, the session.
+	for i, rows := range []string{
+		"HS/001,Ada,7,8,9,50,8,8,8,50,,\nHS/002,Bayo,9,9,9,55,9,9,9,55,,\nHS/003,Chi,6,6,6,40,6,6,6,40,,\n",
+		"HS/001,Ada,9,9,9,60,9,9,9,,,\nHS/002,Bayo,8,8,8,50,8,8,8,50,,\nHS/003,Chi,7,7,7,45,7,7,7,45,,\n",
+	} {
+		owner.must(200, "POST", "/v1/schools/terms/"+terms[i+1]+"/start", nil)
+		save(terms[i+1], head+rows)
+	}
+	third := "/v1/schools/results/terms/" + terms[2] + "/classes/" + j1
+	s3 := owner.must(200, "GET", third+"/students/"+ada, nil)["session"].(map[string]any)
+	ss := s3["subjects"].([]any)
+	eng3 := ss[1].(map[string]any)
+	// Ada: Maths 78, 74, 87 = 79.666…; English 86, 74, then the exam missed (27, left out) = 80.0.
+	if fmt.Sprint(s3["terms"]) != "[First term Second term Third term]" || ss[0].(map[string]any)["average"] != 79.7 ||
+		fmt.Sprint(eng3["totals"]) != "[86 74 27]" || fmt.Sprint(eng3["missed_exam"]) != "[false false true]" || eng3["average"] != float64(80) ||
+		s3["average"] != 79.8 || s3["position"] != float64(1) || s3["of"] != float64(3) || fmt.Sprint(s3["averages"]) != "[82 74 87]" {
+		t.Fatalf("the session: %v", s3)
+	}
+}
