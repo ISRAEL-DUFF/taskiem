@@ -178,3 +178,177 @@ export function classSubjectsLine(x: ClassSubjects): string {
   const n = x.subjects.length === 1 ? "1 subject" : `${x.subjects.length} subjects`;
   return x.class_teacher ? `${n} · class teacher ${x.class_teacher.name}` : n;
 }
+
+// --- score sheets, step R2 (docs/spec/school-results.md 5, 12) ---
+
+export interface ResultTerm {
+  id: string;
+  name: string;
+  session_id: string;
+  session: string;
+  current: boolean;
+}
+
+export type ClassState = "not_started" | "collecting" | "ready";
+
+export interface ResultsClassRow {
+  class_id: string;
+  class: string;
+  students: number;
+  subjects: number;
+  in: number;
+  waiting: string[];
+  state: ClassState;
+}
+
+export interface ResultsTerm {
+  term: ResultTerm;
+  terms: ResultTerm[];
+  classes: ResultsClassRow[];
+}
+
+export interface SubjectChange {
+  subject: string;
+  changed: number;
+  new: boolean;
+}
+
+export interface SubjectSheet {
+  subject_id: string;
+  name: string;
+  teacher: SchoolTeacher | null;
+  in: boolean;
+  by?: string;
+  at?: string;
+  in_class_sheet: boolean;
+  may_upload: boolean;
+}
+
+export interface SheetUpload {
+  id: string;
+  subject: string | null;
+  subjects: string[];
+  file_name: string;
+  by: string;
+  at: string;
+  students: number;
+  changes: SubjectChange[];
+}
+
+export interface ClassResult {
+  term: ResultTerm;
+  class_id: string;
+  class: string;
+  students: number;
+  state: ClassState;
+  in: number;
+  subjects: SubjectSheet[];
+  uploads: SheetUpload[];
+  may_upload_class: boolean;
+}
+
+export interface SheetProblem {
+  row: string;
+  column: string;
+  why: string;
+  add_subject?: string;
+}
+
+export interface SheetPlan {
+  hash: string;
+  file_name: string;
+  class: string;
+  term: string;
+  subject: string | null;
+  students: number;
+  subjects: string[];
+  changes: SubjectChange[];
+  absent: { subject: string; students: number }[];
+  read: { heading: string; as: string }[];
+  ignored: string[];
+  extras: string[];
+  saved: boolean;
+}
+
+/** A term as the picker names it: "First term 2026/2027". */
+export const termLabel = (t: ResultTerm) => `${t.name} ${t.session}`;
+
+/** A class's state in words, and the badge tone it shows in. */
+export const STATE_WORDS: Record<ClassState, { label: string; tone: "muted" | "warn" | "ok" }> = {
+  not_started: { label: "Not started", tone: "muted" },
+  collecting: { label: "Collecting", tone: "warn" },
+  ready: { label: "Ready to check", tone: "ok" },
+};
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "Mathematics, English and 3 more": a few names, then how many more. */
+export function namesLine(names: string[], show = 2): string {
+  if (names.length <= show + 1) {
+    return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
+  return `${names.slice(0, show).join(", ")} and ${names.length - show} more`;
+}
+
+/** A class row's line: "32 students · 6 of 9 subjects in · Mathematics and Civic waiting". */
+export function classLine(c: ResultsClassRow): string {
+  const parts = [count(c.students, "student")];
+  if (c.subjects === 0) parts.push("no subjects yet");
+  else parts.push(`${c.in} of ${count(c.subjects, "subject")} in`);
+  if (c.in > 0 && c.waiting.length > 0) parts.push(`${namesLine(c.waiting)} waiting`);
+  return parts.join(" · ");
+}
+
+/** What a changes list says: "Mathematics: 2 scores changed", "English: new". */
+export function changeLine(c: SubjectChange): string {
+  if (c.new) return `${c.subject}: new`;
+  if (c.changed === 0) return `${c.subject}: no changes`;
+  return `${c.subject}: ${count(c.changed, "score")} changed`;
+}
+
+/** An upload's title: "Mathematics", or "Class sheet · Mathematics and English". */
+export function uploadTitle(u: SheetUpload): string {
+  return u.subject ?? `Class sheet · ${namesLine(u.subjects)}`;
+}
+
+/** What an upload changed: "first upload", "12 scores changed", "no changes". */
+export function uploadChanges(changes: SubjectChange[]): string {
+  if (changes.length > 0 && changes.every((c) => c.new)) return "first upload";
+  const n = changes.reduce((t, c) => t + c.changed, 0);
+  return n === 0 ? "no changes" : `${count(n, "score")} changed`;
+}
+
+/** A plan's changes line: "Mathematics: 12 scores changed · the others new". */
+export function planChanges(changes: SubjectChange[]): string {
+  const old = changes.filter((c) => !c.new);
+  if (old.length === 0) return changes.length === 1 ? "New: nothing was in before" : "All new: nothing was in before";
+  const lines = old.map(changeLine);
+  if (old.length < changes.length) lines.push(old.length === changes.length - 1 && changes.length === 2 ? "the other new" : "the others new");
+  return lines.join(" · ");
+}
+
+/** A plan's absent line: "2 students have a blank Mathematics score: marked absent". */
+export function absentLine(a: { subject: string; students: number }): string {
+  return `${count(a.students, "student")} ${a.students === 1 ? "has" : "have"} a blank ${a.subject} score: marked absent, not zero`;
+}
+
+/** The heading of the problems a sheet came back with. */
+export function problemsTitle(total: number): string {
+  return `Nothing was saved: ${count(total, "thing")} to fix`;
+}
+
+/** A template's file name, as the server names it. */
+export function templateName(cls: string, subject: string | null, term: ResultTerm, format: "xlsx" | "csv"): string {
+  const what = subject ? `${cls} ${subject}` : cls;
+  const slug = `${what} ${termLabel(term)}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${slug}.${format}`;
+}
+
+/** A file's bytes as base64, from a data: address. */
+export function base64Of(dataURL: string): string {
+  const at = dataURL.indexOf(",");
+  return at < 0 ? "" : dataURL.slice(at + 1);
+}

@@ -2,7 +2,11 @@
 
 **Status: for review (3 December 2026); its open questions answered the same day.** Decided with the founder on 3
 December 2026. Built so far: **R1** (set-up, subjects, each class's subjects
-and teachers, the permissions and roles), on the web. Extends [schools.md](schools.md), whose
+and teachers, the permissions and roles) and **R2** (templates, and score sheets
+uploaded with checks and plans), on the web. One change from §12 in R2: the
+uploaded file itself is not kept, only its record (name, fingerprint, the
+subjects and students it carried, what it changed, who and when); the scores
+it carried are. Extends [schools.md](schools.md), whose
 record (classes, sessions, terms, students, families, enrollments), roles,
 family page and clearance it uses as they are.
 
@@ -297,7 +301,7 @@ templates are offered when results are turned on.
 | **Results set-up** | Assessments (name, maximum, order), grading scale (bands), pass mark, ratings, positions shown and how ties are shown, how a missed exam counts, withholding, comment templates | One per school; a term keeps the set-up it was scored with |
 | **Subject** | Name, short name | Unique per school |
 | **Class subject** | A class's subject in a session, its teacher | Unique per class, subject and session |
-| **Sheet upload** | Class, term, subject (or all), the file, who and when, what it changed | Kept; the file sealed like other uploads |
+| **Sheet upload** | Class, term, subject (or all), the file, who and when, what it changed | Kept; the file itself is not (R2: its record and the scores are) |
 | **Score** | Student, class subject, term, assessment, value (or absent) | One per student, subject, term and assessment; changes audited |
 | **Student term record** | Student, term: days present, days open, teacher's comment, head's comment, ratings | One per student and term |
 | **Class result** | Class, term, state (§8.1), who approved and published, when | One per class and term |

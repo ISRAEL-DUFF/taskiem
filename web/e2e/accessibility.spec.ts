@@ -102,6 +102,7 @@ const PAGES = [
   "/schools/debtors",
   "/schools/clearance",
   "/schools/results/setup",
+  "/schools/results",
   "/schools/gate",
   "/settings/schools",
   "/start-something",

@@ -2855,3 +2855,20 @@ a.treat-went { text-decoration: underline; text-underline-offset: 2px; }
 .modal fieldset.bare-set { border: 0; padding: 0; margin: 0; }
 .results-more { margin-bottom: 14px; }
 .results-save { display: grid; gap: 10px; justify-items: start; margin: 0 0 12px; }
+/* Results: a score sheet's problems and what it will save (pages/SchoolResults.tsx). */
+.results-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.results-head h2 { margin: 0; }
+.notice.danger { background: color-mix(in srgb, var(--danger) 8%, var(--panel)); border-color: color-mix(in srgb, var(--danger) 28%, transparent); color: var(--danger); }
+.notice.ok strong { color: var(--ok); }
+table.sheet-problems { font-size: 14px; margin: 8px 0 12px; }
+table.sheet-problems th, table.sheet-problems td { text-align: left; vertical-align: top; padding: 8px 12px; overflow-wrap: anywhere; }
+table.sheet-problems tbody th { font-weight: 600; white-space: nowrap; }
+dl.sheet-plan { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; margin: 8px 0 12px; font-size: 14px; }
+dl.sheet-plan dt, dl.sheet-plan dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--border); }
+dl.sheet-plan dt { font-weight: 600; padding-right: 16px; }
+dl.sheet-plan dd { color: var(--muted); overflow-wrap: anywhere; }
+.sheet-plan-line { display: block; }
+.sheet-read { font-size: 13.5px; margin-bottom: 12px; }
+.sheet-read h3 { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+.sheet-read ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.badge.results-state { text-transform: none; }

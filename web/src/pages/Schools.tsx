@@ -91,7 +91,7 @@ export function SchoolTabs() {
       <NavLink to="/schools/receipts">Receipts</NavLink>
       <NavLink to="/schools/debtors">Debtors</NavLink>
       <NavLink to="/schools/clearance">Clearance</NavLink>
-      <NavLink to="/schools/results/setup">Results</NavLink>
+      <NavLink to="/schools/results">Results</NavLink>
       {me?.roles.includes("owner") && <NavLink to="/settings/schools">Settings</NavLink>}
       <AreaPageTabs areas={["schools"]} />
     </nav>

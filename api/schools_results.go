@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -70,6 +73,155 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	r.With(see).Get("/schools/results/classes/{id}/subjects", s.getClassSubjects)
 	r.With(manage, s.tenantWide).Put("/schools/results/classes/{id}/subjects", s.putClassSubjects)
 	r.With(manage).Get("/schools/results/staff", s.listResultsStaff)
+	// Sheets (R2): those who set results up, and a class's own teachers
+	// (who hold no permission of their own: the engine checks what they
+	// teach).
+	r.Get("/schools/results/classes", s.listResultsClasses)
+	r.Get("/schools/results/terms/{term}/classes/{class}", s.getClassResult)
+	r.Get("/schools/results/terms/{term}/classes/{class}/template", s.getResultsTemplate)
+	r.With(s.tenantWide).Post("/schools/results/terms/{term}/classes/{class}/sheets", s.postResultsSheet)
+}
+
+// resultsViewer is who asks, as the results engine checks them.
+func resultsViewer(r *http.Request) schools.Viewer {
+	p := principalFrom(r.Context())
+	return schools.Viewer{UserID: p.UserID, Manage: p.Can(PermSchoolResultsManage), Approve: p.Can(PermSchoolResultsApprove)}
+}
+
+// resultsErr is schoolErr: a sheet or class not the person's is refused (403).
+func resultsErr(err error) error { return schoolErr(err) }
+
+func (s *Server) listResultsClasses(w http.ResponseWriter, r *http.Request) {
+	term, err := queryID(r, "term")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var x schools.ResultsTerm
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		x, err = s.schoolsSvc().ResultsClasses(r.Context(), tx, principalFrom(r.Context()).TenantID, term, resultsViewer(r))
+		return resultsErr(err)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+// termClass reads the {term} and {class} of a sheet's path.
+func termClass(r *http.Request) (uuid.UUID, uuid.UUID, error) {
+	term, err := pathID(r, "term")
+	if err != nil {
+		return term, term, err
+	}
+	class, err := pathID(r, "class")
+	return term, class, err
+}
+
+func (s *Server) getClassResult(w http.ResponseWriter, r *http.Request) {
+	term, class, err := termClass(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var x schools.ClassResult
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		x, err = s.schoolsSvc().ClassResultOf(r.Context(), tx, principalFrom(r.Context()).TenantID, term, class, resultsViewer(r))
+		return resultsErr(err)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+func (s *Server) getResultsTemplate(w http.ResponseWriter, r *http.Request) {
+	term, class, err := termClass(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	subject, err := queryID(r, "subject")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	format := r.URL.Query().Get("format")
+	switch format {
+	case "":
+		format = "xlsx"
+	case "xlsx", "csv":
+	default:
+		s.fail(w, r, fmt.Errorf("%w: format is xlsx or csv", errBadRequest))
+		return
+	}
+	var t schools.Template
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		t, err = s.schoolsSvc().Template(r.Context(), tx, principalFrom(r.Context()).TenantID, term, class, subject, format, resultsViewer(r))
+		return resultsErr(err)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", t.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+t.Name+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(t.Body)
+}
+
+// postResultsSheet serves POST .../sheets: {file_name, file (base64),
+// subject_id?, confirm?}. Without confirm it answers the plan; with the
+// plan's hash it saves it. A sheet with anything it cannot take saves
+// nothing and answers 422 sheet_unreadable with each problem.
+func (s *Server) postResultsSheet(w http.ResponseWriter, r *http.Request) {
+	term, class, err := termClass(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var req struct {
+		FileName  string     `json:"file_name"`
+		File      []byte     `json:"file"`
+		SubjectID *uuid.UUID `json:"subject_id"`
+		Confirm   string     `json:"confirm"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, schools.MaxSheetBytes*4/3+64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "The file is too big: up to 2 MB.", "code": "sheet_unreadable", "problems": []any{}, "total": 0})
+			return
+		}
+		s.fail(w, r, errors.Join(errBadRequest, err))
+		return
+	}
+	p := principalFrom(r.Context())
+	var plan schools.SheetPlan
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if plan, err = s.schoolsSvc().Sheet(r.Context(), tx, p.TenantID, term, class, req.SubjectID, req.FileName, req.File, req.Confirm, resultsViewer(r), p.Actor()); err != nil {
+			return err
+		}
+		if !plan.Saved {
+			return nil
+		}
+		return auditTx(r, tx, "school.results.sheet", class.String(), map[string]any{"term": term, "class": plan.Class, "subject": plan.Subject,
+			"subjects": plan.Subjects, "students": plan.Students, "changes": plan.Changes, "file": plan.FileName, "hash": plan.Hash})
+	})
+	var se *schools.SheetError
+	if errors.As(err, &se) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": se.Message, "code": "sheet_unreadable", "problems": se.Problems, "total": se.Total})
+		return
+	}
+	if err != nil {
+		s.fail(w, r, resultsErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
 }
 
 // listResultsStaff lists the members who may be named teachers, for the
@@ -214,8 +366,11 @@ func (s *Server) removeSchoolSubject(w http.ResponseWriter, r *http.Request) {
 }
 
 // sessionParam is ?session=<id>, or nil for the current session.
-func sessionParam(r *http.Request) (*uuid.UUID, error) {
-	v := r.URL.Query().Get("session")
+func sessionParam(r *http.Request) (*uuid.UUID, error) { return queryID(r, "session") }
+
+// queryID is an id in the query (?term=<id>), or nil when left out.
+func queryID(r *http.Request, name string) (*uuid.UUID, error) {
+	v := r.URL.Query().Get(name)
 	if v == "" {
 		return nil, nil
 	}

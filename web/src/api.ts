@@ -394,6 +394,8 @@ export interface Me {
   tenant_name?: string;
   /** Whether the business has the Schools area on (docs/schools.md). */
   schools?: boolean;
+  /** Whether the person teaches a class or subject this session: Results, without the rest of Schools (docs/spec/school-results.md). */
+  teaches?: boolean;
   /** The business delivers for other businesses (a rider): its chat has the Availability tool. */
   delivers?: boolean;
   /** Which parts of Taskiem the business uses, by area (docs/spec/business-areas.md). */

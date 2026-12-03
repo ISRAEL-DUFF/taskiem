@@ -3923,6 +3923,211 @@ paths:
                       $ref: '#/components/schemas/SchoolTeacher'
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/classes:
+    get:
+      operationId: listResultsClasses
+      tags:
+      - Schools
+      summary: A term's classes and what each has in
+      description: "Every class of the term for those who set results up (school.results.manage) or check them (school.results.approve); a teacher's own classes for a teacher, who needs no permission of their own; 403 for anyone else. Each class with its students, its subjects, how many are in, those waiting, and its state: not_started, collecting or ready."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: query
+        required: false
+        description: The term's id; the current term when left out (else the last started, else the latest).
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The term, the school's terms, and its classes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsTerm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}:
+    get:
+      operationId: getClassResult
+      tags:
+      - Schools
+      summary: A class's results for a term
+      description: Its subjects, each in (who brought its scores in, and when) or waiting, and the sheets brought in. For those who set results up or check them, and the class's own teachers (403 for anyone else).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class's results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/template:
+    get:
+      operationId: getResultsTemplate
+      tags:
+      - Schools
+      summary: A score sheet template
+      description: "An Excel (.xlsx) or CSV score sheet for the class and term: every student of the class this term, a column for each subject's assessment (one subject with ?subject=), and on a class sheet days present, days open, the teacher's comment and the ratings. Names and admission numbers are locked; Excel warns when a score is over its maximum. A class sheet needs school.results.manage; a subject's sheet also its teacher."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: subject
+        in: query
+        required: false
+        description: A subject's id, for a subject sheet; a class sheet when left out.
+        schema:
+          type: string
+          format: uuid
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - xlsx
+          - csv
+      responses:
+        '200':
+          description: The template
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/sheets:
+    post:
+      operationId: postResultsSheet
+      tags:
+      - Schools
+      summary: Bring in a score sheet
+      description: "Reads and checks a sheet in full (Excel or CSV, base64 in file): rows by admission number, columns by heading (short forms such as Maths CA 1 are read and said so); a blank score is absent. Without confirm it answers the plan; with the plan's hash it saves it, replacing the scores of the subjects it carries (409 for a hash that is not the sheet's). A sheet with anything it cannot take saves nothing and answers 422 sheet_unreadable with each problem by row and column. A class sheet needs school.results.manage; a subject sheet also its teacher. Audited (school.results.sheet)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - file_name
+              - file
+              properties:
+                file_name:
+                  type: string
+                  maxLength: 200
+                file:
+                  type: string
+                  contentEncoding: base64
+                  description: The file, base64; up to 2 MB.
+                subject_id:
+                  type: [string, 'null']
+                  format: uuid
+                  description: A subject sheet's subject; a class sheet when left out.
+                confirm:
+                  type: string
+                  description: The plan's hash, to save it.
+      responses:
+        '200':
+          description: The plan, or the plan saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SheetPlan'
+        '422':
+          description: The sheet cannot be taken; nothing was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - code
+                - problems
+                - total
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                    - sheet_unreadable
+                  total:
+                    type: integer
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - row
+                      - column
+                      - why
+                      properties:
+                        row:
+                          type: string
+                        column:
+                          type: string
+                        why:
+                          type: string
+                        add_subject:
+                          type: string
+                          format: uuid
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/classes/{id}/subjects:
     get:
       operationId: getClassSubjects
@@ -49088,6 +49293,9 @@ components:
         schools:
           type: boolean
           description: Whether the business has the Schools area on (docs/schools.md).
+        teaches:
+          type: boolean
+          description: The person is named a subject or class teacher in the school's results set-up, so they see Results for their classes (docs/spec/school-results.md 11).
         delivers:
           type: boolean
           description: The business delivers for other businesses (a rider), so its chat has the Availability tool
@@ -50745,6 +50953,258 @@ components:
               teacher_user_id:
                 type: [string, 'null']
                 format: uuid
+    ResultTerm:
+      type: object
+      required:
+      - id
+      - name
+      - session_id
+      - session
+      - current
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        session_id:
+          type: string
+          format: uuid
+        session:
+          type: string
+        current:
+          type: boolean
+    ResultsTerm:
+      type: object
+      required:
+      - term
+      - terms
+      - classes
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultTerm'
+        classes:
+          type: array
+          items:
+            type: object
+            required:
+            - class_id
+            - class
+            - students
+            - subjects
+            - in
+            - waiting
+            - state
+            properties:
+              class_id:
+                type: string
+                format: uuid
+              class:
+                type: string
+              students:
+                type: integer
+              subjects:
+                type: integer
+              in:
+                type: integer
+              waiting:
+                type: array
+                items:
+                  type: string
+              state:
+                type: string
+                enum:
+                - not_started
+                - collecting
+                - ready
+    SubjectChange:
+      type: object
+      required:
+      - subject
+      - changed
+      - new
+      properties:
+        subject:
+          type: string
+        changed:
+          type: integer
+        new:
+          type: boolean
+    ClassResult:
+      type: object
+      required:
+      - term
+      - class_id
+      - class
+      - students
+      - state
+      - in
+      - subjects
+      - uploads
+      - may_upload_class
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        students:
+          type: integer
+        state:
+          type: string
+          enum:
+          - not_started
+          - collecting
+          - ready
+        in:
+          type: integer
+        may_upload_class:
+          type: boolean
+        subjects:
+          type: array
+          items:
+            type: object
+            required:
+            - subject_id
+            - name
+            - teacher
+            - in
+            - in_class_sheet
+            - may_upload
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              teacher:
+                oneOf:
+                - $ref: '#/components/schemas/SchoolTeacher'
+                - type: 'null'
+              in:
+                type: boolean
+              by:
+                type: string
+              at:
+                type: string
+                format: date-time
+              in_class_sheet:
+                type: boolean
+              may_upload:
+                type: boolean
+        uploads:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - subject
+            - subjects
+            - file_name
+            - by
+            - at
+            - students
+            - changes
+            properties:
+              id:
+                type: string
+                format: uuid
+              subject:
+                type: [string, 'null']
+              subjects:
+                type: array
+                items:
+                  type: string
+              file_name:
+                type: string
+              by:
+                type: string
+              at:
+                type: string
+                format: date-time
+              students:
+                type: integer
+              changes:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubjectChange'
+    SheetPlan:
+      type: object
+      required:
+      - hash
+      - file_name
+      - class
+      - term
+      - subject
+      - students
+      - subjects
+      - changes
+      - absent
+      - read
+      - ignored
+      - extras
+      - saved
+      properties:
+        hash:
+          type: string
+        file_name:
+          type: string
+        class:
+          type: string
+        term:
+          type: string
+        subject:
+          type: [string, 'null']
+        students:
+          type: integer
+        subjects:
+          type: array
+          items:
+            type: string
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectChange'
+        absent:
+          type: array
+          items:
+            type: object
+            required:
+            - subject
+            - students
+            properties:
+              subject:
+                type: string
+              students:
+                type: integer
+        read:
+          type: array
+          items:
+            type: object
+            required:
+            - heading
+            - as
+            properties:
+              heading:
+                type: string
+              as:
+                type: string
+        ignored:
+          type: array
+          items:
+            type: string
+        extras:
+          type: array
+          items:
+            type: string
+        saved:
+          type: boolean
     SchoolClass:
       type: object
       required:

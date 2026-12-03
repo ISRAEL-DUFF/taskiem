@@ -83,3 +83,98 @@ test("a school sets up how it scores, its subjects, and who teaches a class", as
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });
+
+// Step R2 (docs/spec/school-results.md 5, 12): a class's page takes a
+// template out and a filled sheet back in. A sheet with mistakes saves
+// nothing and lists them; a good one shows what it will save first.
+const PASSWORD = "correct horse battery";
+const STUDENTS = ["Name,Admission number,Class,Guardian name,Phone", "Ada Obi,RES/001,JSS 1 R,Uche Obi,08035553001", "Bayo Ade,RES/002,JSS 1 R,Kemi Ade,08035553002"].join("\n");
+
+test("a class's score sheet is downloaded, checked and saved", async ({ page }) => {
+  test.setTimeout(180_000);
+  const email = `owner-${Date.now()}@resultsschool.test`;
+  const r = await page.request.post("/v1/signup", { ...h, data: { tenant: "Obi Results Academy", email, name: "Owner", password: PASSWORD } });
+  expect(r.status(), await r.text()).toBe(201);
+  expect((await page.request.put("/v1/settings/schools", { ...h, data: { enabled: true } })).ok()).toBeTruthy();
+  const cl = await page.request.post("/v1/schools/classes", { ...h, data: { name: "JSS 1", arm: "R", order: 7 } });
+  expect(cl.ok(), await cl.text()).toBeTruthy();
+  const classID = ((await cl.json()) as { id: string }).id;
+  const plan = await page.request.post("/v1/schools/students/import", { ...h, data: { csv: STUDENTS } });
+  expect(plan.ok(), await plan.text()).toBeTruthy();
+  expect((await page.request.post("/v1/schools/students/import", { ...h, data: { csv: STUDENTS, confirm: ((await plan.json()) as { hash: string }).hash } })).ok()).toBeTruthy();
+  const sess = await page.request.post("/v1/schools/sessions", { ...h, data: { label: "2026/2027" } });
+  expect(sess.ok(), await sess.text()).toBeTruthy();
+  const sessionID = ((await sess.json()) as { id: string }).id;
+  const term = await page.request.post(`/v1/schools/sessions/${sessionID}/terms`, { ...h, data: { name: "First term", starts_on: "2026-09-14", ends_on: "2026-12-11", fees_due_on: "2026-09-07" } });
+  expect(term.ok(), await term.text()).toBeTruthy();
+  const termID = ((await term.json()) as { id: string }).id;
+  expect((await page.request.post(`/v1/schools/terms/${termID}/start`, { ...h })).ok()).toBeTruthy();
+  const setup = (await (await page.request.get("/v1/schools/results/setup")).json()) as { defaults: Record<string, unknown> };
+  const saved = await page.request.put("/v1/schools/results/setup", { ...h, data: { ...setup.defaults, ratings: [] } });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  const sub = await page.request.post("/v1/schools/results/subjects", { ...h, data: { name: "Mathematics", short_name: "Maths" } });
+  expect(sub.ok(), await sub.text()).toBeTruthy();
+  const subjectID = ((await sub.json()) as { id: string }).id;
+  const cs = await page.request.put(`/v1/schools/results/classes/${classID}/subjects?session=${sessionID}`, { ...h, data: { class_teacher_user_id: null, subjects: [{ subject_id: subjectID, teacher_user_id: null }] } });
+  expect(cs.ok(), await cs.text()).toBeTruthy();
+
+  await page.goto("/schools/results");
+  await expect(page.getByRole("heading", { level: 1, name: "Results" })).toBeVisible();
+  const row = page.getByTestId("results-class").filter({ hasText: "JSS 1 R" });
+  await expect(row).toContainText("Not started");
+  await expect(row).toContainText("2 students · 0 of 1 subject in");
+  await row.click();
+  await expect(page.getByRole("heading", { level: 1, name: "JSS 1 R" })).toBeVisible();
+  await expect(page.getByTestId("results-in")).toHaveText("0 of 1 subject in");
+
+  // The template, as Excel.
+  await page.getByRole("button", { name: "Download template" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toBe("jss-1-r-first-term-2026-2027.xlsx");
+
+  // A CSV with a mistake: nothing saved, the problem listed.
+  const csv = await (await page.request.get(`/v1/schools/results/terms/${termID}/classes/${classID}/template?format=csv`)).text();
+  const lines = csv.replace(/^\uFEFF/, "").trimEnd().split("\n");
+  const fill = (scores: string[][]) => [...lines.slice(0, 3), ...lines.slice(3).map((l, i) => [...l.split(",").slice(0, 2), ...(scores[i] ?? [])].join(","))].join("\n");
+  const bad = fill([["8", "9", "14", "60"], ["7", "", "8", "50"]]);
+  await page.getByRole("button", { name: "Upload a sheet" }).click();
+  await page.getByLabel("The filled-in sheet").setInputFiles({ name: "jss1r.csv", mimeType: "text/csv", buffer: Buffer.from(bad) });
+  const problems = page.getByTestId("sheet-problems");
+  await expect(problems).toContainText("Nothing was saved: 1 thing to fix");
+  await expect(page.getByTestId("sheet-problem")).toContainText("14 is over 10");
+  await page.screenshot({ path: "test-results/results-problems.png", fullPage: true });
+  const vs = await axe(page);
+  expect(vs, describe("sheet problems", vs)).toEqual([]);
+
+  // Fixed: what it will save, then saved.
+  await page.getByLabel("The filled-in sheet").setInputFiles({ name: "jss1r.csv", mimeType: "text/csv", buffer: Buffer.from(fill([["8", "9", "10", "60"], ["7", "", "8", "50"]])) });
+  await expect(page.getByTestId("sheet-plan")).toContainText("Ready to save: nothing to fix");
+  await expect(page.getByTestId("plan-changes")).toHaveText("New: nothing was in before");
+  await expect(page.getByTestId("plan-absent")).toContainText("1 student has a blank Mathematics score");
+  await page.screenshot({ path: "test-results/results-plan.png", fullPage: true });
+  await page.getByRole("button", { name: "Save these scores" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("results-in")).toHaveText("1 of 1 subject in");
+  await expect(page.getByTestId("results-subject")).toHaveAttribute("data-in", "true");
+  await expect(page.getByTestId("results-upload")).toContainText("first upload");
+
+  for (const [scheme, width] of [
+    ["light", 1280],
+    ["dark", 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.reload();
+    await expect(page.getByTestId("results-upload")).toHaveCount(1);
+    await page.screenshot({ path: `test-results/results-class-${scheme}-${width}.png`, fullPage: true });
+    const v = await axe(page);
+    expect(v, describe(`results class (${scheme})`, v)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.goto("/schools/results");
+    await expect(page.getByTestId("results-class")).toContainText("Ready to check");
+    await page.screenshot({ path: `test-results/results-list-${scheme}-${width}.png`, fullPage: true });
+    const v2 = await axe(page);
+    expect(v2, describe(`results list (${scheme})`, v2)).toEqual([]);
+    await page.goBack();
+  }
+});
