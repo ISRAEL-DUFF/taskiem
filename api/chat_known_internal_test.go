@@ -22,6 +22,8 @@ func businessNames() []understanding.Known {
 		{ID: "Indomie", Kind: knownProduct, Name: "Indomie"},
 		{ID: "mum", Kind: "person", Name: "mum"},
 		{ID: "car", Kind: "saved", Name: "car"},
+		{ID: "chidi", Kind: "payee", Name: "chidi"},
+		{ID: "Dangote Depot", Kind: knownSupplier, Name: "Dangote Depot", Nicknames: []string{"Dangote"}},
 	}
 }
 
@@ -58,7 +60,14 @@ func TestEngineBusinessNames(t *testing.T) {
 		{"send Mama Tunde her balance", "owe.send", map[string]string{"who": "Mama Tunde"}, true},
 		{"adaeze paid 5000 transfer", "owe.paid", map[string]string{"who": "adaeze", "amount": "5000", "how": "transfer"}, true},
 		// Saved things.
-		{"what's mum's phone number?", "saved.ask", map[string]string{"name": "mum"}, true},
+		{"what's mum's phone number?", "saved.ask", map[string]string{"name": "mum", "what": "phone number"}, true},
+		{"what's mum's number", "saved.ask", map[string]string{"name": "mum", "what": "phone"}, true},
+		{"wetin be car insurance date", "saved.ask", map[string]string{"name": "car", "what": "insurance date"}, true},
+		{"what is the account number of chidi", "saved.ask", map[string]string{"name": "chidi", "what": "account number"}, true},
+		{"tell me about car", "saved.ask", map[string]string{"name": "car"}, true},
+		// Suppliers: a payment made to one, an order to one.
+		{"I paid Dangote 425k by transfer", "buying.pay", map[string]string{"who": "Dangote", "amount": "425000", "how": "transfer"}, true},
+		{"we need to order from Dangote Depot again", "buying.order", map[string]string{"who": "Dangote Depot"}, true},
 		{"remind me when car insurance is due", "saved.remind", map[string]string{"name": "car"}, true},
 	} {
 		er := engineRead(c.text, chatActions, opt)

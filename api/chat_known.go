@@ -32,6 +32,7 @@ const (
 	knownRider    = "rider"
 	knownProduct  = "product"
 	knownItem     = "item"
+	knownSupplier = "supplier"
 )
 
 // knownKindsFor are the kinds of the business's own things the actions'
@@ -138,6 +139,17 @@ func (s *Server) businessKnown(ctx context.Context, c *chat, kinds []string) []u
 				}
 				return err
 			}))
+		case knownSupplier:
+			if !s.Purchases.Ready() {
+				continue
+			}
+			list, err := s.chatSuppliers(ctx, c)
+			warn("suppliers", err)
+			for _, sup := range list[:min(len(list), maxKnownOfKind)] {
+				if sup.Name != "" {
+					out = append(out, understanding.Known{ID: sup.Name, Kind: knownSupplier, Name: sup.Name, Nicknames: first(sup.Name)})
+				}
+			}
 		case knownItem:
 			if !s.Stock.Ready() {
 				continue
@@ -153,6 +165,48 @@ func (s *Server) businessKnown(ctx context.Context, c *chat, kinds []string) []u
 	}
 	return out
 }
+
+// savedDetail is what a question about a saved thing asks of it: the
+// words after its name ("mum's phone number": phone number; "car's
+// insurance date"), else a detail named before it ("the account number of
+// chidi"); a person's "number" is their phone. "" for the thing whole.
+func savedDetail(an *understanding.Analysis, name understanding.Value) string {
+	rest := an.Text[name.Span.End:]
+	for _, cut := range []string{"'s", "’s", "'", "’"} {
+		if strings.HasPrefix(rest, cut) {
+			rest = rest[len(cut):]
+			break
+		}
+	}
+	if i := strings.IndexAny(rest, "?.!,;\n"); i >= 0 {
+		rest = rest[:i]
+	}
+	var words []string
+	for _, w := range strings.Fields(strings.ToLower(rest)) {
+		if !detailFiller[w] {
+			words = append(words, w)
+		}
+	}
+	detail := strings.Join(words[:min(len(words), 5)], " ")
+	if detail == "" {
+		// Before the name: the longest detail's words said.
+		low := " " + strings.ToLower(an.Text[:name.Span.Start]) + " "
+		for _, w := range savedFieldWords {
+			if labelAsked(low, w.words) {
+				detail = w.words
+				break
+			}
+		}
+	}
+	if detail == "number" && name.Code == "person" {
+		return "phone"
+	}
+	return detail
+}
+
+// detailFiller are words after a saved thing's name that ask nothing of it.
+var detailFiller = map[string]bool{"is": true, "be": true, "are": true, "please": true, "pls": true, "abeg": true, "o": true, "now": true,
+	"again": true, "for": true, "me": true, "biko": true, "the": true, "dey": true}
 
 // knownOne is the one of the business's own things of these kinds the
 // message names, as it writes it ("Mama Tunde"), and whether it was read

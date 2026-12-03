@@ -241,6 +241,17 @@ func TestDispatchInChat(t *testing.T) {
 	}
 	// In Ada's own words, read with no model: the rider by name, asked
 	// first, then done (the rest of phase 3).
+	// The same words forwarded (someone else's): never read as Ada's.
+	fwdMsg := whatsapptest.Text("pls give " + ref2 + " to Musa")
+	fwdMsg["context"] = map[string]any{"forwarded": true}
+	fwdBody := whatsapptest.Delivery(waPNID, adaWA, "wamid.fwd-give", fwdMsg)
+	sentBefore := len(w.graph.Sent(adaWA))
+	w.post(t, w.wa, fwdBody, "X-Hub-Signature-256", whatsapp.Sign(waSecret, fwdBody))
+	for _, m := range w.graph.Sent(adaWA)[sentBefore:] {
+		if strings.Contains(m.Text, "*order "+ref2) || strings.Contains(m.Text, "offered") {
+			t.Fatalf("a forwarded message acted on: %+v", m)
+		}
+	}
 	if got := w.whatsapp(t, adaWA, "pls give "+strings.ToLower(ref2)+" to Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*order "+ref2+" to Musa Bello*") {
 		t.Fatalf("give in words: %+v", got)
 	}

@@ -102,6 +102,9 @@ type chatIntent struct {
 	// PriceSaid: the action's words say its money ("now costs 3000"),
 	// so a plain number is its money when it is the only one.
 	PriceSaid bool
+	// Detail is the field of what is asked of a saved thing ("mum's phone
+	// number": phone number).
+	Detail string
 	// NoAt: not read when a saved thing is named with "@": the saved
 	// things' own commands read those.
 	NoAt bool
@@ -182,8 +185,13 @@ var chatIntents = map[string]chatIntent{
 		Needs: []string{"do", "name"}, Said: map[string]map[string][]string{"do": {"hide": {"hide", "take off"}, "show": {"unhide", "put back", "bring back"}}}},
 	"staff.give": {Words: []string{"tell", "ask", "remind", "get"}, Weight: 1, Who: "who", WhoIs: []string{knownStaff}, WhoOnly: true,
 		After: map[string][]string{"what": {"to"}}, AfterAll: true, Needs: []string{"who", "what"}},
-	"saved.ask": {Words: []string{"what's", "what is", "whats", "wetin be", "wetin", "tell me"}, Asked: true, NoAt: true,
+	"saved.ask": {Words: []string{"what's", "what is", "whats", "wetin be", "wetin", "tell me"}, Asked: true, NoAt: true, Detail: "what",
 		Needs: []string{"name"}},
+	// Suppliers, by their names: a payment made to one, an order to one.
+	"buying.pay": {Words: []string{"paid", "settled", "don pay", "have paid", "has paid"}, Weight: 1, Who: "who", WhoIs: []string{knownSupplier},
+		WhoOnly: true, Needs: []string{"who", "amount"}, Said: map[string]map[string][]string{"how": {"cash": {"cash"}, "transfer": {"transfer", "transferred"}}}},
+	"buying.order": {Words: []string{"order", "reorder", "restock", "buy"}, Also: []string{"from"}, Weight: 1, Who: "who",
+		WhoIs: []string{knownSupplier}, WhoOnly: true, Needs: []string{"who"}},
 	"saved.remind": {Words: []string{"remind me"}, Weight: 1, NoAt: true, Needs: []string{"name"}},
 }
 
@@ -628,6 +636,14 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 			}
 		}
 		values[fl.Key] = val
+	}
+	if in.Detail != "" && values[in.Detail] == "" {
+		// What is asked of a saved thing, by the words about it.
+		if name, ok := r.Values["name"]; ok && name.Value != "" {
+			if d := savedDetail(an, name); d != "" {
+				values[in.Detail] = d
+			}
+		}
 	}
 	var miss []string
 	for _, fl := range a.Fields {
