@@ -104,6 +104,15 @@ describe("customer orders", () => {
     expect(priceProblem("five")).toMatch(/naira/);
     expect(priceProblem("0")).toMatch(/more than/);
     expect(priceProblem("1.5k")).toBe("");
+    // A comma before one or two digits and k or m is a decimal point.
+    expect(priceKobo("1,5k")).toBe(150000);
+    expect(priceKobo("2,25m")).toBe(225000000);
+    expect(priceKobo("1,50")).toBeNaN();
+    expect(priceKobo("1,500,000")).toBe(150000000);
+    // More than the server takes is said here, not refused there.
+    expect(priceProblem("10m")).toBe("");
+    expect(priceProblem("99999999999999m")).toMatch(/at most ₦10,000,000/);
+    expect(priceProblem("10,000,001")).toMatch(/at most/);
   });
 
   it("shows what they asked for in their own unit", () => {

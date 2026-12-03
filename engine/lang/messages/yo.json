@@ -5124,6 +5124,18 @@
       "text": "A ń ka *{name}* ní {unit}. Sọ iye {unit} tí ọ̀kan jẹ́, bíi *1 carton of {name} is 40 {unit}*.",
       "reviewed": false
     },
+    "wa.unit.no_unit": {
+      "text": "*{name}* kò ní ẹ̀yà, nítorí náà a ń kà á ní ọ̀kọ̀ọ̀kan. Sọ iye pieces tí ó wà nínú {unit} kan, bíi *1 {unit} of {name} is 40 pieces*, tàbí kọ́kọ́ fún {name} ní ẹ̀yà rẹ̀ lójú ìwé Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "A ń ka *{name}* ní {base}, dozen kan sì jẹ́ pieces 12, kì í ṣe {base} 12. Tún un fi ránṣẹ́ ní {base}, bíi *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* mélòó? Tún ọ̀dà náà fi ránṣẹ́ pẹ̀lú iye, bíi *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
     "wa.sale.unit_unknown": {
       "text": "A ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ bíi *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i.",
       "reviewed": false

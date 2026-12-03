@@ -210,15 +210,26 @@ export function newProductName(said: string | undefined): string {
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
 }
 
+/** The most a line's price is on an order: ₦10,000,000, as the server
+ *  takes it (api/order_drafts.go maxPriceKobo). */
+export const MAX_PRICE_KOBO = 1_000_000_000;
+
 /** A price as typed, in kobo, read as the server reads money: "1,500",
- *  "₦1,500.50", "1.5k" (₦1,500), "2m". undefined when empty; NaN when it
- *  is not an amount. */
+ *  "₦1,500.50", "1.5k" (₦1,500), "2m". A comma before one or two digits
+ *  and k or m is a decimal point ("1,5k" is ₦1,500); any other comma
+ *  groups thousands ("1,500"), and one that does not ("1,50") is no
+ *  amount. undefined when empty; NaN when it is not an amount. */
 export function priceKobo(text: string): number | undefined {
-  const t = text
-    .replace(/[₦,\s]/g, "")
+  let t = text
+    .replace(/[₦\s]/g, "")
     .replace(/^(NGN|N)/i, "")
     .toLowerCase();
   if (t === "") return undefined;
+  if (/^\d+,\d{1,2}[km]$/.test(t)) t = t.replace(",", ".");
+  else if (t.includes(",")) {
+    if (!/^\d{1,3}(,\d{3})+(\.\d+)?[km]?$/.test(t)) return NaN;
+    t = t.replace(/,/g, "");
+  }
   const m = /^(\d+(?:\.\d+)?)(k|m)?$/.exec(t);
   if (!m) return NaN;
   const n =
@@ -234,6 +245,7 @@ export function priceProblem(text: string): string {
   if (Number.isNaN(k))
     return "Type the price in naira, like 1500, 1,500 or 1.5k.";
   if (k < 1) return "A price is more than ₦0.";
+  if (k > MAX_PRICE_KOBO) return "A price is at most ₦10,000,000.";
   return "";
 }
 

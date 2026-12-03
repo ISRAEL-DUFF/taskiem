@@ -28,6 +28,10 @@ import (
 // orderLinesRe reads "order|buy|get … from <supplier>".
 var orderLinesRe = regexp.MustCompile(`(?is)^\s*(?:please\s+|pls\s+|abeg\s+)?(?:order|reorder|buy|get|i\s+need\s+to\s+order|i\s+want\s+to\s+order|we\s+need\s+to\s+order)\s+(.+?)\s+from\s+(.+?)(?:\s+(?:for\s+me|for\s+us|please|pls|today|tomorrow|asap|abeg))*\s*[.!]?\s*$`)
 
+// orderWordRe is an order's own word ("order", "reorder"): "get" and
+// "buy" from somewhere no supplier is called are not an order.
+var orderWordRe = regexp.MustCompile(`(?i)\b(?:re)?order\b`)
+
 // waOrderLines answers an order to a supplier by its lines; false when the
 // words are not one (no line with how many), or they are one line from a
 // linked supplier (its price list's order).
@@ -46,14 +50,19 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	if counted == 0 {
 		return false, nil
 	}
-	if !c.p.Can(PermStorefrontManage) {
-		return true, c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
-	}
 	list, err := s.chatSuppliers(ctx, c)
 	if err != nil {
 		return true, err
 	}
 	sup, names, err := stock.FindSupplier(list, m[2])
+	if err != nil && len(names) == 0 && !orderWordRe.MatchString(text[:strings.Index(text, m[1])]) {
+		// "get 2 bags of rice from the market": no supplier is named, so
+		// it is no order to one.
+		return false, nil
+	}
+	if !c.p.Can(PermStorefrontManage) {
+		return true, c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
+	}
 	if err != nil {
 		if len(names) > 0 {
 			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[2]), "list", whatsapp.SafeText(strings.Join(names, ", "))))
@@ -80,7 +89,12 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	var asked []stock.PurchaseLine
 	var unlisted []string
 	for _, l := range lines {
-		qty := max(l.Quantity, 1)
+		if l.Quantity < 1 {
+			// "order 20 bags of rice and indomie": how many indomie is
+			// asked, never taken as one.
+			return true, c.say(ctx, s, c.t("wa.order.how_many", "name", whatsapp.SafeText(l.Name), "supplier", whatsapp.SafeText(sup.Name)))
+		}
+		qty := l.Quantity
 		match := matchStock(items, l.Name)
 		if len(match) > 1 {
 			var exact []stock.Item

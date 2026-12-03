@@ -73,6 +73,12 @@ void main() {
     expect(priceKobo('abc'), -1);
     expect(priceProblem('abc'), 'Type the price in naira, like 1500, 1,500 or 1.5k.');
     expect(priceProblem('1,500'), '');
+    // A comma before one or two digits and k or m is a decimal point.
+    expect(priceKobo('1,5k'), 150000);
+    expect(priceKobo('1,50'), -1);
+    // More than the server takes is said here, not refused there.
+    expect(priceProblem('10m'), '');
+    expect(priceProblem('99999999999999m'), 'A price is at most ₦10,000,000.');
     // What they asked for in their own unit.
     expect(askedFor({'asked_for': '2 cartons'}), 'Asked for 2 cartons');
     expect(askedFor({'said_unit': 'crates', 'said_quantity': 3}), 'Asked for 3 crates');

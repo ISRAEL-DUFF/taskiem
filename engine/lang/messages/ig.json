@@ -5122,6 +5122,18 @@
       "text": "A na-agụ *{name}* n'{unit}. Kwuo {unit} ole bụ otu, dịka *1 carton of {name} is 40 {unit}*.",
       "reviewed": false
     },
+    "wa.unit.no_unit": {
+      "text": "*{name}* enweghị unit, ya bụ na a na-agụ ya otu otu. Kwuo pieces ole dị n'otu {unit}, dịka *1 {unit} of {name} is 40 pieces*, ma ọ bụ buru ụzọ nye {name} unit ya na peeji Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "A na-agụ *{name}* n'{base}, otu dozen bụ pieces 12, ọ bụghị {base} 12. Zitere ya ọzọ n'{base}, dịka *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* ole? Zitere order ahụ ọzọ na ọnụ ọgụgụ, dịka *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
     "wa.sale.unit_unknown": {
       "text": "A na-agụ *{name}* n'{base}. {base} ole bụ otu {unit}? Ziga ya dịka *1 {unit} of {name} is 40 {base}*, wee ziga ire ahụ ọzọ.",
       "reviewed": false

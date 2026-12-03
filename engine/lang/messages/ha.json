@@ -5123,6 +5123,18 @@
       "text": "Ana ƙirga *{name}* da {unit}. Faɗi {unit} nawa ne ɗaya, kamar *1 carton of {name} is 40 {unit}*.",
       "reviewed": false
     },
+    "wa.unit.no_unit": {
+      "text": "*{name}* ba shi da ma'auni, don haka ana ƙirga shi ɗaya-ɗaya. Faɗi pieces nawa ne a {unit} ɗaya, kamar *1 {unit} of {name} is 40 pieces*, ko ka fara ba {name} ma'auninsa a shafin Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "Ana ƙirga *{name}* da {base}, kuma dozen ɗaya pieces 12 ne, ba {base} 12 ba. Sake aikawa da {base}, kamar *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* nawa? Sake aika odar da adadi, kamar *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
     "wa.sale.unit_unknown": {
       "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika sayarwar.",
       "reviewed": false

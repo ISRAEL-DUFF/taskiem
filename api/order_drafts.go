@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -751,6 +752,13 @@ func (s *Server) startOrderDraft(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, d.view())
 }
 
+// maxPriceKobo is the most a line's price is on an order: ₦10,000,000
+// (the web's and the app's price boxes refuse more, with priceRange).
+const maxPriceKobo = 1_000_000_000
+
+// priceRange says what a price may be.
+const priceRange = "a price is more than ₦0 and at most ₦10,000,000"
+
 // draftChange is one change to a draft, on the version it was made on.
 type draftChange struct {
 	Version int    `json:"version"`
@@ -782,15 +790,16 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	newLine := "" // the line a new product is made for, by its id
 	if c.Op == "new_product" {
 		// A thing not in the catalogue, added as a product and put on the
 		// line: made first, then chosen as any item is.
-		id, err := s.draftNewProduct(ctx, p, chi.URLParam(r, "id"), c)
+		id, lineID, err := s.draftNewProduct(ctx, p, chi.URLParam(r, "id"), c)
 		if err != nil {
 			s.orderDraftFail(w, r, err)
 			return
 		}
-		c.Op, c.ItemID = "choose", id
+		c.Op, c.ItemID, newLine = "choose", id, lineID
 	}
 	items, err := s.catalogueFor(ctx, p.TenantID)
 	if err != nil {
@@ -805,6 +814,16 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.status != "open" && d.status != "asked" {
 			return customerSendErr{http.StatusConflict, "this order is " + d.status + "; it cannot be changed"}
+		}
+		if newLine != "" {
+			// The product is made: it goes on its line, found by its id,
+			// though the order moved on since the version was read (another
+			// line changed), unless that line was filled or taken off.
+			at := slices.IndexFunc(d.body.Lines, func(l read.Line) bool { return l.ID == newLine })
+			if at < 0 || d.body.Lines[at].ItemID != "" {
+				return errDraftChanged
+			}
+			c.Line, c.Version = at, d.version
 		}
 		if c.Version != d.version {
 			return errDraftChanged
@@ -901,8 +920,8 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		if err := line(); err != nil {
 			return err
 		}
-		if c.PriceKobo < 1 || c.PriceKobo > 1_000_000_000 {
-			return badDraft("a price is more than ₦0")
+		if c.PriceKobo < 1 || c.PriceKobo > maxPriceKobo {
+			return badDraft(priceRange)
 		}
 		l := &b.Lines[c.Line]
 		if l.ItemID == "" {

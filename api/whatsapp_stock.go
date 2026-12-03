@@ -569,6 +569,49 @@ func (s *Server) stockAskAdd(ctx context.Context, c *chat, sh *chatShop, it *sto
 	// its stock item moves by the quantity times the uses, in the stock
 	// item's own unit, which the pack's word ("bags") does not change.
 	uses := max(it.Uses, 1)
+	converted := ""
+	if in.Unit != "" && uses == 1 && !sameUnit(in.Unit, it.Unit) {
+		// "2 cartons" in of a thing counted by the piece: converted by what
+		// the business told, as a sale is; with nothing told, asked, never
+		// guessed. A thing with no unit told nothing takes the unit said.
+		var qty int64
+		var did, known bool
+		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+			var err error
+			per := func(u string) (int64, bool, error) { return unitPerTx(ctx, tx, c.tenant.ID, it.Name, u) }
+			if it.Unit == "" {
+				p, ok, err := per(in.Unit)
+				qty, did, known = in.Quantity*p, ok && p > 0, true
+				return err
+			}
+			qty, did, known, err = unitCount(per, it.Unit, in.Unit, in.Quantity)
+			return err
+		}); err != nil {
+			return err
+		}
+		switch {
+		case !known:
+			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+				return err
+			}
+			return c.say(ctx, s, unitUnknown(c, "wa.unit.unknown", it.Name, in.Unit, it.Unit))
+		case did && qty > stock.MaxDelta:
+			return c.say(ctx, s, c.t("wa.stock.adjust_how"))
+		case did:
+			converted = countedAs(in.Quantity, in.Unit, qty, it.Unit)
+			if in.CostKobo != nil {
+				// Paid so much a carton: so much a piece, to the kobo.
+				one := (*in.CostKobo*in.Quantity + qty/2) / qty
+				in.CostKobo, cost = &one, ""
+				if one > 0 {
+					cost = c.t("wa.stock.at_cost", "price", storefront.FormatNaira(one))
+				} else {
+					in.CostKobo = nil
+				}
+			}
+			in.Quantity, in.Unit = qty, ""
+		}
+	}
 	if in.Unit == "" || it.Unit != "" || uses > 1 {
 		in.Unit = ""
 	}
@@ -585,8 +628,12 @@ func (s *Server) stockAskAdd(ctx context.Context, c *chat, sh *chatShop, it *sto
 	if it.Stock != nil {
 		from, to = unitItem.Quantity(*it.Stock), unitItem.Quantity(*it.Stock+in.Quantity*uses)
 	}
-	return s.shopAsk(ctx, c, sh, c.t("wa.stock.confirm_topup", "name", whatsapp.SafeText(it.Name), "qty", whatsapp.SafeText(qty),
-		"from", whatsapp.SafeText(from), "to", whatsapp.SafeText(to), "cost", cost))
+	text := c.t("wa.stock.confirm_topup", "name", whatsapp.SafeText(it.Name), "qty", whatsapp.SafeText(qty),
+		"from", whatsapp.SafeText(from), "to", whatsapp.SafeText(to), "cost", cost)
+	if converted != "" {
+		text += "\n" + c.t("wa.sale.converted", "list", converted)
+	}
+	return s.shopAsk(ctx, c, sh, text)
 }
 
 // sellButtons answer Do you sell it?
@@ -705,13 +752,18 @@ var lossWords = map[string]bool{"spoilt": true, "spoiled": true, "spoil": true, 
 // cartons indomie spoilt", "-3 bags of rice missing".
 var adjustLeadRe = regexp.MustCompile(`(?i)^\s*([+\-−]?)(\d[\d,]*)\s+(.+)$`)
 
+// signedRe finds a signed number among words: "-2", "+3".
+var signedRe = regexp.MustCompile(`(?:^|\s)[+\-−]\d`)
+
 // adjustSaid reads the words after "adjust": as stock.ParseAdjust does
 // ("rice -2 spoilt", "indomie -2 cartons spoilt"), or with how many and
 // its unit first ("2 cartons indomie spoilt", unsigned taken off when
 // the reason is a loss); the unit said is kept ("" for none), to convert
 // by the item's.
 func adjustSaid(args string) (stock.Adjusted, string, bool) {
-	if m := adjustLeadRe.FindStringSubmatch(args); m != nil {
+	// A signed number after the first word is how many ("33 export -2
+	// spoilt"): the number first is the name's then.
+	if m := adjustLeadRe.FindStringSubmatch(args); m != nil && !signedRe.MatchString(m[3]) {
 		n, err := strconv.ParseInt(strings.ReplaceAll(m[2], ",", ""), 10, 64)
 		if err != nil || n == 0 || n > stock.MaxDelta {
 			return stock.Adjusted{}, "", false
@@ -978,8 +1030,15 @@ func unlistedID(name string) string {
 
 // creditSaleRe finds who a sale on credit is to: "… credit to Ada", "… on
 // credit to Ada", "… on credit for Ada", "… for Ada on credit".
-// creditBareRe is a sale's words ending "on credit" with no one named.
-var creditBareRe = regexp.MustCompile(`(?i)\s+(?:on\s+)?(?:credit|account)$`)
+// creditBareRe is a sale's words ending "on credit" with no one named;
+// creditWordRe "credit" anywhere in them ("2 rice on credit 5k"), which
+// is never part of a thing's name; creditTailRe the words of when or
+// asking after it ("on credit today", "credit abeg"), set aside.
+var (
+	creditBareRe = regexp.MustCompile(`(?i)\s+(?:on\s+)?(?:credit|account)$`)
+	creditWordRe = regexp.MustCompile(`(?i)\s+(?:on\s+)?credit\b`)
+	creditTailRe = regexp.MustCompile(`(?i)(?:\s+(?:today|yesterday|now|just\s+now|this\s+(?:morning|afternoon|evening)|o+|please|pls|abeg|sha|again))+$`)
+)
 
 var creditSaleRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:(?:on\s+)?credit\s+(?:to|for)\s+(.{1,60}?)|(?:to|for)\s+(.{1,60}?)\s+on\s+credit)$`)
 
@@ -993,13 +1052,18 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 	}
 	// On credit: who owes for it, from the debtor book (decision 0060).
 	var customer string
-	// "on credit" with no one named: who owes for it is asked, nothing
-	// recorded (never a sale for cash).
-	if creditBareRe.MatchString(strings.TrimRight(strings.TrimSpace(args), ".!")) {
-		return c.say(ctx, s, c.t("wa.sale.credit_who", "said", whatsapp.SafeText(strings.TrimSpace(creditBareRe.ReplaceAllString(strings.TrimRight(strings.TrimSpace(args), ".!"), "")))))
+	words := strings.TrimRight(strings.TrimSpace(args), ".!")
+	if creditWordRe.MatchString(words) {
+		// "on credit today": when it was is not who owes, nor the thing.
+		words = strings.TrimRight(creditTailRe.ReplaceAllString(words, ""), ".!")
 	}
-	if m := creditSaleRe.FindStringSubmatch(strings.TrimRight(strings.TrimSpace(args), ".!")); m != nil {
+	if m := creditSaleRe.FindStringSubmatch(words); m != nil {
 		args, customer = m[1], strings.Join(strings.Fields(m[2]+m[3]), " ")
+	} else if creditBareRe.MatchString(words) || creditWordRe.MatchString(words) {
+		// "on credit" with no one named: who owes for it is asked, nothing
+		// recorded (never a sale for cash).
+		said := creditWordRe.ReplaceAllString(creditBareRe.ReplaceAllString(words, ""), "")
+		return c.say(ctx, s, c.t("wa.sale.credit_who", "said", whatsapp.SafeText(strings.TrimSpace(said))))
 	}
 	said, ok := stock.ParseSale(args)
 	if !ok {
@@ -1172,7 +1236,12 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 			// recorded with the sale, nothing counted; adding it is offered
 			// once the sale is recorded.
 			name := strings.TrimSpace(x.Name)
-			sale.Lines = append(sale.Lines, stock.SaleLine{ItemID: unlistedID(name), Item: name, Quantity: x.Quantity, Unit: x.Unit})
+			line := stock.SaleLine{ItemID: unlistedID(name), Item: name, Quantity: x.Quantity, Unit: x.Unit}
+			if x.LineKobo > 0 {
+				line.PriceKobo, line.LineKobo = lineMoney(x.LineKobo, x.Quantity)
+				total += x.LineKobo
+			}
+			sale.Lines = append(sale.Lines, line)
 			sale.Unlisted = append(sale.Unlisted, name)
 			soldItems = append(soldItems, stock.Item{})
 			continue
@@ -1212,13 +1281,17 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 				sale.Converted = append(sale.Converted, countedAs(x.Quantity, x.Unit, qty, unit))
 			}
 		}
-		sale.Lines = append(sale.Lines, stock.SaleLine{ItemID: it.ID, Item: it.Name, Quantity: qty, Unit: unit, PriceKobo: price, LineKobo: price * qty,
-			CostKobo: it.CostKobo})
-		total += price * qty
+		line := stock.SaleLine{ItemID: it.ID, Item: it.Name, Quantity: qty, Unit: unit, PriceKobo: price, LineKobo: price * qty, CostKobo: it.CostKobo}
+		if x.LineKobo > 0 {
+			// Sold for its own money ("2 rice 5k and 3 beans 2k"): the line's.
+			line.PriceKobo, line.LineKobo = lineMoney(x.LineKobo, qty)
+		}
+		sale.Lines = append(sale.Lines, line)
+		total += line.LineKobo
 		soldItems = append(soldItems, it)
 	}
 	sale.Beyond = beyondTogether(soldItems, sale.Lines)
-	if len(sale.Unlisted) > 0 {
+	if len(sale.Unlisted) > 0 && !eachPriced(said) {
 		if said.AmountKobo == nil {
 			// Its price is not known: the sale's amount is needed.
 			return c.say(ctx, s, c.t("wa.sale.unlisted_amount", "name", whatsapp.SafeText(sale.Unlisted[0])))
@@ -1259,6 +1332,24 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 		text += "\n" + c.t("wa.sale.converted", "list", strings.Join(sale.Converted, ", "))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "stock_sale", StockChat: &stockChat{Sale: sale}}, text)
+}
+
+// lineMoney is a line's own money for qty of it: its price for one, to
+// the nearest kobo, and the line's total as said.
+func lineMoney(kobo, qty int64) (price, line int64) {
+	qty = max(qty, 1)
+	return (kobo + qty/2) / qty, kobo
+}
+
+// eachPriced reports whether every item of a sale was said with its own
+// money.
+func eachPriced(said stock.Sold) bool {
+	for _, x := range said.Items {
+		if x.LineKobo <= 0 {
+			return false
+		}
+	}
+	return len(said.Items) > 0
 }
 
 // unlistedMoney puts the sale's money on its one line not in the

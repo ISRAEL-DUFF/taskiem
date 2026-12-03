@@ -114,16 +114,31 @@ String newProductName(String? said) {
   return name.isEmpty ? '' : name[0].toUpperCase() + name.substring(1);
 }
 
+/// customerorders.ts MAX_PRICE_KOBO: the most a line's price is on an
+/// order, ₦10,000,000, as the server takes it.
+const maxPriceKobo = 1000000000;
+
 /// customerorders.ts priceKobo: a typed price in kobo, read as the server
-/// reads money ("1,500", "₦1,500.50", "1.5k", "2m"); null when empty, -1
-/// when it is not an amount.
+/// reads money ("1,500", "₦1,500.50", "1.5k", "2m"); a comma before one or
+/// two digits and k or m is a decimal point ("1,5k" is ₦1,500), any other
+/// comma groups thousands ("1,50" is no amount). null when empty, -1 when
+/// it is not an amount.
 int? priceKobo(String text) {
-  final t = text.replaceAll(RegExp(r'[₦,\s]'), '').replaceFirst(RegExp(r'^(NGN|N)', caseSensitive: false), '').toLowerCase();
+  var t = text.replaceAll(RegExp(r'[₦\s]'), '').replaceFirst(RegExp(r'^(NGN|N)', caseSensitive: false), '').toLowerCase();
   if (t.isEmpty) return null;
+  if (RegExp(r'^\d+,\d{1,2}[km]$').hasMatch(t)) {
+    t = t.replaceFirst(',', '.');
+  } else if (t.contains(',')) {
+    if (!RegExp(r'^\d{1,3}(,\d{3})+(\.\d+)?[km]?$').hasMatch(t)) return -1;
+    t = t.replaceAll(',', '');
+  }
   final m = RegExp(r'^(\d+(?:\.\d+)?)(k|m)?$').firstMatch(t);
   if (m == null) return -1;
   if (m.group(2) == null && RegExp(r'\.\d{3,}$').hasMatch(m.group(1)!)) return -1;
   final n = double.parse(m.group(1)!) * (m.group(2) == 'k' ? 1000 : (m.group(2) == 'm' ? 1000000 : 1));
+  // Far past the most a price is: said as more than it, never rounded
+  // past what a number holds.
+  if (n * 100 > maxPriceKobo) return maxPriceKobo + 1;
   return (n * 100).round();
 }
 
@@ -134,6 +149,7 @@ String priceProblem(String text) {
   if (k == null) return '';
   if (k < 0) return 'Type the price in naira, like 1500, 1,500 or 1.5k.';
   if (k < 1) return 'A price is more than ₦0.';
+  if (k > maxPriceKobo) return 'A price is at most ₦10,000,000.';
   return '';
 }
 
