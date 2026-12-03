@@ -709,11 +709,20 @@ export interface ResultChange {
   now_tied: boolean;
 }
 
+export interface RecordChange {
+  student_id: string;
+  student: string;
+  what: string[];
+}
+
 export interface ChangeSummary {
   changes: ResultChange[];
   more: number;
   students: number;
   positions: number;
+  /** What a class sheet changes in students' records (the first 50). */
+  records: RecordChange[];
+  record_students: number;
 }
 
 export interface Correction {
@@ -824,10 +833,20 @@ export function moveWords(c: ResultChange): string {
 
 /** What a correction does, in a line: its first change, and how many more. */
 export function summaryWords(s: ChangeSummary): string {
+  const recs = s.record_students ?? 0;
+  const recWords = recs > 0 ? `the record of ${count(recs, "student")} (${recordWhat(s.records ?? [])})` : "";
   const first = s.changes[0];
-  if (!first) return "No score changes";
+  if (!first) return recWords ? `Changes ${recWords}` : "No score changes";
   const rest = s.changes.length - 1 + s.more;
-  return rest > 0 ? `${changeWords(first)} · and ${count(rest, "more change")}` : changeWords(first);
+  const scores = rest > 0 ? `${changeWords(first)} · and ${count(rest, "more change")}` : changeWords(first);
+  return recWords ? `${scores} · also changes ${recWords}` : scores;
+}
+
+/** What a sheet changes in records, together: "class teacher's comment, ratings". */
+export function recordWhat(rs: RecordChange[]): string {
+  const all: string[] = [];
+  for (const r of rs) for (const w of r.what) if (!all.includes(w)) all.push(w);
+  return all.join(", ");
 }
 
 /** A correction's title: "Emeka Obi · Mathematics", "Sheet · English Language". */

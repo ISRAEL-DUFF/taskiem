@@ -212,7 +212,8 @@ From the raw scores and the school's set-up, always, never from a sheet:
 
 **Collecting** (sheets coming in) → **Ready to check** (every subject in) →
 **Approved** (the head has checked it) → **Published**. A class result can
-go back from Approved to Collecting by its approver, with a reason.
+go back from Approved to Collecting by anyone with `school.results.approve`, with a reason
+(sending back only reopens it for changes; it is approved again before publishing).
 
 ### 8.2 Checking
 

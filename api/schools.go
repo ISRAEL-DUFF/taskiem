@@ -140,6 +140,8 @@ func schoolErr(err error) error {
 		return fmt.Errorf("%w: %s", errConflict, schools.Plain(err))
 	case errors.Is(err, schools.ErrNotFound):
 		return pgx.ErrNoRows
+	case errors.Is(err, schools.ErrPeopleOnly):
+		return fmt.Errorf("%w: %s", errForbidden, "results are approved and corrections decided by people, not API keys")
 	case errors.Is(err, schools.ErrNotYours):
 		return fmt.Errorf("%w: %s", errForbidden, "only those who set up results, or the class's own teachers, may do this")
 	}

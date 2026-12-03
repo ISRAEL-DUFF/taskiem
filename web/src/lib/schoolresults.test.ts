@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeWords, correctionsLine, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -227,6 +227,11 @@ describe("checking and publishing (R5)", () => {
     expect(moveWords(c)).toBe("moves Emeka Obi from 2nd to 1st (tied)");
     expect(moveWords({ ...c, now_position: 2 })).toBe("");
     expect(correctionsLine([])).toBe("None");
+    const sum = { changes: [c], more: 0, students: 1, positions: 2, records: [], record_students: 0 };
+    expect(summaryWords(sum)).toBe("Exam 45 → 54 · total 72 → 81, grade B → A");
+    const recs = [{ student_id: "a", student: "Ada", what: ["class teacher's comment"] }, { student_id: "b", student: "Bayo", what: ["days present", "class teacher's comment"] }];
+    expect(summaryWords({ ...sum, records: recs, record_students: 2 })).toBe("Exam 45 → 54 · total 72 → 81, grade B → A · also changes the record of 2 students (class teacher's comment, days present)");
+    expect(summaryWords({ ...sum, changes: [], students: 0, records: recs.slice(0, 1), record_students: 1 })).toBe("Changes the record of 1 student (class teacher's comment)");
   });
   it("finds what stands out in a class", () => {
     const st = (name: string, counted: number, passed: number, missed: string[] = []) => ({ student_id: name, name, admission_number: "", subjects: [], taken: counted, counted, passed,

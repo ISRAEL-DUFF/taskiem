@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -56,6 +57,10 @@ const (
 	CorrectionApproved = "approved"
 	CorrectionDeclined = "declined"
 )
+
+// ErrPeopleOnly refuses an API key approving a class or deciding a
+// correction: the second-person rule is about people.
+var ErrPeopleOnly = errors.New("schools: results are approved by people, not API keys")
 
 // MaxReason is the longest reason a send-back or correction may give.
 const MaxReason = 500
@@ -143,8 +148,21 @@ func lockedBy(a *Approval, class string) error {
 	return nil
 }
 
-// locked refuses a change to an approved or published class.
+// lockClass takes a class's term for the rest of the transaction: every
+// change to its scores and records, and approving, sending back, publishing
+// and deciding a correction, wait for each other, so nothing lands between
+// a check and an approval.
+func lockClass(ctx context.Context, tx pgx.Tx, term, class uuid.UUID) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem school results ' || $1::text || ' ' || $2::text, 0))`, term, class)
+	return err
+}
+
+// locked takes the class (lockClass) and refuses a change to it when it is
+// approved or published.
 func locked(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, className string) error {
+	if err := lockClass(ctx, tx, term, class); err != nil {
+		return err
+	}
 	a, err := approvalOf(ctx, tx, tenant, term, class, false)
 	if err != nil {
 		return err
@@ -291,6 +309,14 @@ func (s *Schools) Approve(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 	if !v.Approve {
 		return ClassChecked{}, ErrNotYours
 	}
+	if v.UserID == uuid.Nil {
+		return ClassChecked{}, ErrPeopleOnly
+	}
+	// The class is taken before its scores are read, so no sheet, score or
+	// record saved at the same moment lands after the check.
+	if err := lockClass(ctx, tx, termID, class); err != nil {
+		return ClassChecked{}, err
+	}
 	c, err := s.workClass(ctx, tx, tenant, termID, class, v)
 	if err != nil {
 		return ClassChecked{}, err
@@ -418,6 +444,9 @@ func (s *Schools) Reopen(ctx context.Context, tx pgx.Tx, tenant, termID, class u
 	if reason, err = checkReason(reason, "it goes back"); err != nil {
 		return out, err
 	}
+	if err := lockClass(ctx, tx, t.ID, class); err != nil {
+		return out, err
+	}
 	a, err := approvalOf(ctx, tx, tenant, t.ID, class, true)
 	if err != nil {
 		return out, err
@@ -448,7 +477,17 @@ func (s *Schools) Reopen(ctx context.Context, tx pgx.Tx, tenant, termID, class u
 			return out, err
 		}
 	}
-	out.State = ResultCollecting
+	in, err := subjectsIn(ctx, tx, tenant, t.ID, class)
+	if err != nil {
+		return out, err
+	}
+	n := 0
+	for _, sub := range cs.Subjects {
+		if _, ok := in[sub.SubjectID]; ok {
+			n++
+		}
+	}
+	out.State = stateOf(n, len(cs.Subjects))
 	return out, nil
 }
 
@@ -463,6 +502,9 @@ func (s *Schools) Publish(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 		return ClassChecked{}, err
 	}
 	out := ClassChecked{ClassID: class, Class: cs.Class}
+	if err := lockClass(ctx, tx, t.ID, class); err != nil {
+		return out, err
+	}
 	a, err := approvalOf(ctx, tx, tenant, t.ID, class, true)
 	if err != nil {
 		return out, err
@@ -647,6 +689,109 @@ type ChangeSummary struct {
 	More      int            `json:"more"`
 	Students  int            `json:"students"`  // students with a subject changed
 	Positions int            `json:"positions"` // students whose position moves
+	// Records are the students whose days, class teacher's comment or
+	// ratings a class sheet changes (the first 50), and how many.
+	Records        []RecordChange `json:"records"`
+	RecordStudents int            `json:"record_students"`
+}
+
+// RecordChange is what a class sheet changes in one student's record.
+type RecordChange struct {
+	StudentID uuid.UUID `json:"student_id"`
+	Student   string    `json:"student"`
+	// What: "days present", "days open", "class teacher's comment",
+	// "ratings".
+	What []string `json:"what"`
+}
+
+// recordChanges are what a sheet's rows change in the stored records:
+// only the columns it carries, as saveSheet saves them.
+func recordChanges(rows []sheetRow, cols sheetCols, recs map[uuid.UUID]storedRecord) ([]RecordChange, int) {
+	out, n := []RecordChange{}, 0
+	sameInt := func(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+	for _, r := range rows {
+		old := recs[r.student.ID]
+		var what []string
+		if cols.daysIn >= 0 && !sameInt(old.daysPresent, r.daysIn) {
+			what = append(what, "days present")
+		}
+		if cols.daysOpen >= 0 && !sameInt(old.daysOpen, r.daysOpen) {
+			what = append(what, "days open")
+		}
+		if cols.comment >= 0 {
+			c := ""
+			if r.comment != nil {
+				c = *r.comment
+			}
+			if c != old.comment {
+				what = append(what, "class teacher's comment")
+			}
+		}
+		if len(cols.ratings) > 0 && !maps.Equal(old.ratings, r.ratings) && (len(old.ratings) > 0 || len(r.ratings) > 0) {
+			what = append(what, "ratings")
+		}
+		if len(what) == 0 {
+			continue
+		}
+		n++
+		if len(out) < 50 {
+			out = append(out, RecordChange{StudentID: r.student.ID, Student: r.student.Name, What: what})
+		}
+	}
+	return out, n
+}
+
+// basedOn is a fingerprint of the scores (and, for a class sheet carrying
+// them, the records) a correction covers, as they are now: a correction is
+// applied only while they are as it was asked against.
+func basedOn(was termScores, recs map[uuid.UUID]storedRecord, students, subjects []uuid.UUID) string {
+	students, subjects = slices.Clone(students), slices.Clone(subjects)
+	slices.SortFunc(students, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	slices.SortFunc(subjects, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	h := sha256.New()
+	for _, st := range students {
+		fmt.Fprintf(h, "s:%s;", st)
+		for _, sub := range subjects {
+			v, _ := json.Marshal(hundredthsOf(was[st][sub]))
+			fmt.Fprintf(h, "%s=%s;", sub, v)
+		}
+		if recs != nil {
+			r := recs[st]
+			keys := slices.Sorted(maps.Keys(r.ratings))
+			days, _ := json.Marshal([]*int{r.daysPresent, r.daysOpen})
+			fmt.Fprintf(h, "r:%s:%q:", days, r.comment)
+			for _, k := range keys {
+				fmt.Fprintf(h, "%q=%d,", k, r.ratings[k])
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+// sheetTarget is the students and subjects a sheet's rows carry scores for.
+func sheetTarget(rows []sheetRow) ([]uuid.UUID, []uuid.UUID) {
+	var students []uuid.UUID
+	subs := map[uuid.UUID]bool{}
+	for _, r := range rows {
+		students = append(students, r.student.ID)
+		for sc := range r.scores {
+			subs[sc.subject.SubjectID] = true
+		}
+	}
+	return students, slices.Collect(maps.Keys(subs))
+}
+
+func carriesRecords(cols sheetCols) bool {
+	return cols.daysIn >= 0 || cols.daysOpen >= 0 || cols.comment >= 0 || len(cols.ratings) > 0
+}
+
+// actorUser is the person behind a change: the viewer, else the person
+// whose key or workflow made it.
+func actorUser(ctx context.Context, tx pgx.Tx, userID uuid.UUID, by string) (*uuid.UUID, error) {
+	if userID != uuid.Nil {
+		return &userID, nil
+	}
+	return personOf(ctx, tx, by)
 }
 
 // scoreValues reads one subject's scores as typed, against the set-up.
@@ -717,7 +862,7 @@ func summarize(c classTerm, was, now termScores) ChangeSummary {
 		return m
 	}
 	b, a := pos(before), pos(after)
-	out := ChangeSummary{Changes: []ResultChange{}}
+	out := ChangeSummary{Changes: []ResultChange{}, Records: []RecordChange{}}
 	for _, st := range after.students {
 		old := b[st.StudentID]
 		if c.setup.ShowPositions && old.Position != st.Position {
@@ -834,12 +979,13 @@ func writeScores(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, 
 	if _, err := tx.Exec(ctx, `INSERT INTO school_term_results_setup (tenant_id, term_id, setup) VALUES ($1, $2, $3) ON CONFLICT (term_id) DO NOTHING`, tenant, c.term.ID, setup); err != nil {
 		return err
 	}
-	var user *uuid.UUID
-	if userID != uuid.Nil {
-		user = &userID
+	user, err := actorUser(ctx, tx, userID, by)
+	if err != nil {
+		return err
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "%s:%s:%s:%v", c.term.ID, st.ID, sub.SubjectID, hundredthsOf(vals))
+	scores, _ := json.Marshal(hundredthsOf(vals))
+	fmt.Fprintf(h, "%s:%s:%s:%s", c.term.ID, st.ID, sub.SubjectID, scores)
 	changes, _ := json.Marshal([]SubjectChange{{Subject: sub.Name, Changed: 1, New: isNew}})
 	upload := newID()
 	if _, err := tx.Exec(ctx, `INSERT INTO school_score_uploads (id, tenant_id, term_id, class_id, subject_id, file_name, file_hash, subjects, students, changes, uploaded_by_user, created_by, kind, note, student_id)
@@ -979,8 +1125,23 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 	if err != nil && ask.Confirm != "" {
 		return CorrectionPlan{}, err
 	}
+	asker, err := actorUser(ctx, tx, v.UserID, by)
+	if err != nil {
+		return CorrectionPlan{}, err
+	}
+	deciders, err := Holders(ctx, tx, tenant, access.SchoolResultsApprove)
+	if err != nil {
+		return CorrectionPlan{}, err
+	}
+	if asker != nil {
+		deciders = slices.DeleteFunc(deciders, func(u uuid.UUID) bool { return u == *asker })
+	}
+	if len(deciders) == 0 {
+		return CorrectionPlan{}, refused("no one else approves results here, so no one could decide this correction: give a second person the Head teacher role under Members first")
+	}
 	full := Viewer{UserID: v.UserID, Manage: true, Approve: v.Approve}
 	var (
+		based     string
 		c         classTerm
 		plan      CorrectionPlan
 		student   *uuid.UUID
@@ -1021,6 +1182,7 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 		}
 		now[st.ID][sub.SubjectID] = vals
 		plan.Summary = summarize(c, was, now)
+		based = basedOn(was, nil, []uuid.UUID{st.ID}, []uuid.UUID{sub.SubjectID})
 		student, subject, names = &st.ID, &sub.SubjectID, [2]string{st.Name, sub.Name}
 		scoresRaw, _ = json.Marshal(hundredthsOf(vals))
 		fmt.Fprintf(h, "score:%s:%s:%s", st.ID, sub.SubjectID, scoresRaw)
@@ -1042,7 +1204,7 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 		if err != nil {
 			return plan, err
 		}
-		sp, rows, _, err := s.readSheet(ctx, tx, tenant, f, fileName, ask.File)
+		sp, rows, cols, err := s.readSheet(ctx, tx, tenant, f, fileName, ask.File)
 		if err != nil {
 			return plan, err
 		}
@@ -1051,9 +1213,18 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 			return plan, err
 		}
 		plan.Summary = summarize(c, was, sheetScores(was, rows, c.setup))
-		if plan.Summary.Students == 0 {
-			return plan, invalid("the sheet changes no score: there is nothing to correct")
+		var recs map[uuid.UUID]storedRecord
+		if f.subject == nil && carriesRecords(cols) {
+			if recs, err = loadRecords(ctx, tx, tenant, c.term.ID, c.ids()); err != nil {
+				return plan, err
+			}
+			plan.Summary.Records, plan.Summary.RecordStudents = recordChanges(rows, cols, recs)
 		}
+		if plan.Summary.Students == 0 && plan.Summary.RecordStudents == 0 {
+			return plan, invalid("the sheet changes no score or record: there is nothing to correct")
+		}
+		students, subjects := sheetTarget(rows)
+		based = basedOn(was, recs, students, subjects)
 		plan.Sheet = &sp
 		subject, file = ask.SubjectID, ask.File
 		if f.subject != nil {
@@ -1076,25 +1247,29 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 	for i := range stored.Changes {
 		stored.Changes[i].Student = ""
 	}
-	summary, _ := json.Marshal(stored)
-	asker := whoIs(ctx, tx, v, by)
-	var user *uuid.UUID
-	if v.UserID != uuid.Nil {
-		user = &v.UserID
+	stored.Records = slices.Clone(stored.Records)
+	for i := range stored.Records {
+		stored.Records[i].Student = ""
 	}
+	summary, _ := json.Marshal(stored)
+	askerName := whoIs(ctx, tx, v, by)
 	id := newID()
-	if _, err := tx.Exec(ctx, `INSERT INTO school_results_corrections (id, tenant_id, term_id, class_id, kind, student_id, subject_id, scores, file_name, file, summary, reason, asked_by_user, asked_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, id, tenant, c.term.ID, c.cs.ClassID, ask.Kind, student, subject,
-		scoresRaw, fileName, file, summary, reason, user, asker); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO school_results_corrections (id, tenant_id, term_id, class_id, kind, student_id, subject_id, scores, file_name, file, summary, reason, asked_by_user, asked_by, based_on)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`, id, tenant, c.term.ID, c.cs.ClassID, ask.Kind, student, subject,
+		scoresRaw, fileName, file, summary, reason, asker, askerName, based); err != nil {
 		return plan, err
 	}
 	what := names[0] + "'s " + names[1]
 	if ask.Kind == CorrectionSheet {
 		what = "a sheet (" + fileName + ")"
 	}
-	if err := tellApprovers(ctx, tx, tenant, v.UserID, notices.Notice{Kind: "school_results_correction", Level: notices.Warning,
+	not := uuid.Nil
+	if asker != nil {
+		not = *asker
+	}
+	if err := tellApprovers(ctx, tx, tenant, not, notices.Notice{Kind: "school_results_correction", Level: notices.Warning,
 		Title: "A correction to " + c.cs.Class + "'s results is waiting",
-		Body:  asker + " asks to change " + what + ": " + reason, Link: classLink(c.term.ID, c.cs.ClassID)}); err != nil {
+		Body:  askerName + " asks to change " + what + ": " + reason, Link: classLink(c.term.ID, c.cs.ClassID)}); err != nil {
 		return plan, err
 	}
 	list, err := corrections(ctx, tx, tenant, c.term.ID, c.cs.ClassID, v, &id, namesOf(c.students))
@@ -1156,6 +1331,12 @@ func corrections(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, 
 		if k.Summary.Changes == nil {
 			k.Summary.Changes = []ResultChange{}
 		}
+		if k.Summary.Records == nil {
+			k.Summary.Records = []RecordChange{}
+		}
+		for i := range k.Summary.Records {
+			k.Summary.Records[i].Student = names[k.Summary.Records[i].StudentID]
+		}
 		if student != nil {
 			k.Student = names[*student]
 		}
@@ -1178,10 +1359,14 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 	if !v.Approve {
 		return Correction{}, ErrNotYours
 	}
+	if v.UserID == uuid.Nil {
+		return Correction{}, ErrPeopleOnly
+	}
 	if err := need(ctx, tx, tenant); err != nil {
 		return Correction{}, err
 	}
 	var (
+		based               string
 		term, class         uuid.UUID
 		kind, state, reason string
 		student, subject    *uuid.UUID
@@ -1189,9 +1374,9 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 		fileName            string
 		asker               *uuid.UUID
 	)
-	err := tx.QueryRow(ctx, `SELECT term_id, class_id, kind, state, reason, student_id, subject_id, scores, file, file_name, asked_by_user
+	err := tx.QueryRow(ctx, `SELECT term_id, class_id, kind, state, reason, student_id, subject_id, scores, file, file_name, asked_by_user, based_on
 		FROM school_results_corrections WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, id).
-		Scan(&term, &class, &kind, &state, &reason, &student, &subject, &scoresRaw, &file, &fileName, &asker)
+		Scan(&term, &class, &kind, &state, &reason, &student, &subject, &scoresRaw, &file, &fileName, &asker, &based)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Correction{}, ErrNotFound
 	}
@@ -1208,6 +1393,17 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 	if utf8.RuneCountInString(why) > MaxReason {
 		return Correction{}, invalid("the reason can be up to %d characters", MaxReason)
 	}
+	if d.Decision == "decline" {
+		if why, err = checkReason(why, "it is declined"); err != nil {
+			return Correction{}, err
+		}
+	}
+	// Corrections to a class are decided one at a time, and wait for any
+	// other change to it.
+	if err := lockClass(ctx, tx, term, class); err != nil {
+		return Correction{}, err
+	}
+	changed := refused("the scores this correction changes were changed since it was asked: decline it and ask again against the results as they are now")
 	switch d.Decision {
 	case "approve":
 		full := Viewer{UserID: v.UserID, Manage: true, Approve: true}
@@ -1228,6 +1424,9 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 			if err != nil {
 				return Correction{}, err
 			}
+			if based != "" && basedOn(was, nil, []uuid.UUID{st.ID}, []uuid.UUID{sub.SubjectID}) != based {
+				return Correction{}, changed
+			}
 			_, had := was[st.ID][sub.SubjectID]
 			if err := writeScores(ctx, tx, tenant, c, st, sub, hv, !had, UploadCorrection, reason, v.UserID, by); err != nil {
 				return Correction{}, err
@@ -1244,6 +1443,26 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 					return Correction{}, refused("the corrected sheet no longer fits the class: decline it and ask again")
 				}
 				return Correction{}, err
+			}
+			if based != "" {
+				c, err := s.workClass(ctx, tx, tenant, term, class, full)
+				if err != nil {
+					return Correction{}, err
+				}
+				was, err := c.scoresNow(ctx, tx, tenant)
+				if err != nil {
+					return Correction{}, err
+				}
+				var recs map[uuid.UUID]storedRecord
+				if f.subject == nil && carriesRecords(cols) {
+					if recs, err = loadRecords(ctx, tx, tenant, term, c.ids()); err != nil {
+						return Correction{}, err
+					}
+				}
+				students, subjects := sheetTarget(rows)
+				if basedOn(was, recs, students, subjects) != based {
+					return Correction{}, changed
+				}
 			}
 			if err := s.saveSheet(ctx, tx, tenant, f, &plan, rows, cols, fileName, UploadCorrection, reason, v.UserID, by); err != nil {
 				return Correction{}, err

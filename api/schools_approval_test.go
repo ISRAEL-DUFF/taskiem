@@ -124,7 +124,7 @@ func TestSchoolResultsApproval(t *testing.T) {
 	// Sent back, with why; then the second-person rule: the owner brings a
 	// sheet in, and the head approves results too.
 	errOf(head, 400, "POST", base+"/reopen", map[string]any{"reason": " "}, "say why")
-	if rb := head.must(200, "POST", base+"/reopen", map[string]any{"reason": "Maths CA was for JSS 2"}); rb["state"] != "collecting" {
+	if rb := head.must(200, "POST", base+"/reopen", map[string]any{"reason": "Maths CA was for JSS 2"}); rb["state"] != "ready" { // every subject is in still
 		t.Fatalf("sent back: %v", rb)
 	}
 	c = owner.must(200, "GET", base, nil)
@@ -212,4 +212,45 @@ func TestSchoolResultsApproval(t *testing.T) {
 	if d := owner.must(200, "POST", "/v1/schools/results/corrections/"+ks["id"].(string), map[string]any{"decision": "decline", "reason": "Check the script first"}); d["state"] != "declined" || d["decision_reason"] != "Check the script first" {
 		t.Fatalf("declined: %v", d)
 	}
+
+	// Declining needs a reason; keys neither approve nor decide.
+	askScore := func(exam int) map[string]any {
+		t.Helper()
+		q := map[string]any{"kind": "score", "student_id": bayo, "subject_id": maths, "scores": []any{22, exam}, "reason": "The script says so"}
+		q["confirm"] = musa.must(200, "POST", corr, q)["hash"]
+		return musa.must(200, "POST", corr, q)["correction"].(map[string]any)
+	}
+	k1, k2 := askScore(39), askScore(40)
+	errOf(owner, 400, "POST", "/v1/schools/results/corrections/"+k1["id"].(string), map[string]any{"decision": "decline", "reason": " "}, "say why")
+	key := keyFor(t, owner, "", "school.results.approve", "school.read")
+	errOf(key, 403, "POST", "/v1/schools/results/corrections/"+k1["id"].(string), map[string]any{"decision": "approve"}, "by people, not API keys")
+	errOf(key, 403, "POST", base+"/approve", nil, "by people, not API keys")
+
+	// A correction asked against scores another has changed since is
+	// refused, not applied over it.
+	head.must(200, "POST", "/v1/schools/results/corrections/"+k1["id"].(string), map[string]any{"decision": "approve"})
+	errOf(head, 409, "POST", "/v1/schools/results/corrections/"+k2["id"].(string), map[string]any{"decision": "approve"}, "changed since it was asked")
+	head.must(200, "POST", "/v1/schools/results/corrections/"+k2["id"].(string), map[string]any{"decision": "decline", "reason": "Asked again"})
+
+	// A class sheet's records changes are shown, and a sheet changing only
+	// records may correct them.
+	cs := map[string]any{"kind": "sheet", "class_id": j1, "file_name": "jss1a.csv", "reason": "Ada's comment was another child's",
+		"file": []byte("Admission no.,Name,Mathematics CA (40),Mathematics Exam (60),English Language CA (40),English Language Exam (60),Teacher's comment\n" +
+			"HS/001,Ada,36,50,30,40,A careful worker.\nHS/002,Bayo,22,39,20,30,\n")}
+	cp := musa.must(200, "POST", corr, cs)
+	if s := cp["summary"].(map[string]any); s["students"] != float64(0) || s["record_students"] != float64(1) ||
+		fmt.Sprint(s["records"]) != fmt.Sprintf("[map[student:Ada Obi student_id:%s what:[class teacher's comment]]]", ada["student_id"]) {
+		t.Fatalf("a records-only sheet correction: %v", cp["summary"])
+	}
+	cs["confirm"] = cp["hash"]
+	kr := musa.must(200, "POST", corr, cs)["correction"].(map[string]any)
+	head.must(200, "POST", "/v1/schools/results/corrections/"+kr["id"].(string), map[string]any{"decision": "approve"})
+	if r := owner.must(200, "GET", base+"/records", nil)["students"].([]any)[0].(map[string]any); r["comment"] != "A careful worker." {
+		t.Fatalf("Ada's comment after the correction: %v", r)
+	}
+
+	// With no one but the asker approving results, no one could decide a
+	// correction: it is refused up front.
+	owner.must(204, "DELETE", "/v1/members/"+userID(t, head).String()+"/roles/head_teacher", nil)
+	errOf(owner, 409, "POST", corr, map[string]any{"kind": "score", "student_id": bayo, "subject_id": maths, "scores": []any{22, 41}, "reason": "x"}, "no one else approves results")
 }

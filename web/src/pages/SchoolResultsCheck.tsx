@@ -288,11 +288,11 @@ function DeclineModal({ k, busy, onClose, onDecline }: { k: Correction; busy: bo
       <p className="hint">
         {correctionTitle(k)}: {summaryWords(k.summary)}. Nothing changes; {k.asked_by} is told.
       </p>
-      <Field label="Why (optional)">
+      <Field label="Why">
         <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       <div className="row-actions">
-        <button type="button" className="primary" disabled={busy} onClick={() => onDecline(reason.trim())}>
+        <button type="button" className="primary" disabled={busy || !reason.trim()} onClick={() => onDecline(reason.trim())}>
           Decline
         </button>
         <button type="button" onClick={onClose}>
@@ -305,7 +305,8 @@ function DeclineModal({ k, busy, onClose, onDecline }: { k: Correction; busy: bo
 
 /** The change a correction or score change makes, under its form. */
 function ChangeNote({ s }: { s: ChangeSummary }) {
-  if (s.changes.length === 0) return null;
+  const records = s.records ?? [];
+  if (s.changes.length === 0 && records.length === 0) return null;
   return (
     <div className="notice" data-testid="change-note">
       {s.changes.slice(0, 3).map((x) => (
@@ -316,6 +317,12 @@ function ChangeNote({ s }: { s: ChangeSummary }) {
         </span>
       ))}
       {s.changes.length + s.more > 3 && <span className="sheet-plan-line">And {plural(s.changes.length + s.more - 3, "more change")}.</span>}
+      {records.slice(0, 3).map((r) => (
+        <span key={`r:${r.student_id}`} className="sheet-plan-line" data-testid="change-record">
+          {r.student}: {r.what.join(", ")} changed
+        </span>
+      ))}
+      {s.record_students > 3 && <span className="sheet-plan-line">And the records of {plural(s.record_students - 3, "more student")}.</span>}
     </div>
   );
 }

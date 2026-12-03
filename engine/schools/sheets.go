@@ -1371,9 +1371,9 @@ func (s *Schools) saveSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 	if f.subject != nil {
 		subjectID = &f.subject.SubjectID
 	}
-	var user *uuid.UUID
-	if userID != uuid.Nil {
-		user = &userID
+	user, err := actorUser(ctx, tx, userID, by)
+	if err != nil {
+		return err
 	}
 	changes, _ := json.Marshal(plan.Changes)
 	upload := newID()

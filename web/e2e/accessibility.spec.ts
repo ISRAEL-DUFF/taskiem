@@ -2062,10 +2062,10 @@ for (const scheme of ["light", "dark"] as const)
         ...base, state: "published", uploads: [], may_approve: false, approve_blocked: "", may_publish: false, may_correct: true, may_head: false,
         approval: { state: "published", approved_by: "Mrs Adeyemi", approved_at: "2026-12-01T10:12:00Z", published_by: "Mrs Adeyemi", published_at: "2026-12-02T09:00:00Z", sent_back_by: "", sent_back_at: null, sent_back_reason: "" },
         corrections: [
-          { id: "k1", kind: "score", class_id: "c1", student: "Amina Yusuf", subject: "Mathematics", file_name: "", summary: { changes: [change], more: 0, students: 1, positions: 2 },
+          { id: "k1", kind: "score", class_id: "c1", student: "Amina Yusuf", subject: "Mathematics", file_name: "", summary: { changes: [change], more: 0, students: 1, positions: 2, records: [], record_students: 0 },
             reason: "Added up wrongly on the script", state: "waiting", asked_by: "Mr Okon", asked_at: "2026-12-13T09:20:00Z", decided_by: "", decided_at: null, decision_reason: "", may_decide: true },
           { id: "k2", kind: "score", class_id: "c1", student: "Bola Ade", subject: "English Language", file_name: "",
-            summary: { changes: [{ ...change, student_id: "b", student: "Bola Ade", subject: "English Language", scores: [{ assessment: "CA2", was: 7, now: 9 }], was_total: 68, now_total: 70, was_grade: "B", now_grade: "A", was_position: 4, now_position: 4 }], more: 0, students: 1, positions: 0 },
+            summary: { changes: [{ ...change, student_id: "b", student: "Bola Ade", subject: "English Language", scores: [{ assessment: "CA2", was: 7, now: 9 }], was_total: 68, now_total: 70, was_grade: "B", now_grade: "A", was_position: 4, now_position: 4 }], more: 0, students: 1, positions: 0, records: [], record_students: 0 },
             reason: "Missed in the sheet", state: "approved", asked_by: "Mrs Bello", asked_at: "2026-12-10T09:20:00Z", decided_by: "Mrs Adeyemi", decided_at: "2026-12-10T11:00:00Z", decision_reason: "", may_decide: false },
         ],
       };

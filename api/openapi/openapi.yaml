@@ -4102,7 +4102,7 @@ paths:
       tags:
       - Schools
       summary: Approve a class's results
-      description: "Every subject must be in (409 otherwise). The second-person rule: someone who brought in any of the class's scores may not approve it while someone else approves results (409, naming them). Blank head's comments are filled in from the school's templates by each student's average. An approved class takes no sheet, score or comment until it is sent back. Audited (school.results.approve)."
+      description: "By a person (403 for an API key). Every subject must be in (409 otherwise). The second-person rule: someone who brought in any of the class's scores may not approve it while someone else approves results (409, naming them). Blank head's comments are filled in from the school's templates by each student's average. An approved class takes no sheet, score or comment until it is sent back. Audited (school.results.approve)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -4324,7 +4324,7 @@ paths:
       tags:
       - Schools
       summary: Ask for a correction to a published class
-      description: "A score (student_id, subject_id, scores) or a corrected sheet (class_id, subject_id for a subject's sheet, file_name, file), with why. Without confirm it is checked and what it would change answered with a hash; with the hash it is asked, and those who approve results (but the asker) are told. A sheet with anything it cannot take answers 422 sheet_unreadable, as an upload does. For school.results.manage and school.results.approve. Audited (school.results.correction.ask)."
+      description: "A score (student_id, subject_id, scores) or a corrected sheet (class_id, subject_id for a subject's sheet, file_name, file), with why. Without confirm it is checked and what it would change answered with a hash; with the hash it is asked, and those who approve results (but the asker) are told. A class sheet's changes to days, the class teacher's comment and ratings are shown with the scores' (summary.records). 409 when no one but the asker approves results, since no one could decide it. A sheet with anything it cannot take answers 422 sheet_unreadable, as an upload does. For school.results.manage and school.results.approve. Audited (school.results.correction.ask)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -4397,7 +4397,7 @@ paths:
       tags:
       - Schools
       summary: Approve or decline a correction
-      description: "By someone who approves results and did not ask for it (409 for the asker). Approving makes the change: the results are worked out again and the class's history shows it; the asker is told. Audited (school.results.correction.approved or .declined)."
+      description: "By a person (403 for an API key) who approves results and did not ask for it (409 for the asker). Declining needs a reason. Approving makes the change: the results are worked out again and the class's history shows it; the asker is told. 409 when the scores or records it covers were changed since it was asked (decline it and ask again). Audited (school.results.correction.approved or .declined)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -52095,7 +52095,7 @@ components:
           type: boolean
     ChangeSummary:
       type: object
-      required: [changes, more, students, positions]
+      required: [changes, more, students, positions, records, record_students]
       properties:
         changes:
           type: array
@@ -52108,6 +52108,27 @@ components:
         positions:
           type: integer
           description: Students whose position in the class moves
+        records:
+          type: array
+          description: The students whose days, class teacher's comment or ratings a class sheet changes (the first 50)
+          items:
+            $ref: '#/components/schemas/RecordChange'
+        record_students:
+          type: integer
+    RecordChange:
+      type: object
+      required: [student_id, student, what]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student:
+          type: string
+        what:
+          type: array
+          items:
+            type: string
+            enum: [days present, days open, class teacher's comment, ratings]
     ChangedScores:
       type: object
       required: [class_id, class, changed, summary]
