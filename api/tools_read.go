@@ -299,12 +299,23 @@ func (s *Server) readToolWords(ctx context.Context, tenant uuid.UUID, p *Princip
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
-	release, err := s.reserveAI(ctx, tenant, "tool_values", understand.ValuesRequest(words, tool, info, 0).Estimate(), chatAIReservation)
+	// The words leave with their long numbers masked (an account number, a
+	// phone), as every chat message the model reads; the values come back
+	// unmasked, and one holding a placeholder not the mask's is asked.
+	masked := maskForModel(words)
+	release, err := s.reserveAI(ctx, tenant, "tool_values", understand.ValuesRequest(masked.Text, tool, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return nil
 	}
 	defer release()
-	vals, resp, err := (&understand.Helper{Provider: model}).Values(ctx, words, tool, info)
+	vals, resp, err := (&understand.Helper{Provider: model}).Values(ctx, masked.Text, tool, info)
+	for k, v := range vals {
+		if u, all := masked.Unmasked(v); all {
+			vals[k] = u
+		} else {
+			delete(vals, k)
+		}
+	}
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):

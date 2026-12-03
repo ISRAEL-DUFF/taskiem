@@ -30,6 +30,12 @@ func (s *Server) payBanks(ctx context.Context, tenant uuid.UUID, rl invoicing.Ra
 	if err != nil {
 		return nil, err
 	}
+	return s.rankBanks(ctx, tenant, banks, number)
+}
+
+// rankBanks is a payments account's list of banks (as savedBanks gives
+// it) with, for number, the likely ones first, as payBanks.
+func (s *Server) rankBanks(ctx context.Context, tenant uuid.UUID, banks []map[string]any, number string) ([]bankItem, error) {
 	items := bankItems(banks)
 	if len(items) == 0 {
 		return builtInBanks(), nil

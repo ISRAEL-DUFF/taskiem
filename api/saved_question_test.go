@@ -40,6 +40,17 @@ func TestSavedQuestions(t *testing.T) {
 			t.Errorf("%q: %q, want %q", q, said, want)
 		}
 	}
+	// Without the @, in the person's words: read by the engine, answered
+	// the same.
+	for q, want := range map[string]string{
+		"what's mum's phone number?": "@mum: Phone number: ••0077",
+		"wetin be mum number":        "@mum: Phone: ••0077",
+		"what's generator's serial":  "@generator: Serial: ••7766",
+	} {
+		if said := taskiemSays(t, owner, q); !strings.HasPrefix(said, want) {
+			t.Errorf("%q without @: %q, want %q", q, said, want)
+		}
+	}
 	// No field named: the whole thing, as @name alone.
 	if said := taskiemSays(t, owner, "tell me about @generator"); !strings.Contains(said, "Model: Mikano 20") || strings.Contains(said, "SN-99887766") {
 		t.Errorf("whole: %q", said)

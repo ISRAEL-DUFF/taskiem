@@ -279,6 +279,8 @@ The other rules stay as built: the prompt redacted, the AI budget, 30 an hour a 
 
 An action's `fields` name the form's fields. The app and the web open the form with them (`initial` values, as `TaskForm` takes a person and a due time now). A value the form cannot take (a product that is not in the list) is left empty for the person, never guessed.
 
+An action's fields are also a frame of the understanding engine ([understanding](understanding.md), `actionFrame` in `api/chat_understanding.go`): by their kinds (account, bank, money, phone, a choice, the business's own payees, riders and products) the same readers that read a payment can fill them from a message, and will check what the model gives for them (that spec's phase 3).
+
 ### 8.3 A topic by its words, without the model
 
 Each topic has **words** in each language's word list (`engine/lang/intents`, drafts for the four languages, like the rest): *rider, dispatch, delivery, okada, bike* for riders; *stock, carton, bag, count, shelf, finished, remain* for stock; *spent, money, cash, transfer, expense* for money; and so on. A message nothing recognises, with no model to ask, that has one topic's words gets that topic's menu. With words of several, the topics menu with those topics first. The words are matched as the chat's other words are (without accents or tone marks, the person's language first, English always).

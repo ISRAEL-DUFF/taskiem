@@ -2870,12 +2870,12 @@
       "context": "Done: a booking was cancelled"
     },
     "wa.booking.confirm_cancel": {
-      "text": "Cancel booking {ref}: {service}, {when}? The customer will be told by text.",
+      "text": "Cancel booking {ref} for {name}: {service}, {when}? The customer will be told by text.",
       "reviewed": true,
       "context": "Asks to confirm cancelling a booking"
     },
     "wa.booking.confirm_move": {
-      "text": "Move booking {ref} ({service}) from {from} to {to}? The customer will be told by text.",
+      "text": "Move booking {ref} for {name} ({service}) from {from} to {to}? The customer will be told by text.",
       "reviewed": true,
       "context": "Asks to confirm moving a booking"
     },
@@ -5949,6 +5949,106 @@
       "reviewed": true,
       "context": "A sale with no amount, of an item with no price"
     },
+    "wa.order.unit_unknown": {
+      "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then the order again.",
+      "reviewed": true,
+      "context": "An order to a supplier in a unit whose size Taskiem was never told"
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Not counted yet, so not on the order: {names}. To count one, send *add 10 {first}*, then order it.",
+      "reviewed": true,
+      "context": "An order to a supplier names things the business does not count yet"
+    },
+    "wa.unit.kept": {
+      "text": "Got it: 1 {unit} of *{name}* is {per} {base}. Sales and orders of {name} by the {unit} count that way from now.",
+      "reviewed": true,
+      "context": "After the owner says how big a unit of a thing is"
+    },
+    "wa.unit.not_its_unit": {
+      "text": "*{name}* is counted in {unit}. Say how many {unit} one is, like *1 carton of {name} is 40 {unit}*.",
+      "reviewed": true,
+      "context": "The owner gave a unit's size in a unit the thing is not counted in"
+    },
+    "wa.unit.no_unit": {
+      "text": "*{name}* has no unit, so it is counted one by one. Say how many pieces 1 {unit} is, like *1 {unit} of {name} is 40 pieces*, or give {name} its unit on the Stock page first.",
+      "reviewed": true,
+      "context": "The owner gave a unit's size in a pack or a measure for a thing with no unit"
+    },
+    "wa.unit.dozen_pack": {
+      "text": "*{name}* is counted in {base}, and a dozen is 12 pieces, not 12 {base}. Send it again in {base}, like *2 {base} of {name}*.",
+      "reviewed": true,
+      "context": "A dozen said of a thing counted in crates, cartons or another pack"
+    },
+    "wa.order.how_many": {
+      "text": "How many *{name}*? Send the order again with how many, like *order 10 {name} from {supplier}*.",
+      "reviewed": true,
+      "context": "An order to a supplier has a line with no number"
+    },
+    "wa.sale.unit_unknown": {
+      "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then the sale again.",
+      "reviewed": true,
+      "context": "A sale in a unit whose size Taskiem was never told"
+    },
+    "wa.unit.unknown": {
+      "text": "*{name}* is counted in {base}. How many {base} is 1 {unit}? Send it like *1 {unit} of {name} is 40 {base}*, then send it again.",
+      "reviewed": true,
+      "context": "A count corrected in a unit whose size Taskiem was never told"
+    },
+    "wa.unit.unknown_count": {
+      "text": "How many *{name}* come in 1 {unit}? Send it like *1 {unit} of {name} is 40 pieces*, then send it again.",
+      "reviewed": true,
+      "context": "A sale, order or count in a pack of a thing with no unit, whose size Taskiem was never told"
+    },
+    "wa.unit.money": {
+      "text": "That reads as a price, not how many come in a {unit}. To say how many, send it like *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": true,
+      "context": "The owner gave a unit's size as a price"
+    },
+    "wa.order_words.forgot": {
+      "text": "Done: orders that say *{words}* are matched by your products' names again.",
+      "reviewed": true,
+      "context": "After staff say to forget the product kept for a customer's words"
+    },
+    "wa.order_words.zone_forgot": {
+      "text": "Done: addresses in *{place}* get their delivery area from your areas' names again.",
+      "reviewed": true,
+      "context": "After staff say to forget the delivery area kept for a place"
+    },
+    "wa.order_words.zone_none": {
+      "text": "No delivery area was kept for *{place}*, so there is nothing to forget.",
+      "reviewed": true,
+      "context": "Staff asked to forget a place no delivery area was kept for"
+    },
+    "wa.order_words.none": {
+      "text": "No product was kept for *{words}*, so there is nothing to forget.",
+      "reviewed": true,
+      "context": "Staff asked to forget words no product was kept for"
+    },
+    "wa.sale.converted": {
+      "text": "Counted as: {list}.",
+      "reviewed": true,
+      "context": "A sale's lines converted from the unit said to the one the item is counted in"
+    },
+    "wa.sale.unlisted": {
+      "text": "Not in your products yet: {names}. The money is recorded; no stock is counted for it.",
+      "reviewed": true,
+      "context": "A sale of something not in the catalogue: its money is kept, its stock is not counted"
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* is not in your products yet, so it has no price. Send the sale again with the amount, like *sold 2 {name} 4,500 cash*.",
+      "reviewed": true,
+      "context": "A sale with no amount, of something not in the catalogue"
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "To add *{name}* to your products at {price}, send *add product {name} {price}*.",
+      "reviewed": true,
+      "context": "After a sale of something not in the catalogue: how to add it, at the price the sale says"
+    },
+    "wa.sale.add_unlisted": {
+      "text": "To add *{name}* to your products, send *add product {name}* and its price, like *add product {name} 1,500*.",
+      "reviewed": true,
+      "context": "After a sale of something not in the catalogue: how to add it"
+    },
     "wa.sale.confirm": {
       "text": "Sold {items} for {amount}, {how}?",
       "reviewed": true,
@@ -5983,6 +6083,11 @@
       "text": "{name} will owe {total} in all.",
       "reviewed": true,
       "context": "A sale on credit read back: what the customer will owe"
+    },
+    "wa.sale.credit_who": {
+      "text": "On credit to whom? Send: *sold {said} on credit to* and their name.",
+      "reviewed": true,
+      "context": "A sale said on credit with no one named: who owes for it is asked"
     },
     "wa.sale.credit_new": {
       "text": "{name} is new to your debtor book.",
@@ -9698,6 +9803,11 @@
       "text": "Total",
       "reviewed": true,
       "context": "The total's line in that order"
+    },
+    "customer.chat_not_sold": {
+      "text": "Sorry, we don't sell: {items}.",
+      "reviewed": true,
+      "context": "In an order sent to a customer: the things they asked for that the business does not sell"
     },
     "customer.chat_pay_link": {
       "text": "Pay by bank transfer here: {link}",

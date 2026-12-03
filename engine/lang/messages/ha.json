@@ -2579,11 +2579,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "A soke ajiyar lokaci {ref}: {service}, {when}? Za a sanar da abokin ciniki ta saƙo.",
+      "text": "A soke ajiyar lokaci {ref} na {name}: {service}, {when}? Za a sanar da abokin ciniki ta saƙo.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "A matsar da ajiyar lokaci {ref} ({service}) daga {from} zuwa {to}? Za a sanar da abokin ciniki ta saƙo.",
+      "text": "A matsar da ajiyar lokaci {ref} na {name} ({service}) daga {from} zuwa {to}? Za a sanar da abokin ciniki ta saƙo.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {
@@ -5107,6 +5107,86 @@
       "text": "*{name}* ba shi da farashi. Sake aika sayarwar da adadin kuɗi, kamar *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika odar.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Ba a fara ƙirga su ba, don haka ba su cikin odar: {names}. Don fara ƙirga ɗaya, aika *add 10 {first}*, sannan ka yi odarsa.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Na fahimta: {unit} ɗaya na *{name}* {base} {per} ne. Daga yanzu, sayarwa da odar {name} ta {unit} za a ƙirga haka.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "Ana ƙirga *{name}* da {unit}. Faɗi {unit} nawa ne ɗaya, kamar *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.unit.no_unit": {
+      "text": "*{name}* ba shi da ma'auni, don haka ana ƙirga shi ɗaya-ɗaya. Faɗi pieces nawa ne a {unit} ɗaya, kamar *1 {unit} of {name} is 40 pieces*, ko ka fara ba {name} ma'auninsa a shafin Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "Ana ƙirga *{name}* da {base}, kuma dozen ɗaya pieces 12 ne, ba {base} 12 ba. Sake aikawa da {base}, kamar *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* nawa? Sake aika odar da adadi, kamar *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika sayarwar.",
+      "reviewed": false
+    },
+    "wa.unit.unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aikawa.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* nawa ne a cikin {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 pieces*, sannan ka sake aikawa.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Wannan farashi ne, ba adadin da ke cikin {unit} ba. Don faɗin adadi, aika kamar *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "An gama: odar da ta ce *{words}* za a sake daidaita ta da sunayen kayanka.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_forgot": {
+      "text": "An gama: adireshin da ke *{place}* za su sake samun yankin kai kaya daga sunayen yankunanka.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "Ba a ajiye wani yankin kai kaya don *{place}* ba, don haka babu abin da za a manta.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Ba a ajiye wani kaya don *{words}* ba, don haka babu abin da za a manta.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "An ƙirga haka: {list}.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted": {
+      "text": "Babu a cikin kayayyakinka tukuna: {names}. An rubuta kuɗin; ba a ƙirga kaya a kansa ba.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* babu a cikin kayayyakinka tukuna, don haka ba shi da farashi. Sake aika sayarwar da adadin kuɗin, kamar *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Don ƙara *{name}* cikin kayayyakinka a {price}, aika *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Don ƙara *{name}* cikin kayayyakinka, aika *add product {name}* da farashinsa, kamar *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "An sayar da {items} a {amount}, {how}?",
       "reviewed": false
@@ -5133,6 +5213,10 @@
     },
     "wa.sale.credit_owes": {
       "text": "{name} zai ci bashin {total} gaba ɗaya.",
+      "reviewed": false
+    },
+    "wa.sale.credit_who": {
+      "text": "Bashi ga wa? Aika: *sold {said} on credit to* da sunansa.",
       "reviewed": false
     },
     "wa.sale.credit_new": {
@@ -8150,6 +8234,10 @@
     },
     "customer.chat_total": {
       "text": "Jimilla",
+      "reviewed": false
+    },
+    "customer.chat_not_sold": {
+      "text": "Yi haƙuri, ba ma sayar da: {items}.",
       "reviewed": false
     },
     "customer.chat_pay_link": {

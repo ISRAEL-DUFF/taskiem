@@ -2578,11 +2578,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "Kagbuo ndebanye oge {ref}: {service}, {when}? A ga-agwa onye ahịa site na ozi.",
+      "text": "Kagbuo ndebanye oge {ref} nke {name}: {service}, {when}? A ga-agwa onye ahịa site na ozi.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "Bugharịa ndebanye oge {ref} ({service}) site na {from} gaa {to}? A ga-agwa onye ahịa site na ozi.",
+      "text": "Bugharịa ndebanye oge {ref} nke {name} ({service}) site na {from} gaa {to}? A ga-agwa onye ahịa site na ozi.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {
@@ -5106,6 +5106,86 @@
       "text": "*{name}* enweghị ọnụ ahịa. Zipu ire ahụ ọzọ na ego ahụ, dị ka *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "A na-agụ *{name}* n'{base}. {base} ole bụ otu {unit}? Ziga ya dịka *1 {unit} of {name} is 40 {base}*, wee ziga ịtụ ahụ ọzọ.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Amalitebeghị ịgụ ha, ya mere ha anọghị n'ịtụ ahụ: {names}. Iji malite ịgụ otu, ziga *add 10 {first}*, wee tụọ ya.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Aghọtala m: otu {unit} nke *{name}* bụ {base} {per}. Site ugbu a, ire na ịtụ {name} n'{unit} ga-agụ otu ahụ.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "A na-agụ *{name}* n'{unit}. Kwuo {unit} ole bụ otu, dịka *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.unit.no_unit": {
+      "text": "*{name}* enweghị unit, ya bụ na a na-agụ ya otu otu. Kwuo pieces ole dị n'otu {unit}, dịka *1 {unit} of {name} is 40 pieces*, ma ọ bụ buru ụzọ nye {name} unit ya na peeji Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "A na-agụ *{name}* n'{base}, otu dozen bụ pieces 12, ọ bụghị {base} 12. Zitere ya ọzọ n'{base}, dịka *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* ole? Zitere order ahụ ọzọ na ọnụ ọgụgụ, dịka *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "A na-agụ *{name}* n'{base}. {base} ole bụ otu {unit}? Ziga ya dịka *1 {unit} of {name} is 40 {base}*, wee ziga ire ahụ ọzọ.",
+      "reviewed": false
+    },
+    "wa.unit.unknown": {
+      "text": "A na-agụ *{name}* na {base}. {base} ole bụ {unit} otu? Ziga ya dị ka *1 {unit} of {name} is 40 {base}*, wee ziga ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* ole dị n'otu {unit}? Ziga ya dị ka *1 {unit} of {name} is 40 pieces*, wee ziga ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Nke a bụ ọnụahịa, ọ bụghị ọnụ ọgụgụ dị n'otu {unit}. Iji kwuo ọnụ ọgụgụ, ziga ya dị ka *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "Emechaala: iwu ndị kwuru *{words}* ga-adakọ ọzọ na aha ngwaahịa gị.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_forgot": {
+      "text": "Emechaala: adreesị dị na *{place}* ga-esi n'aha mpaghara gị nweta mpaghara nnyefe ha ọzọ.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "Ọ dịghị mpaghara nnyefe e debere maka *{place}*, ya mere ọ dịghị ihe a ga-echefu.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Ọ dịghị ngwaahịa e debere maka *{words}*, ya mere ọ dịghị ihe a ga-echefu.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "Agụrụ ya dịka: {list}.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted": {
+      "text": "Ọ dịbeghị n'ngwaahịa gị: {names}. Edeela ego ahụ; agụghị ngwaahịa maka ya.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* adịbeghị n'ngwaahịa gị, ya mere o nweghị ọnụahịa. Zitekwa ire ahụ ọzọ na ego ole, dịka *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Iji tinye *{name}* n'ngwaahịa gị na {price}, ziga *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Iji tinye *{name}* n'ngwaahịa gị, ziga *add product {name}* na ọnụahịa ya, dịka *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "Ị rere {items} na {amount}, {how}?",
       "reviewed": false
@@ -5132,6 +5212,10 @@
     },
     "wa.sale.credit_owes": {
       "text": "{name} ga-eji {total} n'ozuzu.",
+      "reviewed": false
+    },
+    "wa.sale.credit_who": {
+      "text": "Mgbazinye ego nye onye? Zipu: *sold {said} on credit to* na aha ha.",
       "reviewed": false
     },
     "wa.sale.credit_new": {
@@ -8149,6 +8233,10 @@
     },
     "customer.chat_total": {
       "text": "Ngụkọta",
+      "reviewed": false
+    },
+    "customer.chat_not_sold": {
+      "text": "Ndo, anyị anaghị ere: {items}.",
       "reviewed": false
     },
     "customer.chat_pay_link": {

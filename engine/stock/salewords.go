@@ -20,11 +20,14 @@ type Sold struct {
 	PaidHow    string
 }
 
-// SoldItem is one item of a sale as said: how many, the unit, the name.
+// SoldItem is one item of a sale as said: how many, the unit, the name,
+// and its own money when each item of the sale was said with its own
+// ("2 rice 5k and 3 beans 2k"; 0 when not).
 type SoldItem struct {
 	Quantity int64
 	Unit     string
 	Name     string
+	LineKobo int64
 }
 
 // PayWords are the words that say how a sale was paid, in any language:
@@ -36,6 +39,55 @@ var PayWords = map[string]string{
 }
 
 var segmentSplit = regexp.MustCompile(`(?i)\s*(?:,|;|\s+and\s+|\s+&\s+|\s+plus\s+|\s+with\s+)\s*`)
+
+// thousandsRe is a comma between a number's thousands ("1,000"), which
+// does not split a sale's items.
+var thousandsRe = regexp.MustCompile(`(\d),(\d{3})\b`)
+
+// groupMark stands for a thousands comma while a sale's words are split.
+const groupMark = "\u2063"
+
+// segments splits a sale's words into its items' ("2 rice, 3 beans"),
+// never inside a number ("1,000 sachets").
+func segments(text string) []string {
+	for {
+		t := thousandsRe.ReplaceAllString(text, "$1"+groupMark+"$2")
+		if t == text {
+			break
+		}
+		text = t
+	}
+	out := segmentSplit.Split(text, -1)
+	for i := range out {
+		out[i] = strings.ReplaceAll(out[i], groupMark, ",")
+	}
+	return out
+}
+
+// moneyLast reads a price at the end of an item's words ("2 rice 5k",
+// "3 bread for 1,500", "indomie 500"): the money, and the words before
+// it. A plain number after how many and a name is money only from ₦100
+// up ("2 iphone 13" is a name's).
+func moneyLast(w []string) (int64, []string, bool) {
+	n := len(w)
+	if n < 2 {
+		return 0, w, false
+	}
+	last := w[n-1]
+	_, firstIsCount := wholeNumber(w[0])
+	kobo, ok := storefront.ParsePrice(last)
+	if !ok || !looksLikeMoney(last) && (n < 3 || kobo < 10000) && firstIsCount {
+		return 0, w, false
+	}
+	w = w[:n-1]
+	if m := len(w); m > 0 {
+		switch strings.ToLower(w[m-1]) {
+		case "for", "at", "@", "=":
+			w = w[:m-1]
+		}
+	}
+	return kobo, w, len(w) > 0
+}
 
 // ParseSale reads what follows the sale word ("3 bags of rice 45,000
 // cash", "2 cartons indomie, 1 bag rice 60,000 transfer", "indomie 500").
@@ -58,6 +110,43 @@ func ParseSale(text string) (Sold, bool) {
 			}
 		}
 	}
+	// Each item with its own money ("2 rice 5k and 3 beans 2k"): the sale
+	// is all of it. Some with money and some not, the money is not
+	// whose it seems: not read.
+	if segs := segments(strings.Join(f, " ")); len(segs) > 1 {
+		var each [][]string
+		var money []int64
+		before := false // money said with an item before the last
+		for i, seg := range segs {
+			kobo, w, ok := moneyLast(strings.Fields(strings.Trim(seg, " -:")))
+			if ok {
+				each, money = append(each, w), append(money, kobo)
+				before = before || i < len(segs)-1
+			}
+		}
+		switch {
+		case len(money) == len(segs):
+			var sum int64
+			for i, w := range each {
+				it, ok := soldItem(strings.Join(w, " "))
+				if !ok {
+					return Sold{}, false
+				}
+				it.LineKobo = money[i]
+				sum += money[i]
+				out.Items = append(out.Items, it)
+			}
+			if len(out.Items) > MaxSaleLines {
+				return Sold{}, false
+			}
+			out.AmountKobo = &sum
+			return out, true
+		case len(money) > 1 || before:
+			// "2 rice 5k and 3 beans": whose the money is, or what the
+			// rest came to, is not said.
+			return Sold{}, false
+		}
+	}
 	// The amount: a price at the end, after the item's name ("indomie
 	// 500"), or written as money ("45,000", "2k"), or after two words or
 	// more ("3 rice 1500"); "3 rice" is three of rice.
@@ -78,22 +167,13 @@ func ParseSale(text string) (Sold, bool) {
 	if rest == "" {
 		return Sold{}, false
 	}
-	for _, seg := range segmentSplit.Split(rest, -1) {
+	for _, seg := range segments(rest) {
 		seg = strings.Trim(seg, " -:")
 		if seg == "" {
 			continue
 		}
-		it := SoldItem{Quantity: 1}
-		w := strings.Fields(seg)
-		if n, ok := wholeNumber(strings.TrimSuffix(strings.ToLower(w[0]), "x")); ok && len(w) > 1 {
-			it.Quantity, w = n, w[1:]
-		}
-		if it.Quantity <= 0 || it.Quantity > MaxDelta {
-			return Sold{}, false
-		}
-		it.Unit, it.Name = unitAndName(strings.Join(w, " "))
-		it.Name = strings.Trim(it.Name, " -:,.")
-		if !hasLetter(it.Name) || len([]rune(it.Name)) > 120 {
+		it, ok := soldItem(seg)
+		if !ok {
 			return Sold{}, false
 		}
 		out.Items = append(out.Items, it)
@@ -102,6 +182,28 @@ func ParseSale(text string) (Sold, bool) {
 		return Sold{}, false
 	}
 	return out, true
+}
+
+// soldItem reads one item's words: how many (1 when none is said), the
+// unit, the name ("3 bags of rice", "1,000 sachets of pure water").
+func soldItem(seg string) (SoldItem, bool) {
+	it := SoldItem{Quantity: 1}
+	w := strings.Fields(seg)
+	if len(w) == 0 {
+		return SoldItem{}, false
+	}
+	if n, ok := wholeNumber(strings.TrimSuffix(strings.ToLower(w[0]), "x")); ok && len(w) > 1 {
+		it.Quantity, w = n, w[1:]
+	}
+	if it.Quantity <= 0 || it.Quantity > MaxDelta {
+		return SoldItem{}, false
+	}
+	it.Unit, it.Name = unitAndName(strings.Join(w, " "))
+	it.Name = strings.Trim(it.Name, " -:,.")
+	if !hasLetter(it.Name) || len([]rune(it.Name)) > 120 {
+		return SoldItem{}, false
+	}
+	return it, true
 }
 
 // looksLikeMoney says a word is written as money rather than a count:

@@ -132,7 +132,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BookingsPage(auth: chats.auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BookingsPage(auth: chats.auth, now: () => f.at)));
     for (var i = 0; i < 8; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
