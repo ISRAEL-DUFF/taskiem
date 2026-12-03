@@ -153,6 +153,21 @@ func readPlace(text string) (line, area, landmark, whole string) {
 			area = part
 		}
 	}
+	// The understanding engine's reading (Nigeria's places): the area by
+	// its own name ("Surelere" is Surulere, "V.I." Victoria Island), and,
+	// written without commas, the street, area and landmark apart ("12
+	// Herbert Macaulay Way Yaba opposite the filling station").
+	if ad, ok := understanding.ReadAddress(found); ok {
+		if !strings.Contains(found, ",") && ad.Street != "" {
+			line = ad.Street
+			if ad.Landmark != "" {
+				landmark = ad.Landmark
+			}
+		}
+		if ad.Area != "" {
+			area = ad.Area
+		}
+	}
 	return line, area, landmark, whole
 }
 

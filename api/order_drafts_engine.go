@@ -65,8 +65,13 @@ func engineOrder(text string) (said read.Said, shaped, sure bool) {
 	if d, ok := an.Best(understanding.KindDate); ok {
 		said.When = strings.TrimSpace(d.Text)
 	}
-	if addr := an.Rest("deliver to", "deliver am to", "address is", "address:", "my address", "send it to", "bring it to", "drop it at"); addr != "" && said.Fulfilment == "delivery" {
-		said.Address = addr
+	// The address, read by the engine's address reader (its street, area
+	// and landmark; the delivery area follows from it, order_zones.go).
+	if ad, ok := an.AddressIn(); ok && said.Fulfilment != "pickup" {
+		said.Address = ad.Text
+		if said.Fulfilment == "" {
+			said.Fulfilment = "delivery"
+		}
 	}
 	return said, shaped, sure
 }

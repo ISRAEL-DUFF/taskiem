@@ -38,7 +38,13 @@ func (a *Analysis) readPhones() {
 		if strings.Contains(raw, "\n") {
 			continue
 		}
-		p, err := phonenum.Normalise(strings.NewReplacer("(", "", ")", "").Replace(raw))
+		typed := strings.NewReplacer("(", "", ")", "").Replace(raw)
+		if !strings.HasPrefix(strings.TrimSpace(typed), "+") && strings.HasPrefix(digitsIn(typed), phonenum.DefaultCountry) && len(digitsIn(typed)) == 13 {
+			// "234 803 123 4567" in a message: the country's code without
+			// its plus (sign-in asks for the plus; a message does not).
+			typed = "+" + strings.TrimSpace(typed)
+		}
+		p, err := phonenum.Normalise(typed)
 		if err != nil {
 			continue
 		}

@@ -1,0 +1,65 @@
+// Synthetic seeds pending review by people (needs-people AI2): addresses as people write them, across Nigeria, with the street, area, state and landmark the reader should give (the list's names; the street and landmark as written). Read by engine/understanding's TestAddressCorpus.
+{"id": "lag-1", "text": "No 5 Adeniyi Jones Avenue, Ikeja, opposite Mr Biggs", "want": {"street": "No 5 Adeniyi Jones Avenue", "area": "Ikeja", "state": "Lagos", "landmark": "opposite Mr Biggs"}, "source": "synthetic"}
+{"id": "lag-2", "text": "12 Herbert Macaulay Way Yaba", "want": {"street": "12 Herbert Macaulay Way", "area": "Yaba", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-3", "text": "Plot 12B Admiralty Way, Lekki Phase 1, Lagos", "want": {"street": "Plot 12B Admiralty Way", "area": "Lekki Phase 1", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-4", "text": "Surelere, Lagos", "want": {"area": "Surulere", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-5", "text": "off Allen Avenue, Ikeja", "want": {"street": "off Allen Avenue", "area": "Ikeja", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-6", "text": "for back of First Bank, Ogba", "want": {"area": "Ogba", "state": "Lagos", "landmark": "for back of First Bank"}, "source": "synthetic"}
+{"id": "lag-7", "text": "Plot 3 Akin Adesola Street, V.I, Lagos", "want": {"street": "Plot 3 Akin Adesola Street", "area": "Victoria Island", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-8", "text": "No 3 Moshood Street, Ojota, Lagos State", "want": {"street": "No 3 Moshood Street", "area": "Ojota", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-9", "text": "14 Ogunlana Drive, Surulere, near the stadium", "want": {"street": "14 Ogunlana Drive", "area": "Surulere", "landmark": "near the stadium"}, "source": "synthetic"}
+{"id": "lag-10", "text": "Blk 4 Flat 2, Jakande Estate, Isolo", "want": {"area": "Isolo", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-11", "text": "Shop 23, Computer Village, Ikeja", "want": {"area": "Computer Village", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-12", "text": "Ajah, after the roundabout", "want": {"area": "Ajah", "state": "Lagos", "landmark": "after the roundabout"}, "source": "synthetic"}
+{"id": "lag-13", "text": "7 Bode Thomas Street Surulere Lagos", "want": {"street": "7 Bode Thomas Street", "area": "Surulere", "state": "Lagos"}, "source": "synthetic"}
+{"id": "lag-14", "text": "Ikorodu, opposite Agric bus stop", "want": {"area": "Ikorodu", "state": "Lagos", "landmark": "opposite Agric bus stop"}, "source": "synthetic"}
+{"id": "fct-1", "text": "Flat 3, Block 7, Gwarinpa Estate, Abuja", "want": {"area": "Gwarinpa", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "fct-2", "text": "Wuse II, Abuja", "want": {"area": "Wuse 2", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "fct-3", "text": "15 Aminu Kano Crescent, Wuse 2, FCT", "want": {"street": "15 Aminu Kano Crescent", "area": "Wuse 2", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "fct-4", "text": "Kubwa, near the NNPC filling station", "want": {"area": "Kubwa", "state": "Federal Capital Territory", "landmark": "near the NNPC filling station"}, "source": "synthetic"}
+{"id": "fct-5", "text": "Plot 1012 Lugbe, Airport Road", "want": {"area": "Lugbe", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "ph-1", "text": "15 Aba Road, Rumuokoro, Port Harcourt", "want": {"street": "15 Aba Road", "area": "Rumuokoro", "state": "Rivers"}, "source": "synthetic"}
+{"id": "ph-2", "text": "Rumuola, P.H", "want": {"area": "Rumuola", "state": "Rivers"}, "source": "synthetic"}
+{"id": "ph-3", "text": "No 8 Woji Road, GRA Phase 2, Port Harcourt", "want": {"street": "No 8 Woji Road", "area": "Port Harcourt", "state": "Rivers"}, "source": "synthetic"}
+{"id": "ph-4", "text": "Choba, beside Uniport main gate", "want": {"area": "Choba", "state": "Rivers", "landmark": "beside Uniport main gate"}, "source": "synthetic"}
+{"id": "ibd-1", "text": "23 Bodija Road, Ibadan", "want": {"street": "23 Bodija Road", "area": "Ibadan", "state": "Oyo"}, "source": "synthetic"}
+{"id": "ibd-2", "text": "Ring Road, Ibadan, opposite the State Hospital", "want": {"area": "Ibadan", "state": "Oyo", "landmark": "opposite the State Hospital", "street": "Ring Road"}, "source": "synthetic"}
+{"id": "ibd-3", "text": "Surulere, Oyo State", "want": {"area": "Surulere", "state": "Oyo"}, "source": "synthetic"}
+{"id": "kano-1", "text": "house 4 behind the mosque, Sabon Gari, Kano", "want": {"area": "Sabon Gari", "state": "Kano", "landmark": "behind the mosque"}, "source": "synthetic"}
+{"id": "kano-2", "text": "12 Murtala Mohammed Way, Bompai, Kano", "want": {"street": "12 Murtala Mohammed Way", "area": "Bompai", "state": "Kano"}, "source": "synthetic"}
+{"id": "enu-1", "text": "5 Ogui Road, Enugu", "want": {"street": "5 Ogui Road", "area": "Enugu", "state": "Enugu"}, "source": "synthetic"}
+{"id": "enu-2", "text": "Independence Layout, Enugu", "want": {"area": "Independence Layout", "state": "Enugu"}, "source": "synthetic"}
+{"id": "benin-1", "text": "km 5 Benin-Sapele Road, Benin City", "want": {"area": "Benin City", "state": "Edo"}, "source": "synthetic"}
+{"id": "benin-2", "text": "20 Airport Road, Benin City, Edo State", "want": {"street": "20 Airport Road", "area": "Benin City", "state": "Edo"}, "source": "synthetic"}
+{"id": "kad-1", "text": "Barnawa, Kaduna", "want": {"area": "Barnawa", "state": "Kaduna"}, "source": "synthetic"}
+{"id": "abk-1", "text": "Kuto, Abeokuta", "want": {"area": "Kuto", "state": "Ogun"}, "source": "synthetic"}
+{"id": "ota-1", "text": "Sango Ota, Ogun State", "want": {"area": "Sango Ota", "state": "Ogun"}, "source": "synthetic"}
+{"id": "owe-1", "text": "10 Wetheral Road, Owerri", "want": {"street": "10 Wetheral Road", "area": "Owerri", "state": "Imo"}, "source": "synthetic"}
+{"id": "uyo-1", "text": "Ewet Housing, Uyo", "want": {"area": "Ewet Housing", "state": "Akwa Ibom"}, "source": "synthetic"}
+{"id": "cal-1", "text": "Marian, Calabar", "want": {"area": "Marian", "state": "Cross River"}, "source": "synthetic"}
+{"id": "jos-1", "text": "Rayfield, Jos", "want": {"area": "Rayfield", "state": "Plateau"}, "source": "synthetic"}
+{"id": "ilo-1", "text": "Tanke, Ilorin", "want": {"area": "Tanke", "state": "Kwara"}, "source": "synthetic"}
+{"id": "war-1", "text": "Effurun, Delta", "want": {"area": "Effurun", "state": "Delta"}, "source": "synthetic"}
+{"id": "asa-1", "text": "Okpanam Road, Asaba", "want": {"area": "Asaba", "state": "Delta", "street": "Okpanam Road"}, "source": "synthetic"}
+{"id": "oni-1", "text": "Main Market Onitsha", "want": {"area": "Main Market Onitsha", "state": "Anambra"}, "source": "synthetic"}
+{"id": "aba-1", "text": "Ariaria Market, Aba", "want": {"area": "Ariaria Market", "state": "Abia"}, "source": "synthetic"}
+{"id": "mai-1", "text": "Gwange, Maiduguri", "want": {"area": "Gwange", "state": "Borno"}, "source": "synthetic"}
+{"id": "rural-1", "text": "Gboko, Benue State", "want": {"area": "Gboko", "state": "Benue"}, "source": "synthetic"}
+{"id": "rural-2", "text": "Okene, Kogi", "want": {"area": "Okene", "state": "Kogi"}, "source": "synthetic"}
+{"id": "rural-3", "text": "Bida, Niger State", "want": {"area": "Bida", "state": "Niger"}, "source": "synthetic"}
+{"id": "not-1", "text": "Ajah by 6pm", "want": {"area": "Ajah", "state": "Lagos"}, "source": "synthetic"}
+{"id": "ho-1", "text": "no 45 ikorodu rd fadeyi lagos", "want": {"street": "no 45 ikorodu rd", "area": "Fadeyi", "state": "Lagos"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-2", "text": "Plot 7 Gimbiya Street, Area 11, Garki, Abuja", "want": {"street": "Plot 7 Gimbiya Street", "area": "Area 11", "state": "Federal Capital Territory"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-3", "text": "Lekki phase one, near Mega Chicken", "want": {"area": "Lekki Phase 1", "state": "Lagos", "landmark": "near Mega Chicken"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-4", "text": "Ajegunle, Apapa", "want": {"area": "Ajegunle", "state": "Lagos"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-5", "text": "Trans Amadi, Port Harcourt", "want": {"area": "Trans Amadi", "state": "Rivers"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-6", "text": "Iwo road Ibadan", "want": {"street": "Iwo road", "area": "Ibadan", "state": "Oyo"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-7", "text": "Agege, opposite Pen Cinema bus stop", "want": {"area": "Agege", "state": "Lagos", "landmark": "opposite Pen Cinema bus stop"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-8", "text": "Mararaba, Nasarawa State", "want": {"area": "Mararaba", "state": "Nasarawa"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-9", "text": "10 Okigwe Road Owerri Imo State", "want": {"street": "10 Okigwe Road", "area": "Owerri", "state": "Imo"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-10", "text": "Nsukka, beside UNN gate", "want": {"area": "Nsukka", "state": "Enugu", "landmark": "beside UNN gate"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-11", "text": "Ikotun egbe, Lagos", "want": {"area": "Ikotun", "state": "Lagos"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-12", "text": "Effurun roundabout, Warri", "want": {"area": "Effurun", "state": "Delta"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-13", "text": "Gwarimpa, Abuja", "want": {"area": "Gwarinpa", "state": "Federal Capital Territory"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-14", "text": "Yenagoa, Bayelsa", "want": {"area": "Yenagoa", "state": "Bayelsa"}, "tags": ["holdout"], "source": "synthetic"}
+{"id": "ho-15", "text": "Zaria, Kaduna State", "want": {"area": "Zaria", "state": "Kaduna"}, "tags": ["holdout"], "source": "synthetic"}

@@ -2,12 +2,17 @@ package api
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -253,5 +258,92 @@ func TestConvertUnits(t *testing.T) {
 	// Staff answer 72 for the 3 crates: 24 to a crate is kept.
 	if got := unitWords(1, "crates") + "/" + unitWords(2, "box"); got != "crate/boxes" {
 		t.Errorf("unit words: %q", got)
+	}
+}
+
+// A delivery address picks the business's delivery area whose name says
+// its place; two that fit as well, neither.
+func TestZoneByPlace(t *testing.T) {
+	zones := []storefront.Zone{{Name: "Lekki / Ajah", FeeKobo: 300000}, {Name: "VI & Ikoyi", FeeKobo: 250000},
+		{Name: "Yaba, Surulere", FeeKobo: 150000}, {Name: "Ikeja", FeeKobo: 200000}, {Name: "Mainland (Ikeja)", FeeKobo: 100000}}
+	for addr, want := range map[string]string{
+		"12 Admiralty Way, Lekki Phase 1":        "Lekki / Ajah",
+		"5 Adeola Odeku Street, Victoria Island": "VI & Ikoyi",
+		"14 Herbert Macaulay Way, Yaba":          "Yaba, Surulere",
+		"3 Bode Thomas Street Surulere Lagos":    "Yaba, Surulere",
+		"20 Allen Avenue, Ikeja":                 "",
+		"Plot 5, Wuse 2, Abuja":                  "",
+	} {
+		ad, ok := understanding.ReadAddress(addr)
+		if !ok {
+			t.Errorf("%q: not read", addr)
+			continue
+		}
+		z, _, _ := zoneByPlace(ad, zones)
+		if z.Name != want {
+			t.Errorf("%q (%+v): zone %q, want %q", addr, ad, z.Name, want)
+		}
+	}
+}
+
+// wordsTx keeps order_words in memory.
+type wordsTx struct {
+	pgx.Tx
+	kept map[string]string
+}
+
+func (w *wordsTx) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
+	w.kept[args[1].(string)] = args[2].(string)
+	return pgconn.CommandTag{}, nil
+}
+
+type wordRow struct {
+	v  string
+	ok bool
+}
+
+func (r wordRow) Scan(dest ...any) error {
+	if !r.ok {
+		return pgx.ErrNoRows
+	}
+	*(dest[0].(*string)) = r.v
+	return nil
+}
+
+func (w *wordsTx) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
+	v, ok := w.kept[args[1].(string)]
+	return wordRow{v, ok}
+}
+
+// A place no delivery area names: given none, until staff pick one for an
+// address there; the next address there is given it.
+func TestZoneLearnt(t *testing.T) {
+	ctx := context.Background()
+	tx := &wordsTx{kept: map[string]string{}}
+	tenant := uuid.New()
+	zones := []storefront.Zone{{Name: "Island", FeeKobo: 300000}, {Name: "Mainland", FeeKobo: 150000}}
+	if _, ok, err := zoneForAddress(ctx, tx, tenant, "14 Herbert Macaulay Way, Yaba", zones); ok || err != nil {
+		t.Fatalf("picked with nothing to go by: %v %v", ok, err)
+	}
+	if err := learnZone(ctx, tx, tenant, "14 Herbert Macaulay Way, Yaba", "Mainland", "Ada"); err != nil {
+		t.Fatal(err)
+	}
+	z, ok, err := zoneForAddress(ctx, tx, tenant, "3 Commercial Avenue, Yaba", zones)
+	if !ok || err != nil || z.Name != "Mainland" || z.FeeKobo != 150000 {
+		t.Fatalf("learnt: %+v %v %v (kept %v)", z, ok, err, tx.kept)
+	}
+	if _, ok, _ := zoneForAddress(ctx, tx, tenant, "5 Adeola Odeku Street, Victoria Island", zones); ok {
+		t.Fatal("another place given it")
+	}
+}
+
+// A plain order's delivery address, read by the address reader.
+func TestEngineOrderAddress(t *testing.T) {
+	said, _, _ := engineOrder("2 jollof rice and 1 chapman, deliver to 12 Admiralty Way, Lekki Phase 1")
+	if said.Fulfilment != "delivery" || said.Address != "12 Admiralty Way, Lekki Phase 1" {
+		t.Errorf("address: %+v", said)
+	}
+	if said, _, _ := engineOrder("2 jollof rice, I will pick up"); said.Address != "" {
+		t.Errorf("pickup: %+v", said)
 	}
 }

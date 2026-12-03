@@ -9,6 +9,8 @@ The suite checks the understanding engine ([docs/spec/understanding.md](../../do
 
 `chat/messages.jsonl` is the Taskiem chat's (phase 3): a message, the saved things the business has (`known`), and the action the engine should pick (`""` for none: the model or the menus read it), the values it should read, as the action's fields take them, and whether it should be `sure` enough to act with no model. `go test ./api -run TestEngineChatCorpus` scores it.
 
+`places/addresses.jsonl` is the address reader's (phase 2): an address as people write it and its parts (`street`, `area`, `lga`, `state`, `landmark`; "" when it says none). `go test ./engine/understanding -run TestAddressCorpus` scores it.
+
 ## Format
 
 ```json

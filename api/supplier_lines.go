@@ -21,8 +21,9 @@ import (
 // understanding engine's item reader. A line in another unit than its
 // item is counted by is converted by what the business told
 // (item_units.go), else asked for. Something not counted yet is said, not
-// ordered. One line from a linked supplier is ordered from its price
-// list instead (price_lists_chat.go).
+// ordered. One line from a linked supplier, or lines not all in stock
+// (a product by its size), is ordered from its price list instead
+// (price_lists_chat.go).
 
 // orderLinesRe reads "order|buy|get … from <supplier>".
 var orderLinesRe = regexp.MustCompile(`(?is)^\s*(?:please\s+|pls\s+|abeg\s+)?(?:order|reorder|buy|get|i\s+need\s+to\s+order|i\s+want\s+to\s+order|we\s+need\s+to\s+order)\s+(.+?)\s+from\s+(.+?)(?:\s+(?:for\s+me|for\s+us|please|pls|today|tomorrow|asap|abeg))*\s*[.!]?\s*$`)
@@ -65,6 +66,16 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	items, err := s.Stock.Items(ctx, c.tenant.ID)
 	if err != nil {
 		return true, err
+	}
+	// From a linked supplier, lines that are not all the business's stock
+	// may be one of its products by its size ("air max 90 43 black"): its
+	// price list's order reads them.
+	if sup.LinkID != nil {
+		for _, l := range lines {
+			if len(matchStock(items, l.Name)) == 0 {
+				return false, nil
+			}
+		}
 	}
 	var asked []stock.PurchaseLine
 	var unlisted []string

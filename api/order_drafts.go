@@ -463,6 +463,18 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 		}
 		d := draftRow{id: uuid.Must(uuid.NewV7()), chat: chat, tenant: tenant, message: &message, status: "open", subject: subject,
 			body: draftBody{Draft: draft}}
+		// The delivery area the address is in, and its fee.
+		if draft.Fulfilment != "pickup" && draft.Address != "" {
+			zones, err := storefront.Zones(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			if z, ok, err := zoneForAddress(ctx, tx, tenant, draft.Address, zones); err != nil {
+				return err
+			} else if ok {
+				d.body.Zone, d.body.DeliveryKobo = z.Name, z.FeeKobo
+			}
+		}
 		return s.insertDraftTx(ctx, tx, &d, "reader")
 	})
 	if !errors.Is(err, errDraftOpen) {
@@ -791,6 +803,13 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		var learn string
 		if c.Op == "choose" && c.Line >= 0 && c.Line < len(d.body.Lines) && d.body.Lines[c.Line].ItemID == "" && d.body.Lines[c.Line].Ask == nil {
 			learn = lineThingWords(d.body.Lines[c.Line].Said)
+		}
+		// A delivery area picked for an address read to a place: kept for
+		// that place.
+		if c.Op == "details" && c.Zone != nil && *c.Zone != "" && *c.Zone != d.body.Zone {
+			if err := learnZone(ctx, tx, p.TenantID, d.body.Address, *c.Zone, p.Actor()); err != nil {
+				return err
+			}
 		}
 		// How many, for a line said in another unit than its item is sold
 		// by: how big that unit is, learnt from the answer.
