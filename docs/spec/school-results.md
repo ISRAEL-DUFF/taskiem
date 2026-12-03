@@ -1,0 +1,372 @@
+# Schools: results
+
+**Status: for review (3 December 2026).** Decided with the founder on 3
+December 2026; nothing is built yet. Extends [schools.md](schools.md), whose
+record (classes, sessions, terms, students, families, enrollments), roles,
+family page and clearance it uses as they are.
+
+## Contents
+
+1. [Summary](#1-summary)
+2. [Decisions](#2-decisions)
+3. [Words used here](#3-words-used-here)
+4. [Setting up results](#4-setting-up-results)
+5. [Sheets: templates and uploads](#5-sheets-templates-and-uploads)
+6. [What Taskiem works out](#6-what-taskiem-works-out)
+7. [Comments, attendance and ratings](#7-comments-attendance-and-ratings)
+8. [Checking and publishing](#8-checking-and-publishing)
+9. [Report cards](#9-report-cards)
+10. [Families](#10-families)
+11. [Permissions](#11-permissions)
+12. [The record](#12-the-record)
+13. [The API](#13-the-api)
+14. [Screens](#14-screens)
+15. [Build plan](#15-build-plan)
+16. [Out of scope](#16-out-of-scope)
+17. [Open questions](#17-open-questions)
+
+## 1. Summary
+
+Schools on Taskiem handle money today (fees, account numbers, matching,
+receipts, chasing, clearance) but not results. A school sets up its
+assessments, grading scale and subjects once; each term, a class's scores
+come in as **sheets** (Excel or CSV): one sheet for the whole class, or one
+per subject from each subject teacher. Taskiem checks every cell before
+anything is saved, works out totals, grades, averages and positions, takes
+the class teacher's comments, attendance and ratings, and the head checks
+and publishes. Each student gets a **report card** (a PDF in the school's
+name), and the family is told, unless the school withholds results from
+families not yet cleared for fees.
+
+## 2. Decisions
+
+Made with the founder on 3 December 2026.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 1 | How scores come in | **Uploaded sheets**, per class. **Both** shapes: one sheet with every subject (one person fills it in), or one sheet per subject (each subject teacher uploads theirs; Taskiem puts them together). |
+| 2 | File types | **Excel (`.xlsx`) and CSV.** Templates download as `.xlsx`; either is taken back. |
+| 3 | What the sheet carries | **Raw scores only.** Taskiem computes totals, grades, averages and positions from the school's own scale. A total or grade column in a sheet is ignored, and said so. |
+| 4 | Comments, attendance, ratings | **Both**: optional columns on the class sheet, and editable in Taskiem one student at a time. The head's comment is typed in Taskiem. |
+| 5 | Where | **Web and phone**: set-up, uploads, checking, publishing and report cards on both. |
+| 6 | Withholding for fees | **The school chooses** (a setting): withhold from students not cleared (today's clearance rule and overrides), or send to everyone. Staff always see every result. |
+| 7 | First version | **Full term results**, including third term's cumulative results (the session's average). **Promotion stays manual**, as now. |
+
+## 3. Words used here
+
+| Word | Meaning |
+| --- | --- |
+| **Assessment** | One scored part of a subject's term: CA1, CA2, CA3, Exam. Each has a maximum (its weight). |
+| **Subject score** | A student's scores in one subject for a term; its **total** is their sum, out of 100. |
+| **Grade** | The letter (and word) the school's scale gives a total: A (Excellent), B (Very good)… |
+| **Class result** | A class's results for a term: every student's subject scores, their totals, averages and positions, comments, attendance and ratings. |
+| **Sheet** | An uploaded Excel or CSV file of scores: a **class sheet** (every subject) or a **subject sheet** (one subject). |
+| **Report card** | One student's result for a term, as a PDF. |
+| **Publish** | Lock a class result and make its report cards; families are told (or told to see the bursar). |
+
+## 4. Setting up results
+
+Under **Schools > Results > Set-up** (`school.manage`); changed any time
+before a term's first upload, after it only for terms to come.
+
+- **Assessments and their maximums**, in order: by default CA1 10, CA2 10,
+  CA3 10, Exam 70. They must add up to 100. A school may use fewer (CA 40,
+  Exam 60) or more (four CAs). The same for every subject (subject-by-subject
+  weights are not in this version: §16).
+- **The grading scale**: bands from 0 to 100 with no gaps or overlaps, each
+  with a letter and a word. By default the common WAEC-style scale: A 70–100
+  Excellent, B 60–69 Very good, C 50–59 Good, D 45–49 Fair, E 40–44 Pass,
+  F 0–39 Fail. The **pass mark** (default 40).
+- **Subjects per class**: picked from the school's subject list (English
+  Language, Mathematics, Basic Science…), each with its subject teacher
+  (optional: a staff member, who may then upload that subject's sheet for
+  that class). The first class sheet uploaded may add subjects it names that
+  the class does not have yet, shown for confirmation.
+- **Ratings** (optional): the school's own list of traits (Punctuality,
+  Neatness, Politeness, Sports…) rated 1 to 5, with the meaning of each
+  number.
+- **Positions**: shown or not (some schools do not rank), and how ties are
+  shown (1st, 2nd, 2nd, 4th: the usual).
+- **The report card**: the school's logo and name (from its theme), the
+  head's name and signature (an image, optional), and what it shows (below).
+- **Withholding** (§10): withhold from students not cleared, or send to
+  everyone.
+
+## 5. Sheets: templates and uploads
+
+### 5.1 Templates
+
+For a class and term, **Download a template** gives an `.xlsx` with:
+
+- the class, term and session in its first rows, and a hidden sheet that
+  names them, so an upload to the wrong class or term is caught;
+- one row per student enrolled in the class this term: **admission number**
+  and **name**, filled in and locked (cells not to be edited are protected,
+  without a password);
+- **a class sheet**: for each subject, one column per assessment
+  (`Mathematics CA1`, `Mathematics CA2`… `Mathematics Exam`), then the
+  optional columns: `Days present`, `Days open` (filled in from the term's
+  dates, editable), `Teacher's comment`, and one column per rating;
+- **a subject sheet** (chosen from a class's subject): admission number,
+  name, and one column per assessment of that subject;
+- data validation in each score cell (a number from 0 to its maximum), so
+  Excel itself warns as teachers type.
+
+A CSV template is the same columns, for schools without Excel.
+
+### 5.2 Uploads
+
+**Upload a sheet** (`school.manage`, or a subject's teacher for their
+subject's sheet in their class) takes `.xlsx` or `.csv`. As the student
+import does, it is read and checked in full before anything is saved, and
+answers a plan to confirm:
+
+- **Matching**: rows by **admission number**, never by name. Columns by their
+  heading (`<Subject> <Assessment>`, matched without regard to case or extra
+  spaces; common short forms such as `Maths`, `Eng`, `CA 1` are taken and
+  shown as understood).
+- **Checks**, each said with its row and column:
+  - a score that is not a number, is negative, or is over its maximum
+    ("Row 12, Mathematics CA2: 14 is over 10");
+  - an admission number not in the class this term, or a student of the
+    class missing from the sheet;
+  - a subject the class does not have (offered to be added, on a class
+    sheet), or an assessment the school does not use;
+  - the sheet's hidden class and term not the class and term chosen;
+  - a total or grade column (ignored, and said so: Taskiem works them out).
+- **A blank cell is not taken, never zero**: a student with no exam score in
+  a subject has no total in it, is marked **absent** in that subject on the
+  report, and the subject is left out of their average. A cell with `ABS`
+  is the same. A sheet with any cell it cannot read saves nothing (the
+  statement upload's rule), and lists every problem.
+- **The plan**: how many students and subjects, the problems if any, and a
+  preview of what Taskiem works out (§6): each student's average and
+  position, the subjects' class averages. **Confirm** saves it.
+- **Again, before publishing**: a new sheet replaces what it covers (a class
+  sheet the whole class; a subject sheet that subject), and says what
+  changed ("Mathematics: 12 scores changed"). Each upload is kept with who
+  sent it and when.
+- **After publishing**: an upload makes a **correction request** (§8.3),
+  never a change on its own.
+
+**Putting subject sheets together**: a class result is complete when every
+subject of the class has scores for every student (or is marked not taken).
+The class's page shows each subject as **in** (with who uploaded it and
+when) or **waiting**, so the exam officer knows whom to chase.
+
+## 6. What Taskiem works out
+
+From the raw scores and the school's set-up, always, never from a sheet:
+
+- **Subject total**: the sum of its assessments (out of 100), and its
+  **grade** and word from the scale; **pass** or **fail** by the pass mark.
+- **Per student**: subjects taken, **total of totals**, **average** (total
+  of totals ÷ subjects taken, to one decimal place), **position in class**
+  by average (ties share a position; the next is skipped), and the number of
+  subjects passed.
+- **Per subject in the class**: class average, highest and lowest total,
+  and each student's **position in the subject**.
+- **Third term** (cumulative): for each subject, the first, second and third
+  terms' totals and their **session average** (of the terms the student
+  sat); the student's **session average** and **session position**. A
+  student who joined mid-session has the terms they sat.
+- Numbers are worked out with exact decimals and rounded only for showing;
+  the same scores always give the same results, on the web, the phone and
+  the PDF.
+
+## 7. Comments, attendance and ratings
+
+- **Class teacher's comment**, **days present** (of days open) and
+  **ratings** come from the class sheet's optional columns, or are typed in
+  Taskiem for one student at a time (the class's page, a student's row).
+- **The head's comment**: typed in Taskiem when checking (§8.2); a school may
+  set comment templates by average ("An excellent result. Keep it up.") that
+  are filled in and can be changed.
+- **The class teacher** is a staff member per class (set-up), who may type
+  these for their class.
+
+## 8. Checking and publishing
+
+### 8.1 States of a class result
+
+**Collecting** (sheets coming in) → **Ready to check** (every subject in) →
+**Approved** (the head has checked it) → **Published**. A class result can
+go back from Approved to Collecting by its approver, with a reason.
+
+### 8.2 Checking
+
+The head (or exam officer) with `school.results.approve` sees the class:
+each student's average, position and subjects, the subject summaries, and
+what stands out (a subject with most students failing, a student absent from
+an exam). They type the head's comments (or accept the templates) and
+**Approve**. The person who uploaded a class's sheets may not be its only
+approver when the school has a second (the second-person rule, as for
+discounts).
+
+### 8.3 Publishing, and corrections after
+
+**Publish** (`school.results.approve`) locks the class result, makes every
+report card (§9) and tells families (§10). A class, or every approved class
+at once, may be published.
+
+After publishing, a score is changed only by a **correction**: a new sheet or
+a single score edited, with a reason, which a second person with
+`school.results.approve` approves. On approval the results are worked out
+again, the affected report cards made again (the old kept, marked replaced),
+and the families whose child's card changed are told it was corrected.
+Every change is audited.
+
+## 9. Report cards
+
+One PDF per student per term, A4, in the school's name and theme:
+
+- the school's logo, name, address; the student's name, admission number,
+  class, term and session; the student's photo if the school has one on
+  file;
+- a table of subjects: each assessment's score, the total, grade, the
+  subject's class average, highest and lowest, and the student's position
+  in the subject (positions only when the school shows them);
+- in third term, the first, second and third terms' totals and the session
+  average per subject;
+- the student's total, average, position in class (of how many), subjects
+  passed; in third term the session average and position;
+- attendance (days present of days open), the ratings, the class teacher's
+  and head's comments, the head's name and signature, and the date the next
+  term begins (from the next term's dates, when set);
+- the grading scale as a key at the foot;
+- a short code and a link to check it is genuine (the receipts' way:
+  `/v1/schools/results/check/{code}` answers the student, class, term and
+  average, and nothing more).
+
+Report cards can be downloaded one at a time, or a class's in one PDF (one
+card a page) or a zip, for printing.
+
+## 10. Families
+
+When a class is published:
+
+- **Cleared, or the school sends to everyone**: each family gets a message
+  on the channels it has (WhatsApp first, as reminders do) with a link to
+  the family page, where a new **Results** part shows each child's report
+  card for each published term (view and download). The family page's link
+  rules hold (time-limited links, a new one on request).
+- **Not cleared, and the school withholds**: the family is told "<Name>'s
+  First term result is ready. Please see the bursar to collect it." No
+  score, grade or average is sent or shown on the family page; the Results
+  part says the same. Once the student is cleared (paid, a plan in good
+  standing, or an override), the family is sent the result then, by itself.
+- The decision uses today's clearance rule (schools.md §12.1) for the
+  published term, computed when it is read; overrides apply.
+- **Staff** with `school.read` see every result and report card, cleared or
+  not.
+
+## 11. Permissions
+
+| Permission | Lets a person | Built-in roles that have it |
+| --- | --- | --- |
+| `school.results.manage` | Set up results; download templates and upload any sheet; type comments, attendance and ratings; ask for corrections | owner, admin, operator, and the **Exam officer** role template |
+| `school.results.approve` | Check, approve, publish; approve corrections; the head's comments | owner (and roles given it: **Head teacher** template) |
+| *(by assignment)* | A **subject teacher** uploads their subject's sheet for their class; a **class teacher** types their class's comments, attendance and ratings | a staff member named in set-up; no permission of their own |
+| `school.read` | See every result and report card | as today |
+
+Teachers who only upload need a Taskiem account in the business (a staff
+member), signed in on the web or the phone; they see only their classes and
+subjects, never fees or money. **Exam officer** and **Head teacher** role
+templates are offered when results are turned on.
+
+## 12. The record
+
+| Record | Holds | Rules |
+| --- | --- | --- |
+| **Results set-up** | Assessments (name, maximum, order), grading scale (bands), pass mark, ratings, positions shown, withholding, comment templates | One per school; a term keeps the set-up it was scored with |
+| **Subject** | Name, short name | Unique per school |
+| **Class subject** | A class's subject in a session, its teacher | Unique per class, subject and session |
+| **Sheet upload** | Class, term, subject (or all), the file, who and when, what it changed | Kept; the file sealed like other uploads |
+| **Score** | Student, class subject, term, assessment, value (or absent) | One per student, subject, term and assessment; changes audited |
+| **Student term record** | Student, term: days present, days open, teacher's comment, head's comment, ratings | One per student and term |
+| **Class result** | Class, term, state (§8.1), who approved and published, when | One per class and term |
+| **Report card** | Student, term, the PDF, its code, made at, replaced by | Kept when replaced |
+
+Totals, grades, averages and positions are **worked out when read** (as
+clearance is), never stored, except inside a published report card's PDF.
+Data tables get read-only copies (`results`, by student, term and subject)
+for templates and the AI builder, as `students` and `term_fees` do.
+
+## 13. The API
+
+Under `/v1/schools/results/` (tag Schools, permissions as §11):
+
+- `GET` / `PUT setup`; `GET` / `POST subjects`; `GET` / `PUT classes/{class}/subjects` (with teachers).
+- `GET terms/{term}/classes/{class}` (the class result: state, subjects in or waiting, students with their worked-out results; `?format=csv`).
+- `GET terms/{term}/classes/{class}/template?subject=&format=xlsx|csv`.
+- `POST terms/{term}/classes/{class}/sheets` (multipart file; `{subject}` for a subject sheet): the plan; with `confirm: <the plan's hash>` to save; 422 `sheet_unreadable` with `problems` (row, column, why).
+- `PUT terms/{term}/students/{student}` (comments, attendance, ratings); `PUT terms/{term}/students/{student}/scores` (one subject's scores, before publishing).
+- `POST terms/{term}/classes/{class}/approve`, `.../reopen` (`{reason}`), `.../publish`; `POST terms/{term}/publish` (every approved class).
+- `POST terms/{term}/corrections` and `POST corrections/{id}` (`{decision, reason}`).
+- `GET terms/{term}/students/{student}/report-card` (PDF), `GET terms/{term}/classes/{class}/report-cards?format=pdf|zip`.
+- `GET check/{code}` (public, the genuineness check).
+- The family page: `GET /s/{token}/results` (the published cards the family may see).
+- `schools@1` gains `results_published` (event) and `class_result` (read) for workflows.
+
+## 14. Screens
+
+Both on the web and the phone, in each one's look (the phone's: calm, as
+[mobile-app-look.md](mobile-app-look.md)); drawings for review before
+building, as usual.
+
+- **Schools > Results**: the current term's classes as rows, each with its
+  state ("Mathematics, English waiting", "Ready to check", "Published 12
+  Dec") and the next step; set-up under ⋮.
+- **A class's results**: its subjects (in, with who and when; or waiting),
+  **Download template** and **Upload a sheet**; the students as rows (name,
+  average, position, the grade spread) opening one student; the subject
+  summaries; Approve and Publish for the head.
+- **An upload's plan**: what was read, the problems by row and column (none
+  saved while there are any), the preview; Confirm.
+- **One student**: subjects with each score, total and grade; comments,
+  attendance, ratings (editable before publishing); the report card.
+- **Set-up**: assessments, scale, subjects per class and their teachers,
+  ratings, report card, withholding.
+- **A teacher's own view**: only their classes and subjects, with Download
+  template and Upload a sheet.
+- **The family page's Results**, or "see the bursar" when withheld.
+
+## 15. Build plan
+
+| Step | What | Depends on |
+| --- | --- | --- |
+| R1 | Set-up, subjects, class subjects and teachers; permissions and role templates | — |
+| R2 | Templates (`.xlsx`, CSV) and uploads with checks and plans, both sheet shapes | R1 |
+| R3 | Worked-out results (§6), the class's page and one student, on the web | R2 |
+| R4 | Comments, attendance, ratings (sheet columns and editing) | R3 |
+| R5 | Checking, approving, publishing; corrections with a second person | R3 |
+| R6 | Report cards (PDF), class downloads, the genuineness check | R5 |
+| R7 | Families: messages, the family page's Results, withholding by clearance | R6 |
+| R8 | Third term cumulative results on screens and cards | R6 |
+| R9 | The phone: every screen above, uploads from Files, Drive or WhatsApp | R3–R8 |
+
+Each step ships with its API tests, web and phone screens drawn and agreed
+first, and the docs (`docs/schools.md`, the API reference).
+
+## 16. Out of scope
+
+Promotion from results (stays manual: schools.md §4.4); subject-by-subject
+assessment weights; scores typed in a grid in Taskiem (sheets only, plus
+single-score corrections); CBT and online exams; timetables, lesson notes
+and attendance by the day; transcripts across sessions beyond the third
+term's cumulative report; parents' sign-in (the family page stays
+link-based).
+
+## 17. Open questions
+
+1. **Ties in position**: 1st, 2nd, 2nd, 4th (proposed), or 1st, 2nd, 2nd,
+   3rd?
+2. **Students who miss an exam**: proposed: the subject is left out of their
+   average and marked absent. Some schools instead count it as zero; a
+   setting?
+3. **A student moved between classes mid-term**: their scores follow them
+   (proposed), or stay with the class that scored them?
+4. **Who may see unpublished results**: proposed: people with
+   `school.results.manage` or `.approve`, and each teacher their own
+   subject's; owners and admins always.
+5. **Charging**: is results a part of the Schools plan, or its own add-on?
