@@ -136,6 +136,7 @@ import {
   SchoolGatePage,
 } from "./pages/SchoolClearance";
 import { SchoolOverviewPage } from "./pages/SchoolOverview";
+import { SchoolResultsSetup } from "./pages/SchoolResultsSetup";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
@@ -1016,6 +1017,7 @@ function SignedIn() {
                     element={<SchoolFamilies />}
                   />
                   <Route path="/schools/classes" element={<SchoolClasses />} />
+                  <Route path="/schools/results/setup" element={<SchoolResultsSetup />} />
                   <Route
                     path="/schools/sessions/:id/promotion"
                     element={<SchoolPromotionPage />}

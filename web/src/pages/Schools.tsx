@@ -91,6 +91,7 @@ export function SchoolTabs() {
       <NavLink to="/schools/receipts">Receipts</NavLink>
       <NavLink to="/schools/debtors">Debtors</NavLink>
       <NavLink to="/schools/clearance">Clearance</NavLink>
+      <NavLink to="/schools/results/setup">Results</NavLink>
       {me?.roles.includes("owner") && <NavLink to="/settings/schools">Settings</NavLink>}
       <AreaPageTabs areas={["schools"]} />
     </nav>
@@ -98,7 +99,7 @@ export function SchoolTabs() {
 }
 
 /** What a Schools page shows while the area is off. */
-function AreaOff({ title }: { title: string }) {
+export function AreaOff({ title }: { title: string }) {
   const { me } = useAuth();
   return (
     <>

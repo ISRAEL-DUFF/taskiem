@@ -109,6 +109,7 @@ func (s *Server) schoolRoutes(r chi.Router) {
 	s.schoolChasingRoutes(r)   // debtors, reminders, promises, plan standing (schools_chasing.go)
 	s.schoolClearanceRoutes(r) // clearance, overrides (schools_clearance.go)
 	s.schoolOverviewRoutes(r)  // the overview and the daily close (schools_overview.go)
+	s.schoolResultsRoutes(r)   // results: set-up, subjects and teachers (schools_results.go)
 	s.gateScreenRoutes(r)      // the gate's two routes, under /v1/gate (schools_clearance.go)
 	r.With(manage, s.tenantWide).Delete("/schools/families/{id}/guardians/{guardian}", s.removeSchoolGuardian)
 }

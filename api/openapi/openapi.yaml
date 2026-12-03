@@ -3718,6 +3718,286 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/setup:
+    get:
+      operationId: getResultsSetup
+      tags:
+      - Schools
+      summary: The school's results set-up
+      description: 'How the school scores and reports a term (docs/spec/school-results.md 4): the assessments and their maximums (adding up to 100), the grading scale, the pass mark, the ratings, whether positions are shown and how ties are, how a missed exam counts, and whether results wait for fees. `setup.saved` is false while the school has never saved its own; `defaults` is the set-up a school starts from. Open to school.results.manage, school.results.approve and school.read.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The set-up and the defaults
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [setup, defaults]
+                properties:
+                  setup:
+                    $ref: '#/components/schemas/ResultsSetup'
+                  defaults:
+                    $ref: '#/components/schemas/ResultsSetup'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putResultsSetup
+      tags:
+      - Schools
+      summary: Save the school's results set-up
+      description: 'Assessments (1 to 6, unique names, maximums from 1 adding up to 100), a scale whose grades cover 0 to 100 with no gap or overlap, a pass mark, up to 12 ratings, ties (skip or dense) and a missed exam (absent or zero). 400 says plainly what is wrong. The first save adds the Exam officer, Head teacher and Teacher roles the business has none of (`roles_added`). Audited (school.results.setup).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResultsSetupIn'
+      responses:
+        '200':
+          description: The set-up saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [setup, roles_added]
+                properties:
+                  setup:
+                    $ref: '#/components/schemas/ResultsSetup'
+                  roles_added:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/subjects:
+    get:
+      operationId: listSchoolSubjects
+      tags:
+      - Schools
+      summary: The school's subjects
+      description: By name, each with how many classes take it (in any session).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The subjects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjects]
+                properties:
+                  subjects:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolSubject'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addSchoolSubject
+      tags:
+      - Schools
+      summary: Add a subject
+      description: A name unique in the school (whatever its case) and an optional short name (Maths). Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolSubjectIn'
+      responses:
+        '201':
+          description: The subject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchoolSubject'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/subjects/{id}:
+    put:
+      operationId: changeSchoolSubject
+      tags:
+      - Schools
+      summary: Rename a subject
+      description: The classes that take it keep it. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolSubjectIn'
+      responses:
+        '200':
+          description: The subject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchoolSubject'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeSchoolSubject
+      tags:
+      - Schools
+      summary: Remove a subject no class takes
+      description: 409 while any class takes it. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/staff:
+    get:
+      operationId: listResultsStaff
+      tags:
+      - Schools
+      summary: The members who may be named teachers
+      description: The business's members by name (the gate's sign-ins left out), for picking subject and class teachers; for those who set results up, who need not manage members.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      responses:
+        '200':
+          description: The members, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - staff
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolTeacher'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/classes/{id}/subjects:
+    get:
+      operationId: getClassSubjects
+      tags:
+      - Schools
+      summary: A class's subjects and teachers for a session
+      description: The subjects in their order, each with its subject teacher (a member of the business) if any, and the class teacher.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: session
+        in: query
+        required: false
+        description: The session's id; the current term's session when left out (else the latest).
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The class's subjects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSubjects'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putClassSubjects
+      tags:
+      - Schools
+      summary: Set a class's subjects and teachers for a session
+      description: 'The subjects in their order, each with its teacher or none, and the class teacher or none; subjects left out are taken off the class. Teachers must be members of the business (400). Audited (school.class.subjects).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: session
+        in: query
+        required: false
+        description: The session's id; the current term's session when left out (else the latest).
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassSubjectsIn'
+      responses:
+        '200':
+          description: The class's subjects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSubjects'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/classes:
     get:
       operationId: listSchoolClasses
@@ -50317,6 +50597,154 @@ components:
         created_at:
           type: string
           format: date-time
+    ResultsAssessment:
+      type: object
+      additionalProperties: false
+      required: [name, max]
+      properties:
+        name:
+          type: string
+        max:
+          type: integer
+    ResultsBand:
+      type: object
+      additionalProperties: false
+      required: [from, to, grade, word]
+      properties:
+        from:
+          type: integer
+        to:
+          type: integer
+        grade:
+          type: string
+        word:
+          type: string
+    ResultsSetupIn:
+      type: object
+      additionalProperties: false
+      required: [assessments, scale, pass_mark, ratings, show_positions, ties, missed_exam, withhold]
+      properties:
+        assessments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultsAssessment'
+        scale:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultsBand'
+        pass_mark:
+          type: integer
+        ratings:
+          type: array
+          items:
+            type: string
+        show_positions:
+          type: boolean
+        ties:
+          type: string
+          enum: [skip, dense]
+          description: 'skip: 1st, 2nd, 2nd, 4th; dense: 1st, 2nd, 2nd, 3rd'
+        missed_exam:
+          type: string
+          enum: [absent, zero]
+          description: 'absent: left out of the average and marked ABS; zero: counted as 0'
+        withhold:
+          type: boolean
+          description: A published result waits for a family whose student is not cleared for the term
+        saved:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+    ResultsSetup:
+      allOf:
+      - $ref: '#/components/schemas/ResultsSetupIn'
+      - type: object
+        required: [saved]
+    SchoolSubjectIn:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+        short_name:
+          type: string
+    SchoolSubject:
+      type: object
+      required: [id, name, short_name, classes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        short_name:
+          type: string
+        classes:
+          type: integer
+          description: How many classes take it, in any session
+    SchoolTeacher:
+      type: object
+      required: [user_id, name]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ClassSubjects:
+      type: object
+      required: [class_id, class, session_id, session, subjects]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        session_id:
+          type: string
+          format: uuid
+        session:
+          type: string
+        class_teacher:
+          $ref: '#/components/schemas/SchoolTeacher'
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [subject_id, name, short_name]
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              short_name:
+                type: string
+              teacher:
+                $ref: '#/components/schemas/SchoolTeacher'
+    ClassSubjectsIn:
+      type: object
+      additionalProperties: false
+      required: [subjects]
+      properties:
+        class_teacher_user_id:
+          type: [string, 'null']
+          format: uuid
+        subjects:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [subject_id]
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              teacher_user_id:
+                type: [string, 'null']
+                format: uuid
     SchoolClass:
       type: object
       required:

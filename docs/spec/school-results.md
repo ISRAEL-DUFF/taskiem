@@ -1,7 +1,8 @@
 # Schools: results
 
 **Status: for review (3 December 2026); its open questions answered the same day.** Decided with the founder on 3
-December 2026; nothing is built yet. Extends [schools.md](schools.md), whose
+December 2026. Built so far: **R1** (set-up, subjects, each class's subjects
+and teachers, the permissions and roles), on the web. Extends [schools.md](schools.md), whose
 record (classes, sessions, terms, students, families, enrollments), roles,
 family page and clearance it uses as they are.
 
@@ -71,7 +72,7 @@ Made with the founder on 3 December 2026.
 
 ## 4. Setting up results
 
-Under **Schools > Results > Set-up** (`school.manage`); changed any time
+Under **Schools > Results > Set-up** (`school.results.manage`); changed any time
 before a term's first upload, after it only for terms to come.
 
 - **Assessments and their maximums**, in order: by default CA1 10, CA2 10,

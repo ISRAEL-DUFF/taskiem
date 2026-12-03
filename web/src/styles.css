@@ -2842,3 +2842,16 @@ a.treat-went { text-decoration: underline; text-underline-offset: 2px; }
 .pg-chart-figures th, .pg-chart-figures td { padding: 6px 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 400; }
 .pg-chart-figures thead th { color: var(--muted); }
 .pg-chart-figures td, .pg-chart-figures thead th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* School results set-up: a line per assessment, grade or class subject. */
+.results-lines { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.results-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.results-lines li > input { flex: 1 1 120px; min-width: 0; }
+.results-lines li > input.num { flex: 0 0 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.results-lines li > input.short { flex: 0 0 56px; }
+.results-lines li > select { flex: 1 1 160px; min-width: 0; }
+.results-lines li > .switch-line { flex: 1 1 160px; }
+.hint.warn { color: var(--warn); }
+.modal fieldset.bare-set { border: 0; padding: 0; margin: 0; }
+.results-more { margin-bottom: 14px; }
+.results-save { display: grid; gap: 10px; justify-items: start; margin: 0 0 12px; }

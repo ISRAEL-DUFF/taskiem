@@ -73,6 +73,9 @@ const OWNER_FILES = [
   "pages/SavedImport.tsx",
   "lib/savedImport.ts",
   "lib/savedSources.ts",
+  // School results set-up (school-results R1).
+  "pages/SchoolResultsSetup.tsx",
+  "lib/schoolresults.ts",
   "pages/Storefront.tsx",
   "pages/StorefrontForms.tsx",
   "pages/StorefrontFronts.tsx",
