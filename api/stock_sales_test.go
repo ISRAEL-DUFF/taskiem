@@ -214,6 +214,10 @@ func TestCreditSaleByChat(t *testing.T) {
 	owner.must(200, "POST", "/v1/stock/setup", nil)
 	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Indomie", "quantity": 10, "unit": "carton", "price_kobo": 1000000}, "Idempotency-Key", "i")
 
+	// How many, asked in the owner's words: the item by name, no model.
+	if r := w.say(t, on, "how many indomie do we have?"); !strings.Contains(r, "*Indomie*: 10 cartons.") {
+		t.Fatalf("how many: %s", r)
+	}
 	// On credit with no one named: who is asked, nothing recorded.
 	if r := w.say(t, on, "sold 2 cartons of indomie on credit"); !strings.Contains(r, "On credit to whom? Send: *sold 2 cartons of indomie on credit to* and their name.") {
 		t.Fatalf("credit to no one: %s", r)

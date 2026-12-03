@@ -239,6 +239,20 @@ func TestDispatchInChat(t *testing.T) {
 	if got := w.whatsapp(t, adaWA, "release "+ref2); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is taken back from Musa Bello") {
 		t.Fatalf("release: %+v", got)
 	}
+	// In Ada's own words, read with no model: the rider by name, asked
+	// first, then done (the rest of phase 3).
+	if got := w.whatsapp(t, adaWA, "pls give "+strings.ToLower(ref2)+" to Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*order "+ref2+" to Musa Bello*") {
+		t.Fatalf("give in words: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is offered to Musa Bello") {
+		t.Fatalf("given: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "take "+ref2+" back from Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*release "+ref2+"*") {
+		t.Fatalf("back in words: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is taken back from Musa Bello") {
+		t.Fatalf("taken back: %+v", got)
+	}
 	// Musa's words for it now do nothing.
 	if got := w.whatsapp(t, musa, "accept"); len(got) != 1 || !strings.Contains(got[0].Text, "no delivery that fits") {
 		t.Fatalf("accept after release: %+v", got)

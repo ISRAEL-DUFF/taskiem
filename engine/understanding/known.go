@@ -47,7 +47,7 @@ func (a *Analysis) readKnown() {
 					ok = false
 					break
 				}
-				if t.fold != w {
+				if tf := strings.TrimSuffix(strings.TrimSuffix(t.fold, "'s"), "’s"); t.fold != w && !(n == len(k.words)-1 && tf == w) {
 					// One letter off: in a word of five letters or more, or
 					// in one word of a longer name ("Ada Obbi").
 					if len(w) < 5 && !(len(k.words) > 1 && len(w) >= 3 && dist == 0) || editDistance(t.fold, w, 1) > 1 {
@@ -65,9 +65,11 @@ func (a *Analysis) readKnown() {
 			case len(k.words) > bestLen || len(k.words) == bestLen && dist < bestDist:
 				bestLen, bestDist, hits = len(k.words), dist, []int{k.known}
 			case len(k.words) == bestLen && dist == bestDist:
+				// The same thing listed twice (a product that is also counted
+				// in stock): one.
 				dup := false
 				for _, h := range hits {
-					if h == k.known {
+					if h == k.known || a.opt.Known[h].ID == a.opt.Known[k.known].ID {
 						dup = true
 					}
 				}

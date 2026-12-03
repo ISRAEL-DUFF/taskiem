@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,7 +89,33 @@ type chatIntent struct {
 	// customer's name or its time, found among the business's bookings
 	// (waEngine, findBooking).
 	Booking bool
+	// Ref is the field of an order's reference said ("TK-A1B2C3").
+	Ref string
+	// Asked: read when asked too ("how many indomie do we have?",
+	// "where is TK-A1B2C3?"): an action that only shows something.
+	Asked bool
+	// WhoIs are the kinds of the business's own people the Who field is
+	// first found among (a customer in the book, one of the team); WhoOnly:
+	// only among them, never any name written.
+	WhoIs   []string
+	WhoOnly bool
+	// PriceSaid: the action's words say its money ("now costs 3000"),
+	// so a plain number is its money when it is the only one.
+	PriceSaid bool
+	// NoAt: not read when a saved thing is named with "@": the saved
+	// things' own commands read those.
+	NoAt bool
+	// AfterAll: a free-words field read after its cue takes the rest of
+	// the sentence, times and all (a task's "count the float by 7am").
+	AfterAll bool
 }
+
+// orderRefRe is an order's reference as the business's orders have it
+// ("TK-A1B2C3", "ma-9xk2pq").
+var orderRefRe = regexp.MustCompile(`(?i)\b([a-z]{2}-[a-z0-9]{6})\b`)
+
+// deliveryOrderWords say an order, a delivery.
+var deliveryOrderWords = []string{"order", "orders", "delivery", "deliveries"}
 
 // bookingWords say a booking is meant.
 var bookingWords = []string{"booking", "bookings", "appointment", "appointments", "appt", "session", "slot", "reschedule"}
@@ -107,14 +134,16 @@ var payWords = []string{"send", "sending", "pay", "paying", "transfer", "transfe
 
 // chatIntents are the actions the engine reads by themselves.
 var chatIntents = map[string]chatIntent{
-	"pay.account":   {Words: payWords, Needs: []string{"number"}, Weight: 1, Pays: true},
-	"pay.person":    {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
-	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
+	"pay.account": {Words: payWords, Needs: []string{"number"}, Weight: 1, Pays: true},
+	"pay.person":  {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
+	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", WhoIs: customers,
+		After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much"},
-		Who: "who", After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
+		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
-		Who: "who", Needs: []string{"who", "amount"}},
-	"owe.send":    {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", Needs: []string{"who"}},
+		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
+	"owe.send": {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", WhoIs: customers,
+		Needs: []string{"who"}},
 	"money.spent": {Words: []string{"spent", "spend", "spending"}, After: map[string][]string{"what": {"on", "for"}}, Needs: []string{"amount"}},
 	"money.cash":  {Words: []string{"cash in", "cash out"}, Weight: 2, Needs: []string{"amount"}},
 	// Bookings (phase 4): moved, cancelled, a day off, in the owner's words;
@@ -133,12 +162,41 @@ var chatIntents = map[string]chatIntent{
 	"stock.adjust": {Words: []string{"spoilt", "spoiled", "spoil", "damaged", "expired", "missing", "stolen", "broken", "got lost"}, Weight: 1,
 		One: "item", By: "by", Needs: []string{"item"}, Said: map[string]map[string][]string{
 			"why": {"spoilt": {"spoilt", "spoiled", "spoil", "damaged", "expired", "broken"}, "missing": {"missing", "stolen", "got lost"}}}},
+	// The business's own (phase 3, the rest): its riders, orders, stock,
+	// products, team and saved things, by their names.
+	"stock.one": {Words: []string{"how many", "left", "remaining", "remain", "in stock", "do we have", "do i have", "we get", "stock of", "count of"},
+		Asked: true, Not: []string{"sold", "sell", "sale", "spent", "spend", "owe", "owes", "owing", "made", "paid", "pay", "price", "cost", "costs",
+			"missing", "spoilt", "booking", "bookings", "order", "orders", "deliveries", "customers", "today", "this week"},
+		Needs: []string{"item"}},
+	"riders.give": {Words: []string{"give", "send", "assign", "hand", "dispatch", "pass"}, Weight: 2, Ref: "ref", Needs: []string{"ref"}},
+	"riders.back": {Words: []string{"release", "take back", "take it back", "collect it back", "unassign", "back"}, Weight: 2, Ref: "ref",
+		Also: []string{"release", "take", "collect", "unassign"}, Needs: []string{"ref"}},
+	"orders.move": {Words: []string{"ready", "delivered", "mark"}, Weight: 1, Ref: "ref", Needs: []string{"ref", "to"},
+		Said: map[string]map[string][]string{"to": {"ready": {"ready"}, "delivered": {"delivered"}}}},
+	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find"}, Asked: true, Ref: "ref",
+		Needs: []string{"ref"}},
+	"products.price": {Words: []string{"price", "costs", "cost"}, Weight: 1,
+		Also: []string{"change", "new", "now", "set", "make", "increase", "reduce", "raise", "drop", "update", "to"},
+		Not:  []string{"price list", "prices", "how much", "sold", "sell"}, PriceSaid: true, Needs: []string{"name", "price"}},
+	"products.hide": {Words: []string{"hide", "unhide", "take off", "put back", "bring back"}, Weight: 1, Not: []string{"stock", "count"},
+		Needs: []string{"do", "name"}, Said: map[string]map[string][]string{"do": {"hide": {"hide", "take off"}, "show": {"unhide", "put back", "bring back"}}}},
+	"staff.give": {Words: []string{"tell", "ask", "remind", "get"}, Weight: 1, Who: "who", WhoIs: []string{knownStaff}, WhoOnly: true,
+		After: map[string][]string{"what": {"to"}}, AfterAll: true, Needs: []string{"who", "what"}},
+	"saved.ask": {Words: []string{"what's", "what is", "whats", "wetin be", "wetin", "tell me"}, Asked: true, NoAt: true,
+		Needs: []string{"name"}},
+	"saved.remind": {Words: []string{"remind me"}, Weight: 1, NoAt: true, Needs: []string{"name"}},
 }
+
+// customers are the kinds a customer's name is found among: the book's.
+var customers = []string{knownCustomer}
 
 // knownKinds are the business's own things that fill a field of a kind.
 var knownKinds = map[string][]string{
-	"payee": {"payee"},
-	"saved": {"payee", "person", "place", "saved"},
+	"payee":   {"payee"},
+	"saved":   {"payee", "person", "place", "saved"},
+	"rider":   {knownRider},
+	"product": {knownProduct, knownItem},
+	"item":    {knownItem, knownProduct},
 }
 
 // engineField is an action's field as the engine reads it: the kind of
@@ -224,17 +282,24 @@ func engineRead(text string, actions []chatAction, opt understanding.Options) en
 	// said are the actions whose words are said as meant, whether or not
 	// their values are read.
 	var said []chatAction
-	if isQuestion(text) {
-		// "Should I pay Chidi 5k?", "what is Ada's balance?": asked, not
-		// told; the model or the menus answer it.
-		return out
-	}
+	// "Should I pay Chidi 5k?", "what is Ada's balance?": asked, not
+	// told; the model or the menus answer it. Only what shows something
+	// is read when asked ("how many indomie do we have?").
+	asked := isQuestion(text)
 	for _, a := range actions {
 		in, ok := chatIntents[a.ID]
-		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) {
+		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) || asked && !in.Asked {
 			continue
 		}
 		if len(in.Also) > 0 && !an.Says(in.Also...) {
+			continue
+		}
+		if in.Ref != "" && !orderRefRe.MatchString(an.Text) {
+			// An order's action with no order said ("send me 5k").
+			continue
+		}
+		if in.NoAt && strings.Contains(an.Text, "@") {
+			// "what is @mum's phone?": the saved things' own words read it.
 			continue
 		}
 		if saidNot(an, in.Words) {
@@ -484,9 +549,37 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 			continue
 		}
 		v, ok := r.Values[fl.Key]
+		if fl.Key == in.Who && in.Who != "" && len(in.WhoIs) > 0 {
+			// One of the business's own people the words name, as they
+			// write them ("Mama Tunde" in the book, Tunde on the team).
+			if e, said, found := knownOne(an, in.WhoIs); found {
+				values[fl.Key] = said
+				conf = min(conf, e.Confidence)
+				if e.How == "known-fuzzy" {
+					doubt(fl.Key)
+				}
+				continue
+			}
+			if in.WhoOnly {
+				continue
+			}
+		}
 		switch {
+		case fl.Kind == "money" && in.PriceSaid && (!ok || v.Value == ""):
+			// "now costs 3000": the one number said is the price.
+			if all := an.All(understanding.KindAmount); len(all) == 1 {
+				if kobo, err := strconv.ParseInt(all[0].Value, 10, 64); err == nil && kobo > 0 {
+					values[fl.Key] = nairaWords(kobo)
+					conf = min(conf, 0.5)
+				}
+			}
+			continue
 		case in.After[fl.Key] != nil && !ok:
-			if w := an.After(6, in.After[fl.Key]...); w != "" {
+			w := an.After(6, in.After[fl.Key]...)
+			if in.AfterAll {
+				w = an.Rest(in.After[fl.Key]...)
+			}
+			if w != "" {
 				values[fl.Key] = w
 				conf = min(conf, 0.7)
 			}
@@ -627,8 +720,17 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 			}
 		}
 	}
+	if in.Ref != "" {
+		// The order's reference: one said, as the order commands take it.
+		out[in.Ref] = ""
+		if refs := orderRefRe.FindAllString(an.Text, 2); len(refs) == 1 {
+			out[in.Ref] = strings.ToUpper(refs[0])
+		} else if len(refs) > 1 {
+			unsure = append(unsure, in.Ref)
+		}
+	}
 	if in.Items == "" && in.One == "" && in.Said == nil && in.Credit == "" {
-		return out, nil
+		return out, unsure
 	}
 	var lines []understanding.ItemLine
 	if in.Items != "" || in.One != "" {
@@ -703,10 +805,11 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 // saved things they reach (their own, not on a business's own app, and
 // their business's), with a saved account's title and checked name as
 // other names for it ("pay Chidi Okeke" is @chidi).
-func (s *Server) chatKnown(ctx context.Context, c *chat) []understanding.Known {
+func (s *Server) chatKnown(ctx context.Context, c *chat, actions []chatAction) []understanding.Known {
 	if c.p == nil || c.p.UserID == uuid.Nil {
 		return nil
 	}
+	business := s.businessKnown(ctx, c, knownKindsFor(actions))
 	var out []understanding.Known
 	seen := map[string]bool{}
 	read := func(o savedOwner) {
@@ -750,7 +853,7 @@ func (s *Server) chatKnown(ctx context.Context, c *chat) []understanding.Known {
 	if c.tenant.ID != uuid.Nil {
 		read(savedOwner{tenant: c.tenant.ID, by: c.p.UserID})
 	}
-	return out
+	return append(out, business...)
 }
 
 // chatActionsFor are every action the person may use here.
@@ -773,10 +876,12 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 		return false, nil
 	}
 	actions := s.chatActionsFor(ctx, c)
-	if !engineSays(understanding.Read(text, understanding.Options{}), actions) {
+	plain := understanding.Read(text, understanding.Options{})
+	if !engineSays(plain, actions) {
 		return false, nil
 	}
-	er := engineRead(text, actions, understanding.Options{Known: s.chatKnown(ctx, c)})
+	// The business's own names, of the kinds the actions said take.
+	er := engineRead(text, actions, understanding.Options{Known: s.chatKnown(ctx, c, saidActions(plain, actions))})
 	if in := chatIntents[er.Action]; in.Booking && er.Values["ref"] == "" {
 		// The booking the words point to, among the business's.
 		if ref := s.findBooking(ctx, c, er.an, er.Action); ref != "" {
@@ -833,7 +938,7 @@ func sureValues(values map[string]string, unsure []string) map[string]string {
 // engine read for the same action is added. Free words pass as they are.
 // It answers the values and the fields refused.
 func (s *Server) groundModel(ctx context.Context, c *chat, text string, a chatAction, given map[string]string) (map[string]string, []string) {
-	known := s.chatKnown(ctx, c)
+	known := s.chatKnown(ctx, c, []chatAction{a})
 	an := (*understanding.Analysis)(nil)
 	if c.engine != nil && c.engine.an != nil {
 		an = c.engine.an
@@ -878,6 +983,17 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			// a nickname or one letter off ("send 5k to my guy" is not
 			// @emeka, "pay Ada" not @adaeze).
 			name := strings.TrimPrefix(said, "@")
+			if fl.Kind != "payee" && fl.Kind != "saved" {
+				// A rider, a product, a thing counted: the business's own,
+				// by its name or one the message names ("Musa" is Musa
+				// Bello); the list not read, as the model said.
+				if id, ok := businessThing(an, known, fd.Known, name); ok {
+					out[fl.Key] = id
+				} else {
+					refused = append(refused, fl.Key)
+				}
+				continue
+			}
 			if slices.ContainsFunc(known, func(k understanding.Known) bool {
 				return slices.Contains(fd.Known, k.Kind) && strings.EqualFold(k.ID, name)
 			}) && (fl.Kind != "payee" || knownNamed(an, name)) {
@@ -915,6 +1031,40 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 		}
 	}
 	return out, refused
+}
+
+// businessThing is the business's own thing of these kinds a model's
+// value names: by its name or another name, or the one whose name has it
+// as a word ("Musa" for Musa Bello) when the message names that one or
+// only one fits; with none of these kinds read, the value as it is.
+func businessThing(an *understanding.Analysis, known []understanding.Known, kinds []string, name string) (string, bool) {
+	var ofKind []understanding.Known
+	for _, k := range known {
+		if slices.Contains(kinds, k.Kind) {
+			ofKind = append(ofKind, k)
+		}
+	}
+	if len(ofKind) == 0 {
+		return name, true
+	}
+	var fits []string
+	for _, k := range ofKind {
+		if strings.EqualFold(k.ID, name) || strings.EqualFold(k.Name, name) {
+			return k.ID, true
+		}
+		nick := slices.ContainsFunc(k.Nicknames, func(n string) bool { return strings.EqualFold(n, name) })
+		if (nick || wordIn(k.Name, name)) && !slices.Contains(fits, k.ID) {
+			fits = append(fits, k.ID)
+		}
+	}
+	if len(fits) > 1 {
+		// Two of them: the one the message names.
+		fits = slices.DeleteFunc(fits, func(id string) bool { return !knownNamed(an, id) })
+	}
+	if len(fits) == 1 {
+		return fits[0], true
+	}
+	return "", false
 }
 
 // knownNamed reports whether the message names one of the person's saved
