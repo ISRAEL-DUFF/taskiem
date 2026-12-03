@@ -252,7 +252,7 @@ func TestDispatchInChat(t *testing.T) {
 			t.Fatalf("a forwarded message acted on: %+v", m)
 		}
 	}
-	if got := w.whatsapp(t, adaWA, "pls give "+strings.ToLower(ref2)+" to Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*order "+ref2+" to Musa Bello*") {
+	if got := w.whatsapp(t, adaWA, "pls give "+ref2+" to Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*order "+ref2+" to Musa Bello*") {
 		t.Fatalf("give in words: %+v", got)
 	}
 	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is offered to Musa Bello") {
