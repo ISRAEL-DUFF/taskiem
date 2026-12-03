@@ -147,6 +147,14 @@ func (a *Analysis) NameRuns(except ...string) []string {
 // someone ("Mama Tunde", "Iya Bisi", "Aunty Ngozi").
 var nameTitles = set("mama", "baba", "iya", "aunty", "auntie", "uncle", "oga", "madam", "bros", "sister", "brother", "mummy", "daddy")
 
+// IsTitle reports whether a word is a title or a word people call someone
+// by before their name ("Mr", "Alhaji", "Mama", "Oga"): never a first
+// name of its own.
+func IsTitle(w string) bool {
+	w = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(w)), ".")
+	return titles[w] || nameTitles[w]
+}
+
 // TitleBefore is name with the title before it in the message kept
 // ("Tunde" written "Mama Tunde"), as people call someone.
 func (a *Analysis) TitleBefore(name string, at Span) string {

@@ -1,6 +1,7 @@
 package understanding
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -8,7 +9,22 @@ import (
 // staff, a supplier, a rider, a saved payee or a product, found by its name
 // or a nickname ("mama put", "@mum"), as written or one letter off for a
 // longer word. Two things the words fit as well are both said (Others),
-// never one picked.
+// never one picked. One thing listed under several kinds (a member of
+// staff who is also a rider, a product also counted in stock) is one
+// thing found, with every kind it is listed as (Entity.Code: "staff,rider").
+
+// KindsOf are the kinds of a known thing found (its Code).
+func KindsOf(e Entity) []string {
+	if e.Code == "" {
+		return nil
+	}
+	return strings.Split(e.Code, ",")
+}
+
+// OfKind reports whether a known thing found is of one of the kinds.
+func OfKind(e Entity, kinds []string) bool {
+	return slices.ContainsFunc(KindsOf(e), func(k string) bool { return slices.Contains(kinds, k) })
+}
 
 // readKnown finds the business's own things in the words.
 func (a *Analysis) readKnown() {
@@ -66,7 +82,8 @@ func (a *Analysis) readKnown() {
 				bestLen, bestDist, hits = len(k.words), dist, []int{k.known}
 			case len(k.words) == bestLen && dist == bestDist:
 				// The same thing listed twice (a product that is also counted
-				// in stock): one.
+				// in stock, one of the team who also rides): one, with both
+				// kinds.
 				dup := false
 				for _, h := range hits {
 					if h == k.known || a.opt.Known[h].ID == a.opt.Known[k.known].ID {
@@ -77,6 +94,9 @@ func (a *Analysis) readKnown() {
 					hits = append(hits, k.known)
 				}
 			}
+		}
+		if bestLen == 1 && !at {
+			hits = a.notOtherName(i, hits)
 		}
 		if len(hits) == 0 {
 			continue
@@ -99,7 +119,7 @@ func (a *Analysis) readKnown() {
 		}
 		if len(hits) == 1 {
 			k := a.opt.Known[hits[0]]
-			e.Value, e.Code, e.Confidence = k.ID, k.Kind, conf
+			e.Value, e.Code, e.Confidence = k.ID, strings.Join(a.knownKinds(k.ID), ","), conf
 		} else {
 			for _, h := range hits {
 				e.Others = append(e.Others, a.opt.Known[h].ID)
@@ -112,4 +132,40 @@ func (a *Analysis) readKnown() {
 		a.add(e)
 		i = end
 	}
+}
+
+// knownKinds are every kind a known thing's id is listed under, in the
+// order listed.
+func (a *Analysis) knownKinds(id string) []string {
+	var out []string
+	for _, k := range a.opt.Known {
+		if k.ID == id && k.Kind != "" && !slices.Contains(out, k.Kind) {
+			out = append(out, k.Kind)
+		}
+	}
+	return out
+}
+
+// notOtherName are the things found by one word at token i (a first name,
+// a nickname) that are not the start of someone else's name written
+// there: "Musa Ibrahim" is not Musa Bello, though Musa is what he is
+// called. A word with a capital after it that is not of the thing's name
+// says another; a thing whose whole name is the one word stays.
+func (a *Analysis) notOtherName(i int, hits []int) []int {
+	toks := a.doc.toks
+	if i+1 >= len(toks) {
+		return hits
+	}
+	next := toks[i+1]
+	if next.typ != tWord || next.line != toks[i].line || !capitalised(next.text) || allCaps(next.text) {
+		return hits
+	}
+	var out []int
+	for _, h := range hits {
+		name := strings.Fields(fold(a.opt.Known[h].Name))
+		if len(name) <= 1 || slices.Contains(name, next.fold) {
+			out = append(out, h)
+		}
+	}
+	return out
 }
