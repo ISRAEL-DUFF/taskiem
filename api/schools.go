@@ -115,7 +115,12 @@ func (s *Server) schoolRoutes(r chi.Router) {
 }
 
 func (s *Server) schoolsSvc() *schools.Schools {
-	return &schools.Schools{Pool: s.Store.Pool, Vault: s.Vault, Invoices: s.Invoices, Rails: s.accountRails(), InboxKey: s.SchoolInboxKey, Logger: s.Logger}
+	out := &schools.Schools{Pool: s.Store.Pool, Vault: s.Vault, Invoices: s.Invoices, Rails: s.accountRails(), InboxKey: s.SchoolInboxKey, Logger: s.Logger}
+	if s.Media != nil {
+		// Report cards show the school's logo (cardpdf.go).
+		out.Logo = s.Media.GetImage
+	}
+	return out
 }
 
 // accountRails are AccountRails, else the invoices' rails when they can

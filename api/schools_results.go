@@ -91,6 +91,8 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	// engine checks who may (approve for most; a subject's teacher may
 	// change its scores before approving).
 	s.schoolApprovalRoutes(r)
+	// Report cards (R6).
+	s.schoolCardRoutes(r)
 }
 
 // resultsViewer is who asks, as the results engine checks them.

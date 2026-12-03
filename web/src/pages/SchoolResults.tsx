@@ -11,9 +11,11 @@ import { ApiError, get, getBlob, post } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { showSchools } from "../lib/schools";
+import { dateLabel } from "../lib/invoices";
 import { saveFile } from "../lib/saveFile";
 import { plainly } from "./SchoolAccountParts";
 import { AreaOff, SchoolTabs } from "./Schools";
+import { ClassCardsCard } from "./SchoolResultsCards";
 import { ApprovedCard, CheckCard, CorrectionModal, CorrectionsCard, PublishAllModal } from "./SchoolResultsCheck";
 import {
   STATE_WORDS,
@@ -285,13 +287,20 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                     </dd>
                   </div>
                 )}
+                {c.cards ? (
+                  <div>
+                    <dt>Report cards</dt>
+                    <dd className="hero-foot-words">{c.cards.made} made</dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt>Approved by</dt>
+                    <dd className="hero-foot-words">{c.approval?.approved_by}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Corrections</dt>
                   <dd className="hero-foot-words">{correctionsLine(c.corrections)}</dd>
-                </div>
-                <div>
-                  <dt>Approved by</dt>
-                  <dd className="hero-foot-words">{c.approval?.approved_by}</dd>
                 </div>
               </dl>
             ) : (
@@ -337,6 +346,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
 
       {c.may_approve && <CheckCard c={c} onDone={onChanged} />}
       {c.state === "approved" && <ApprovedCard c={c} onDone={onChanged} />}
+      {c.state === "published" && <ClassCardsCard c={c} />}
       {c.state === "published" && <CorrectionsCard c={c} onDone={onChanged} />}
       {correcting && <CorrectionModal c={c} onClose={() => setCorrecting(false)} onDone={onChanged} />}
       {worked && <StudentsCard c={c} />}
@@ -429,6 +439,14 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
 const FIRST = 8;
 
 /** The class's students, ranked, each opening their own page. */
+/** When a student's current report card was made, on a published class's list. */
+function cardWhen(c: ClassResult, student: string): string {
+  const at = c.cards?.students[student];
+  if (!at) return "";
+  const made = c.cards?.made_at;
+  return made && at !== made ? `card made again ${dateLabel(at.slice(0, 10))}` : `card ${dateLabel(at.slice(0, 10))}`;
+}
+
 function StudentsCard({ c }: { c: ClassResult }) {
   const r = c.results;
   const [q, setQ] = useState("");
@@ -475,7 +493,7 @@ function StudentsCard({ c }: { c: ClassResult }) {
                 </>
               }
               side={s.average == null ? "—" : pct(s.average)}
-              sub={<span data-testid="results-student-line">{studentLine(s)}</span>}
+              sub={<span data-testid="results-student-line">{[studentLine(s), cardWhen(c, s.student_id)].filter(Boolean).join(" · ")}</span>}
               testid="results-student"
             />
           ))}

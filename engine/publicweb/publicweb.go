@@ -210,6 +210,12 @@ type Server struct {
 	// Receipts reads a school receipt for its verification page (receipt.go);
 	// nil: /r/<token> is a form link only.
 	Receipts Receipts
+	// ReportCards reads a school report card for its check page
+	// (reportcard.go); nil: /rc says cards can't be checked yet.
+	ReportCards ReportCards
+	// CardChecks limits report-card checks per client address; nil uses
+	// CardChecksPerIP.
+	CardChecks *formguard.Limiter
 	// Families reads a school family's page and takes what its forms
 	// send (family.go); nil: /s/<token> is a form status link only.
 	Families Families
@@ -268,6 +274,10 @@ func (s *Server) Handler() http.Handler {
 	if s.FormCodes == nil {
 		b := FormCodesPerIP
 		s.FormCodes = formguard.NewLimiter(b.Rate, b.Burst, SubmissionLimiterSize, 2*time.Hour)
+	}
+	if s.CardChecks == nil {
+		b := CardChecksPerIP
+		s.CardChecks = formguard.NewLimiter(b.Rate, b.Burst, SubmissionLimiterSize, time.Hour)
 	}
 	if s.FormUploads == nil {
 		b := FormUploadsPerIP

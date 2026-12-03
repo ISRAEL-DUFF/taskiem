@@ -2,6 +2,7 @@
 // how the school scores and grades, its subjects, and each class's subjects
 // and teachers. Those with school.results.manage change it; the head and
 // anyone who sees the school read it.
+import { CardSetupSection } from "./SchoolResultsCards";
 import { useEffect, useState } from "react";
 import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -39,6 +40,7 @@ export function SchoolResultsSetup() {
       <SetupCard manage={manage} />
       <SubjectsCard manage={manage} saved={saved} />
       <ClassesCard manage={manage} saved={saved} onSaved={() => setSaved((n) => n + 1)} />
+      <CardSetupSection manage={manage} />
     </>
   );
 }

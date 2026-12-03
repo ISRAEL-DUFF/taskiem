@@ -5,6 +5,7 @@
 // another approver exists. An approved class is locked until it is
 // published or sent back with why. After publishing a score changes only
 // by a correction a second person who approves results agrees to.
+import { PreviewCardLink } from "./SchoolResultsCards";
 import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
@@ -150,7 +151,7 @@ export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void
       <h2 id="results-approved">Approved</h2>
       <p>
         {a?.approved_by || "Someone"} approved it{a?.approved_at ? ` ${fmtTime(a.approved_at)}` : ""}. Sheets, scores and comments are locked. Publishing makes it final: staff who see the school see it, and a score changed after
-        needs a correction approved by a second person.
+        needs a correction approved by a second person. Publishing makes a report card for each student, each with its own code to check it is genuine.
       </p>
       <ErrorBox error={act.error} />
       {c.may_publish && (
@@ -171,8 +172,10 @@ export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void
           <button type="button" onClick={() => setSending(true)}>
             Send back
           </button>
+          <PreviewCardLink c={c} />
         </div>
       )}
+      {c.may_publish && <p className="hint">A preview says PREVIEW across it and has no code: it can't be passed off as the real card.</p>}
       {sending && <SendBackModal c={c} onClose={() => setSending(false)} onDone={onDone} />}
     </section>
   );
@@ -518,7 +521,7 @@ export function PublishAllModal({ data, onClose, onDone }: { data: ResultsTerm; 
   return (
     <Modal title={`Publish ${plural(data.approved, "approved class")}?`} onClose={onClose}>
       <p className="hint">
-        {termLabel(data.term)}: {names.join(", ")}. Publishing makes them final: a score changed after needs a correction approved by a second person.
+        {termLabel(data.term)}: {names.join(", ")}. Publishing makes them final: a score changed after needs a correction approved by a second person. Publishing makes a report card for each student, each with its own code to check it is genuine.
       </p>
       <ErrorBox error={act.error} />
       <div className="row-actions">

@@ -12,6 +12,7 @@ import { ErrorBox, PageHeader, Skeleton, useLoad } from "../ui";
 import { AreaOff } from "./Schools";
 import { RecordModal } from "./SchoolResultsRecords";
 import { ScoreModal } from "./SchoolResultsCheck";
+import { StudentCardButton, StudentCardsCard } from "./SchoolResultsCards";
 import {
   bestSubject,
   namesLine,
@@ -88,10 +89,11 @@ export function SchoolResultsStudent() {
         title={st.name}
         description={`${st.admission_number} · ${x.class}`}
         actions={
-          (x.prev || x.next) && (
+          (x.prev || x.next || x.cards?.length) && (
             <>
               {link(x.prev, "Previous")}
               {link(x.next, "Next")}
+              <StudentCardButton x={x} term={term} classID={classID} student={student} />
             </>
           )
         }
@@ -268,6 +270,8 @@ export function SchoolResultsStudent() {
           </p>
         </section>
       )}
+
+      <StudentCardsCard x={x} term={term} classID={classID} student={student} />
 
       <section className="card" aria-labelledby="student-record">
         <div className="results-head">

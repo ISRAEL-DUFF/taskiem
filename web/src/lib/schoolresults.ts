@@ -344,6 +344,8 @@ export interface StudentTerm {
     position?: number;
     of: number;
   } | null;
+  /** The student's report cards for the term, newest first. */
+  cards?: ReportCardRow[];
 }
 
 export interface ClassResult {
@@ -371,6 +373,8 @@ export interface ClassResult {
   may_correct: boolean;
   /** Whether the viewer types the head's comments. */
   may_head: boolean;
+  /** The class's report cards once published (null before, or for a subject teacher). */
+  cards?: ClassCards | null;
 }
 
 export interface SheetProblem {
@@ -902,4 +906,66 @@ export function templatesProblem(rows: TemplateRow[]): string {
     bands.push([from, to]);
   }
   return "";
+}
+
+// --- report cards (R6) ---
+
+export interface ReportCardRow {
+  id: string;
+  /** As printed: "7KQ4 29XM". */
+  code: string;
+  reason: "published" | "correction";
+  made_at: string;
+  replaced_at: string | null;
+  average: number | null;
+  /** 0 when positions are not shown. */
+  position: number;
+  of: number;
+  current: boolean;
+}
+
+export interface ClassCards {
+  made: number;
+  remade: number;
+  made_at: string | null;
+  /** Each current card's time, by student id. */
+  students: Record<string, string>;
+}
+
+export interface CardSetup {
+  address: string;
+  head_name: string;
+  head_title: string;
+  signature: boolean;
+  look: { name: string; color: string; logo: boolean };
+  /** Next term's first day as cards say it; "" while it has no dates. */
+  next_term: string;
+  updated_at: string | null;
+}
+
+const resultsBase = (term: string, cls: string) => `/v1/schools/results/terms/${encodeURIComponent(term)}/classes/${encodeURIComponent(cls)}`;
+
+/** A class's cards: one PDF, or a zip of one a student. */
+export const classCardsURL = (term: string, cls: string, zip = false) => `${resultsBase(term, cls)}/report-cards${zip ? "?format=zip" : ""}`;
+/** How the class's card would look now, marked PREVIEW. */
+export const cardPreviewURL = (term: string, cls: string) => `${resultsBase(term, cls)}/report-cards/preview`;
+/** A student's current card, or one of theirs before. */
+export const studentCardURL = (term: string, cls: string, student: string, card?: string) =>
+  `${resultsBase(term, cls)}/students/${encodeURIComponent(student)}/report-card${card ? `?card=${encodeURIComponent(card)}` : ""}`;
+export const CARD_SAMPLE_URL = "/v1/schools/results/cards/sample";
+
+/** What the class's Report cards card says. */
+export function classCardsLine(cls: string, c: ClassCards, publishedAt: string | null, dayOf: (iso: string) => string): string {
+  const n = c.made === 1 ? "1 card" : `${c.made} cards`;
+  const when = publishedAt ? ` on ${dayOf(publishedAt)}` : "";
+  const again = c.remade === 0 ? "" : c.remade === 1 ? " One was made again after a correction; the card it replaced now says so when checked." : ` ${c.remade} were made again after corrections; the cards they replaced now say so when checked.`;
+  return `${n}, made when ${cls} was published${when}.${again}`;
+}
+
+/** A card's line on the student's page. */
+export function cardLine(k: ReportCardRow, at: (iso: string) => string, word = (n: number) => String(n)): string {
+  const parts = [k.reason === "correction" ? `Made ${at(k.made_at)}, after a correction was approved` : `Made ${at(k.made_at)} on publishing`];
+  if (k.position > 0) parts.push(`${ordinal(k.position)} of ${k.of}`);
+  if (k.average != null) parts.push(`${word(k.average)}%`);
+  return parts.join(" · ");
 }

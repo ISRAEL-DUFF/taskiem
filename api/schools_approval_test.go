@@ -1,7 +1,13 @@
 package api_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -139,6 +145,34 @@ func TestSchoolResultsApproval(t *testing.T) {
 	errOf(owner, 409, "POST", base+"/approve", nil, "You brought in some of these scores")
 	head.must(200, "POST", base+"/approve", nil)
 
+	// Report cards (R6): the set-up, a signature, a sample and the class's
+	// preview before publishing, which has no code.
+	owner.must(200, "PUT", "/v1/schools/results/cards/setup", map[string]any{"address": " 4 Hill  Road, Jos ", "head_name": "Mrs A. Adeyemi", "head_title": "Head teacher"})
+	if cs := head.must(200, "GET", "/v1/schools/results/cards/setup", nil); cs["address"] != "4 Hill Road, Jos" || cs["signature"] != false || cs["look"].(map[string]any)["name"] != "Hillside" {
+		t.Fatalf("the card set-up: %v", cs)
+	}
+	errOf(owner, 400, "PUT", "/v1/schools/results/cards/setup", map[string]any{"address": strings.Repeat("x", 201), "head_name": "", "head_title": ""}, "up to 200")
+	kemi.must(403, "PUT", "/v1/schools/results/cards/setup", map[string]any{"address": "", "head_name": "", "head_title": ""})
+	if st, _ := putBytes(t, owner, "/v1/schools/results/cards/signature", []byte("not a picture")); st != 400 {
+		t.Fatalf("a signature that is no picture: %d", st)
+	}
+	if st, body := putBytes(t, owner, "/v1/schools/results/cards/signature", signaturePNG(t)); st != 200 || !strings.Contains(body, `"signature":true`) {
+		t.Fatalf("a signature kept: %d %s", st, body)
+	}
+	if st, h, _ := owner.rawGet(t, "/v1/schools/results/cards/signature"); st != 200 || h.Get("Content-Type") != "image/png" {
+		t.Fatalf("the signature: %d %v", st, h)
+	}
+	if st, h, body := head.rawGet(t, "/v1/schools/results/cards/sample"); st != 200 || h.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(body, "%PDF-") || !strings.Contains(body, "/Subtype /Image") {
+		t.Fatalf("the sample card: %d %v", st, h)
+	}
+	if st, h, body := head.rawGet(t, base+"/report-cards/preview"); st != 200 || !strings.HasPrefix(body, "%PDF-") || !strings.Contains(h.Get("Content-Disposition"), "Report%20card%20preview") {
+		t.Fatalf("the class's preview: %d %v", st, h)
+	}
+	if st, _, _ := head.rawGet(t, base+"/report-cards"); st != 409 {
+		t.Fatalf("cards before publishing: %d", st)
+	}
+	kemi.must(403, "GET", base+"/report-cards/preview", nil)
+
 	// Published: those who see the school see it then, and only then.
 	if cs := vic.must(200, "GET", "/v1/schools/results/classes?term="+term, nil)["classes"].([]any); len(cs) != 0 {
 		t.Fatalf("unpublished, to a viewer: %v", cs)
@@ -152,6 +186,27 @@ func TestSchoolResultsApproval(t *testing.T) {
 		t.Fatalf("published the term: %v", pt)
 	}
 	errOf(head, 409, "POST", "/v1/schools/results/terms/"+term+"/publish", nil, "no class's results are approved")
+	// Publishing made a card for each student, each with its own code.
+	if cc := head.must(200, "GET", base, nil)["cards"].(map[string]any); cc["made"] != float64(2) || cc["remade"] != float64(0) || len(cc["students"].(map[string]any)) != 2 {
+		t.Fatalf("the class's cards: %v", cc)
+	}
+	bayoCards := head.must(200, "GET", base+"/students/"+bayo, nil)["cards"].([]any)
+	first := bayoCards[0].(map[string]any)
+	if len(bayoCards) != 1 || first["current"] != true || first["reason"] != "published" || len(first["code"].(string)) != 9 || first["position"] != float64(2) || first["of"] != float64(2) {
+		t.Fatalf("Bayo's card: %v", bayoCards)
+	}
+	if st, h, body := head.rawGet(t, base+"/students/"+bayo+"/report-card"); st != 200 || !strings.HasPrefix(body, "%PDF-") || !strings.Contains(h.Get("Content-Disposition"), "Bayo%20Ade") {
+		t.Fatalf("Bayo's card's PDF: %d %v", st, h)
+	}
+	if st, _, body := head.rawGet(t, base+"/report-cards"); st != 200 || !strings.Contains(body, "/Count 2") {
+		t.Fatalf("the class's cards in one PDF: %d", st)
+	}
+	if st, h, body := head.rawGet(t, base+"/report-cards?format=zip"); st != 200 || h.Get("Content-Type") != "application/zip" {
+		t.Fatalf("the class's cards as a zip: %d %v", st, h)
+	} else if z, err := zip.NewReader(bytes.NewReader([]byte(body)), int64(len(body))); err != nil || len(z.File) != 2 || !strings.HasPrefix(z.File[0].Name, "Ada Obi - JSS 1 A") {
+		t.Fatalf("the zip: %v %v", err, z)
+	}
+	kemi.must(403, "GET", base+"/report-cards", nil)
 	errOf(head, 409, "POST", base+"/reopen", map[string]any{"reason": "x"}, "ask for a correction instead")
 	if cs := vic.must(200, "GET", "/v1/schools/results/classes?term="+term, nil)["classes"].([]any); len(cs) != 1 || cs[0].(map[string]any)["state"] != "published" {
 		t.Fatalf("published, to a viewer: %v", cs)
@@ -197,6 +252,19 @@ func TestSchoolResultsApproval(t *testing.T) {
 	}
 	if u := owner.must(200, "GET", base, nil)["uploads"].([]any)[0].(map[string]any); u["kind"] != "correction" || u["note"] != "Added up wrongly" {
 		t.Fatalf("the correction in the class's history: %v", u)
+	}
+	// The correction made Bayo's card again, with a new code; the old one
+	// is replaced. Ada's card, unchanged, is kept.
+	bayoCards = st["cards"].([]any)
+	if now, was := bayoCards[0].(map[string]any), bayoCards[1].(map[string]any); len(bayoCards) != 2 || now["current"] != true || now["reason"] != "correction" ||
+		was["current"] != false || was["code"] != first["code"] || now["code"] == first["code"] {
+		t.Fatalf("Bayo's cards after the correction: %v", bayoCards)
+	}
+	if cc := owner.must(200, "GET", base, nil)["cards"].(map[string]any); cc["made"] != float64(2) || cc["remade"] != float64(1) {
+		t.Fatalf("the class's cards after the correction: %v", cc)
+	}
+	if st, _, _ := owner.rawGet(t, base+"/students/"+bayo+"/report-card?card="+first["id"].(string)); st != 200 {
+		t.Fatalf("Bayo's card before: %d", st)
 	}
 
 	// The asker never decides their own; a sheet may correct too.
@@ -253,4 +321,37 @@ func TestSchoolResultsApproval(t *testing.T) {
 	// correction: it is refused up front.
 	owner.must(204, "DELETE", "/v1/members/"+userID(t, head).String()+"/roles/head_teacher", nil)
 	errOf(owner, 409, "POST", corr, map[string]any{"kind": "score", "student_id": bayo, "subject_id": maths, "scores": []any{22, 41}, "reason": "x"}, "no one else approves results")
+}
+
+// putBytes PUTs a body as it is (a picture), answering the status and body.
+func putBytes(t *testing.T, c *client, path string, body []byte) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPut, c.base+path, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", "image/png")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out bytes.Buffer
+	_, _ = out.ReadFrom(resp.Body)
+	return resp.StatusCode, out.String()
+}
+
+// signaturePNG is a small picture of a stroke on white.
+func signaturePNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 120, 40))
+	for x := range 120 {
+		for y := range 40 {
+			img.Set(x, y, color.White)
+		}
+		img.Set(x, 20+x%7, color.Black)
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

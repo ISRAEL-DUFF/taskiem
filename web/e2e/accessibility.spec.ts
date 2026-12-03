@@ -399,6 +399,21 @@ test("the family page passes axe in every public theme", async ({
   }
 });
 
+// A report card's check (results R6): the form, and a code no card has.
+test("the report card check passes axe", async ({ browser }) => {
+  const visitor = await (await browser.newContext()).newPage();
+  for (const [path, heading] of [
+    ["/rc", "Check a report card"],
+    ["/rc/7KQ429XN", "Check a report card"],
+  ]) {
+    await visitor.goto(`${PUBLIC}${path}`);
+    await expect(visitor.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    const vs = await axe(visitor);
+    expect(vs, describe(path, vs)).toEqual([]);
+  }
+  await expect(visitor.getByRole("alert")).toContainText("No report card has this code");
+});
+
 // A person's own side (taskiem-for-everyone §7), as a phone signs in to
 // it: the server's answers stood in for, so every state is drawn (you.spec.ts
 // goes through them for real).
@@ -1909,6 +1924,10 @@ for (const scheme of ["light", "dark"] as const)
               state: "ready", score_subjects: ["m", "e"],
               prev: { id: "z", name: "Emeka Obi" }, next: { id: "y", name: "Tunde Bakare" },
               traits: ["Punctuality", "Neatness", "Politeness", "Sports"], may_edit: true, done: false,
+              cards: [
+                { id: "k2", code: "7KQ4 29XM", reason: "correction", made_at: "2026-12-13T11:02:00Z", replaced_at: null, average: 76.8, position: 3, of: 32, current: true },
+                { id: "k1", code: "3HZD 8T2C", reason: "published", made_at: "2026-12-02T09:00:00Z", replaced_at: "2026-12-13T11:02:00Z", average: 75.1, position: 3, of: 32, current: false },
+              ],
               session: {
                 terms: ["First term", "Second term", "Third term"], averages: [72.4, 70.6, 76.8], average: 69.6, position: 2, of: 32,
                 subjects: [
@@ -1924,6 +1943,7 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("student-average")).toHaveText("76.8% average");
       await expect(page.getByTestId("session-average")).toHaveText("69.6");
       await expect(page.getByTestId("student-missed")).toContainText("Basic Science is left out of this term's average");
+      await expect(page.getByTestId("student-card")).toHaveCount(2);
       await page.screenshot({ path: `test-results/results-third-${scheme}-${width}.png`, fullPage: true });
       let vs = await axe(page);
       expect(vs, describe("a student at the third term", vs)).toEqual([]);
@@ -2060,6 +2080,7 @@ for (const scheme of ["light", "dark"] as const)
       };
       const published = {
         ...base, state: "published", uploads: [], may_approve: false, approve_blocked: "", may_publish: false, may_correct: true, may_head: false,
+        cards: { made: 4, remade: 1, made_at: "2026-12-02T09:00:00Z", students: { x: "2026-12-02T09:00:00Z", a: "2026-12-13T11:02:00Z", k: "2026-12-02T09:00:00Z", b: "2026-12-02T09:00:00Z" } },
         approval: { state: "published", approved_by: "Mrs Adeyemi", approved_at: "2026-12-01T10:12:00Z", published_by: "Mrs Adeyemi", published_at: "2026-12-02T09:00:00Z", sent_back_by: "", sent_back_at: null, sent_back_reason: "" },
         corrections: [
           { id: "k1", kind: "score", class_id: "c1", student: "Amina Yusuf", subject: "Mathematics", file_name: "", summary: { changes: [change], more: 0, students: 1, positions: 2, records: [], record_students: 0 },
@@ -2073,6 +2094,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.route((u) => u.pathname === "/v1/schools/results/terms/t1/classes/c1", (q) => q.fulfill(fulfil(page_)));
       await page.goto("/schools/results/t1/c1");
       await expect(page.getByTestId("correction")).toHaveCount(2);
+      await expect(page.getByTestId("class-cards")).toContainText("4 cards, made when SS 1 Science was published");
       await page.screenshot({ path: `test-results/results-published-${scheme}-${width}.png`, fullPage: true });
       let vs = await axe(page);
       expect(vs, describe("a published class with corrections", vs)).toEqual([]);
@@ -2090,5 +2112,15 @@ for (const scheme of ["light", "dark"] as const)
       await page.screenshot({ path: `test-results/results-check-${scheme}-${width}.png`, fullPage: true });
       vs = await axe(page);
       expect(vs, describe("a class ready to check", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+      // Step R6: approved, with a preview of the card before publishing.
+      page_ = { ...base, state: "approved", uploads: [], may_approve: false, approve_blocked: "", may_publish: true, may_correct: false, may_head: false, corrections: [],
+        approval: { state: "approved", approved_by: "Mrs Adeyemi", approved_at: "2026-12-04T10:12:00Z", published_by: "", published_at: null, sent_back_by: "", sent_back_at: null, sent_back_reason: "" } };
+      await page.reload();
+      await expect(page.getByTestId("card-preview")).toBeVisible();
+      await page.screenshot({ path: `test-results/results-approved-${scheme}-${width}.png`, fullPage: true });
+      vs = await axe(page);
+      expect(vs, describe("an approved class with a card preview", vs)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });

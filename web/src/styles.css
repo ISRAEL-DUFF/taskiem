@@ -2983,3 +2983,10 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 @media (max-width: 760px) {
   .head-rows li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+/* Report cards (results R6): the school's look, a signature, a card's code. */
+.results-look { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.results-look-mark { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--primary-text); font-weight: 700; }
+.results-signature { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.results-signature img { max-width: 160px; max-height: 56px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 12px; background: var(--qr-ground); }
+.results-code { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 14px; }

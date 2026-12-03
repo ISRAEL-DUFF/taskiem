@@ -448,6 +448,9 @@ type ClassResult struct {
 	Corrections    []Correction `json:"corrections"`
 	MayCorrect     bool         `json:"may_correct"`
 	MayHead        bool         `json:"may_head"`
+	// Cards are the class's report cards once published (R6), for those
+	// who see the whole class.
+	Cards *ClassCards `json:"cards"`
 }
 
 // ClassResultOf is a class's results page: for those who set results up or
@@ -500,6 +503,9 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 			return out, err
 		}
 		out.MayCorrect = v.Manage || v.Approve
+		if out.Cards, err = classCards(ctx, tx, tenant, t.ID, class); err != nil {
+			return out, err
+		}
 	}
 	out.View, out.Results = c.scores(v)
 	if c.whole(v) {

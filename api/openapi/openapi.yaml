@@ -4027,6 +4027,282 @@ paths:
                 $ref: '#/components/schemas/StudentTerm'
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/cards/setup:
+    get:
+      operationId: getCardSetup
+      tags:
+      - Schools
+      summary: The report cards' set-up
+      description: What the school types for its report cards (the address under its name, the head teacher's name and title, whether a signature is kept), with its look (name, colour, whether it has a logo, from Settings > Look) and next term's first day as the cards say it.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCardSetup
+      tags:
+      - Schools
+      summary: Save the report cards' set-up
+      description: The address (up to 200 characters) and the head teacher's name (80) and title (60). Cards made after show them; cards made before keep what they showed. Audited (school.results.cards.setup).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address, head_name, head_title]
+              properties:
+                address:
+                  type: string
+                head_name:
+                  type: string
+                head_title:
+                  type: string
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/cards/signature:
+    get:
+      operationId: getCardSignature
+      tags:
+      - Schools
+      summary: The head teacher's signature
+      description: The picture as kept; 404 when there is none.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCardSignature
+      tags:
+      - Schools
+      summary: Keep the head teacher's signature
+      description: The request's body is a PNG or JPEG picture of the signature, up to 300 KB, 20 to 3000 pixels wide. Cards made after show it. Audited (school.results.cards.signature).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCardSignature
+      tags:
+      - Schools
+      summary: Take the signature off the cards
+      description: Cards made after have no signature. Audited (school.results.cards.signature.remove).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/cards/sample:
+    get:
+      operationId: getCardSample
+      tags:
+      - Schools
+      summary: A sample report card
+      description: A made-up student's card in the school's look and set-up, A4, with PREVIEW across it and no code.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/report-cards:
+    get:
+      operationId: getClassReportCards
+      tags:
+      - Schools
+      summary: A class's report cards
+      description: The class's current cards, made when it was published (and again for a student a correction changed), drawn from what each card kept. `format=pdf` (the default) is one PDF, one card a page in the class's order; `format=zip` a zip of one PDF a student, named by their name. For those who see the whole class; 409 before the class is published. Audited (school.results.cards.class).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [pdf, zip]
+      responses:
+        '200':
+          description: The PDF, or the zip
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/report-cards/preview:
+    get:
+      operationId: getClassReportCardPreview
+      tags:
+      - Schools
+      summary: Preview a class's report card
+      description: How the class's first student's card would look now, with PREVIEW across it and no code, so it can't be passed off as the card. For those who see the whole class. Audited (school.results.cards.preview).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/students/{student}/report-card:
+    get:
+      operationId: getStudentReportCard
+      tags:
+      - Schools
+      summary: A student's report card
+      description: The student's current card for the term, or with `card` one of their cards before (which then says nothing of being replaced; the check by its code does). A4, in the school's colour and logo, with its code and a QR of the check page. For those who see the whole class; 409 while they have none. Audited (school.results.cards.student).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: card
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/terms/{term}/classes/{class}/records:
     get:
       operationId: getClassRecords
@@ -51823,6 +52099,87 @@ components:
             type: string
             format: uuid
           description: The subjects whose scores the viewer may change for this student, before approving
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCardRow'
+          description: The student's report cards for the term, newest first (R6)
+    ReportCardRow:
+      type: object
+      required: [id, code, reason, made_at, replaced_at, average, position, of, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: The code printed on the card, as "7KQ4 29XM"
+        reason:
+          type: string
+          enum: [published, correction]
+        made_at:
+          type: string
+          format: date-time
+        replaced_at:
+          type: ['string', 'null']
+          format: date-time
+        average:
+          type: ['number', 'null']
+        position:
+          type: integer
+          description: 0 when positions are not shown
+        of:
+          type: integer
+        current:
+          type: boolean
+    ClassCards:
+      type: object
+      required: [made, remade, made_at, students]
+      properties:
+        made:
+          type: integer
+          description: Current cards
+        remade:
+          type: integer
+          description: Of them, made again after a correction
+        made_at:
+          type: ['string', 'null']
+          format: date-time
+        students:
+          type: object
+          additionalProperties:
+            type: string
+            format: date-time
+          description: Each current card's day, by student id
+    CardSetup:
+      type: object
+      required: [address, head_name, head_title, signature, look, next_term, updated_at]
+      properties:
+        address:
+          type: string
+        head_name:
+          type: string
+        head_title:
+          type: string
+        signature:
+          type: boolean
+          description: Whether a signature is kept
+        look:
+          type: object
+          required: [name, color, logo]
+          properties:
+            name:
+              type: string
+            color:
+              type: string
+            logo:
+              type: boolean
+        next_term:
+          type: string
+          description: Next term's first day as the cards say it; empty while the next term has no dates
+        updated_at:
+          type: ['string', 'null']
+          format: date-time
     RecordCounts:
       type: object
       required: [students, days, comments, ratings, done, traits]
@@ -52273,6 +52630,11 @@ components:
       - may_correct
       - may_head
       properties:
+        cards:
+          description: The class's report cards once published; null before, or for a subject teacher.
+          oneOf:
+          - $ref: '#/components/schemas/ClassCards'
+          - type: 'null'
         records:
           description: How much of the comments, attendance and ratings are in; null for a subject teacher.
           oneOf:

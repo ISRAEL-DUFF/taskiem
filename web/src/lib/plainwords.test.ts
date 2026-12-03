@@ -79,6 +79,7 @@ const OWNER_FILES = [
   "pages/SchoolResultsStudent.tsx",
   "pages/SchoolResultsRecords.tsx",
   "pages/SchoolResultsCheck.tsx",
+  "pages/SchoolResultsCards.tsx",
   "lib/schoolresults.ts",
   "pages/Storefront.tsx",
   "pages/StorefrontForms.tsx",

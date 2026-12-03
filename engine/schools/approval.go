@@ -519,6 +519,10 @@ func (s *Schools) Publish(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 		WHERE tenant_id = $1 AND term_id = $2 AND class_id = $3`, tenant, t.ID, class, whoIs(ctx, tx, v, by)); err != nil {
 		return out, err
 	}
+	// Publishing makes each student's report card (cards.go).
+	if _, err := s.makeClassCards(ctx, tx, tenant, t.ID, class, v.UserID, CardPublished, by); err != nil {
+		return out, err
+	}
 	out.State = ResultPublished
 	return out, nil
 }
@@ -544,18 +548,19 @@ func (s *Schools) PublishAll(ctx context.Context, tx pgx.Tx, tenant, termID uuid
 	out := PublishedTerm{Term: t, Classes: []string{}}
 	rows, err := tx.Query(ctx, `UPDATE school_class_results r SET state = 'published', published_by = $3, published_at = now(), updated_at = now()
 		FROM school_classes c WHERE c.id = r.class_id AND r.tenant_id = $1 AND r.term_id = $2 AND r.state = 'approved'
-		RETURNING c.name, c.arm, c.class_order`, tenant, t.ID, whoIs(ctx, tx, v, by))
+		RETURNING r.class_id, c.name, c.arm, c.class_order`, tenant, t.ID, whoIs(ctx, tx, v, by))
 	if err != nil {
 		return out, err
 	}
 	type cls struct {
+		id    uuid.UUID
 		name  string
 		order int
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cls, error) {
 		var c cls
 		var name, arm string
-		err := r.Scan(&name, &arm, &c.order)
+		err := r.Scan(&c.id, &name, &arm, &c.order)
 		c.name = Label(name, arm)
 		return c, err
 	})
@@ -572,6 +577,9 @@ func (s *Schools) PublishAll(ctx context.Context, tx pgx.Tx, tenant, termID uuid
 		return strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
 	})
 	for _, c := range list {
+		if _, err := s.makeClassCards(ctx, tx, tenant, t.ID, c.id, v.UserID, CardPublished, by); err != nil {
+			return out, err
+		}
 		out.Classes = append(out.Classes, c.name)
 	}
 	return out, nil
@@ -1465,6 +1473,14 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 				}
 			}
 			if err := s.saveSheet(ctx, tx, tenant, f, &plan, rows, cols, fileName, UploadCorrection, reason, v.UserID, by); err != nil {
+				return Correction{}, err
+			}
+		}
+		// The students the correction changed get new report cards.
+		if pub, err := published(ctx, tx, tenant, term, class); err != nil {
+			return Correction{}, err
+		} else if pub {
+			if _, err := s.makeClassCards(ctx, tx, tenant, term, class, v.UserID, CardCorrection, by); err != nil {
 				return Correction{}, err
 			}
 		}

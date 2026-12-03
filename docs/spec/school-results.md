@@ -8,7 +8,9 @@ students ranked and subjects summed up, one student's term, and the
 session at its last term) and **R4** (comments, attendance and ratings
 typed for one student or the whole class) and **R5** (checking, approving,
 publishing, the head's comments, and corrections decided by a second
-person), on the web. One change from §12 in R2: the
+person) and **R6** (report cards as PDFs in the school's look, a class's
+in one PDF or a zip, and the genuineness check on the public host), on
+the web. One change from §12 in R2: the
 uploaded file itself is not kept, only its record (name, fingerprint, the
 subjects and students it carried, what it changed, who and when); the scores
 it carried are. Extends [schools.md](schools.md), whose
@@ -256,12 +258,33 @@ One PDF per student per term, A4, in the school's name and theme:
   and head's comments, the head's name and signature, and the date the next
   term begins (from the next term's dates, when set);
 - the grading scale as a key at the foot;
-- a short code and a link to check it is genuine (the receipts' way:
-  `/v1/schools/results/check/{code}` answers the student, class, term and
-  average, and nothing more).
+- a short code and a link to check it is genuine (the receipts' way: the
+  card's QR opens `/rc/{code}` on the public host, and `/rc` takes a typed
+  code; it answers the student, class, term and average, and nothing more).
 
 Report cards can be downloaded one at a time, or a class's in one PDF (one
 card a page) or a zip, for printing.
+
+As built in R6:
+
+- A card is made for each student when the class is published, and what
+  it shows is kept: the PDF is drawn from that each time it is downloaded,
+  so a card never changes after it is made. An approved correction makes
+  new cards only for the students whose own result it changed (the
+  class's averages beside each subject are not a reason); the card before
+  keeps its code, and checking it says it was replaced and when.
+- The code is eight letters and digits without 0, O, 1 or I (32^8 codes),
+  kept sealed under the student, so erasing the student erases it. What
+  the check shows is sealed under a key made from the code itself: the
+  database alone can't tell whose card a code is. The check is limited to
+  thirty tries at once from one address, then one each six seconds.
+- The school's name, colour and logo come from its look; the address, the
+  head teacher's name and title and a signature (PNG or JPEG, up to 300
+  KB) from the set-up's Report cards section. A school with no logo gets
+  its initials in its colour. **Preview a card** (set-up, and an approved
+  class) draws one with PREVIEW across it and no code.
+- Not yet: the student's photo (students have none on file yet) and the
+  third term's columns (R8).
 
 ## 10. Families
 

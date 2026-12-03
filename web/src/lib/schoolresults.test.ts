@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -244,5 +244,25 @@ describe("checking and publishing (R5)", () => {
       "Basic Science: 19 of 32 failed", "Kelechi Umeh missed the Mathematics exam", "Bola Ade failed 4 of 6 subjects", "Class teacher's comments: 32 of 32", "Head's comments: 3 of 32"]);
     expect(outs[0]?.tone).toBe("danger");
     expect(outs[4]?.sub).toBe("The other 29 take your templates by average when you approve, unless you change them");
+  });
+});
+
+describe("report cards", () => {
+  const day = (iso: string) => (iso.startsWith("2026-12-02") ? "2 Dec" : "13 Dec");
+  it("says how many cards a class has and which were made again", () => {
+    const c = { made: 24, remade: 0, made_at: "2026-12-02T10:00:00Z", students: {} };
+    expect(classCardsLine("SS 1 Science", c, "2026-12-02T10:00:00Z", day)).toBe("24 cards, made when SS 1 Science was published on 2 Dec.");
+    expect(classCardsLine("SS 1 Science", { ...c, remade: 1 }, null, day)).toBe(
+      "24 cards, made when SS 1 Science was published. One was made again after a correction; the card it replaced now says so when checked.",
+    );
+  });
+  it("lines a student's card", () => {
+    const k = { id: "k", code: "7KQ4 29XM", reason: "correction" as const, made_at: "2026-12-13T11:02:00Z", replaced_at: null, average: 79, position: 2, of: 24, current: true };
+    expect(cardLine(k, day, (n) => n.toFixed(1))).toBe("Made 13 Dec, after a correction was approved · 2nd of 24 · 79.0%");
+    expect(cardLine({ ...k, reason: "published", position: 0, average: null }, day)).toBe("Made 13 Dec on publishing");
+  });
+  it("links a class's and a student's cards", () => {
+    expect(classCardsURL("t", "c", true)).toBe("/v1/schools/results/terms/t/classes/c/report-cards?format=zip");
+    expect(studentCardURL("t", "c", "s", "k")).toBe("/v1/schools/results/terms/t/classes/c/students/s/report-card?card=k");
   });
 });

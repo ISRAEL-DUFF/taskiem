@@ -127,9 +127,9 @@ export function upload<T = unknown>(path: string, form: FormData, method: "POST"
   return request<T>(method, path, form, {});
 }
 
-/** POSTs a file as the raw request body, with its own Content-Type (storefront photos). */
-export function uploadFile<T = unknown>(path: string, file: Blob): Promise<T> {
-  return request<T>("POST", path, file, {
+/** POSTs (or PUTs) a file as the raw request body, with its own Content-Type (storefront photos, a signature). */
+export function uploadFile<T = unknown>(path: string, file: Blob, method: "POST" | "PUT" = "POST"): Promise<T> {
+  return request<T>(method, path, file, {
     "Content-Type": file.type || "application/octet-stream",
   });
 }
