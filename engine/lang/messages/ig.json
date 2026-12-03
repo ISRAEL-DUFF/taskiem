@@ -5142,6 +5142,14 @@
       "text": "Emechaala: iwu ndị kwuru *{words}* ga-adakọ ọzọ na aha ngwaahịa gị.",
       "reviewed": false
     },
+    "wa.order_words.zone_forgot": {
+      "text": "Emechaala: adreesị dị na *{place}* ga-esi n'aha mpaghara gị nweta mpaghara nnyefe ha ọzọ.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "Ọ dịghị mpaghara nnyefe e debere maka *{place}*, ya mere ọ dịghị ihe a ga-echefu.",
+      "reviewed": false
+    },
     "wa.order_words.none": {
       "text": "Ọ dịghị ngwaahịa e debere maka *{words}*, ya mere ọ dịghị ihe a ga-echefu.",
       "reviewed": false

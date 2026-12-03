@@ -5994,6 +5994,16 @@
       "reviewed": true,
       "context": "After staff say to forget the product kept for a customer's words"
     },
+    "wa.order_words.zone_forgot": {
+      "text": "Done: addresses in *{place}* get their delivery area from your areas' names again.",
+      "reviewed": true,
+      "context": "After staff say to forget the delivery area kept for a place"
+    },
+    "wa.order_words.zone_none": {
+      "text": "No delivery area was kept for *{place}*, so there is nothing to forget.",
+      "reviewed": true,
+      "context": "Staff asked to forget a place no delivery area was kept for"
+    },
     "wa.order_words.none": {
       "text": "No product was kept for *{words}*, so there is nothing to forget.",
       "reviewed": true,

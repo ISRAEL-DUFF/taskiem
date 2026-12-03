@@ -42,7 +42,11 @@ type draftBody struct {
 	read.Draft
 	Zone         string `json:"zone,omitempty"`
 	DeliveryKobo int64  `json:"delivery_kobo,omitempty"`
-	Pay          string `json:"pay,omitempty"`
+	// ZoneBy is who set the delivery area: "reader" (from the address,
+	// followed when the address changes) or "staff" (never changed by
+	// the reader); "" on drafts from before it was kept.
+	ZoneBy string `json:"zone_by,omitempty"`
+	Pay    string `json:"pay,omitempty"`
 	// Priced are the lines whose price staff set: kept when the catalogue's
 	// change.
 	Priced []int `json:"priced,omitempty"`
@@ -468,7 +472,9 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 		}
 		d := draftRow{id: uuid.Must(uuid.NewV7()), chat: chat, tenant: tenant, message: &message, status: "open", subject: subject,
 			body: draftBody{Draft: draft}}
-		// The delivery area the address is in, and its fee.
+		// The delivery area the address is in, and its fee: the reader's,
+		// to follow the address when staff change it.
+		d.body.ZoneBy = zoneByReader
 		if draft.Fulfilment != "pickup" && draft.Address != "" {
 			zones, err := storefront.Zones(ctx, tx, tenant)
 			if err != nil {

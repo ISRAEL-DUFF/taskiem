@@ -96,3 +96,22 @@
 {"id": "rev-31", "text": "Benin", "want": {"area": "Benin City", "state": "Edo"}, "tags": ["review"], "source": "synthetic"}
 {"id": "rev-32", "text": "PH", "want": {"area": "Port Harcourt", "state": "Rivers"}, "tags": ["review"], "source": "synthetic"}
 {"id": "rev-33", "text": "Ibadan, Oyo", "want": {"area": "Ibadan", "state": "Oyo"}, "tags": ["review"], "source": "synthetic"}
+{"id": "fix-1", "text": "Gate, Ojo", "want": {"area": "Ojo", "state": "Lagos"}, "source": "synthetic"}
+{"id": "fix-2", "text": "1st Gate, Festac", "want": {"area": "Festac", "state": "Lagos"}, "source": "synthetic"}
+{"id": "fix-3", "text": "Challenge, Ilorin", "want": {"area": "Ilorin", "state": "Kwara"}, "source": "synthetic"}
+{"id": "fix-4", "text": "Tudun Wada", "want": {"area": "Tudun Wada"}, "source": "synthetic"}
+{"id": "fix-5", "text": "Egbeda", "want": {"area": "Egbeda"}, "source": "synthetic"}
+{"id": "fix-6", "text": "Ejigbo", "want": {"area": "Ejigbo"}, "source": "synthetic"}
+{"id": "fix-7", "text": "Plot 456, Cadastral Zone A07, Wuse", "want": {"street": "Plot 456, Cadastral Zone A07", "area": "Wuse", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "fix-8", "text": "Plot 7, Block 3, Lekki Gardens Estate, Ajah", "want": {"street": "Plot 7, Block 3, Lekki Gardens Estate", "area": "Ajah", "state": "Lagos"}, "source": "synthetic"}
+{"id": "fix-9", "text": "Block 4 Flat 2, Abesan Estate", "want": {"street": "Block 4 Flat 2, Abesan Estate"}, "source": "synthetic"}
+{"id": "fix-10", "text": "Old Lagos Road", "want": {"street": "Old Lagos Road"}, "source": "synthetic"}
+{"id": "fix-11", "text": "Ogbomoso", "want": {"area": "Ogbomosho", "state": "Oyo"}, "source": "synthetic"}
+{"id": "fix-12", "text": "12 Opebi Road, Ojodu Berger", "want": {"street": "12 Opebi Road", "area": "Ojodu", "state": "Lagos"}, "source": "synthetic"}
+{"id": "fix-13", "text": "Nkpor, Onitsha", "want": {"area": "Nkpor", "state": "Anambra"}, "source": "synthetic"}
+{"id": "fix-14", "text": "Magboro, Ogun State", "want": {"area": "Magboro", "state": "Ogun"}, "source": "synthetic"}
+{"id": "fix-15", "text": "Ijora Badia, Lagos", "want": {"area": "Ijora Badia", "state": "Lagos"}, "source": "synthetic"}
+{"id": "fix-16", "text": "10 Trans Amadi Road, Port Harcourt", "want": {"street": "10 Trans Amadi Road", "area": "Trans Amadi", "state": "Rivers"}, "source": "synthetic"}
+{"id": "fix-17", "text": "Plot 1234 Cadastral Zone B06, Mabushi, Abuja", "want": {"street": "Plot 1234 Cadastral Zone B06", "area": "Mabushi", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "fix-18", "text": "Kubwa, Abuja", "want": {"area": "Kubwa", "state": "Federal Capital Territory"}, "source": "synthetic"}
+{"id": "fix-19", "text": "14 Zik Avenue, New Haven, Enugu", "want": {"street": "14 Zik Avenue", "area": "New Haven", "state": "Enugu"}, "source": "synthetic"}

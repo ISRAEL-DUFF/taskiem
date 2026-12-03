@@ -123,6 +123,10 @@ var forgetWordsRe = regexp.MustCompile(`(?i)^\s*forget\s+(?:the\s+)?order\s+word
 // matched by the catalogue's names again. False when the words are not
 // that.
 func (s *Server) waForgetOrderWords(ctx context.Context, c *chat, text string) (bool, error) {
+	// "forget zone Yaba": the delivery area kept for a place.
+	if done, err := s.waForgetZone(ctx, c, text); done || err != nil {
+		return done, err
+	}
 	m := forgetWordsRe.FindStringSubmatch(text)
 	if m == nil || c.tenant.ID == uuid.Nil || c.p == nil {
 		return false, nil
@@ -149,6 +153,43 @@ func (s *Server) waForgetOrderWords(ctx context.Context, c *chat, text string) (
 		return true, c.say(ctx, s, c.t("wa.order_words.none", "words", whatsapp.SafeText(said)))
 	}
 	return true, c.say(ctx, s, c.t("wa.order_words.forgot", "words", whatsapp.SafeText(said)))
+}
+
+// forgetZoneRe reads "forget zone Yaba", "forget the delivery area for
+// Lekki".
+var forgetZoneRe = regexp.MustCompile(`(?i)^\s*forget\s+(?:the\s+)?(?:delivery\s+)?(?:zone|area)\s+(?:for\s+|of\s+)?["“']?(.+?)["”']?\s*[.!]?\s*$`)
+
+// waForgetZone answers "forget zone Yaba": the delivery area staff gave
+// that place (order_zones.go keeps it as "zone <place>") is no longer
+// given to its addresses; they get the area their place's name says
+// again. The place is read as the address reader reads it ("V.I." is
+// Victoria Island), else kept as written. False when the words are not
+// that.
+func (s *Server) waForgetZone(ctx context.Context, c *chat, text string) (bool, error) {
+	m := forgetZoneRe.FindStringSubmatch(text)
+	if m == nil || c.tenant.ID == uuid.Nil || c.p == nil {
+		return false, nil
+	}
+	if !c.p.Can(PermTableEdit) && !c.p.Can(PermStorefrontManage) {
+		return true, c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))
+	}
+	place := strings.TrimSpace(m[1])
+	keys := []string{zoneKey(place)}
+	if ad, ok := understanding.ReadAddressCued(place); ok && ad.Area != "" {
+		keys = append(keys, zoneKey(ad.Area))
+	}
+	var gone int64
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM order_words WHERE tenant_id = $1 AND words = ANY($2)`, c.tenant.ID, keys)
+		gone = tag.RowsAffected()
+		return err
+	}); err != nil {
+		return true, err
+	}
+	if gone == 0 {
+		return true, c.say(ctx, s, c.t("wa.order_words.zone_none", "place", whatsapp.SafeText(place)))
+	}
+	return true, c.say(ctx, s, c.t("wa.order_words.zone_forgot", "place", whatsapp.SafeText(place)))
 }
 
 // draftNewProduct adds a thing a customer asked for to the business's

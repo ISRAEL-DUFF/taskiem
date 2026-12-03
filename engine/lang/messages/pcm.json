@@ -5293,6 +5293,14 @@
       "text": "E don do: orders wey talk *{words}* go match your products by dia name again.",
       "reviewed": false
     },
+    "wa.order_words.zone_forgot": {
+      "text": "E don do: addresses for *{place}* go get dia delivery area from your areas name again.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "No delivery area dey kept for *{place}*, so nothing to forget.",
+      "reviewed": false
+    },
     "wa.order_words.none": {
       "text": "No product dey kept for *{words}*, so nothing to forget.",
       "reviewed": false

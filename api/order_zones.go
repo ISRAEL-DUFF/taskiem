@@ -44,7 +44,20 @@ type zonePlace struct {
 	state   string // the list's state, when one
 	lga     bool   // the place is a local government by name ("Ikeja")
 	road    bool   // named for a road ("Airport Road"): matched by the street
+	// outside: the name says the places not in this one ("Outside Lagos",
+	// "Rest of Abuja"): it fits only an address known to be elsewhere.
+	outside bool
+	// city: the place is a city ("Ibadan", "Abuja"): it fits the
+	// addresses in its local governments (Ibadan North, Ibadan South-West)
+	// or its own, or, whole, all its state's (Kano, Enugu; Abuja the FCT).
+	city      bool
+	cityLGA   string // the city's own local government, folded, or ""
+	cityWhole bool
 }
+
+// zoneOutside are the words before a place that say the places not in it
+// ("Outside Lagos", "Beyond Ikeja", "Other parts of Abuja").
+var zoneOutside = regexp.MustCompile(`(?i)^(?:outside(?:\s+of)?|beyond|except|other\s+parts\s+of|other\s+part\s+of|rest\s+of(?:\s+the)?)\s+`)
 
 // zonePlaceCache keeps each delivery area's places by its name: read once,
 // not for every address.
@@ -65,12 +78,19 @@ func zonePlaces(name string) []zonePlace {
 		if part == "" || !strings.ContainsFunc(part, func(r rune) bool { return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' }) {
 			continue
 		}
-		zp := zonePlace{written: foldWords(part), road: roadNamed.MatchString(part)}
-		if ad, ok := understanding.ReadAddress(part); ok {
+		zp := zonePlace{}
+		if m := zoneOutside.FindString(part); m != "" && len(m) < len(part) {
+			zp.outside, part = true, part[len(m):]
+		}
+		zp.written, zp.road = foldWords(part), roadNamed.MatchString(part)
+		if ad, ok := understanding.ReadAddressCued(part); ok {
 			zp.state = ad.State
 			if ad.Area != "" && !zp.road {
 				zp.area = foldWords(ad.Area)
 				zp.lga = ad.LGA != "" && strings.EqualFold(ad.LGA, ad.Area)
+				if st, lga, whole, ok := understanding.City(ad.Area); ok && st == ad.State {
+					zp.city, zp.cityLGA, zp.cityWhole = true, foldWords(lga), whole
+				}
 			}
 		}
 		out = append(out, zp)
@@ -97,8 +117,10 @@ func zoneKey(place string) string {
 // zoneForAddress is the business's delivery area an address is in, or
 // none: the area staff gave its place before, else the one whose name
 // says its place (or its local government, by that government's name).
+// The address is read as one, so a place written in lower case ("ikeja")
+// is read.
 func zoneForAddress(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, address string, zones []storefront.Zone) (storefront.Zone, bool, error) {
-	ad, ok := understanding.ReadAddress(address)
+	ad, ok := understanding.ReadAddressCued(address)
 	if !ok || len(zones) == 0 {
 		return storefront.Zone{}, false, nil
 	}
@@ -124,7 +146,9 @@ func zoneForAddress(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, address st
 // How well a delivery area's place fits an address's, best first.
 const (
 	fitNone = iota
+	fitOutside
 	fitState
+	fitCity
 	fitLGA
 	fitWithin
 	fitExact
@@ -134,10 +158,11 @@ const (
 // place best: its area by name, as written or by the list's name; an
 // area within one the name says ("Lekki" for Lekki Phase 1); a road the
 // name says, on the address's street; its local government, when the
-// name is that government's; its state. Two areas that fit as well:
-// none (staff choose).
+// name is that government's; a city the name says, for the city's local
+// governments; its state; last, an area named for the places outside
+// one ("Outside Lagos"), for an address known not to be in it. Two areas
+// that fit as well: none (staff choose).
 func zoneByPlace(ad understanding.Address, zones []storefront.Zone) (storefront.Zone, bool) {
-	area, written, street := foldWords(ad.Area), foldWords(ad.AreaText), " "+foldWords(ad.Street)+" "
 	// The business's own state, from its areas' names: a road's name is
 	// matched only there.
 	states := map[string]int{}
@@ -158,25 +183,7 @@ func zoneByPlace(ad understanding.Address, zones []storefront.Zone) (storefront.
 	for _, z := range zones {
 		fit := fitNone
 		for _, p := range zonePlaces(z.Name) {
-			if p.state != "" && ad.State != "" && p.state != ad.State && !p.road {
-				continue
-			}
-			f := fitNone
-			switch {
-			case p.road:
-				if ad.Street != "" && strings.Contains(street, " "+p.written+" ") && (home == "" || ad.State == "" || ad.State == home) {
-					f = fitWithin
-				}
-			case area != "" && (p.area == area || p.written == area) || written != "" && p.written == written:
-				f = fitExact
-			case area != "" && (p.area != "" && strings.HasPrefix(area, p.area+" ") || strings.HasPrefix(area, p.written+" ")):
-				f = fitWithin
-			case p.lga && ad.LGA != "" && p.area == foldWords(ad.LGA):
-				f = fitLGA
-			case p.area == "" && p.state != "" && p.state == ad.State:
-				f = fitState
-			}
-			fit = max(fit, f)
+			fit = max(fit, placeFit(p, ad, home))
 		}
 		switch {
 		case fit == fitNone || fit < best:
@@ -190,6 +197,45 @@ func zoneByPlace(ad understanding.Address, zones []storefront.Zone) (storefront.
 		return fits[0], true
 	}
 	return storefront.Zone{}, false
+}
+
+// placeFit is how well one place of a delivery area's name fits an
+// address.
+func placeFit(p zonePlace, ad understanding.Address, home string) int {
+	if p.outside {
+		in := p
+		in.outside = false
+		// Known to be elsewhere: its area read, for a place named by its
+		// area; its state, for a state.
+		known := p.area != "" && ad.Area != "" || p.area == "" && p.state != "" && ad.State != ""
+		if known && !p.road && placeFit(in, ad, home) == fitNone {
+			return fitOutside
+		}
+		return fitNone
+	}
+	if p.state != "" && ad.State != "" && p.state != ad.State && !p.road {
+		return fitNone
+	}
+	area, written, street := foldWords(ad.Area), foldWords(ad.AreaText), " "+foldWords(ad.Street)+" "
+	lga := foldWords(ad.LGA)
+	switch {
+	case p.road:
+		if ad.Street != "" && strings.Contains(street, " "+p.written+" ") && (home == "" || ad.State == "" || ad.State == home) {
+			return fitWithin
+		}
+	case area != "" && (p.area == area || p.written == area) || written != "" && p.written == written:
+		return fitExact
+	case area != "" && (p.area != "" && strings.HasPrefix(area, p.area+" ") || strings.HasPrefix(area, p.written+" ")):
+		return fitWithin
+	case p.lga && lga != "" && p.area == lga:
+		return fitLGA
+	case p.city && ad.State != "" && ad.State == p.state &&
+		(p.cityWhole || lga != "" && (lga == p.area || strings.HasPrefix(lga, p.area+" ") || lga == p.cityLGA)):
+		return fitCity
+	case p.area == "" && p.state != "" && p.state == ad.State:
+		return fitState
+	}
+	return fitNone
 }
 
 // isZone reports whether name is one of the business's delivery areas.
@@ -206,20 +252,34 @@ func isZone(name string, zones []storefront.Zone) bool {
 // of the business's areas, for a place the list read by its own name (not
 // one misspelt or short: "Surelere" may be read wrong).
 func learnZone(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, address, zone, by string, zones []storefront.Zone) error {
-	ad, ok := understanding.ReadAddress(address)
+	ad, ok := understanding.ReadAddressCued(address)
 	if !ok || ad.Area == "" || ad.AreaText != "" || zone == "" || !isZone(zone, zones) {
 		return nil
 	}
 	return keepOrderWords(ctx, tx, tenant, zoneKey(ad.Area), zone, by)
 }
 
+// Who set a draft's delivery area (draftBody.ZoneBy).
+const (
+	zoneByReader = "reader" // picked from the address, when the draft was made
+	zoneByStaff  = "staff"  // chosen by staff, or its fee set by them
+)
+
 // draftZoneChange follows a change of a draft's address or delivery area
 // (made already, from was before): an area staff pick is learnt for the
-// address's place; an address changed under an area the reader picked
-// (not staff) is given its own area and fee, or none.
+// address's place, and kept as theirs; an address changed under an area
+// the reader picked (not staff) is given its own area and fee, or none.
+// An area staff chose, or whose fee they set, is never changed or
+// cleared here.
 func draftZoneChange(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b *draftBody, from draftBody, c draftChange, by string) error {
 	if c.Op != "details" {
 		return nil
+	}
+	// A fee sent as it was (the address saved with the fee beside it) is
+	// no fee staff set.
+	feeSet := c.DeliveryKobo != nil && *c.DeliveryKobo != from.DeliveryKobo
+	if c.Zone != nil || feeSet {
+		b.ZoneBy = zoneByStaff
 	}
 	picked := c.Zone != nil && b.Zone != "" && b.Zone != from.Zone
 	moved := c.Address != nil && b.Address != from.Address && c.Zone == nil && b.Fulfilment != "pickup"
@@ -233,30 +293,38 @@ func draftZoneChange(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b *draftB
 	if picked {
 		return learnZone(ctx, tx, tenant, b.Address, b.Zone, by, zones)
 	}
-	// Picked by the reader: no area and no fee, or the area the old
-	// address gives, at its fee.
-	if from.Zone == "" && from.DeliveryKobo != 0 {
+	switch from.ZoneBy {
+	case zoneByStaff:
 		return nil
-	}
-	if from.Zone != "" {
-		z, ok, err := zoneForAddress(ctx, tx, tenant, from.Address, zones)
-		if err != nil {
-			return err
-		}
-		if !ok || z.Name != from.Zone || z.FeeKobo != from.DeliveryKobo {
+	case zoneByReader:
+	default:
+		// A draft from before who set its area was kept: picked by the
+		// reader when it is no area and no fee, or the area the old
+		// address gives, at its fee.
+		if from.Zone == "" && from.DeliveryKobo != 0 {
 			return nil
+		}
+		if from.Zone != "" {
+			z, ok, err := zoneForAddress(ctx, tx, tenant, from.Address, zones)
+			if err != nil {
+				return err
+			}
+			if !ok || z.Name != from.Zone || z.FeeKobo != from.DeliveryKobo {
+				return nil
+			}
 		}
 	}
 	z, ok, err := zoneForAddress(ctx, tx, tenant, b.Address, zones)
 	if err != nil {
 		return err
 	}
-	b.Zone, b.DeliveryKobo = z.Name, z.FeeKobo
+	b.Zone, b.DeliveryKobo, b.ZoneBy = z.Name, z.FeeKobo, zoneByReader
 	if !ok {
 		b.Zone, b.DeliveryKobo = "", 0
 	}
-	if c.DeliveryKobo != nil {
-		b.DeliveryKobo = *c.DeliveryKobo
+	if feeSet {
+		// A fee staff set with the new address: theirs.
+		b.DeliveryKobo, b.ZoneBy = *c.DeliveryKobo, zoneByStaff
 	}
 	return nil
 }

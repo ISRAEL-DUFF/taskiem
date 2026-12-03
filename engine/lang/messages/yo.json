@@ -5144,6 +5144,14 @@
       "text": "Ó ti parí: àwọn àṣẹ tó sọ *{words}* yóò tún bá orúkọ àwọn ọjà rẹ mu.",
       "reviewed": false
     },
+    "wa.order_words.zone_forgot": {
+      "text": "Ó ti parí: àwọn àdírẹ́sì ní *{place}* yóò tún gba agbègbè ìfijíṣẹ́ wọn láti orúkọ àwọn agbègbè rẹ.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "Kò sí agbègbè ìfijíṣẹ́ tí a tọ́jú fún *{place}*, nítorí náà kò sí nǹkan láti gbàgbé.",
+      "reviewed": false
+    },
     "wa.order_words.none": {
       "text": "Kò sí ọjà tí a tọ́jú fún *{words}*, nítorí náà kò sí nǹkan láti gbàgbé.",
       "reviewed": false

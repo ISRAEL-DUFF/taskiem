@@ -4813,7 +4813,10 @@
   {
    "name": "Ogbomosho",
    "state": "Oyo",
-   "lga": "Ogbomosho North"
+   "lga": "Ogbomosho North",
+   "aliases": [
+    "Ogbomoso"
+   ]
   },
   {
    "name": "Bompai",
@@ -5912,6 +5915,33 @@
     "Port-Harcourt",
     "Portharcourt"
    ]
+  },
+  {
+   "name": "Ojodu",
+   "state": "Lagos",
+   "lga": "Ikeja",
+   "aliases": [
+    "Ojodu Berger",
+    "Ojodu-Berger"
+   ]
+  },
+  {
+   "name": "Ijora Badia",
+   "state": "Lagos",
+   "lga": "Apapa",
+   "aliases": [
+    "Ijora-Badia"
+   ]
+  },
+  {
+   "name": "Nkpor",
+   "state": "Anambra",
+   "lga": "Idemili North"
+  },
+  {
+   "name": "Magboro",
+   "state": "Ogun",
+   "lga": "Obafemi Owode"
   }
  ]
 }

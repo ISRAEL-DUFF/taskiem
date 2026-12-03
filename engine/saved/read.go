@@ -31,8 +31,9 @@ type Reading struct {
 
 var (
 	readEmail = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	// A phone: +234 or 0, then 7, 8 or 9 and 9 more digits, spaced or not.
-	readPhone = regexp.MustCompile(`(?:\+\s?234|\b0)[\s-]?[789](?:[\s-]?\d){9}\b`)
+	// A phone: +234 or 0, then 7, 8 or 9 and 9 more digits, spaced or not;
+	// or 234 with no plus, its 13 digits together ("2348031234567").
+	readPhone = regexp.MustCompile(`(?:\+\s?234|\b0)[\s-]?[789](?:[\s-]?\d){9}\b|\b234[789][01]\d{8}\b`)
 	// "Account name: Ada Obi", "Name - Ada Obi": taken out of a person's
 	// note.
 	readNamed = regexp.MustCompile(`(?im)^\s*(?:acc(?:oun)?t\.?\s*name\s*[:\-–]?|name\s*[:\-–])\s*([A-Za-z][A-Za-z .'\-]{1,80})$`)
@@ -78,7 +79,11 @@ func Read(text string) Reading {
 		rest = strings.Replace(rest, m, " ", 1)
 	}
 	if m := readPhone.FindString(rest); m != "" {
-		if p, err := phonenum.Normalise(m); err == nil {
+		n := m
+		if strings.HasPrefix(n, "234") {
+			n = "+" + n
+		}
+		if p, err := phonenum.Normalise(n); err == nil {
 			r.Details["phone"], r.Details["phone_written"] = p, m
 		}
 	}
@@ -131,6 +136,17 @@ func readPlace(text string) (line, area, landmark, whole string) {
 			if streetLine(l) {
 				found, whole = l, l
 				break
+			}
+		}
+		// A line the understanding engine reads as a street in a place,
+		// with no street's word ("Plot 1234 Cadastral Zone B06, Mabushi,
+		// Abuja").
+		for _, l := range strings.Split(text, "\n") {
+			if found != "" {
+				break
+			}
+			if ad, ok := understanding.ReadAddress(l); ok && ad.Street != "" && (ad.Area != "" || ad.State != "") {
+				found, whole = l, l
 			}
 		}
 	}

@@ -230,6 +230,40 @@ func whenWord(w string) bool {
 // as a street, a place or a landmark.
 func ReadAddress(text string) (Address, bool) { return readAddress(text, false) }
 
+// ReadAddressCued is ReadAddress for words that followed one saying an
+// address ("deliver to ikeja"), or were kept as one (an order's address):
+// places' names written in lower case are read too.
+func ReadAddressCued(text string) (Address, bool) { return readAddress(text, true) }
+
+// City reports whether a place's name (the list's) is a city: a state's
+// capital, or Abuja. state is the state it is in, lga its own local
+// government (or ""), and stateNamed whether the state goes by the
+// city's name too (Kano, Enugu; Abuja for the FCT).
+func City(name string) (state, lga string, stateNamed, ok bool) {
+	w := phraseWords(name)
+	if len(w) == 0 {
+		return "", "", false, false
+	}
+	joined := strings.Join(w, "")
+	for _, k := range places.byWord[w[0]] {
+		pn := places.names[k]
+		if pn.joined == joined && pn.place.Kind == "city" && strings.EqualFold(pn.place.Name, name) {
+			state, lga, ok = pn.place.State, pn.place.LGA, true
+			break
+		}
+	}
+	if !ok {
+		return "", "", false, false
+	}
+	for _, k := range places.byWord[w[0]] {
+		pn := places.names[k]
+		if pn.joined == joined && pn.place.Kind == "state" && pn.place.Name == state {
+			stateNamed = true
+		}
+	}
+	return state, lga, stateNamed, true
+}
+
 // readAddress is ReadAddress; cued, the words followed one that says an
 // address ("deliver to"), so places' names are read in lower case too.
 func readAddress(text string, cued bool) (Address, bool) {
@@ -277,10 +311,16 @@ func readAddress(text string, cued bool) (Address, bool) {
 	hits := a.placeHits(spans, cued || ad.Street != "")
 	if unit[0] >= 0 {
 		// A plot's own name after its number, in capitals, up to a comma
-		// or a place ("Plot 123 Cadastral Zone, Wuse 2").
-		end := unit[1]
+		// or a place ("Plot 123 Cadastral Zone, Wuse 2"); after one comma
+		// straight after the number too ("Plot 456, Cadastral Zone A07,
+		// Wuse").
+		end, comma := unit[1], false
 		for _, t := range d.toks {
 			if t.start < unit[1] {
+				continue
+			}
+			if t.text == "," && end == unit[1] && !comma {
+				comma = true
 				continue
 			}
 			if t.typ == tPunct || inside(spans, t.start) || t.typ == tWord && !capitalised(t.text) ||
@@ -297,7 +337,19 @@ func readAddress(text string, cued bool) (Address, bool) {
 	for _, h := range hits {
 		if h.road > 0 {
 			if ad.Street == "" {
-				ad.Street = text[h.start:h.road]
+				// The road's whole name: words in capitals before the
+				// place's ("Old Lagos Road").
+				start := h.start
+				for k := slices.IndexFunc(d.toks, func(t token) bool { return t.start == h.start }); k > 0; k-- {
+					p := d.toks[k-1]
+					if p.typ != tWord || !capitalised(p.text) || p.line != d.toks[k].line || h.start-p.start > 40 ||
+						itemStop[p.canon] || landmarkWord[p.canon] || actionWords[p.canon] ||
+						slices.ContainsFunc(hits, func(o placeHit) bool { return o.start == p.start }) {
+						break
+					}
+					start = p.start
+				}
+				ad.Street = text[start:h.road]
 			}
 			continue
 		}
@@ -356,19 +408,106 @@ func readAddress(text string, cued bool) (Address, bool) {
 		}
 	}
 	ad.pick(hits)
+	ad.areaOfStreet()
 	return ad, ad.Street != "" || ad.Area != "" || ad.State != "" || ad.Landmark != ""
+}
+
+// streetNameEnds are a street's number and the words before it, and the
+// street's word after its name: what is left is the name ("Trans Amadi").
+var streetNameEnds = regexp.MustCompile(`(?i)^(?:(?:no|number|plot|block|blk|flat|house|shop|suite)\.?\s*)?\d+[a-z]?\s*,?\s*|\s+(?:` + streetWords + `)\.?$`)
+
+// areaOfStreet reads the area from the street's name when it is an
+// area's of the list ("10 Trans Amadi Road" is in Trans Amadi): when no
+// area is said, or only the city that area is in. Never a town's name
+// with local governments of its own ("Aba Road" runs in Port Harcourt),
+// a local government's or a city's.
+func (ad *Address) areaOfStreet() {
+	if ad.Street == "" || ad.Area != "" && !isCityOf(ad.Area, ad.State) {
+		return
+	}
+	name := strings.TrimSpace(streetNameEnds.ReplaceAllString(ad.Street, ""))
+	w := phraseWords(name)
+	if len(w) == 0 || name == ad.Street {
+		return
+	}
+	joined := strings.Join(w, "")
+	var found []Place
+	for _, k := range places.byWord[w[0]] {
+		pn := places.names[k]
+		if pn.joined != joined {
+			continue
+		}
+		if pn.place.Kind != "area" || lgaNamedFor(pn.place.Name) {
+			return
+		}
+		if !slices.Contains(found, pn.place) {
+			found = append(found, pn.place)
+		}
+	}
+	if len(found) != 1 || ad.State != "" && found[0].State != ad.State {
+		return
+	}
+	if ad.Area != "" {
+		// Only the city it is in, by the city's own local government.
+		_, lga, _, _ := City(ad.Area)
+		if lga == "" || lga != found[0].LGA {
+			return
+		}
+	}
+	ad.Area, ad.LGA, ad.State, ad.AreaText = found[0].Name, found[0].LGA, found[0].State, ""
+}
+
+// isCityOf reports whether an area read is a city, in the state.
+func isCityOf(area, state string) bool {
+	st, _, _, ok := City(area)
+	return ok && st == state
+}
+
+// lgaNamedFor reports whether a local government is named for a town
+// ("Aba North" for Aba).
+func lgaNamedFor(town string) bool {
+	w := phraseWords(town)
+	if len(w) == 0 {
+		return false
+	}
+	for _, k := range places.byWord[w[0]] {
+		pn := places.names[k]
+		if pn.place.Kind == "lga" && len(pn.words) > len(w) && slices.Equal(pn.words[:len(w)], w) {
+			return true
+		}
+	}
+	return false
 }
 
 // findStreet is where the first street is written: a house number and a
 // street's word, the number no estate's own name ("1004 Estate").
 func findStreet(text string) []int {
 	for _, loc := range streetRe.FindAllStringIndex(text, -1) {
-		if !numberedEstate.MatchString(strings.Trim(text[loc[0]:loc[1]], " ,.")) {
-			return loc
+		if numberedEstate.MatchString(strings.Trim(text[loc[0]:loc[1]], " ,.")) {
+			continue
 		}
+		// The whole name: an estate's word after the first street word
+		// ("Lekki Gardens Estate"), and a plot, block or flat before the
+		// number ("Block 4 Flat 2, Abesan Estate").
+		for {
+			m := moreStreet.FindStringIndex(text[loc[1]:])
+			if m == nil {
+				break
+			}
+			loc[1] += m[1]
+		}
+		for _, u := range unitRe.FindAllStringIndex(text[:loc[0]], -1) {
+			if strings.Trim(text[u[1]:loc[0]], " ,") == "" {
+				loc[0] = u[0]
+			}
+		}
+		return loc
 	}
 	return nil
 }
+
+// moreStreet is an estate's word straight after a street's.
+var moreStreet = regexp.MustCompile(`(?i)^\s+(?:estate|est|layout|extension|ext)\b\.?`)
 
 // inside reports whether offset i is within one of the spans.
 func inside(spans [][2]int, i int) bool {
@@ -533,6 +672,15 @@ func (ad *Address) pick(hits []placeHit) {
 	said, implied := statesOf(hits)
 	ad.State = said
 	in := cmp.Or(said, implied)
+	// Places of one state each that say different states ("Gate, Ojo":
+	// Gate is in Ibadan, Ojo in Lagos): the state of the bigger place, or
+	// of the one said last (an address goes from the house out), and the
+	// places in no other state set aside.
+	anchored := false
+	if in == "" {
+		in = anchorState(hits)
+		anchored = in != ""
+	}
 	// An area named like a street ("Ring Road") is less particular than
 	// another area said with it ("Ring Road, Ibadan").
 	rankOf := func(p Place) int {
@@ -571,6 +719,8 @@ func (ad *Address) pick(hits []placeHit) {
 			}
 			if len(them) > 0 {
 				ps = them
+			} else if anchored {
+				continue
 			}
 		} else if len(states) > 1 {
 			// One name in several states, none said: a state's capital
@@ -585,6 +735,10 @@ func (ad *Address) pick(hits []placeHit) {
 				ps = cities
 			}
 		}
+		// One name in several states, none said and no city: the area as
+		// read, no state and no local government ("Tudun Wada" is in
+		// Kaduna and Kano).
+		ambiguous := in == "" && len(states) > 1 && !slices.ContainsFunc(ps, func(p Place) bool { return p.Kind == "city" })
 		// The most particular kind among them.
 		best := 4
 		for _, p := range ps {
@@ -608,6 +762,10 @@ func (ad *Address) pick(hits []placeHit) {
 		for _, p := range top {
 			states[p.State] = true
 		}
+		if ambiguous {
+			ad.LGA = ""
+			continue
+		}
 		if len(states) == 1 {
 			ad.State = top[0].State
 		} else if ad.State == "" {
@@ -619,6 +777,46 @@ func (ad *Address) pick(hits []placeHit) {
 			ad.LGA = top[0].Name
 		}
 	}
+}
+
+// anchorState is the state the places say when each is in one state and
+// they say different ones: the state of the biggest kind of place among
+// them (a local government or a city before an area), the last said of
+// those; or "" when they agree or none is in one state.
+func anchorState(hits []placeHit) string {
+	size := func(p Place) int {
+		switch p.Kind {
+		case "area":
+			return 0
+		case "state":
+			return 2
+		}
+		return 1
+	}
+	seen := map[string]bool{}
+	state, best := "", -1
+	for _, h := range hits {
+		if h.fuzzy || len(h.places) == 0 {
+			continue
+		}
+		st, big := h.places[0].State, 0
+		one := true
+		for _, p := range h.places {
+			one = one && p.State == st
+			big = max(big, size(p))
+		}
+		if !one {
+			continue
+		}
+		seen[st] = true
+		if big >= best {
+			state, best = st, big
+		}
+	}
+	if len(seen) < 2 {
+		return ""
+	}
+	return state
 }
 
 // addressCues are the words before an address in a message.
@@ -636,13 +834,25 @@ var looseStreetWords = regexp.MustCompile(`(?i)\b(?:way|square|sq|link|court|ct|
 // list holds ("12 Allen Avenue, Ikeja"), its words alone (not the
 // order's before it). ok is false when it gives none.
 func (a *Analysis) AddressIn() (Address, bool) {
-	if rest := a.Rest(addressCues...); rest != "" {
-		return readAddress(rest, true)
+	// The words after the cue; when they are no address ("deliver to me.
+	// 5 Allen Avenue, Ikeja"), the street the message gives.
+	if rest := strings.TrimLeft(a.Rest(addressCues...), " -–—:,;"); rest != "" {
+		if ad, ok := readAddress(addressEnd(rest), true); ok {
+			return ad, true
+		}
 	}
 	for _, line := range strings.Split(a.Text, "\n") {
 		for _, loc := range streetRe.FindAllStringIndex(line, -1) {
-			if looseStreetWords.MatchString(line[loc[0]:loc[1]]) {
+			// "Way", "Square", "Court" are everyday words too: a street's
+			// only in capitals, with a place after it ("15 Admiralty Way
+			// Lekki"; "by the way" is none).
+			if m := looseStreetWords.FindString(line[loc[0]:loc[1]]); m != "" && !capitalised(m) {
 				continue
+			}
+			// "my shop. 15 Admiralty Way": the sentence before is not the
+			// street's.
+			if d := strings.IndexAny(line[loc[0]:loc[1]], "0123456789"); d > 0 && strings.Contains(line[loc[0]:loc[0]+d], ". ") {
+				loc[0] += d
 			}
 			// The house number nearest the street's word: "2 cartons, 7
 			// Awolowo Road" is at 7.
@@ -654,13 +864,91 @@ func (a *Analysis) AddressIn() (Address, bool) {
 					break
 				}
 			}
-			ad, ok := ReadAddress(line[loc[0]:])
+			ad, ok := ReadAddress(addressEnd(line[loc[0]:]))
 			if ok && (ad.Area != "" || ad.State != "") {
 				return ad, true
 			}
 		}
 	}
 	return Address{}, false
+}
+
+// politeWords end an address's words ("Ikeja please").
+var politeWords = set("please", "pls", "plz", "pleasee", "thanks", "thank", "thx", "kindly", "asap", "urgently")
+
+// dayWords say a day ("Lekki tomorrow").
+var dayWords = set("today", "tomorrow", "tmrw", "tmr", "tomorow", "tommorow", "tonight", "monday", "tuesday", "wednesday", "thursday",
+	"friday", "saturday", "sunday")
+
+// whenCues before a day or a time say when ("by 6pm", "on Friday").
+var whenCues = set("by", "on", "before", "after", "latest", "around", "at")
+
+// orderWords before how many of a thing are the order's, not the
+// address's ("Ikeja, need 2 bags").
+var orderWords = set("need", "i", "want", "and", "also", "plus", "with", "abeg", "pls", "please", "get", "buy", "send", "me", "like", "add",
+	"+", "&", ",", ";", "-")
+
+// addressEnd cuts an address's words where what follows says no place:
+// a day or a time ("tomorrow", "by 6pm", "on 12th December"), how many of
+// a thing ("need 2 bags", "3 packs"), or "please".
+func addressEnd(text string) string {
+	toks := tokenise(text).toks
+	cut := -1
+	for i := 1; i < len(toks) && cut < 0; i++ {
+		t := toks[i]
+		switch {
+		case politeWords[t.canon] || dayWords[t.canon]:
+			cut = i
+		case (t.canon == "this" || t.canon == "next") && i+1 < len(toks) && whenWord(toks[i+1].text):
+			cut = i
+		case whenCues[t.canon] && i+1 < len(toks) && (timeAt(toks, i+1) || t.canon != "at" && dayOrMonth(toks[i+1])):
+			cut = i
+		case t.typ == tNum && timeAt(toks, i):
+			cut = i
+			if whenCues[toks[i-1].canon] {
+				cut = i - 1
+			}
+		case t.typ == tNum && i+1 < len(toks) && itemUnit(toks[i+1].canon) != "" && !houseWords[toks[i-1].canon]:
+			cut = i
+			for cut > 1 && orderWords[toks[cut-1].canon] {
+				cut--
+			}
+		}
+	}
+	if cut <= 0 {
+		return text
+	}
+	return strings.Trim(text[:toks[cut].start], " ,;:-–")
+}
+
+// dayOrMonth reports whether a word names a day or a month, or says when.
+func dayOrMonth(t token) bool {
+	_, m := months[t.canon]
+	return dayWords[t.canon] || m || whenWord(t.text) && !landmarkWord[t.canon]
+}
+
+// timeAt reports whether the tokens from i are a time ("6pm", "6:30",
+// "6 pm") or a day of a month ("12th December", "12 Dec").
+func timeAt(toks []token, i int) bool {
+	if i >= len(toks) || toks[i].typ != tNum {
+		return false
+	}
+	if i+1 < len(toks) {
+		n := toks[i+1]
+		if n.canon == "am" || n.canon == "pm" || n.text == ":" && n.glued || n.canon == "oclock" {
+			return true
+		}
+	}
+	j := i + 1
+	if j < len(toks) && toks[j].glued && ordinalEnds[toks[j].canon] {
+		j++
+	}
+	if j >= len(toks) {
+		return false
+	}
+	_, m := months[toks[j].canon]
+	// "5 May Street" is a street's name.
+	return m && !(j+1 < len(toks) && roadWords[toks[j+1].canon])
 }
 
 // numberRe is where a house number may start.

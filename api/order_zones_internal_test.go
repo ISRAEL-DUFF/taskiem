@@ -125,7 +125,7 @@ func TestZoneNames(t *testing.T) {
 		{zonesOf("Airport Road", "Wuse", "Garki"), "12 Airport Road, Abuja", "Airport Road"},
 		{zonesOf("Lagos", "Lagos Island"), "5 Marina, Lagos Island", "Lagos Island"},
 		{zonesOf("Lagos", "Ogun"), "Ikeja", "Lagos"},
-		{zonesOf("Within Ikeja (₦1,500)", "Outside Ikeja (N3,000)"), "20 Allen Avenue, Ikeja", ""},
+		{zonesOf("Within Ikeja (₦1,500)", "Outside Ikeja (N3,000)"), "20 Allen Avenue, Ikeja", "Within Ikeja (₦1,500)"},
 		{zonesOf("Within Ikeja (₦1,500)", "Yaba (N2,500)"), "20 Allen Avenue, Ikeja", "Within Ikeja (₦1,500)"},
 	} {
 		if got := zoneFor(t, c.addr, c.zones); got != c.want {
