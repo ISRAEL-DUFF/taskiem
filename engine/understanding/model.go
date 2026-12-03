@@ -377,9 +377,26 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 		}
 		return Value{}, false
 	case KindKnown:
+		// One of the business's own things, of the field's kinds, that the
+		// message names: by its name or a nickname, as written or misspelt.
+		said = strings.TrimPrefix(said, "@")
 		for _, k := range a.opt.Known {
-			if strings.EqualFold(k.Name, said) {
-				return model(k.ID, said, Span{})
+			if len(fd.Known) > 0 && !slices.Contains(fd.Known, k.Kind) {
+				continue
+			}
+			names := append([]string{k.Name, k.ID}, k.Nicknames...)
+			if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(strings.TrimPrefix(n, "@"), said) }) {
+				continue
+			}
+			for _, e := range a.All(KindKnown) {
+				if e.Value == k.ID || slices.Contains(e.Others, k.ID) {
+					return model(k.ID, e.Text, e.Span)
+				}
+			}
+			for _, n := range names {
+				if sp, ok := a.findWords(strings.TrimPrefix(n, "@"), 1); ok && n != "" {
+					return model(k.ID, a.Text[sp.Start:sp.End], sp)
+				}
 			}
 		}
 		return Value{}, false
@@ -399,6 +416,25 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 		return Value{}, false
 	}
 	return Value{}, false
+}
+
+// Check is a value someone else read for a field (a model's, for one of
+// the chat's actions), when the message holds it: an account number among
+// its digits and not a phone or a reference, a bank it names, money it
+// says, a name written in it, one of the business's own things it names,
+// one of a choice field's choices. The value is given in the form the
+// readers keep (the account's ten digits, the bank's full name, the known
+// thing's id). ok is false when the message does not hold it.
+func (a *Analysis) Check(fd Field, said string) (Value, bool) {
+	said = strings.TrimSpace(said)
+	if said == "" || len([]rune(said)) > 200 {
+		return Value{}, false
+	}
+	m := Masked{Numbers: map[string]string{}}
+	if d := digitsIn(said); len(d) >= 8 && strings.Contains(digitsIn(a.Text), d) {
+		m.Numbers[said] = d
+	}
+	return a.check(fd, said, m)
 }
 
 // findWords finds the words of s in the message, in order and next to

@@ -116,7 +116,7 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
-	commands := s.modelCatalogue(ctx, c)
+	commands := s.modelCatalogue(ctx, c) + engineHint(c.engine)
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
@@ -151,6 +151,17 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 		if outcome == "refused" {
 			return false, nil
 		}
+		if res.Kind == understand.Action {
+			// The model's values, checked against the message by the
+			// engine (chat_engine.go): one it does not hold is asked for.
+			a, _ := chatActionByID(res.ID)
+			var refused []string
+			res.Values, refused = s.groundModel(ctx, c, text, a, res.Values)
+			if len(refused) > 0 {
+				s.Logger.Info("chat understanding: the model's values not in the message", "action", a.ID, "fields", refused)
+			}
+		}
+		c.engine = nil
 		return true, s.modelPicked(ctx, c, res)
 	case understand.Tool:
 		// One of the business's own tools: its values shown before

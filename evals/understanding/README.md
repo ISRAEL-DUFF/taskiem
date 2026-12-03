@@ -7,6 +7,8 @@ The suite checks the understanding engine ([docs/spec/understanding.md](../../do
 - `go test ./engine/understanding` reads every message with the rules alone and fails below the bar in `engine/understanding/eval.go`, or on any account read from a message that holds none.
 - `go run ./tools/aieval -mode understanding` reads them with the rules, then through the model path where the rules ask for it and for every case with a recorded answer (`model`): offline, the fake provider gives that recorded answer, so the grounding is measured (a bank or a number the model invents is refused); `-provider anthropic` asks the real model. `-compare evals/understanding/baseline.json -tolerance 0` is the CI gate.
 
+`chat/messages.jsonl` is the Taskiem chat's (phase 3): a message, the saved things the business has (`known`), and the action the engine should pick (`""` for none: the model or the menus read it), the values it should read, as the action's fields take them, and whether it should be `sure` enough to act with no model. `go test ./api -run TestEngineChatCorpus` scores it.
+
 ## Format
 
 ```json

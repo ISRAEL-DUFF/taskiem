@@ -23,6 +23,9 @@ type Field struct {
 	Anchor bool
 	// Choices are the values a choice field takes.
 	Choices []string
+	// Known are the kinds of the business's own things (Known.Kind) that
+	// fill a known field ("payee", "staff"); any kind when empty.
+	Known []string
 }
 
 // Example is a message and the values its reading must have: frames are
@@ -218,7 +221,7 @@ func (a *Analysis) fillField(fd Field) (Value, bool, bool) {
 	}
 	var best Entity
 	found := false
-	for _, e := range a.All(fd.Kind) {
+	for _, e := range a.knownOf(fd, a.All(fd.Kind)) {
 		if e.Value == "" && len(e.Others) > 0 {
 			continue
 		}
@@ -227,7 +230,7 @@ func (a *Analysis) fillField(fd Field) (Value, bool, bool) {
 		}
 	}
 	unsure := false
-	for _, e := range a.All(fd.Kind) {
+	for _, e := range a.knownOf(fd, a.All(fd.Kind)) {
 		switch {
 		case e.Value == "" && len(e.Others) > 0:
 			// A misspelling as close to two banks: said, never picked.
@@ -242,6 +245,45 @@ func (a *Analysis) fillField(fd Field) (Value, bool, bool) {
 		return Value{}, false, false
 	}
 	return val(best), true, unsure
+}
+
+// knownOf are the entities of a known field's kinds (Field.Known): a
+// payee field is never filled by a member of staff. Of a reading in doubt
+// between things (Others), those of its kinds; when one is left, it is
+// that one. Entities of other kinds pass as they are.
+func (a *Analysis) knownOf(fd Field, es []Entity) []Entity {
+	if fd.Kind != KindKnown || len(fd.Known) == 0 {
+		return es
+	}
+	kindOf := map[string]string{}
+	for _, k := range a.opt.Known {
+		kindOf[k.ID] = k.Kind
+	}
+	var out []Entity
+	for _, e := range es {
+		if len(e.Others) == 0 {
+			if slices.Contains(fd.Known, e.Code) {
+				out = append(out, e)
+			}
+			continue
+		}
+		var others []string
+		for _, o := range e.Others {
+			if slices.Contains(fd.Known, kindOf[o]) {
+				others = append(others, o)
+			}
+		}
+		switch len(others) {
+		case 0:
+		case 1:
+			e.Value, e.Code, e.Others, e.Confidence = others[0], kindOf[others[0]], nil, 0.8
+			out = append(out, e)
+		default:
+			e.Others = others
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // fillChoice is the choice of a choice field the words name.

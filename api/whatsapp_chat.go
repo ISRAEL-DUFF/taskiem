@@ -236,6 +236,9 @@ type chat struct {
 	// uses are the person's uses of the menus' actions, read once for a
 	// message (chat_menus.go).
 	uses map[string]int
+	// engine is the understanding engine's reading of a message no command
+	// recognised (chat_engine.go), for the model's answer to stand beside.
+	engine *engineReading
 }
 
 // t is a message in the conversation's language.
@@ -1395,8 +1398,21 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	// The understanding engine first: an action the words say, every
+	// value read, with no model (chat_engine.go).
+	if c.state == stateIdle && !c.understood {
+		if done, err := s.waEngine(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
 	if c.state == stateIdle && !c.understood {
 		if done, err := s.waUnderstand(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
+	// No model: the engine's action, asking for what the words left out.
+	if c.state == stateIdle && !c.understood {
+		if done, err := s.waEngineRest(ctx, c); done || err != nil {
 			return err
 		}
 	}

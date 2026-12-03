@@ -91,6 +91,20 @@ var (
 	notACustomer = map[string]bool{"i": true, "we": true, "me": true, "you": true, "he": true, "she": true, "they": true, "who": true}
 )
 
+// debtWho is who a debt sentence names, without the words people put
+// between a name and "owes" ("Ada still owes me 5k": Ada).
+func debtWho(name string) string {
+	w := strings.Fields(name)
+	for len(w) > 1 && debtFiller[strings.ToLower(w[len(w)-1])] {
+		w = w[:len(w)-1]
+	}
+	return strings.Join(w, " ")
+}
+
+// debtFiller are the words between a name and "owes" or "paid".
+var debtFiller = map[string]bool{"still": true, "also": true, "now": true, "just": true, "really": true, "actually": true, "already": true,
+	"is": true, "has": true, "have": true, "had": true, "dey": true, "don": true, "sef": true, "too": true, "finally": true}
+
 // debtWords are the debtor book's words in Yoruba, Hausa and Igbo, as they
 // read once folded (lang.Fold: lower case, no accents or tone marks): the
 // name comes first, as in English. Drafts written without a speaker, like
@@ -212,7 +226,7 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 		if !ok {
 			return false, nil
 		}
-		return true, s.waOwes(ctx, c, m[1], kobo, m[3])
+		return true, s.waOwes(ctx, c, debtWho(m[1]), kobo, m[3])
 	}
 	if m := custPaidRe.FindStringSubmatch(t); m != nil && !notACustomer[strings.ToLower(m[1])] {
 		kobo, ok := parseKobo(m[2])
@@ -223,7 +237,7 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 		if how == "bank" {
 			how = "transfer"
 		}
-		return true, s.waCustomerPaid(ctx, c, m[1], kobo, how)
+		return true, s.waCustomerPaid(ctx, c, debtWho(m[1]), kobo, how)
 	}
 	return s.waDebtLanguage(ctx, c, t)
 }

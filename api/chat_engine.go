@@ -1,0 +1,467 @@
+package api
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/ai/understand"
+	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/understanding"
+)
+
+// The Taskiem chat reads with the understanding engine first
+// (docs/spec/understanding.md, phase 3). A message no command recognised
+// is read by the engine before any model: the words that say an action
+// ("send", "owes", "invoice", "cash in") pick it among the person's own
+// actions, and the engine's readers fill its fields (an account number,
+// a bank, money, a name, one of the person's saved things). When the
+// words name one action and every value it needs is read with no doubt,
+// it is done as the menu's row would be, with no model: at once for what
+// only shows something, after the person's Yes for what changes
+// something, and a payment never without their PIN or passkey. When some
+// value is missing, the model is asked as before, and the engine's values
+// stand beside its answer; with no model, the action is asked for the
+// rest.
+//
+// Whatever the model answers for an action is checked by the engine
+// against the message (groundModel): an account number must be among its
+// digits, a bank one it names, money it says, a saved thing one it
+// names. A value the message does not hold is left out, and asked for.
+
+// chatIntent is how the words say an action is meant.
+type chatIntent struct {
+	// Words: one of these said says the action; Not: one of these says
+	// it is not ("who owes me" is the list, not a debt).
+	Words, Not []string
+	// Weight: a word that says more than another ("balance" in "send Ada
+	// her balance" over "send").
+	Weight int
+	// Needs are the fields that must be read for the words to say this
+	// action: an account number for pay.account, a saved payee for
+	// pay.person.
+	Needs []string
+	// After reads a free-words field as the words after one of its cue
+	// words ("spent 12k on diesel": on).
+	After map[string][]string
+	// Who is a field of a person's name, typed or saved.
+	Who string
+}
+
+// payWords say to pay, in English, Pidgin, Yoruba, Hausa and Igbo.
+var payWords = []string{"send", "sending", "pay", "paying", "transfer", "transferring", "wire", "remit", "dash",
+	"san", "ranse", "tura", "biya", "aika", "zitere", "zigara", "kwuo", "nye"}
+
+// chatIntents are the actions the engine reads by themselves.
+var chatIntents = map[string]chatIntent{
+	"pay.account":   {Words: payWords, Needs: []string{"number"}, Weight: 1},
+	"pay.person":    {Words: payWords, Needs: []string{"who", "amount"}},
+	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
+	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much"},
+		Who: "who", After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
+	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
+		Who: "who", Needs: []string{"who", "amount"}},
+	"owe.send":    {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", Needs: []string{"who"}},
+	"money.spent": {Words: []string{"spent", "spend", "spending"}, After: map[string][]string{"what": {"on", "for"}}, Needs: []string{"amount"}},
+	"money.cash":  {Words: []string{"cash in", "cash out"}, Weight: 2, Needs: []string{"amount"}},
+}
+
+// knownKinds are the business's own things that fill a field of a kind.
+var knownKinds = map[string][]string{
+	"payee": {"payee"},
+	"saved": {"payee", "person", "place", "saved"},
+}
+
+// engineField is an action's field as the engine reads it: the kind of
+// entity that fills it, if any.
+func engineField(a chatAction, fl chatField) (understanding.Field, bool) {
+	in := chatIntents[a.ID]
+	fd := understanding.Field{Name: fl.Key, Required: !fl.Optional, Choices: fl.Choices, Known: knownKinds[fl.Kind]}
+	switch {
+	case fl.Key == in.Who && in.Who != "":
+		fd.Kind = understanding.KindName
+	case fl.Kind == "choice" && slices.Contains(fl.Choices, "stock bought"):
+		// What a payment is for: read from "for …".
+		fd.Kind = understanding.KindPurpose
+	default:
+		k, ok := fieldKinds[fl.Kind]
+		// Riders and products are not passed in yet: not read.
+		if !ok || k == understanding.KindKnown && fd.Known == nil {
+			return understanding.Field{}, false
+		}
+		fd.Kind = k
+	}
+	fd.Anchor = fd.Kind == understanding.KindAccount
+	return fd, true
+}
+
+// engineFrame is an action as the engine's frame, with its fields' kinds.
+func engineFrame(a chatAction) understanding.Frame {
+	f := understanding.Frame{Type: a.ID}
+	for _, fl := range a.Fields {
+		if fd, ok := engineField(a, fl); ok {
+			f.Fields = append(f.Fields, fd)
+		}
+	}
+	return f
+}
+
+// engineReading is what the engine makes of a message among the person's
+// actions.
+type engineReading struct {
+	// Action is the one action the words say; "" when none, or two as
+	// likely (Others).
+	Action string
+	Others []string
+	// Values are its values, as its fields take them; Missing its needed
+	// fields not read; Unsure those read in doubt.
+	Values  map[string]string
+	Missing []string
+	Unsure  []string
+	// Sure: every value it needs read, none in doubt: done with no model.
+	Sure bool
+	an   *understanding.Analysis
+}
+
+// engineSays reports whether the words say any action the engine reads,
+// before anything of the business's is looked up.
+func engineSays(an *understanding.Analysis, actions []chatAction) bool {
+	for _, a := range actions {
+		if in, ok := chatIntents[a.ID]; ok && an.Says(in.Words...) && !an.Says(in.Not...) {
+			return true
+		}
+	}
+	return false
+}
+
+// engineRead reads a message for the person's actions (those they may
+// use), with the business's own things.
+func engineRead(text string, actions []chatAction, opt understanding.Options) engineReading {
+	an := understanding.Read(text, opt)
+	out := engineReading{an: an}
+	type cand struct {
+		a      chatAction
+		values map[string]string
+		miss   []string
+		unsure []string
+		conf   float64
+		weight int
+	}
+	var cands []cand
+	for _, a := range actions {
+		in, ok := chatIntents[a.ID]
+		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) {
+			continue
+		}
+		values, miss, unsure, conf := engineValues(an, a)
+		needed := true
+		for _, n := range in.Needs {
+			if values[n] == "" && !slices.Contains(unsure, n) {
+				needed = false
+			}
+		}
+		if !needed {
+			continue
+		}
+		cands = append(cands, cand{a, values, miss, unsure, conf, in.Weight})
+	}
+	if len(cands) == 0 {
+		return out
+	}
+	// The weightiest words, then the fullest reading; two as good: neither.
+	better := func(x, y cand) int {
+		if x.weight != y.weight {
+			return y.weight - x.weight
+		}
+		return len(x.miss) - len(y.miss)
+	}
+	slices.SortStableFunc(cands, better)
+	if len(cands) > 1 && better(cands[0], cands[1]) == 0 {
+		for _, c := range cands {
+			if better(c, cands[0]) == 0 {
+				out.Others = append(out.Others, c.a.ID)
+			}
+		}
+		return out
+	}
+	best := cands[0]
+	out.Action, out.Values, out.Missing, out.Unsure = best.a.ID, best.values, best.miss, best.unsure
+	// The action's own words say what its values are ("Ada paid 2,000
+	// cash": the money is what was paid), so a value read at the readers'
+	// least (0.5: money with no naira, a name left over) is enough, when
+	// it is the only one of its kind.
+	out.Sure = len(best.miss) == 0 && len(best.unsure) == 0 && best.conf >= 0.5
+	return out
+}
+
+// engineValues are an action's values the analysis gives, as its fields
+// take them; its needed fields not read, those in doubt, and how sure.
+func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, []string, []string, float64) {
+	in := chatIntents[a.ID]
+	f := engineFrame(a)
+	r := an.Fill(f)
+	values := map[string]string{}
+	conf := 1.0
+	for _, fl := range a.Fields {
+		v, ok := r.Values[fl.Key]
+		switch {
+		case in.After[fl.Key] != nil && !ok:
+			if w := an.After(6, in.After[fl.Key]...); w != "" {
+				values[fl.Key] = w
+				conf = min(conf, 0.7)
+			}
+			continue
+		case fl.Key == in.Who && in.Who != "" && (!ok || v.Value == ""):
+			// A name no reader placed, written as one ("remind Ngozi of
+			// what she owes"): one, or none.
+			if runs := an.NameRuns(append(in.Words, "remind", "tell", "make", "record", "write")...); len(runs) == 1 {
+				values[fl.Key] = runs[0]
+				conf = min(conf, 0.5)
+			}
+			continue
+		case !ok || v.Value == "":
+			continue
+		case fl.Key == in.Who && in.Who != "":
+			v.Value = an.TitleBefore(v.Value, v.Span)
+		}
+		conf = min(conf, v.Confidence)
+		val := v.Value
+		switch fl.Kind {
+		case "money":
+			val = nairaWords(v.Kobo)
+		case "choice":
+			if fd, _ := engineField(a, fl); fd.Kind == understanding.KindPurpose {
+				p, other, note := readPurpose(v.Value)
+				val = paymentPurposeWords(p)
+				if p == "other" {
+					note = strings.TrimSpace(other + " " + note)
+				}
+				if note != "" && slices.ContainsFunc(a.Fields, func(x chatField) bool { return x.Key == "note" }) && values["note"] == "" {
+					values["note"] = note
+				}
+				if !slices.Contains(fl.Choices, val) {
+					continue
+				}
+			}
+		}
+		values[fl.Key] = val
+	}
+	var miss []string
+	for _, fl := range a.Fields {
+		if !fl.Optional && values[fl.Key] == "" {
+			miss = append(miss, fl.Key)
+		}
+	}
+	return values, miss, r.Unsure, conf
+}
+
+// chatKnown are the person's own things the engine may find by name: the
+// saved things they reach (their own, not on a business's own app, and
+// their business's), with a saved account's title and checked name as
+// other names for it ("pay Chidi Okeke" is @chidi).
+func (s *Server) chatKnown(ctx context.Context, c *chat) []understanding.Known {
+	if c.p == nil || c.p.UserID == uuid.Nil {
+		return nil
+	}
+	var out []understanding.Known
+	seen := map[string]bool{}
+	read := func(o savedOwner) {
+		err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+			where, owner := ownerWhere(o)
+			rows, err := tx.Query(ctx, `SELECT `+savedCols+` FROM saved_objects WHERE `+where+` ORDER BY updated_at DESC LIMIT $2`, owner, maxSavedNamed)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				x, err := scanSaved(rows)
+				if err != nil {
+					return err
+				}
+				if seen[x.Name] {
+					continue
+				}
+				seen[x.Name] = true
+				kind := map[string]string{saved.KindBankAccount: "payee", saved.KindPerson: "person", saved.KindPlace: "place"}[x.Kind]
+				if kind == "" {
+					kind = "saved"
+				}
+				k := understanding.Known{ID: x.Name, Kind: kind, Name: x.Name}
+				for _, n := range []string{x.Title, deref(x.CheckedName)} {
+					if n = strings.TrimSpace(n); n != "" && !strings.EqualFold(n, x.Name) {
+						k.Nicknames = append(k.Nicknames, n)
+					}
+				}
+				out = append(out, k)
+			}
+			return rows.Err()
+		})
+		if err != nil {
+			s.Logger.Warn("chat understanding: reading saved things", "err", err)
+		}
+	}
+	if !ownAppChat(c) {
+		read(savedOwner{person: c.p.UserID, by: c.p.UserID})
+	}
+	if c.tenant.ID != uuid.Nil {
+		read(savedOwner{tenant: c.tenant.ID, by: c.p.UserID})
+	}
+	return out
+}
+
+// chatActionsFor are every action the person may use here.
+func (s *Server) chatActionsFor(ctx context.Context, c *chat) []chatAction {
+	on := s.chatAreas(ctx, c)
+	var out []chatAction
+	for _, a := range chatActions {
+		if s.mayAct(c, on, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// waEngine reads a message no command recognised with the engine: an
+// action it is sure of is done (true); else its reading is kept on the
+// chat for the model's answer to stand beside (false).
+func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, error) {
+	if c.p == nil || strings.TrimSpace(text) == "" {
+		return false, nil
+	}
+	actions := s.chatActionsFor(ctx, c)
+	if !engineSays(understanding.Read(text, understanding.Options{}), actions) {
+		return false, nil
+	}
+	er := engineRead(text, actions, understanding.Options{Known: s.chatKnown(ctx, c)})
+	c.engine = &er
+	if er.Action == "" || !er.Sure {
+		return false, nil
+	}
+	s.Logger.Info("chat understanding: done by the engine", "action", er.Action)
+	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+}
+
+// waEngineRest does the engine's action when the model could not help: it
+// asks for what the words did not give (false when the engine read none).
+func (s *Server) waEngineRest(ctx context.Context, c *chat) (bool, error) {
+	er := c.engine
+	if er == nil || er.Action == "" {
+		return false, nil
+	}
+	c.engine = nil
+	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+}
+
+// groundModel checks the model's values for an action against the
+// message (the engine's reading of it): a value of a field the engine
+// reads must be one the message holds, in the form the field takes, or it
+// is left out to be asked; a needed value the model left out that the
+// engine read for the same action is added. Free words pass as they are.
+// It answers the values and the fields refused.
+func (s *Server) groundModel(ctx context.Context, c *chat, text string, a chatAction, given map[string]string) (map[string]string, []string) {
+	an := (*understanding.Analysis)(nil)
+	if c.engine != nil && c.engine.an != nil {
+		an = c.engine.an
+	} else {
+		an = understanding.Read(text, understanding.Options{Known: s.chatKnown(ctx, c)})
+	}
+	known := s.chatKnown(ctx, c)
+	return groundValues(an, a, given, known)
+}
+
+// groundValues is groundModel on an analysis, with the person's saved
+// things.
+func groundValues(an *understanding.Analysis, a chatAction, given map[string]string, known []understanding.Known) (map[string]string, []string) {
+	out := map[string]string{}
+	var refused []string
+	mine, _, _, _ := engineValues(an, a)
+	for _, fl := range a.Fields {
+		said := strings.TrimSpace(given[fl.Key])
+		fd, reads := engineField(a, fl)
+		if said == "" {
+			if v := mine[fl.Key]; v != "" && reads {
+				out[fl.Key] = v
+			}
+			continue
+		}
+		defer func(key string) {
+			// Refused: what the engine read for it instead, if anything.
+			if _, ok := out[key]; !ok && reads && mine[key] != "" {
+				out[key] = mine[key]
+			}
+		}(fl.Key)
+		if !reads || fd.Kind == understanding.KindPurpose || fd.Kind == understanding.KindChoice {
+			out[fl.Key] = said
+			continue
+		}
+		if fd.Kind == understanding.KindKnown {
+			// One of the person's saved things of the field's kinds, though
+			// the message may call it otherwise ("wetin be mama number?" is
+			// @mum): never a thing they do not have.
+			name := strings.TrimPrefix(said, "@")
+			if slices.ContainsFunc(known, func(k understanding.Known) bool {
+				return slices.Contains(fd.Known, k.Kind) && strings.EqualFold(k.ID, name)
+			}) {
+				out[fl.Key] = said
+			} else {
+				refused = append(refused, fl.Key)
+			}
+			continue
+		}
+		v, ok := an.Check(fd, said)
+		if !ok && fd.Kind == understanding.KindName {
+			// A person's name the message holds as written, or one of the
+			// person's saved things it names ("@acme").
+			if v, ok = an.Check(understanding.Field{Kind: understanding.KindText}, said); !ok {
+				v, ok = an.Check(understanding.Field{Kind: understanding.KindKnown}, said)
+			}
+		}
+		if !ok {
+			refused = append(refused, fl.Key)
+			continue
+		}
+		switch fl.Kind {
+		case "money":
+			out[fl.Key] = nairaWords(v.Kobo)
+		case "person":
+			out[fl.Key] = said
+		default:
+			out[fl.Key] = v.Value
+		}
+	}
+	return out, refused
+}
+
+// engineHint is the engine's reading as the model is told it, beside the
+// catalogue: the action its words say, or those as likely, and the values
+// it read, an account's number left out (the model sees the message's
+// own). "" when it read nothing.
+func engineHint(er *engineReading) string {
+	if er == nil || er.Action == "" && len(er.Others) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nTaskiem's own reading of the message (it may be wrong; the message decides): ")
+	if er.Action == "" {
+		b.WriteString("one of the actions " + strings.Join(er.Others, ", "))
+		return b.String() + ".\n"
+	}
+	b.WriteString("the action " + er.Action)
+	a, _ := chatActionByID(er.Action)
+	var vs []string
+	for _, fl := range a.Fields {
+		if v := er.Values[fl.Key]; v != "" && fl.Kind != "account" {
+			vs = append(vs, fl.Key+" "+v)
+		}
+	}
+	if len(vs) > 0 {
+		b.WriteString(", with " + strings.Join(vs, "; "))
+	}
+	if len(er.Missing) > 0 {
+		b.WriteString("; not read: " + strings.Join(er.Missing, ", "))
+	}
+	return b.String() + ".\n"
+}
