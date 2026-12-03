@@ -978,6 +978,9 @@ func unlistedID(name string) string {
 
 // creditSaleRe finds who a sale on credit is to: "… credit to Ada", "… on
 // credit to Ada", "… on credit for Ada", "… for Ada on credit".
+// creditBareRe is a sale's words ending "on credit" with no one named.
+var creditBareRe = regexp.MustCompile(`(?i)\s+(?:on\s+)?(?:credit|account)$`)
+
 var creditSaleRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:(?:on\s+)?credit\s+(?:to|for)\s+(.{1,60}?)|(?:to|for)\s+(.{1,60}?)\s+on\s+credit)$`)
 
 // waStockSale answers "sold 3 bags of rice 45,000 cash" (and the same in
@@ -990,6 +993,11 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 	}
 	// On credit: who owes for it, from the debtor book (decision 0060).
 	var customer string
+	// "on credit" with no one named: who owes for it is asked, nothing
+	// recorded (never a sale for cash).
+	if creditBareRe.MatchString(strings.TrimRight(strings.TrimSpace(args), ".!")) {
+		return c.say(ctx, s, c.t("wa.sale.credit_who", "said", whatsapp.SafeText(strings.TrimSpace(creditBareRe.ReplaceAllString(strings.TrimRight(strings.TrimSpace(args), ".!"), "")))))
+	}
 	if m := creditSaleRe.FindStringSubmatch(strings.TrimRight(strings.TrimSpace(args), ".!")); m != nil {
 		args, customer = m[1], strings.Join(strings.Fields(m[2]+m[3]), " ")
 	}

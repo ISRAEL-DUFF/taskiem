@@ -682,10 +682,10 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 		} else if runs := an.NameRuns(append(in.Words, "credit", "account")...); len(runs) == 1 {
 			who = runs[0]
 		}
+		// No one named: "credit" stays (never dropped for cash); the sale
+		// command asks who it is to before anything is recorded.
 		if who = noPossessive(who); who != "" {
 			out[in.Credit] = "credit to " + who
-		} else {
-			unsure = append(unsure, in.Credit)
 		}
 	}
 	for field, byValue := range in.Said {

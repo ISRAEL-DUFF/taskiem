@@ -6059,6 +6059,11 @@
       "reviewed": true,
       "context": "A sale on credit read back: what the customer will owe"
     },
+    "wa.sale.credit_who": {
+      "text": "On credit to whom? Send: *sold {said} on credit to* and their name.",
+      "reviewed": true,
+      "context": "A sale said on credit with no one named: who owes for it is asked"
+    },
     "wa.sale.credit_new": {
       "text": "{name} is new to your debtor book.",
       "reviewed": true,

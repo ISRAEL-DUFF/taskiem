@@ -5345,6 +5345,10 @@
       "text": "{name} go owe {total} in all.",
       "reviewed": false
     },
+    "wa.sale.credit_who": {
+      "text": "Na who you give am for credit? Send: *sold {said} on credit to* and the person name.",
+      "reviewed": false
+    },
     "wa.sale.credit_new": {
       "text": "{name} new for your debt book.",
       "reviewed": false

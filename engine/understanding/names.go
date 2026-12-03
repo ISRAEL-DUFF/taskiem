@@ -59,6 +59,9 @@ var names = set(
 	"richard", "jude", "augustine", "cyril", "rita", "florence", "dorcas", "lydia", "martha", "naomi", "rebecca", "rachel", "tunde",
 )
 
+// purposeEnds are the words that end what a payment is for.
+var purposeEnds = set("to", "into", "from", "via", "through", "and", "abeg", "please", "pls")
+
 // readPurposes finds what a payment is for: "for rent", "for the goods",
 // and a receipt's "Narration" with its words on the next line.
 func (a *Analysis) readPurposes() {
@@ -84,7 +87,9 @@ func (a *Analysis) readPurposes() {
 			if u.line != toks[start-1].line && (len(run) > 0 || u.line > toks[start-1].line+1) {
 				break
 			}
-			if a.used[j] || u.typ != tWord {
+			// "for light bill to 0123…": what it is for ends where whom
+			// it goes to begins.
+			if a.used[j] || u.typ != tWord || len(run) > 0 && purposeEnds[u.canon] {
 				break
 			}
 			run = append(run, j)

@@ -5195,6 +5195,10 @@
       "text": "{name} zai ci bashin {total} gaba ɗaya.",
       "reviewed": false
     },
+    "wa.sale.credit_who": {
+      "text": "Bashi ga wa? Aika: *sold {said} on credit to* da sunansa.",
+      "reviewed": false
+    },
     "wa.sale.credit_new": {
       "text": "{name} sabo ne a littafin bashinka.",
       "reviewed": false

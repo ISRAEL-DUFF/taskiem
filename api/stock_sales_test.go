@@ -214,6 +214,13 @@ func TestCreditSaleByChat(t *testing.T) {
 	owner.must(200, "POST", "/v1/stock/setup", nil)
 	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Indomie", "quantity": 10, "unit": "carton", "price_kobo": 1000000}, "Idempotency-Key", "i")
 
+	// On credit with no one named: who is asked, nothing recorded.
+	if r := w.say(t, on, "sold 2 cartons of indomie on credit"); !strings.Contains(r, "On credit to whom? Send: *sold 2 cartons of indomie on credit to* and their name.") {
+		t.Fatalf("credit to no one: %s", r)
+	}
+	if r := w.say(t, on, "sold 2 indomie on credit"); !strings.Contains(r, "On credit to whom?") {
+		t.Fatalf("credit to no one, by the engine: %s", r)
+	}
 	r := w.say(t, on, "sold 2 cartons of indomie credit to Ada")
 	if !strings.Contains(r, "Sold 2 cartons Indomie for ₦20,000, on credit?") || !strings.Contains(r, "Ada will owe ₦20,000 in all.") || !strings.Contains(r, "Ada is new") {
 		t.Fatalf("confirm: %q", r)

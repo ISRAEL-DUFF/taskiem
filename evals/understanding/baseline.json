@@ -34,9 +34,9 @@
       "there": 274
     },
     "purpose": {
-      "precision": 0.9166666666666666,
-      "recall": 0.9166666666666666,
-      "right": 11,
+      "precision": 1,
+      "recall": 1,
+      "right": 12,
       "read": 12,
       "there": 12
     }
@@ -71,9 +71,9 @@
       "there": 274
     },
     "purpose": {
-      "precision": 0.9166666666666666,
-      "recall": 0.9166666666666666,
-      "right": 11,
+      "precision": 1,
+      "recall": 1,
+      "right": 12,
       "read": 12,
       "there": 12
     }
@@ -3005,8 +3005,8 @@
       "tags": [
         "mfb"
       ],
-      "rules": false,
-      "final": false
+      "rules": true,
+      "final": true
     },
     {
       "id": "mfb-not-4",

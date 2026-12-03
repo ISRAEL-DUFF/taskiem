@@ -5194,6 +5194,10 @@
       "text": "{name} ga-eji {total} n'ozuzu.",
       "reviewed": false
     },
+    "wa.sale.credit_who": {
+      "text": "Mgbazinye ego nye onye? Zipu: *sold {said} on credit to* na aha ha.",
+      "reviewed": false
+    },
     "wa.sale.credit_new": {
       "text": "{name} bụ onye ọhụrụ n'akwụkwọ ụgwọ gị.",
       "reviewed": false
