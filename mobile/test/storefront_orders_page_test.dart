@@ -297,7 +297,7 @@ void main() {
   });
 
   testWidgets('deliveries: the day’s; under way; how orders are offered saved; turned on, replacing their workflow after yes', (t) async {
-    final r = await serve(t, (c) => DeliveriesPage(auth: c.auth), replaces: true);
+    final r = await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), replaces: true);
     await looks(t, 'deliveries');
     expect(find.text('OR-5K2Q'), findsOneWidget);
     expect(find.textContaining('Bayo · Yaba · fee ₦1,500 · not arrived in time'), findsOneWidget);
@@ -493,7 +493,7 @@ void main() {
     // Not shown without pii.reveal: the words why; no Undo without invoice.manage.
     expect(find.text('The customer’s details are hidden. Someone who may see personal data can show them.'), findsOneWidget);
     expect(find.bySemanticsLabel('Undo the match'), findsNothing);
-    await serve(t, (c) => DeliveriesPage(auth: c.auth), perms: ['order.handle']);
+    await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), perms: ['order.handle']);
     expect(find.bySemanticsLabel('How orders are offered'), findsNothing);
     expect(find.bySemanticsLabel('Turn on deliveries'), findsNothing);
   });
@@ -504,14 +504,14 @@ void main() {
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), also: (req) async => off(req));
     expect(find.text('No rider has it yet.'), findsNothing);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
-    await serve(t, (c) => DeliveriesPage(auth: c.auth), also: (req) async => off(req));
+    await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), also: (req) async => off(req));
     expect(find.text('Deliveries need text messages, which are not set up on this Taskiem yet.'), findsOneWidget);
   });
 
   testWidgets('turning on refused: the words stay in the card after the page reads again', (t) async {
     await serve(
       t,
-      (c) => DeliveriesPage(auth: c.auth),
+      (c) => DeliveriesPage(auth: c.auth, now: () => _now),
       also: (req) async => req.method == 'POST' && req.url.path == '/v1/dispatch/workflow' ? json({'error': 'Connect WhatsApp first.'}, 422) : null,
     );
     await t.tap(find.bySemanticsLabel('Turn on deliveries'));
@@ -526,7 +526,7 @@ void main() {
     final asked = <String>[];
     await serve(
       t,
-      (c) => DeliveriesPage(auth: c.auth),
+      (c) => DeliveriesPage(auth: c.auth, now: () => _now),
       also: (req) async {
         if (req.url.path == '/v1/deliveries') asked.add(req.url.query);
         return null;
@@ -699,7 +699,7 @@ void main() {
     );
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: StorefrontOrderPage(auth: chats.auth, reference: 'OR-5K2Q', now: () => _now)), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: StorefrontOrdersPage(auth: chats.auth, now: () => _now)), drive: settle);
-    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: DeliveriesPage(auth: chats.auth)), drive: settle);
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: DeliveriesPage(auth: chats.auth, now: () => _now)), drive: settle);
   });
 
   // A new customer's first order (saved objects S3): saved for next time.

@@ -1534,8 +1534,11 @@ extension on String {
 /// StorefrontDeliveries: the day's deliveries (or another day's, or those
 /// under way), and how orders are offered to riders.
 class DeliveriesPage extends StatefulWidget {
-  const DeliveriesPage({super.key, required this.auth});
+  const DeliveriesPage({super.key, required this.auth, this.now});
   final Auth auth;
+
+  /// The clock, for tests; the device's when not given.
+  final DateTime Function()? now;
 
   @override
   State<DeliveriesPage> createState() => _DeliveriesPageState();
@@ -1632,7 +1635,7 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
     final look = TkLook.of(context);
     final list = _list;
     final typed = _dayBox.text.trim();
-    final today = lagosDay(DateTime.now().toUtc().toIso8601String());
+    final today = lagosDay((widget.now ?? DateTime.now)().toUtc().toIso8601String());
     return TkPageScreen(
       title: 'Deliveries',
       description: 'Your riders’ deliveries: who has each order, how far it got, and how it was paid at the door.',

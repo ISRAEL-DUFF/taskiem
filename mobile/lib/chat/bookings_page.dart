@@ -161,14 +161,18 @@ class _Day {
 }
 
 class BookingsPage extends StatefulWidget {
-  const BookingsPage({super.key, required this.auth});
+  const BookingsPage({super.key, required this.auth, this.now});
   final Auth auth;
+
+  /// The clock, for tests; the device's when not given.
+  final DateTime Function()? now;
 
   @override
   State<BookingsPage> createState() => _BookingsPageState();
 }
 
 class _BookingsPageState extends State<BookingsPage> {
+  DateTime _now() => (widget.now ?? DateTime.now)();
   Map<String, dynamic>? _sf;
   bool _noStorefront = false;
   String? _error;
@@ -250,7 +254,7 @@ class _BookingsPageState extends State<BookingsPage> {
   }
 
   Future<void> _loadBookings() async {
-    final from = lagosDay(DateTime.now().toUtc().toIso8601String());
+    final from = lagosDay(_now().toUtc().toIso8601String());
     try {
       final r = await _t.send('GET', '/v1/storefront/bookings', query: {'from': from, 'to': addDays(from, _range == 'week' ? 7 : 31)});
       if (mounted) setState(() => (_bookings = _maps((r as Map)['bookings']), _error = null));
@@ -586,7 +590,7 @@ class _BookingsPageState extends State<BookingsPage> {
   );
 
   Widget _hoursCard(TkTokens t) {
-    final today = lagosDay(DateTime.now().toUtc().toIso8601String());
+    final today = lagosDay(_now().toUtc().toIso8601String());
     final upcoming = _off.where((d) => d.compareTo(today) >= 0).toList();
     final past = _off.length - upcoming.length;
     return TkPageCard(
