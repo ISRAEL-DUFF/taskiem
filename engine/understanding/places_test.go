@@ -75,3 +75,69 @@ func TestPhonesInMessages(t *testing.T) {
 		}
 	}
 }
+
+// The address in a message: after a word that says one, the address's
+// words alone; with none, a street with a place the list holds; never an
+// order's words that end like a street's ("by the way", "20 square
+// metres").
+func TestAddressIn(t *testing.T) {
+	for in, want := range map[string]string{
+		"I need 2 cartons delivered to 7 Awolowo Road Ikoyi":       "7 Awolowo Road Ikoyi",
+		"deliver to No. 5 Adeniyi Jones Avenue, Ikeja":             "No. 5 Adeniyi Jones Avenue, Ikeja",
+		"deliver to 5 Allen Ave. Ikeja":                            "5 Allen Ave. Ikeja",
+		"My address is 12 Bode Thomas St. Surulere":                "12 Bode Thomas St. Surulere",
+		"deliver am for 3 Ogui Road, Enugu. Thanks":                "3 Ogui Road, Enugu",
+		"2 jolof, deliver to 12 Herbert Macaulay, Yaba. Thanks":    "12 Herbert Macaulay, Yaba",
+		"I need 2 bags of rice 15 Bompai Road, Kano":               "15 Bompai Road, Kano",
+		"I need 2 crates of eggs by the way":                       "",
+		"send me 2 cartons of indomie the usual way":               "",
+		"I need 20 square metres of tiles":                         "",
+		"I need 3 bags of cement for the road":                     "",
+		"I need 2 cartons of milk, 5 packs of sugar for the close": "",
+	} {
+		ad, ok := Read(in, Options{}).AddressIn()
+		if ad.Text != want || ok != (want != "") {
+			t.Errorf("%q: %q %v, want %q", in, ad.Text, ok, want)
+		}
+	}
+	ad, _ := Read("My address is 12 Bode Thomas St. Surulere", Options{}).AddressIn()
+	if ad.Street != "12 Bode Thomas St" || ad.Area != "Surulere" || ad.State != "" {
+		t.Errorf("read: %+v", ad)
+	}
+	// After "deliver to", places' names in lower case are read.
+	if ad, _ := Read("pls deliver to ikeja", Options{}).AddressIn(); ad.Area != "Ikeja" {
+		t.Errorf("lower case: %+v", ad)
+	}
+}
+
+// What is not an address, and what a place written one way says.
+func TestReadAddressParts(t *testing.T) {
+	if ad, ok := ReadAddress("deliver it before Friday"); ok {
+		t.Errorf("a time read as an address: %+v", ad)
+	}
+	if ad, ok := ReadAddress("i go kano tomorrow"); ok || ad.Area != "" {
+		t.Errorf("a word in lower case read as a place: %+v", ad)
+	}
+	if ad, _ := ReadAddress("Future Plaza, Lekki"); ad.AreaText != "" || ad.Area != "Lekki" {
+		t.Errorf("area as written kept: %+v", ad)
+	}
+	if ad, _ := ReadAddress("Surelere, Lagos"); ad.AreaText != "Surelere" || ad.Area != "Surulere" {
+		t.Errorf("misspelt: %+v", ad)
+	}
+	for _, in := range []string{"ankara", "shinkafa", "contain", "bursary", "challenges", "Future Plaza", "Machine Village"} {
+		if ad, _ := ReadAddress(in); ad.Area != "" {
+			t.Errorf("%q read as %+v", in, ad)
+		}
+	}
+	if ad, _ := ReadAddress("Kubwa"); ad.LGA != "Bwari" {
+		t.Errorf("Kubwa: %+v", ad)
+	}
+}
+
+// An address is read in well under a millisecond.
+func BenchmarkReadAddress(b *testing.B) {
+	for b.Loop() {
+		ReadAddress("No 5 Adeniyi Jones Avenue, Ikeja, opposite Mr Biggs")
+		ReadAddress("Plot 1012 Lugbe, Airport Road")
+	}
+}

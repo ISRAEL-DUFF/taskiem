@@ -174,13 +174,26 @@ func (a *Analysis) runWord(i int) bool {
 
 // Rest is the rest of the line after the first of the phrases said, as
 // written (an address: "deliver to 12 Herbert Macaulay, Yaba"), up to the
-// end of its sentence; "" when none is said or nothing follows.
+// end of its sentence; "" when none is said or nothing follows. Of
+// phrases said one inside another, the one that ends last ("my address
+// is": after "is"); a dot after a short form ("No.", "St.", "Ave.") or
+// before a place's name ("Allen Avenue. Ikeja") ends no sentence.
 func (a *Analysis) Rest(phrases ...string) string {
 	i, n := a.phraseAt(phrases)
-	if i < 0 || i+n >= len(a.doc.toks) {
+	if i < 0 {
 		return ""
 	}
 	toks := a.doc.toks
+	for j := i; j < i+n; j++ {
+		for _, p := range phrases {
+			if w := phraseWords(p); len(w) > 0 && j+len(w) > i+n && a.phraseIs(j, w, toks[i].line) {
+				n = j + len(w) - i
+			}
+		}
+	}
+	if i+n >= len(toks) {
+		return ""
+	}
 	start := toks[i+n]
 	if start.line != toks[i].line {
 		return ""
@@ -188,7 +201,8 @@ func (a *Analysis) Rest(phrases ...string) string {
 	end := start.end
 	for j := i + n; j < len(toks) && toks[j].line == toks[i].line; j++ {
 		t := toks[j]
-		if t.typ == tPunct && (t.text == "." || t.text == "!" || t.text == "?") && (j+1 >= len(toks) || toks[j+1].start > t.end) {
+		if t.typ == tPunct && (t.text == "." || t.text == "!" || t.text == "?") && (j+1 >= len(toks) || toks[j+1].start > t.end) &&
+			!(t.text == "." && j > i+n && (shortForms[toks[j-1].fold] && toks[j-1].end == t.start || j+1 < len(toks) && a.placeAt(j+1))) {
 			break
 		}
 		end = t.end
@@ -198,4 +212,39 @@ func (a *Analysis) Rest(phrases ...string) string {
 		return ""
 	}
 	return out
+}
+
+// phraseIs reports whether the words w are said from token j, on line.
+func (a *Analysis) phraseIs(j int, w []string, line int) bool {
+	toks := a.doc.toks
+	if j+len(w) > len(toks) {
+		return false
+	}
+	for k, x := range w {
+		t := toks[j+k]
+		if t.typ == tPunct || t.line != line || t.canon != x && t.fold != x {
+			return false
+		}
+	}
+	return true
+}
+
+// shortForms are words written short with a dot after them in addresses
+// ("No. 5", "Allen Ave.", "Opp. the bank").
+var shortForms = set("no", "st", "str", "ave", "av", "rd", "cres", "cl", "blk", "opp", "adj", "est", "ln", "dr", "jnc", "hwy", "blvd",
+	"ext", "qtrs", "sq", "ct", "mr", "mrs", "engr", "plt", "nr", "rm", "apt", "bldg", "junc", "mkt")
+
+// placeAt reports whether token i starts a place's name written with a
+// capital ("Ikeja").
+func (a *Analysis) placeAt(i int) bool {
+	t := a.doc.toks[i]
+	if t.typ != tWord || !capitalised(t.text) {
+		return false
+	}
+	for _, k := range places.byWord[t.canon] {
+		if a.wordsAt(i, places.names[k].words) {
+			return true
+		}
+	}
+	return false
 }
