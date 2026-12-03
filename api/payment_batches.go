@@ -852,7 +852,9 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 					notAccount = append(notAccount, digitsOnly(e.Text))
 				}
 			}
-			for _, run := range append(strings.Fields(l), payDigitRun.FindAllString(l, -1)...) {
+			// Whole words and runs of digits only: never ten digits cut
+			// from a code stuck to letters ("FT2611305566").
+			for _, run := range append(strings.Fields(l), wholeDigitRuns(l)...) {
 				n, err := saved.AccountNumber(run)
 				if err != nil || slices.ContainsFunc(notAccount, func(d string) bool { return strings.Contains(d, n) }) {
 					continue

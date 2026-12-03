@@ -207,10 +207,13 @@ func (a *Analysis) readAccounts() {
 			}
 			span := Span{toks[first].start, toks[last].end}
 			line := toks[first].line
-			// Stuck to letters, a plus or a currency: a code, a phone or money.
+			// Stuck to letters, a plus or a currency: a code, a phone or
+			// money. Not stuck to a word for an account or a bank's name
+			// ("acct0123456789", "a/c0123456789", "gtb0123456789").
 			if first > 0 && toks[first].glued {
 				p := toks[first-1]
-				if p.typ == tWord || p.text == "+" || p.text == "₦" || p.text == "#" && !refBefore(a.doc, first) {
+				labelled := p.canon == "account" || p.canon == "nuban" || bankEndsAt(banks, p.end)
+				if p.typ == tWord && !labelled || p.text == "+" || p.text == "₦" || p.text == "#" && !refBefore(a.doc, first) {
 					continue
 				}
 			}
@@ -277,7 +280,50 @@ func (a *Analysis) readAccounts() {
 			a.add(Entity{Kind: KindAccount, Value: digits, Span: span, Line: line, Confidence: conf, How: how})
 		}
 	}
+	a.twoAccounts()
 	a.readWalletAccount(banks)
+}
+
+// bankEndsAt reports whether a bank read ends at byte off.
+func bankEndsAt(banks []Entity, off int) bool {
+	return slices.ContainsFunc(banks, func(b Entity) bool { return b.Span.End == off && b.Confidence >= minField })
+}
+
+// twoAccounts puts two account numbers in doubt when the words do not
+// tell them apart ("send 5k to 0123456789 or 0987654321 gtb"): neither is
+// picked as surer for being first or nearer the word of paying; the frame
+// then says the account is unsure. Only a label ("Account Number:") on
+// one alone tells them apart. A list to pay (Options.Paying) has an
+// account a line.
+func (a *Analysis) twoAccounts() {
+	if a.opt.Paying {
+		return
+	}
+	var idx []int
+	values := map[string]bool{}
+	for k, e := range a.Entities {
+		if e.Kind == KindAccount && e.Confidence >= minField {
+			idx = append(idx, k)
+			values[e.Value] = true
+		}
+	}
+	if len(values) < 2 {
+		return
+	}
+	labelled, top := 0, 0.0
+	for _, k := range idx {
+		e := a.Entities[k]
+		if i := a.tokenAt(e.Span.Start); i >= 0 && labelBefore(a.doc, i, accountLabels) {
+			labelled++
+		}
+		top = max(top, e.Confidence)
+	}
+	if labelled == 1 {
+		return
+	}
+	for _, k := range idx {
+		a.Entities[k].Confidence = top
+	}
 }
 
 // readWalletAccount reads a wallet's account written as its holder's
@@ -418,6 +464,9 @@ var (
 	// commaPointRe is a figure with a comma for its decimal point ("1,5m",
 	// "2,5k"): read so only before k or m, where it cannot be thousands.
 	commaPointRe = regexp.MustCompile(`^\d{1,3},\d{1,2}$`)
+	// thousandsGroupRe is a group of thousands written apart ("000"), the
+	// last maybe with its kobo ("000.50").
+	thousandsGroupRe = regexp.MustCompile(`^\d{3}(\.\d{1,2})?$`)
 )
 
 // readAmounts finds money. Each is kept with how sure it is: a bare number
@@ -453,18 +502,23 @@ func (a *Analysis) readAmounts() {
 			continue
 		}
 		// "₦ 45 000", "45 000 naira": the thousands written apart, read
-		// as one figure after a currency or before one, on its line.
+		// as one figure after a currency or before one, on its line, or
+		// on a line of a list to pay ("Chidi GTB 0123456789 45 000"). The
+		// last group may carry kobo ("₦45 000.50").
 		last := i
 		if allDigits(figure) && len(figure) <= 3 {
 			j := i
-			for j+1 < len(toks) && toks[j+1].line == t.line && toks[j+1].typ == tNum && len(toks[j+1].text) == 3 && allDigits(toks[j+1].text) &&
+			for j+1 < len(toks) && toks[j+1].line == t.line && toks[j+1].typ == tNum && thousandsGroupRe.MatchString(toks[j+1].text) &&
 				!a.used[j+1] && a.Text[toks[j].end:toks[j+1].start] == " " {
 				j++
+				if !allDigits(toks[j].text) {
+					break
+				}
 			}
 			if j > i {
 				n := j + 1
 				after := n < len(toks) && toks[n].line == t.line && (toks[n].typ == tWord && (toks[n].fold == "naira" || toks[n].fold == "ngn") || toks[n].text == "/")
-				if currency || after {
+				if currency || after || a.opt.Paying {
 					for k := i + 1; k <= j; k++ {
 						figure += toks[k].text
 					}

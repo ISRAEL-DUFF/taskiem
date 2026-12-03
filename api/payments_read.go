@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -242,6 +244,22 @@ func toString(v any) string {
 
 // payDigitRun is a run of digits, maybe spaced or dashed.
 var payDigitRun = regexp.MustCompile(`\d(?:[\s-]?\d){5,15}`)
+
+// wholeDigitRuns are the runs of digits in s (payDigitRun) that are not
+// stuck to a letter or to more digits on either side: "0123 456 789",
+// never "2611305566" of "FT2611305566".
+func wholeDigitRuns(s string) []string {
+	var out []string
+	for _, m := range payDigitRun.FindAllStringIndex(s, -1) {
+		before, _ := utf8.DecodeLastRuneInString(s[:m[0]])
+		after, _ := utf8.DecodeRuneInString(s[m[1]:])
+		if m[0] > 0 && (unicode.IsLetter(before) || unicode.IsDigit(before)) || m[1] < len(s) && (unicode.IsLetter(after) || unicode.IsDigit(after)) {
+			continue
+		}
+		out = append(out, s[m[0]:m[1]])
+	}
+	return out
+}
 
 // readPayAmount is the amount a message says to pay, in kobo (0: none, or
 // not clear which), as the understanding engine reads it: the account

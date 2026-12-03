@@ -29,30 +29,76 @@ import (
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
-// maskForModel is a message as the model is shown it: its long numbers
+// maskForModel is a message, or any words put before the model (a value
+// read from it, a hint), as the model is shown it: its long numbers
 // (account numbers, phones, references) hidden behind placeholders, as
 // the understanding engine hides them (docs/spec/understanding.md,
-// Privacy). pii.Redact, which every model call still passes through, does
-// not hide an account number.
+// Privacy), however their groups are written. pii.Redact, which every
+// model call still passes through, does not hide an account number.
+// Mask the whole of what the model reads at once, so one number has one
+// placeholder.
 func maskForModel(text string) understanding.Masked {
 	return understanding.Read(text, understanding.Options{}).Mask()
 }
 
 // unmaskResult puts the digits back where the model's answer copies a
-// placeholder, so its values are checked against the message as written.
-func unmaskResult(m understanding.Masked, res understand.Result) understand.Result {
-	if len(m.Numbers) == 0 {
-		return res
+// placeholder, however it wrote it ("[NUMBER_2]"), so its values are
+// checked against the message as written. ok is false when the model's
+// command cannot be done as given: it holds a placeholder that is not the
+// mask's, or it turns a number the message called a reference or a phone
+// into an account ("pay [NUMBER_1] gtb 5k" from "ref 0123456789"), the
+// word that said what it is lost. A value with a placeholder not the
+// mask's is dropped, so it is asked; a reply never shows one.
+func unmaskResult(m understanding.Masked, res understand.Result) (understand.Result, bool) {
+	ok := true
+	if res.Command != "" {
+		cmd, all := m.Unmasked(res.Command)
+		ok = all && !numberTurned(m, res.Command, cmd)
+		res.Command = cmd
 	}
-	res.Command, res.Reply = m.Unmask(res.Command), m.Unmask(res.Reply)
+	res.Reply = m.Unmask(res.Reply)
 	if res.Values != nil {
 		values := make(map[string]string, len(res.Values))
 		for k, v := range res.Values {
-			values[k] = m.Unmask(v)
+			if u, all := m.Unmasked(v); all {
+				values[k] = u
+			}
 		}
 		res.Values = values
 	}
-	return res
+	return res, ok
+}
+
+// numberTurned reports whether a command, given masked and done unmasked,
+// reads as an account a number the message read as a reference or a
+// phone, and not as an account.
+func numberTurned(m understanding.Masked, masked, cmd string) bool {
+	var turned []string
+	for _, ph := range m.Placeholders(masked) {
+		if k := m.Kinds[ph]; k == understanding.KindRef || k == understanding.KindPhone {
+			turned = append(turned, m.Numbers[ph])
+		}
+	}
+	if len(turned) == 0 {
+		return false
+	}
+	for _, e := range understanding.Read(cmd, understanding.Options{}).All(understanding.KindAccount) {
+		for _, d := range turned {
+			if strings.HasSuffix(d, e.Value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// groundText reports whether the message holds a free-text value the
+// model gave (a note, a description): its words are the message's (small
+// words aside, a long word one letter off), its numbers the message's, and
+// no placeholder is left in it. The chat engine keeps such a value only
+// when it does; else it is asked.
+func groundText(an *understanding.Analysis, said string) bool {
+	return an != nil && an.Holds(said)
 }
 
 // understandPerHour bounds the model's help per chat.
@@ -143,27 +189,28 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
-	commands := s.modelCatalogue(ctx, c) + engineHint(c.engine)
+	// The model reads the message with its numbers hidden; what it gives
+	// back is read against the message as written. The engine's reading of
+	// it, put with the commands, is hidden under the same placeholders.
+	masked := maskForModel(text)
+	commands := s.modelCatalogue(ctx, c) + masked.Hide(engineHint(c.engine))
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
-	// The model reads the message with its numbers hidden; what it gives
-	// back is read against the message as written.
-	masked := maskForModel(text)
 	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, tools, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return false, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
 	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, tools, info)
-	res = unmaskResult(masked, res)
+	res, unmasked := unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):
 		outcome = "unparseable"
 	case err != nil:
 		outcome, errText = "error", err.Error()
-	case res.Kind == understand.Command && understoodRefused(c, res.Command):
+	case res.Kind == understand.Command && (!unmasked || understoodRefused(c, res.Command)):
 		outcome = "refused"
 	case (res.Kind == understand.Action || res.Kind == understand.Topic) && !s.knownToModel(ctx, c, res):
 		outcome = "refused"
@@ -216,7 +263,7 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 		}
 		return true, c.say(ctx, s, whatsapp.SafeText(res.Reply)+"\n\n"+c.t("wa.not_understood_help"))
 	}
-	if understoodRefused(c, res.Command) {
+	if !unmasked || understoodRefused(c, res.Command) {
 		return false, nil
 	}
 	if understoodAtOnce(res.Command) {
@@ -261,14 +308,14 @@ func (s *Server) modelAnswer(ctx context.Context, c *chat, text, question string
 	}
 	defer release()
 	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, nil, info)
-	res = unmaskResult(masked, res)
+	res, unmasked := unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):
 		outcome = "unparseable"
 	case err != nil:
 		outcome, errText = "error", err.Error()
-	case res.Kind != understand.Command || understoodRefused(c, res.Command):
+	case res.Kind != understand.Command || !unmasked || understoodRefused(c, res.Command):
 		outcome = "refused"
 	}
 	s.recordModelCall(ctx, c, "understand", "answer", model, resp, outcome, errText)
