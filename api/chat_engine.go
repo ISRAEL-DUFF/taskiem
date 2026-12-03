@@ -1179,6 +1179,14 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 				out[key] = mine[key]
 			}
 		}(fl.Key)
+		if !reads && fl.Kind != "choice" && an != nil && strings.ContainsAny(said, "0123456789[") && !groundText(an, said) {
+			// Free words with a number the message does not hold (an
+			// order's number, a note with an amount or an account): never
+			// the model's own, asked instead. Words may be the model's
+			// ("wetin be mama number": phone).
+			refused = append(refused, fl.Key)
+			continue
+		}
 		if !reads || fd.Kind == understanding.KindPurpose || fd.Kind == understanding.KindChoice {
 			out[fl.Key] = said
 			continue
