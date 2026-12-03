@@ -3,75 +3,89 @@
   "suite": "evals/understanding",
   "provider": "fake",
   "model": "recorded",
-  "cases": 313,
+  "cases": 336,
   "rules": {
     "account_number": {
       "precision": 1,
-      "recall": 0.996268656716418,
-      "right": 267,
-      "read": 267,
-      "there": 268
+      "recall": 0.9964912280701754,
+      "right": 284,
+      "read": 284,
+      "there": 285
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 113,
-      "read": 113,
-      "there": 113
+      "right": 118,
+      "read": 118,
+      "there": 118
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 262,
-      "read": 262,
-      "there": 262
+      "right": 274,
+      "read": 274,
+      "there": 274
     },
     "name": {
       "precision": 1,
-      "recall": 0.9923371647509579,
-      "right": 259,
-      "read": 259,
-      "there": 261
+      "recall": 0.9927007299270073,
+      "right": 272,
+      "read": 272,
+      "there": 274
+    },
+    "purpose": {
+      "precision": 0.9166666666666666,
+      "recall": 0.9166666666666666,
+      "right": 11,
+      "read": 12,
+      "there": 12
     }
   },
   "final": {
     "account_number": {
       "precision": 1,
       "recall": 1,
-      "right": 268,
-      "read": 268,
-      "there": 268
+      "right": 285,
+      "read": 285,
+      "there": 285
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 113,
-      "read": 113,
-      "there": 113
+      "right": 118,
+      "read": 118,
+      "there": 118
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 262,
-      "read": 262,
-      "there": 262
+      "right": 274,
+      "read": 274,
+      "there": 274
     },
     "name": {
       "precision": 1,
       "recall": 1,
-      "right": 261,
-      "read": 261,
-      "there": 261
+      "right": 274,
+      "read": 274,
+      "there": 274
+    },
+    "purpose": {
+      "precision": 0.9166666666666666,
+      "recall": 0.9166666666666666,
+      "right": 11,
+      "read": 12,
+      "there": 12
     }
   },
   "rules_false_accounts": 0,
   "final_false_accounts": 0,
-  "model_calls": 6,
+  "model_calls": 8,
   "refused": 4,
   "errors": 0,
   "usage": {
-    "input_tokens": 1713,
-    "output_tokens": 175,
+    "input_tokens": 2268,
+    "output_tokens": 189,
     "cache_creation_tokens": 0,
     "cache_read_tokens": 0
   },
@@ -2991,8 +3005,8 @@
       "tags": [
         "mfb"
       ],
-      "rules": true,
-      "final": true
+      "rules": false,
+      "final": false
     },
     {
       "id": "mfb-not-4",
@@ -3016,6 +3030,242 @@
       "tags": [
         "mfb",
         "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-mask-wide-gaps",
+      "tags": [
+        "one-line",
+        "typo",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-acct-spaced-dashes",
+      "tags": [
+        "one-line",
+        "labelled",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-figure-next-line",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-naira-thousands-apart",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-naira-word-thousands-apart",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-iuc",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-smartcard",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-phone-no-zero",
+      "tags": [
+        "negative",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-phone-no-zero-after-account",
+      "tags": [
+        "one-line",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-access-word",
+      "tags": [
+        "one-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-union-word",
+      "tags": [
+        "one-line",
+        "mfb",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "rv-plain-unity-road",
+      "tags": [
+        "one-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "rv-plain-monie-slang",
+      "tags": [
+        "one-line",
+        "pidgin",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-carbon-copy",
+      "tags": [
+        "one-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-bank-own-line",
+      "tags": [
+        "multi-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-bank-label",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-wallet-phone",
+      "tags": [
+        "one-line",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-234-then-account",
+      "tags": [
+        "one-line",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-ref-234",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-session-234",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-naira-three-decimals",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-comma-point-millions",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-single-digits",
+      "tags": [
+        "negative",
+        "holdout"
       ],
       "rules": true,
       "final": true

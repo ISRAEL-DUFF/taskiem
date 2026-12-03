@@ -33,6 +33,8 @@ var refWords = set(
 	"booking", "code", "token", "meter", "policy", "waybill", "id", "otp", "pin", "serial", "bvn", "nin", "tin", "rc", "plate", "imei",
 	"customer", "member", "membership", "matric", "registration", "reg", "voucher", "coupon", "batch", "trx", "tx", "sku", "awb", "rrr",
 	"verification", "confirmation", "case", "complaint", "parcel", "shipment", "consignment",
+	// A pay-TV card, an electricity meter: their numbers are not accounts.
+	"iuc", "smartcard", "card", "decoder", "dstv", "gotv", "startimes", "prepaid", "postpaid",
 )
 
 // refJoins may come between a reference word and its number: "Order no:

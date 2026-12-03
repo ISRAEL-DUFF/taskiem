@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/israel-duff/taskiem/engine/ai"
 )
@@ -364,5 +365,107 @@ func TestAskModel(t *testing.T) {
 		if got := ReadPayment(text, Options{}).AskModel; got != want {
 			t.Errorf("%q: ask model %v, want %v", text, got, want)
 		}
+	}
+}
+
+// Every long number is hidden from the model, however it is spaced, and
+// only it: a figure on the next line, or after the account, stays.
+func TestMask(t *testing.T) {
+	placeholder := regexp.MustCompile(`\[(NUMBER|PHONE)_\d+( \(\d+ digits\))?\]`)
+	long := regexp.MustCompile(`\d(?:[\s\-]*\d){7,}`)
+	for text, want := range map[string]string{
+		"send 012  345  6789 zenit unity Chidi 5k": "send [NUMBER_1 (10 digits)] zenit unity Chidi 5k",
+		"Acct 0123 - 456 - 789":                    "Acct [NUMBER_1 (10 digits)]",
+		"Acct: 0123456789\n45000\nGTB":             "Acct: [NUMBER_1 (10 digits)]\n45000\nGTB",
+		"Chidi Okeke GTB 0123456789 5000":          "Chidi Okeke GTB [NUMBER_1 (10 digits)] 5000",
+		"call +234 803 123 4567 or 0123456789":     "call [PHONE_1] or [NUMBER_1 (10 digits)]",
+		"pay Chidi 20k, his number is 8031234567":  "pay Chidi 20k, his number is [PHONE_1]",
+		"ref 2347012345678":                        "ref [NUMBER_1 (13 digits)]",
+		"pay ₦45,000,000 to 0123456789":            "pay ₦45,000,000 to [NUMBER_1 (10 digits)]",
+	} {
+		a := Read(text, Options{})
+		m := a.Mask()
+		if m.Text != want {
+			t.Errorf("%q masked %q, want %q", text, m.Text, want)
+		}
+		if rest := placeholder.ReplaceAllString(m.Text, ""); long.MatchString(strings.ReplaceAll(rest, "45,000,000", "")) {
+			t.Errorf("%q: a long number left in %q", text, m.Text)
+		}
+		if got := m.Unmask(m.Text); digitsIn(got) != digitsIn(a.Text) {
+			t.Errorf("%q: unmasked %q", text, got)
+		}
+	}
+}
+
+// A model's value is the message's only when the message holds it as it
+// is: a bank it names (a short one not one letter off another word), a
+// number written whole, money it says.
+func TestGroundingStrict(t *testing.T) {
+	for _, c := range []struct {
+		text, field, said string
+		ok                bool
+	}{
+		{"pay 0123456789 Chidi", "bank", "Opay", false},              // "pay" is not OPay
+		{"pay 0123456789 Kudi Ade", "bank", "Kuda", false},           // nor "Kudi" Kuda
+		{"pay 0123456789 Chidi Zenith", "bank", "Zenith Bank", true}, // named
+		{"pay 0123456789 Chidi Sterlng", "bank", "Sterling", true},   // a long name misspelt
+		{"my number is 08031234567, pay 0123456789 gtb 5k", "account_number", "0803123456", false},
+		{"my number is 08031234567, pay 0123456789 gtb 5k", "account_number", "0123456789", true},
+		{"pay 0123456789 5000 gtb", "account_number", "1234567895", false}, // across two numbers
+		{"room 2026, pay 0123456789 gtb Ada", "amount", "2026", false},
+		{"room 2026, pay 0123456789 gtb Ada 5k", "amount", "5k", true},
+	} {
+		a := Read(c.text, Options{})
+		var fd Field
+		for _, f := range PayAccount.Fields {
+			if f.Name == c.field {
+				fd = f
+			}
+		}
+		if _, ok := a.Check(fd, c.said); ok != c.ok {
+			t.Errorf("%q: %s %q held %v, want %v", c.text, c.field, c.said, ok, c.ok)
+		}
+	}
+}
+
+// In a list to pay, a line's one figure besides its account is its
+// amount; two figures, or a message that is not a list, none.
+func TestListAmounts(t *testing.T) {
+	for _, c := range []struct {
+		text   string
+		paying bool
+		kobo   int64
+	}{
+		{"Chidi Okeke GTB 0123456789 5000", true, 500000},
+		{"Chidi Okeke GTB 0123456789 ₦ 20 000", true, 2000000},
+		{"Chidi Okeke GTB 0123456789 5000 2000", true, 0},
+		{"Chidi Okeke GTB 0123456789 5000", false, 0},
+		{"Chidi Okeke GTB 0123456789 5 bags", true, 0},
+	} {
+		if got := Read(c.text, Options{Paying: c.paying}).Fill(PayAccount).Values["amount"].Kobo; got != c.kobo {
+			t.Errorf("%q (paying %v): amount %d, want %d", c.text, c.paying, got, c.kobo)
+		}
+	}
+}
+
+// A message is cut at MaxText without cutting a letter in half, and a
+// long run of digits and dashes is read in one pass.
+func TestCutAndLongRuns(t *testing.T) {
+	s := strings.Repeat("a", MaxText-1) + "₦5"
+	if got := Cut(s); len(got) != MaxText-1 || !utf8.ValidString(got) {
+		t.Errorf("cut to %d bytes, valid %v", len(got), utf8.ValidString(got))
+	}
+	if got := Read(s, Options{}).Text; !utf8.ValidString(got) {
+		t.Error("read text is not valid UTF-8")
+	}
+	start := time.Now()
+	for range 5 {
+		Read(strings.Repeat("1-", MaxText/2), Options{}).Fill(PayAccount)
+	}
+	if d := time.Since(start) / 5; d > 100*time.Millisecond {
+		t.Errorf("a long run of digits and dashes took %v to read", d)
+	}
+	if r := ReadPayment("1 1 1 1 1 1 1 1 1 1", Options{}); r.Found {
+		t.Errorf("ten single digits read as an account: %+v", r)
 	}
 }

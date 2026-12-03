@@ -23,6 +23,7 @@ package understanding
 import (
 	"slices"
 	"time"
+	"unicode/utf8"
 )
 
 // Kind is what an entity is.
@@ -134,11 +135,22 @@ type Analysis struct {
 	used []bool // tokens explained by an entity, a label or a filler word
 }
 
+// Cut is text cut to MaxText bytes, at the start of a letter: a letter
+// written in more than one byte (₦, an accent) is not cut in half.
+func Cut(text string) string {
+	if len(text) <= MaxText {
+		return text
+	}
+	n := MaxText
+	for n > 0 && !utf8.RuneStart(text[n]) {
+		n--
+	}
+	return text[:n]
+}
+
 // Read reads text for every kind of entity.
 func Read(text string, opt Options) *Analysis {
-	if len(text) > MaxText {
-		text = text[:MaxText]
-	}
+	text = Cut(text)
 	if opt.Now.IsZero() {
 		opt.Now = time.Now()
 	}

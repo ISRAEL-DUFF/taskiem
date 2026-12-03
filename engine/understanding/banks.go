@@ -53,7 +53,7 @@ var Directory = []Bank{
 	{Name: "Keystone Bank", Codes: []string{"082"}, CBN: "082", Names: []string{"keystone bank", "keystone"}, Plain: []string{"keystone"}},
 	{Name: "Kuda Microfinance Bank", Codes: []string{"090267"}, CBN: "50211", Names: []string{"kuda microfinance bank", "kuda bank", "kuda mfb", "kuda"}},
 	{Name: "Lotus Bank", Codes: []string{"000029"}, CBN: "303", Names: []string{"lotus bank"}},
-	{Name: "Moniepoint Microfinance Bank", Codes: []string{"090405"}, CBN: "50515", Names: []string{"moniepoint microfinance bank", "moniepoint mfb", "moniepoint", "monie point", "moniepoint bank", "monie"}},
+	{Name: "Moniepoint Microfinance Bank", Codes: []string{"090405"}, CBN: "50515", Names: []string{"moniepoint microfinance bank", "moniepoint mfb", "moniepoint", "monie point", "moniepoint bank", "monie"}, Plain: []string{"monie"}},
 	{Name: "OPay Digital Services Limited", Codes: []string{"100004", "305"}, Names: []string{"opay digital services", "opay", "o-pay", "paycom"}},
 	{Name: "Optimus Bank", Codes: []string{"000036"}, CBN: "107", Names: []string{"optimus bank", "optimus"}},
 	{Name: "PalmPay Limited", Codes: []string{"100033"}, Names: []string{"palmpay", "palm pay", "palm-pay"}},
@@ -93,6 +93,40 @@ var Directory = []Bank{
 	{Name: "FSDH Merchant Bank", Codes: []string{"400001"}, Names: []string{"fsdh merchant bank", "fsdh"}},
 	{Name: "Coronation Merchant Bank", Codes: []string{"060001"}, Names: []string{"coronation merchant bank", "coronation"}},
 	{Name: "Nova Merchant Bank", Codes: []string{"060003"}, Names: []string{"nova merchant bank", "nova bank"}},
+}
+
+// phoneWallets are the wallets that number a person's account by their
+// phone without its 0: a phone written beside one may be the account
+// (readWalletAccount).
+var phoneWallets = set("OPay Digital Services Limited", "PalmPay Limited", "Moniepoint Microfinance Bank", "Paga")
+
+// knownWord reports whether a folded word is one the readers know for
+// something else (a word of paying, a filler word, a reference's, a
+// phone's, a unit, a title, a name): a bank's name is never read
+// misspelt from it ("smartcard" is not SmartCash, "pay" is not OPay).
+func knownWord(w string) bool {
+	if c, ok := shorthand[w]; ok {
+		w = c
+	}
+	return names[w] || filler[w] || notNameWords[w] || refWords[w] || actionWords[w] || phoneWords[w] || unitWords[w] ||
+		titles[w] || businessWords[w] || accountWords[w]
+}
+
+// lineIs reports whether the tokens from i to end (not counting end) are
+// all the words of their line: a bank on a line of its own.
+func (a *Analysis) lineIs(i, end int) bool {
+	toks := a.doc.toks
+	for k := i - 1; k >= 0 && toks[k].line == toks[i].line; k-- {
+		if toks[k].typ != tPunct {
+			return false
+		}
+	}
+	for k := end; k < len(toks) && toks[k].line == toks[i].line; k++ {
+		if toks[k].typ != tPunct {
+			return false
+		}
+	}
+	return true
 }
 
 // bankTails are words after a bank's name that belong to it ("Access Bank
@@ -279,7 +313,13 @@ func (a *Analysis) bankAt(d *directory, i int) (Entity, int, bool) {
 			continue
 		}
 		joined := strings.Join(w, "")
-		if len(joined) < 5 || !isLetters(joined) || n == 1 && (names[joined] || filler[joined] || notNameWords[joined]) {
+		if len(joined) < 5 || !isLetters(joined) || n == 1 && knownWord(joined) {
+			continue
+		}
+		// Two words written together: the first a word of its own ("frist
+		// bank", not "d monie"), the second one of a bank's ("bank") or a
+		// word the readers do not know ("smart card" is not SmartCash).
+		if n == 2 && (len(w[0]) < 3 || knownWord(w[0]) || knownWord(w[1]) && !bankTails[w[1]]) {
 			continue
 		}
 		_, cue := a.cueAt(i, i+n)
@@ -319,8 +359,14 @@ func (a *Analysis) byName(d *directory, i, size int, hits []bankName) (Entity, b
 		conf := 0.95
 		followed := next < len(toks) && toks[next].line == toks[i].line && bankTails[toks[next].canon]
 		switch {
+		case bn.plain && !followed && !a.besideAccount(i, next) && !a.lineIs(i, next) && !labelBefore(a.doc, i, bankLabels):
+			// "access", "union", "carbon", "monie": everyday words too.
+			// Not beside "Bank", the account number or a bank's label, nor
+			// a line of its own, it is the word ("I dont have access",
+			// "union dues", "Unity road"): read below the bar, so it does
+			// not fill the bank.
+			conf = 0.45
 		case bn.plain && !followed:
-			// "access", "union": everyday words too.
 			conf = 0.75
 		case len(bn.joined) <= 3 && !followed && bn.joined != "gtb" && bn.joined != "uba" && bn.joined != "fbn" && bn.joined != "vfd" && bn.joined != "scb":
 			conf = 0.8

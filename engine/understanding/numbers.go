@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -33,34 +34,97 @@ func (a *Analysis) readEmails() {
 var phoneRe = regexp.MustCompile(`(?:\+\s?234|\b234)[\s.\-]?(?:\(0\)[\s.\-]?)?[789][01]\d(?:[\s.\-]?\d){7}\b|\(?\b0[789][01]\d\)?(?:[\s.\-]?\d){7}\b`)
 
 func (a *Analysis) readPhones() {
+	toks := a.doc.toks
 	for _, m := range phoneRe.FindAllStringIndex(a.Text, -1) {
 		raw := a.Text[m[0]:m[1]]
-		if strings.Contains(raw, "\n") {
-			continue
-		}
-		typed := strings.NewReplacer("(", "", ")", "").Replace(raw)
-		if !strings.HasPrefix(strings.TrimSpace(typed), "+") && strings.HasPrefix(digitsIn(typed), phonenum.DefaultCountry) && len(digitsIn(typed)) == 13 {
-			// "234 803 123 4567" in a message: the country's code without
-			// its plus (sign-in asks for the plus; a message does not).
-			typed = "+" + strings.TrimSpace(typed)
-		}
-		p, err := phonenum.Normalise(typed)
-		if err != nil {
+		i := a.tokenAt(m[0])
+		if strings.Contains(raw, "\n") || i < 0 {
 			continue
 		}
 		// A phone is not stuck to more digits: "080312345678" is not one.
 		if m[1] < len(a.Text) && a.Text[m[1]] >= '0' && a.Text[m[1]] <= '9' {
 			continue
 		}
+		typed := strings.NewReplacer("(", "", ")", "").Replace(raw)
+		if !strings.HasPrefix(strings.TrimSpace(typed), "+") && strings.HasPrefix(digitsIn(typed), phonenum.DefaultCountry) && len(digitsIn(typed)) == 13 {
+			// "234 803 123 4567" in a message: the country's code without
+			// its plus (sign-in asks for the plus; a message does not).
+			// Not after a word that says reference ("ref 2347012345678",
+			// "session id 234…"): such numbers can start as a phone does.
+			if refBefore(a.doc, i) {
+				a.markSpan(m[0], m[1])
+				a.add(Entity{Kind: KindRef, Value: digitsIn(raw), Span: Span{m[0], m[1]}, Line: toks[i].line, Confidence: 0.9, How: "label"})
+				continue
+			}
+			// "pay 234 7012345678 opay": ten digits written whole after
+			// "234" are an account's (a wallet's account is the phone
+			// without its 0); the "234" is set aside, not read as money.
+			if toks[i].text == phonenum.DefaultCountry && i+1 < len(toks) && toks[i+1].typ == tNum && len(toks[i+1].text) == 10 && !toks[i+1].glued {
+				a.used[i] = true
+				continue
+			}
+			typed = "+" + strings.TrimSpace(typed)
+		}
+		p, err := phonenum.Normalise(typed)
+		if err != nil {
+			continue
+		}
 		a.markSpan(m[0], m[1])
-		a.add(Entity{Kind: KindPhone, Value: p, Span: Span{m[0], m[1]}, Line: strings.Count(a.Text[:m[0]], "\n"), Confidence: 0.9, How: "pattern"})
+		a.add(Entity{Kind: KindPhone, Value: p, Span: Span{m[0], m[1]}, Line: toks[i].line, Confidence: 0.9, How: "pattern"})
 	}
 }
 
+// phoneShaped reports whether ten digits are a Nigerian mobile number
+// written without its 0 ("8031234567").
+func phoneShaped(digits string) bool {
+	return len(digits) == 10 && allDigits(digits) && (digits[0] >= '7' && digits[0] <= '9') && (digits[1] == '0' || digits[1] == '1')
+}
+
+// phoneWords say a number is a phone: "call me on 8031234567", "his
+// number is …", "WhatsApp: …".
+var phoneWords = set("call", "phone", "tel", "telephone", "whatsapp", "line", "mobile", "cell", "contact", "sms", "text", "ring", "dial", "fone")
+
+// phoneBefore reports whether a word among the four before token i on its
+// line says the number is a phone. "Number" says so too, unless a word
+// before it says what number ("account number", "order number").
+func phoneBefore(d *doc, i int) bool {
+	seen := 0
+	for j := i - 1; j >= 0 && d.toks[j].line == d.toks[i].line; j-- {
+		t := d.toks[j]
+		if t.typ == tPunct {
+			continue
+		}
+		if seen++; seen > 4 || t.typ != tWord {
+			return false
+		}
+		if phoneWords[t.canon] {
+			return true
+		}
+		if t.canon == "number" {
+			if j > 0 && d.toks[j-1].line == t.line && (accountWords[d.toks[j-1].canon] || refWords[d.toks[j-1].canon] || bankTails[d.toks[j-1].canon]) {
+				return false
+			}
+			return true
+		}
+		if accountWords[t.canon] {
+			return false
+		}
+	}
+	return false
+}
+
+// phoneAfter: "8031234567 is my number", "8031234567 (WhatsApp)".
+func phoneAfter(d *doc, i int) bool {
+	return wordAfter(d, i, phoneWords) || wordAfter(d, i, numberWord)
+}
+
+var numberWord = set("number")
+
 // markSpan marks the tokens inside a span as explained.
 func (a *Analysis) markSpan(start, end int) {
-	for i, t := range a.doc.toks {
-		if t.start >= start && t.end <= end {
+	toks := a.doc.toks
+	for i := sort.Search(len(toks), func(k int) bool { return toks[k].start >= start }); i < len(toks) && toks[i].start < end; i++ {
+		if toks[i].end <= end {
 			a.used[i] = true
 		}
 	}
@@ -127,10 +191,18 @@ func (a *Analysis) readAccounts() {
 				s++
 				continue
 			}
-			first, last := run[s], run[e-1]
+			group := run[s:e]
+			// Ten digits in many groups are an account only as people
+			// group one, in twos and more ("01 23 45 67 89"), or in three
+			// groups at most: "1 1 1 1 1 1 1 1 1 1" is not one.
+			if len(group) > 3 && slices.ContainsFunc(group, func(k int) bool { return len(toks[k].text) < 2 }) {
+				s++
+				continue
+			}
+			first, last := group[0], group[len(group)-1]
 			s = e
 			digits := ""
-			for _, k := range run[slices.Index(run, first) : slices.Index(run, last)+1] {
+			for _, k := range group {
 				digits += toks[k].text
 			}
 			span := Span{toks[first].start, toks[last].end}
@@ -151,6 +223,17 @@ func (a *Analysis) readAccounts() {
 				}
 				a.add(Entity{Kind: KindRef, Value: digits, Span: span, Line: line, Confidence: 0.9, How: "label"})
 				continue
+			}
+			// "call me on 8031234567", "his number is 8031234567": a phone
+			// written without its 0, not an account.
+			if phoneShaped(digits) && (phoneBefore(a.doc, first) || phoneAfter(a.doc, last)) {
+				if p, err := phonenum.Normalise("0" + digits); err == nil {
+					for k := first; k <= last; k++ {
+						a.used[k] = true
+					}
+					a.add(Entity{Kind: KindPhone, Value: p, Span: span, Line: line, Confidence: 0.8, How: "label"})
+					continue
+				}
 			}
 			conf, how := 0.45, "context"
 			if accountNear(a.doc, first, line) || accountAfter(a.doc, last) {
@@ -194,6 +277,38 @@ func (a *Analysis) readAccounts() {
 			a.add(Entity{Kind: KindAccount, Value: digits, Span: span, Line: line, Confidence: conf, How: how})
 		}
 	}
+	a.readWalletAccount(banks)
+}
+
+// readWalletAccount reads a wallet's account written as its holder's
+// phone ("Palmpay 08031234567 Chidi Okeke"): such wallets (phoneWallets)
+// number an account by the phone without its 0. When one is named, on the
+// phone's line or next to it, and no account was read, the one phone
+// there is read as the account, in doubt (How "wallet"); never a phone a
+// word says is one ("call me on 0803…").
+func (a *Analysis) readWalletAccount(banks []Entity) {
+	for _, e := range a.Entities {
+		if e.Kind == KindAccount && e.Confidence >= minField {
+			return
+		}
+	}
+	var found []Entity
+	for _, p := range a.All(KindPhone) {
+		if !strings.HasPrefix(p.Value, "+234") || len(p.Value) != 14 {
+			continue
+		}
+		if i := a.tokenAt(p.Span.Start); i >= 0 && (phoneBefore(a.doc, i) || refBefore(a.doc, i)) {
+			continue
+		}
+		if slices.ContainsFunc(banks, func(b Entity) bool { return phoneWallets[b.Value] && abs(b.Line-p.Line) <= 1 }) {
+			found = append(found, p)
+		}
+	}
+	if len(found) != 1 {
+		return
+	}
+	p := found[0]
+	a.add(Entity{Kind: KindAccount, Value: p.Value[4:], Text: p.Text, Span: p.Span, Line: p.Line, Confidence: 0.6, How: "wallet"})
 }
 
 // refBefore reports whether a word just before token i says the number is
@@ -214,9 +329,12 @@ func refBefore(d *doc, i int) bool {
 	return false
 }
 
-// accountNear reports whether a word on the number's line before it, or
-// the line above, says it is an account.
+// accountNear reports whether a word among the few before the number on
+// its line, or the line above, says it is an account. Only a few: a word
+// far back on a long line is about something else ("pay Chidi 20k, and
+// call me on 8031234567").
 func accountNear(d *doc, i, line int) bool {
+	seen := 0
 	for j := i - 1; j >= 0; j-- {
 		t := d.toks[j]
 		if t.line < line-1 {
@@ -229,6 +347,12 @@ func accountNear(d *doc, i, line int) bool {
 				return true
 			}
 			continue
+		}
+		if t.typ == tPunct {
+			continue
+		}
+		if seen++; seen > 4 {
+			return false
 		}
 		if accountWords[t.canon] {
 			return true
@@ -291,23 +415,68 @@ var (
 		"l", "ml", "x", "times", "people", "persons", "pairs", "dozen", "crates", "crate", "tins", "tin", "packs", "pack", "plates", "plate",
 		"am", "pm", "percent", "st", "nd", "rd", "th")
 	thousandsRe = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d{1,2})?$|^\d+(\.\d{1,2})?$`)
+	// commaPointRe is a figure with a comma for its decimal point ("1,5m",
+	// "2,5k"): read so only before k or m, where it cannot be thousands.
+	commaPointRe = regexp.MustCompile(`^\d{1,3},\d{1,2}$`)
 )
 
 // readAmounts finds money. Each is kept with how sure it is: a bare number
 // with nothing saying it is money is kept at 0.25, for a model's answer to
-// be checked against, never read as an amount by itself.
+// be checked against, never read as an amount by itself. In a list to pay
+// (Options.Paying), the one figure of a line that is not its account is
+// its amount ("Chidi Okeke GTB 0123456789 5000").
 func (a *Analysis) readAmounts() {
 	toks := a.doc.toks
+	type bareFigure struct{ entity, start, end int }
+	var bare []bareFigure
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
-		if t.typ != tNum || a.used[i] || !thousandsRe.MatchString(t.text) {
+		if t.typ != tNum || a.used[i] {
 			continue
 		}
-		v, err := strconv.ParseFloat(strings.ReplaceAll(t.text, ",", ""), 64)
+		figure := t.text
+		if commaPointRe.MatchString(figure) && i+1 < len(toks) && toks[i+1].glued && (toks[i+1].fold == "k" || toks[i+1].fold == "m") {
+			figure = strings.Replace(figure, ",", ".", 1)
+		}
+		// A currency before it: "₦45,000", "N45000", "NGN 5,000", "#8000".
+		currency := false
+		if i > 0 && toks[i-1].line == t.line && !a.used[i-1] {
+			p := toks[i-1]
+			currency = p.text == "₦" || p.typ == tWord && currencyWords[p.fold] || p.text == "#" && !refBefore(a.doc, i-1)
+		}
+		if !thousandsRe.MatchString(figure) {
+			// "N45,000.555" is not money Taskiem can pay, but its "N" is a
+			// currency all the same: never a name.
+			if currency && t.glued {
+				a.used[i-1] = true
+			}
+			continue
+		}
+		// "₦ 45 000", "45 000 naira": the thousands written apart, read
+		// as one figure after a currency or before one, on its line.
+		last := i
+		if allDigits(figure) && len(figure) <= 3 {
+			j := i
+			for j+1 < len(toks) && toks[j+1].line == t.line && toks[j+1].typ == tNum && len(toks[j+1].text) == 3 && allDigits(toks[j+1].text) &&
+				!a.used[j+1] && a.Text[toks[j].end:toks[j+1].start] == " " {
+				j++
+			}
+			if j > i {
+				n := j + 1
+				after := n < len(toks) && toks[n].line == t.line && (toks[n].typ == tWord && (toks[n].fold == "naira" || toks[n].fold == "ngn") || toks[n].text == "/")
+				if currency || after {
+					for k := i + 1; k <= j; k++ {
+						figure += toks[k].text
+					}
+					last = j
+				}
+			}
+		}
+		v, err := strconv.ParseFloat(strings.ReplaceAll(figure, ",", ""), 64)
 		if err != nil || v <= 0 {
 			continue
 		}
-		start, end := i, i
+		start, end := i, last
 		conf, how := 0.25, "bare"
 		// A code: stuck to a word or a dash after a word ("INV-2291").
 		if i > 0 && t.glued && toks[i-1].typ == tWord && !currencyWords[toks[i-1].fold] {
@@ -316,22 +485,18 @@ func (a *Analysis) readAmounts() {
 		if i > 1 && t.glued && toks[i-1].text == "-" && toks[i-1].glued && toks[i-2].typ == tWord {
 			continue
 		}
-		// A currency before it: "₦45,000", "N45000", "NGN 5,000", "#8000".
-		if i > 0 && toks[i-1].line == t.line && !a.used[i-1] {
-			p := toks[i-1]
-			if p.text == "₦" || p.typ == tWord && currencyWords[p.fold] || p.text == "#" && !refBefore(a.doc, i-1) {
-				start, conf, how = i-1, 0.9, "currency"
-			}
+		if currency {
+			start, conf, how = i-1, 0.9, "currency"
 		}
 		// A multiplier after it: "45k", "1.2m", "45 thousand".
-		if i+1 < len(toks) && toks[i+1].line == t.line && toks[i+1].typ == tWord {
-			n := toks[i+1]
+		if last+1 < len(toks) && toks[last+1].line == t.line && toks[last+1].typ == tWord {
+			n := toks[last+1]
 			if m, ok := gluedMultipliers[n.fold]; ok && n.glued || !n.glued && spacedMultipliers[n.fold] > 0 {
 				if !ok {
 					m = spacedMultipliers[n.fold]
 				}
 				v *= m
-				end = i + 1
+				end = last + 1
 				conf = math.Max(conf, 0.85)
 				if how == "bare" {
 					how = "shorthand"
@@ -359,9 +524,9 @@ func (a *Analysis) readAmounts() {
 			switch {
 			case labelBefore(a.doc, i, amountLabels):
 				conf, how = 0.85, "label"
-			case actionBefore(a.doc, i) && (len(strings.ReplaceAll(t.text, ",", "")) >= 3 || strings.Contains(t.text, ",")):
+			case actionBefore(a.doc, i) && (len(strings.ReplaceAll(figure, ",", "")) >= 3 || strings.Contains(figure, ",")):
 				conf, how = 0.6, "context"
-			case strings.Contains(t.text, ","):
+			case strings.Contains(figure, ","):
 				conf = 0.5
 			}
 		} else if labelBefore(a.doc, start, amountLabels) {
@@ -377,7 +542,30 @@ func (a *Analysis) readAmounts() {
 			}
 		}
 		a.add(Entity{Kind: KindAmount, Value: strconv.FormatInt(kobo, 10), Kobo: kobo, Span: Span{toks[start].start, toks[end].end}, Line: t.line, Confidence: conf, How: how})
+		if how == "bare" && len(digitsIn(figure)) >= 3 {
+			bare = append(bare, bareFigure{len(a.Entities) - 1, start, end})
+		}
 		i = end
+	}
+	if !a.opt.Paying {
+		return
+	}
+	// A list to pay: of a line's figures, the one bare figure of three
+	// digits or more is its amount, when nothing else on the line is.
+	figures := map[int]int{} // per line, its money and its bare figures
+	for _, x := range a.Entities {
+		if x.Kind == KindAmount && (x.Confidence >= minField || x.How == "bare" && len(digitsIn(x.Text)) >= 3) {
+			figures[x.Line]++
+		}
+	}
+	for _, f := range bare {
+		if figures[a.Entities[f.entity].Line] != 1 {
+			continue
+		}
+		a.Entities[f.entity].Confidence, a.Entities[f.entity].How = 0.6, "list"
+		for k := f.start; k <= f.end; k++ {
+			a.used[k] = true
+		}
 	}
 }
 
@@ -473,10 +661,10 @@ func (a *Analysis) payAmount(skip ...string) (Entity, bool) {
 
 // tokenAt is the token starting at byte off, or -1.
 func (a *Analysis) tokenAt(off int) int {
-	for i, t := range a.doc.toks {
-		if t.start == off {
-			return i
-		}
+	toks := a.doc.toks
+	i := sort.Search(len(toks), func(k int) bool { return toks[k].start >= off })
+	if i < len(toks) && toks[i].start == off {
+		return i
 	}
 	return -1
 }

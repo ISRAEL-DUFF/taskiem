@@ -85,9 +85,7 @@ func (s *Server) readPayment(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "too_many", "Too many messages read just now: wait a minute."))
 		return
 	}
-	if len(in.Text) > understanding.MaxText {
-		in.Text = in.Text[:understanding.MaxText]
-	}
+	in.Text = understanding.Cut(in.Text)
 	// After the limit and the cut: only what is read is put right.
 	if in.From == "photo" {
 		in.Text = saved.PhotoText(in.Text)
@@ -127,6 +125,11 @@ func (s *Server) readPayment(w http.ResponseWriter, r *http.Request) {
 	bank := rd.Values["bank"]
 	out := payReading{Found: true, AccountNumber: number, BankName: bank.Value, AmountKobo: rd.Values["amount"].Kobo, Name: rd.Get("name"),
 		Purpose: rd.Get("purpose"), Confidence: rd.Confidence, Missing: rd.Missing, Unsure: rd.Unsure, ReadBy: rd.By}
+	// A wallet's account read from the phone written beside it ("Palmpay
+	// 08031234567"): likely, not sure, so the sheet asks to check it.
+	if rd.Values["account_number"].How == "wallet" && !slices.Contains(out.Unsure, "account_number") {
+		out.Unsure = append(slices.Clone(out.Unsure), "account_number")
+	}
 	// The Pay sheet's "What is it for?", when the words name one of its
 	// choices ("for stock" is stock bought); never "other" by itself.
 	if out.Purpose != "" {

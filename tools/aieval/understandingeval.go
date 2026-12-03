@@ -102,6 +102,9 @@ func scoreFields(s understanding.Scores) UnderstandingFields {
 func allRight(c understanding.Case, r understanding.Reading) bool {
 	got, want := understanding.Got(r), c.Wanted()
 	for _, f := range understanding.Fields {
+		if !c.Scored(f) {
+			continue
+		}
 		if !strings.EqualFold(strings.Join(strings.Fields(got[f]), " "), strings.Join(strings.Fields(want[f]), " ")) {
 			return false
 		}

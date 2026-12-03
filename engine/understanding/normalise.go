@@ -54,14 +54,29 @@ type doc struct {
 	lines int
 }
 
-var tokenRe = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|\d+(?:[.,]\d+)*|[\p{L}\p{M}]+(?:['/\-][\p{L}\p{M}]+)*|\S`)
+// tokenRe cuts the words. An email's parts are bounded (64 letters before
+// the @, as an address may have): unbounded, each token of a long run of
+// digits and dashes ("1-1-1-…") was read to its end in search of an @.
+var tokenRe = regexp.MustCompile(`[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}|\d+(?:[.,]\d+)*|[\p{L}\p{M}]+(?:['/\-][\p{L}\p{M}]+)*|\S`)
+
+// tokenNoEmailRe is tokenRe for words with no @ in them.
+var tokenNoEmailRe = regexp.MustCompile(`\d+(?:[.,]\d+)*|[\p{L}\p{M}]+(?:['/\-][\p{L}\p{M}]+)*|\S`)
 
 func tokenise(text string) *doc {
 	d := &doc{text: text}
 	prevEnd := -1
-	for _, m := range tokenRe.FindAllStringIndex(text, -1) {
+	// Lines are counted as the tokens go, from the token before, so a
+	// long message is not counted again for each token.
+	line, counted := 0, 0
+	re := tokenRe
+	if !strings.Contains(text, "@") {
+		re = tokenNoEmailRe
+	}
+	for _, m := range re.FindAllStringIndex(text, -1) {
 		t := token{text: text[m[0]:m[1]], start: m[0], end: m[1]}
-		t.line = strings.Count(text[:m[0]], "\n")
+		line += strings.Count(text[counted:m[0]], "\n")
+		counted = m[0]
+		t.line = line
 		switch c := t.text[0]; {
 		case strings.Contains(t.text, "@") && len(t.text) > 3:
 			t.typ = tEmail

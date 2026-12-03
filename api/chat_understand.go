@@ -25,8 +25,35 @@ import (
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
+
+// maskForModel is a message as the model is shown it: its long numbers
+// (account numbers, phones, references) hidden behind placeholders, as
+// the understanding engine hides them (docs/spec/understanding.md,
+// Privacy). pii.Redact, which every model call still passes through, does
+// not hide an account number.
+func maskForModel(text string) understanding.Masked {
+	return understanding.Read(text, understanding.Options{}).Mask()
+}
+
+// unmaskResult puts the digits back where the model's answer copies a
+// placeholder, so its values are checked against the message as written.
+func unmaskResult(m understanding.Masked, res understand.Result) understand.Result {
+	if len(m.Numbers) == 0 {
+		return res
+	}
+	res.Command, res.Reply = m.Unmask(res.Command), m.Unmask(res.Reply)
+	if res.Values != nil {
+		values := make(map[string]string, len(res.Values))
+		for k, v := range res.Values {
+			values[k] = m.Unmask(v)
+		}
+		res.Values = values
+	}
+	return res
+}
 
 // understandPerHour bounds the model's help per chat.
 const understandPerHour = 30
@@ -120,12 +147,16 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
-	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(text, commands, tools, info, 0).Estimate(), chatAIReservation)
+	// The model reads the message with its numbers hidden; what it gives
+	// back is read against the message as written.
+	masked := maskForModel(text)
+	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, tools, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return false, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
-	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, text, commands, tools, info)
+	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, tools, info)
+	res = unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):
@@ -223,12 +254,14 @@ func (s *Server) modelAnswer(ctx context.Context, c *chat, text, question string
 	commands := "The person was just asked this question, and their message answers it:\n<question>\n" + question + "\n</question>\n" +
 		"Its answers, as commands (write the one the message means, in this shape, in English):\n- " + strings.Join(answers, "\n- ") +
 		"\nIf the message is not an answer to the question, answer cannot."
-	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(text, commands, nil, info, 0).Estimate(), chatAIReservation)
+	masked := maskForModel(text)
+	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, nil, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return ""
 	}
 	defer release()
-	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, text, commands, nil, info)
+	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, nil, info)
+	res = unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):

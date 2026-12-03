@@ -839,15 +839,26 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 		// Each line read by the understanding engine, as a line of a list
 		// to pay: ten digits on it are its account unless a word says they
 		// are a reference.
-		rd := understanding.ReadPayment(l, understanding.Options{Paying: true})
+		an := understanding.Read(l, understanding.Options{Paying: true})
+		rd := an.Fill(understanding.PayAccount)
 		number := rd.Get("account_number")
 		bank := rd.Get("bank")
 		if number == "" {
-			for _, run := range append(strings.Fields(l), payDigitRun.FindAllString(l, -1)...) {
-				if n, err := saved.AccountNumber(run); err == nil {
-					number, bank = n, saved.BankNamed(l)
-					break
+			// Ten digits the engine did not take: never those it read as a
+			// reference or a phone ("Invoice no 1234567890").
+			var notAccount []string
+			for _, e := range an.Entities {
+				if e.Kind == understanding.KindRef || e.Kind == understanding.KindPhone {
+					notAccount = append(notAccount, digitsOnly(e.Text))
 				}
+			}
+			for _, run := range append(strings.Fields(l), payDigitRun.FindAllString(l, -1)...) {
+				n, err := saved.AccountNumber(run)
+				if err != nil || slices.ContainsFunc(notAccount, func(d string) bool { return strings.Contains(d, n) }) {
+					continue
+				}
+				number, bank = n, saved.BankNamed(l)
+				break
 			}
 		}
 		if number == "" {
@@ -856,7 +867,13 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 			continue
 		}
 		bl.AccountNumber, bl.BankName, bl.Name = number, bank, rd.Get("name")
-		bl.AmountKobo = readPayAmount(l, number)
+		// The amount as the engine read the line (in a list, its one
+		// figure besides the account is its amount: "Chidi GTB 0123456789
+		// 5000"), else as a message says it.
+		bl.AmountKobo = rd.Values["amount"].Kobo
+		if bl.AmountKobo == 0 || rd.Get("account_number") != number {
+			bl.AmountKobo = readPayAmount(l, number)
+		}
 		if bl.Name == "" {
 			bl.Name = lineName(l, number)
 		}

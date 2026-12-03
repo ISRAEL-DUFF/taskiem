@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/ai"
@@ -26,9 +27,6 @@ import (
 // ErrUnusable means the model's answer could not be used.
 var ErrUnusable = errors.New("understanding: the model's answer was not usable")
 
-// maskRe is a long number: eight digits or more, spaced or dashed.
-var maskRe = regexp.MustCompile(`\+?\d(?:[\s\-]?\d){7,}`)
-
 // Masked is a message with its long numbers hidden, and what each
 // placeholder stands for.
 type Masked struct {
@@ -36,33 +34,134 @@ type Masked struct {
 	Numbers map[string]string // placeholder → digits
 }
 
-// Mask hides the long numbers in the analysis's text.
+// moneyShapeRe is money written with commas between its thousands
+// ("45,000,000.00"): a figure, not a number to hide.
+var moneyShapeRe = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d+)?$`)
+
+// longNumber is a long number of the message: where it is, its digits,
+// and whether it is a phone.
+type longNumber struct {
+	span   Span
+	digits string
+	phone  bool
+}
+
+// longNumbers are the message's long numbers, in the order written: every
+// account number, phone and reference the readers found, and every other
+// run of digits of eight or more, spaced or dashed as an account number
+// may be ("012  345  6789", "0123 - 456 - 789"), on one line and between
+// tokens, so a figure on the next line ("45000") stays apart. Mask hides
+// them and Check holds a number to them.
+func (a *Analysis) longNumbers() []longNumber {
+	toks := a.doc.toks
+	inEntity := make([]bool, len(toks))
+	var spans []longNumber
+	for _, e := range a.Entities {
+		if e.Kind != KindAccount && e.Kind != KindPhone && e.Kind != KindRef {
+			continue
+		}
+		spans = append(spans, longNumber{span: e.Span, phone: e.Kind == KindPhone})
+		for i := sort.Search(len(toks), func(k int) bool { return toks[k].start >= e.Span.Start }); i < len(toks) && toks[i].start < e.Span.End; i++ {
+			inEntity[i] = true
+		}
+	}
+	// The other runs of digits, as digitRuns joins them.
+	var run []int
+	digits := 0
+	flush := func() {
+		if len(run) > 0 && digits >= 8 {
+			spans = append(spans, longNumber{span: Span{toks[run[0]].start, toks[run[len(run)-1]].end}})
+		}
+		run, digits = nil, 0
+	}
+	for i, t := range toks {
+		if inEntity[i] || t.typ != tNum {
+			if !(t.text == "-" && len(run) > 0) {
+				flush()
+			}
+			continue
+		}
+		if !allDigits(t.text) {
+			// "0803.123.4567", "1234567890.5": one token; money written
+			// with commas ("45,000,000") is money, not hidden.
+			flush()
+			if d := digitsIn(t.text); len(d) >= 8 && !moneyShapeRe.MatchString(t.text) {
+				spans = append(spans, longNumber{span: Span{t.start, t.end}})
+			}
+			continue
+		}
+		if len(run) > 0 {
+			last := toks[run[len(run)-1]]
+			between := a.Text[last.end:t.start]
+			if t.line != last.line || len(between) > 3 || strings.Trim(between, " -") != "" {
+				flush()
+			}
+		}
+		run = append(run, i)
+		digits += len(t.text)
+	}
+	flush()
+	// In the order written, a plus before a number taken with it, and
+	// numbers over each other joined (a wallet's account is its phone).
+	for k := range spans {
+		if s := spans[k].span.Start; s > 0 && a.Text[s-1] == '+' {
+			spans[k].span.Start--
+		}
+	}
+	slices.SortFunc(spans, func(x, y longNumber) int { return x.span.Start - y.span.Start })
+	var out []longNumber
+	for _, s := range spans {
+		if n := len(out); n > 0 && s.span.Start < out[n-1].span.End {
+			out[n-1].span.End = max(out[n-1].span.End, s.span.End)
+			out[n-1].phone = out[n-1].phone || s.phone
+			continue
+		}
+		out = append(out, s)
+	}
+	for k := range out {
+		raw := a.Text[out[k].span.Start:out[k].span.End]
+		out[k].digits = digitsIn(raw)
+		out[k].phone = out[k].phone || strings.HasPrefix(raw, "+")
+	}
+	return out
+}
+
+// Mask hides the long numbers in the analysis's text (longNumbers).
 func (a *Analysis) Mask() Masked {
 	m := Masked{Numbers: map[string]string{}}
 	seen := map[string]string{}
-	phones := map[string]bool{}
-	for _, e := range a.All(KindPhone) {
-		phones[digitsIn(e.Text)] = true
-	}
 	n, p := 0, 0
-	m.Text = maskRe.ReplaceAllStringFunc(a.Text, func(s string) string {
-		d := digitsIn(s)
-		if ph, ok := seen[d]; ok {
-			return ph
+	var b strings.Builder
+	at := 0
+	for _, x := range a.longNumbers() {
+		ph, ok := seen[x.digits]
+		if !ok {
+			if x.phone {
+				p++
+				ph = fmt.Sprintf("[PHONE_%d]", p)
+			} else {
+				n++
+				ph = fmt.Sprintf("[NUMBER_%d (%d digits)]", n, len(x.digits))
+			}
+			seen[x.digits] = ph
+			m.Numbers[ph] = x.digits
 		}
-		var ph string
-		if phones[d] || strings.HasPrefix(s, "+") {
-			p++
-			ph = fmt.Sprintf("[PHONE_%d]", p)
-		} else {
-			n++
-			ph = fmt.Sprintf("[NUMBER_%d (%d digits)]", n, len(d))
-		}
-		seen[d] = ph
-		m.Numbers[ph] = d
-		return ph
-	})
+		b.WriteString(a.Text[at:x.span.Start])
+		b.WriteString(ph)
+		at = x.span.End
+	}
+	b.WriteString(a.Text[at:])
+	m.Text = b.String()
 	return m
+}
+
+// Unmask puts the digits back in place of the placeholders in s (a
+// model's answer, read from the masked message).
+func (m Masked) Unmask(s string) string {
+	for ph, d := range m.Numbers {
+		s = strings.ReplaceAll(s, ph, d)
+	}
+	return s
 }
 
 func digitsIn(s string) string {
@@ -307,9 +406,12 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 				return model(d, e.Text, e.Span)
 			}
 		}
-		// Ten digits the rules did not believe (no word said account).
-		if i := strings.Index(a.Text, d); i >= 0 {
-			return model(d, d, Span{i, i + len(d)})
+		// Ten digits the rules did not believe: one of the message's long
+		// numbers whole, not ten digits inside a longer one (a phone's).
+		for _, x := range a.longNumbers() {
+			if x.digits == d && !x.phone {
+				return model(d, a.Text[x.span.Start:x.span.End], x.span)
+			}
 		}
 		return Value{}, false
 	case KindBank:
@@ -326,7 +428,10 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 				return v, true
 			}
 		}
-		if sp, ok := a.findWords(said, 1); ok {
+		// Or written in the message as the model wrote it, a misspelling
+		// only of a long name: a short one a letter off is another word
+		// ("pay" is not OPay, "Kudi" is not Kuda).
+		if sp, ok := a.findWordsMin(said, 1, 6); ok {
 			v, _ := model(e.Value, a.Text[sp.Start:sp.End], sp)
 			v.Code, v.Listed = e.Code, e.Listed
 			return v, true
@@ -358,6 +463,13 @@ func (a *Analysis) check(fd Field, said string, m Masked) (Value, bool) {
 			}
 		}
 		for _, e := range a.All(KindAmount) {
+			// Money as the message says it, or a figure after a word of
+			// paying: never any number ("room 2026" is not ₦2,026).
+			if e.Confidence < minField {
+				if i := a.tokenAt(e.Span.Start); i < 0 || !actionBefore(a.doc, i) {
+					continue
+				}
+			}
 			if want > 0 && e.Kobo == want {
 				v, _ := model(e.Value, e.Text, e.Span)
 				v.Kobo = e.Kobo
@@ -430,9 +542,21 @@ func (a *Analysis) Check(fd Field, said string) (Value, bool) {
 	if said == "" || len([]rune(said)) > 200 {
 		return Value{}, false
 	}
+	// A number is the message's when it is one of its long numbers whole,
+	// however spaced, or an account read from it: not digits run across
+	// two numbers, or cut from a longer one.
 	m := Masked{Numbers: map[string]string{}}
-	if d := digitsIn(said); len(d) >= 8 && strings.Contains(digitsIn(a.Text), d) {
-		m.Numbers[said] = d
+	if d := digitsIn(said); len(d) >= 8 {
+		for _, x := range a.longNumbers() {
+			if x.digits == d {
+				m.Numbers[said] = d
+			}
+		}
+		for _, e := range a.All(KindAccount) {
+			if e.Value == d {
+				m.Numbers[said] = d
+			}
+		}
 	}
 	return a.check(fd, said, m)
 }
@@ -441,6 +565,12 @@ func (a *Analysis) Check(fd Field, said string) (Value, bool) {
 // each other, case and accents aside; with fuzz, a word may be that many
 // letters off (a misspelt bank).
 func (a *Analysis) findWords(s string, fuzz int) (Span, bool) {
+	return a.findWordsMin(s, fuzz, 4)
+}
+
+// findWordsMin is findWords, a word misspelt only when it has minLen
+// letters or more.
+func (a *Analysis) findWordsMin(s string, fuzz, minLen int) (Span, bool) {
 	want := tokenise(clean(s)).toks
 	var ws []token
 	for _, t := range want {
@@ -465,7 +595,7 @@ func (a *Analysis) findWords(s string, fuzz int) (Span, bool) {
 			if t.fold == w.fold {
 				continue
 			}
-			if fuzz == 0 || len(w.fold) < 4 || editDistance(t.fold, w.fold, fuzz) > fuzz {
+			if fuzz == 0 || len(w.fold) < minLen || len(t.fold) < minLen || editDistance(t.fold, w.fold, fuzz) > fuzz {
 				ok = false
 				break
 			}
