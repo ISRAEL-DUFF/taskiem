@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"math/big"
 	"strconv"
@@ -238,6 +236,11 @@ type StudentTerm struct {
 	Prev        *StudentLink   `json:"prev"`
 	Next        *StudentLink   `json:"next"`
 	Session     *SessionResult `json:"session"`
+	// Traits are the school's ratings; MayEdit is whether the viewer may
+	// type the record (R4); Done is whether it is all filled in.
+	Traits  []string `json:"traits"`
+	MayEdit bool     `json:"may_edit"`
+	Done    bool     `json:"done"`
 }
 
 // StudentTermOf is one student's term in a class, for those who see the
@@ -272,23 +275,25 @@ func (s *Schools) StudentTermOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 	if c.cs.ClassTeacher != nil {
 		out.Record.ClassTeacher = c.cs.ClassTeacher.Name
 	}
-	var raw []byte
-	err = tx.QueryRow(ctx, `SELECT days_present, days_open, teacher_comment, ratings FROM school_student_terms WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`,
-		tenant, c.term.ID, student).Scan(&out.Record.DaysPresent, &out.Record.DaysOpen, &out.Record.Comment, &raw)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	recs, err := loadRecords(ctx, tx, tenant, c.term.ID, c.ids())
+	if err != nil {
 		return out, err
 	}
+	r := recs[student]
+	out.Record.DaysPresent, out.Record.DaysOpen, out.Record.Comment = r.daysPresent, r.daysOpen, r.comment
+	if out.Record.DaysOpen == nil {
+		// The class's days open, when this student's record has none.
+		out.Record.DaysOpen = classDaysOpen(recs)
+	}
 	out.Record.Ratings = []Rating{}
-	got := map[string]int{}
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &got); err != nil {
-			return out, err
+	for _, t := range c.setup.Ratings {
+		if n, ok := r.ratings[t]; ok {
+			out.Record.Ratings = append(out.Record.Ratings, Rating{t, n})
 		}
 	}
-	for _, r := range c.setup.Ratings {
-		if n, ok := got[r]; ok {
-			out.Record.Ratings = append(out.Record.Ratings, Rating{r, n})
-		}
+	out.Traits, out.MayEdit, out.Done = c.setup.Ratings, c.mayEditRecords(v), r.done(c.setup.Ratings)
+	if out.Traits == nil {
+		out.Traits = []string{}
 	}
 	if out.Session, err = s.sessionOf(ctx, tx, tenant, c, student); err != nil {
 		return out, err

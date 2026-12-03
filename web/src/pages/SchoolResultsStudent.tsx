@@ -4,11 +4,13 @@
 // in the class), what their term record holds, and at the session's last
 // term the session's figures. For those who see the whole class. On a
 // phone the subjects are rows instead of a table.
-import { Link, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, PageHeader, Skeleton, useLoad } from "../ui";
 import { AreaOff } from "./Schools";
+import { RecordModal } from "./SchoolResultsRecords";
 import {
   bestSubject,
   namesLine,
@@ -29,6 +31,9 @@ export function SchoolResultsStudent() {
   const { me } = useAuth();
   const base = `/v1/schools/results/terms/${term}/classes/${classID}`;
   const page = useLoad(() => get<StudentTerm>(`${base}/students/${student}`), [base, student]);
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [changing, setChanging] = useState(false);
   if (!me?.schools) return <AreaOff title="Results" />;
   const x = page.data;
   const back = `/schools/results/${term}/${classID}`;
@@ -46,6 +51,12 @@ export function SchoolResultsStudent() {
   }
   const st = x.result;
   const s = x.session;
+  // Opened from the student before's "Save and go to".
+  const editing = x.may_edit && (changing || params.get("change") === "1") && x.result.student_id === student;
+  const close = () => {
+    setChanging(false);
+    if (params.has("change")) setParams({}, { replace: true });
+  };
   const rec = x.record;
   const days = rec.days_present != null ? `${rec.days_present} of ${rec.days_open ?? "—"}` : "";
   const missed = st.subjects.filter((v) => v.missed_exam);
@@ -250,16 +261,25 @@ export function SchoolResultsStudent() {
       )}
 
       <section className="card" aria-labelledby="student-record">
-        <h2 id="student-record">Attendance, comments and ratings</h2>
+        <div className="results-head">
+          <h2 id="student-record">Attendance, comments and ratings</h2>
+          {x.may_edit && (
+            <button type="button" onClick={() => setChanging(true)} data-testid="record-change">
+              Change<span className="sr-only"> {st.name}'s attendance, comment and ratings</span>
+            </button>
+          )}
+        </div>
         <dl className="sheet-plan student-record">
           <dt>Days present</dt>
-          <dd>{days ? `${days} days open` : "Not given yet"}</dd>
+          <dd data-testid="student-days">{days ? `${days} days open` : "Not given yet"}</dd>
           <dt>Class teacher's comment</dt>
           <dd data-testid="student-comment">{rec.comment ? `${rec.comment}${rec.class_teacher ? ` (${rec.class_teacher})` : ""}` : "None yet"}</dd>
-          {rec.ratings.length > 0 && (
+          {x.traits.length > 0 && (
             <>
               <dt>Ratings</dt>
-              <dd>{rec.ratings.map((r) => `${r.name} ${r.value}`).join(" · ")}</dd>
+              <dd data-testid="student-ratings">
+                {rec.ratings.length ? rec.ratings.map((r) => `${r.name} ${r.value}`).join(" · ") : "None yet"}
+              </dd>
             </>
           )}
           <dt>Grading</dt>
@@ -270,6 +290,21 @@ export function SchoolResultsStudent() {
           <dd>Typed when the class is checked</dd>
         </dl>
       </section>
+      {editing && (
+        <RecordModal
+          key={st.student_id}
+          x={x}
+          onClose={close}
+          onSaved={(next) => {
+            setChanging(false);
+            if (next && x.next) navigate(`/schools/results/${term}/${classID}/${x.next.id}?change=1`);
+            else {
+              close();
+              page.reload();
+            }
+          }}
+        />
+      )}
     </>
   );
 }

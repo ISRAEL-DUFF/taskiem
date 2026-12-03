@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -155,5 +155,39 @@ describe("worked-out results (R3)", () => {
     expect(scoresLine(maths, assessments)).toBe("CA1 8 · CA2 9 · CA3 10 · Exam 51");
     expect(scoresLine(sci, assessments)).toBe("CA1 6 · CA2 7 · CA3 – · Exam ABS");
     expect(scaleLine([{ from: 70, to: 100, grade: "A", word: "Excellent" }, { from: 0, to: 69, grade: "F", word: "Fail" }])).toBe("A 70–100 · F 0–69");
+  });
+});
+
+describe("comments, attendance and ratings", () => {
+  it("words how much is filled in and the scale", () => {
+    expect(filledLine({ students: 32, days: 32, comments: 18, ratings: 18, done: 18, traits: 4 })).toBe("Days present: 32 of 32 · comments: 18 of 32 · ratings: 18 of 32");
+    expect(filledLine({ students: 3, days: 1, comments: 0, ratings: 0, done: 0, traits: 0 })).toBe("Days present: 1 of 3 · comments: 0 of 3");
+    expect(ratingScale()).toBe("1 Poor · 2 Fair · 3 Good · 4 Very good · 5 Excellent");
+    expect(ratingScale(true)).toBe("1 Poor · 3 Good · 5 Excellent");
+    expect(saveWords(0)).toBe("Save");
+    expect(saveWords(1)).toBe("Save 1 change");
+    expect(saveWords(3)).toBe("Save 3 changes");
+  });
+  it("checks days present", () => {
+    expect(daysOf("")).toBeNull();
+    expect(daysOf(" 58 ")).toBe(58);
+    expect(daysOf("5.5")).toBeUndefined();
+    expect(daysProblem("63", 62)).toBe("Only 62 days open");
+    expect(daysProblem("62", 62)).toBe("");
+    expect(daysProblem("x", 62)).toBe("Type a whole number of days");
+    expect(daysProblem("", null)).toBe("");
+    expect(missedWords(47, 62)).toBe("missed 15 days");
+    expect(missedWords(58, 62)).toBe("");
+    expect(missedWords(null, 62)).toBe("");
+  });
+  it("tells a changed record, a done one, and sends it", () => {
+    const d = draftOf({ days_present: 58, comment: "Good", ratings: { Punctuality: 5 } });
+    expect(d).toEqual({ days: "58", comment: "Good", ratings: { Punctuality: 5 } });
+    expect(sameDraft(d, { ...d, comment: " Good " })).toBe(true);
+    expect(sameDraft(d, { ...d, ratings: { Punctuality: 5, Neatness: 0 } })).toBe(true);
+    expect(sameDraft(d, { ...d, ratings: { Punctuality: 4 } })).toBe(false);
+    expect(draftDone(d, ["Punctuality"])).toBe(true);
+    expect(draftDone(d, ["Punctuality", "Neatness"])).toBe(false);
+    expect(editOf("s1", { days: "", comment: " Fine ", ratings: { Punctuality: 0, Neatness: 3 } })).toEqual({ student_id: "s1", days_present: null, comment: "Fine", ratings: { Neatness: 3 } });
   });
 });

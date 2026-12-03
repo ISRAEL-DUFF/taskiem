@@ -300,6 +300,11 @@ export interface StudentTerm {
   positions: boolean;
   missed_exam_counts: MissedExam;
   record: { days_present: number | null; days_open: number | null; comment: string; class_teacher: string; ratings: { name: string; value: number }[] };
+  /** The school's ratings, in order. */
+  traits: string[];
+  /** Whether the viewer may type the record (the class teacher, and those who set results up). */
+  may_edit: boolean;
+  done: boolean;
   prev: { id: string; name: string } | null;
   next: { id: string; name: string } | null;
   session: {
@@ -325,6 +330,9 @@ export interface ClassResult {
   /** class: the whole class; subjects: a subject teacher's own subjects only. */
   view: "class" | "subjects";
   results: ClassScores;
+  /** How much of the comments, attendance and ratings are in (null for a subject teacher). */
+  records: RecordCounts | null;
+  may_edit_records: boolean;
 }
 
 export interface SheetProblem {
@@ -489,3 +497,118 @@ export function studentSub(st: StudentResult): string {
 
 /** The grading scale in a line: "A 70–100 · B 60–69 …". */
 export const scaleLine = (scale: ResultsBand[]) => scale.map((b) => `${b.grade} ${b.from}–${b.to}`).join(" · ");
+
+// --- comments, attendance and ratings (R4) ---
+
+export interface RecordCounts {
+  students: number;
+  days: number;
+  comments: number;
+  ratings: number;
+  done: number;
+  traits: number;
+}
+
+export interface StudentRecord {
+  student_id: string;
+  name: string;
+  admission_number: string;
+  average: number | null;
+  position?: number;
+  days_present: number | null;
+  comment: string;
+  ratings: Record<string, number>;
+  done: boolean;
+}
+
+export interface ClassRecords {
+  term: ResultTerm;
+  class_id: string;
+  class: string;
+  class_teacher: string;
+  traits: string[];
+  days_open: number | null;
+  filled: RecordCounts;
+  students: StudentRecord[];
+}
+
+export interface SavedRecords {
+  class_id: string;
+  class: string;
+  students: number;
+  days_open: number | null;
+  filled: RecordCounts;
+}
+
+export const MAX_COMMENT = 500;
+export const RATING_WORDS = ["Poor", "Fair", "Good", "Very good", "Excellent"] as const;
+
+/** "1 Poor · 2 Fair · 3 Good · 4 Very good · 5 Excellent". */
+export function ratingScale(short = false): string {
+  return RATING_WORDS.map((w, i) => `${i + 1} ${w}`)
+    .filter((_, i) => !short || i % 2 === 0)
+    .join(" · ");
+}
+
+/** "Days present: 32 of 32 · comments: 18 of 32 · ratings: 18 of 32". */
+export function filledLine(n: RecordCounts): string {
+  const parts = [`Days present: ${n.days} of ${n.students}`, `comments: ${n.comments} of ${n.students}`];
+  if (n.traits > 0) parts.push(`ratings: ${n.ratings} of ${n.students}`);
+  return parts.join(" · ");
+}
+
+/** A record as typed on the page: days present as typed, the comment, the ratings. */
+export interface RecordDraft {
+  days: string;
+  comment: string;
+  ratings: Record<string, number>;
+}
+
+export function draftOf(r: { days_present: number | null; comment: string; ratings: Record<string, number> }): RecordDraft {
+  return { days: r.days_present == null ? "" : String(r.days_present), comment: r.comment, ratings: { ...r.ratings } };
+}
+
+export function sameDraft(a: RecordDraft, b: RecordDraft): boolean {
+  const ka = Object.keys(a.ratings).filter((k) => a.ratings[k]);
+  const kb = Object.keys(b.ratings).filter((k) => b.ratings[k]);
+  return a.days.trim() === b.days.trim() && a.comment.trim() === b.comment.trim() && ka.length === kb.length && ka.every((k) => a.ratings[k] === b.ratings[k]);
+}
+
+/** Whether a draft has everything: days present, a comment and every trait rated. */
+export function draftDone(d: RecordDraft, traits: string[]): boolean {
+  return d.days.trim() !== "" && d.comment.trim() !== "" && traits.every((t) => !!d.ratings[t]);
+}
+
+/** Days present as typed: a whole number, or null when blank; undefined when not one. */
+export function daysOf(s: string): number | null | undefined {
+  const t = s.trim();
+  if (t === "") return null;
+  return /^\d{1,3}$/.test(t) ? Number(t) : undefined;
+}
+
+/** What is wrong with days present as typed, or "". */
+export function daysProblem(s: string, open: number | null): string {
+  const n = daysOf(s);
+  if (n === undefined) return "Type a whole number of days";
+  if (n != null && open != null && n > open) return `Only ${open} days open`;
+  return "";
+}
+
+/** A draft as the API takes it. */
+export function editOf(id: string, d: RecordDraft) {
+  const ratings: Record<string, number> = {};
+  for (const [k, v] of Object.entries(d.ratings)) if (v) ratings[k] = v;
+  return { student_id: id, days_present: daysOf(d.days) ?? null, comment: d.comment.trim(), ratings };
+}
+
+/** "Save 3 changes". */
+export function saveWords(n: number): string {
+  return n === 0 ? "Save" : `Save ${n} change${n === 1 ? "" : "s"}`;
+}
+
+/** "missed 15 days", when a student missed many (a fifth or more of the days open). */
+export function missedWords(days: number | null | undefined, open: number | null): string {
+  if (days == null || open == null || open <= 0) return "";
+  const missed = open - days;
+  return missed > 0 && missed * 5 >= open ? `missed ${missed} day${missed === 1 ? "" : "s"}` : "";
+}

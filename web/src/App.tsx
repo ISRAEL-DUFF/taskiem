@@ -139,6 +139,7 @@ import { SchoolOverviewPage } from "./pages/SchoolOverview";
 import { SchoolResultsSetup } from "./pages/SchoolResultsSetup";
 import { SchoolResultsClass, SchoolResultsList } from "./pages/SchoolResults";
 import { SchoolResultsStudent } from "./pages/SchoolResultsStudent";
+import { SchoolResultsRecords } from "./pages/SchoolResultsRecords";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
@@ -1024,6 +1025,7 @@ function SignedIn() {
                   <Route path="/schools/results" element={<SchoolResultsList />} />
                   <Route path="/schools/results/setup" element={<SchoolResultsSetup />} />
                   <Route path="/schools/results/:term/:class" element={<SchoolResultsClass />} />
+                  <Route path="/schools/results/:term/:class/records" element={<SchoolResultsRecords />} />
                   <Route path="/schools/results/:term/:class/:student" element={<SchoolResultsStudent />} />
                   <Route
                     path="/schools/sessions/:id/promotion"

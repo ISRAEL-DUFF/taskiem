@@ -19,6 +19,7 @@ import {
   absentLine,
   base64Of,
   classLine,
+  filledLine,
   namesLine,
   num,
   ordinal,
@@ -360,6 +361,22 @@ function StudentsCard({ c }: { c: ClassResult }) {
         <h2 id="results-students">Students</h2>
         <input type="search" className="results-find" aria-label="Find a student" placeholder="Find a student" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
+      {c.records && c.may_edit_records && (
+        <div className="record-strip" data-testid="records-strip">
+          <div>
+            <p className="record-strip-title">{c.records.traits > 0 ? "Comments, attendance and ratings" : "Comments and attendance"}</p>
+            <p className="hint" data-testid="records-line">
+              {filledLine(c.records)}
+            </p>
+            <div className="record-progress" role="progressbar" aria-label="Filled in" aria-valuemin={0} aria-valuemax={c.records.students} aria-valuenow={c.records.done}>
+              <span style={{ width: `${c.records.students ? (100 * c.records.done) / c.records.students : 0}%` }} />
+            </div>
+          </div>
+          <Link className="button primary" to={`/schools/results/${c.term.id}/${c.class_id}/records`}>
+            Fill in for the class
+          </Link>
+        </div>
+      )}
       {shown.length === 0 ? (
         <p className="hint">No student in {c.class} matches “{q}”.</p>
       ) : (

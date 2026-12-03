@@ -4027,6 +4027,132 @@ paths:
                 $ref: '#/components/schemas/StudentTerm'
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/records:
+    get:
+      operationId: getClassRecords
+      tags:
+      - Schools
+      summary: A class's comments, attendance and ratings
+      description: Every student of the class this term, in the class page's order, with their days present, the class teacher's comment and ratings; the class's days open and how much is filled in. For the class teacher and school.results.manage (403 for anyone else).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class's records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassRecords'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putClassRecords
+      tags:
+      - Schools
+      summary: Save a class's comments, attendance and ratings
+      description: The class's days open (set on every student's record) and the students changed, each replaced as given (ratings left out are cleared). Days present can't be more than the days open; comments are up to 500 characters; ratings are the school's, 1 to 5. Nothing is saved when anything is wrong (400). For the class teacher and school.results.manage. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassRecordsEdit'
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecords'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/students/{student}:
+    put:
+      operationId: putStudentRecord
+      tags:
+      - Schools
+      summary: Save one student's comment, attendance and ratings
+      description: Replaces the student's days present, class teacher's comment and ratings for the term (ratings left out are cleared). days_open, when given, is this student's own; otherwise their record's or the class's is kept. For their class teacher and school.results.manage. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                days_present:
+                  type: ['integer', 'null']
+                  minimum: 0
+                days_open:
+                  type: ['integer', 'null']
+                  minimum: 1
+                  maximum: 366
+                comment:
+                  type: string
+                  maxLength: 500
+                ratings:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                    minimum: 1
+                    maximum: 5
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecords'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/terms/{term}/classes/{class}/template:
     get:
       operationId: getResultsTemplate
@@ -51208,7 +51334,7 @@ components:
             $ref: '#/components/schemas/SubjectSummary'
     StudentTerm:
       type: object
-      required: [term, class_id, class, result, of, assessments, scale, pass_mark, positions, missed_exam_counts, record, prev, next, session]
+      required: [term, class_id, class, result, of, assessments, scale, pass_mark, positions, missed_exam_counts, record, prev, next, session, traits, may_edit, done]
       properties:
         term:
           $ref: '#/components/schemas/ResultTerm'
@@ -51322,6 +51448,132 @@ components:
                 type: integer
               of:
                 type: integer
+        traits:
+          type: array
+          items:
+            type: string
+          description: The school's ratings, in order
+        may_edit:
+          type: boolean
+          description: Whether the viewer may type this record (the class teacher and school.results.manage)
+        done:
+          type: boolean
+          description: Days present, a comment and every rating are in
+    RecordCounts:
+      type: object
+      required: [students, days, comments, ratings, done, traits]
+      properties:
+        students:
+          type: integer
+        days:
+          type: integer
+          description: With days present
+        comments:
+          type: integer
+        ratings:
+          type: integer
+          description: Rated on every trait
+        done:
+          type: integer
+          description: With all of these
+        traits:
+          type: integer
+          description: The ratings the school uses
+    ClassRecords:
+      type: object
+      required: [term, class_id, class, class_teacher, traits, days_open, filled, students]
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        class_teacher:
+          type: string
+        traits:
+          type: array
+          items:
+            type: string
+        days_open:
+          type: ['integer', 'null']
+        filled:
+          $ref: '#/components/schemas/RecordCounts'
+        students:
+          type: array
+          items:
+            type: object
+            required: [student_id, name, admission_number, average, days_present, comment, ratings, done]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              admission_number:
+                type: string
+              average:
+                type: ['number', 'null']
+              position:
+                type: integer
+              days_present:
+                type: ['integer', 'null']
+              comment:
+                type: string
+              ratings:
+                type: object
+                additionalProperties:
+                  type: integer
+              done:
+                type: boolean
+    ClassRecordsEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        days_open:
+          type: ['integer', 'null']
+          minimum: 1
+          maximum: 366
+        students:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [student_id]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              days_present:
+                type: ['integer', 'null']
+                minimum: 0
+              comment:
+                type: string
+                maxLength: 500
+              ratings:
+                type: object
+                additionalProperties:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+    SavedRecords:
+      type: object
+      required: [class_id, class, students, days_open, filled]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        students:
+          type: integer
+          description: Records changed
+        days_open:
+          type: ['integer', 'null']
+        filled:
+          $ref: '#/components/schemas/RecordCounts'
     StudentLink:
       type: object
       required: [id, name]
@@ -51345,7 +51597,16 @@ components:
       - may_upload_class
       - view
       - results
+      - records
+      - may_edit_records
       properties:
+        records:
+          description: How much of the comments, attendance and ratings are in; null for a subject teacher.
+          oneOf:
+          - $ref: '#/components/schemas/RecordCounts'
+          - type: 'null'
+        may_edit_records:
+          type: boolean
         term:
           $ref: '#/components/schemas/ResultTerm'
         class_id:

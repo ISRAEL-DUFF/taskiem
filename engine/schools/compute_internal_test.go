@@ -24,9 +24,9 @@ func TestWork(t *testing.T) {
 		return out
 	}
 	scores := termScores{
-		ada:  {maths: h(8, 9, 10, 51), eng: h(9, 8, 9, 60)},      // 78, 86: 82.0
-		bayo: {maths: h(10, 10, 10, 60), eng: h(9, 9, 9, 47)},    // 90, 74: 82.0, tied with Ada
-		chi:  {maths: h(5, 4, -1, 30), eng: h(7, 6, 8, -1)},      // 39 (CA3 blank: 0), English exam missed
+		ada:  {maths: h(8, 9, 10, 51), eng: h(9, 8, 9, 60)},       // 78, 86: 82.0
+		bayo: {maths: h(10, 10, 10, 60), eng: h(9, 9, 9, 47)},     // 90, 74: 82.0, tied with Ada
+		chi:  {maths: h(5, 4, -1, 30), eng: h(7, 6, 8, -1)},       // 39 (CA3 blank: 0), English exam missed
 		dayo: {maths: h(6.5, 7, 7, 49), eng: h(8, 7.25, 7, 41.5)}, // 69.5 (grades A), 63.75
 	}
 	setup := DefaultResultsSetup()

@@ -202,3 +202,111 @@ test("a class's score sheet is downloaded, checked and saved", async ({ page }) 
     expect(v2, describe(`results list (${scheme})`, v2)).toEqual([]);
   }
 });
+
+// Step R4 (docs/spec/school-results.md 7): comments, attendance and
+// ratings typed for the whole class (a table; one student at a time on a
+// phone) and for one student from their page, going on to the next.
+test("a class's comments, attendance and ratings are typed in Taskiem", async ({ page }) => {
+  test.setTimeout(180_000);
+  const email = `owner-${Date.now()}@recordsschool.test`;
+  const r = await page.request.post("/v1/signup", { ...h, data: { tenant: "Eze Records Academy", email, name: "Owner", password: PASSWORD } });
+  expect(r.status(), await r.text()).toBe(201);
+  expect((await page.request.put("/v1/settings/schools", { ...h, data: { enabled: true } })).ok()).toBeTruthy();
+  const cl = await page.request.post("/v1/schools/classes", { ...h, data: { name: "JSS 1", arm: "R", order: 7 } });
+  const classID = ((await cl.json()) as { id: string }).id;
+  const plan = await page.request.post("/v1/schools/students/import", { ...h, data: { csv: STUDENTS } });
+  expect((await page.request.post("/v1/schools/students/import", { ...h, data: { csv: STUDENTS, confirm: ((await plan.json()) as { hash: string }).hash } })).ok()).toBeTruthy();
+  const sess = await page.request.post("/v1/schools/sessions", { ...h, data: { label: "2026/2027" } });
+  const sessionID = ((await sess.json()) as { id: string }).id;
+  const term = await page.request.post(`/v1/schools/sessions/${sessionID}/terms`, { ...h, data: { name: "First term", starts_on: "2026-09-14", ends_on: "2026-12-11", fees_due_on: "2026-09-07" } });
+  const termID = ((await term.json()) as { id: string }).id;
+  expect((await page.request.post(`/v1/schools/terms/${termID}/start`, { ...h })).ok()).toBeTruthy();
+  const setup = (await (await page.request.get("/v1/schools/results/setup")).json()) as { defaults: Record<string, unknown> };
+  expect((await page.request.put("/v1/schools/results/setup", { ...h, data: { ...setup.defaults, ratings: ["Punctuality", "Neatness"] } })).ok()).toBeTruthy();
+  const sub = await page.request.post("/v1/schools/results/subjects", { ...h, data: { name: "Mathematics" } });
+  const subjectID = ((await sub.json()) as { id: string }).id;
+  expect((await page.request.put(`/v1/schools/results/classes/${classID}/subjects?session=${sessionID}`, { ...h, data: { class_teacher_user_id: null, subjects: [{ subject_id: subjectID, teacher_user_id: null }] } })).ok()).toBeTruthy();
+  const sheetPath = `/v1/schools/results/terms/${termID}/classes/${classID}/sheets`;
+  const sheet = Buffer.from("Admission no.,Name,Mathematics CA1,Mathematics CA2,Mathematics CA3,Mathematics Exam\nRES/001,Ada,8,9,10,60\nRES/002,Bayo,7,6,8,50\n").toString("base64");
+  const p = await page.request.post(sheetPath, { ...h, data: { file_name: "jss1r.csv", file: sheet } });
+  expect(p.ok(), await p.text()).toBeTruthy();
+  expect((await page.request.post(sheetPath, { ...h, data: { file_name: "jss1r.csv", file: sheet, confirm: ((await p.json()) as { hash: string }).hash } })).ok()).toBeTruthy();
+  const classURL = `/schools/results/${termID}/${classID}`;
+
+  // The class page: how much is in, and the way to fill it in.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(classURL);
+  await expect(page.getByTestId("records-line")).toHaveText("Days present: 0 of 2 · comments: 0 of 2 · ratings: 0 of 2");
+  await page.getByRole("link", { name: "Fill in for the class" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Comments, attendance and ratings" })).toBeVisible();
+  await expect(page.getByTestId("record-row")).toHaveCount(2);
+  await expect(page.getByTestId("record-row").nth(0)).toContainText("Ada Obi");
+
+  // The whole class at once: days present over days open is stopped.
+  await page.getByTestId("record-open").fill("62");
+  await page.getByLabel("Ada Obi: days present").fill("61");
+  await page.getByLabel("Ada Obi: class teacher's comment").fill("A brilliant term. Keep reaching higher.");
+  await page.getByLabel("Ada Obi: Punctuality").selectOption("5");
+  await page.getByLabel("Ada Obi: Neatness").selectOption("4");
+  await page.getByLabel("Bayo Ade: days present").fill("63");
+  await expect(page.getByRole("alert").filter({ hasText: "Bayo Ade: Only 62 days open" })).toBeVisible();
+  await expect(page.getByTestId("records-save")).toBeDisabled();
+  await page.getByLabel("Bayo Ade: days present").fill("47");
+  await expect(page.getByTestId("record-row").nth(1)).toContainText("missed 15 days");
+  await expect(page.getByTestId("records-save")).toHaveText("Save 3 changes");
+  await page.screenshot({ path: "test-results/records-class-light-1280.png", fullPage: true });
+  const v = await axe(page);
+  expect(v, describe("records class (light)", v)).toEqual([]);
+  await page.getByTestId("records-save").click();
+  await expect(page.getByTestId("records-save")).toHaveText("Saved");
+  await page.reload();
+  await expect(page.getByLabel("Ada Obi: class teacher's comment")).toHaveValue("A brilliant term. Keep reaching higher.");
+  await expect(page.getByLabel("Bayo Ade: days present")).toHaveValue("47");
+  await expect(page.getByTestId("record-open")).toHaveValue("62");
+
+  // One student from their page, then on to the next.
+  await page.goto(classURL);
+  await expect(page.getByTestId("records-line")).toHaveText("Days present: 2 of 2 · comments: 1 of 2 · ratings: 1 of 2");
+  await page.getByTestId("results-student").filter({ hasText: "Ada Obi" }).click();
+  await expect(page.getByTestId("student-days")).toHaveText("61 of 62 days open");
+  await expect(page.getByTestId("student-ratings")).toHaveText("Punctuality 5 · Neatness 4");
+  await page.getByTestId("record-change").click();
+  const box = page.getByRole("dialog");
+  await expect(box.getByTestId("record-comment")).toHaveValue("A brilliant term. Keep reaching higher.");
+  await expect(box.getByRole("group", { name: "Punctuality" }).getByRole("button", { name: "5" })).toHaveAttribute("aria-pressed", "true");
+  await box.getByRole("button", { name: "Save and go to Bayo Ade" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Bayo Ade" })).toBeVisible();
+  await expect(box).toBeVisible();
+  await expect(box.getByTestId("record-days")).toHaveValue("47");
+  await box.getByTestId("record-comment").fill("Can do better with more focus in class.");
+  await box.getByRole("group", { name: "Neatness" }).getByRole("button", { name: "3" }).click();
+  await page.screenshot({ path: "test-results/records-student-light-1280.png", fullPage: true });
+  const vm = await axe(page);
+  expect(vm, describe("records student modal (light)", vm)).toEqual([]);
+  await box.getByTestId("record-save").click();
+  await expect(box).toHaveCount(0);
+  await expect(page.getByTestId("student-comment")).toContainText("Can do better with more focus in class.");
+  await expect(page.getByTestId("student-ratings")).toHaveText("Neatness 3");
+
+  // On a phone, one student at a time, starting with the first not done.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto(`${classURL}/records`);
+  await expect(page.getByRole("heading", { level: 2, name: "Bayo Ade" })).toBeVisible();
+  await expect(page.getByTestId("record-done")).toHaveText("First term 2026/2027 · 1 of 2 done");
+  await page.getByRole("group", { name: "Bayo Ade: Punctuality" }).getByRole("button", { name: "4" }).click();
+  await expect(page.getByText("Done", { exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/records-class-dark-390.png", fullPage: true });
+  const vp = await axe(page);
+  expect(vp, describe("records phone (dark)", vp)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByTestId("record-next").click();
+  await expect(page.getByTestId("record-next")).toHaveText("Saved");
+  await page.getByTestId("record-prev").click();
+  await expect(page.getByRole("heading", { level: 2, name: "Ada Obi" })).toBeVisible();
+  await expect(page.getByTestId("record-next")).toContainText("Save, next: Bayo ›");
+  await page.goto(classURL);
+  await expect(page.getByTestId("records-line")).toHaveText("Days present: 2 of 2 · comments: 2 of 2 · ratings: 2 of 2");
+  await page.screenshot({ path: "test-results/records-strip-dark-390.png", fullPage: true });
+});

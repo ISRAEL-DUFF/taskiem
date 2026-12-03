@@ -82,6 +82,11 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	// Worked-out results (R3): one student's term, for those who see the whole class.
 	r.Get("/schools/results/terms/{term}/classes/{class}/students/{student}", s.getStudentTerm)
 	r.With(s.tenantWide).Post("/schools/results/terms/{term}/classes/{class}/sheets", s.postResultsSheet)
+	// Comments, attendance and ratings (R4): the class teacher and those
+	// who set results up.
+	r.Get("/schools/results/terms/{term}/classes/{class}/records", s.getClassRecords)
+	r.With(s.tenantWide).Put("/schools/results/terms/{term}/classes/{class}/records", s.putClassRecords)
+	r.With(s.tenantWide).Put("/schools/results/terms/{term}/students/{student}", s.putStudentRecord)
 }
 
 // resultsViewer is who asks, as the results engine checks them.
@@ -213,6 +218,94 @@ func (s *Server) getStudentTerm(w http.ResponseWriter, r *http.Request) {
 		var err error
 		x, err = s.schoolsSvc().StudentTermOf(r.Context(), tx, principalFrom(r.Context()).TenantID, term, class, student, resultsViewer(r))
 		return resultsErr(err)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+func (s *Server) getClassRecords(w http.ResponseWriter, r *http.Request) {
+	term, class, err := termClass(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var x schools.ClassRecords
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		x, err = s.schoolsSvc().ClassRecordsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, term, class, resultsViewer(r))
+		return resultsErr(err)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+// putClassRecords saves the whole-class page: {days_open?, students:
+// [{student_id, days_present, comment, ratings}]}, the students changed.
+func (s *Server) putClassRecords(w http.ResponseWriter, r *http.Request) {
+	term, class, err := termClass(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var req schools.ClassRecordsEdit
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var x schools.SavedRecords
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = s.schoolsSvc().SaveClassRecords(r.Context(), tx, p.TenantID, term, class, req, resultsViewer(r), p.Actor()); err != nil {
+			return resultsErr(err)
+		}
+		return auditTx(r, tx, "school.results.records", class.String(), map[string]any{"term": term, "class": x.Class, "students": x.Students, "days_open": req.DaysOpen})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+// putStudentRecord saves one student's record: {days_present, days_open?,
+// comment, ratings}.
+func (s *Server) putStudentRecord(w http.ResponseWriter, r *http.Request) {
+	term, err := pathID(r, "term")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	student, err := pathID(r, "student")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var req struct {
+		DaysPresent *int           `json:"days_present"`
+		DaysOpen    *int           `json:"days_open"`
+		Comment     string         `json:"comment"`
+		Ratings     map[string]int `json:"ratings"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var x schools.SavedRecords
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		e := schools.RecordEdit{DaysPresent: req.DaysPresent, Comment: req.Comment, Ratings: req.Ratings}
+		if x, err = s.schoolsSvc().SaveStudentRecord(r.Context(), tx, p.TenantID, term, student, e, req.DaysOpen, resultsViewer(r), p.Actor()); err != nil {
+			return resultsErr(err)
+		}
+		if x.Students == 0 {
+			return nil
+		}
+		return auditTx(r, tx, "school.results.record", student.String(), map[string]any{"term": term, "class": x.Class})
 	}); err != nil {
 		s.fail(w, r, err)
 		return

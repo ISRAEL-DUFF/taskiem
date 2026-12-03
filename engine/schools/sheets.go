@@ -389,6 +389,11 @@ type ClassResult struct {
 	// own); Results are worked out from the scores in so far.
 	View    string       `json:"view"`
 	Results *ClassScores `json:"results"`
+	// Records is how much of the comments, attendance and ratings are
+	// filled in, for those who see the whole class; MayEditRecords is
+	// whether the viewer may type them (R4).
+	Records        *RecordCounts `json:"records"`
+	MayEditRecords bool          `json:"may_edit_records"`
 }
 
 // ClassResultOf is a class's results page: for those who set results up or
@@ -418,6 +423,15 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 	}
 	out.State = stateOf(out.In, len(cs.Subjects))
 	out.View, out.Results = c.scores(v)
+	if c.whole(v) {
+		ids := c.ids()
+		recs, err := loadRecords(ctx, tx, tenant, t.ID, ids)
+		if err != nil {
+			return out, err
+		}
+		n := countRecords(ids, recs, c.setup.Ratings)
+		out.Records, out.MayEditRecords = &n, c.mayEditRecords(v)
+	}
 	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes,
 			ARRAY(SELECT x.name FROM unnest(u.subjects) WITH ORDINALITY AS a(s, n) JOIN school_subjects x ON x.id = a.s ORDER BY a.n)
 		FROM school_score_uploads u LEFT JOIN school_subjects sub ON sub.id = u.subject_id LEFT JOIN users us ON us.id = u.uploaded_by_user
