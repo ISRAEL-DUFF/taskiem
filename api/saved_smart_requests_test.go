@@ -44,10 +44,21 @@ func TestSmartosInRequests(t *testing.T) {
 		return id, last4
 	}
 
+	// taken is the latest prepared payment's account and the Smarto's part
+	// it was taken as ("GTB"), as its card shows them.
+	taken := func() (string, string) {
+		t.Helper()
+		var last4, label string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT last4, smart_label FROM payments WHERE status = 'prepared' ORDER BY created_at DESC LIMIT 1`).Scan(&last4, &label); err != nil {
+			t.Fatal(err)
+		}
+		return last4, label
+	}
+
 	// Nothing said: the main account, the card saying which.
 	got := taskiemSays(t, owner, "send 20k to @adeyemi for baby snacks")
-	if !strings.Contains(got, "@adeyemi GTB") || !strings.Contains(got, "••6789") {
-		t.Fatalf("paid the main one: %q", got)
+	if l4, label := taken(); l4 != "6789" || label != "GTB" || !strings.Contains(got, "••6789") {
+		t.Fatalf("paid the main one: %q (%s %s)", got, l4, label)
 	}
 	id, last4 := latest()
 	if last4 != "6789" {
@@ -71,11 +82,11 @@ func TestSmartosInRequests(t *testing.T) {
 	owner.must(400, "POST", "/v1/payments/"+x["id"].(string)+"/change", map[string]any{"saved_id": other["id"]})
 
 	// A label said, its card says so.
-	if got := taskiemSays(t, owner, "send 5k to @adeyemi opay"); !strings.Contains(got, "@adeyemi Opay") {
+	if got := taskiemSays(t, owner, "send 5k to @adeyemi opay"); !strings.Contains(got, "••5485") {
 		t.Fatalf("said: %q", got)
 	}
 	// A label not after the name says nothing: the main one.
-	if got := taskiemSays(t, owner, "send 5k to @adeyemi for opay charges"); !strings.Contains(got, "@adeyemi GTB") {
+	if got := taskiemSays(t, owner, "send 5k to @adeyemi for opay charges"); !strings.Contains(got, "••6789") {
 		t.Fatalf("not said: %q", got)
 	}
 
@@ -85,7 +96,7 @@ func TestSmartosInRequests(t *testing.T) {
 		t.Fatalf("which: %q", got)
 	}
 	got = taskiemSays(t, owner, "2")
-	if !strings.Contains(got, "@adeyemi Opay") {
+	if !strings.Contains(got, "••5485") {
 		t.Fatalf("answered 2: %q", got)
 	}
 	// Opay chosen twice (said, then answered): offered as the main one.
@@ -108,7 +119,7 @@ func TestSmartosInRequests(t *testing.T) {
 	if !strings.Contains(stringOf(done), "Opay is @adeyemi's main one now") {
 		t.Fatalf("made main: %v", done)
 	}
-	if got := taskiemSays(t, owner, "send 1k to @adeyemi"); !strings.Contains(got, "@adeyemi Opay") {
+	if got := taskiemSays(t, owner, "send 1k to @adeyemi"); !strings.Contains(got, "••5485") {
 		t.Fatalf("the new main one: %q", got)
 	}
 

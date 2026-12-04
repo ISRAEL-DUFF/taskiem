@@ -223,6 +223,8 @@ func (s *Server) sayPayReady(ctx context.Context, c *chat, x payment) (bool, err
 // payReadyWords are a prepared payment's words on its card: what it is and
 // what to know, without where to confirm it (the card's button says).
 func (s *Server) payReadyWords(c *chat, x payment) string {
+	// The card shows the Smarto's part itself, with Change: not twice.
+	x.Smart = nil
 	lines := strings.Split(s.payPreparedWords(c, x), "\n")
 	return strings.Join(lines[:len(lines)-1], "\n")
 }
