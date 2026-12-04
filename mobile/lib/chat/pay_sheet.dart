@@ -41,6 +41,8 @@ import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'words.dart' show CardTone, naira;
+import 'saved_accounts.dart' show SavedApi;
+import 'saved_smart.dart' show saveOrGroup;
 
 /// What a payment is for: the catalogue's words ("a delivery") and the
 /// server's (delivery).
@@ -1081,10 +1083,13 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final name = _saveName.text.trim().replaceFirst(RegExp('^@'), '');
     if (number == null || !_saveAs || name.isEmpty) return;
     try {
-      await _auth.api.addSaved(
-        body: SavedObjectIn(kind: 'bank_account', name: name, title: paymentName(p), bankName: widget.saveBank ?? p.bankName, accountNumber: number),
+      final r = await saveOrGroup(
+        context,
+        SavedApi(_auth, false),
+        SavedObjectIn(kind: 'bank_account', name: name, title: paymentName(p), bankName: widget.saveBank ?? p.bankName, accountNumber: number),
       );
-      if (mounted) showTkToast(context, 'Saved as @$name');
+      // Grouped under a name taken: the toast said where it went.
+      if (mounted && r.saved.parts == null) showTkToast(context, 'Saved as @$name');
     } on Object catch (e) {
       if (mounted) showTkToast(context, 'Not saved: ${errorWords(e)}', error: true);
     }

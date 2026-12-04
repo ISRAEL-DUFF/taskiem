@@ -244,9 +244,9 @@ class TaskiemApi {
   }
 
   /// Preview a link being typed (`POST /v1/link-preview`)
-  Future<PreviewLinkResponse> previewLink({required PreviewLinkRequest body}) async {
+  Future<PreviewLinkResponse?> previewLink({required PreviewLinkRequest body}) async {
     final j = await _t.send('POST', '/v1/link-preview', body: body.toJson());
-    return PreviewLinkResponse.fromJson(j as Map<String, dynamic>);
+    return j == null ? null : PreviewLinkResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// Edit a message we sent (`PATCH /v1/link-chats/{link}/messages/{id}`)
@@ -1553,8 +1553,9 @@ class TaskiemApi {
   }
 
   /// Remove a saved thing (`DELETE /v1/saved/{id}`)
-  Future<void> removeSaved({required String id}) async {
-    await _t.send('DELETE', '/v1/saved/${Uri.encodeComponent(id)}');
+  Future<RemoveSavedResponse?> removeSaved({required String id}) async {
+    final j = await _t.send('DELETE', '/v1/saved/${Uri.encodeComponent(id)}');
+    return j == null ? null : RemoveSavedResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// See an account number in full (`POST /v1/saved/{id}/reveal`)
@@ -1618,8 +1619,9 @@ class TaskiemApi {
   }
 
   /// Remove one of your saved things (`DELETE /v1/me/saved/{id}`)
-  Future<void> removeMySaved({required String id}) async {
-    await _t.send('DELETE', '/v1/me/saved/${Uri.encodeComponent(id)}');
+  Future<RemoveMySavedResponse?> removeMySaved({required String id}) async {
+    final j = await _t.send('DELETE', '/v1/me/saved/${Uri.encodeComponent(id)}');
+    return j == null ? null : RemoveMySavedResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// See one of your account numbers in full (`POST /v1/me/saved/{id}/reveal`)
@@ -1690,6 +1692,40 @@ class TaskiemApi {
   Future<SavedImport> importSaved({required ImportSavedRequest body}) async {
     final j = await _t.send('POST', '/v1/saved/import', body: body.toJson());
     return SavedImport.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Save a thing and group it under a name taken (`POST /v1/saved/group`)
+  Future<GroupSavedResponse> groupSaved({required GroupSavedRequest body}) async {
+    final j = await _t.send('POST', '/v1/saved/group', body: body.toJson());
+    return GroupSavedResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Set a Smarto's parts (`PUT /v1/saved/{id}/parts`)
+  Future<SetPartsSavedResponse> setPartsSaved({required SetPartsSavedRequest body, required String id}) async {
+    final j = await _t.send('PUT', '/v1/saved/${Uri.encodeComponent(id)}/parts', body: body.toJson());
+    return SetPartsSavedResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ungroup a Smarto (`POST /v1/saved/{id}/ungroup`)
+  Future<void> ungroupSaved({required UngroupSavedRequest body, required String id}) async {
+    await _t.send('POST', '/v1/saved/${Uri.encodeComponent(id)}/ungroup', body: body.toJson());
+  }
+
+  /// Save a thing and group it under a name taken (`POST /v1/me/saved/group`)
+  Future<GroupMySavedResponse> groupMySaved({required GroupMySavedRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/saved/group', body: body.toJson());
+    return GroupMySavedResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Set a Smarto's parts (`PUT /v1/me/saved/{id}/parts`)
+  Future<SetPartsMySavedResponse> setPartsMySaved({required SetPartsMySavedRequest body, required String id}) async {
+    final j = await _t.send('PUT', '/v1/me/saved/${Uri.encodeComponent(id)}/parts', body: body.toJson());
+    return SetPartsMySavedResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ungroup a Smarto (`POST /v1/me/saved/{id}/ungroup`)
+  Future<void> ungroupMySaved({required UngroupMySavedRequest body, required String id}) async {
+    await _t.send('POST', '/v1/me/saved/${Uri.encodeComponent(id)}/ungroup', body: body.toJson());
   }
 
   /// Save an order's customer as a saved person (`POST /v1/storefront/orders/{reference}/save-customer`)
@@ -6059,12 +6095,15 @@ class TaskiemMessage {
   final bool inbound;
   /// A diary line may name a payment or a batch it is about (shown as it
   /// stands: paid, failed with Try again); receipt is a paid payment's receipt
-  /// sent into the chat; paid_you a payment to this person.
+  /// sent into the chat; paid_you a payment to this person; pay_ready a payment
+  /// prepared from the chat's words, to check and pay on its own Confirm (with
+  /// Check and pay on the card).
   final String kind;
-  /// The payment a diary line, receipt or paid_you card is about
+  /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
   /// On a paid_you card, how its payment stands now (paid, or reversed when the
-  /// bank sent it back)
+  /// bank sent it back); on a pay_ready card, whether it is still to pay
+  /// (prepared) or done
   final String? paymentStatus;
   final String text;
 
@@ -14612,9 +14651,11 @@ class ListSavedResponse {
 /// A saved thing (saved objects S0), as its owner's people see it. A bank
 /// account's number is only ever masked here.
 class SavedObject {
-  const SavedObject({required this.check, required this.createdAt, required this.details, this.files, required this.hint, required this.id, required this.kind, this.kindId, this.kindName, required this.name, required this.owner, this.shareSensitive, required this.title, required this.toChange, required this.updatedAt, this.values});
+  const SavedObject({required this.check, this.choices, required this.createdAt, required this.details, this.files, required this.hint, required this.id, required this.kind, this.kindId, this.kindName, required this.name, required this.owner, this.parts, this.picked, this.shareSensitive, required this.title, required this.toChange, required this.updatedAt, this.values});
 
   final SavedObjectCheck check;
+  /// On resolve with `need`, the parts to choose between when it takes none.
+  final List<SavedPart>? choices;
   final DateTime createdAt;
   /// The kind's fields that are not sensitive. A bank account's (bank_name,
   /// bank_code, code_from, account_number masked); a person's (phone, email,
@@ -14628,7 +14669,8 @@ class SavedObject {
   /// What a list shows ("GTBank ••6789").
   final String hint;
   final String id;
-  /// custom is one of the owner's own kinds (kind_id).
+  /// custom is one of the owner's own kinds (kind_id); smart a Smarto, holding
+  /// no details, only its parts.
   final String kind;
   final String? kindId;
   /// A made-up kind's name ("Car").
@@ -14636,6 +14678,10 @@ class SavedObject {
   /// What it is called up by after @, lowercase.
   final String name;
   final String owner;
+  /// A Smarto's parts, in their order (docs/spec/saved-smart-objects.md).
+  final List<SavedPart>? parts;
+  /// On resolve with `need`, the part of a Smarto it takes.
+  final SavedObject? picked;
   /// Sharing it in a chat shares what is sensitive (an account number, a phone,
   /// an email), so the sender is asked first.
   final bool? shareSensitive;
@@ -14649,6 +14695,7 @@ class SavedObject {
 
   factory SavedObject.fromJson(Map<String, dynamic> j) => SavedObject(
         check: SavedObjectCheck.fromJson(j['check'] as Map<String, dynamic>),
+        choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
         createdAt: DateTime.parse(j['created_at'] as String),
         details: SavedObjectDetails.fromJson(j['details'] as Map<String, dynamic>),
         files: j['files'] == null ? null : j['files'] as Map<String, dynamic>,
@@ -14659,6 +14706,8 @@ class SavedObject {
         kindName: j['kind_name'] == null ? null : j['kind_name'] as String,
         name: j['name'] as String,
         owner: j['owner'] as String,
+        parts: j['parts'] == null ? null : (j['parts'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
+        picked: j['picked'] == null ? null : SavedObject.fromJson(j['picked'] as Map<String, dynamic>),
         shareSensitive: j['share_sensitive'] == null ? null : j['share_sensitive'] as bool,
         title: j['title'] as String,
         toChange: j['to_change'] as bool,
@@ -14668,6 +14717,7 @@ class SavedObject {
 
   Map<String, dynamic> toJson() => {
         'check': check.toJson(),
+        'choices': ?choices?.map((e) => e.toJson()).toList(),
         'created_at': createdAt.toUtc().toIso8601String(),
         'details': details.toJson(),
         'files': ?files,
@@ -14678,6 +14728,8 @@ class SavedObject {
         'kind_name': ?kindName,
         'name': name,
         'owner': owner,
+        'parts': ?parts?.map((e) => e.toJson()).toList(),
+        'picked': ?picked?.toJson(),
         'share_sensitive': ?shareSensitive,
         'title': title,
         'to_change': toChange,
@@ -14715,6 +14767,41 @@ class SavedObjectCheck {
         'problem': ?problem,
         'state': state,
         'via': ?via,
+      };
+}
+
+/// A part of a Smarto, as a list shows it (masked).
+class SavedPart {
+  const SavedPart({required this.hint, required this.id, required this.kind, required this.label, required this.main, required this.name, required this.title});
+
+  final String hint;
+  final String id;
+  final String kind;
+  /// What it is called in the Smarto ("GTB", "home", "MTN").
+  final String label;
+  /// The main one of its kind, taken when none is said.
+  final bool main;
+  final String name;
+  final String title;
+
+  factory SavedPart.fromJson(Map<String, dynamic> j) => SavedPart(
+        hint: j['hint'] as String,
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        label: j['label'] as String,
+        main: j['main'] as bool,
+        name: j['name'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'hint': hint,
+        'id': id,
+        'kind': kind,
+        'label': label,
+        'main': main,
+        'name': name,
+        'title': title,
       };
 }
 
@@ -14802,7 +14889,7 @@ class SavedObjectDetails {
 /// A saved thing as its owner writes it; on a change, what is left out stays as
 /// it was. A bank account by its own fields, every other kind by details.
 class SavedObjectIn {
-  const SavedObjectIn({this.accountNumber, this.bankCode, this.bankName, this.codeFrom, this.details, this.kind, this.kindId, this.name, this.note, this.passkey, this.title, this.values});
+  const SavedObjectIn({this.accountNumber, this.bankCode, this.bankName, this.codeFrom, this.details, this.kind, this.kindId, this.name, this.note, this.parts, this.passkey, this.title, this.values});
 
   final String? accountNumber;
   final String? bankCode;
@@ -14817,6 +14904,8 @@ class SavedObjectIn {
   final String? kindId;
   final String? name;
   final String? note;
+  /// For kind smart, the saved things it holds.
+  final List<SavedPartIn>? parts;
   final PasskeyCredential? passkey;
   final String? title;
   /// A made-up kind's values by field key; on a change, those given replace
@@ -14833,6 +14922,7 @@ class SavedObjectIn {
         kindId: j['kind_id'] == null ? null : j['kind_id'] as String,
         name: j['name'] == null ? null : j['name'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        parts: j['parts'] == null ? null : (j['parts'] as List).map((e) => SavedPartIn.fromJson(e as Map<String, dynamic>)).toList(),
         passkey: j['passkey'] == null ? null : PasskeyCredential.fromJson(j['passkey'] as Map<String, dynamic>),
         title: j['title'] == null ? null : j['title'] as String,
         values: j['values'] == null ? null : j['values'] as Map<String, dynamic>,
@@ -14848,9 +14938,30 @@ class SavedObjectIn {
         'kind_id': ?kindId,
         'name': ?name,
         'note': ?note,
+        'parts': ?parts?.map((e) => e.toJson()).toList(),
         'passkey': ?passkey?.toJson(),
         'title': ?title,
         'values': ?values,
+      };
+}
+
+class SavedPartIn {
+  const SavedPartIn({required this.id, this.label, this.main});
+
+  final String id;
+  final String? label;
+  final bool? main;
+
+  factory SavedPartIn.fromJson(Map<String, dynamic> j) => SavedPartIn(
+        id: j['id'] as String,
+        label: j['label'] == null ? null : j['label'] as String,
+        main: j['main'] == null ? null : j['main'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': ?label,
+        'main': ?main,
       };
 }
 
@@ -14869,6 +14980,42 @@ class SavedObjectResult {
   Map<String, dynamic> toJson() => {
         'check_problem': ?checkProblem,
         'saved': saved.toJson(),
+      };
+}
+
+class RemoveSavedResponse {
+  const RemoveSavedResponse({required this.nameBack});
+
+  final List<SavedNameBack> nameBack;
+
+  factory RemoveSavedResponse.fromJson(Map<String, dynamic> j) => RemoveSavedResponse(
+        nameBack: (j['name_back'] as List).map((e) => SavedNameBack.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name_back': nameBack.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A Smarto left with one part; the part may take its name (POST …/ungroup
+/// with name_to).
+class SavedNameBack {
+  const SavedNameBack({this.name, this.part, this.smart});
+
+  final String? name;
+  final String? part;
+  final String? smart;
+
+  factory SavedNameBack.fromJson(Map<String, dynamic> j) => SavedNameBack(
+        name: j['name'] == null ? null : j['name'] as String,
+        part: j['part'] == null ? null : j['part'] as String,
+        smart: j['smart'] == null ? null : j['smart'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': ?name,
+        'part': ?part,
+        'smart': ?smart,
       };
 }
 
@@ -15196,6 +15343,20 @@ class ListMySavedResponse {
         'can_check': ?canCheck,
         'limit': limit,
         'saved': saved.map((e) => e.toJson()).toList(),
+      };
+}
+
+class RemoveMySavedResponse {
+  const RemoveMySavedResponse({required this.nameBack});
+
+  final List<SavedNameBack> nameBack;
+
+  factory RemoveMySavedResponse.fromJson(Map<String, dynamic> j) => RemoveMySavedResponse(
+        nameBack: (j['name_back'] as List).map((e) => SavedNameBack.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name_back': nameBack.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -15625,6 +15786,176 @@ class SavedImportUncheckedItem {
         'line': line,
         'name': name,
         'problem': problem,
+      };
+}
+
+class GroupSavedRequest {
+  const GroupSavedRequest({required this.name, required this.saved});
+
+  final String name;
+  final SavedObjectIn saved;
+
+  factory GroupSavedRequest.fromJson(Map<String, dynamic> j) => GroupSavedRequest(
+        name: j['name'] as String,
+        saved: SavedObjectIn.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'saved': saved.toJson(),
+      };
+}
+
+class GroupSavedResponse {
+  const GroupSavedResponse({required this.added, this.checkProblem, required this.saved});
+
+  final SavedObject added;
+  final String? checkProblem;
+  final SavedObject saved;
+
+  factory GroupSavedResponse.fromJson(Map<String, dynamic> j) => GroupSavedResponse(
+        added: SavedObject.fromJson(j['added'] as Map<String, dynamic>),
+        checkProblem: j['check_problem'] == null ? null : j['check_problem'] as String,
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added.toJson(),
+        'check_problem': ?checkProblem,
+        'saved': saved.toJson(),
+      };
+}
+
+class SetPartsSavedRequest {
+  const SetPartsSavedRequest({required this.parts});
+
+  final List<SavedPartIn> parts;
+
+  factory SetPartsSavedRequest.fromJson(Map<String, dynamic> j) => SetPartsSavedRequest(
+        parts: (j['parts'] as List).map((e) => SavedPartIn.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'parts': parts.map((e) => e.toJson()).toList(),
+      };
+}
+
+class SetPartsSavedResponse {
+  const SetPartsSavedResponse({this.nameBack, this.removed, this.saved});
+
+  final SavedNameBack? nameBack;
+  final bool? removed;
+  final SavedObject? saved;
+
+  factory SetPartsSavedResponse.fromJson(Map<String, dynamic> j) => SetPartsSavedResponse(
+        nameBack: j['name_back'] == null ? null : SavedNameBack.fromJson(j['name_back'] as Map<String, dynamic>),
+        removed: j['removed'] == null ? null : j['removed'] as bool,
+        saved: j['saved'] == null ? null : SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name_back': ?nameBack?.toJson(),
+        'removed': ?removed,
+        'saved': ?saved?.toJson(),
+      };
+}
+
+class UngroupSavedRequest {
+  const UngroupSavedRequest({this.nameTo});
+
+  final String? nameTo;
+
+  factory UngroupSavedRequest.fromJson(Map<String, dynamic> j) => UngroupSavedRequest(
+        nameTo: j['name_to'] == null ? null : j['name_to'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name_to': ?nameTo,
+      };
+}
+
+class GroupMySavedRequest {
+  const GroupMySavedRequest({required this.name, required this.saved});
+
+  final String name;
+  final SavedObjectIn saved;
+
+  factory GroupMySavedRequest.fromJson(Map<String, dynamic> j) => GroupMySavedRequest(
+        name: j['name'] as String,
+        saved: SavedObjectIn.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'saved': saved.toJson(),
+      };
+}
+
+class GroupMySavedResponse {
+  const GroupMySavedResponse({required this.added, this.checkProblem, required this.saved});
+
+  final SavedObject added;
+  final String? checkProblem;
+  final SavedObject saved;
+
+  factory GroupMySavedResponse.fromJson(Map<String, dynamic> j) => GroupMySavedResponse(
+        added: SavedObject.fromJson(j['added'] as Map<String, dynamic>),
+        checkProblem: j['check_problem'] == null ? null : j['check_problem'] as String,
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added.toJson(),
+        'check_problem': ?checkProblem,
+        'saved': saved.toJson(),
+      };
+}
+
+class SetPartsMySavedRequest {
+  const SetPartsMySavedRequest({required this.parts});
+
+  final List<SavedPartIn> parts;
+
+  factory SetPartsMySavedRequest.fromJson(Map<String, dynamic> j) => SetPartsMySavedRequest(
+        parts: (j['parts'] as List).map((e) => SavedPartIn.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'parts': parts.map((e) => e.toJson()).toList(),
+      };
+}
+
+class SetPartsMySavedResponse {
+  const SetPartsMySavedResponse({this.nameBack, this.removed, this.saved});
+
+  final SavedNameBack? nameBack;
+  final bool? removed;
+  final SavedObject? saved;
+
+  factory SetPartsMySavedResponse.fromJson(Map<String, dynamic> j) => SetPartsMySavedResponse(
+        nameBack: j['name_back'] == null ? null : SavedNameBack.fromJson(j['name_back'] as Map<String, dynamic>),
+        removed: j['removed'] == null ? null : j['removed'] as bool,
+        saved: j['saved'] == null ? null : SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name_back': ?nameBack?.toJson(),
+        'removed': ?removed,
+        'saved': ?saved?.toJson(),
+      };
+}
+
+class UngroupMySavedRequest {
+  const UngroupMySavedRequest({this.nameTo});
+
+  final String? nameTo;
+
+  factory UngroupMySavedRequest.fromJson(Map<String, dynamic> j) => UngroupMySavedRequest(
+        nameTo: j['name_to'] == null ? null : j['name_to'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name_to': ?nameTo,
       };
 }
 
@@ -16078,7 +16409,7 @@ class PayNameCheckResponseBanksItem {
 }
 
 class CreatePaymentRequest {
-  const CreatePaymentRequest({this.accountNumber, required this.amountKobo, this.bankName, this.from, this.mine, this.note, this.orderReference, this.payee, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.staffId, this.tellPayee, this.where});
+  const CreatePaymentRequest({this.accountNumber, required this.amountKobo, this.bankName, this.from, this.mine, this.note, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.staffId, this.tellPayee, this.where});
 
   /// An account not saved (pay.account), with bank_name; its name is checked
   /// with the bank as it is prepared. 409 `name_not_checked` when the bank did
@@ -16096,6 +16427,10 @@ class CreatePaymentRequest {
   /// refunded and its customer told.
   final String? orderReference;
   final String? payee;
+  /// What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to
+  /// take the account it means; its main account otherwise. 409 `which_account`
+  /// when several fit and none is said.
+  final String? payeeWords;
   final String? purpose;
   final String? purposeNote;
   /// One of the business's riders, paid to the account kept for their payouts.
@@ -16125,6 +16460,7 @@ class CreatePaymentRequest {
         note: j['note'] == null ? null : j['note'] as String,
         orderReference: j['order_reference'] == null ? null : j['order_reference'] as String,
         payee: j['payee'] == null ? null : j['payee'] as String,
+        payeeWords: j['payee_words'] == null ? null : j['payee_words'] as String,
         purpose: j['purpose'] == null ? null : j['purpose'] as String,
         purposeNote: j['purpose_note'] == null ? null : j['purpose_note'] as String,
         riderId: j['rider_id'] == null ? null : j['rider_id'] as String,
@@ -16144,6 +16480,7 @@ class CreatePaymentRequest {
         'note': ?note,
         'order_reference': ?orderReference,
         'payee': ?payee,
+        'payee_words': ?payeeWords,
         'purpose': ?purpose,
         'purpose_note': ?purposeNote,
         'rider_id': ?riderId,
