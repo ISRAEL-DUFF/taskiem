@@ -451,6 +451,11 @@ type ClassResult struct {
 	// Cards are the class's report cards once published (R6), for those
 	// who see the whole class.
 	Cards *ClassCards `json:"cards"`
+	// Families is what a published class's families were told, and
+	// FamiliesPlan what publishing an approved one would tell them (R7),
+	// for those who manage, approve or read the school's records.
+	Families     *ClassFamilies `json:"families"`
+	FamiliesPlan *FamiliesPlan  `json:"families_plan"`
 }
 
 // ClassResultOf is a class's results page: for those who set results up or
@@ -504,6 +509,16 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 		out.MayCorrect = v.Manage || v.Approve
 		if out.Cards, err = classCards(ctx, tx, tenant, t.ID, class); err != nil {
+			return out, err
+		}
+		if v.Manage || v.Approve || v.Read {
+			if out.Families, err = s.classFamilies(ctx, tx, tenant, c, v.Read); err != nil {
+				return out, err
+			}
+		}
+	}
+	if out.State == ResultApproved && (v.Manage || v.Approve || v.Read) {
+		if out.FamiliesPlan, err = s.familiesPlan(ctx, tx, tenant, c); err != nil {
 			return out, err
 		}
 	}

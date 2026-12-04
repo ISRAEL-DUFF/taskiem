@@ -265,6 +265,9 @@ type StudentTerm struct {
 	// Cards are the student's report cards for the term, newest first
 	// (R6): each with its code, and whether it is the current one.
 	Cards []CardRow `json:"cards"`
+	// Family is what the student's family was told of the published term
+	// (R7), for those who manage, approve or read the school's records.
+	Family *FamilyNotice `json:"family"`
 }
 
 // StudentTermOf is one student's term in a class, for those who see the
@@ -350,8 +353,19 @@ func (s *Schools) StudentTermOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 	if out.Session, err = s.sessionOf(ctx, tx, tenant, c, student); err != nil {
 		return out, err
 	}
-	out.Cards, err = s.StudentCards(ctx, tx, tenant, c.term.ID, student)
-	return out, err
+	if out.Cards, err = s.StudentCards(ctx, tx, tenant, c.term.ID, student); err != nil {
+		return out, err
+	}
+	if out.State == ResultPublished && (v.Manage || v.Approve || v.Read) {
+		list, err := s.notices(ctx, tx, tenant, c.term.ID, nil, &student, namesOf(c.students), v.Read)
+		if err != nil {
+			return out, err
+		}
+		if len(list) > 0 {
+			out.Family = &list[0]
+		}
+	}
+	return out, nil
 }
 
 // sessionOf is a student's session at its last term (third term), with

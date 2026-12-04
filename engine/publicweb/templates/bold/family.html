@@ -1,6 +1,7 @@
-{{template "fhead" .}}{{with .CopyScript}}<script src="{{.}}" defer></script>
+{{template "fhead" .}}{{with .ResultsStyle}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{with .CopyScript}}<script src="{{.}}" defer></script>
 {{end}}{{template "fbody" .}}
-<h1>School fees</h1>
+<h1>{{.Heading}}</h1>
 <p class="lede">This link works until {{.Expires}}; every message from the school carries a new one.</p>
 {{template "fmain" .}}
 {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
@@ -18,6 +19,24 @@
 {{with $.BalanceNote}}<p class="hint">{{.}}</p>{{end}}
 {{with $.CreditNote}}<p class="hint">{{.}}</p>{{end}}
 </section>
+
+{{with $.Results}}<section class="panel" aria-labelledby="fam-res-h">
+<h2 id="fam-res-h">Results</h2>
+{{with .Latest}}{{if .Held}}<div class="fam-held"><p><strong>{{$.Child.Name}}'s {{.Term}} result is ready.</strong></p>
+<p>Please see the bursar to collect it. Once the fees are cleared, we'll send it to you here by itself.</p></div>
+{{if $.Balance}}<a class="btn btn-primary btn-block" href="#fam-acct-h">Pay the balance</a>{{end}}
+<p class="hint">Paid already, or on a plan? Tell the school below; the result comes as soon as it finds the payment.</p>
+{{else}}<div class="fam-result"><p class="fam-result-top"><span>{{.Term}} · {{.Class}}</span>{{with .Published}}<span>Published {{.}}</span>{{end}}</p>
+{{with .Average}}<p class="fam-result-avg">{{.}} average</p>{{end}}{{with .Line}}<p>{{.}}</p>{{end}}</div>
+{{with .CardURL}}<a class="btn btn-primary btn-block" href="{{.}}">Open the report card</a>
+<p class="hint">The card has a code at its foot: anyone can check it is genuine at {{$.CheckHost}}.</p>{{end}}
+{{end}}{{end}}
+{{with .Earlier}}<h3>Earlier terms</h3>
+<ul class="fam-earlier">{{range .}}<li><strong>{{.Term}} · {{.Class}}</strong>
+{{if .Held}}<span class="hint">Ready: please see the bursar to collect it.</span>{{else}}<span class="hint">{{with .Average}}{{.}} average{{end}}{{with .Line}} · {{.}}{{end}}</span>
+{{with .CardURL}}<a href="{{.}}">Open the report card</a>{{end}}{{end}}</li>
+{{end}}</ul>{{end}}
+</section>{{end}}
 
 <section class="panel" aria-labelledby="fam-acct-h">
 <h2 id="fam-acct-h">{{.Name}}'s account number</h2>

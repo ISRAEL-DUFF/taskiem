@@ -7106,7 +7106,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [promises_kept, promises_missed, arrears]
+                required: [promises_kept, promises_missed, arrears, results_released]
                 properties:
                   promises_kept:
                     type: integer
@@ -7115,6 +7115,9 @@ paths:
                   arrears:
                     type: integer
                     description: Instalments newly found missed
+                  results_released:
+                    type: integer
+                    description: Results held for fees that went to their families, the students now cleared (results R7)
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/overview:
@@ -52104,6 +52107,91 @@ components:
           items:
             $ref: '#/components/schemas/ReportCardRow'
           description: The student's report cards for the term, newest first (R6)
+        family:
+          description: What the student's family was told of the published term (R7); null before publishing, when nothing was sent, or for a class teacher.
+          oneOf:
+          - $ref: '#/components/schemas/FamilyNotice'
+          - type: 'null'
+    FamilyNotice:
+      type: object
+      required: [student_id, name, state, channels, nobody, told_at, released_at, released_reason, corrected_at, balance_kobo, plan_state, reason]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        state:
+          type: string
+          enum: [sent, held, released]
+          description: sent (the result), held ("see the bursar", fees not cleared) or released (sent by itself once cleared)
+        channels:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Guardians reached by channel (whatsapp, telegram, sms)
+        nobody:
+          type: boolean
+          description: No guardian could be reached
+        told_at:
+          type: string
+          format: date-time
+        released_at:
+          type: ['string', 'null']
+          format: date-time
+        released_reason:
+          type: string
+          description: Why a held result went (paid, plan, override, no_fees, not_held), or empty
+        corrected_at:
+          type: ['string', 'null']
+          format: date-time
+          description: When the family was last told the result was corrected
+        balance_kobo:
+          type: ['integer', 'null']
+          description: While held, what is left to pay; null for those who don't see fees
+        plan_state:
+          type: string
+          description: While held, the plan's state (good, arrears, settled), or empty
+        reason:
+          type: string
+          description: While held, why the student isn't cleared (balance, no_invoice)
+    ClassFamilies:
+      type: object
+      required: [withhold, sent, held, released, nobody, rows]
+      properties:
+        withhold:
+          type: boolean
+        sent:
+          type: integer
+        held:
+          type: integer
+        released:
+          type: integer
+        nobody:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/FamilyNotice'
+          description: The held, the released and those nobody could be reached for
+    FamiliesPlan:
+      type: object
+      required: [withhold, get, held, nobody, nobody_names]
+      properties:
+        withhold:
+          type: boolean
+        get:
+          type: integer
+          description: Families who would get the result
+        held:
+          type: integer
+          description: Families who would be told to see the bursar
+        nobody:
+          type: integer
+        nobody_names:
+          type: array
+          items:
+            type: string
     ReportCardRow:
       type: object
       required: [id, code, reason, made_at, replaced_at, average, position, of, current]
@@ -52630,6 +52718,16 @@ components:
       - may_correct
       - may_head
       properties:
+        families:
+          description: What a published class's families were told (R7); null before, or for a teacher.
+          oneOf:
+          - $ref: '#/components/schemas/ClassFamilies'
+          - type: 'null'
+        families_plan:
+          description: What publishing an approved class would tell families (R7); null otherwise.
+          oneOf:
+          - $ref: '#/components/schemas/FamiliesPlan'
+          - type: 'null'
         cards:
           description: The class's report cards once published; null before, or for a subject teacher.
           oneOf:

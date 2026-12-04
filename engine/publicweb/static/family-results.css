@@ -1,0 +1,12 @@
+/* The family page's Results part (school results, R7): the latest term in
+   the school's colour, a held result on the tint, earlier terms as rows.
+   Loaded by the family page only, over any theme. */
+.fam-result { margin-top: .75rem; padding: 1rem; border-radius: 14px; background: var(--brand); color: var(--on-brand); }
+.fam-result p { margin: 0; }
+.fam-result-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-size: .85rem; }
+.fam-result-avg { margin-top: .375rem !important; font-size: 1.75rem; font-weight: 800; line-height: 1.15; }
+.fam-held { margin-top: .75rem; padding: 1rem; border-radius: 14px; border: 1px solid var(--line); background: var(--brand-tint); }
+.fam-held p { margin: 0; }
+.fam-held p + p { margin-top: .25rem; }
+.fam-earlier { list-style: none; margin: .5rem 0 0; padding: 0; }
+.fam-earlier li { display: flex; flex-direction: column; gap: .125rem; padding: .75rem 0; border-top: 1px solid var(--line); }

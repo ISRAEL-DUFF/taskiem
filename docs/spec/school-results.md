@@ -9,7 +9,7 @@ session at its last term) and **R4** (comments, attendance and ratings
 typed for one student or the whole class) and **R5** (checking, approving,
 publishing, the head's comments, and corrections decided by a second
 person) and **R6** (report cards as PDFs in the school's look, a class's
-in one PDF or a zip, and the genuineness check on the public host), on
+in one PDF or a zip, and the genuineness check on the public host) and **R7** (families told on publishing, the family page's Results, withholding by clearance and sending once cleared), on
 the web. One change from §12 in R2: the
 uploaded file itself is not kept, only its record (name, fingerprint, the
 subjects and students it carried, what it changed, who and when); the scores
@@ -304,6 +304,14 @@ When a class is published:
   published term, computed when it is read; overrides apply.
 - **Staff** with `school.read` see every result and report card, cleared or
   not.
+
+As built in R7:
+
+- Each family's notice is kept per student and term (`school_result_notices`): sent, held or released, the channels reached or nobody, and when a correction was told. Publishing tells only students with no notice yet, so publishing again or a second class never repeats a message.
+- The family page's card is a copy of the student's card PDF made with it, sealed with a key of its own; that key is kept in the family page link's sealed view (and sealed under the student in the vault), so the public host opens a card only for a link that carries it, of a child of that link's family, that is the current card and not held. A replaced card sends the family back to the page.
+- A held student is sent the result when cleared: on a payment's receipt, a plan approved, an override, the withholding turned off, or the daily chasing check (which counts `results_released`). Each runs in its own savepoint, so a failed message never undoes the payment.
+- The Results part's styles are in their own stylesheet, loaded only on a family page that has results, to keep each theme within its size budget.
+- Not yet: the third term's cumulative figures on the family page (R8) and the phone's screens (R9).
 
 ## 11. Permissions
 

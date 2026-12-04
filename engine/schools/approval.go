@@ -523,6 +523,10 @@ func (s *Schools) Publish(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 	if _, err := s.makeClassCards(ctx, tx, tenant, t.ID, class, v.UserID, CardPublished, by); err != nil {
 		return out, err
 	}
+	// And tells the families (resultsfamily.go).
+	if err := s.tellClassFamilies(ctx, tx, tenant, t.ID, class, by); err != nil {
+		return out, err
+	}
 	out.State = ResultPublished
 	return out, nil
 }
@@ -578,6 +582,9 @@ func (s *Schools) PublishAll(ctx context.Context, tx pgx.Tx, tenant, termID uuid
 	})
 	for _, c := range list {
 		if _, err := s.makeClassCards(ctx, tx, tenant, t.ID, c.id, v.UserID, CardPublished, by); err != nil {
+			return out, err
+		}
+		if err := s.tellClassFamilies(ctx, tx, tenant, t.ID, c.id, by); err != nil {
 			return out, err
 		}
 		out.Classes = append(out.Classes, c.name)
@@ -1481,6 +1488,10 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 			return Correction{}, err
 		} else if pub {
 			if _, err := s.makeClassCards(ctx, tx, tenant, term, class, v.UserID, CardCorrection, by); err != nil {
+				return Correction{}, err
+			}
+			// Families sent the result are told it was corrected.
+			if err := s.tellCorrected(ctx, tx, tenant, term, class, by); err != nil {
 				return Correction{}, err
 			}
 		}

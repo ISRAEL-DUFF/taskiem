@@ -501,6 +501,7 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 	if err != nil {
 		return 0, err
 	}
+	var look *cardLook
 	made := 0
 	for _, d := range cards {
 		raw, _ := json.Marshal(d)
@@ -522,13 +523,26 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 		if err != nil {
 			return made, err
 		}
+		// The family's copy (R7, resultsfamily.go), drawn now in the
+		// school's look, for the family page.
+		if look == nil {
+			l, err := s.cardLookOf(ctx, tx, tenant)
+			if err != nil {
+				return made, err
+			}
+			look = &l
+		}
+		familyPDF, familyKey, err := s.familyCopy(ctx, tx, tenant, *look, id, d, names[d.StudentID], code, subject)
+		if err != nil {
+			return made, err
+		}
 		if had {
 			if _, err := tx.Exec(ctx, `UPDATE school_report_cards SET replaced_at = now(), replaced_by = $3 WHERE tenant_id = $1 AND id = $2`, tenant, old.id, id); err != nil {
 				return made, err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(code), raw, check, reason, by); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by, family_pdf, family_key)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(code), raw, check, reason, by, familyPDF, familyKey); err != nil {
 			return made, err
 		}
 		made++

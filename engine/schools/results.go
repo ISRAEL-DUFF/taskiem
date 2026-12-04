@@ -300,6 +300,12 @@ func (s *Schools) SaveResultsSetup(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		tenant, a, sc, in.PassMark, ra, in.ShowPositions, in.Ties, in.MissedExam, in.Withhold, by, ct); err != nil {
 		return ResultsSetup{}, false, err
 	}
+	// No longer withholding: every result held for fees goes now (R7).
+	if before.Withhold && !in.Withhold {
+		if _, err := s.releaseHeld(ctx, tx, tenant, nil, by); err != nil {
+			return ResultsSetup{}, false, err
+		}
+	}
 	out, err := resultsSetup(ctx, tx, tenant)
 	return out, !before.Saved, err
 }

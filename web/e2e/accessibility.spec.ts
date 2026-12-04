@@ -405,7 +405,7 @@ test("the report card check passes axe", async ({ browser }) => {
   for (const [path, heading] of [
     ["/rc", "Check a report card"],
     ["/rc/7KQ429XN", "Check a report card"],
-  ]) {
+  ] as const) {
     await visitor.goto(`${PUBLIC}${path}`);
     await expect(visitor.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     const vs = await axe(visitor);
@@ -1928,6 +1928,7 @@ for (const scheme of ["light", "dark"] as const)
                 { id: "k2", code: "7KQ4 29XM", reason: "correction", made_at: "2026-12-13T11:02:00Z", replaced_at: null, average: 76.8, position: 3, of: 32, current: true },
                 { id: "k1", code: "3HZD 8T2C", reason: "published", made_at: "2026-12-02T09:00:00Z", replaced_at: "2026-12-13T11:02:00Z", average: 75.1, position: 3, of: 32, current: false },
               ],
+              family: { student_id: "a", name: "Amina Yusuf", state: "held", channels: { whatsapp: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, balance_kobo: 4_500_000, plan_state: "", reason: "balance" },
               session: {
                 terms: ["First term", "Second term", "Third term"], averages: [72.4, 70.6, 76.8], average: 69.6, position: 2, of: 32,
                 subjects: [
@@ -1944,6 +1945,7 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("session-average")).toHaveText("69.6");
       await expect(page.getByTestId("student-missed")).toContainText("Basic Science is left out of this term's average");
       await expect(page.getByTestId("student-card")).toHaveCount(2);
+      await expect(page.getByTestId("student-family")).toContainText("Held: fees not cleared");
       await page.screenshot({ path: `test-results/results-third-${scheme}-${width}.png`, fullPage: true });
       let vs = await axe(page);
       expect(vs, describe("a student at the third term", vs)).toEqual([]);
@@ -2081,6 +2083,12 @@ for (const scheme of ["light", "dark"] as const)
       const published = {
         ...base, state: "published", uploads: [], may_approve: false, approve_blocked: "", may_publish: false, may_correct: true, may_head: false,
         cards: { made: 4, remade: 1, made_at: "2026-12-02T09:00:00Z", students: { x: "2026-12-02T09:00:00Z", a: "2026-12-13T11:02:00Z", k: "2026-12-02T09:00:00Z", b: "2026-12-02T09:00:00Z" } },
+        // Step R7: what the families were told.
+        families: { withhold: true, sent: 1, held: 2, released: 1, nobody: 1, rows: [
+          { student_id: "k", name: "Kelechi Umeh", state: "held", channels: { whatsapp: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, balance_kobo: 4_500_000, plan_state: "", reason: "balance" },
+          { student_id: "b", name: "Bola Ade", state: "held", channels: {}, nobody: true, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, balance_kobo: 1_250_000, plan_state: "arrears", reason: "balance" },
+          { student_id: "a", name: "Amina Yusuf", state: "released", channels: { sms: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: "2026-12-04T09:00:00Z", released_reason: "paid", corrected_at: null, balance_kobo: null, plan_state: "", reason: "" },
+        ] },
         approval: { state: "published", approved_by: "Mrs Adeyemi", approved_at: "2026-12-01T10:12:00Z", published_by: "Mrs Adeyemi", published_at: "2026-12-02T09:00:00Z", sent_back_by: "", sent_back_at: null, sent_back_reason: "" },
         corrections: [
           { id: "k1", kind: "score", class_id: "c1", student: "Amina Yusuf", subject: "Mathematics", file_name: "", summary: { changes: [change], more: 0, students: 1, positions: 2, records: [], record_students: 0 },
@@ -2095,6 +2103,9 @@ for (const scheme of ["light", "dark"] as const)
       await page.goto("/schools/results/t1/c1");
       await expect(page.getByTestId("correction")).toHaveCount(2);
       await expect(page.getByTestId("class-cards")).toContainText("4 cards, made when SS 1 Science was published");
+      await expect(page.getByTestId("family-row")).toHaveCount(2);
+      await expect(page.getByTestId("families-told")).toHaveText("3 of 4");
+      await expect(page.getByTestId("families-released")).toContainText("Amina Yusuf");
       await page.screenshot({ path: `test-results/results-published-${scheme}-${width}.png`, fullPage: true });
       let vs = await axe(page);
       expect(vs, describe("a published class with corrections", vs)).toEqual([]);
@@ -2116,9 +2127,11 @@ for (const scheme of ["light", "dark"] as const)
 
       // Step R6: approved, with a preview of the card before publishing.
       page_ = { ...base, state: "approved", uploads: [], may_approve: false, approve_blocked: "", may_publish: true, may_correct: false, may_head: false, corrections: [],
+        families_plan: { withhold: true, get: 2, held: 1, nobody: 1, nobody_names: ["Bola Ade"] },
         approval: { state: "approved", approved_by: "Mrs Adeyemi", approved_at: "2026-12-04T10:12:00Z", published_by: "", published_at: null, sent_back_by: "", sent_back_at: null, sent_back_reason: "" } };
       await page.reload();
       await expect(page.getByTestId("card-preview")).toBeVisible();
+      await expect(page.getByTestId("families-plan")).toContainText("1 family is told to see the bursar");
       await page.screenshot({ path: `test-results/results-approved-${scheme}-${width}.png`, fullPage: true });
       vs = await axe(page);
       expect(vs, describe("an approved class with a card preview", vs)).toEqual([]);

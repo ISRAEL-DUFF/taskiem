@@ -13,6 +13,7 @@ import { AreaOff } from "./Schools";
 import { RecordModal } from "./SchoolResultsRecords";
 import { ScoreModal } from "./SchoolResultsCheck";
 import { StudentCardButton, StudentCardsCard } from "./SchoolResultsCards";
+import { StudentFamilyCard } from "./SchoolResultsFamilies";
 import {
   bestSubject,
   namesLine,
@@ -271,6 +272,7 @@ export function SchoolResultsStudent() {
         </section>
       )}
 
+      <StudentFamilyCard x={x} />
       <StudentCardsCard x={x} term={term} classID={classID} student={student} />
 
       <section className="card" aria-labelledby="student-record">

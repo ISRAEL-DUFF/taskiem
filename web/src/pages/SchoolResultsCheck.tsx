@@ -6,6 +6,7 @@
 // published or sent back with why. After publishing a score changes only
 // by a correction a second person who approves results agrees to.
 import { PreviewCardLink } from "./SchoolResultsCards";
+import { FamiliesPlanLines } from "./SchoolResultsFamilies";
 import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
@@ -151,8 +152,10 @@ export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void
       <h2 id="results-approved">Approved</h2>
       <p>
         {a?.approved_by || "Someone"} approved it{a?.approved_at ? ` ${fmtTime(a.approved_at)}` : ""}. Sheets, scores and comments are locked. Publishing makes it final: staff who see the school see it, and a score changed after
-        needs a correction approved by a second person. Publishing makes a report card for each student, each with its own code to check it is genuine.
+        needs a correction approved by a second person. Publishing makes a report card for each student, each with its own code to check it is genuine
+        {c.families_plan ? ", and tells their families:" : "."}
       </p>
+      {c.families_plan && <FamiliesPlanLines p={c.families_plan} />}
       <ErrorBox error={act.error} />
       {c.may_publish && (
         <div className="row-actions">
@@ -167,7 +170,7 @@ export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void
               }, `${c.class} published`)
             }
           >
-            Publish {c.class}
+            {c.families_plan ? `Publish ${c.class} and tell families` : `Publish ${c.class}`}
           </button>
           <button type="button" onClick={() => setSending(true)}>
             Send back

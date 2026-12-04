@@ -346,6 +346,8 @@ export interface StudentTerm {
   } | null;
   /** The student's report cards for the term, newest first. */
   cards?: ReportCardRow[];
+  /** What the student's family was told of the published term (R7). */
+  family?: FamilyNotice | null;
 }
 
 export interface ClassResult {
@@ -375,6 +377,10 @@ export interface ClassResult {
   may_head: boolean;
   /** The class's report cards once published (null before, or for a subject teacher). */
   cards?: ClassCards | null;
+  /** What a published class's families were told (R7). */
+  families?: ClassFamilies | null;
+  /** What publishing an approved class would tell families (R7). */
+  families_plan?: FamiliesPlan | null;
 }
 
 export interface SheetProblem {
@@ -968,4 +974,143 @@ export function cardLine(k: ReportCardRow, at: (iso: string) => string, word = (
   if (k.position > 0) parts.push(`${ordinal(k.position)} of ${k.of}`);
   if (k.average != null) parts.push(`${word(k.average)}%`);
   return parts.join(" · ");
+}
+
+// --- families (R7) ---
+
+export type NoticeState = "sent" | "held" | "released";
+
+/** What a student's family was told of a published term. */
+export interface FamilyNotice {
+  student_id: string;
+  name: string;
+  state: NoticeState;
+  /** Guardians reached by channel: whatsapp, telegram, sms. */
+  channels: Record<string, number>;
+  nobody: boolean;
+  told_at: string;
+  released_at: string | null;
+  released_reason: string;
+  corrected_at: string | null;
+  /** While held: what is left to pay (null for those who don't see fees). */
+  balance_kobo: number | null;
+  plan_state: string;
+  reason: string;
+}
+
+export interface ClassFamilies {
+  withhold: boolean;
+  sent: number;
+  held: number;
+  released: number;
+  nobody: number;
+  rows: FamilyNotice[];
+}
+
+export interface FamiliesPlan {
+  withhold: boolean;
+  get: number;
+  held: number;
+  nobody: number;
+  nobody_names: string[];
+}
+
+const families = (n: number) => (n === 1 ? "1 family" : `${n} families`);
+
+/** How a message went: "on WhatsApp", "by text", "on WhatsApp and by text". */
+export function channelWords(channels: Record<string, number>): string {
+  const words: string[] = [];
+  if (channels.whatsapp) words.push("on WhatsApp");
+  if (channels.telegram) words.push("on Telegram");
+  if (channels.sms) words.push("by text");
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** Why a held result went, in words. */
+export const RELEASED_WORDS: Record<string, string> = {
+  paid: "paid in full",
+  plan: "on a plan in good standing",
+  override: "cleared by override",
+  no_fees: "nothing to pay",
+  not_held: "results no longer held back",
+};
+
+/** The approved class's lines: who gets the result, who is told to see the bursar, who can't be reached. */
+export function familiesPlanLines(p: FamiliesPlan): { tone: "ok" | "warn" | "danger"; title: string; sub: string }[] {
+  const out: { tone: "ok" | "warn" | "danger"; title: string; sub: string }[] = [];
+  if (p.get > 0)
+    out.push({
+      tone: "ok",
+      title: `${families(p.get)} ${p.get === 1 ? "gets" : "get"} the result`,
+      sub: "On WhatsApp or Telegram where they chose the school's updates, otherwise by text, with a link to their family page",
+    });
+  if (p.held > 0)
+    out.push({
+      tone: "warn",
+      title: `${families(p.held)} ${p.held === 1 ? "is" : "are"} told to see the bursar`,
+      sub: "Fees not cleared: no score, grade or average goes to them until they are, and then the result goes by itself",
+    });
+  if (p.nobody > 0)
+    out.push({
+      tone: "danger",
+      title: `${families(p.nobody)} can't be reached`,
+      sub: `No guardian's phone on file: ${p.nobody_names.join(", ")}`,
+    });
+  return out;
+}
+
+/** What the published class's Families card says first. */
+export function familiesToldLine(cls: string, f: ClassFamilies, publishedAt: string | null, dayOf: (iso: string) => string): string {
+  const when = publishedAt ? ` on ${dayOf(publishedAt)}` : "";
+  const sent = f.sent + f.released;
+  const total = f.sent + f.held + f.released;
+  if (total === 0) return `No family has been told of ${cls}'s results yet.`;
+  let s = `Told when ${cls} was published${when}: ${families(f.sent)} ${f.sent === 1 ? "was" : "were"} sent the result`;
+  const told = f.held + f.released;
+  if (told > 0) s += `, and ${told} ${told === 1 ? "was" : "were"} told to see the bursar, as the school holds results back until fees are cleared`;
+  s += ".";
+  if (f.released > 0) s += ` ${f.released} of those ${f.released === 1 ? "has" : "have"} been sent the result since.`;
+  if (f.held > 0) s += " Each held result goes by itself once the student is cleared: paid, on a plan in good standing, or by an override.";
+  if (sent === total && f.held === 0 && told === 0) s = `Told when ${cls} was published${when}: every family was sent the result.`;
+  return s;
+}
+
+/** A notice's line under the student's name. */
+export function noticeLine(n: FamilyNotice, naira: (k: number) => string, dayOf: (iso: string) => string): string {
+  const how = channelWords(n.channels);
+  if (n.nobody && n.state !== "held") return "No guardian could be reached: no phone on file";
+  switch (n.state) {
+    case "held": {
+      const owed = n.balance_kobo != null && n.balance_kobo > 0 ? `${naira(n.balance_kobo)} left` : n.reason === "no_invoice" ? "Not invoiced yet" : "Not cleared";
+      const plan = n.plan_state === "arrears" ? " on a plan that is behind" : "";
+      return `${owed}${plan} · ${n.nobody ? "no guardian could be reached" : `told to see the bursar ${dayOf(n.told_at)}${how ? `, ${how}` : ""}`}`;
+    }
+    case "released":
+      return `Sent ${n.released_at ? dayOf(n.released_at) : ""}${n.released_reason ? ` (${RELEASED_WORDS[n.released_reason] ?? n.released_reason})` : ""}${how ? `, ${how}` : ""}`;
+    default:
+      return `Sent the result ${dayOf(n.told_at)}${how ? `, ${how}` : ""}`;
+  }
+}
+
+/** The student page's Family card: its title and what to say under it. */
+export function studentFamilyWords(n: FamilyNotice, first: string, naira: (k: number) => string, dayOf: (iso: string) => string): { title: string; sub: string; more: string } {
+  const how = channelWords(n.channels);
+  const corrected = n.corrected_at ? ` They were told on ${dayOf(n.corrected_at)} that it was corrected.` : "";
+  if (n.state === "held") {
+    const owed = n.balance_kobo != null && n.balance_kobo > 0 ? `${naira(n.balance_kobo)} is left to pay for the term.` : n.reason === "no_invoice" ? "The term isn't invoiced yet." : "The term isn't cleared.";
+    return {
+      title: "Held: fees not cleared",
+      sub: `${owed} ${n.nobody ? "No guardian could be reached to tell them." : `The family was told on ${dayOf(n.told_at)}${how ? `, ${how},` : ""} to see the bursar.`}`,
+      more: `The result goes to them by itself once ${first} is cleared. To let it go now, clear ${first} by override with a reason.`,
+    };
+  }
+  if (n.nobody) return { title: "Not reached", sub: "No guardian could be reached: there's no phone on file for the family.", more: "" };
+  if (n.state === "released")
+    return {
+      title: "Sent once cleared",
+      sub: `Held at first; sent on ${n.released_at ? dayOf(n.released_at) : ""}${n.released_reason ? ` (${RELEASED_WORDS[n.released_reason] ?? n.released_reason})` : ""}${how ? `, ${how}` : ""}.${corrected}`,
+      more: "",
+    };
+  return { title: "Sent to the family", sub: `On ${dayOf(n.told_at)}${how ? `, ${how}` : ""}, with a link to their family page.${corrected}`, more: "" };
 }

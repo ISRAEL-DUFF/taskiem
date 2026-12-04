@@ -178,6 +178,11 @@ function SetupCard({ manage }: { manage: boolean }) {
             <input type="checkbox" checked={form.withhold} onChange={(e) => set({ withhold: e.target.checked })} aria-label="Hold back results until fees are cleared" />
             <span>Hold back results until fees are cleared</span>
           </label>
+          <p className="hint" data-testid="withhold-hint">
+            {form.withhold
+              ? "A family whose child isn't cleared for the term is told \u201cthe result is ready, please see the bursar to collect it\u201d and sees no score, grade or average, in the message or on their page. Cleared means paid, on a plan in good standing, or cleared by override; the result then goes to them by itself."
+              : "Every family is sent the result when the class is published, whatever is owed."}
+          </p>
         </section>
 
         <section className="card" aria-labelledby="templates-heading">

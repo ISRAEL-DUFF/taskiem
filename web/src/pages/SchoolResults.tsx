@@ -16,6 +16,7 @@ import { saveFile } from "../lib/saveFile";
 import { plainly } from "./SchoolAccountParts";
 import { AreaOff, SchoolTabs } from "./Schools";
 import { ClassCardsCard } from "./SchoolResultsCards";
+import { ClassFamiliesCard } from "./SchoolResultsFamilies";
 import { ApprovedCard, CheckCard, CorrectionModal, CorrectionsCard, PublishAllModal } from "./SchoolResultsCheck";
 import {
   STATE_WORDS,
@@ -279,13 +280,28 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
               </dl>
             ) : c.state === "published" ? (
               <dl className="hero-foot results-foot">
-                {top && (
-                  <div>
-                    <dt>Top</dt>
-                    <dd className="hero-foot-words">
-                      {top.name}, {pct(top.average ?? 0)}
-                    </dd>
-                  </div>
+                {c.families ? (
+                  <>
+                    <div>
+                      <dt>Families told</dt>
+                      <dd data-testid="families-told">
+                        {c.families.sent + c.families.held + c.families.released - c.families.nobody} of {c.families.sent + c.families.held + c.families.released}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Held for fees</dt>
+                      <dd>{c.families.held}</dd>
+                    </div>
+                  </>
+                ) : (
+                  top && (
+                    <div>
+                      <dt>Top</dt>
+                      <dd className="hero-foot-words">
+                        {top.name}, {pct(top.average ?? 0)}
+                      </dd>
+                    </div>
+                  )
                 )}
                 {c.cards ? (
                   <div>
@@ -298,10 +314,12 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                     <dd className="hero-foot-words">{c.approval?.approved_by}</dd>
                   </div>
                 )}
-                <div>
-                  <dt>Corrections</dt>
-                  <dd className="hero-foot-words">{correctionsLine(c.corrections)}</dd>
-                </div>
+                {!c.families && (
+                  <div>
+                    <dt>Corrections</dt>
+                    <dd className="hero-foot-words">{correctionsLine(c.corrections)}</dd>
+                  </div>
+                )}
               </dl>
             ) : (
             <dl className="hero-foot results-foot">
@@ -346,6 +364,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
 
       {c.may_approve && <CheckCard c={c} onDone={onChanged} />}
       {c.state === "approved" && <ApprovedCard c={c} onDone={onChanged} />}
+      {c.state === "published" && <ClassFamiliesCard c={c} onDone={onChanged} />}
       {c.state === "published" && <ClassCardsCard c={c} />}
       {c.state === "published" && <CorrectionsCard c={c} onDone={onChanged} />}
       {correcting && <CorrectionModal c={c} onClose={() => setCorrecting(false)} onDone={onChanged} />}
