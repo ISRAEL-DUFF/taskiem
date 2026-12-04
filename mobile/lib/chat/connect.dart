@@ -40,9 +40,17 @@ String? connectToken(Uri u) => _web(u) ? _connectPath.firstMatch(u.path)?.group(
 /// A workflow's canvas (`/workflows/<id>`), as "Saved … as a draft at" says.
 bool isCanvas(Uri u) => _web(u) && _canvasPath.hasMatch(u.path);
 
-/// What the app opens from Taskiem's words (§3.5): a connect link, or a
-/// workflow's canvas. Other addresses stay words, as the web shows them.
-bool opensFromTaskiem(Uri u) => connectToken(u) != null || isCanvas(u);
+/// A payment Taskiem prepared (`/payments/<id>`), as "Tap to check it and
+/// pay" says: its Confirm page here, with the PIN.
+final _paymentPath = RegExp(r'^/payments/([0-9a-fA-F-]{36})/?$');
+
+/// The payment a link is to, or null.
+String? paymentId(Uri u) => _web(u) ? _paymentPath.firstMatch(u.path)?.group(1) : null;
+
+/// What the app opens from Taskiem's words (§3.5): a connect link, a
+/// workflow's canvas, or a payment it prepared ("Tap to check it and pay").
+/// Other addresses stay words.
+bool opensFromTaskiem(Uri u) => connectToken(u) != null || isCanvas(u) || paymentId(u) != null;
 
 /// The web addresses in [text], by the rule every chat shares
 /// (linkify.dart; chat-previews-and-editing.md §2.2): a full stop, comma or
@@ -122,10 +130,10 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
   // A payment Taskiem prepared from the chat's words ("send 200 to
   // @israel"): its Confirm page here, paid with the PIN on its sheet, not
   // the browser's passkey (the founder, 2 December 2026).
-  final pay = RegExp(r'^/payments/([0-9a-fA-F-]{36})/?$').firstMatch(u.path);
+  final pay = paymentId(u);
   if (pay != null) {
     try {
-      final p = (await auth.api.getPayment(id: pay.group(1)!)).payment;
+      final p = (await auth.api.getPayment(id: pay)).payment;
       if (!context.mounted) return;
       final paid = await openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
       if (paid != null) onDone?.call();

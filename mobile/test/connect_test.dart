@@ -13,10 +13,12 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/connect.dart';
+import 'package:taskiem/chat/pay_sheet.dart' show PaymentSheet;
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'pay_test.dart' show payment;
 import 'support.dart';
 
 const _tok = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
@@ -137,7 +139,7 @@ void main() {
 
     /// Taskiem's conversation, "connect paystack" answered with [answer];
     /// what was sent to /v1/connect kept.
-    Future<List<Object?>> ask(WidgetTester t, String answer, {bool oauth = false}) async {
+    Future<List<Object?>> ask(WidgetTester t, String answer, {bool oauth = false, Future<http.Response?> Function(http.Request req)? also}) async {
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -146,6 +148,8 @@ void main() {
       final chats = ChatsData(
         f.auth(also: (req) async {
           final p = req.url.path;
+          final own = await also?.call(req);
+          if (own != null) return own;
           if (req.method == 'POST' && p == '/v1/taskiem-chat') {
             return _json({
               'messages': [
@@ -240,6 +244,27 @@ void main() {
       await tapLink(t, _link);
       expect(opened, [Uri.parse(_link)]);
       expect(find.textContaining('Connect Google Sheets to'), findsNothing);
+    });
+
+    testWidgets('a payment the chat prepared: "Tap to check it and pay" is a link, and opens its Confirm page here', (t) async {
+      final opened = <Uri>[];
+      final was = openInBrowser;
+      openInBrowser = (u) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() => openInBrowser = was);
+      const id = '01a23e9f-18fe-7d06-b4be-9ee7b50006b0';
+      const link = 'https://taskiem.test/payments/$id';
+      expect(opensFromTaskiem(Uri.parse(link)), isTrue);
+      await ask(
+        t,
+        'Ready to pay ₦400 to ISRAEL DUFF SATURDAY, Opay ••5485, for testing Taskiem.\nNothing is sent yet. Tap to check it and pay: $link',
+        also: (req) async => req.method == 'GET' && req.url.path == '/v1/payments/$id' ? _json({'payment': payment(id)}) : null,
+      );
+      await tapLink(t, link);
+      expect(opened, isEmpty, reason: 'paid here with the PIN, not in the browser');
+      expect(find.byType(PaymentSheet), findsOneWidget);
     });
 
     testWidgets('a draft saved: its canvas in the browser tab', (t) async {
