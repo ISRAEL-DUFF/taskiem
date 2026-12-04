@@ -232,6 +232,7 @@ class _TermPage extends StatelessWidget {
           children: [
             TkListRow(
               title: 'Ends the session',
+              icon: 'b-calendar',
               sub: term['ends_session'] == null ? 'Taken as the session’s last term unless you choose' : 'Session averages and positions come with it',
               chevron: false,
               trailing: TkSwitch(
