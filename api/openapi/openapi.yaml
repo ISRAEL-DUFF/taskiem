@@ -54298,17 +54298,17 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, payroll_run, payslip]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person.'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card).'
         text:
           type: string
         payment:
           type: string
           format: uuid
-          description: The payment a diary line, receipt or paid_you card is about
+          description: The payment a diary line, receipt, paid_you or pay_ready card is about
         payment_status:
           type: string
-          description: 'On a paid_you card, how its payment stands now (paid, or reversed when the bank sent it back)'
+          description: 'On a paid_you card, how its payment stands now (paid, or reversed when the bank sent it back); on a pay_ready card, whether it is still to pay (prepared) or done'
         batch:
           type: string
           format: uuid

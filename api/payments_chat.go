@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -158,10 +159,55 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	}); err != nil {
 		return true, err
 	}
+	if c.cards() && c.p.UserID != uuid.Nil {
+		// The app's and the web's own Taskiem chat: the payment as a card
+		// with Check and pay (its Confirm, the PIN on the phone), not a link
+		// to a web page (the founder, 4 December 2026).
+		if ok, err := s.sayPayReady(ctx, c, x); ok || err != nil {
+			return true, err
+		}
+	}
 	if err := c.say(ctx, s, s.payPreparedWords(c, x)); err != nil {
 		return true, err
 	}
 	return true, s.waOfferPayPin(ctx, c, x)
+}
+
+// sayPayReady puts a prepared payment in the person's own Taskiem chat as
+// a card that carries the payment (kind pay_ready): its words without the
+// link, and Check and pay on the card. False when it could not be kept
+// (the words with the link are said instead).
+func (s *Server) sayPayReady(ctx context.Context, c *chat, x payment) (bool, error) {
+	text := s.payReadyWords(c, x)
+	if c.note != "" {
+		text, c.note = c.note+"\n\n"+text, ""
+	}
+	id := uuid.Must(uuid.NewV7())
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		env, err := s.sealMemberText(ctx, tx, c.tenant.ID, c.p.UserID, text)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO chat_history (id, tenant_id, user_id, channel, inbound, kind, body, buttons, expires_at, payment_id)
+			VALUES ($1, $2, $3, 'web', false, 'pay_ready', $4, '{}', now() + $5::interval, $6)`,
+			id, c.tenant.ID, c.p.UserID, env, s.chatHistoryTTL().String(), x.ID)
+		return err
+	}); err != nil {
+		s.Logger.Warn("chat: a payment card not kept; its link said instead", "err", err)
+		return false, nil
+	}
+	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
+		pid := x.ID
+		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: "pay_ready", Text: text, Payment: &pid, PaymentStatus: x.Status, CreatedAt: time.Now().UTC()})
+	}
+	return true, nil
+}
+
+// payReadyWords are a prepared payment's words on its card: what it is and
+// what to know, without where to confirm it (the card's button says).
+func (s *Server) payReadyWords(c *chat, x payment) string {
+	lines := strings.Split(s.payPreparedWords(c, x), "\n")
+	return strings.Join(lines[:len(lines)-1], "\n")
 }
 
 // payPreparedWords say a prepared payment, with what the person confirming

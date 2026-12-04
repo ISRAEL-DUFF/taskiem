@@ -494,7 +494,8 @@ type TaskiemMessage struct {
 	Batch   *uuid.UUID `json:"batch,omitempty"`
 	// PaymentStatus: on a "paid you" card, how the payment stands now, so
 	// one the bank sent back says so (paying people H7, Settled 6) to a
-	// person who may not read payments.
+	// person who may not read payments; on a "ready to pay" card, whether
+	// it is still to pay (prepared) or done.
 	PaymentStatus string    `json:"payment_status,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 }
@@ -504,7 +505,7 @@ type TaskiemMessage struct {
 func attachPaymentStatus(ctx context.Context, tx pgx.Tx, msgs []TaskiemMessage) error {
 	var ids []uuid.UUID
 	for _, m := range msgs {
-		if m.Kind == "paid_you" && m.Payment != nil {
+		if (m.Kind == "paid_you" || m.Kind == "pay_ready") && m.Payment != nil {
 			ids = append(ids, *m.Payment)
 		}
 	}
@@ -530,7 +531,7 @@ func attachPaymentStatus(ctx context.Context, tx pgx.Tx, msgs []TaskiemMessage) 
 		return err
 	}
 	for i := range msgs {
-		if msgs[i].Kind == "paid_you" && msgs[i].Payment != nil {
+		if (msgs[i].Kind == "paid_you" || msgs[i].Kind == "pay_ready") && msgs[i].Payment != nil {
 			msgs[i].PaymentStatus = status[*msgs[i].Payment]
 		}
 	}

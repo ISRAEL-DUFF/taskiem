@@ -26,7 +26,7 @@ import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkSection;
 import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import 'linkify.dart' show findLinks;
-import 'pay_sheet.dart' show PaymentSheet, openPay;
+import 'payments_page.dart' show openPayment;
 import 'words.dart' show clock;
 
 final _connectPath = RegExp(r'^/c/([A-Za-z0-9_-]{32})$');
@@ -132,15 +132,11 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
   // the browser's passkey (the founder, 2 December 2026).
   final pay = paymentId(u);
   if (pay != null) {
-    try {
-      final p = (await auth.api.getPayment(id: pay)).payment;
-      if (!context.mounted) return;
-      final paid = await openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
-      if (paid != null) onDone?.call();
-      return;
-    } on Object {
-      // Not this business's (or not reachable): the page in the browser.
-    }
+    // Paid here, never in the browser: one that cannot be read says why
+    // (the founder, 4 December 2026).
+    final paid = await openPayment(context, auth, pay);
+    if (paid != null) onDone?.call();
+    return;
   }
   final token = connectToken(u);
   if (token == null) {

@@ -112,6 +112,57 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
 
 /// A receipt sent into the chat, or a payment to this person ("paid you"):
 /// a small card with its words; tapping a receipt opens its payment.
+/// How a prepared payment's card says it stands, once it is not to pay.
+const _readyWords = {
+  'sending': 'Sent: waiting for the bank',
+  'paid': 'Paid',
+  'failed': 'Did not go through',
+  'cancelled': 'Cancelled',
+  'reversed': 'Came back',
+};
+
+/// A payment Taskiem prepared from the chat's words (kind pay_ready): its
+/// words and Check and pay, which opens its Confirm here, paid with the
+/// PIN on its sheet; never a link to a web page. Once confirmed or
+/// cancelled, how it stands.
+class PayReadyCard extends StatelessWidget {
+  const PayReadyCard({super.key, required this.auth, required this.text, this.payment, this.status, this.onDone});
+  final Auth auth;
+  final String text;
+  final String? payment;
+
+  /// prepared while it is to pay; then how it stands.
+  final String? status;
+
+  /// Called once it is paid (the chat reads it again).
+  final VoidCallback? onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final open = payment != null && (status == null || status == 'prepared');
+    final state = open ? null : _readyWords[status] ?? status;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: TkCallout(
+        leading: TkSquare('b-bank', color: look.teal),
+        title: 'Ready to pay',
+        sub: state == null ? text : '$text\n$state',
+        subLines: 6,
+        color: look.teal,
+        button: open ? 'Check and pay' : null,
+        semantics: open ? 'Check and pay' : null,
+        onPressed: open
+            ? () async {
+                final paid = await openPayment(context, auth, payment!);
+                if (paid != null) onDone?.call();
+              }
+            : null,
+      ),
+    );
+  }
+}
+
 class PayChatCard extends StatelessWidget {
   const PayChatCard({super.key, required this.auth, required this.kind, required this.text, this.payment, this.status});
   final Auth auth;

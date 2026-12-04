@@ -6,7 +6,7 @@
 // and the card a staff member sees when the business paid them.
 
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { get, post } from "../api";
 import { naira } from "../lib/invoices";
 import { progressWords, type PaymentBatch } from "../lib/batches";
@@ -15,7 +15,13 @@ import { toast } from "../toast";
 
 /** How a payment (or a batch) a diary line names stands now, after its
  * words; Try again on one that did not reach them. */
-export function PayDiaryState({ payment, batch }: { payment?: string; batch?: string }) {
+export function PayDiaryState({
+  payment,
+  batch,
+}: {
+  payment?: string;
+  batch?: string;
+}) {
   const [x, setX] = useState<Payment | null>();
   const [b, setB] = useState<PaymentBatch | null>();
   const [busy, setBusy] = useState(false);
@@ -25,17 +31,22 @@ export function PayDiaryState({ payment, batch }: { payment?: string; batch?: st
     let timer = 0;
     const load = () => {
       if (payment)
-        get<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(payment)}`).then(
+        get<{ payment: Payment }>(
+          `/v1/payments/${encodeURIComponent(payment)}`,
+        ).then(
           (r) => {
             if (!live) return;
             setX(r.payment);
             // Still on its way: asked again in a while.
-            if (["sending", "unknown", "waiting_ok"].includes(r.payment.status)) timer = window.setTimeout(load, 15_000);
+            if (["sending", "unknown", "waiting_ok"].includes(r.payment.status))
+              timer = window.setTimeout(load, 15_000);
           },
           () => live && setX(null),
         );
       else if (batch)
-        get<{ batch: PaymentBatch }>(`/v1/payment-batches/${encodeURIComponent(batch)}`).then(
+        get<{ batch: PaymentBatch }>(
+          `/v1/payment-batches/${encodeURIComponent(batch)}`,
+        ).then(
           (r) => live && setB(r.batch),
           () => live && setB(null),
         );
@@ -58,22 +69,38 @@ export function PayDiaryState({ payment, batch }: { payment?: string; batch?: st
   const again = async () => {
     setBusy(true);
     try {
-      const r = await post<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}/again`);
+      const r = await post<{ payment: Payment }>(
+        `/v1/payments/${encodeURIComponent(x.id)}/again`,
+      );
       navigate(`/payments/${encodeURIComponent(r.payment.id)}`);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "It could not be prepared again just now.", "error");
+      toast(
+        e instanceof Error
+          ? e.message
+          : "It could not be prepared again just now.",
+        "error",
+      );
     } finally {
       setBusy(false);
     }
   };
   return (
     <>
-      <span className={`pay-diary-state ${st.tone}`} data-testid="pay-diary-state">
+      <span
+        className={`pay-diary-state ${st.tone}`}
+        data-testid="pay-diary-state"
+      >
         {" "}
         · {st.words}
       </span>
       {st.again && (
-        <button type="button" className="tk-btn soft pay-diary-again" onClick={() => void again()} disabled={busy} data-testid="pay-try-again">
+        <button
+          type="button"
+          className="tk-btn soft pay-diary-again"
+          onClick={() => void again()}
+          disabled={busy}
+          data-testid="pay-try-again"
+        >
           Try again
         </button>
       )}
@@ -96,18 +123,31 @@ export function PayChatCard({
    * sent it back (Settled 6: the card follows it). */
   status?: string;
 }) {
-  const back = kind === "paid_you" && (status === "reversed" || status === "failed");
+  const back =
+    kind === "paid_you" && (status === "reversed" || status === "failed");
   return (
-    <div className="pay-chat-card" data-testid={kind === "receipt" ? "pay-receipt-card" : "pay-paid-you"}>
-      <span className="pay-chat-card-label">{kind === "receipt" ? "Receipt" : back ? "Came back" : "Paid to you"}</span>
+    <div
+      className="pay-chat-card"
+      data-testid={kind === "receipt" ? "pay-receipt-card" : "pay-paid-you"}
+    >
+      <span className="pay-chat-card-label">
+        {kind === "receipt" ? "Receipt" : back ? "Came back" : "Paid to you"}
+      </span>
       <strong>{text}</strong>
       {back && (
-        <span className="pay-diary-state danger" data-testid="pay-paid-you-back">
+        <span
+          className="pay-diary-state danger"
+          data-testid="pay-paid-you-back"
+        >
           It did not reach your account: the bank sent it back.
         </span>
       )}
       {kind === "receipt" && payment && (
-        <a href={`/v1/payments/${encodeURIComponent(payment)}/receipt/pdf`} target="_blank" rel="noreferrer">
+        <a
+          href={`/v1/payments/${encodeURIComponent(payment)}/receipt/pdf`}
+          target="_blank"
+          rel="noreferrer"
+        >
           Open the receipt (PDF)
         </a>
       )}
@@ -115,6 +155,50 @@ export function PayChatCard({
   );
 }
 
+/** How a prepared payment's card says it stands, once it is not to pay. */
+const readyWords: Record<string, string> = {
+  sending: "Sent: waiting for the bank",
+  paid: "Paid",
+  failed: "Did not go through",
+  cancelled: "Cancelled",
+  reversed: "Came back",
+};
+
+/** A payment Taskiem prepared from the chat's words: its words, and Check
+ * and pay, which opens its own page here to confirm it (never a link in
+ * the words); once confirmed or cancelled, how it stands. */
+export function PayReadyCard({
+  text,
+  payment,
+  status,
+}: {
+  text: string;
+  payment?: string;
+  status?: string;
+}) {
+  const open = !status || status === "prepared";
+  return (
+    <div className="pay-chat-card" data-testid="pay-ready-card">
+      <span className="pay-chat-card-label">Ready to pay</span>
+      <strong>{text}</strong>
+      {open && payment ? (
+        <Link
+          className="button small primary"
+          to={`/payments/${encodeURIComponent(payment)}`}
+          data-testid="pay-ready-go"
+        >
+          Check and pay
+        </Link>
+      ) : (
+        <span className="pay-diary-state" data-testid="pay-ready-state">
+          {readyWords[status ?? ""] ?? status}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** A receipt's words: "Paid Chidi Okeke ₦45,000 for a delivery". */
-export const receiptLine = (x: Pick<Payment, "payee" | "account_name" | "amount_kobo">) =>
-  `Paid ${x.account_name || x.payee} ${naira(x.amount_kobo)}`;
+export const receiptLine = (
+  x: Pick<Payment, "payee" | "account_name" | "amount_kobo">,
+) => `Paid ${x.account_name || x.payee} ${naira(x.amount_kobo)}`;
