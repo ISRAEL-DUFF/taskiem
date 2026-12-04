@@ -2135,6 +2135,7 @@ for (const scheme of ["light", "dark"] as const)
       };
       await page.reload();
       await expect(page.getByTestId("tab-session")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("session-hint")).toContainText("Ranked by session average");
       await expect(page.getByTestId("session-student")).toHaveCount(4);
       await expect(page.getByTestId("session-student-line").nth(2)).toHaveText("Second 44.1 · Third 41.0 · joined in Second term");
       await expect(page.getByTestId("session-average")).toHaveText("60.8%");

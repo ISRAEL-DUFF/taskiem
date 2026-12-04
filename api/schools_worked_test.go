@@ -150,6 +150,8 @@ func TestSchoolResultsWorked(t *testing.T) {
 	}
 	owner.must(200, "PUT", "/v1/schools/results/setup", same)
 	headTeacher := addMember(t, w, owner, "adeyemi", "head_teacher")
+	headTeacher.must(200, "POST", base+"/approve", nil)
+	headTeacher.must(200, "POST", base+"/publish", nil)
 	headTeacher.must(200, "POST", third+"/approve", nil)
 	headTeacher.must(200, "POST", third+"/publish", nil)
 	var raw []byte
@@ -168,6 +170,56 @@ func TestSchoolResultsWorked(t *testing.T) {
 	if code != 200 || !strings.HasPrefix(string(pdf), "%PDF-") {
 		t.Fatalf("the card: %d", code)
 	}
+	// A school of two terms a session marks its second as the last: its
+	// results then show the session, and the third's do not.
+	tpath := "/v1/schools/terms/" + terms[1]
+	second := map[string]any{"name": "Second term", "ends_session": true}
+	for _, x := range owner.must(200, "GET", "/v1/schools/sessions", nil)["sessions"].([]any)[0].(map[string]any)["terms"].([]any) {
+		if x := x.(map[string]any); x["id"] == terms[1] {
+			second["starts_on"], second["ends_on"], second["fees_due_on"] = x["starts_on"], x["ends_on"], x["fees_due_on"]
+		} else if x["id"] == terms[2] && x["last_of_session"] != true {
+			t.Fatalf("the third term is not the last by default: %v", x)
+		}
+	}
+	if got := owner.must(200, "PUT", tpath, second); got["last_of_session"] != true || got["ends_session"] != true {
+		t.Fatalf("the second term marked last: %v", got)
+	}
+	second2 := "/v1/schools/results/terms/" + terms[1] + "/classes/" + j1
+	if cs := owner.must(200, "GET", second2, nil)["session"].(map[string]any); fmt.Sprint(cs["terms"]) != "[First term Second term]" {
+		t.Fatalf("the second term's session: %v", cs)
+	}
+	if owner.must(200, "GET", third, nil)["session"] != nil {
+		t.Fatal("a term after the session's last has a session")
+	}
+	second["name"] = "2nd term"
+	if st, body := owner.do("PUT", tpath, second); st != 409 || !strings.Contains(fmt.Sprint(body), "past and read-only") {
+		t.Fatalf("a past term renamed: %d %v", st, body)
+	}
+	second["name"], second["ends_session"] = "Second term", false
+	owner.must(200, "PUT", tpath, second)
+	if owner.must(200, "GET", third, nil)["session"] == nil {
+		t.Fatal("the third term is not the last again")
+	}
+
+	// A correction to the first term changes the session: Ada's third
+	// term card is made again, with the new session average.
+	corr := "/v1/schools/results/terms/" + terms[0] + "/corrections"
+	ask := map[string]any{"kind": "score", "student_id": ada, "subject_id": maths, "scores": []any{10, 10, 10, 60}, "reason": "Exam added up wrongly"}
+	ask["confirm"] = owner.must(200, "POST", corr, ask)["hash"]
+	k := owner.must(200, "POST", corr, ask)["correction"].(map[string]any)
+	headTeacher.must(200, "POST", "/v1/schools/results/corrections/"+k["id"].(string), map[string]any{"decision": "approve"})
+	var reason string
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT card, reason FROM school_report_cards WHERE term_id = $1 AND student_id = $2 AND replaced_at IS NULL`, terms[2], ada).Scan(&raw, &reason); err != nil {
+		t.Fatal(err)
+	}
+	var again schools.CardData
+	if err := json.Unmarshal(raw, &again); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "correction" || again.Year == nil || *again.Year.Average == *card.Year.Average || *again.Year.Averages[0] != 88 {
+		t.Fatalf("the third term's card after the first term's correction: %s %+v", reason, again.Year)
+	}
+
 	// A student's card comes only from the class it was made in.
 	j2 := owner.must(201, "POST", "/v1/schools/classes", map[string]any{"name": "JSS 2", "arm": "A", "order": 8})["id"].(string)
 	if code, _, _ := owner.getRaw(t, strings.Replace(third, j1, j2, 1)+"/students/"+ada+"/report-card"); code == 200 {
@@ -195,8 +247,8 @@ func TestSchoolResultsWorked(t *testing.T) {
 		}
 		return n
 	}
-	if n := forget(); n != 1 {
-		t.Fatalf("forgot %d cards, want the third term's", n)
+	if n := forget(); n != 4 {
+		t.Fatalf("forgot %d cards, want two a term, each corrected", n)
 	}
 	var left, others int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE student_id = $1 AND (length(check_view) > 0 OR family_pdf IS NOT NULL)),

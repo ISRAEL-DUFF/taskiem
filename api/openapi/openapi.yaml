@@ -53071,6 +53071,8 @@ components:
       - state
       - started_at
       - enrolled
+      - ends_session
+      - last_of_session
       properties:
         id: *id003
         session_id: *id003
@@ -53090,6 +53092,12 @@ components:
           description: A past term is read-only
         started_at: *id006
         enrolled: *id007
+        ends_session:
+          type: [boolean, "null"]
+          description: Whether the school marked the term as its session's last (null when not marked)
+        last_of_session:
+          type: boolean
+          description: Whether the term ends its session, as marked or by default (the session's third term, when no other is marked); its results show the session's figures
     SchoolTermIn:
       type: object
       required:
@@ -53104,6 +53112,9 @@ components:
         starts_on: *id005
         ends_on: *id005
         fees_due_on: *id005
+        ends_session:
+          type: boolean
+          description: Mark the term as its session's last, or not; left out, kept as it was. Marking one term unmarks any other in the session
     SchoolTermStarted:
       type: object
       required:

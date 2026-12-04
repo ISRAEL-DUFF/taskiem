@@ -406,10 +406,16 @@ type classSess struct {
 	class ClassSession
 }
 
-// isLastTerm is whether t is its session's last term, of two or more.
+// isLastTerm is whether t is its session's last term (marked so, or
+// its third), of two or more, with the session's terms up to it.
 func isLastTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t ResultTerm) ([]ResultTerm, bool, error) {
+	if !t.last {
+		return nil, false, nil
+	}
+	// The session's terms up to this one, in order (a term after the last
+	// is not of the session's results).
 	rows, err := tx.Query(ctx, `SELECT `+resultTermCols+` FROM school_terms t JOIN school_sessions ss ON ss.id = t.session_id
-		WHERE t.tenant_id = $1 AND t.session_id = $2 ORDER BY t.starts_on`, tenant, t.SessionID)
+		WHERE t.tenant_id = $1 AND t.session_id = $2 AND (t.starts_on, t.id) <= ($3, $4) ORDER BY t.starts_on, t.id`, tenant, t.SessionID, t.startsOn, t.ID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -417,7 +423,7 @@ func isLastTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t ResultTerm) 
 	if err != nil {
 		return nil, false, err
 	}
-	return terms, len(terms) >= 2 && terms[len(terms)-1].ID == t.ID, nil
+	return terms, len(terms) >= 2, nil
 }
 
 // sessionOfClass works out a class's session at its last term (third
@@ -711,4 +717,42 @@ func yearCells(y *SessionResult, c classTerm, positions bool) []string {
 		out = append(out, p)
 	}
 	return out
+}
+
+// refreshSessionCards makes again, after a correction to term, the cards
+// of the session's last term whose session figures it changed: each of
+// its published classes', where term is an earlier term of the session.
+// Families sent the result are told of a card made again.
+func (s *Schools) refreshSessionCards(ctx context.Context, tx pgx.Tx, tenant, term, user uuid.UUID, by string) error {
+	rows, err := tx.Query(ctx, `SELECT l.id, r.class_id FROM school_terms e
+		JOIN school_terms l ON l.session_id = e.session_id AND l.id <> e.id AND (l.starts_on, l.id) > (e.starts_on, e.id)
+		JOIN school_class_results r ON r.tenant_id = l.tenant_id AND r.term_id = l.id AND r.state = 'published'
+		WHERE e.tenant_id = $1 AND e.id = $2`, tenant, term)
+	if err != nil {
+		return err
+	}
+	type later struct{ term, class uuid.UUID }
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (later, error) {
+		var x later
+		return x, r.Scan(&x.term, &x.class)
+	})
+	if err != nil {
+		return err
+	}
+	for _, x := range list {
+		t, err := resultTerm(ctx, tx, tenant, &x.term)
+		if err != nil {
+			return err
+		}
+		if !t.last {
+			continue
+		}
+		if _, err := s.makeClassCards(ctx, tx, tenant, x.term, x.class, user, CardCorrection, by); err != nil {
+			return err
+		}
+		if err := s.tellCorrected(ctx, tx, tenant, x.term, x.class, by); err != nil {
+			return err
+		}
+	}
+	return nil
 }

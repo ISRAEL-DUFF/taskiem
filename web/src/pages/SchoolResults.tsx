@@ -293,7 +293,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                         {c.families.sent + c.families.held + c.families.released - c.families.nobody} of {c.families.sent + c.families.held + c.families.released}
                       </dd>
                     </div>
-                    {!c.session && (
+                    {(!c.session || c.families.held > 0) && (
                       <div>
                         <dt>Held for fees</dt>
                         <dd>{c.families.held}</dd>
@@ -310,7 +310,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                     </div>
                   )
                 )}
-                {c.session && c.families ? null : c.cards ? (
+                {c.session && c.families && c.families.held > 0 ? null : c.cards ? (
                   <div>
                     <dt>Report cards</dt>
                     <dd className="hero-foot-words">{c.cards.made} made</dd>
@@ -522,7 +522,10 @@ function StudentsCard({ c }: { c: ClassResult }) {
   const r = c.results;
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
-  const [tab, setTab] = useState<"term" | "session">(c.session && c.state === "published" ? "session" : "term");
+  // Until a tab is picked, the session's once published (also when it is
+  // published while the page is open), else the term's.
+  const [picked, setTab] = useState<"term" | "session" | null>(null);
+  const tab = picked ?? (c.session && c.state === "published" ? "session" : "term");
   const needle = q.trim().toLowerCase();
   const found = needle ? r.students.filter((s) => s.name.toLowerCase().includes(needle) || s.admission_number.toLowerCase().includes(needle)) : r.students;
   const shown = needle || all ? found : found.slice(0, FIRST);
@@ -638,7 +641,11 @@ function SessionStudents({ c, s, needle, q, all, onAll }: { c: ClassResult; s: C
           )}
         </Items>
       )}
-      <p className="hint">Ranked by session average: each subject's average over the terms the student sat it, then the average of those. Ties share a place, as the school has set.</p>
+      <p className="hint" data-testid="session-hint">
+        {c.results.positions
+          ? "Ranked by session average: each subject's average over the terms the student sat it, then the average of those. Ties share a place, as the school has set."
+          : "Listed by session average: each subject's average over the terms the student sat it, then the average of those. The school doesn't show positions, so none are given."}
+      </p>
     </>
   );
 }

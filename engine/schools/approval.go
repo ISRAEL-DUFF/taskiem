@@ -1500,6 +1500,11 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 				return Correction{}, err
 			}
 		}
+		// An earlier term corrected changes the session's figures on the
+		// last term's cards, where they are published already.
+		if err := s.refreshSessionCards(ctx, tx, tenant, term, v.UserID, by); err != nil {
+			return Correction{}, err
+		}
 		state = CorrectionApproved
 	case "decline":
 		state = CorrectionDeclined

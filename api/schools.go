@@ -601,7 +601,7 @@ func (s *Server) addSchoolSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func termAudit(t schools.Term) map[string]any {
-	return map[string]any{"term": t.Name, "session": t.Session, "starts_on": t.StartsOn, "ends_on": t.EndsOn, "fees_due_on": t.FeesDueOn}
+	return map[string]any{"term": t.Name, "session": t.Session, "starts_on": t.StartsOn, "ends_on": t.EndsOn, "fees_due_on": t.FeesDueOn, "ends_session": t.LastOfSession}
 }
 
 func (s *Server) addSchoolTerm(w http.ResponseWriter, r *http.Request) {

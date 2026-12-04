@@ -57,16 +57,18 @@ type ResultTerm struct {
 	Current   bool      `json:"current"`
 	startsOn  time.Time
 	endsOn    time.Time
+	// last: the session's last term (lastOfSessionSQL).
+	last bool
 }
 
 // Label is "First term 2026/2027".
 func (t ResultTerm) Label() string { return t.Name + " " + t.Session }
 
-const resultTermCols = `t.id, t.name, t.session_id, ss.label, t.current, t.starts_on, t.ends_on`
+const resultTermCols = `t.id, t.name, t.session_id, ss.label, t.current, t.starts_on, t.ends_on, ` + lastOfSessionSQL
 
 func scanResultTerm(r pgx.Row) (ResultTerm, error) {
 	var t ResultTerm
-	err := r.Scan(&t.ID, &t.Name, &t.SessionID, &t.Session, &t.Current, &t.startsOn, &t.endsOn)
+	err := r.Scan(&t.ID, &t.Name, &t.SessionID, &t.Session, &t.Current, &t.startsOn, &t.endsOn, &t.last)
 	return t, err
 }
 

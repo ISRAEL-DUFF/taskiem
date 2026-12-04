@@ -279,6 +279,10 @@ func resultWords(kind, name, term string) string {
 		return fmt.Sprintf("%s's fees are cleared, thank you. The %s result is on your family page now.", name, term)
 	case wordsUnheld:
 		return fmt.Sprintf("%s's %s result is on your family page now.", name, term)
+	case NoticeReleased + wordsYear:
+		return fmt.Sprintf("%s's fees are cleared, thank you. The %s result, with the session's, is on your family page now.", name, term)
+	case wordsUnheld + wordsYear:
+		return fmt.Sprintf("%s's %s result, with the session's, is on your family page now.", name, term)
 	case "corrected":
 		return fmt.Sprintf("%s's %s result was corrected. The new report card is on your family page.", name, term)
 	}
@@ -492,6 +496,9 @@ func (s *Schools) releaseOne(ctx context.Context, tx pgx.Tx, tenant, term, stude
 	t, err := resultTerm(ctx, tx, tenant, &term)
 	if err != nil {
 		return false, err
+	}
+	if t.last {
+		kind += wordsYear // the session's figures come with it
 	}
 	// Claimed first, so two checks at once send it once.
 	tag, err := tx.Exec(ctx, `UPDATE school_result_notices SET state = 'released', released_at = now(), released_reason = $4
@@ -830,12 +837,12 @@ func (s *Schools) retellNobody(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			if err != nil {
 				return false, err
 			}
-			if x.state == NoticeSent {
-				if _, last, err := isLastTerm(ctx, sp, tenant, t); err != nil {
-					return false, err
-				} else if last {
-					kind = wordsYear
-				}
+			if _, last, err := isLastTerm(ctx, sp, tenant, t); err != nil {
+				return false, err
+			} else if last && x.state == NoticeSent {
+				kind = wordsYear
+			} else if last && x.state == NoticeReleased {
+				kind += wordsYear
 			}
 			key := fmt.Sprintf("result:%s:%s:%s:again:%d", x.term, x.student, x.state, x.tries+1)
 			channels, none, err := s.tellFamily(ctx, sp, tenant, x.family, kind, key, s.studentName(ctx, sp, tenant, x.student), t.Label(), by)

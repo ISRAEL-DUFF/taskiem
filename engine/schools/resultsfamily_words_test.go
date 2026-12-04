@@ -14,4 +14,10 @@ func TestReleasedWords(t *testing.T) {
 	if w := resultWords(wordsUnheld, "Chidi", "First term"); strings.Contains(w, "fees") || !strings.Contains(w, "Chidi's First term result is on your family page now") {
 		t.Fatal(w)
 	}
+	// At the session's last term, the release says the session's comes too.
+	for _, k := range []string{NoticeReleased + wordsYear, wordsUnheld + wordsYear} {
+		if w := resultWords(k, "Chidi", "Third term"); !strings.Contains(w, "with the session's") {
+			t.Fatal(k, w)
+		}
+	}
 }

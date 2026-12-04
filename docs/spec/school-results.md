@@ -288,10 +288,12 @@ As built in R6:
 
 As built in R8 (the third term):
 
-- The session is worked out for the whole class from each earlier term's scores as the class's students are now (their scores follow them), so a student's session position is among their class at the third term. It is shown at a session's last term of two or more.
+- The session is worked out for the whole class from each earlier term's scores as the class's students are now (their scores follow them), so a student's session position is among their class at the last term. It is shown at a session's last term, of two or more: the term the school marks as its session's last (Schools, the term's row: "ends the session"; a past term can be marked too), else the session's third term. Terms are taken in order of their start, then their id.
+- A correction approved for an earlier term makes again the last term's published cards whose session figures it changed (with their check), and their families are told as for a correction.
 - A third term's card has the remark column dropped for the session's columns (each term's total, `*` for a term left out of the subject's session average, and the session average), an Average line under them, and a band with the session average, position and each term's average. The foot says when the next session begins. A sample card at a third term shows a made-up session.
 - Whether a correction remakes a card compares the session's figures too, as it does the term's position.
-- The card's check, the family page's result and the results file carry the session average (and position, when positions are shown).
+- The family page's result and the results file carry the session average (and position, when positions are shown). The card's check carries the session average only: like the term's, the position is on the card itself.
+- At the last term a held result's release says the session's figures come with it. Where positions are off, the class's session list says it is listed by session average with no places given.
 
 ## 10. Families
 
