@@ -9,7 +9,7 @@ require (
 	github.com/anthropics/anthropic-sdk-go v1.78.0
 	github.com/beevik/etree v1.7.0
 	github.com/emersion/go-msgauth v0.7.0
-	github.com/emersion/go-smtp v0.25.0
+	github.com/emersion/go-smtp v0.26.0
 	github.com/evanw/esbuild v0.28.2
 	github.com/fastschema/qjs v0.0.6
 	github.com/gen2brain/webp v0.6.4
