@@ -23,7 +23,7 @@ func TestSmartosInRequests(t *testing.T) {
 	owner := w.tenant(t, "Ada Foods", "ada@smartpay.test")
 	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "adeyemi", "title": "Adeyemi", "bank_name": "Guaranty Trust Bank", "account_number": "0123456789"})
 	owner.must(201, "POST", "/v1/saved/group", map[string]any{"name": "adeyemi", "saved": map[string]any{"kind": "person", "title": "Adeyemi",
-		"details": map[string]any{"phone": "08031234567", "address": "4 Allen Avenue, Ikeja"}}})
+		"details": map[string]any{"phone": "08031234567", "address": "4 Allen Avenue, Ikeja", "birthday": "1990-05-12"}}})
 	g := owner.must(201, "POST", "/v1/saved/group", map[string]any{"name": "adeyemi", "saved": map[string]any{"title": "Adeyemi", "bank_name": "OPay", "account_number": "2222225485"}})
 	var opay string
 	for _, p := range g["saved"].(map[string]any)["parts"].([]any) {
@@ -110,6 +110,24 @@ func TestSmartosInRequests(t *testing.T) {
 	}
 	if got := taskiemSays(t, owner, "send 1k to @adeyemi"); !strings.Contains(got, "@adeyemi Opay") {
 		t.Fatalf("the new main one: %q", got)
+	}
+
+	// A question about a part's field: the one said, else each that has it,
+	// masked.
+	got = taskiemSays(t, owner, "what's @adeyemi's opay account number?")
+	if !strings.Contains(got, "@adeyemi-opay") || !strings.Contains(got, "••5485") || strings.Contains(got, "6789") {
+		t.Fatalf("the one said: %q", got)
+	}
+	got = taskiemSays(t, owner, "what's @adeyemi's account number?")
+	if !strings.Contains(got, "••5485") || !strings.Contains(got, "••6789") {
+		t.Fatalf("both: %q", got)
+	}
+	if got = taskiemSays(t, owner, "what's @adeyemi's phone?"); !strings.Contains(got, "4567") || strings.Contains(got, "08031234567") {
+		t.Fatalf("his phone: %q", got)
+	}
+	// A reminder of his birthday: his person part's.
+	if got = taskiemSays(t, owner, "remind me of @adeyemi's birthday"); !strings.Contains(strings.ToLower(got), "birthday") || strings.Contains(got, "has no") {
+		t.Fatalf("his birthday: %q", got)
 	}
 }
 

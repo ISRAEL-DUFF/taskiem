@@ -1039,6 +1039,7 @@ func (s *Server) chatKnown(ctx context.Context, c *chat, kinds []string) []under
 				return err
 			}
 			defer rows.Close()
+			var smarts []savedRow
 			for rows.Next() {
 				x, err := scanSaved(rows)
 				if err != nil {
@@ -1048,6 +1049,10 @@ func (s *Server) chatKnown(ctx context.Context, c *chat, kinds []string) []under
 					continue
 				}
 				seen[x.Name] = true
+				if x.Kind == saved.KindSmart {
+					smarts = append(smarts, x)
+					continue
+				}
 				kind := map[string]string{saved.KindBankAccount: "payee", saved.KindPerson: "person", saved.KindPlace: "place"}[x.Kind]
 				if kind == "" {
 					kind = "saved"
@@ -1060,7 +1065,38 @@ func (s *Server) chatKnown(ctx context.Context, c *chat, kinds []string) []under
 				}
 				out = append(out, k)
 			}
-			return rows.Err()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			rows.Close()
+			// A Smarto is known as each kind its parts give (§6.6): "pay
+			// adeyemi" a payee, "deliver to adeyemi" a place; the server
+			// takes the part.
+			var ids []uuid.UUID
+			for _, x := range smarts {
+				ids = append(ids, x.ID)
+			}
+			parts, err := partsOfTx(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for _, x := range smarts {
+				kinds := map[string]bool{}
+				for _, p := range parts[x.ID] {
+					ep := p.enginePart()
+					for need, kind := range map[string]string{saved.NeedAccount: "payee", saved.NeedPerson: "person", saved.NeedPlace: "place"} {
+						if ep.Gives(need) && !kinds[kind] {
+							kinds[kind] = true
+							k := understanding.Known{ID: x.Name, Kind: kind, Name: x.Name}
+							if t := strings.TrimSpace(x.Title); t != "" && !strings.EqualFold(t, x.Name) {
+								k.Nicknames = append(k.Nicknames, t)
+							}
+							out = append(out, k)
+						}
+					}
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			s.Logger.Warn("chat understanding: reading saved things", "err", err)

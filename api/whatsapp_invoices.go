@@ -355,6 +355,12 @@ func savedKindWords(x savedRow) string {
 		return "a photo or document"
 	case saved.KindProviderAccount:
 		return "an account with a provider"
+	case saved.KindSmart:
+		// Its parts' labels: "a group of GTB, MTN, home".
+		if x.Hint != "" {
+			return "a group of " + strings.ReplaceAll(x.Hint, " · ", ", ")
+		}
+		return "a group of saved things"
 	}
 	return "a saved thing"
 }

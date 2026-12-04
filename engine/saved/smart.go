@@ -147,6 +147,10 @@ func PickFor(parts []Part, a Ask) Picked {
 	return Picked{Choices: fit}
 }
 
+// Said are the parts the words name (§6.2: a label right after @name or a
+// pointer word, last digits, a phone's first four), whatever they give.
+func Said(parts []Part, name, words string) []Part { return saidParts(parts, name, words) }
+
 // pointers are the words after which a label says a part: "@adeyemi's
 // opay", "to his opay", "on her airtel line", "at his office".
 var pointers = map[string]bool{"his": true, "her": true, "their": true, "s": true, "on": true, "at": true, "my": true}

@@ -742,3 +742,66 @@ func (s *Server) payeeSmartPart(ctx context.Context, c *chat, payee, text string
 	id := f.row.ID
 	return smartPayee{row: one.row, mine: one.mine, smart: &id}, true, false, nil
 }
+
+// smartAnswer answers a question about a field of a Smarto from its
+// parts: the parts said ("@adeyemi's Opay number"), else every part; each
+// that has the field named, masked as for any saved thing. ok false when
+// the words name no field of any part.
+func (s *Server) smartAnswer(ctx context.Context, c *chat, f savedFound, asked, text string, where bool) (string, bool, error) {
+	o := savedOwner{person: c.p.UserID, by: c.p.UserID}
+	if !f.mine {
+		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+	}
+	var rows []savedRow
+	var eng []saved.Part
+	if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		ps, err := partsOfTx(ctx, tx, []uuid.UUID{f.row.ID})
+		if err != nil {
+			return err
+		}
+		for _, p := range ps[f.row.ID] {
+			x, err := savedRowTx(ctx, tx, o, p.view.ID, false)
+			if err != nil {
+				return err
+			}
+			rows = append(rows, x)
+			eng = append(eng, p.enginePart())
+		}
+		return nil
+	}); err != nil {
+		return "", false, err
+	}
+	if said := saved.Said(eng, f.row.Name, text); len(said) > 0 {
+		keep := map[string]bool{}
+		for _, p := range said {
+			keep[p.ID] = true
+		}
+		var only []savedRow
+		for _, x := range rows {
+			if keep[x.ID.String()] {
+				only = append(only, x)
+			}
+		}
+		rows = only
+	}
+	var lines []string
+	masked := false
+	for _, x := range rows {
+		label, value, ok := savedFieldAsked(x, asked)
+		if !ok && where {
+			label, value, ok = savedFieldAsked(x, "address")
+		}
+		if !ok || value == "" {
+			continue
+		}
+		lines = append(lines, c.t("wa.saved.field", "name", x.Name, "label", label, "value", whatsapp.SafeText(value)))
+		masked = masked || strings.Contains(value, "•")
+	}
+	if len(lines) == 0 {
+		return "", false, nil
+	}
+	if masked {
+		lines = append(lines, c.t("wa.saved.in_full"))
+	}
+	return strings.Join(lines, "\n"), true, nil
+}

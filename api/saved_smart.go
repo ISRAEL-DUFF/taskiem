@@ -838,7 +838,9 @@ func (s *Server) changeSmart(w http.ResponseWriter, r *http.Request, o savedOwne
 // smartRunFields are what a workflow reads of a Smarto: the main part of
 // each kind's fields, read at each run (settled 6), the first kind to
 // give a field keeping it; its own name, title and kind. A field none of
-// its main parts gives is missing, and the step that needs it stops.
+// its main parts gives is missing, and the step that needs it stops. A
+// part by what it gives or its label (§6.7): saved.adeyemi.account,
+// .phone, .place (the main one of each), saved.adeyemi.opay.
 func (s *Server) smartRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x savedRow) (map[string]any, map[string]string, error) {
 	f := map[string]any{"name": x.Name, "title": x.Title, "kind": x.Kind}
 	sealed := map[string]string{}
@@ -846,10 +848,10 @@ func (s *Server) smartRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x 
 	if err != nil {
 		return nil, nil, err
 	}
+	fieldsOf := map[uuid.UUID]map[string]any{}
+	sealedOf := map[uuid.UUID]map[string]string{}
+	var eng []saved.Part
 	for _, p := range parts[x.ID] {
-		if !p.view.Main {
-			continue
-		}
 		row, err := savedRowTx(ctx, tx, o, p.view.ID, false)
 		if err != nil {
 			return nil, nil, err
@@ -858,7 +860,23 @@ func (s *Server) smartRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x 
 		if err != nil {
 			return nil, nil, err
 		}
-		for k, v := range pf {
+		fieldsOf[p.view.ID], sealedOf[p.view.ID] = pf, ps
+		eng = append(eng, p.enginePart())
+	}
+	nest := func(key string, id uuid.UUID) {
+		if _, had := f[key]; had || fieldsOf[id] == nil {
+			return
+		}
+		f[key] = fieldsOf[id]
+		for k, c := range sealedOf[id] {
+			sealed[key+"."+k] = c
+		}
+	}
+	for _, p := range parts[x.ID] {
+		if !p.view.Main {
+			continue
+		}
+		for k, v := range fieldsOf[p.view.ID] {
 			if _, had := f[k]; had || k == "name" || k == "title" || k == "kind" {
 				continue
 			}
@@ -866,9 +884,22 @@ func (s *Server) smartRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x 
 				continue
 			}
 			f[k] = v
-			if c, ok := ps[k]; ok {
+			if c, ok := sealedOf[p.view.ID][k]; ok {
 				sealed[k] = c
 			}
+		}
+	}
+	// By what it gives: the main one of it, never a guess between two.
+	for _, need := range []string{saved.NeedAccount, saved.NeedPhone, saved.NeedPlace} {
+		if got := saved.PickFor(eng, saved.Ask{Need: need}); got.Part != nil {
+			id, _ := uuid.Parse(got.Part.ID)
+			nest(need, id)
+		}
+	}
+	// By its label ("opay", "lekki-office").
+	for _, p := range parts[x.ID] {
+		if l := saved.LabelName(p.view.Label); l != "" {
+			nest(strings.ReplaceAll(l, "-", "_"), p.view.ID)
 		}
 	}
 	return f, sealed, nil
