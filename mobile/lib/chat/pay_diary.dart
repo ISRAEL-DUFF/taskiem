@@ -16,9 +16,12 @@ import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'cards.dart' show DiaryLine;
 import 'pay_many.dart' show BatchSheet, batchStatus;
-import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState;
+import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState, payFeeWords, purposeWords;
+import 'saved_smart.dart' show changeSmartPayment, smartPartWords;
+import 'words.dart' show naira;
 import 'payments_page.dart' show openPayment;
 
 /// A payment's (or a batch's) diary line, with how it stands now. Tapping
@@ -124,8 +127,11 @@ const _readyWords = {
 /// A payment Taskiem prepared from the chat's words (kind pay_ready): its
 /// words and Check and pay, which opens its Confirm here, paid with the
 /// PIN on its sheet; never a link to a web page. Once confirmed or
-/// cancelled, how it stands.
-class PayReadyCard extends StatelessWidget {
+/// cancelled, how it stands. Taken from a Smarto, the account it took
+/// ("@adeyemi · GTB ••6789") with Change while it is to pay
+/// (docs/spec/saved-smart-objects.md §6.3): changed, the card follows the
+/// new payment.
+class PayReadyCard extends StatefulWidget {
   const PayReadyCard({super.key, required this.auth, required this.text, this.payment, this.status, this.onDone});
   final Auth auth;
   final String text;
@@ -138,10 +144,109 @@ class PayReadyCard extends StatelessWidget {
   final VoidCallback? onDone;
 
   @override
+  State<PayReadyCard> createState() => _PayReadyCardState();
+}
+
+/// Payments changed from a card (Change), by the payment the card was
+/// written for: a card drawn again follows the new one until the chat
+/// reads its messages again (the server moves the card too).
+final _moved = ValueNotifier<Map<String, Payment>>(const {});
+
+class _PayReadyCardState extends State<PayReadyCard> {
+  // The payment as read: its Smarto's account; once changed, the new one.
+  late Payment? _p = _movedTo;
+  bool _busy = false;
+
+  Payment? get _movedTo => widget.payment == null ? null : _moved.value[widget.payment];
+  String? get _id => _movedTo?.id ?? widget.payment;
+  String? get _status => _movedTo?.status ?? _p?.status ?? widget.status;
+  bool get _open => _id != null && (_status == null || _status == 'prepared');
+
+  @override
+  void initState() {
+    super.initState();
+    _moved.addListener(_follow);
+    if (_open) unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _moved.removeListener(_follow);
+    super.dispose();
+  }
+
+  /// Changed from another drawing of this card: this one follows.
+  void _follow() {
+    final m = _movedTo;
+    if (m != null && mounted && _p?.id != m.id) setState(() => _p = m);
+  }
+
+  @override
+  void didUpdateWidget(PayReadyCard old) {
+    super.didUpdateWidget(old);
+    if (old.payment != widget.payment || old.status != widget.status) {
+      _p = _movedTo;
+      if (_open) unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    final id = _id;
+    if (id == null) return;
+    try {
+      final p = (await widget.auth.api.getPayment(id: id)).payment;
+      if (mounted && _id == id) setState(() => _p = p);
+    } on Object {
+      // The card stands as it was written.
+    }
+  }
+
+  void _took(Payment p) {
+    final was = widget.payment;
+    if (was != null) _moved.value = {..._moved.value, was: p};
+    if (mounted) setState(() => _p = p);
+  }
+
+  Future<void> _change() async {
+    final p = _p;
+    if (p == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final next = await changeSmartPayment(context, widget.auth, p);
+      if (next != null) _took(next);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pay() async {
+    final paid = await openPayment(context, widget.auth, _id!, onChanged: _took);
+    if (paid == null) return;
+    if (_movedTo != null) _took(paid);
+    if (mounted) setState(() => _p = paid);
+    widget.onDone?.call();
+  }
+
+  /// The card's words: as Taskiem wrote them, without the Smarto's account
+  /// (the line under them says it); written again here once the account
+  /// is not the one they name.
+  String _words(Payment? p) {
+    final s = p?.smart;
+    if (p == null || s == null) return widget.text;
+    if (!widget.text.contains(p.account)) return readyWords(p);
+    return widget.text.replaceFirst(RegExp(' · @${RegExp.escape(s.name)} [\\p{L}\\p{N} ]*', unicode: true), '');
+  }
+
+  @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
-    final open = payment != null && (status == null || status == 'prepared');
+    final t = TkTheme.tokens(context);
+    final open = _open;
+    final status = _status;
     final state = open ? null : _readyWords[status] ?? status;
+    final p = _p;
+    final smart = p?.smart;
+    final text = _words(p);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: TkCallout(
@@ -152,15 +257,37 @@ class PayReadyCard extends StatelessWidget {
         color: look.teal,
         button: open ? 'Check and pay' : null,
         semantics: open ? 'Check and pay' : null,
-        onPressed: open
-            ? () async {
-                final paid = await openPayment(context, auth, payment!);
-                if (paid != null) onDone?.call();
-              }
-            : null,
+        onPressed: open && !_busy ? () => unawaited(_pay()) : null,
+        foot: smart == null
+            ? null
+            : Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(smartPartWords(smart, p!.account), style: tkText(size: 13.5, weight: 600, lineHeight: 1.3, color: t.text)),
+                    ),
+                  ),
+                  if (open) TkTextButton(label: 'Change', semantics: 'Change the account for @${smart.name}', onTap: _busy ? null : () => unawaited(_change())),
+                ],
+              ),
       ),
     );
   }
+}
+
+/// A prepared payment's words, as Taskiem writes them on its card: who,
+/// the bank and the account masked, what for; the fee; what to look at.
+String readyWords(Payment p) {
+  final name = p.accountName is String ? (p.accountName as String).trim() : '';
+  final to = name.isEmpty || name.toLowerCase() == p.payee.toLowerCase() ? p.payee : '${p.payee} ($name)';
+  final what = purposeWords(p);
+  return [
+    'Ready to pay ${naira(p.amountKobo)} to $to, ${p.bankName} ${p.account}, for ${what[0].toLowerCase()}${what.substring(1)}.',
+    '${payFeeWords(p)}.',
+    if (p.firstPayment == true) 'First payment to this account.',
+    if (p.changedAccount == true) 'The account changed since they were last paid.',
+  ].join('\n');
 }
 
 class PayChatCard extends StatelessWidget {

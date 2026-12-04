@@ -4,12 +4,15 @@
 // sheet on the Saved page (its parts, Make main, Rename label, Remove
 // from, Add a part, Ungroup), the offer to group when a name is taken
 // (409 group_offer, then POST …/saved/group with the same body), and the
-// offer of the name back when one part is left.
+// offer of the name back when one part is left. And paying one (§6.2,
+// §6.3): which account, asked on a short sheet (a payment's Change, or a
+// 409 which_account), and Change itself.
 
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
+import '../app/auth.dart';
 import '../kit/kit.dart' show TkAppLook, TkTextButton, tkHint;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
@@ -446,5 +449,73 @@ class _LabelSheetState extends State<_LabelSheet> {
         if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
+  }
+}
+
+// --- paying a Smarto (§6.2, §6.3) ---
+
+/// The account a payment took from its Smarto, as its card says it:
+/// "@adeyemi · GTB ••6789".
+String smartPartWords(PaymentSmart s, String account) => '@${s.name} · ${[s.label, account].where((w) => w.isNotEmpty).join(' ')}';
+
+/// "Which account for @adeyemi?": each account by its label, masked, Main
+/// on the main one; [taken] (the one a payment goes to now) ticked, else
+/// each with the bank's mark to take one. The part picked, or null.
+Future<SavedPart?> pickSmartAccount(BuildContext context, {required String name, required List<SavedPart> parts, String? taken}) async {
+  final id = await pickOneOf(
+    context,
+    title: 'Which account for @$name?',
+    choices: [for (final p in parts) (p.id, p.label.isEmpty ? p.title : p.label, p.hint.isEmpty ? '@${p.name}' : p.hint)],
+    value: taken,
+    icon: taken == null ? 'b-bank' : null,
+    status: {for (final p in parts) if (p.main) p.id: 'Main'},
+  );
+  return parts.where((p) => p.id == id).firstOrNull;
+}
+
+/// The accounts a 409 which_account offers to choose between, or null
+/// when it is not one.
+List<SavedPart>? whichAccountChoices(Object e) {
+  if (e is! ApiError || e.status != 409 || e.body['code'] != 'which_account') return null;
+  final c = e.body['choices'];
+  if (c is! List || c.isEmpty) return null;
+  try {
+    return [for (final p in c) SavedPart.fromJson(p as Map<String, dynamic>)];
+  } on Object {
+    return null;
+  }
+}
+
+/// Change on a payment taken from a Smarto: its accounts, the one taken
+/// ticked; another picked, the payment prepared again to it (a new
+/// payment; the first let go and its chat card moved). The new payment,
+/// or null when nothing changed.
+Future<Payment?> changeSmartPayment(BuildContext context, Auth auth, Payment p) async {
+  final smart = p.smart;
+  if (smart == null) return null;
+  final List<PaymentChoicesResponseChoicesItem> choices;
+  try {
+    choices = (await auth.api.paymentChoices(id: p.id)).choices;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, sayFailure(e), error: true);
+    return null;
+  }
+  if (!context.mounted) return null;
+  if (choices.length < 2) {
+    showTkToast(context, '@${smart.name} has no other account saved');
+    return null;
+  }
+  final taken = choices.where((c) => c.taken).firstOrNull?.part.id;
+  final part = await pickSmartAccount(context, name: smart.name, parts: [for (final c in choices) c.part], taken: taken);
+  // Picked: changed even when what opened the sheet has gone meanwhile (a
+  // chat's card drawn again).
+  if (part == null || part.id == taken) return null;
+  try {
+    final next = (await auth.api.changePaymentPart(id: p.id, body: ChangePaymentPartRequest(savedId: part.id))).payment;
+    if (context.mounted) showTkToast(context, 'Now to ${part.hint.isEmpty ? part.label : part.hint}');
+    return next;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, sayFailure(e), error: true);
+    return null;
   }
 }

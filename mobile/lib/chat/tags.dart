@@ -14,7 +14,14 @@ import 'words.dart';
 
 /// mentions.ts Suggestion: a thing or a business to tag.
 class TagSuggestion {
-  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType});
+  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf});
+
+  /// A Smarto's parts (saved-smart-objects §6.2, §12): "›" opens them
+  /// under it, each picked by its own @name.
+  final List<SavedPart>? parts;
+
+  /// The Smarto a part was opened under: its @name.
+  final String? partOf;
 
   /// A saved thing (kind "saved", saved objects S1): its kind, and a
   /// text's words, which a pick puts in the box in place of what was typed.

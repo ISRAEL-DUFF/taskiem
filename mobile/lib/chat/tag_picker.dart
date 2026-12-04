@@ -23,6 +23,8 @@ class TagPicker extends StatelessWidget {
     required this.groups,
     required this.first,
     required this.onPick,
+    this.onParts,
+    this.opened,
     this.search,
     this.onSearch,
     this.chips = const [],
@@ -53,6 +55,11 @@ class TagPicker extends StatelessWidget {
   /// What Enter would take (drawn on the soft green).
   final TagSuggestion? first;
   final ValueChanged<TagSuggestion> onPick;
+
+  /// "›" on a Smarto: its parts opened under it (or put away); [opened]
+  /// the one open.
+  final ValueChanged<TagSuggestion>? onParts;
+  final String? opened;
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +133,14 @@ class TagPicker extends StatelessWidget {
                           padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
                           child: Text(g.label, style: tkText(size: 13, weight: 500, color: t.muted)),
                         ),
-                      for (final s in g.items) _Pick(s: s, first: identical(s, first), onTap: () => onPick(s)),
+                      for (final s in g.items)
+                        _Pick(
+                          s: s,
+                          first: identical(s, first),
+                          onTap: () => onPick(s),
+                          open: s.id == opened,
+                          onParts: s.parts != null && onParts != null ? () => onParts!(s) : null,
+                        ),
                     ],
                   ),
                 ),
@@ -145,10 +159,14 @@ class TagPicker extends StatelessWidget {
 
 /// `.tk-pick`: its picture, its name and line; 58 px.
 class _Pick extends StatelessWidget {
-  const _Pick({required this.s, required this.first, required this.onTap});
+  const _Pick({required this.s, required this.first, required this.onTap, this.onParts, this.open = false});
   final TagSuggestion s;
   final bool first;
   final VoidCallback onTap;
+
+  /// A Smarto's "›": its parts under it; [open] while they are.
+  final VoidCallback? onParts;
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
@@ -169,9 +187,12 @@ class _Pick extends StatelessWidget {
       'taskiem' => _icon(t.brand, round: true, child: TkIcon('sparkle', size: 20, color: t.brandDark)),
       'service' => _icon(t.tkBlueBg, child: TkIcon('clock', size: 20, color: t.tkBlueInk)),
       'save-new' => _icon(t.tkLimeSoft, child: TkIcon('plus', size: 20, color: softInk)),
+      // A Smarto's part, under it: its own kind's mark.
+      'saved' when s.partOf != null => _icon(t.tkLimeSoft, child: TkIcon(s.savedKind == 'bank_account' ? 'b-bank' : (s.savedKind == 'person' ? 'b-person' : 'box'), size: 20, color: softInk)),
+      'saved' when s.parts != null => _icon(t.tkLimeSoft, child: TkIcon('b-group', size: 20, color: softInk)),
       _ => _icon(t.tkLimeSoft, child: TkIcon('box', size: 20, color: dark ? t.brandDark : t.brand)),
     };
-    return Semantics(
+    final row = Semantics(
       button: true,
       label: [s.kind == 'save-new' ? 'Save "@${s.name}"…' : s.name, ?s.sub, ?s.badge].join(', ') + (s.explore != null ? ': see their card' : ''),
       onTap: onTap,
@@ -181,6 +202,8 @@ class _Pick extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 58),
+          // A part sits under its Smarto, indented.
+          margin: EdgeInsets.only(left: s.partOf != null ? 24 : 0),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(color: first ? t.tkSoft : null, borderRadius: BorderRadius.circular(14)),
           child: Row(
@@ -211,6 +234,15 @@ class _Pick extends StatelessWidget {
         ),
       ),
     );
+    final parts = onParts;
+    if (parts == null) return row;
+    // A Smarto: "›" opens its parts under it (saved-smart-objects §6.2).
+    return Row(
+      children: [
+        Expanded(child: row),
+        PartsButton(name: s.name, open: open, onTap: parts),
+      ],
+    );
   }
 
   Widget _icon(Color bg, {required Widget child, bool round = false}) => Container(
@@ -224,8 +256,12 @@ class _Pick extends StatelessWidget {
 
 /// `.mention-list`: the plain list, each a name with its mark and a line.
 class TagList extends StatelessWidget {
-  const TagList({super.key, required this.mark, required this.items, required this.onPick, this.label});
+  const TagList({super.key, required this.mark, required this.items, required this.onPick, this.label, this.onParts, this.opened});
   final String mark;
+
+  /// "›" on a Smarto: its parts opened under it; [opened] the one open.
+  final ValueChanged<TagSuggestion>? onParts;
+  final String? opened;
 
   /// What a screen reader hears the list as, when not what the mark says.
   final String? label;
@@ -251,7 +287,10 @@ class TagList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final s in items)
-                Semantics(
+                _withParts(
+                  this,
+                  s,
+                  Semantics(
                   button: true,
                   label: '${s.kind == 'save-new' ? 'Save "@${s.name}"…' : '${mark == '/' ? (s.kind == 'saved' ? '@' : '#') : mark}${s.name}'}${s.sub != null ? ', ${s.sub}' : ''}',
                   onTap: () => onPick(s),
@@ -260,8 +299,9 @@ class TagList extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onPick(s),
                     child: Padding(
-                      // `.mention-list button { padding: 6px 8px; gap: 2px }`
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      // `.mention-list button { padding: 6px 8px; gap: 2px }`; a
+                      // Smarto's part indented under it.
+                      padding: EdgeInsets.fromLTRB(s.partOf != null ? 24 : 8, 6, 8, 6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -274,9 +314,52 @@ class TagList extends StatelessWidget {
                       ),
                     ),
                   ),
+                  ),
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A Smarto's row in the plain list, with its "›".
+Widget _withParts(TagList list, TagSuggestion s, Widget row) {
+  final parts = list.onParts;
+  if (s.parts == null || parts == null) return row;
+  return Row(
+    children: [
+      Expanded(child: row),
+      PartsButton(name: s.name, open: s.id == list.opened, onTap: () => parts(s)),
+    ],
+  );
+}
+
+/// "›" on a Smarto in the picker: its parts opened under it, or put away
+/// (pointing down while they are open). 48 px to press.
+class PartsButton extends StatelessWidget {
+  const PartsButton({super.key, required this.name, required this.open, required this.onTap});
+  final String name;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: open ? 'Hide the parts of @$name' : 'The parts of @$name',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(child: RotatedBox(quarterTurns: open ? 1 : 0, child: TkIcon('chevron', size: 18, color: t.muted))),
         ),
       ),
     );

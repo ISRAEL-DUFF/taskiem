@@ -42,7 +42,7 @@ import 'pin_pad.dart' show askPin, openPinSettings;
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
-import 'saved_smart.dart' show saveOrGroup;
+import 'saved_smart.dart' show changeSmartPayment, pickSmartAccount, saveOrGroup, smartPartWords, whichAccountChoices;
 
 /// What a payment is for: the catalogue's words ("a delivery") and the
 /// server's (delivery).
@@ -780,11 +780,14 @@ class _PaySheetState extends State<PaySheet> {
     final bank = _ofKind('bank');
     final note = _fields.where((f) => f.kind == 'text').firstOrNull;
     final what = _fields.where((f) => f.kind == 'choice').firstOrNull;
+    // The payee's @name; a Smarto's account, once picked, by its own name.
+    var named = payee == null ? null : values[payee.key]!.replaceFirst(RegExp('^@'), '');
+    var mine = false;
     CreatePaymentRequest body({bool mine = false}) => CreatePaymentRequest(
       amountKobo: _kobo!,
       riderId: widget.riderId,
       staffId: widget.staffId,
-      payee: payee == null ? null : values[payee.key]!.replaceFirst(RegExp('^@'), ''),
+      payee: named,
       mine: mine ? true : null,
       accountNumber: account == null ? null : values[account.key],
       bankName: bank == null ? null : values[bank.key],
@@ -794,18 +797,37 @@ class _PaySheetState extends State<PaySheet> {
       where: widget.where,
       orderReference: widget.orderReference,
     );
+    Future<Payment> create() async {
+      try {
+        return (await widget.auth.api.createPayment(body: body(mine: mine))).payment;
+      } on ApiError catch (e) {
+        // An owner's own saved account is paid by its name too.
+        if (mine || e.body['code'] != 'no_payee' || payee == null) rethrow;
+        try {
+          final p = (await widget.auth.api.createPayment(body: body(mine: true))).payment;
+          mine = true;
+          return p;
+        } on ApiError catch (own) {
+          if (whichAccountChoices(own) == null) throw e;
+          mine = true;
+          rethrow;
+        }
+      }
+    }
+
     try {
       Payment p;
       try {
-        p = (await widget.auth.api.createPayment(body: body())).payment;
+        p = await create();
       } on ApiError catch (e) {
-        // An owner's own saved account is paid by its name too.
-        if (e.body['code'] != 'no_payee' || payee == null) rethrow;
-        try {
-          p = (await widget.auth.api.createPayment(body: body(mine: true))).payment;
-        } on ApiError {
-          throw e;
-        }
+        // A Smarto with no account said and no main one: which (§6.2),
+        // then paid by that account's own name.
+        final parts = whichAccountChoices(e);
+        if (parts == null || named == null || !mounted) rethrow;
+        final part = await pickSmartAccount(context, name: named, parts: parts);
+        if (part == null || !mounted) return;
+        named = part.name;
+        p = await create();
       }
       if (mounted) setState(() => _payment = p);
     } on Object catch (e) {
@@ -1008,9 +1030,13 @@ String labelWords(String w) {
 /// first. A payment not sent yet has Pay (the passkey) and Cancel. Closes
 /// with the payment once sent.
 class PaymentSheet extends StatefulWidget {
-  const PaymentSheet({super.key, required this.auth, required this.payment, this.fresh = false, this.onBack, this.said = '', this.saidIn = 'message', this.saveNumber, this.saveBank});
+  const PaymentSheet({super.key, required this.auth, required this.payment, this.fresh = false, this.onBack, this.said = '', this.saidIn = 'message', this.saveNumber, this.saveBank, this.onChanged});
   final Auth auth;
   final Payment payment;
+
+  /// Prepared again to another account of its Smarto (Change): the new
+  /// payment, which the sheet now confirms.
+  final ValueChanged<Payment>? onChanged;
 
   /// An account typed or read for this payment: Save as a beneficiary is
   /// offered (on by default), saved once it is paid.
@@ -1133,6 +1159,21 @@ class _PaymentSheetState extends State<PaymentSheet> {
     }
   }
 
+  /// Change: another account of its Smarto, the payment prepared again to
+  /// it and confirmed here instead (its ways asked afresh).
+  Future<void> _change() async {
+    setState(() => _working = true);
+    try {
+      final next = await changeSmartPayment(context, _auth, _p);
+      if (next == null || !mounted) return;
+      _c.reset(next);
+      unawaited(_c.look());
+      widget.onChanged?.call(next);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   /// Pay: the way chosen (the fingerprint, the PIN, the passkey), with
   /// the ticks changed from how it was prepared.
   Future<void> _pay() async {
@@ -1186,6 +1227,19 @@ class _PaymentSheetState extends State<PaymentSheet> {
   );
 
   void _done() => Navigator.of(context).pop(_p);
+
+  /// "@adeyemi · GTB ••6789" and Change, under who it goes to.
+  Widget _smartLine(PaymentSmart s, Payment p) {
+    final t = TkTheme.tokens(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(child: Text(smartPartWords(s, p.account), textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.35, color: t.muted))),
+        const SizedBox(width: 4),
+        TkTextButton(label: 'Change', semantics: 'Change the account for @${s.name}', onTap: _busy ? null : _change),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1277,6 +1331,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
           ),
           children: [
             head,
+            // From a Smarto: the account it took, and Change (§6.3).
+            if (p.smart != null) _smartLine(p.smart!, p),
             details,
             ...warnings,
             // How it is confirmed: why the passkey, the other ways (the

@@ -124,6 +124,7 @@ class TagBox {
     if (q == null || query == null || q.start != query!.start || q.mark != query!.mark || q.kind != query!.kind) {
       _chip = null;
       _more = 0;
+      opened = null;
     }
     query = q;
     if (q != null && search.text != q.query) search.text = q.query;
@@ -155,8 +156,30 @@ class TagBox {
     });
   }
 
-  /// The picker's groups now.
-  List<TagGroup> groups() {
+  /// The Smarto whose parts are open under it ("›"), by its id.
+  String? opened;
+
+  /// "›" on a Smarto: its parts opened under it, or put away.
+  void openParts(TagSuggestion s) {
+    opened = opened == s.id ? null : s.id;
+    onChange();
+  }
+
+  /// The picker's groups now: an open Smarto's parts under it.
+  List<TagGroup> groups() => [
+    for (final g in _groups())
+      (
+        label: g.label,
+        items: [
+          for (final s in g.items) ...[
+            s,
+            if (s.id == opened && s.parts != null) for (final p in s.parts!) partTag(s, p),
+          ],
+        ],
+      ),
+  ];
+
+  List<TagGroup> _groups() {
     final q = query;
     if (q == null) return const [];
     final src = sources();
@@ -443,7 +466,7 @@ class TagBox {
     if (shown.isEmpty) return const SizedBox.shrink();
     // Only saved things to offer (a chat with no one else to name).
     final onlySaved = shown.every((s) => s.kind == 'saved' || s.kind == 'save-new');
-    return TagList(mark: q.mark, items: shown, onPick: pick, label: onlySaved ? 'Saved things' : null);
+    return TagList(mark: q.mark, items: shown, onPick: pick, label: onlySaved ? 'Saved things' : null, onParts: openParts, opened: opened);
   }
 
   /// The floating picker's place: put just above the box; it hangs 8 px
@@ -482,6 +505,8 @@ class _Floating extends StatelessWidget {
       groups: groups,
       first: box.first(groups),
       onPick: box.pick,
+      onParts: box.openParts,
+      opened: box.opened,
       search: box.search,
       onSearch: box.searchFor,
       chips: box.chips(),

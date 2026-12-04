@@ -46,8 +46,9 @@ String payLimitWords(PayLimit? l) {
 }
 
 /// Opens one payment by its id over [context], as a link does; true once
-/// it was read.
-Future<Payment?> openPayment(BuildContext context, Auth auth, String id) async {
+/// it was read. [onChanged]: the payment prepared again to another
+/// account of its Smarto (Change), in its place.
+Future<Payment?> openPayment(BuildContext context, Auth auth, String id, {ValueChanged<Payment>? onChanged}) async {
   final Payment p;
   try {
     p = (await auth.api.getPayment(id: id)).payment;
@@ -56,7 +57,7 @@ Future<Payment?> openPayment(BuildContext context, Auth auth, String id) async {
     return null;
   }
   if (!context.mounted) return null;
-  return openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
+  return openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p, onChanged: onChanged));
 }
 
 class SentPaymentsPage extends StatefulWidget {

@@ -139,7 +139,8 @@ String? groupPhotoPath(Object? photo) => personPhotoPath(photo);
 
 /// One of [choices] (value, words, a line under), the one on now ticked;
 /// null when put away. With [icon], each row has that icon in place of a
-/// tick: things to take one of (a saved person), not a setting.
+/// tick: things to take one of (a saved person), not a setting. [status]
+/// a short word on a choice's right, by its value (Main).
 Future<String?> pickOneOf(
   BuildContext context, {
   required String title,
@@ -148,10 +149,11 @@ Future<String?> pickOneOf(
   String? note,
   String? searchHint,
   String? icon,
+  Map<String, String> status = const {},
 }) => showTkSheet<String>(
   context,
   (context) => TkAppLook(
-    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon),
+    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status),
   ),
 );
 
@@ -176,8 +178,9 @@ bool choiceMatches(String words, String typed) {
 /// search box over them (for a long list, such as banks) that keeps the
 /// chosen one.
 class _PickOne extends StatefulWidget {
-  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon});
+  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon, this.status = const {}});
   final String title;
+  final Map<String, String> status;
   final List<(String, String, String)> choices;
   final String? value;
   final String? note;
@@ -229,6 +232,7 @@ class _PickOneState extends State<_PickOne> {
                       leading: widget.icon == null ? TkCheckbox(checked: k == widget.value) : null,
                       icon: widget.icon,
                       square: widget.icon == null ? null : TkLook.of(context).teal,
+                      status: widget.status[k],
                       chevron: false,
                       onTap: () => Navigator.of(context).pop(k),
                     ),

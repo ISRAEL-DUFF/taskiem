@@ -1788,6 +1788,18 @@ class TaskiemApi {
     return CancelPaymentResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// The accounts a payment to a Smarto could go to (`GET /v1/payments/{id}/choices`)
+  Future<PaymentChoicesResponse> paymentChoices({required String id}) async {
+    final j = await _t.send('GET', '/v1/payments/${Uri.encodeComponent(id)}/choices');
+    return PaymentChoicesResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Pay another account of the Smarto instead (`POST /v1/payments/{id}/change`)
+  Future<ChangePaymentPartResponse> changePaymentPart({required ChangePaymentPartRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/payments/${Uri.encodeComponent(id)}/change', body: body.toJson());
+    return ChangePaymentPartResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// What people are paid from (`GET /v1/payments/balance`)
   Future<GetPayBalanceResponse> getPayBalance() async {
     final j = await _t.send('GET', '/v1/payments/balance');
@@ -16600,6 +16612,68 @@ class CancelPaymentResponse {
   final Payment payment;
 
   factory CancelPaymentResponse.fromJson(Map<String, dynamic> j) => CancelPaymentResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class PaymentChoicesResponse {
+  const PaymentChoicesResponse({required this.choices, required this.smart});
+
+  final List<PaymentChoicesResponseChoicesItem> choices;
+  final Map<String, dynamic> smart;
+
+  factory PaymentChoicesResponse.fromJson(Map<String, dynamic> j) => PaymentChoicesResponse(
+        choices: (j['choices'] as List).map((e) => PaymentChoicesResponseChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        smart: j['smart'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'choices': choices.map((e) => e.toJson()).toList(),
+        'smart': smart,
+      };
+}
+
+class PaymentChoicesResponseChoicesItem {
+  const PaymentChoicesResponseChoicesItem({required this.part, required this.taken});
+
+  final SavedPart part;
+  final bool taken;
+
+  factory PaymentChoicesResponseChoicesItem.fromJson(Map<String, dynamic> j) => PaymentChoicesResponseChoicesItem(
+        part: SavedPart.fromJson(j['part'] as Map<String, dynamic>),
+        taken: j['taken'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'part': part.toJson(),
+        'taken': taken,
+      };
+}
+
+class ChangePaymentPartRequest {
+  const ChangePaymentPartRequest({required this.savedId});
+
+  final String savedId;
+
+  factory ChangePaymentPartRequest.fromJson(Map<String, dynamic> j) => ChangePaymentPartRequest(
+        savedId: j['saved_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'saved_id': savedId,
+      };
+}
+
+class ChangePaymentPartResponse {
+  const ChangePaymentPartResponse({required this.payment});
+
+  final Payment payment;
+
+  factory ChangePaymentPartResponse.fromJson(Map<String, dynamic> j) => ChangePaymentPartResponse(
         payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
       );
 
