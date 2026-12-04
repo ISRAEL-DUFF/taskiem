@@ -9575,7 +9575,7 @@
       "reviewed": false
     },
     "wa.smart.group_ask": {
-      "text": "Kuna da @{name} tuni. A ajiye wannan ma a haɗa su ƙarƙashin @{name}?\n\n{card}\n\nZai shiga {where}. Kowanne zai riƙe sunansa ma, kamar @{name}-gtb.",
+      "text": "Kuna da @{name} tuni. A ajiye wannan ma a haɗa su ƙarƙashin @{name}?\n\n{card}\n\nZai shiga {where}. Kowanne zai riƙe sunansa ma.",
       "reviewed": false
     },
     "wa.smart.grouped": {

@@ -11185,7 +11185,7 @@
       "context": "A Smarto has no person (for an invoice)"
     },
     "wa.smart.group_ask": {
-      "text": "You already have @{name}. Save this too and group them under @{name}?\n\n{card}\n\nIt goes in {where}. Each keeps its own name too, like @{name}-gtb.",
+      "text": "You already have @{name}. Save this too and group them under @{name}?\n\n{card}\n\nIt goes in {where}. Each keeps its own name too.",
       "reviewed": true,
       "context": "Saving in words under a name already used: the two are offered to be grouped under it (a Smarto); Save, Keep it to myself and Cancel follow"
     },

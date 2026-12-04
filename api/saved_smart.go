@@ -82,14 +82,15 @@ func withParts(ctx context.Context, tx pgx.Tx, views []savedView) error {
 	if err != nil {
 		return err
 	}
-	for i := range views {
-		if views[i].Kind != saved.KindSmart {
+	for i, v := range views {
+		if v.Kind != saved.KindSmart {
 			continue
 		}
-		views[i].Parts = []savedPartView{}
-		for _, p := range parts[views[i].ID] {
-			views[i].Parts = append(views[i].Parts, p.view)
+		ps := make([]savedPartView, 0, len(parts[v.ID]))
+		for _, p := range parts[v.ID] {
+			ps = append(ps, p.view)
 		}
+		views[i].Parts = ps //nolint:gosec // i ranges over views
 	}
 	return nil
 }

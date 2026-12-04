@@ -9576,7 +9576,7 @@
       "reviewed": false
     },
     "wa.smart.group_ask": {
-      "text": "Ẹ ti ní @{name}. Ṣé kí a fi èyí náà pamọ́ kí a sì kó wọn jọ sábẹ́ @{name}?\n\n{card}\n\nYóò lọ sínú {where}. Ọ̀kọ̀ọ̀kan yóò tún ní orúkọ tirẹ̀, bí @{name}-gtb.",
+      "text": "Ẹ ti ní @{name}. Ṣé kí a fi èyí náà pamọ́ kí a sì kó wọn jọ sábẹ́ @{name}?\n\n{card}\n\nYóò lọ sínú {where}. Ọ̀kọ̀ọ̀kan yóò tún ní orúkọ tirẹ̀.",
       "reviewed": false
     },
     "wa.smart.grouped": {

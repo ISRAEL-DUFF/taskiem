@@ -9574,7 +9574,7 @@
       "reviewed": false
     },
     "wa.smart.group_ask": {
-      "text": "I nweela @{name}. Chekwaa nke a kwa ma jikọta ha n'okpuru @{name}?\n\n{card}\n\nỌ ga-aba na {where}. Onye ọ bụla ga-ejikwa aha nke ya, dịka @{name}-gtb.",
+      "text": "I nweela @{name}. Chekwaa nke a kwa ma jikọta ha n'okpuru @{name}?\n\n{card}\n\nỌ ga-aba na {where}. Onye ọ bụla ga-ejikwa aha nke ya.",
       "reviewed": false
     },
     "wa.smart.grouped": {

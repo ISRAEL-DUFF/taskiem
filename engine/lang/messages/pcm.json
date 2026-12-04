@@ -9843,7 +9843,7 @@
       "reviewed": false
     },
     "wa.smart.group_ask": {
-      "text": "You don get @{name} before. Make I save dis one too and join dem together under @{name}?\n\n{card}\n\nE go enter {where}. Each one go still keep im own name, like @{name}-gtb.",
+      "text": "You don get @{name} before. Make I save dis one too and join dem together under @{name}?\n\n{card}\n\nE go enter {where}. Each one go still keep im own name.",
       "reviewed": false
     },
     "wa.smart.grouped": {
