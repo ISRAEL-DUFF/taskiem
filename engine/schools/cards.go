@@ -6,6 +6,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -419,10 +420,19 @@ func ShowCode(code string) string {
 	return code[:4] + " " + code[4:]
 }
 
-// CardCodeHash finds a card by its code.
-func CardCodeHash(code string) []byte {
-	h := sha256.Sum256([]byte("taskiem report card " + code))
-	return h[:]
+// CardKey is the key a card's code is hashed with (CardCodeHash), made
+// from TASKIEM_PUBLIC_KEY, which both the app and the public host hold.
+func CardKey(master []byte) ([]byte, error) {
+	return hkdf.Key(sha256.New, master, nil, "taskiem report card code", 32)
+}
+
+// CardCodeHash finds a card by its code. It is keyed (CardKey), so a copy
+// of the database alone cannot be used to try every code and read the
+// cards' checks.
+func CardCodeHash(key []byte, code string) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("taskiem report card " + code))
+	return m.Sum(nil)
 }
 
 // CardCheck is what the public check of a card shows.
@@ -586,7 +596,7 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by, family_pdf, family_key)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(code), raw, check, reason, by, familyPDF, familyKey); err != nil {
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(s.CardKey, code), raw, check, reason, by, familyPDF, familyKey); err != nil {
 			return made, err
 		}
 		made++
@@ -690,10 +700,10 @@ func (s *Schools) storedCards(ctx context.Context, tx pgx.Tx, tenant, term uuid.
 	return out, nil
 }
 
-// StudentCards are a student's cards for a term, newest first, for those
-// who see their whole result.
-func (s *Schools) StudentCards(ctx context.Context, tx pgx.Tx, tenant, term, student uuid.UUID) ([]CardRow, error) {
-	list, err := s.storedCards(ctx, tx, tenant, term, nil, &student, false)
+// StudentCards are a student's cards for a term in a class, newest first,
+// for those who see the class's whole result.
+func (s *Schools) StudentCards(ctx context.Context, tx pgx.Tx, tenant, term, class, student uuid.UUID) ([]CardRow, error) {
+	list, err := s.storedCards(ctx, tx, tenant, term, &class, &student, false)
 	if err != nil {
 		return nil, err
 	}
@@ -750,4 +760,15 @@ func yearAverage(d CardData) *float64 {
 		return nil
 	}
 	return d.Year.Average
+}
+
+// ForgetCards lets go of what the report cards of the students sealed
+// under these subjects hold outside the vault, when those students are
+// erased: the public check's view, which their card's code would still
+// open, and the family copy, whose key went with them. The cards stay,
+// so the check can say a card was published, without whose.
+func ForgetCards(ctx context.Context, tx pgx.Tx, subjects []string) (int, error) {
+	tag, err := tx.Exec(ctx, `UPDATE school_report_cards SET check_view = ''::bytea, family_pdf = NULL, family_key = NULL
+		WHERE code->>'subject' = ANY($1) AND (length(check_view) > 0 OR family_pdf IS NOT NULL OR family_key IS NOT NULL)`, subjects)
+	return int(tag.RowsAffected()), err
 }

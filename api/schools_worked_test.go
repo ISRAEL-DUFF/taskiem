@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -163,5 +167,43 @@ func TestSchoolResultsWorked(t *testing.T) {
 	code, _, pdf := owner.getRaw(t, third+"/students/"+ada+"/report-card")
 	if code != 200 || !strings.HasPrefix(string(pdf), "%PDF-") {
 		t.Fatalf("the card: %d", code)
+	}
+	// A student's card comes only from the class it was made in.
+	j2 := owner.must(201, "POST", "/v1/schools/classes", map[string]any{"name": "JSS 2", "arm": "A", "order": 8})["id"].(string)
+	if code, _, _ := owner.getRaw(t, strings.Replace(third, j1, j2, 1)+"/students/"+ada+"/report-card"); code == 200 {
+		t.Fatal("a student's card is given out under another class")
+	}
+
+	// Erasing the student empties what their cards hold outside the
+	// vault: the public check's view and the family copy.
+	ctx := context.Background()
+	var tenant uuid.UUID
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT tenant_id FROM school_report_cards WHERE student_id = $1 LIMIT 1`, ada).Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	subjects, err := w.env.Vault.SubjectsFor(ctx, tenant, "student", ada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forget := func() int {
+		var n int
+		if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			n, err = schools.ForgetCards(ctx, tx, subjects)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := forget(); n != 1 {
+		t.Fatalf("forgot %d cards, want the third term's", n)
+	}
+	var left, others int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE student_id = $1 AND (length(check_view) > 0 OR family_pdf IS NOT NULL)),
+		count(*) FILTER (WHERE student_id <> $1 AND length(check_view) > 0) FROM school_report_cards WHERE tenant_id = $2`, ada, tenant).Scan(&left, &others); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 || others == 0 || forget() != 0 {
+		t.Fatalf("after erasure: %d of the student's cards still checkable, %d others", left, others)
 	}
 }

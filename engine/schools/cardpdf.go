@@ -570,7 +570,7 @@ func (s *Schools) StudentCardPDF(ctx context.Context, tx pgx.Tx, tenant, term, c
 	if !c.whole(v) {
 		return CardFile{}, ErrNotYours
 	}
-	list, err := s.storedCards(ctx, tx, tenant, term, nil, &student, card == nil)
+	list, err := s.storedCards(ctx, tx, tenant, term, &class, &student, card == nil)
 	if err != nil {
 		return CardFile{}, err
 	}

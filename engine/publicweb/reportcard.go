@@ -128,13 +128,36 @@ func (s *Server) serveReportCard(w http.ResponseWriter, r *http.Request, typed s
 		form(http.StatusServiceUnavailable, schools.ShowCode(code), "Report cards can't be checked here yet. Please try again later.")
 		return
 	}
-	c, ok, err := s.ReportCards(r.Context(), schools.CardCodeHash(code))
+	c, ok, err := s.ReportCards(r.Context(), schools.CardCodeHash(s.CardKey, code))
 	if err != nil {
 		s.tryLater(w, r, "report card", err)
 		return
 	}
 	if !ok {
 		form(http.StatusNotFound, schools.ShowCode(code), "No report card has this code. Check each letter: a forged card has no code that works.")
+		return
+	}
+	lagos, _ := time.LoadLocation("Africa/Lagos")
+	if lagos == nil {
+		lagos = time.UTC
+	}
+	if len(c.View) == 0 {
+		// The student was erased: the card was published, but whose it
+		// was is gone.
+		business := c.Business
+		if business == "" {
+			business = "The school"
+		}
+		d := cardCheckData{pageData: pageData{Lang: "en", Look: s.lookFor(r.Context(), c.Tenant, business)}, Business: business, Code: schools.ShowCode(code)}
+		d.Title, d.Found, d.Heading = "A report card", "erased", "A report card from "+business
+		d.Message = business + " published this card, but the student's details have since been erased, so they can't be shown here."
+		d.Facts = []cardFact{{"Published", c.MadeAt.In(lagos).Format("2 Jan 2006")}}
+		if c.ReplacedAt != nil {
+			d.Facts = append(d.Facts, cardFact{"Replaced", c.ReplacedAt.In(lagos).Format("2 Jan 2006")})
+		}
+		d.Facts = append(d.Facts, cardFact{"Code", d.Code})
+		d.Note = "Ask the school if you need to know more about this card."
+		s.renderPrivate(w, r, http.StatusOK, "reportcard.html", d)
 		return
 	}
 	v, err := schools.OpenCardCheck(code, c.Card, c.View)
@@ -145,10 +168,6 @@ func (s *Server) serveReportCard(w http.ResponseWriter, r *http.Request, typed s
 	business := c.Business
 	if business == "" {
 		business = v.School
-	}
-	lagos, _ := time.LoadLocation("Africa/Lagos")
-	if lagos == nil {
-		lagos = time.UTC
 	}
 	avg := "–"
 	if v.Average != nil {

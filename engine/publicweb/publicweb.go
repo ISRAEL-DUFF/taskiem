@@ -138,6 +138,9 @@ type Server struct {
 	// and Submit, forms answer "orders are not open yet".
 	FormKey  []byte
 	InboxKey []byte
+	// CardKey keys report card codes' hashes (schools.CardKey of
+	// TASKIEM_PUBLIC_KEY), as the app made them.
+	CardKey []byte
 	// Submit records submissions; OrderStatus reads their state for the
 	// customer's status page.
 	Submit      Submit

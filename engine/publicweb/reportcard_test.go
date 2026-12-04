@@ -36,9 +36,10 @@ func TestReportCardCheck(t *testing.T) {
 	made := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	gone := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	cards := map[string]ReportCardFound{
-		string(schools.CardCodeHash("7KQ429XM")): {Tenant: tenant, Business: "Bright Stars Academy", Card: genuine, MadeAt: made, View: view("7KQ429XM", genuine, "Chidinma Okafor")},
-		string(schools.CardCodeHash("4MWT8QPA")): {Tenant: tenant, Business: "Bright Stars Academy", Card: third, MadeAt: made, View: view("4MWT8QPA", third, "Ngozi Ike")},
-		string(schools.CardCodeHash("3HZD8T2C")): {Tenant: tenant, Business: "Bright Stars Academy", Card: replaced, MadeAt: made, ReplacedAt: &gone, View: view("3HZD8T2C", replaced, "Amina Yusuf")},
+		string(schools.CardCodeHash(nil, "7KQ429XM")): {Tenant: tenant, Business: "Bright Stars Academy", Card: genuine, MadeAt: made, View: view("7KQ429XM", genuine, "Chidinma Okafor")},
+		string(schools.CardCodeHash(nil, "4MWT8QPA")): {Tenant: tenant, Business: "Bright Stars Academy", Card: third, MadeAt: made, View: view("4MWT8QPA", third, "Ngozi Ike")},
+		string(schools.CardCodeHash(nil, "9PLR2WQE")): {Tenant: tenant, Business: "Bright Stars Academy", Card: uuid.New(), MadeAt: made, View: []byte{}},
+		string(schools.CardCodeHash(nil, "3HZD8T2C")): {Tenant: tenant, Business: "Bright Stars Academy", Card: replaced, MadeAt: made, ReplacedAt: &gone, View: view("3HZD8T2C", replaced, "Amina Yusuf")},
 	}
 	srv := &Server{FormHost: formHost, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
 		ReportCards: func(_ context.Context, h []byte) (ReportCardFound, bool, error) {
@@ -73,6 +74,12 @@ func TestReportCardCheck(t *testing.T) {
 	}
 	check("/rc/3HZD8T2C", 200, "This card was replaced", "Amina Yusuf", "13 Dec 2026", "Ask the school for the new card")
 	check("/rc/7KQ429XN", 404, "No report card has this code")
+	// A card of a student since erased: published, but no longer whose.
+	check("/rc/9PLR2WQE", 200, "A report card from Bright Stars Academy", "have since been erased", "2 Dec 2026", "9PLR 2WQE")
+	// The hash is keyed: under another key, no code finds a card.
+	if string(schools.CardCodeHash([]byte("another key"), "7KQ429XM")) == string(schools.CardCodeHash(nil, "7KQ429XM")) {
+		t.Error("the code's hash does not depend on the key")
+	}
 	check("/rc/0000", 404, "eight letters and digits")
 
 	// Too many tries from one address are slowed down.

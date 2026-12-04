@@ -19,6 +19,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/publicweb"
+	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -201,6 +202,10 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 			return nil, nil, nil, fmt.Errorf("TASKIEM_PUBLIC_KEY: %w", err)
 		}
 		if srv.InboxKey, err = storefront.InboxKey(k); err != nil {
+			pool.Close()
+			return nil, nil, nil, fmt.Errorf("TASKIEM_PUBLIC_KEY: %w", err)
+		}
+		if srv.CardKey, err = schools.CardKey(k); err != nil {
 			pool.Close()
 			return nil, nil, nil, fmt.Errorf("TASKIEM_PUBLIC_KEY: %w", err)
 		}

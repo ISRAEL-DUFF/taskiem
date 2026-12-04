@@ -356,7 +356,7 @@ func (s *Schools) StudentTermOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 	if out.Session, err = s.sessionOf(ctx, tx, tenant, c, student); err != nil {
 		return out, err
 	}
-	if out.Cards, err = s.StudentCards(ctx, tx, tenant, c.term.ID, student); err != nil {
+	if out.Cards, err = s.StudentCards(ctx, tx, tenant, c.term.ID, c.cs.ClassID, student); err != nil {
 		return out, err
 	}
 	if out.State == ResultPublished && (v.Manage || v.Approve || v.Read) {

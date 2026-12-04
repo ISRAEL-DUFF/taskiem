@@ -1,7 +1,7 @@
 {{template "fhead" .}}{{template "fbody" .}}
 <h1>{{if .Found}}{{.Heading}}{{else}}Check a report card{{end}}</h1>
 {{template "fmain" .}}
-{{if .Found}}<p class="facts"><span class="badge">{{if eq .Found "genuine"}}✓ Genuine{{else}}Replaced{{end}}</span></p>
+{{if .Found}}<p class="facts"><span class="badge">{{if eq .Found "genuine"}}✓ Genuine{{else if eq .Found "erased"}}Published{{else}}Replaced{{end}}</span></p>
 <p class="notice" role="status">{{.Message}}</p>
 <div class="panel"><dl class="inv-sums">
 {{range .Facts}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>
