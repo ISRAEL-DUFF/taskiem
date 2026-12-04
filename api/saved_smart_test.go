@@ -164,4 +164,11 @@ func TestSmartos(t *testing.T) {
 	if m := owner.must(200, "GET", "/v1/saved/resolve?name=ade", nil)["matches"].([]any); len(m) != 1 || m[0].(map[string]any)["id"] != ids[0] {
 		t.Fatalf("ade: %v", m)
 	}
+
+	// A person's own: their list shows their phone, a message never does.
+	owner.must(201, "POST", "/v1/me/saved", map[string]any{"name": "tolu", "title": "Tolu", "bank_name": "Guaranty Trust Bank", "account_number": "0123456780"})
+	owner.must(201, "POST", "/v1/me/saved/group", map[string]any{"name": "tolu", "saved": map[string]any{"kind": "person", "title": "Tolu", "details": map[string]any{"phone": "08021234567"}}})
+	if got := taskiemSays(t, owner, "@tolu"); !strings.Contains(got, "@tolu-airtel") || strings.Contains(got, "08021234567") || strings.Contains(got, "2348021234567") {
+		t.Fatalf("@tolu: %q", got)
+	}
 }

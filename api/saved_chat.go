@@ -140,7 +140,7 @@ func (s *Server) savedLines(c *chat, x savedRow) string {
 			if p.view.Main {
 				main = " " + c.t("wa.smart.main")
 			}
-			add(p.view.Label + ": " + p.view.Hint + " (@" + p.view.Name + ")" + main)
+			add(p.view.Label + ": " + p.chatHint() + " (@" + p.view.Name + ")" + main)
 		}
 		if len(lines) == 0 {
 			add(c.t("wa.smart.empty"))

@@ -114,6 +114,7 @@ func smartHint(labels []string) string {
 type errSmartWhich struct {
 	name    string
 	choices []savedPartView
+	rows    []partRow
 }
 
 func (e errSmartWhich) Error() string { return "@" + e.name + ": which part" }
@@ -155,6 +156,7 @@ func smartPartTx(ctx context.Context, tx pgx.Tx, o savedOwner, x savedRow, need,
 			for _, p := range parts[x.ID] {
 				if p.view.ID.String() == c.ID {
 					e.choices = append(e.choices, p.view)
+					e.rows = append(e.rows, p)
 				}
 			}
 		}
@@ -839,8 +841,8 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 	switch {
 	case errors.As(err, &which):
 		var names []string
-		for _, p := range which.choices {
-			names = append(names, "@"+p.Name+" ("+p.Label+", "+p.Hint+")")
+		for _, p := range which.rows {
+			names = append(names, "@"+p.view.Name+" ("+p.view.Label+", "+p.chatHint()+")")
 		}
 		return f, false, c.say(ctx, s, c.t("wa.smart.which", "name", which.name, "parts", strings.Join(names, ", ")))
 	case errors.As(err, &none):
@@ -893,4 +895,17 @@ func (s *Server) smartRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x 
 		}
 	}
 	return f, sealed, nil
+}
+
+// chatHint is a part's hint as a message shows it: masked, even a
+// person's own (a phone never in full in a message).
+func (p partRow) chatHint() string {
+	if p.view.Kind == saved.KindBankAccount {
+		return p.view.Hint // only ever masked (••6789)
+	}
+	c, err := saved.Clean(p.view.Kind, p.details)
+	if err != nil {
+		return p.view.Label
+	}
+	return c.MaskedHint(p.view.Kind)
 }
