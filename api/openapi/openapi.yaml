@@ -51804,6 +51804,11 @@ components:
                 type: array
                 items:
                   type: string
+              yours:
+                type: array
+                description: The viewer's own subjects among those waiting (the ones they teach)
+                items:
+                  type: string
               state:
                 type: string
                 enum:

@@ -88,9 +88,16 @@ final publishedClass = {
 final subjectTeacherClass = {
   ...readyClass, 'state': 'collecting', 'view': 'subjects', 'may_approve': false, 'may_head': false, 'may_upload_class': false, 'records': null,
   'subjects': [_subjects[0], {..._subjects[1], 'may_upload': false}, {..._subjects[2], 'may_upload': false}],
-  'results': {..._results, 'average': null, 'students': [
+  'results': {..._results, 'average': null, 'subjects': [(_results['subjects']! as List).first], 'students': [
     for (final st in _students) {'student_id': st['student_id'], 'name': st['name'], 'admission_number': st['admission_number'], 'subjects': [(st['subjects'] as List).first], 'grades': <Object>[], 'missed_exam': <String>[]},
   ]},
+};
+
+/// SS 1 Science approved, as Mr Okon sees it: no subject may be uploaded
+/// once settled, but his Mathematics scores still show.
+final settledTeacherClass = {
+  ...subjectTeacherClass, 'state': 'approved',
+  'subjects': [for (final s in subjectTeacherClass['subjects']! as List) {...s as Map<String, dynamic>, 'may_upload': false}],
 };
 
 /// JSS 1B approved: the approver may publish, preview or send back.
@@ -100,8 +107,8 @@ final approvedClass = {
   'families_plan': {'withhold': true, 'get': 3, 'held': 1, 'nobody': 0, 'nobody_names': <String>[]},
 };
 
-Map<String, dynamic> _row(String id, String name, String state, int inn, List<String> waiting, {int corrections = 0, Map<String, dynamic>? approval}) =>
-    {'class_id': id, 'class': name, 'students': 30, 'subjects': 9, 'in': inn, 'waiting': waiting, 'state': state, 'approval': approval, 'corrections': corrections};
+Map<String, dynamic> _row(String id, String name, String state, int inn, List<String> waiting, {int corrections = 0, Map<String, dynamic>? approval, List<String> yours = const []}) =>
+    {'class_id': id, 'class': name, 'students': 30, 'subjects': 9, 'in': inn, 'waiting': waiting, 'yours': yours, 'state': state, 'approval': approval, 'corrections': corrections};
 
 final resultsClasses = {
   'term': resultsTerm, 'terms': [resultsTerm, {'id': 't0', 'name': 'Third term', 'session_id': 's0', 'session': '2025/2026', 'current': false}],
@@ -110,7 +117,7 @@ final resultsClasses = {
     _row('c1', 'SS 1 Science', 'ready', 9, []),
     _row('c2', 'JSS 1A', 'published', 9, [], corrections: 1, approval: publishedClass['approval'] as Map<String, dynamic>),
     _row('c3', 'JSS 1B', 'approved', 9, [], approval: {'state': 'approved', 'approved_by': 'Mrs Adeyemi', 'approved_at': '2026-12-03T10:00:00Z', 'published_by': '', 'published_at': null, 'sent_back_by': '', 'sent_back_at': null, 'sent_back_reason': ''}),
-    _row('c4', 'JSS 2A', 'collecting', 6, ['Mathematics', 'French', 'Civic Education']),
+    _row('c4', 'JSS 2A', 'collecting', 6, ['Mathematics', 'French', 'Civic Education'], yours: ['Mathematics']),
     _row('c5', 'Primary 4', 'not_started', 0, ['English Language']),
   ],
 };
@@ -122,6 +129,26 @@ final studentTerm = {
   'state': 'ready', 'score_subjects': ['m', 'e', 'b'], 'traits': ['Neatness', 'Punctuality'], 'may_edit': true, 'done': true,
   'prev': {'id': 'x', 'name': 'Chidinma Okafor'}, 'next': {'id': 'k', 'name': 'Kelechi Umeh'}, 'session': null, 'cards': <Object>[], 'family': null,
 };
+
+/// Kelechi Umeh: published, his Mathematics exam missed, the head's
+/// comment left to the template, a card replaced after a correction, and
+/// his result held for fees.
+final heldStudentTerm = {
+  ...studentTerm, 'result': _students[2], 'state': 'published', 'score_subjects': <String>[],
+  'record': {...studentTerm['record']! as Map<String, dynamic>, 'head_comment': '', 'head_template': 'Keep working hard.'},
+  'cards': [
+    {'id': 'k2', 'code': '7KQ4 29XM', 'reason': 'correction', 'made_at': '2026-12-03T11:02:00Z', 'replaced_at': null, 'average': 43.0, 'position': 3, 'of': 4, 'current': true},
+    {'id': 'k1', 'code': '3HD8 PL2Q', 'reason': 'publish', 'made_at': '2026-12-02T09:00:00Z', 'replaced_at': '2026-12-03T11:02:00Z', 'average': 41.0, 'position': 3, 'of': 4, 'current': false},
+  ],
+  'family': (publishedClass['families']! as Map<String, dynamic>)['rows'][0],
+  'prev': null, 'next': null,
+};
+
+/// The set-up as saved; [setupSaved] false for a school that never saved it.
+bool setupSaved = true;
+
+/// A teacher named for no class this term: the classes are refused (403).
+bool refuseClasses = false;
 
 final resultsSetup = {
   'setup': {
@@ -150,11 +177,13 @@ Future<http.Response?> resultsServer(http.Request req) async {
   }
   if (m != 'GET') return _j({});
   if (p == '/v1/schools/classes') return _j({'classes': [{'id': 'c1', 'name': 'SS 1 Science', 'label': 'SS 1 Science', 'order': 0, 'students': 4}]});
-  if (p == '$r/classes') return _j(resultsClasses);
+  if (p == '$r/classes') return refuseClasses ? _j({'error': 'These aren’t your classes.'}, 403) : _j(resultsClasses);
   if (p == '$r/terms/t1/classes/c1') return _j(readyClass);
   if (p == '$r/terms/t1/classes/c2') return _j(publishedClass);
   if (p == '$r/terms/t1/classes/c3') return _j(approvedClass);
   if (p == '$r/terms/t1/classes/c9') return _j(subjectTeacherClass);
+  if (p == '$r/terms/t1/classes/c8') return _j(settledTeacherClass);
+  if (p == '$r/terms/t1/classes/c1/students/k') return _j(heldStudentTerm);
   if (p == '$r/terms/t1/classes/c1/records') {
     return _j({'term': resultsTerm, 'class_id': 'c1', 'class': 'SS 1 Science', 'class_teacher': 'Mrs Bello', 'traits': ['Neatness'], 'days_open': 62, 'may_edit': true, 'may_head': true, 'state': 'ready',
       'filled': readyClass['records'], 'templates': <Object>[],
@@ -164,7 +193,7 @@ Future<http.Response?> resultsServer(http.Request req) async {
       ]});
   }
   if (p.startsWith('$r/terms/t1/classes/c1/students/')) return _j(studentTerm);
-  if (p == '$r/setup') return _j(resultsSetup);
+  if (p == '$r/setup') return _j({'setup': {...resultsSetup['setup']!, 'saved': setupSaved}});
   if (p == '$r/subjects') return _j({'subjects': [{'id': 'm', 'name': 'Mathematics', 'short_name': 'MTH', 'classes': 5}, {'id': 'e', 'name': 'English Language', 'short_name': 'ENG', 'classes': 5}]});
   if (p == '$r/cards/setup') return _j({'address': '12 Allen Avenue, Ikeja', 'head_name': 'Mrs Adeyemi', 'head_title': 'Principal', 'signature': true, 'look': {'name': 'Greenfield School', 'color': '#0b4d3a', 'logo': false}, 'next_term': '6 Jan 2027', 'updated_at': null});
   if (p == '$r/classes/c1/subjects') {

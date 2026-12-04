@@ -34,16 +34,18 @@ typedef PickedSheet = ({String name, Uint8List bytes});
 
 /// The phone's files, for a filled-in sheet: Excel or CSV. Tests swap it.
 Future<PickedSheet?> Function() pickResultsSheet = () async {
-  final x = await stepOut(() => openFile(
-    acceptedTypeGroups: const [
-      XTypeGroup(
-        label: 'Excel or CSV',
-        extensions: ['xlsx', 'csv'],
-        mimeTypes: [xlsxType, 'text/csv', 'text/comma-separated-values', 'application/vnd.ms-excel'],
-        uniformTypeIdentifiers: ['org.openxmlformats.spreadsheetml.sheet', 'public.comma-separated-values-text'],
-      ),
-    ],
-  ));
+  final x = await stepOut(
+    () => openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Excel or CSV',
+          extensions: ['xlsx', 'csv'],
+          mimeTypes: [xlsxType, 'text/csv', 'text/comma-separated-values', 'application/vnd.ms-excel'],
+          uniformTypeIdentifiers: ['org.openxmlformats.spreadsheetml.sheet', 'public.comma-separated-values-text'],
+        ),
+      ],
+    ),
+  );
   if (x == null) return null;
   return (name: x.name, bytes: await x.readAsBytes());
 };
@@ -65,22 +67,18 @@ Future<String?> pickWhichSheet(BuildContext context, Map<String, dynamic> c, {St
 Future<void> downloadTemplate(BuildContext context, Auth auth, Map<String, dynamic> c, {String? only}) async {
   final sheet = only ?? await pickWhichSheet(context, c);
   if (sheet == null || !context.mounted) return;
-  final how = await pickAction(context, title: 'Download template', note: 'It has the class’s students in it already: type the scores only.', actions: const [
-    ('xlsx', 'Excel (.xlsx)', 'b-download', false),
-    ('csv', 'CSV', 'b-download', false),
-  ]);
+  final how = await pickAction(
+    context,
+    title: 'Download template',
+    note: 'It has the class’s students in it already: type the scores only.',
+    actions: const [('xlsx', 'Excel (.xlsx)', 'b-download', false), ('csv', 'CSV', 'b-download', false)],
+  );
   if (how == null || !context.mounted) return;
   final subject = maps(c['subjects']).where((s) => str(s['subject_id']) == sheet).firstOrNull;
   final term = mapOf(c['term']);
   final name = slugName('${str(c['class'])} ${subject == null ? '' : str(subject['name'])} ${termLabel(term)}', how);
   final q = Uri(queryParameters: {'format': how, if (sheet.isNotEmpty) 'subject': sheet}).query;
-  await handOffFrom(
-    context,
-    auth,
-    '${classPath(str(term?['id']), str(c['class_id']))}/template?$q',
-    name,
-    how == 'csv' ? 'text/csv' : xlsxType,
-  );
+  await handOffFrom(context, auth, '${classPath(str(term?['id']), str(c['class_id']))}/template?$q', name, how == 'csv' ? 'text/csv' : xlsxType);
 }
 
 /// Upload a sheet for the class: which sheet, where from, then its plan.
@@ -96,19 +94,19 @@ Future<void> uploadSheet(BuildContext context, Auth auth, Map<String, dynamic> c
 /// Where a sheet comes from: the phone's Files (with Drive and iCloud in
 /// it), or WhatsApp (shared to Taskiem, or saved to Files first).
 Future<PickedSheet?> takeSheet(BuildContext context) async {
-  final from = await pickAction(context, title: 'Take it from', actions: const [
-    ('files', 'Files', 'b-upload', false),
-    ('whatsapp', 'WhatsApp', 'b-whatsapp', false),
-  ], note: 'Files has the sheets on this phone, in Google Drive and in iCloud.');
+  final from = await pickAction(
+    context,
+    title: 'Take it from',
+    actions: const [('files', 'Files', 'b-upload', false), ('whatsapp', 'WhatsApp', 'b-whatsapp', false)],
+    note: 'Files has the sheets on this phone, in Google Drive and in iCloud.',
+  );
   if (from == null || !context.mounted) return null;
   if (from == 'whatsapp') {
     final android = defaultTargetPlatform == TargetPlatform.android;
     final go = await askSure(
       context,
       title: 'A sheet from WhatsApp',
-      body: android
-          ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem: it opens here, ready to check. Or choose it in Files: WhatsApp keeps the sheets it gets under WhatsApp Documents.'
-          : 'In WhatsApp, open the sheet, tap Share and Save to Files, then choose it in Files. A sheet sent to the school’s WhatsApp number is in its chat here: hold it and tap Upload as a results sheet.',
+      body: android ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem: it opens here, ready to check. Or choose it in Files: WhatsApp keeps the sheets it gets under WhatsApp Documents.' : 'In WhatsApp, open the sheet, tap Share and Save to Files, then choose it in Files. A sheet sent to the school’s WhatsApp number is in its chat here: hold it and tap Upload as a results sheet.',
       ok: 'Choose from Files',
     );
     if (!go || !context.mounted) return null;
@@ -169,12 +167,7 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
     _send();
   }
 
-  Map<String, String> _body([String? confirm]) => {
-    'file_name': _file.name,
-    'file': base64Encode(_file.bytes),
-    if (widget.subject.isNotEmpty) 'subject_id': widget.subject,
-    'confirm': ?confirm,
-  };
+  Map<String, String> _body([String? confirm]) => {'file_name': _file.name, 'file': base64Encode(_file.bytes), if (widget.subject.isNotEmpty) 'subject_id': widget.subject, 'confirm': ?confirm};
 
   Future<void> _send() async {
     setState(() => (_plan = null, _problems = null, _error = null, _busy = true));
@@ -230,13 +223,11 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
       foot: problems != null || _error != null
           ? TkCta(label: 'Choose another file', icon: 'b-upload', onTap: _again)
           : p != null
-              ? TkCta(label: _busy ? 'Saving…' : (widget.subject.isEmpty ? 'Save these scores' : 'Save $_subjectName'), onTap: _busy ? null : _save)
-              : null,
+          ? TkCta(label: _busy ? 'Saving…' : (widget.subject.isEmpty ? 'Save these scores' : 'Save $_subjectName'), onTap: _busy ? null : _save)
+          : null,
       children: [
         if (_busy && p == null) const TkLoading(rows: 4, label: 'Reading the sheet…'),
-        if (_error != null) ...[
-          ResultsTop(label: _file.name, figure: 'Not read', note: _error!),
-        ],
+        if (_error != null) ...[ResultsTop(label: _file.name, figure: 'Not read', note: _error!)],
         if (problems != null) ..._problemsView(problems),
         if (p != null) ..._planView(p),
       ],
@@ -245,21 +236,24 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
 
   List<Widget> _problemsView(List<Map<String, dynamic>> problems) {
     final t = TkTheme.tokens(context);
-    final adds = {for (final x in problems) if (str(x['add_subject']).isNotEmpty) str(x['add_subject'])};
+    final adds = {
+      for (final x in problems)
+        if (str(x['add_subject']).isNotEmpty) str(x['add_subject']),
+    };
     return [
       ResultsTop(label: _file.name, figure: '${count(_total, 'thing')} to fix', note: 'Nothing was saved: fix them and upload it again'),
       TkSection(
         title: 'To fix',
         children: [
-          for (final x in problems)
-            TkListRow(title: problemWhere(x).isEmpty ? 'The sheet' : problemWhere(x), sub: str(x['why']), subColor: t.danger, icon: 'b-alert', subLines: 3),
+          for (final x in problems) TkListRow(title: problemWhere(x).isEmpty ? 'The sheet' : problemWhere(x), sub: str(x['why']), subColor: t.danger, icon: 'b-alert', subLines: 3),
           if (_total > problems.length) TkListRow(title: 'And ${_total - problems.length} more', sub: 'The same kind of thing: fix those above and look again', icon: 'b-alert'),
         ],
       ),
       if (adds.isNotEmpty && _auth.resultsManage)
         ResultsActions([
           (
-            'Add ${namesLine(adds.toList())} to ${str(widget.c['class'])}',
+            // add_subject is the subject's id (the sheet's column names it above).
+            'Add ${adds.length == 1 ? 'the subject' : 'the subjects'} to ${str(widget.c['class'])}',
             'Add the subject to the class',
             () => pushSchool<void>(context, ClassSubjectsPage(auth: _auth, classId: str(widget.c['class_id']), label: str(widget.c['class']))),
           ),
@@ -279,8 +273,7 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
         title: 'What saving changes',
         children: [
           for (final ch in changes) TkListRow(title: str(ch['subject']), sub: changeLine(ch).split(': ').last, icon: ch['new'] == true ? 'b-plus' : 'b-note'),
-          for (final a in absent)
-            TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: a blank score, marked ABS, not zero', icon: 'b-clock', amount: '${kobo(a['students'])}'),
+          for (final a in absent) TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: a blank score, marked ABS, not zero', icon: 'b-clock', amount: '${kobo(a['students'])}'),
           if (extras.isNotEmpty) TkListRow(title: 'Also brings in', sub: namesLine(extras), icon: 'b-plus'),
         ],
       ),
@@ -343,10 +336,13 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
 
   Future<void> _pickClass(String id) async {
     setState(() => (_classId = id, _class = null, _sheet = null));
+    // A class's id is the same in every term: the term is kept too.
+    final term = _term;
     try {
-      final c = mapOf(await _auth.transport.send('GET', classPath(_term, id)));
-      if (!mounted || _classId != id) return;
-      final subjects = maps(c?['subjects']).where((s) => s['may_upload'] == true).toList();
+      final c = mapOf(await _auth.transport.send('GET', classPath(term, id)));
+      if (!mounted || _classId != id || _term != term) return;
+      // The subject its name says, longest name first ("further-mathematics" is not Mathematics).
+      final subjects = maps(c?['subjects']).where((s) => s['may_upload'] == true).toList()..sort((a, b) => str(b['name']).length.compareTo(str(a['name']).length));
       final guess = subjects.where((s) => _slug.contains(str(s['name']).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ''))).firstOrNull;
       setState(() => (_class = c, _sheet = guess != null ? str(guess['subject_id']) : (c?['may_upload_class'] == true ? '' : (subjects.length == 1 ? str(subjects.single['subject_id']) : null))));
     } on Object catch (e) {
@@ -397,7 +393,13 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
                   label: 'Term',
                   shown: termLabel(mapOf(r['term'])),
                   onTap: () async {
-                    final id = await pickOneOf(context, title: 'Term', icon: 'b-term', value: _term, choices: [for (final x in maps(r['terms'])) (str(x['id']), termLabel(x), x['current'] == true ? 'Current' : '')]);
+                    final id = await pickOneOf(
+                      context,
+                      title: 'Term',
+                      icon: 'b-term',
+                      value: _term,
+                      choices: [for (final x in maps(r['terms'])) (str(x['id']), termLabel(x), x['current'] == true ? 'Current' : '')],
+                    );
                     if (id == null || id == _term) return;
                     setState(() => (_term = id, _list = null, _classId = null, _class = null, _sheet = null));
                     await _loadList();
@@ -411,7 +413,13 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
                   label: 'Class',
                   shown: className ?? 'Choose',
                   onTap: () async {
-                    final id = await pickOneOf(context, title: 'Class', icon: 'b-school', value: _classId, choices: [for (final x in classes) (str(x['class_id']), str(x['class']), stateWords[str(x['state'])] ?? '')]);
+                    final id = await pickOneOf(
+                      context,
+                      title: 'Class',
+                      icon: 'b-school',
+                      value: _classId,
+                      choices: [for (final x in classes) (str(x['class_id']), str(x['class']), stateWords[str(x['state'])] ?? '')],
+                    );
                     if (id != null) await _pickClass(id);
                   },
                 ),
@@ -442,7 +450,7 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
             title: 'You aren’t named to upload a sheet for ${str(c['class'])}',
-            sub: 'The class teacher, or whoever sets results up, can.',
+            sub: 'A subject’s teacher uploads its sheet; a class sheet, whoever sets results up.',
             color: look.orange,
           ),
       ],

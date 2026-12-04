@@ -57,8 +57,12 @@ func TestSchoolResultsSheets(t *testing.T) {
 		t.Fatalf("a viewer's classes before publishing: %v", cs)
 	}
 	viewer.must(403, "GET", base+j1, nil)
-	if cs := tunde.must(200, "GET", "/v1/schools/results/classes", nil)["classes"].([]any); len(cs) != 1 || cs[0].(map[string]any)["class"] != "JSS 1 A" {
-		t.Fatalf("a teacher's classes: %v", cs)
+	if cs := tunde.must(200, "GET", "/v1/schools/results/classes", nil)["classes"].([]any); len(cs) != 1 || cs[0].(map[string]any)["class"] != "JSS 1 A" ||
+		fmt.Sprint(cs[0].(map[string]any)["yours"]) != "[Mathematics]" {
+		t.Fatalf("a teacher's classes (theirs waiting: Mathematics): %v", cs)
+	}
+	if cs := list["classes"].([]any); fmt.Sprint(cs[0].(map[string]any)["yours"]) != "[]" {
+		t.Fatalf("the owner teaches nothing waiting: %v", cs[0])
 	}
 	tunde.must(403, "GET", base+j2, nil)
 	if me := tunde.must(200, "GET", "/v1/me", nil); me["teaches"] != true {

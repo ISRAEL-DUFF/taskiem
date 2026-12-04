@@ -41,10 +41,13 @@
         android:name=".TaskiemApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
+        <!-- singleTask: a sheet shared from WhatsApp goes to the Taskiem
+             already open (onNewIntent), never a second copy in WhatsApp's
+             task. With no affinity, Android finds it by the task's root. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

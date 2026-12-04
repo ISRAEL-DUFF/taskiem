@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
-import 'package:taskiem/school/results_check.dart' show HeadCommentsPage;
+import 'package:taskiem/school/results_check.dart' show HeadCommentsPage, RecordsPage;
 import 'package:taskiem/school/results_pages.dart';
 import 'package:taskiem/school/results_setup.dart';
 import 'package:taskiem/school/results_sheets.dart';
@@ -45,6 +45,17 @@ void main() {
     expect(scaleProblem([{'grade': 'A', 'from': '70', 'to': '100'}, {'grade': 'F', 'from': '0', 'to': '60'}], '40'), 'Totals 61 to 69 have no grade.');
     expect(templatesProblem([{'from': '0', 'to': '60', 'text': 'a'}, {'from': '50', 'to': '100', 'text': 'b'}]), contains('overlaps'));
     expect(sessionLine({'averages': [null, 64.1, 67.9]}, ['First term', 'Second term', 'Third term']), 'Second 64.1 · Third 67.9 · joined in Second term');
+    // Families told are those reached, of all told (the web's "Families told").
+    final told = familiesTold({'sent': 1, 'held': 2, 'released': 1, 'nobody': 1});
+    expect((told.told, told.of), (3, 4));
+    // A correction says its grade and the move in the class.
+    final change = {'subject': 'Mathematics', 'scores': [{'assessment': 'Exam', 'was': 45, 'now': 54}], 'was_total': 72, 'now_total': 81, 'was_grade': 'B', 'now_grade': 'A', 'was_position': 2, 'now_position': 1, 'now_tied': true};
+    expect(changeAndMove(change), 'Mathematics: Exam 45 → 54 · grade B → A · moves from 2nd to 1st (tied)');
+    expect(cardLine({'reason': 'correction', 'made_at': '2026-12-03T11:02:00Z', 'position': 3, 'of': 4, 'average': 43.0}), 'Made 3 Dec, after a correction was approved · 3rd of 4 · 43.0 average');
+    expect(rolesAddedLine(['exam_officer', 'head_teacher']), 'Exam officer and Head teacher are now roles you can give people under Members.');
+    final held = studentFamilyWords({'state': 'held', 'balance_kobo': 4500000, 'nobody': false, 'told_at': '2026-12-02T09:00:00Z', 'channels': {'whatsapp': 1}}, 'Kelechi', (k) => '₦${k ~/ 100}');
+    expect(held.sub, '₦45000 is left to pay for the term. The family was told on 2 Dec, on WhatsApp, to see the bursar.');
+    expect(held.more, contains('clear Kelechi by override'));
   });
 
   Future<List<Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {List<String> perms = const ['school.read', 'school.manage', 'school.results.manage', 'school.results.approve'], bool teaches = false}) async {
@@ -106,6 +117,18 @@ void main() {
     await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c2', title: 'JSS 1A'));
     await looks(t, 'results-published');
     expect(find.textContaining('Amina Yusuf'), findsWidgets);
+    // Told: those reached of all told, never counting the unreached.
+    expect(find.text('3 of 4'), findsOneWidget);
+    expect(find.text('See them'), findsOneWidget);
+    expect(find.textContaining('grade B → A · moves from 2nd to 1st'), findsNothing, reason: 'the change shows in Decide');
+    await t.tap(find.text('Decide'));
+    await settle(t);
+    expect(find.textContaining('grade B → A · moves from 2nd to 1st (tied)'), findsOneWidget);
+    await t.tap(find.text('Decline').last);
+    await settle(t);
+    expect(find.text('0 / 500'), findsOneWidget);
+    Navigator.of(t.element(find.text('Decide'))).pop();
+    await settle(t);
     expect(find.text('Decide'), findsOneWidget);
     expect(find.text('Send back'), findsNothing);
     expect(find.text('Preview a card'), findsNothing);
@@ -117,7 +140,27 @@ void main() {
     await looks(t, 'results-student');
     expect(find.text('Amina Yusuf'), findsWidgets);
     expect(find.textContaining('72.4'), findsWidgets);
-    expect(find.text('A careful, steady worker.'), findsOneWidget);
+    expect(find.text('A careful, steady worker. (Mrs Bello)'), findsOneWidget);
+    expect(find.text('A 70–100 · B 0–69 · pass mark 40'), findsOneWidget);
+    expect(find.text('Report card'), findsNothing, reason: 'no card made yet');
+  });
+
+  testWidgets('a held student: ABS explained, the template, the cards, Clear', (t) async {
+    final sent = await open(t, (c) => StudentResultPage(auth: c.auth, term: 't1', cls: 'c1', student: 'k'), perms: const ['school.read', 'school.approve', 'school.results.approve']);
+    await looks(t, 'results-student-held');
+    expect(find.text('ABS: missed the exam'), findsOneWidget);
+    expect(find.textContaining('Mathematics is left out of this term’s average'), findsOneWidget);
+    expect(find.text('Keep working hard. (the template, when the class is approved)'), findsOneWidget);
+    expect(find.text('Current'), findsOneWidget);
+    expect(find.text('Replaced'), findsOneWidget);
+    expect(find.textContaining('Anyone who checks this code is told it was replaced on 3 Dec'), findsOneWidget);
+    expect(find.text('Report card'), findsWidgets, reason: 'a current card');
+    expect(find.text('Held: fees not cleared'), findsOneWidget);
+    expect(find.text('Change a score'), findsNothing);
+    await t.tap(find.text('Clear'));
+    await settle(t);
+    expect(find.textContaining('Kelechi'), findsWidgets);
+    expect(sent, isEmpty);
   });
 
   testWidgets('a sheet: checked, the plan shown, then saved with its check', (t) async {
@@ -167,6 +210,37 @@ void main() {
     expect(find.text('What stands out'), findsNothing);
   });
 
+  testWidgets('a subject teacher once approved: their scores still show, nothing to upload', (t) async {
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c8', title: 'SS 1 Science'), perms: const [], teaches: true);
+    expect(find.textContaining('You aren’t named'), findsNothing);
+    expect(find.textContaining('CA1 8'), findsWidgets);
+    expect(find.text('Upload again'), findsNothing);
+    expect(find.text('Download template'), findsNothing);
+  });
+
+  testWidgets('the class’s days open: changed for everyone on the records page', (t) async {
+    final sent = await open(t, (c) => RecordsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
+    expect(find.text('Days the school opened'), findsOneWidget);
+    await t.tap(find.text('Change'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).first, '64');
+    await t.pump();
+    await t.tap(find.text('Save'));
+    await settle(t);
+    final body = sent.singleWhere((s) => s.method == 'PUT' && s.path.endsWith('/c1/records')).body! as Map;
+    expect(body, {'days_open': 64, 'students': <Object>[]});
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a set-up never saved: said so, and ties hidden with positions off', (t) async {
+    setupSaved = false;
+    addTearDown(() => setupSaved = true);
+    await open(t, (c) => ResultsSetupPage(auth: c.auth));
+    expect(find.text('The usual Nigerian school settings'), findsOneWidget);
+    expect(find.text('Next term begins'), findsOneWidget);
+    expect(find.text('When two students tie'), findsOneWidget);
+  });
+
   testWidgets('an approved class: Send back and Preview for the approver', (t) async {
     await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c3', title: 'JSS 1B'));
     expect(find.text('Publish'), findsOneWidget);
@@ -190,8 +264,19 @@ void main() {
 
   testWidgets('a teacher only: their classes, waiting for them', (t) async {
     await open(t, (c) => ResultsPage(auth: c.auth, tab: true), perms: const [], teaches: true);
+    // Waiting for you: only the class whose sheet is theirs to bring in.
     expect(find.text('Waiting for you'), findsOneWidget);
+    expect(find.text('Your sheet'), findsOneWidget);
+    expect(find.text('30 students · your Mathematics waiting'), findsOneWidget);
     expect(find.text('Results set-up'), findsNothing);
+  });
+
+  testWidgets('a teacher with no class this term: the empty list, not an error', (t) async {
+    refuseClasses = true;
+    addTearDown(() => refuseClasses = false);
+    await open(t, (c) => ResultsPage(auth: c.auth, tab: true), perms: const [], teaches: true);
+    expect(find.text('You aren’t named a teacher of any class this term.'), findsOneWidget);
+    expect(find.text('Couldn’t load this'), findsNothing);
   });
 }
 

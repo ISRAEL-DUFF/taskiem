@@ -269,7 +269,10 @@ type ResultsClassRow struct {
 	Subjects int       `json:"subjects"`
 	In       int       `json:"in"`
 	Waiting  []string  `json:"waiting"`
-	State    string    `json:"state"`
+	// Yours is the viewer's own subjects of Waiting: those they teach,
+	// still to come in (a teacher's tab asks for these).
+	Yours []string `json:"yours"`
+	State string   `json:"state"`
 	// Approval is who checked it (R5): set once approved, published or
 	// sent back; Corrections is how many wait for a decision.
 	Approval    *Approval `json:"approval"`
@@ -362,12 +365,15 @@ func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		if err != nil {
 			return out, err
 		}
-		row := ResultsClassRow{ClassID: c.id, Class: Label(c.name, c.arm), Students: c.students, Subjects: len(cs.Subjects), Waiting: []string{}}
+		row := ResultsClassRow{ClassID: c.id, Class: Label(c.name, c.arm), Students: c.students, Subjects: len(cs.Subjects), Waiting: []string{}, Yours: []string{}}
 		for _, sub := range cs.Subjects {
 			if _, ok := in[sub.SubjectID]; ok {
 				row.In++
 			} else {
 				row.Waiting = append(row.Waiting, sub.Name)
+				if sub.Teacher != nil && sub.Teacher.UserID == v.UserID {
+					row.Yours = append(row.Yours, sub.Name)
+				}
 			}
 		}
 		row.Approval, row.Corrections = checked[c.id], waiting[c.id]
