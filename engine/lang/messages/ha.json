@@ -9673,6 +9673,26 @@
     "wa.smart.all": {
       "text": "Duka su",
       "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Katin waya {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Data {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} zuwa {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Lambar tana kama da {network} daga lambobinta na farko; lambobi suna canza kamfani, don haka ku duba kafin ku saya.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Katin waya da data ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "reviewed": false
     }
   }
 }

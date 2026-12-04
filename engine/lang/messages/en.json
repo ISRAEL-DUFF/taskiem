@@ -11308,6 +11308,31 @@
       "text": "All of them",
       "reviewed": true,
       "context": "After a Smarto's parts in a numbered list for a share: sharing every part"
+    },
+    "wa.airtime.airtime": {
+      "text": "{amount} airtime",
+      "reviewed": true,
+      "context": "What a recharge buys: airtime of an amount (the amount may be empty)"
+    },
+    "wa.airtime.data": {
+      "text": "{size} data",
+      "reviewed": true,
+      "context": "What a recharge buys: a data bundle of a size (may be empty)"
+    },
+    "wa.airtime.would": {
+      "text": "{what} to {who}: {network} {number}.",
+      "reviewed": true,
+      "context": "A recharge read: what, to whom, the network and the number (masked)"
+    },
+    "wa.airtime.network_guess": {
+      "text": "The number looks like {network} from its first digits; numbers move between networks, so check before buying.",
+      "reviewed": true,
+      "context": "The network said and the number's prefix differ"
+    },
+    "wa.airtime.not_yet": {
+      "text": "Airtime and data aren't available on Taskiem yet: nothing was bought.",
+      "reviewed": true,
+      "context": "A recharge was read but no provider that sells airtime is connected"
     }
   }
 }

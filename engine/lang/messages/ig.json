@@ -9672,6 +9672,26 @@
     "wa.smart.all": {
       "text": "Ha niile",
       "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Kaadị ekwentị {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Data {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} nye {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Nọmba ahụ yiri {network} site na nọmba mbụ ya; nọmba na-agbanwe netwọk, ya mere lelee tupu ịzụta.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Kaadị ekwentị na data adịbeghị na Taskiem: ọ dịghị ihe azụrụ.",
+      "reviewed": false
     }
   }
 }

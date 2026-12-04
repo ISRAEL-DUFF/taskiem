@@ -234,6 +234,9 @@ type chat struct {
 	mainOffer   *smartMainOffer
 	// smartAll: "all of them" was answered to a share's which part.
 	smartAll bool
+	// smartPrefer is the part a request points to among those that fit
+	// (an MTN recharge: the MTN number; airtime_chat.go).
+	smartPrefer func(smartPart) bool
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool
@@ -1192,6 +1195,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// "send 45k to @bayo for a delivery": a payment prepared, to
 		// confirm with a passkey (payments_chat.go).
 		if done, err := s.waPayCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "recharge N500 MTN airtime to @adeyemi" (airtime_chat.go).
+		if done, err := s.waAirtimeCommand(ctx, c, text); done || err != nil {
 			return err
 		}
 		// "save this as @name" with no message replied to: said how.

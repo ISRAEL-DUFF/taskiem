@@ -443,7 +443,7 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 				return err
 			}
 		}
-		x, by, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words})
+		x, by, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words, Prefer: c.smartPrefer})
 		return err
 	})
 	var which errSmartWhich
@@ -596,6 +596,8 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 		return s.waShareSaved(ctx, c, sp.Pick.Text)
 	case "order":
 		return s.waMentionOrder(ctx, c, sp.Pick.Text)
+	case "airtime":
+		return s.waAirtimeCommand(ctx, c, sp.Pick.Text)
 	case "question":
 		return s.waSavedQuestion(ctx, c, sp.Pick.Text)
 	}

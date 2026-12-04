@@ -9944,6 +9944,29 @@
     "wa.smart.all": {
       "text": "All of dem",
       "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "{amount} airtime",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.airtime.data": {
+      "text": "{size} data",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.airtime.would": {
+      "text": "{what} to {who}: {network} {number}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.airtime.network_guess": {
+      "text": "The number be like {network} from im first numbers; numbers dey move from one network go another, so check am before you buy.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Airtime and data never dey for Taskiem yet: nothing dey bought.",
+      "reviewed": false
     }
   }
 }

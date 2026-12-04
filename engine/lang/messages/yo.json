@@ -9674,6 +9674,26 @@
     "wa.smart.all": {
       "text": "Gbogbo wọn",
       "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Àtìmí {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Dátà {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} sí {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Nọ́ńbà náà dàbí {network} láti àwọn nọ́ńbà àkọ́kọ́ rẹ̀; àwọn nọ́ńbà máa ń yí nẹ́tíwọ̀ọ̀kì padà, nítorí náà ẹ ṣàyẹ̀wò kí ẹ tó rà.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Àtìmí àti dátà kò tíì sí lórí Taskiem: a kò ra nǹkankan.",
+      "reviewed": false
     }
   }
 }
