@@ -2634,6 +2634,21 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .pay-chat-card { max-width: 420px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); display: grid; gap: 6px; font-size: 14px; }
 .pay-chat-card-label { font-size: 12px; color: var(--muted); text-transform: none; }
 .pay-chat-card strong { font-size: 16px; overflow-wrap: anywhere; }
+/* Buying bills (docs/spec/bills-airtime.md): the name a biller found large,
+   as a bank's is; a prepaid meter's code large, in groups, to type in. */
+.pay-chat-card strong.pay-chat-card-name { font-size: 20px; line-height: 1.25; }
+.pay-chat-card-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.pay-check-facts .bill-what { grid-column: 1 / -1; }
+.bill-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bill-kind { width: 100%; text-align: left; background: none; border: 0; box-shadow: none; cursor: pointer; font: inherit; min-height: 64px; }
+.bill-kind .go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.bill-found { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.bill-code { display: grid; gap: 8px; margin: 0 0 12px; padding: 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border-strong); min-width: 0; }
+.pay-chat-card .bill-code, .pay-sent .bill-code { margin: 4px 0; width: 100%; box-sizing: border-box; }
+.bill-code-label { font-size: 13px; color: var(--muted); }
+.bill-code-digits { font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; word-spacing: 0.1em; overflow-wrap: anywhere; color: var(--text); }
+.bill-code-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+.bill-code-foot svg { width: 18px; height: 18px; }
 /* A payment to a Smarto (pages/SmartPay.tsx): the account taken, with
    Change; the sheet of its accounts, the one taken ticked. */
 .smart-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; color: var(--text); }

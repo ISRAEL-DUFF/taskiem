@@ -13,6 +13,8 @@ import { progressWords, type PaymentBatch } from "../lib/batches";
 import { diaryState, type Payment } from "../lib/payments";
 import { toast } from "../toast";
 import { SmartPart } from "./SmartPay";
+import { MeterCode } from "./BillCard";
+import { billDiaryWords, billWhat, customerWords, isBill, nameLabel } from "../lib/billbuy";
 
 /** How a payment (or a batch) a diary line names stands now, after its
  * words; Try again on one that did not reach them. */
@@ -67,6 +69,9 @@ export function PayDiaryState({
     );
   if (!x) return null;
   const st = diaryState(x);
+  // A purchase: bought, not received by a bank.
+  const bw = isBill(x) ? billDiaryWords(x.status) : null;
+  if (bw) st.words = bw;
   const again = async () => {
     setBusy(true);
     try {
@@ -184,7 +189,8 @@ export function PayReadyCard({
   // Changed to another account: the words the server wrote again for it,
   // in the person's own language (the chat's history keeps them).
   const [changed, setChanged] = useState<string>();
-  const wanted = !!payment && (!status || status === "prepared");
+  // Read while it is to pay, and once paid (a purchase's meter code).
+  const wanted = !!payment && (!status || status === "prepared" || status === "paid");
   useEffect(() => {
     if (!wanted || !payment) return;
     let live = true;
@@ -200,11 +206,30 @@ export function PayReadyCard({
   const st = x?.status ?? status;
   const open = !st || st === "prepared";
   const words = changed ?? text;
+  // A purchase: what is bought, the name its biller found large, the
+  // number masked and a meter's address; once paid, the meter's code.
+  const bill = isBill(x) ? x?.bill : undefined;
   return (
     <div className="pay-chat-card" data-testid="pay-ready-card">
-      <span className="pay-chat-card-label">Ready to pay</span>
-      <strong>{words}</strong>
-      {x?.smart && <SmartPart
+      <span className="pay-chat-card-label">{bill ? (open ? "Ready to buy" : "Bought") : "Ready to pay"}</span>
+      {bill && x ? (
+        <>
+          <strong data-testid="pay-ready-what">{billWhat(x)}</strong>
+          <span className="pay-chat-card-label">{bill.customer_name ? nameLabel(bill.customer_field) : "For"}</span>
+          <strong className="pay-chat-card-name" data-testid="pay-ready-name">
+            {bill.customer_name || x.payee}
+          </strong>
+          <span className="pay-chat-card-sub">
+            {customerWords(bill.customer_field)} {bill.customer}
+            {bill.address ? ` · ${bill.address}` : ""}
+          </span>
+          {x.fee_quote_kobo != null && open && <span className="pay-chat-card-sub">Fee {naira(x.fee_quote_kobo)}</span>}
+          {st === "paid" && <MeterCode bill={bill} />}
+        </>
+      ) : (
+        <strong>{words}</strong>
+      )}
+      {x?.smart && !bill && <SmartPart
           x={x}
           onChanged={(p, cardText) => {
             setX(p);
@@ -221,7 +246,7 @@ export function PayReadyCard({
         </Link>
       ) : (
         <span className="pay-diary-state" data-testid="pay-ready-state">
-          {readyWords[st ?? ""] ?? st}
+          {(bill && billDiaryWords(st ?? "")) || readyWords[st ?? ""] || st}
         </span>
       )}
     </div>

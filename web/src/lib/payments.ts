@@ -4,6 +4,7 @@
 // then confirmed with a passkey (POST /v1/payments/{id}/confirm).
 
 import { naira } from "./invoices";
+import type { PaymentBill } from "./billbuy";
 
 export type PaymentStatus =
   | "prepared"
@@ -22,6 +23,9 @@ export type PaymentPurpose =
   | "delivery"
   | "refund"
   | "stock"
+  | "airtime"
+  | "utilities"
+  | "subscriptions"
   | "other";
 
 /** A payment as the API shows it: the account masked ("••6789"). */
@@ -72,6 +76,10 @@ export interface Payment {
   /** The Smarto its account was taken from, and that part's label
    * ("@adeyemi · GTB"); Change offers its other accounts. */
   smart?: { id: string; name: string; label: string };
+  /** "bill": a purchase of airtime, data, electricity or TV, whose bill
+   * says what; the biller stands where the bank does. */
+  kind?: "transfer" | "bill";
+  bill?: PaymentBill;
 }
 
 /** What people are paid from: GET /v1/payments/balance. */
@@ -190,6 +198,9 @@ const PURPOSE: Record<PaymentPurpose, string> = {
   delivery: "A delivery",
   refund: "A refund",
   stock: "Stock bought",
+  airtime: "Airtime and data",
+  utilities: "Electricity",
+  subscriptions: "TV",
   other: "Other",
 };
 
@@ -210,6 +221,8 @@ export function purposeOf(typed: string): PaymentPurpose | undefined {
     .replace(/^(a|an)\s+/, "");
   if (!t) return undefined;
   for (const [k, w] of Object.entries(PURPOSE) as [PaymentPurpose, string][]) {
+    // A purchase's own: not what a transfer is for.
+    if (k === "airtime" || k === "utilities" || k === "subscriptions") continue;
     if (t === k || t === w.toLowerCase().replace(/^(a|an)\s+/, "")) return k;
   }
   if (t === "stock") return "stock";

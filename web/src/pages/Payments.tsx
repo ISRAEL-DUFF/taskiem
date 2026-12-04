@@ -27,6 +27,9 @@ import {
 import { PayCheck, PaySheet, payWords, ReceiptActions, usePayConfirm } from "./PaySheet";
 import { BatchesCard } from "./PayBatch";
 import { SmartPart } from "./SmartPay";
+import { BillSheet } from "./BillBuy";
+import { MeterCode } from "./BillCard";
+import { billOutcome, billWhat, isBill } from "../lib/billbuy";
 
 function StatusPill({ status }: { status: string }) {
   const s = paymentStatus(status);
@@ -45,6 +48,7 @@ export function PaymentsPage() {
   const { me } = useAuth();
   const owner = !!me?.roles.includes("owner");
   const [paying, setPaying] = useState<{ way: Way; from: DOMRect }>();
+  const [buying, setBuying] = useState<DOMRect>();
   const payments = list.data?.payments;
   const open = (way: Way) => (e: MouseEvent<HTMLButtonElement>) => setPaying({ way, from: e.currentTarget.getBoundingClientRect() });
   const buttons = (
@@ -54,6 +58,9 @@ export function PaymentsPage() {
       </button>
       <button type="button" onClick={open("account")} data-testid="pay-account">
         Pay an account number
+      </button>
+      <button type="button" onClick={(e) => setBuying(e.currentTarget.getBoundingClientRect())} data-testid="pay-bills">
+        Airtime, data and bills
       </button>
       <Link className="button" to="/payments/several" data-testid="pay-several">
         Pay several people
@@ -97,9 +104,9 @@ export function PaymentsPage() {
             <Item
               key={x.id}
               to={`/payments/${encodeURIComponent(x.id)}`}
-              icon="money"
+              icon={isBill(x) ? (x.bill?.category === "electricity" ? "bolt" : x.bill?.category === "tv" ? "tv" : "phone") : "money"}
               tone={paymentStatus(x.status).tone}
-              title={payeeName(x)}
+              title={isBill(x) ? billWhat(x) : payeeName(x)}
               side={naira(x.amount_kobo)}
               sub={`${paymentSub(x)} · ${fmtTime(x.created_at)}`}
               sideSub={<StatusPill status={x.status} />}
@@ -110,6 +117,7 @@ export function PaymentsPage() {
       )}
       <BatchesCard />
       {owner && <LimitsCard />}
+      {buying && <BillSheet rect={buying} onClose={() => setBuying(undefined)} onPaid={list.reload} />}
       {paying && (
         <PaySheet
           title={WAY_TITLE[paying.way]}
@@ -252,6 +260,7 @@ export function PaymentPage() {
   const again = useAction();
   const navigate = useNavigate();
   const st = x ? paymentStatus(x.status) : undefined;
+  const bill = isBill(x);
   return (
     <>
       <p className="crumbs">
@@ -259,20 +268,20 @@ export function PaymentPage() {
           Pay people
         </Link>
       </p>
-      <PageHeader title={x ? `Pay ${payeeName(x)}` : "Payment"} />
+      <PageHeader title={x ? (bill ? `Buy ${billWhat(x)}` : `Pay ${payeeName(x)}`) : "Payment"} />
       <ErrorBox error={error} />
       {!x && !error && <Skeleton rows={4} label="Loading the payment…" />}
       {x && st && (
         <>
           <section className="hero" aria-label="The payment" data-testid="payment-hero">
             <div className="hero-top">
-              <span className="hero-label">{x.status === "paid" ? "Paid" : x.status === "prepared" ? "To pay" : "Payment"}</span>
+              <span className="hero-label">{x.status === "paid" ? (bill ? "Bought" : "Paid") : x.status === "prepared" ? (bill ? "To buy" : "To pay") : bill ? "Purchase" : "Payment"}</span>
               <span className="hero-tag" data-testid="payment-status">
                 {st.label}
               </span>
             </div>
             <div className="hero-amount">{naira(x.amount_kobo)}</div>
-            <p className="hero-sub">{outcomeWords(x)}</p>
+            <p className="hero-sub">{bill ? billOutcome(x) : outcomeWords(x)}</p>
             <dl className="hero-foot">
               <div>
                 <dt>What for</dt>
@@ -296,16 +305,19 @@ export function PaymentPage() {
               )}
             </dl>
           </section>
+          {/* A prepaid meter's code, once paid: first, large. */}
+          {bill && x.bill && <MeterCode bill={x.bill} />}
           <section className="card" aria-labelledby="pay-to-h">
-            <h2 id="pay-to-h">Who is paid</h2>
+            <h2 id="pay-to-h">{bill ? "Who it is for" : "Who is paid"}</h2>
             {/* From a Smarto: which account, and Change while it is not
-                sent (a new payment, opened in its place). */}
-            <PayCheck x={x} part={<SmartPart x={x} onChanged={(p) => navigate(`/payments/${encodeURIComponent(p.id)}`, { replace: true })} />} />
+                sent (a new payment, opened in its place). A purchase has
+                no Change. */}
+            <PayCheck x={x} part={bill ? undefined : <SmartPart x={x} onChanged={(p) => navigate(`/payments/${encodeURIComponent(p.id)}`, { replace: true })} />} />
             {x.status === "prepared" && pay.view}
             {x.status === "prepared" && (
               <div className="toolbar">
                 <button type="button" className="primary" disabled={pay.busy || cancel.busy} onClick={() => void pay.confirm(pay.again)} data-testid="payment-confirm">
-                  {pay.busy ? "Confirming…" : `${payWords(x, pay.again)} with your passkey`}
+                  {pay.busy ? "Confirming…" : bill ? payWords(x, pay.again) : `${payWords(x, pay.again)} with your passkey`}
                 </button>
                 <button
                   type="button"
@@ -319,7 +331,7 @@ export function PaymentPage() {
                   }
                   data-testid="payment-cancel"
                 >
-                  Cancel the payment
+                  {bill ? "Cancel the purchase" : "Cancel the payment"}
                 </button>
               </div>
             )}
@@ -343,7 +355,7 @@ export function PaymentPage() {
               </p>
             )}
             {/* Paid: its receipt to send them; failed or sent back: Try again. */}
-            {x.status === "paid" && <ReceiptActions x={x} />}
+            {x.status === "paid" && <ReceiptActions x={x} pdfOnly={bill} />}
             {(x.status === "failed" || x.status === "reversed") && (
               <div className="toolbar">
                 <button

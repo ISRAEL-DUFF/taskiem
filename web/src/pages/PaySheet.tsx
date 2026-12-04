@@ -35,6 +35,8 @@ import { toast } from "../toast";
 import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
+import { BillCheck, MeterCode } from "./BillCard";
+import { billOutcome, isBill } from "../lib/billbuy";
 import {
   accountDigits,
   balanceAfter,
@@ -58,6 +60,8 @@ import {
  * for the account large, then who, where, how much and what for, and
  * what they must know first. */
 export function PayCheck({ x, part }: { x: Payment; part?: ReactNode }) {
+  // A purchase: what is bought and the name the biller found.
+  if (isBill(x)) return <BillCheck x={x} />;
   const warnings = payWarnings(x);
   return (
     <div className="pay-check" data-testid="pay-check">
@@ -339,7 +343,7 @@ export const payWords = (x: Payment, again: boolean) =>
   again ? `Pay ${naira(x.amount_kobo)} again` : `Pay ${naira(x.amount_kobo)}`;
 
 /** Where it went, in a few words, after it was confirmed. */
-function Sent({ x: first, where }: { x: Payment; where?: string }) {
+export function Sent({ x: first, where }: { x: Payment; where?: string }) {
   // Followed while it is on its way, so it turns to "Received by the
   // bank" here, with its receipt.
   const [x, setX] = useState(first);
@@ -354,16 +358,18 @@ function Sent({ x: first, where }: { x: Payment; where?: string }) {
     return () => window.clearTimeout(t);
   }, [x]);
   const st = paymentStatus(x.status);
+  const bill = isBill(x);
   return (
     <div className="pay-sent" role="status" data-testid="pay-sent">
       <span className={`badge sf-status ${st.tone}`}>
-        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? "Received by the bank" : st.label}
+        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received by the bank") : st.label}
       </span>
-      <p>{outcomeWords(x)}</p>
+      <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
+      {bill && x.bill && <MeterCode bill={x.bill} />}
       {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
         <p className="pay-foot-hint">The fee shows after paying.</p>
       )}
-      {x.status === "paid" && <ReceiptActions x={x} where={where} />}
+      {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
       <Link to={`/payments/${encodeURIComponent(x.id)}`}>See the payment</Link>
     </div>
   );
@@ -372,7 +378,7 @@ function Sent({ x: first, where }: { x: Payment; where?: string }) {
 /** A paid payment's receipt: its PDF to keep or send, and sent back into
  * the chat it was paid from (the person who sent the account details
  * sees it was paid). */
-export function ReceiptActions({ x, where }: { x: Pick<Payment, "id">; where?: string }) {
+export function ReceiptActions({ x, where, pdfOnly }: { x: Pick<Payment, "id">; where?: string; /** A purchase: its receipt to keep, with nobody to send it to. */ pdfOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [sent, setSent] = useState(false);
@@ -414,10 +420,12 @@ export function ReceiptActions({ x, where }: { x: Pick<Payment, "id">; where?: s
         <a className="tk-btn soft" href={pdf} target="_blank" rel="noreferrer" data-testid="pay-receipt-pdf">
           Receipt (PDF)
         </a>
-        <button type="button" className="tk-btn soft" onClick={() => void share()} disabled={busy} data-testid="pay-receipt-send">
-          Send them the receipt
-        </button>
-        {!sent && (
+        {!pdfOnly && (
+          <button type="button" className="tk-btn soft" onClick={() => void share()} disabled={busy} data-testid="pay-receipt-send">
+            Send them the receipt
+          </button>
+        )}
+        {!sent && !pdfOnly && (
           <button type="button" className="tk-btn soft" onClick={() => void toChat()} disabled={busy} data-testid="pay-receipt-chat">
             Put it in the chat
           </button>
