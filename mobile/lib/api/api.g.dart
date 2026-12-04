@@ -16039,7 +16039,7 @@ class ListPaymentsResponse {
 }
 
 class Payment {
-  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.mayTell, this.needsOk, this.note, required this.payee, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
+  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.mayTell, this.needsOk, this.note, required this.payee, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
 
   /// The account number masked (••6789).
   final String account;
@@ -16095,6 +16095,9 @@ class Payment {
   final Object? runId;
   final Object? savedId;
   final bool? sendReceipt;
+  /// The Smarto its account was taken from, and that part's label ("@adeyemi ·
+  /// GTB"); Change (POST /v1/payments/{id}/change) offers its other accounts.
+  final PaymentSmart? smart;
   /// The staff member paid, when it was one
   final Object? staffId;
   final String startedFrom;
@@ -16134,6 +16137,7 @@ class Payment {
         runId: j['run_id'],
         savedId: j['saved_id'],
         sendReceipt: j['send_receipt'] == null ? null : j['send_receipt'] as bool,
+        smart: j['smart'] == null ? null : PaymentSmart.fromJson(j['smart'] as Map<String, dynamic>),
         staffId: j['staff_id'],
         startedFrom: j['started_from'] as String,
         status: j['status'] as String,
@@ -16173,10 +16177,33 @@ class Payment {
         'run_id': ?runId,
         'saved_id': ?savedId,
         'send_receipt': ?sendReceipt,
+        'smart': ?smart?.toJson(),
         'staff_id': ?staffId,
         'started_from': startedFrom,
         'status': status,
         'tell_payee': ?tellPayee,
+      };
+}
+
+/// The Smarto its account was taken from, and that part's label ("@adeyemi ·
+/// GTB"); Change (POST /v1/payments/{id}/change) offers its other accounts.
+class PaymentSmart {
+  const PaymentSmart({required this.id, required this.label, required this.name});
+
+  final String id;
+  final String label;
+  final String name;
+
+  factory PaymentSmart.fromJson(Map<String, dynamic> j) => PaymentSmart(
+        id: j['id'] as String,
+        label: j['label'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'name': name,
       };
 }
 
