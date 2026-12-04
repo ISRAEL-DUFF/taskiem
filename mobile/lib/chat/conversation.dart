@@ -68,6 +68,8 @@ import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
+import '../school/results_sheets.dart' show uploadChatSheet;
+import '../school/results_words.dart' show ResultsCan, isSheetName;
 
 /// Conversation.tsx PAGE: a page of messages.
 const _page = 50;
@@ -1536,6 +1538,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
       more: [
         // Save as… (saved objects S1, part 4): the business's for whoever may manage them.
         if (card == null && body.isNotEmpty) MenuItem('note', 'Save as…', () => saveFromWords(context, _d.chats.auth, body, business: true)),
+        // A results sheet (school-results R9): checked and saved for a class.
+        if (card == null && !m.id.startsWith('local-') && isSheetName(m.attachment?.name ?? '') && _d.chats.auth.mayUploadSheets)
+          MenuItem('schools', 'Upload as a results sheet', () => uploadChatSheet(context, _d.chats.auth, ChatFiles.path(m), m.attachment!.name!)),
         // A photo (reading account details from photos): read on the phone.
         if (photo)
           ...photoAccountItems(

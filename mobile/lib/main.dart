@@ -56,6 +56,10 @@ import 'chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import 'chat/people_find.dart' show PersonLinkScreen;
 import 'school/school_clearance.dart' show GateScreen;
 import 'school/school_tab.dart' show SchoolTab;
+import 'school/results_pages.dart' show ResultsPage;
+import 'school/results_sheets.dart' show SharedSheetPage;
+import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
+import 'app/shared_files.dart' show shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
@@ -95,6 +99,8 @@ void main() {
   final links = LinkInbox();
   // Scan a code and the person's tools on the app's icon (lib/app/shortcuts.dart).
   final shortcuts = HomeShortcuts(PhoneShortcuts());
+  // Files shared to Taskiem from other apps (a results sheet from WhatsApp).
+  shareInboxOn = true;
   // The phone's own start screen (the mark on pine) stays until the app's
   // first screen is the real one, so there is one opening, not two: the
   // app draws nothing until the session and the settings are read (or a
@@ -459,6 +465,12 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // tapped (now, or before signing in) opened.
     widget.shortcuts?.addListener(_shortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) => _shortcut());
+    // A results sheet shared to Taskiem (from WhatsApp): now, or the one
+    // that waited behind signing in.
+    if (shareInboxOn) {
+      sharedFiles.addListener(_shared);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _shared());
+    }
     unawaited(_putShortcuts());
     final notify = widget.notify;
     if (notify != null) {
@@ -521,6 +533,26 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     }
     final page = widget.links?.take();
     if (page != null) _openPath(page);
+  }
+
+  /// A file shared to Taskiem: a results sheet opens its page, for whoever
+  /// may upload one; anything else is said.
+  Future<void> _shared() async {
+    final f = await sharedFiles.take();
+    if (f == null || !mounted) return;
+    if (!isSheetName(f.name)) {
+      showTkToast(context, 'Taskiem takes results sheets shared to it: Excel or CSV', error: true);
+      return;
+    }
+    if (!widget.auth.mayUploadSheets) {
+      showTkToast(context, 'Results sheets are uploaded by the school’s results staff and teachers', error: true);
+      return;
+    }
+    if (f.bytes.length > maxSheetBytes) {
+      showTkToast(context, 'That file is over 2 MB: a class’s sheet is much smaller', error: true);
+      return;
+    }
+    await tkPush<void>(context, SharedSheetPage(auth: widget.auth, file: (name: f.name, bytes: f.bytes)));
   }
 
   /// Scan a code and up to three of the person's tools, on the app's icon.
@@ -718,6 +750,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     widget.notify?.removeListener(_notified);
     widget.links?.removeListener(_linked);
     widget.shortcuts?.removeListener(_shortcut);
+    if (shareInboxOn) sharedFiles.removeListener(_shared);
     if (widget.notify?.onArrived == _arrived) widget.notify?.onArrived = null;
     WidgetsBinding.instance.removeObserver(this);
     Openers.linkedBusinesses = null;
@@ -767,6 +800,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         ),
         if (_school)
           (label: 'School', icon: 'b-school', build: (_) => SchoolTab(auth: _chats.auth))
+        // A teacher who does not see the school's money: their results.
+        else if (widget.auth.teacherOnly)
+          (label: 'Results', icon: 'b-school', build: (_) => ResultsPage(auth: _chats.auth, tab: true))
         else
           (
             label: 'Orders',

@@ -322,7 +322,7 @@ As built in R7:
 - Once a family was told, the notice decides what its page shows: a held result stays held until released, and a sent or released one is never taken back. Today's clearance decides only for a result no family was told of; a student the term's clearance does not list is not held.
 - A student whose first card comes from a correction (no result when the class was published) is told as on publishing. A family nobody could reach (no guardian with a phone, or messages over the allowance) is told again by the hourly check once someone can be: up to three tries, a day apart, within a month (`results_retold`). The publish plan's "can't be reached" counts families with no guardian who has a phone, as sending does.
 - The Results part's styles are in their own stylesheet, loaded only on a family page that has results, to keep each theme within its size budget.
-- Not yet: the phone's screens (R9).
+- The phone's screens: R9 (§15, "As built in R9").
 
 ## 11. Permissions
 
@@ -415,6 +415,49 @@ building, as usual.
 
 Each step ships with its API tests, web and phone screens drawn and agreed
 first, and the docs (`docs/schools.md`, the API reference).
+
+### As built in R9
+
+The phone has every results screen, drawn first and agreed (4 December
+2026), in the app's calm look (`mobile/lib/school/results_*.dart`). Nothing
+new on the server: the screens read and send what the web's pages do.
+
+- **Where it lives.** Staff who see the school open **Results** from the
+  School tab's Go to (with how many classes are to check). A teacher who
+  has no school pages (no `school.read`) gets **Results** as a tab of their
+  own, listing the classes they teach as **Waiting for you** and **In**.
+- **The term**: how many classes are published on top, chips (All, To
+  check, Collecting, Done), the classes that need a look first, and
+  **Publish N approved classes**; another term and the set-up under ⋮.
+- **A class**: its state as the page's figure, Download template, Upload a
+  sheet, Preview a card; what needs a look (corrections to decide, the
+  head's comments, a missed exam, why approving is blocked); what publishing
+  will do; the families told and held (Clear for `school.results.approve`,
+  Remind for `school.manage`); report cards; the session at its last term;
+  the students, subjects (with Upload), the records and the uploads; one
+  button at the foot (Approve, Publish or Upload a sheet); Download results,
+  Send back and Ask for a correction under ⋮.
+- **A student**: the average on top, each subject with Change a score
+  before approving, the session, comments, attendance and ratings (Edit,
+  with Save and next), report cards with Share, what the family was told;
+  Before and Next under ⋮.
+- **Records and the head's comments**: one student at a time; the head's
+  fields filled from the school's comment for each average.
+- **Set-up**: assessments, grades and the pass mark, the head's comments by
+  average, the rules, subjects, each class's subjects and teachers (a class
+  with no teacher in orange), what teachers rate, and the report card's
+  head, address, signature and a sample. The term's page has **Ends the
+  session**.
+- **Uploads.** A sheet comes from **Files** (which has Google Drive and
+  iCloud in it) or from **WhatsApp**: on Android, Taskiem is in WhatsApp's
+  Share menu for `.xlsx` and `.csv` files and opens the sheet ready to
+  check, guessing the class and subject from the file's name; on both
+  phones, a sheet in a Taskiem chat (one sent to the school's WhatsApp
+  number, or by a colleague) has **Upload as a results sheet** in its menu.
+  The sheet is checked before anything is saved: the problems with where
+  they are, or what saving changes, then **Save** with the plan's hash.
+- Not yet: Taskiem in the iPhone's Share menu (a share extension); until
+  then an iPhone saves the sheet to Files, or uses the chat.
 
 ## 16. Out of scope
 

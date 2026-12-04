@@ -401,6 +401,8 @@ Names, phones and emails are declared personal data, so they are sealed in the r
 
 Results are being built in steps ([the spec](spec/school-results.md)). Built so far: **set-up**, **score sheets**, **worked-out results**, **comments, attendance and ratings**, and **checking, approving, publishing and corrections**, under **Schools > Results**.
 
+**On the phone**, the same is under School › Results (or a teacher's own **Results** tab): each class, one class, one student, the records and the head's comments, approving, publishing, corrections, families and the set-up. A sheet is uploaded from **Files** (Google Drive and iCloud are in it) or from **WhatsApp**: on Android, share the sheet from WhatsApp to Taskiem; on any phone, a sheet sent into a Taskiem chat has **Upload as a results sheet** in its menu.
+
 ### Set-up
 
 Under **Schools > Results > Set-up**:

@@ -62,6 +62,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- A results sheet shared to Taskiem (from WhatsApp, Files, Drive):
+                 lib/app/shared_files.dart, docs/spec/school-results.md R9. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/comma-separated-values"/>
+                <data android:mimeType="application/vnd.ms-excel"/>
+            </intent-filter>
             <!-- Links to the server's pages open the app (lib/app/applinks.dart),
                  verified against its /.well-known/assetlinks.json; the rest
                  of its site stays in the browser. -->

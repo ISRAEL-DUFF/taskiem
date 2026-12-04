@@ -1149,6 +1149,7 @@ A school's people get the school on the phone as it was drawn (drawn first, then
 - **Chasing** (`school_chasing.dart`): Debtors by how late, with filters and classes; ticked families (up to 50) get the reminder their lateness calls for; promises (the next school days, or another day) and payment plans asked for (approved on the family's instalments, declined with a note). Debtors and Clearance share the server's CSV as a file.
 - **Clearance and the gate** (`school_clearance.dart`): the list by the rule with overrides (a reason and an end) and Withdraw; the gate finds a child by name and says CLEARED or SEE THE BURSAR in full colour, never an amount (an answer carrying one is not shown).
 - **Setup** (`school_setup.dart`): classes and terms (start a term, the current term's fees and invoices, promotion), a class's fees, invoicing a term (the plan, then confirmed with its hash), importing students from a CSV, account numbers, school settings (the owner's). The school's wallet is set up on the web only.
+- **Results** (`results_pages.dart`, `results_check.dart`, `results_sheets.dart`, `results_setup.dart`; school-results R9): the term's classes (published so far on top, chips, Needs a look, Publish N approved classes), a class (its state as the figure; the actions as green words; corrections, families, cards, students, subjects, records, uploads; one button at the foot), a student (the average on top; subjects, session, record, cards, family), records and the head's comments one student at a time, a sheet's check (the problems, or what saving changes, then Save) and the set-up. A teacher without the school's pages has Results as a tab. A sheet comes from Files or WhatsApp (Taskiem in Android's Share menu; Upload as a results sheet on a sheet in a chat).
 
 ### The school in the chats
 
@@ -1171,3 +1172,4 @@ Three server additions, built with the screens:
 9. Find a business, signing in and a forgotten password: done (above).
 10. Signing up, the sheets and the two chats: done (above).
 11. The school: the School tab, students, money at the desk, chasing, clearance and the gate, setup, and the school in the chats. **Done; waiting for the founder's word.**
+12. School results (R9): the term, a class, a student, records, the head's comments, a sheet's check, a shared sheet, corrections, families, the set-up. **Done, as drawn and agreed on 4 December.**
