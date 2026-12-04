@@ -5,11 +5,11 @@ import { axe, describe } from "./a11y";
 // §6.3, §12). @adeyemi is seeded through the real server: an account
 // (GTB), an OPay account and a person with a phone grouped under the name.
 // The Taskiem chat's "@" picker shows the Smarto with its parts' hint, and
-// "›" opens its parts, each picked by its own @name. The e2e server has no
+// "›" opens its parts, each picked as "@adeyemi opay". The e2e server has no
 // payments account to pay from, so the payments API and the chat's answer
 // (its "Ready to pay" card) are stood in for, fed the real parts: the card
 // says "@adeyemi · GTB ••6789"; Change lists his accounts; Opay picked, the
-// card follows the new payment. On the Pay sheet, a 409 which_account asks
+// card follows the new payment, in the words the server wrote again. On the Pay sheet, a 409 which_account asks
 // which, and the one picked is paid by its own @name. 360 px, axe in both
 // themes.
 test.use({ bypassCSP: true });
@@ -142,6 +142,9 @@ test("a Smarto's parts in the @ picker; the pay card's part and Change, at 360 p
       return json(r, 200, { messages: out });
     },
   );
+  // The card's words the server writes again for the account picked, in
+  // the person's own language (here Pidgin).
+  const changedText = `I don ready to pay ₦20,000 give Adeyemi (ADEYEMI BAKARE) · @adeyemi ${opay.label}, OPay ••5485, for baby snacks.`;
   const calls: { method: string; path: string; body: Record<string, unknown> }[] = [];
   await page.route("**/v1/payments/**", (r) => {
     const req = r.request();
@@ -154,7 +157,10 @@ test("a Smarto's parts in the @ picker; the pay card's part and Change, at 360 p
         choices: parts.filter((p) => p.kind === "bank_account").map((p) => ({ part: { ...p, hint: p.id === gtb.id ? "Guaranty Trust Bank ••6789" : "OPay ••5485" }, taken: p.id === gtb.id })),
       });
     if (path === `/v1/payments/${P1}/change`)
-      return json(r, 200, { payment: payment({ id: P2, saved_id: opay.id, bank_name: "OPay", account: "••5485", smart: { ...smart, label: opay.label } }) });
+      return json(r, 200, {
+        payment: payment({ id: P2, saved_id: opay.id, bank_name: "OPay", account: "••5485", smart: { ...smart, label: opay.label } }),
+        card_text: changedText,
+      });
     if (path === `/v1/payments/${P2}`)
       return json(r, 200, { payment: payment({ id: P2, saved_id: opay.id, bank_name: "OPay", account: "••5485", smart: { ...smart, label: opay.label } }) });
     return json(r, 404, { error: "not found" });
@@ -181,9 +187,10 @@ test("a Smarto's parts in the @ picker; the pay card's part and Change, at 360 p
   await expect(opayPick).toContainText("••5485");
   await expect(picker.locator(`[data-testid="pick-part"][data-name="${gtb.name}"]`)).toContainText("Main");
   await axeBoth(page, "the picker with a Smarto's parts", width, "smart-pay-picker");
-  // A part picked: its own @name in the words.
+  // A part picked: the Smarto's name and the part's label in the words.
   await opayPick.click();
-  await expect(box).toHaveValue(`send 20k to @${opay.name} `);
+  await expect(box).toHaveValue(`send 20k to @adeyemi ${opay.label.toLowerCase()} `);
+  await axeBoth(page, "a part picked into the words", width, "smart-pay-part-picked");
 
   // The words sent; the card says which account was taken.
   await box.fill("send 20k to @adeyemi for baby snacks");
@@ -208,7 +215,7 @@ test("a Smarto's parts in the @ picker; the pay card's part and Change, at 360 p
 
   // The card follows the new payment.
   await expect(card.getByTestId("pay-smart-part")).toHaveText(new RegExp(`@adeyemi · ${opay.label} ••5485`));
-  await expect(card.locator("strong")).toContainText("OPay ••5485");
+  await expect(card.locator("strong")).toHaveText(changedText);
   await expect(card.getByTestId("pay-ready-go")).toHaveAttribute("href", `/payments/${P2}`);
   await axeBoth(page, "the pay card changed", width, "smart-pay-card-changed");
 

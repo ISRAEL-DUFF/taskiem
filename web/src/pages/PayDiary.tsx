@@ -12,7 +12,6 @@ import { naira } from "../lib/invoices";
 import { progressWords, type PaymentBatch } from "../lib/batches";
 import { diaryState, type Payment } from "../lib/payments";
 import { toast } from "../toast";
-import { changedWords, wordsFit } from "../lib/smartPay";
 import { SmartPart } from "./SmartPay";
 
 /** How a payment (or a batch) a diary line names stands now, after its
@@ -170,7 +169,8 @@ const readyWords: Record<string, string> = {
  * and pay, which opens its own page here to confirm it (never a link in
  * the words); once confirmed or cancelled, how it stands. One taken from
  * a Smarto says which account, with Change while it is not sent: the
- * card then follows the payment prepared in its place. */
+ * card then follows the payment prepared in its place, in the words the
+ * server wrote again for it (else the words it came with). */
 export function PayReadyCard({
   text,
   payment,
@@ -181,6 +181,9 @@ export function PayReadyCard({
   status?: string;
 }) {
   const [x, setX] = useState<Payment>();
+  // Changed to another account: the words the server wrote again for it,
+  // in the person's own language (the chat's history keeps them).
+  const [changed, setChanged] = useState<string>();
   const wanted = !!payment && (!status || status === "prepared");
   useEffect(() => {
     if (!wanted || !payment) return;
@@ -196,13 +199,18 @@ export function PayReadyCard({
   const id = x?.id ?? payment;
   const st = x?.status ?? status;
   const open = !st || st === "prepared";
-  // Changed to another account: the words it came with name the first.
-  const words = x?.smart && !wordsFit(text, x) ? changedWords(x) : text;
+  const words = changed ?? text;
   return (
     <div className="pay-chat-card" data-testid="pay-ready-card">
       <span className="pay-chat-card-label">Ready to pay</span>
       <strong>{words}</strong>
-      {x?.smart && <SmartPart x={x} onChanged={setX} />}
+      {x?.smart && <SmartPart
+          x={x}
+          onChanged={(p, cardText) => {
+            setX(p);
+            if (cardText) setChanged(cardText);
+          }}
+        />}
       {open && id ? (
         <Link
           className="button small primary"

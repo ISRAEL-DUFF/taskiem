@@ -47,8 +47,12 @@ export interface Suggestion {
   /** A saved file's name and type: picked, it is attached as itself. */
   savedFile?: { name: string; type: string };
   /** A Smarto's parts (saved-smart-objects §12): each to pick directly,
-   * by its own @name, which the server reads as that part. */
+   * written as the Smarto's name and the part's label. */
   parts?: Suggestion[];
+  /** What a pick writes after the "@" in place of its name: a part picked
+   * under its Smarto as "adeyemi opay", the Smarto's name with the part's
+   * label said after it, which the server reads as that part. */
+  said?: string;
 }
 
 /** A mention as a message stores it. */
@@ -261,14 +265,14 @@ export function insertWords(
 }
 
 /** The mentions still named in the text (a name typed over is gone). */
-export function stillNamed<T extends { kind: string; name: string }>(
+export function stillNamed<T extends { kind: string; name: string; said?: string }>(
   text: string,
   picked: T[],
 ): T[] {
   const lower = text.toLowerCase();
   const out: T[] = [];
   for (const p of picked) {
-    const name = p.name.toLowerCase();
+    const name = (p.said ?? p.name).toLowerCase();
     // An item may be written "#Rice" or, from the picker, "@Rice".
     const named =
       lower.includes("@" + name) ||

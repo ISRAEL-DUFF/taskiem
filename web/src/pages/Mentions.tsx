@@ -301,11 +301,12 @@ export function useMentions(
       return;
     }
     // A saved text's words in place of what was typed, to change before
-    // sending; any other saved thing as its @name, which the words carry.
+    // sending; any other saved thing as its @name, which the words carry
+    // (a Smarto's part as the Smarto's name and its label).
     const next =
       s.kind === "saved" && s.body !== undefined
         ? insertWords(text, q, end, s.body)
-        : insertMention(text, q, end, s.name, s.kind);
+        : insertMention(text, q, end, s.said ?? s.name, s.kind);
     // The words and the caret move together, at once: a caret put back a
     // frame later would land the next key typed at the end of the box.
     flushSync(() => {
@@ -693,7 +694,7 @@ function Picker({
               </button>
             );
             if (!s.parts?.length) return pick;
-            // A Smarto: "›" opens its parts, each picked by its own name.
+            // A Smarto: "›" opens its parts, each picked as "@adeyemi opay".
             const open = m.opened === s.id;
             return (
               <div key={`${s.kind}:${s.id}`} className="tk-pick-smart" data-testid="pick-smart" data-name={s.name}>
@@ -813,7 +814,7 @@ function PlainList({ m }: { m: Mentions }) {
             </button>
           )}
         </li>,
-        // A Smarto opened: its parts, each by its own @name.
+        // A Smarto opened: its parts, each picked as "@adeyemi opay".
         ...(m.opened === s.id
           ? (s.parts ?? []).map((p) => (
               <li key={`part:${p.id}`} className="mention-part">

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
-import { changedWords, smartPartLine, whichChoices, whichTitle, wordsFit } from "./smartPay";
+import { smartPartLine, whichChoices, whichTitle } from "./smartPay";
 import { payBody, type Payment } from "./payments";
 import { savedSuggestions, smartPartPicks, type SavedPart, type SavedThing } from "./saved";
+import { insertMention, mentionQuery, stillNamed } from "./mentions";
 
 // A payment to a Smarto (docs/spec/saved-smart-objects.md §6.2, §6.3):
 // the part taken on its card, the which-account sheet from a 409, the
-// card's words after Change, the Pay form's words, and the picker's parts.
+// Pay form's words, and the picker's parts.
 
 const pay = (over: Partial<Payment> = {}): Payment => ({
   id: "p1",
@@ -58,14 +59,6 @@ describe("a payment to a Smarto", () => {
     expect(whichChoices(new Error("x"))).toBeNull();
     expect(whichChoices(new ApiError(409, "Which?", [], { code: "which_account" }))).toEqual([]);
   });
-
-  it("words the card again once changed to another account", () => {
-    const text = "Ready to pay ₦20,000 to Adeyemi (ADEYEMI BAKARE) · @adeyemi GTB, Guaranty Trust Bank ••6789, for baby snacks.";
-    expect(wordsFit(text, pay())).toBe(true);
-    const opay = pay({ id: "p2", bank_name: "OPay", account: "••5485", account_name: "BOLA MUSA" });
-    expect(wordsFit(text, opay)).toBe(false);
-    expect(changedWords(opay)).toBe("Ready to pay ₦20,000 to BOLA MUSA, OPay ••5485, for baby snacks.");
-  });
 });
 
 describe("the Pay form's words for a Smarto", () => {
@@ -109,6 +102,17 @@ describe("the picker's Smartos", () => {
 
   it("offers no parts where only texts go, nor for other kinds", () => {
     expect(savedSuggestions([], [smart], true)).toEqual([]);
-    expect(smartPartPicks({ owner: "mine", parts: undefined })).toEqual([]);
+    expect(smartPartPicks({ owner: "mine", name: "x", parts: undefined })).toEqual([]);
+  });
+
+  it("writes a part picked under its Smarto as the name and its label", () => {
+    const picks = smartPartPicks({ ...smart, parts: [...(smart.parts ?? []), part("d", "adeyemi-lekki", "Lekki Office", "Lekki", false, "place"), part("e", "adeyemi-home", "", "Home", false, "place")] });
+    expect(picks.map((p) => p.said)).toEqual(["adeyemi gtb", "adeyemi opay", "adeyemi mtn", "adeyemi lekki office", undefined]);
+    const opay = picks[1];
+    const q = mentionQuery("send 20k to @adey", 17);
+    expect(q && opay && insertMention("send 20k to @adey", q, 17, opay.said ?? opay.name, opay.kind)).toEqual({ text: "send 20k to @adeyemi opay ", caret: 26 });
+    // Still named in those words, so it goes as the part.
+    expect(opay && stillNamed("send 20k to @adeyemi opay for snacks", [opay])).toEqual([opay]);
+    expect(opay && stillNamed("send 20k to @adeyemi for snacks", [opay])).toEqual([]);
   });
 });

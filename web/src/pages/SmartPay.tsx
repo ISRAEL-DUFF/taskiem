@@ -88,8 +88,9 @@ export function WhichAccountSheet({
 }
 
 /** Change on a payment taken from a Smarto: its accounts read, and the one
- * picked prepared again (a new payment, handed to onChanged). */
-export function useSmartChange(x: Payment | undefined, onChanged: (p: Payment) => void) {
+ * picked prepared again (a new payment, handed to onChanged with the chat
+ * card's words the server wrote again for it, when it sent them). */
+export function useSmartChange(x: Payment | undefined, onChanged: (p: Payment, cardText?: string) => void) {
   const [choices, setChoices] = useState<PayChoice[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -117,9 +118,9 @@ export function useSmartChange(x: Payment | undefined, onChanged: (p: Payment) =
     setBusy(true);
     setError(undefined);
     try {
-      const r = await post<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}/change`, { saved_id: p.id });
+      const r = await post<{ payment: Payment; card_text?: string }>(`/v1/payments/${encodeURIComponent(x.id)}/change`, { saved_id: p.id });
       setChoices(undefined);
-      onChanged(r.payment);
+      onChanged(r.payment, r.card_text || undefined);
     } catch (e) {
       setError(e);
     } finally {
@@ -147,7 +148,7 @@ export function SmartPartLine({ x, busy, onChange }: { x: Payment; busy?: boolea
 
 /** The part taken with Change, its accounts in a sheet of their own (a
  * card in the chat, a payment's page). */
-export function SmartPart({ x, onChanged }: { x: Payment; onChanged: (p: Payment) => void }) {
+export function SmartPart({ x, onChanged }: { x: Payment; onChanged: (p: Payment, cardText?: string) => void }) {
   const ch = useSmartChange(x, onChanged);
   if (!x.smart) return null;
   return (

@@ -528,12 +528,15 @@ export function savedSuggestions(mine: SavedThing[], business: SavedThing[], tex
 
 /** A Smarto's parts as the picker offers them under it: each by its own
  * @name, its label and masked hint under it ("GTB · Guaranty Trust Bank
- * ••6789"), the main one of its kind said. */
-export function smartPartPicks(x: Pick<SavedThing, "owner" | "parts">): Suggestion[] {
+ * ••6789"), the main one of its kind said. Picked, a part is written as
+ * the Smarto's name with its label after it ("@adeyemi opay"), as the
+ * server reads a part; one with no label by its own name. */
+export function smartPartPicks(x: Pick<SavedThing, "owner" | "name" | "parts">): Suggestion[] {
   return partsByKind(x.parts ?? []).map((p) => ({
     kind: "saved" as const,
     id: p.id,
     name: p.name,
+    said: (p.label || "").trim() ? `${x.name} ${p.label.trim().toLowerCase()}` : undefined,
     sub: [p.label, p.hint, p.main ? "Main" : ""].filter(Boolean).join(" · "),
     words: p.title,
     savedKind: p.kind,

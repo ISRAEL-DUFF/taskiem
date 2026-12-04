@@ -1,13 +1,13 @@
 // A payment to a Smarto (docs/spec/saved-smart-objects.md §6.2, §6.3): its
 // card says which account was taken ("@adeyemi · GTB ••6789"), Change
 // lists the Smarto's accounts (GET /v1/payments/{id}/choices) and prepares
-// it again to the one picked (POST /v1/payments/{id}/change); a payment
+// it again to the one picked (POST /v1/payments/{id}/change, which also
+// answers the chat card's words written again for it); a payment
 // to a Smarto with several accounts said and none settled is answered 409
 // which_account with them, and paid by the part's own @name once picked.
 
 import { ApiError } from "../api";
-import { naira } from "./invoices";
-import { purposeWords, type Payment } from "./payments";
+import type { Payment } from "./payments";
 import type { SavedPart } from "./saved";
 
 /** One account of a payment's Smarto, and whether it goes there now. */
@@ -40,14 +40,3 @@ export function whichChoices(e: unknown): PayChoice[] | null {
   const list = Array.isArray(e.body.choices) ? (e.body.choices as SavedPart[]) : [];
   return list.filter((p) => p && typeof p.name === "string").map((part) => ({ part, taken: false }));
 }
-
-/** The words a payment's card shows when the words it was sent with no
- * longer fit it (another account picked with Change): "Ready to pay
- * ₦20,000 to BOLA MUSA, OPay ••5485, for baby snacks." */
-export const changedWords = (x: Pick<Payment, "amount_kobo" | "account_name" | "payee" | "bank_name" | "account" | "purpose" | "purpose_note">) =>
-  `Ready to pay ${naira(x.amount_kobo)} to ${x.account_name || x.payee}, ${x.bank_name} ${x.account}, for ${x.purpose_note || purposeWords(x).toLowerCase()}.`;
-
-/** Whether the card's words still say this payment: they name its masked
- * account ("••5485"). A payment changed to another account keeps its
- * card, whose words name the first one. */
-export const wordsFit = (text: string, x: Pick<Payment, "account">) => !x.account || text.includes(x.account);
