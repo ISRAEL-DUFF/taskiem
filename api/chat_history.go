@@ -496,8 +496,12 @@ type TaskiemMessage struct {
 	// one the bank sent back says so (paying people H7, Settled 6) to a
 	// person who may not read payments; on a "ready to pay" card, whether
 	// it is still to pay (prepared) or done.
-	PaymentStatus string    `json:"payment_status,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
+	PaymentStatus string `json:"payment_status,omitempty"`
+	// PaymentKind: what that payment is, transfer or bill (airtime, data,
+	// electricity, TV), so a card says "Bought" and shows a token without
+	// reading the payment first.
+	PaymentKind string    `json:"payment_kind,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // attachPaymentStatus says, on each "paid you" card, how its payment
@@ -512,19 +516,19 @@ func attachPaymentStatus(ctx context.Context, tx pgx.Tx, msgs []TaskiemMessage) 
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id, status FROM payments WHERE id = ANY ($1)`, ids)
+	rows, err := tx.Query(ctx, `SELECT id, status, kind FROM payments WHERE id = ANY ($1)`, ids)
 	if err != nil {
 		return err
 	}
-	status := map[uuid.UUID]string{}
+	status, kind := map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	for rows.Next() {
 		var id uuid.UUID
-		var st string
-		if err := rows.Scan(&id, &st); err != nil {
+		var st, k string
+		if err := rows.Scan(&id, &st, &k); err != nil {
 			rows.Close()
 			return err
 		}
-		status[id] = st
+		status[id], kind[id] = st, k
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -533,6 +537,7 @@ func attachPaymentStatus(ctx context.Context, tx pgx.Tx, msgs []TaskiemMessage) 
 	for i := range msgs {
 		if (msgs[i].Kind == "paid_you" || msgs[i].Kind == "pay_ready") && msgs[i].Payment != nil {
 			msgs[i].PaymentStatus = status[*msgs[i].Payment]
+			msgs[i].PaymentKind = kind[*msgs[i].Payment]
 		}
 	}
 	return nil

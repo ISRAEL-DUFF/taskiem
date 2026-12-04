@@ -215,7 +215,7 @@ func (s *Server) sayPayReady(ctx context.Context, c *chat, x payment) (bool, err
 	}
 	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
 		pid := x.ID
-		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: "pay_ready", Text: text, Payment: &pid, PaymentStatus: x.Status, CreatedAt: time.Now().UTC()})
+		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: "pay_ready", Text: text, Payment: &pid, PaymentStatus: x.Status, PaymentKind: x.Kind, CreatedAt: time.Now().UTC()})
 	}
 	return true, nil
 }

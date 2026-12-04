@@ -6125,7 +6125,7 @@ class TaskiemChat {
 }
 
 class TaskiemMessage {
-  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, required this.id, required this.inbound, required this.kind, this.payment, this.paymentStatus, required this.text});
+  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, required this.id, required this.inbound, required this.kind, this.payment, this.paymentKind, this.paymentStatus, required this.text});
 
   /// The batch of payments a diary line is about
   final String? batch;
@@ -6143,6 +6143,9 @@ class TaskiemMessage {
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
+  /// On a paid_you or pay_ready card, what its payment is: a transfer, or a
+  /// bill (airtime, data, electricity, TV)
+  final String? paymentKind;
   /// On a paid_you card, how its payment stands now (paid, or reversed when the
   /// bank sent it back); on a pay_ready card, whether it is still to pay
   /// (prepared) or done
@@ -6158,6 +6161,7 @@ class TaskiemMessage {
         inbound: j['inbound'] as bool,
         kind: j['kind'] as String,
         payment: j['payment'] == null ? null : j['payment'] as String,
+        paymentKind: j['payment_kind'] == null ? null : j['payment_kind'] as String,
         paymentStatus: j['payment_status'] == null ? null : j['payment_status'] as String,
         text: j['text'] as String,
       );
@@ -6171,6 +6175,7 @@ class TaskiemMessage {
         'inbound': inbound,
         'kind': kind,
         'payment': ?payment,
+        'payment_kind': ?paymentKind,
         'payment_status': ?paymentStatus,
         'text': text,
       };

@@ -57720,6 +57720,10 @@ components:
         payment_status:
           type: string
           description: 'On a paid_you card, how its payment stands now (paid, or reversed when the bank sent it back); on a pay_ready card, whether it is still to pay (prepared) or done'
+        payment_kind:
+          type: string
+          enum: [transfer, bill]
+          description: 'On a paid_you or pay_ready card, what its payment is: a transfer, or a bill (airtime, data, electricity, TV)'
         batch:
           type: string
           format: uuid
