@@ -3718,6 +3718,1268 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/setup:
+    get:
+      operationId: getResultsSetup
+      tags:
+      - Schools
+      summary: The school's results set-up
+      description: 'How the school scores and reports a term (docs/spec/school-results.md 4): the assessments and their maximums (adding up to 100), the grading scale, the pass mark, the ratings, whether positions are shown and how ties are, how a missed exam counts, and whether results wait for fees. `setup.saved` is false while the school has never saved its own; `defaults` is the set-up a school starts from. Open to school.results.manage, school.results.approve and school.read.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The set-up and the defaults
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [setup, defaults]
+                properties:
+                  setup:
+                    $ref: '#/components/schemas/ResultsSetup'
+                  defaults:
+                    $ref: '#/components/schemas/ResultsSetup'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putResultsSetup
+      tags:
+      - Schools
+      summary: Save the school's results set-up
+      description: 'Assessments (1 to 6, unique names, maximums from 1 adding up to 100), a scale whose grades cover 0 to 100 with no gap or overlap, a pass mark, up to 12 ratings, ties (skip or dense) and a missed exam (absent or zero). 400 says plainly what is wrong. The first save adds the Exam officer, Head teacher and Teacher roles the business has none of (`roles_added`). Audited (school.results.setup).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResultsSetupIn'
+      responses:
+        '200':
+          description: The set-up saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [setup, roles_added]
+                properties:
+                  setup:
+                    $ref: '#/components/schemas/ResultsSetup'
+                  roles_added:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/subjects:
+    get:
+      operationId: listSchoolSubjects
+      tags:
+      - Schools
+      summary: The school's subjects
+      description: By name, each with how many classes take it (in any session).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The subjects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjects]
+                properties:
+                  subjects:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolSubject'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addSchoolSubject
+      tags:
+      - Schools
+      summary: Add a subject
+      description: A name unique in the school (whatever its case) and an optional short name (Maths). Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolSubjectIn'
+      responses:
+        '201':
+          description: The subject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchoolSubject'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/subjects/{id}:
+    put:
+      operationId: changeSchoolSubject
+      tags:
+      - Schools
+      summary: Rename a subject
+      description: The classes that take it keep it. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolSubjectIn'
+      responses:
+        '200':
+          description: The subject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchoolSubject'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeSchoolSubject
+      tags:
+      - Schools
+      summary: Remove a subject no class takes
+      description: 409 while any class takes it. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/staff:
+    get:
+      operationId: listResultsStaff
+      tags:
+      - Schools
+      summary: The members who may be named teachers
+      description: The business's members by name (the gate's sign-ins left out), for picking subject and class teachers; for those who set results up, who need not manage members.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      responses:
+        '200':
+          description: The members, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - staff
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolTeacher'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/classes:
+    get:
+      operationId: listResultsClasses
+      tags:
+      - Schools
+      summary: A term's classes and what each has in
+      description: "Every class of the term for those who set results up (school.results.manage) or check them (school.results.approve); a teacher's own classes for a teacher, who needs no permission of their own; 403 for anyone else. Each class with its students, its subjects, how many are in, those waiting, and its state: not_started, collecting or ready."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: query
+        required: false
+        description: The term's id; the current term when left out (else the last started, else the latest).
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The term, the school's terms, and its classes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsTerm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}:
+    get:
+      operationId: getClassResult
+      tags:
+      - Schools
+      summary: A class's results for a term
+      description: Its subjects, each in (who brought its scores in, and when) or waiting, the sheets brought in, and the results worked out from the scores in so far (each student's subjects, average and position; each subject's summary). For those who set results up or check them, and the class's own teachers (403 for anyone else); a subject teacher who is not the class teacher gets `view` `subjects` and their own subjects' scores only. `?format=csv` answers the class's results as a file, for those who see the whole class.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - csv
+      responses:
+        '200':
+          description: The class's results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassResult'
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/students/{student}:
+    get:
+      operationId: getStudentTerm
+      tags:
+      - Schools
+      summary: One student's results for a term
+      description: Their subjects (each assessment's score, the total, grade and position in the subject), average and position in the class, the days present, the class teacher's comment and ratings, the students before and after them, and at the session's last term the session's figures. For those who see the whole class (403 for a subject teacher).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The student's term
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentTerm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/cards/setup:
+    get:
+      operationId: getCardSetup
+      tags:
+      - Schools
+      summary: The report cards' set-up
+      description: What the school types for its report cards (the address under its name, the head teacher's name and title, whether a signature is kept), with its look (name, colour, whether it has a logo, from Settings > Look) and next term's first day as the cards say it.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCardSetup
+      tags:
+      - Schools
+      summary: Save the report cards' set-up
+      description: The address (up to 200 characters) and the head teacher's name (80) and title (60). Cards made after show them; cards made before keep what they showed. Audited (school.results.cards.setup).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address, head_name, head_title]
+              properties:
+                address:
+                  type: string
+                head_name:
+                  type: string
+                head_title:
+                  type: string
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/cards/signature:
+    get:
+      operationId: getCardSignature
+      tags:
+      - Schools
+      summary: The head teacher's signature
+      description: The picture as kept; 404 when there is none.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCardSignature
+      tags:
+      - Schools
+      summary: Keep the head teacher's signature
+      description: The request's body is a PNG or JPEG picture of the signature, up to 300 KB, 20 to 3000 pixels wide. Cards made after show it. Audited (school.results.cards.signature).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCardSignature
+      tags:
+      - Schools
+      summary: Take the signature off the cards
+      description: Cards made after have no signature. Audited (school.results.cards.signature.remove).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The card set-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSetup'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/cards/sample:
+    get:
+      operationId: getCardSample
+      tags:
+      - Schools
+      summary: A sample report card
+      description: A made-up student's card in the school's look and set-up, A4, with PREVIEW across it and no code.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/report-cards:
+    get:
+      operationId: getClassReportCards
+      tags:
+      - Schools
+      summary: A class's report cards
+      description: The class's current cards, made when it was published (and again for a student a correction changed), drawn from what each card kept. `format=pdf` (the default) is one PDF, one card a page in the class's order; `format=zip` a zip of one PDF a student, named by their name. For those who see the whole class; 409 before the class is published. Audited (school.results.cards.class).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [pdf, zip]
+      responses:
+        '200':
+          description: The PDF, or the zip
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/report-cards/preview:
+    get:
+      operationId: getClassReportCardPreview
+      tags:
+      - Schools
+      summary: Preview a class's report card
+      description: How the class's first student's card would look now, with PREVIEW across it and no code, so it can't be passed off as the card. For those who see the whole class. Audited (school.results.cards.preview).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/students/{student}/report-card:
+    get:
+      operationId: getStudentReportCard
+      tags:
+      - Schools
+      summary: A student's report card
+      description: The student's current card for the term, or with `card` one of their cards before (which then says nothing of being replaced; the check by its code does). A4, in the school's colour and logo, with its code and a QR of the check page. For those who see the whole class; 409 while they have none. Audited (school.results.cards.student).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: card
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/records:
+    get:
+      operationId: getClassRecords
+      tags:
+      - Schools
+      summary: A class's comments, attendance and ratings
+      description: Every student of the class this term, in the class page's order, with their days present, the class teacher's comment and ratings; the class's days open and how much is filled in. For the class teacher and school.results.manage (403 for anyone else).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class's records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassRecords'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putClassRecords
+      tags:
+      - Schools
+      summary: Save a class's comments, attendance and ratings
+      description: The class's days open (set on every student's record) and the students changed, each replaced as given (ratings left out are cleared). Days present can't be more than the days open; comments are up to 500 characters; ratings are the school's, 1 to 5. Nothing is saved when anything is wrong (400). For the class teacher and school.results.manage. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassRecordsEdit'
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecords'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/approve:
+    post:
+      operationId: approveClassResults
+      tags:
+      - Schools
+      summary: Approve a class's results
+      description: "By a person (403 for an API key). Every subject must be in (409 otherwise). The second-person rule: someone who brought in any of the class's scores may not approve it while someone else approves results (409, naming them). Blank head's comments are filled in from the school's templates by each student's average. An approved class takes no sheet, score or comment until it is sent back. Audited (school.results.approve)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/reopen:
+    post:
+      operationId: reopenClassResults
+      tags:
+      - Schools
+      summary: Send an approved class back
+      description: "Back to collecting, with why; those who brought in its scores are told. 409 for a class not approved or already published. Audited (school.results.reopen)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: The class sent back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/publish:
+    post:
+      operationId: publishClassResults
+      tags:
+      - Schools
+      summary: Publish a class's results
+      description: "An approved class only (409 otherwise). Once published a score changes only by a correction a second person agrees to. Audited (school.results.publish)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The class published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/publish:
+    post:
+      operationId: publishTermResults
+      tags:
+      - Schools
+      summary: Publish every approved class in a term
+      description: "409 when no class is approved. Audited (school.results.publish)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The classes published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedTerm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/head-comments:
+    put:
+      operationId: putHeadComments
+      tags:
+      - Schools
+      summary: Save the head's comments for a class
+      description: "Each student given, replaced as typed (up to 500 characters; blank clears it). Not once the class is approved (409). Audited when anything changed (school.results.head_comments)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeadCommentsEdit'
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecords'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/students/{student}/scores:
+    put:
+      operationId: putStudentScores
+      tags:
+      - Schools
+      summary: Change one subject's scores for a student
+      description: "Before the class is approved (409 after: send it back, or once published ask for a correction). One score per assessment of the term's set-up, null for blank. By school.results.manage or the subject's teacher. Kept as a change of its own in the class's history. Audited when anything changed (school.results.scores)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoresEdit'
+      responses:
+        '200':
+          description: What the change does
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedScores'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/corrections:
+    post:
+      operationId: askCorrection
+      tags:
+      - Schools
+      summary: Ask for a correction to a published class
+      description: "A score (student_id, subject_id, scores) or a corrected sheet (class_id, subject_id for a subject's sheet, file_name, file), with why. Without confirm it is checked and what it would change answered with a hash; with the hash it is asked, and those who approve results (but the asker) are told. A class sheet's changes to days, the class teacher's comment and ratings are shown with the scores' (summary.records). 409 when no one but the asker approves results, since no one could decide it. A sheet with anything it cannot take answers 422 sheet_unreadable, as an upload does. For school.results.manage and school.results.approve. Audited (school.results.correction.ask)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionAsk'
+      responses:
+        '200':
+          description: The correction checked, or asked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionPlan'
+        '422':
+          description: The sheet cannot be taken; nothing was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - code
+                - problems
+                - total
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                    - sheet_unreadable
+                  total:
+                    type: integer
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - row
+                      - column
+                      - why
+                      properties:
+                        row:
+                          type: string
+                        column:
+                          type: string
+                        why:
+                          type: string
+                        add_subject:
+                          type: string
+                          format: uuid
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/corrections/{id}:
+    post:
+      operationId: decideCorrection
+      tags:
+      - Schools
+      summary: Approve or decline a correction
+      description: "By a person (403 for an API key) who approves results and did not ask for it (409 for the asker). Declining needs a reason. Approving makes the change: the results are worked out again and the class's history shows it; the asker is told. 409 when the scores or records it covers were changed since it was asked (decline it and ask again). Audited (school.results.correction.approved or .declined)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.approve
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionDecision'
+      responses:
+        '200':
+          description: The correction decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Correction'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/students/{student}:
+    put:
+      operationId: putStudentRecord
+      tags:
+      - Schools
+      summary: Save one student's comment, attendance and ratings
+      description: Replaces the student's days present, class teacher's comment and ratings for the term (ratings left out are cleared). days_open, when given, is this student's own; otherwise their record's or the class's is kept. For their class teacher and school.results.manage. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                days_present:
+                  type: ['integer', 'null']
+                  minimum: 0
+                days_open:
+                  type: ['integer', 'null']
+                  minimum: 1
+                  maximum: 366
+                comment:
+                  type: string
+                  maxLength: 500
+                ratings:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                    minimum: 1
+                    maximum: 5
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecords'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/template:
+    get:
+      operationId: getResultsTemplate
+      tags:
+      - Schools
+      summary: A score sheet template
+      description: "An Excel (.xlsx) or CSV score sheet for the class and term: every student of the class this term, a column for each subject's assessment (one subject with ?subject=), and on a class sheet days present, days open, the teacher's comment and the ratings. Names and admission numbers are locked; Excel warns when a score is over its maximum. A class sheet needs school.results.manage; a subject's sheet also its teacher."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: subject
+        in: query
+        required: false
+        description: A subject's id, for a subject sheet; a class sheet when left out.
+        schema:
+          type: string
+          format: uuid
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - xlsx
+          - csv
+      responses:
+        '200':
+          description: The template
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/sheets:
+    post:
+      operationId: postResultsSheet
+      tags:
+      - Schools
+      summary: Bring in a score sheet
+      description: "Reads and checks a sheet in full (Excel or CSV, base64 in file): rows by admission number, columns by heading (short forms such as Maths CA 1 are read and said so); a blank score is absent. Without confirm it answers the plan; with the plan's hash it saves it, replacing the scores of the subjects it carries (409 for a hash that is not the sheet's). A sheet with anything it cannot take saves nothing and answers 422 sheet_unreadable with each problem by row and column. A class sheet needs school.results.manage; a subject sheet also its teacher. Audited (school.results.sheet)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - file_name
+              - file
+              properties:
+                file_name:
+                  type: string
+                  maxLength: 200
+                file:
+                  type: string
+                  contentEncoding: base64
+                  description: The file, base64; up to 2 MB.
+                subject_id:
+                  type: [string, 'null']
+                  format: uuid
+                  description: A subject sheet's subject; a class sheet when left out.
+                confirm:
+                  type: string
+                  description: The plan's hash, to save it.
+      responses:
+        '200':
+          description: The plan, or the plan saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SheetPlan'
+        '422':
+          description: The sheet cannot be taken; nothing was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - code
+                - problems
+                - total
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                    - sheet_unreadable
+                  total:
+                    type: integer
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - row
+                      - column
+                      - why
+                      properties:
+                        row:
+                          type: string
+                        column:
+                          type: string
+                        why:
+                          type: string
+                        add_subject:
+                          type: string
+                          format: uuid
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/classes/{id}/subjects:
+    get:
+      operationId: getClassSubjects
+      tags:
+      - Schools
+      summary: A class's subjects and teachers for a session
+      description: The subjects in their order, each with its subject teacher (a member of the business) if any, and the class teacher.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage|school.results.approve|school.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: session
+        in: query
+        required: false
+        description: The session's id; the current term's session when left out (else the latest).
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The class's subjects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSubjects'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putClassSubjects
+      tags:
+      - Schools
+      summary: Set a class's subjects and teachers for a session
+      description: 'The subjects in their order, each with its teacher or none, and the class teacher or none; subjects left out are taken off the class. Teachers must be members of the business (400). Audited (school.class.subjects).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: session
+        in: query
+        required: false
+        description: The session's id; the current term's session when left out (else the latest).
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassSubjectsIn'
+      responses:
+        '200':
+          description: The class's subjects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSubjects'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/classes:
     get:
       operationId: listSchoolClasses
@@ -5844,7 +7106,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [promises_kept, promises_missed, arrears]
+                required: [promises_kept, promises_missed, arrears, results_released, results_retold]
                 properties:
                   promises_kept:
                     type: integer
@@ -5853,6 +7115,12 @@ paths:
                   arrears:
                     type: integer
                     description: Instalments newly found missed
+                  results_released:
+                    type: integer
+                    description: Results held for fees that went to their families, the students now cleared (results R7)
+                  results_retold:
+                    type: integer
+                    description: Families nobody could reach with a result, told again now a guardian has a phone
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/overview:
@@ -49445,6 +50713,9 @@ components:
         schools:
           type: boolean
           description: Whether the business has the Schools area on (docs/schools.md).
+        teaches:
+          type: boolean
+          description: The person is named a subject or class teacher in the school's results set-up, so they see Results for their classes (docs/spec/school-results.md 11).
         delivers:
           type: boolean
           description: The business delivers for other businesses (a rider), so its chat has the Availability tool
@@ -50954,6 +52225,1418 @@ components:
         created_at:
           type: string
           format: date-time
+    ResultsAssessment:
+      type: object
+      additionalProperties: false
+      required: [name, max]
+      properties:
+        name:
+          type: string
+        max:
+          type: integer
+    ResultsBand:
+      type: object
+      additionalProperties: false
+      required: [from, to, grade, word]
+      properties:
+        from:
+          type: integer
+        to:
+          type: integer
+        grade:
+          type: string
+        word:
+          type: string
+    ResultsSetupIn:
+      type: object
+      additionalProperties: false
+      required: [assessments, scale, pass_mark, ratings, show_positions, ties, missed_exam, withhold]
+      properties:
+        assessments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultsAssessment'
+        scale:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultsBand'
+        pass_mark:
+          type: integer
+        ratings:
+          type: array
+          items:
+            type: string
+        show_positions:
+          type: boolean
+        ties:
+          type: string
+          enum: [skip, dense]
+          description: 'skip: 1st, 2nd, 2nd, 4th; dense: 1st, 2nd, 2nd, 3rd'
+        missed_exam:
+          type: string
+          enum: [absent, zero]
+          description: 'absent: left out of the average and marked ABS; zero: counted as 0'
+        withhold:
+          type: boolean
+          description: A published result waits for a family whose student is not cleared for the term
+        comment_templates:
+          type: array
+          maxItems: 10
+          description: The head's comment by the student's average (whole numbers, 0 to 100, not overlapping); left out keeps the school's
+          items:
+            $ref: '#/components/schemas/CommentTemplate'
+        saved:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+    ResultsSetup:
+      allOf:
+      - $ref: '#/components/schemas/ResultsSetupIn'
+      - type: object
+        required: [saved]
+    SchoolSubjectIn:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+        short_name:
+          type: string
+    SchoolSubject:
+      type: object
+      required: [id, name, short_name, classes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        short_name:
+          type: string
+        classes:
+          type: integer
+          description: How many classes take it, in any session
+    SchoolTeacher:
+      type: object
+      required: [user_id, name]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ClassSubjects:
+      type: object
+      required: [class_id, class, session_id, session, subjects]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        session_id:
+          type: string
+          format: uuid
+        session:
+          type: string
+        class_teacher:
+          $ref: '#/components/schemas/SchoolTeacher'
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [subject_id, name, short_name]
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              short_name:
+                type: string
+              teacher:
+                $ref: '#/components/schemas/SchoolTeacher'
+    ClassSubjectsIn:
+      type: object
+      additionalProperties: false
+      required: [subjects]
+      properties:
+        class_teacher_user_id:
+          type: [string, 'null']
+          format: uuid
+        subjects:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [subject_id]
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              teacher_user_id:
+                type: [string, 'null']
+                format: uuid
+    ResultTerm:
+      type: object
+      required:
+      - id
+      - name
+      - session_id
+      - session
+      - current
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        session_id:
+          type: string
+          format: uuid
+        session:
+          type: string
+        current:
+          type: boolean
+    ResultsTerm:
+      type: object
+      required:
+      - term
+      - terms
+      - classes
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultTerm'
+        classes:
+          type: array
+          items:
+            type: object
+            required:
+            - class_id
+            - class
+            - students
+            - subjects
+            - in
+            - waiting
+            - state
+            properties:
+              class_id:
+                type: string
+                format: uuid
+              class:
+                type: string
+              students:
+                type: integer
+              subjects:
+                type: integer
+              in:
+                type: integer
+              waiting:
+                type: array
+                items:
+                  type: string
+              yours:
+                type: array
+                description: The viewer's own subjects among those waiting (the ones they teach)
+                items:
+                  type: string
+              state:
+                type: string
+                enum:
+                - not_started
+                - collecting
+                - ready
+                - approved
+                - published
+              approval:
+                oneOf:
+                - $ref: '#/components/schemas/ClassApproval'
+                - type: 'null'
+              corrections:
+                type: integer
+                description: Corrections waiting for a decision
+        approved:
+          type: integer
+          description: Classes approved and not yet published
+        may_publish:
+          type: boolean
+    SubjectChange:
+      type: object
+      required:
+      - subject
+      - changed
+      - new
+      properties:
+        subject:
+          type: string
+        changed:
+          type: integer
+        new:
+          type: boolean
+    SubjectScore:
+      type: object
+      description: One student's result in one subject. A null score is blank (on the exam, ABS).
+      required: [subject_id, name, scores, total, grade, word, passed, missed_exam, counted]
+      properties:
+        subject_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        scores:
+          type: array
+          items:
+            type: ['number', 'null']
+        total:
+          type: number
+        grade:
+          type: string
+        word:
+          type: string
+        passed:
+          type: boolean
+        missed_exam:
+          type: boolean
+        counted:
+          type: boolean
+          description: false when a missed exam leaves the subject out of the average
+        position:
+          type: integer
+          description: in the subject; left out when positions are not shown
+    StudentResult:
+      type: object
+      required: [student_id, name, admission_number, subjects, taken, counted, passed, total, average, grades, missed_exam]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        admission_number:
+          type: string
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectScore'
+        taken:
+          type: integer
+        counted:
+          type: integer
+        passed:
+          type: integer
+        total:
+          type: number
+        average:
+          type: ['number', 'null']
+        position:
+          type: integer
+        tied:
+          type: boolean
+        grades:
+          type: array
+          items:
+            type: object
+            required: [grade, 'n']
+            properties:
+              grade:
+                type: string
+              'n':
+                type: integer
+        missed_exam:
+          type: array
+          items:
+            type: string
+    SubjectSummary:
+      type: object
+      required: [subject_id, name, students, average, highest, lowest, passed]
+      properties:
+        subject_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        students:
+          type: integer
+        average:
+          type: ['number', 'null']
+        highest:
+          type: ['number', 'null']
+        lowest:
+          type: ['number', 'null']
+        passed:
+          type: integer
+    ClassScores:
+      type: object
+      description: A class's term worked out from its scores (never stored).
+      required: [assessments, pass_mark, positions, average, ranked, passed_all, missed_exam, students, subjects]
+      properties:
+        assessments:
+          type: array
+          items:
+            type: object
+            required: [name, max]
+            properties:
+              name:
+                type: string
+              max:
+                type: integer
+        pass_mark:
+          type: integer
+        positions:
+          type: boolean
+        average:
+          type: ['number', 'null']
+        ranked:
+          type: integer
+        passed_all:
+          type: integer
+        missed_exam:
+          type: integer
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentResult'
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectSummary'
+    StudentTerm:
+      type: object
+      required: [term, class_id, class, result, of, assessments, scale, pass_mark, positions, missed_exam_counts, record, prev, next, session, traits, may_edit, done]
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        result:
+          $ref: '#/components/schemas/StudentResult'
+        of:
+          type: integer
+        assessments:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              max:
+                type: integer
+        scale:
+          type: array
+          items:
+            type: object
+            properties:
+              from:
+                type: integer
+              to:
+                type: integer
+              grade:
+                type: string
+              word:
+                type: string
+        pass_mark:
+          type: integer
+        positions:
+          type: boolean
+        missed_exam_counts:
+          type: string
+          enum: [absent, zero]
+        record:
+          type: object
+          required: [days_present, days_open, comment, class_teacher, ratings]
+          properties:
+            days_present:
+              type: ['integer', 'null']
+            days_open:
+              type: ['integer', 'null']
+            comment:
+              type: string
+            class_teacher:
+              type: string
+            head_comment:
+              type: string
+            head_template:
+              type: string
+              description: The school's template for the student's average
+            ratings:
+              type: array
+              items:
+                type: object
+                required: [name, value]
+                properties:
+                  name:
+                    type: string
+                  value:
+                    type: integer
+        prev:
+          oneOf:
+          - $ref: '#/components/schemas/StudentLink'
+          - type: 'null'
+        next:
+          oneOf:
+          - $ref: '#/components/schemas/StudentLink'
+          - type: 'null'
+        session:
+          description: At the session's last term, the session's figures; null otherwise.
+          oneOf:
+          - type: 'null'
+          - type: object
+            required: [terms, averages, subjects, average, of]
+            properties:
+              terms:
+                type: array
+                items:
+                  type: string
+              averages:
+                type: array
+                items:
+                  type: ['number', 'null']
+              subjects:
+                type: array
+                items:
+                  type: object
+                  required: [subject_id, name, totals, missed_exam, average]
+                  properties:
+                    subject_id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    totals:
+                      type: array
+                      items:
+                        type: ['number', 'null']
+                    missed_exam:
+                      type: array
+                      items:
+                        type: boolean
+                    average:
+                      type: ['number', 'null']
+              average:
+                type: ['number', 'null']
+              position:
+                type: integer
+              tied:
+                type: boolean
+              of:
+                type: integer
+        traits:
+          type: array
+          items:
+            type: string
+          description: The school's ratings, in order
+        may_edit:
+          type: boolean
+          description: Whether the viewer may type this record (the class teacher and school.results.manage)
+        done:
+          type: boolean
+          description: Days present, a comment and every rating are in
+        state:
+          type: string
+          enum: [not_started, collecting, ready, approved, published]
+        score_subjects:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The subjects whose scores the viewer may change for this student, before approving
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCardRow'
+          description: The student's report cards for the term, newest first (R6)
+        family:
+          description: What the student's family was told of the published term (R7); null before publishing, when nothing was sent, or for a class teacher.
+          oneOf:
+          - $ref: '#/components/schemas/FamilyNotice'
+          - type: 'null'
+    FamilyNotice:
+      type: object
+      required: [student_id, name, state, channels, nobody, told_at, released_at, released_reason, corrected_at, balance_kobo, plan_state, reason]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        state:
+          type: string
+          enum: [sent, held, released]
+          description: sent (the result), held ("see the bursar", fees not cleared) or released (sent by itself once cleared)
+        channels:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Guardians reached by channel (whatsapp, telegram, sms)
+        nobody:
+          type: boolean
+          description: No guardian could be reached
+        told_at:
+          type: string
+          format: date-time
+        released_at:
+          type: ['string', 'null']
+          format: date-time
+        released_reason:
+          type: string
+          description: Why a held result went (paid, plan, override, no_fees, not_held), or empty
+        corrected_at:
+          type: ['string', 'null']
+          format: date-time
+          description: When the family was last told the result was corrected
+        balance_kobo:
+          type: ['integer', 'null']
+          description: While held, what is left to pay; null for those who don't see fees
+        plan_state:
+          type: string
+          description: While held, the plan's state (good, arrears, settled), or empty
+        reason:
+          type: string
+          description: While held, why the student isn't cleared (balance, no_invoice)
+    ClassFamilies:
+      type: object
+      required: [withhold, sent, held, released, nobody, rows]
+      properties:
+        withhold:
+          type: boolean
+        sent:
+          type: integer
+        held:
+          type: integer
+        released:
+          type: integer
+        nobody:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/FamilyNotice'
+          description: The held, the released and those nobody could be reached for
+    ClassSession:
+      type: object
+      description: A class's session at its last term (R8). A subject's session average is of the terms a student sat it; a student's is the average of their subjects'.
+      required: [terms, average, ranked, students, subjects]
+      properties:
+        terms:
+          type: array
+          items:
+            type: string
+        average:
+          type: ['number', 'null']
+          description: The students' session averages' average
+        ranked:
+          type: integer
+        students:
+          type: array
+          description: Ranked by session average when positions are shown, else in the class's order
+          items:
+            type: object
+            required: [student_id, name, averages, average]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              averages:
+                type: array
+                description: Each term's average; null for a term with none (not yet in the class)
+                items:
+                  type: ['number', 'null']
+              average:
+                type: ['number', 'null']
+              position:
+                type: integer
+              tied:
+                type: boolean
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [subject_id, average]
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              average:
+                type: ['number', 'null']
+    FamiliesPlan:
+      type: object
+      required: [withhold, get, held, nobody, nobody_names]
+      properties:
+        withhold:
+          type: boolean
+        get:
+          type: integer
+          description: Families who would get the result
+        held:
+          type: integer
+          description: Families who would be told to see the bursar
+        nobody:
+          type: integer
+        nobody_names:
+          type: array
+          items:
+            type: string
+    ReportCardRow:
+      type: object
+      required: [id, code, reason, made_at, replaced_at, average, position, of, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: The code printed on the card, as "7KQ4 29XM"
+        reason:
+          type: string
+          enum: [published, correction]
+        made_at:
+          type: string
+          format: date-time
+        replaced_at:
+          type: ['string', 'null']
+          format: date-time
+        average:
+          type: ['number', 'null']
+        position:
+          type: integer
+          description: 0 when positions are not shown
+        of:
+          type: integer
+        current:
+          type: boolean
+    ClassCards:
+      type: object
+      required: [made, remade, made_at, students]
+      properties:
+        made:
+          type: integer
+          description: Current cards
+        remade:
+          type: integer
+          description: Of them, made again after a correction
+        made_at:
+          type: ['string', 'null']
+          format: date-time
+        students:
+          type: object
+          additionalProperties:
+            type: string
+            format: date-time
+          description: Each current card's day, by student id
+    CardSetup:
+      type: object
+      required: [address, head_name, head_title, signature, look, next_term, updated_at]
+      properties:
+        address:
+          type: string
+        head_name:
+          type: string
+        head_title:
+          type: string
+        signature:
+          type: boolean
+          description: Whether a signature is kept
+        look:
+          type: object
+          required: [name, color, logo]
+          properties:
+            name:
+              type: string
+            color:
+              type: string
+            logo:
+              type: boolean
+        next_term:
+          type: string
+          description: Next term's first day as the cards say it; empty while the next term has no dates
+        updated_at:
+          type: ['string', 'null']
+          format: date-time
+    RecordCounts:
+      type: object
+      required: [students, days, comments, ratings, done, traits]
+      properties:
+        students:
+          type: integer
+        days:
+          type: integer
+          description: With days present
+        comments:
+          type: integer
+        ratings:
+          type: integer
+          description: Rated on every trait
+        done:
+          type: integer
+          description: With all of these
+        traits:
+          type: integer
+          description: The ratings the school uses
+        head:
+          type: integer
+          description: With a head's comment
+    ClassRecords:
+      type: object
+      required: [term, class_id, class, class_teacher, traits, days_open, filled, students]
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        class_teacher:
+          type: string
+        traits:
+          type: array
+          items:
+            type: string
+        days_open:
+          type: ['integer', 'null']
+        filled:
+          $ref: '#/components/schemas/RecordCounts'
+        may_edit:
+          type: boolean
+          description: Whether the viewer types the class teacher's part
+        may_head:
+          type: boolean
+          description: Whether the viewer types the head's comments
+        state:
+          type: string
+          enum: [not_started, collecting, ready, approved, published]
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentTemplate'
+        students:
+          type: array
+          items:
+            type: object
+            required: [student_id, name, admission_number, average, days_present, comment, ratings, done, head_comment, head_template]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              admission_number:
+                type: string
+              average:
+                type: ['number', 'null']
+              position:
+                type: integer
+              days_present:
+                type: ['integer', 'null']
+              comment:
+                type: string
+              ratings:
+                type: object
+                additionalProperties:
+                  type: integer
+              done:
+                type: boolean
+              head_comment:
+                type: string
+              head_template:
+                type: string
+    ClassRecordsEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        days_open:
+          type: ['integer', 'null']
+          minimum: 1
+          maximum: 366
+        students:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [student_id]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              days_present:
+                type: ['integer', 'null']
+                minimum: 0
+              comment:
+                type: string
+                maxLength: 500
+              ratings:
+                type: object
+                additionalProperties:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+    SavedRecords:
+      type: object
+      required: [class_id, class, students, days_open, filled]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        students:
+          type: integer
+          description: Records changed
+        days_open:
+          type: ['integer', 'null']
+        filled:
+          $ref: '#/components/schemas/RecordCounts'
+    CommentTemplate:
+      type: object
+      additionalProperties: false
+      required: [from, to, text]
+      properties:
+        from:
+          type: integer
+          minimum: 0
+          maximum: 100
+        to:
+          type: integer
+          minimum: 0
+          maximum: 100
+        text:
+          type: string
+          maxLength: 300
+    ClassApproval:
+      type: object
+      required: [state, approved_by, approved_at, published_by, published_at, sent_back_by, sent_back_at, sent_back_reason]
+      properties:
+        state:
+          type: string
+          enum: [approved, published, sent_back]
+        approved_by:
+          type: string
+        approved_at:
+          type: ['string', 'null']
+          format: date-time
+        published_by:
+          type: string
+        published_at:
+          type: ['string', 'null']
+          format: date-time
+        sent_back_by:
+          type: string
+        sent_back_at:
+          type: ['string', 'null']
+          format: date-time
+        sent_back_reason:
+          type: string
+    ClassChecked:
+      type: object
+      required: [class_id, class, state, comments]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        state:
+          type: string
+        comments:
+          type: integer
+          description: Head's comments filled in from the templates on approving
+    PublishedTerm:
+      type: object
+      required: [term, classes]
+      properties:
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        classes:
+          type: array
+          items:
+            type: string
+    HeadCommentsEdit:
+      type: object
+      additionalProperties: false
+      required: [students]
+      properties:
+        students:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [student_id, comment]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              comment:
+                type: string
+                maxLength: 500
+    ScoresEdit:
+      type: object
+      additionalProperties: false
+      required: [subject_id, scores]
+      properties:
+        subject_id:
+          type: string
+          format: uuid
+        scores:
+          type: array
+          items:
+            type: ['number', 'null']
+    ResultChange:
+      type: object
+      required: [student_id, student, subject_id, subject, scores, was_total, now_total, was_grade, now_grade, was_position, now_position, now_tied]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student:
+          type: string
+        subject_id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+        scores:
+          type: array
+          items:
+            type: object
+            required: [assessment, was, now]
+            properties:
+              assessment:
+                type: string
+              was:
+                type: ['number', 'null']
+              now:
+                type: ['number', 'null']
+        was_total:
+          type: ['number', 'null']
+        now_total:
+          type: ['number', 'null']
+        was_grade:
+          type: string
+        now_grade:
+          type: string
+        was_position:
+          type: integer
+        now_position:
+          type: integer
+        now_tied:
+          type: boolean
+    ChangeSummary:
+      type: object
+      required: [changes, more, students, positions, records, record_students]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultChange'
+        more:
+          type: integer
+        students:
+          type: integer
+        positions:
+          type: integer
+          description: Students whose position in the class moves
+        records:
+          type: array
+          description: The students whose days, class teacher's comment or ratings a class sheet changes (the first 50)
+          items:
+            $ref: '#/components/schemas/RecordChange'
+        record_students:
+          type: integer
+    RecordChange:
+      type: object
+      required: [student_id, student, what]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student:
+          type: string
+        what:
+          type: array
+          items:
+            type: string
+            enum: [days present, days open, class teacher's comment, ratings]
+    ChangedScores:
+      type: object
+      required: [class_id, class, changed, summary]
+      properties:
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        changed:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/ChangeSummary'
+    CorrectionAsk:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [score, sheet]
+        class_id:
+          type: ['string', 'null']
+          format: uuid
+        student_id:
+          type: ['string', 'null']
+          format: uuid
+        subject_id:
+          type: ['string', 'null']
+          format: uuid
+        scores:
+          type: ['array', 'null']
+          items:
+            type: ['number', 'null']
+        file_name:
+          type: string
+        file:
+          type: string
+          contentEncoding: base64
+        reason:
+          type: string
+          maxLength: 500
+        confirm:
+          type: string
+    Correction:
+      type: object
+      required: [id, kind, class_id, student, subject, file_name, summary, reason, state, asked_by, asked_at, decided_by, decided_at, decision_reason, may_decide]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [score, sheet]
+        class_id:
+          type: string
+          format: uuid
+        student:
+          type: string
+        subject:
+          type: string
+        file_name:
+          type: string
+        summary:
+          $ref: '#/components/schemas/ChangeSummary'
+        reason:
+          type: string
+        state:
+          type: string
+          enum: [waiting, approved, declined]
+        asked_by:
+          type: string
+        asked_at:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+        decided_at:
+          type: ['string', 'null']
+          format: date-time
+        decision_reason:
+          type: string
+        may_decide:
+          type: boolean
+    CorrectionPlan:
+      type: object
+      required: [class, summary, hash, correction]
+      properties:
+        class:
+          type: string
+        summary:
+          $ref: '#/components/schemas/ChangeSummary'
+        hash:
+          type: string
+        correction:
+          oneOf:
+          - $ref: '#/components/schemas/Correction'
+          - type: 'null'
+        sheet:
+          $ref: '#/components/schemas/SheetPlan'
+    CorrectionDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, decline]
+        reason:
+          type: string
+          maxLength: 500
+    StudentLink:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ClassResult:
+      type: object
+      required:
+      - term
+      - class_id
+      - class
+      - students
+      - state
+      - in
+      - subjects
+      - uploads
+      - may_upload_class
+      - view
+      - results
+      - records
+      - may_edit_records
+      - approval
+      - may_approve
+      - approve_blocked
+      - may_publish
+      - corrections
+      - may_correct
+      - may_head
+      properties:
+        session:
+          description: The class's session at its last term (R8), for those who see the whole class; null at any other term.
+          oneOf:
+          - $ref: '#/components/schemas/ClassSession'
+          - type: 'null'
+        families:
+          description: What a published class's families were told (R7); null before, or for a teacher.
+          oneOf:
+          - $ref: '#/components/schemas/ClassFamilies'
+          - type: 'null'
+        families_plan:
+          description: What publishing an approved class would tell families (R7); null otherwise.
+          oneOf:
+          - $ref: '#/components/schemas/FamiliesPlan'
+          - type: 'null'
+        cards:
+          description: The class's report cards once published; null before, or for a subject teacher.
+          oneOf:
+          - $ref: '#/components/schemas/ClassCards'
+          - type: 'null'
+        records:
+          description: How much of the comments, attendance and ratings are in; null for a subject teacher.
+          oneOf:
+          - $ref: '#/components/schemas/RecordCounts'
+          - type: 'null'
+        may_edit_records:
+          type: boolean
+        term:
+          $ref: '#/components/schemas/ResultTerm'
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        students:
+          type: integer
+        state:
+          type: string
+          enum:
+          - not_started
+          - collecting
+          - ready
+          - approved
+          - published
+        approval:
+          oneOf:
+          - $ref: '#/components/schemas/ClassApproval'
+          - type: 'null'
+        may_approve:
+          type: boolean
+        approve_blocked:
+          type: string
+          description: Why the second-person rule stops the viewer approving, or empty
+        may_publish:
+          type: boolean
+        corrections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Correction'
+        may_correct:
+          type: boolean
+        may_head:
+          type: boolean
+          description: Whether the viewer types the head's comments
+        in:
+          type: integer
+        may_upload_class:
+          type: boolean
+        view:
+          type: string
+          enum:
+          - class
+          - subjects
+          description: class (the whole class) or subjects (a subject teacher's own subjects only)
+        results:
+          $ref: '#/components/schemas/ClassScores'
+        subjects:
+          type: array
+          items:
+            type: object
+            required:
+            - subject_id
+            - name
+            - teacher
+            - in
+            - in_class_sheet
+            - may_upload
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              teacher:
+                oneOf:
+                - $ref: '#/components/schemas/SchoolTeacher'
+                - type: 'null'
+              in:
+                type: boolean
+              by:
+                type: string
+              at:
+                type: string
+                format: date-time
+              in_class_sheet:
+                type: boolean
+              may_upload:
+                type: boolean
+        uploads:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - subject
+            - subjects
+            - file_name
+            - by
+            - at
+            - students
+            - changes
+            properties:
+              id:
+                type: string
+                format: uuid
+              subject:
+                type: [string, 'null']
+              subjects:
+                type: array
+                items:
+                  type: string
+              file_name:
+                type: string
+              by:
+                type: string
+              at:
+                type: string
+                format: date-time
+              students:
+                type: integer
+              kind:
+                type: string
+                enum: [sheet, edit, correction]
+              note:
+                type: string
+                description: A correction's reason
+              student:
+                type: string
+                description: An edit's or a score correction's student
+              changes:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubjectChange'
+    SheetPlan:
+      type: object
+      required:
+      - hash
+      - file_name
+      - class
+      - term
+      - subject
+      - students
+      - subjects
+      - changes
+      - absent
+      - read
+      - ignored
+      - extras
+      - saved
+      properties:
+        hash:
+          type: string
+        file_name:
+          type: string
+        class:
+          type: string
+        term:
+          type: string
+        subject:
+          type: [string, 'null']
+        students:
+          type: integer
+        subjects:
+          type: array
+          items:
+            type: string
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectChange'
+        absent:
+          type: array
+          items:
+            type: object
+            required:
+            - subject
+            - students
+            properties:
+              subject:
+                type: string
+              students:
+                type: integer
+        read:
+          type: array
+          items:
+            type: object
+            required:
+            - heading
+            - as
+            properties:
+              heading:
+                type: string
+              as:
+                type: string
+        ignored:
+          type: array
+          items:
+            type: string
+        extras:
+          type: array
+          items:
+            type: string
+        saved:
+          type: boolean
     SchoolClass:
       type: object
       required:
@@ -51030,6 +53713,8 @@ components:
       - state
       - started_at
       - enrolled
+      - ends_session
+      - last_of_session
       properties:
         id: *id003
         session_id: *id003
@@ -51049,6 +53734,12 @@ components:
           description: A past term is read-only
         started_at: *id006
         enrolled: *id007
+        ends_session:
+          type: [boolean, "null"]
+          description: Whether the school marked the term as its session's last (null when not marked)
+        last_of_session:
+          type: boolean
+          description: Whether the term ends its session, as marked or by default (the session's third term, when no other is marked); its results show the session's figures
     SchoolTermIn:
       type: object
       required:
@@ -51063,6 +53754,9 @@ components:
         starts_on: *id005
         ends_on: *id005
         fees_due_on: *id005
+        ends_session:
+          type: boolean
+          description: Mark the term as its session's last, or not; left out, kept as it was. Marking one term unmarks any other in the session
     SchoolTermStarted:
       type: object
       required:

@@ -56,6 +56,10 @@ import 'chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import 'chat/people_find.dart' show PersonLinkScreen;
 import 'school/school_clearance.dart' show GateScreen;
 import 'school/school_tab.dart' show SchoolTab;
+import 'school/results_pages.dart' show ResultsPage;
+import 'school/results_sheets.dart' show SharedSheetPage;
+import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
+import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
@@ -68,6 +72,9 @@ import 'screens/you_links.dart' show openYouPage;
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
 import 'kit/modal.dart' show showTkConfirm, showTkToast;
+
+/// A results sheet shared while on a personal account, kept for the school's.
+SharedFile? _sharedWaiting;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -95,6 +102,8 @@ void main() {
   final links = LinkInbox();
   // Scan a code and the person's tools on the app's icon (lib/app/shortcuts.dart).
   final shortcuts = HomeShortcuts(PhoneShortcuts());
+  // Files shared to Taskiem from other apps (a results sheet from WhatsApp).
+  shareInboxOn = true;
   // The phone's own start screen (the mark on pine) stays until the app's
   // first screen is the real one, so there is one opening, not two: the
   // app draws nothing until the session and the settings are read (or a
@@ -459,6 +468,12 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // tapped (now, or before signing in) opened.
     widget.shortcuts?.addListener(_shortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) => _shortcut());
+    // A results sheet shared to Taskiem (from WhatsApp): now, or the one
+    // that waited behind signing in.
+    if (shareInboxOn) {
+      sharedFiles.addListener(_shared);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _shared());
+    }
     unawaited(_putShortcuts());
     final notify = widget.notify;
     if (notify != null) {
@@ -486,6 +501,24 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     };
     Openers.orderFrom = (context, link, business) =>
         showOrderSheet(context, chats: _chats, link: link, business: business, browse: !_chats.auth.can('table.edit'));
+  }
+
+  bool _authWaited = false;
+
+  /// Try the shared file again when who this is changes (signed in, or
+  /// switched to the school).
+  void _waitForAuth() {
+    if (_authWaited) return;
+    _authWaited = true;
+    widget.auth.addListener(_authChanged);
+  }
+
+  void _authChanged() {
+    final me = widget.auth.me;
+    if (me == null || (_sharedWaiting != null && !widget.auth.mayUploadSheets)) return;
+    widget.auth.removeListener(_authChanged);
+    _authWaited = false;
+    unawaited(_shared());
   }
 
   @override
@@ -521,6 +554,41 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     }
     final page = widget.links?.take();
     if (page != null) _openPath(page);
+  }
+
+  /// A file shared to Taskiem: a results sheet opens its page, for whoever
+  /// may upload one; anything else is said.
+  Future<void> _shared() async {
+    // Who this is decides what happens to it: until that is known, the
+    // file waits with the phone (it is not taken).
+    final me = widget.auth.me;
+    if (me == null) {
+      _waitForAuth();
+      return;
+    }
+    final f = _sharedWaiting ?? await sharedFiles.take();
+    _sharedWaiting = null;
+    if (f == null || !mounted) return;
+    if (!isSheetName(f.name)) {
+      showTkToast(context, 'Taskiem takes results sheets shared to it: Excel or CSV', error: true);
+      return;
+    }
+    if (!widget.auth.mayUploadSheets) {
+      if (me.schools != true) {
+        // A personal account: kept for when they switch to their school.
+        _sharedWaiting = f;
+        _waitForAuth();
+        showTkToast(context, 'Switch to your school in Taskiem to upload ${f.name}');
+        return;
+      }
+      showTkToast(context, 'Results sheets are uploaded by the school’s results staff and teachers', error: true);
+      return;
+    }
+    if (f.tooBig || f.bytes.length > maxSheetBytes) {
+      showTkToast(context, 'That file is over 2 MB: a class’s sheet is much smaller', error: true);
+      return;
+    }
+    await tkPush<void>(context, SharedSheetPage(auth: widget.auth, file: (name: f.name, bytes: f.bytes)));
   }
 
   /// Scan a code and up to three of the person's tools, on the app's icon.
@@ -718,6 +786,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     widget.notify?.removeListener(_notified);
     widget.links?.removeListener(_linked);
     widget.shortcuts?.removeListener(_shortcut);
+    if (shareInboxOn) sharedFiles.removeListener(_shared);
+    if (_authWaited) widget.auth.removeListener(_authChanged);
     if (widget.notify?.onArrived == _arrived) widget.notify?.onArrived = null;
     WidgetsBinding.instance.removeObserver(this);
     Openers.linkedBusinesses = null;
@@ -767,6 +837,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         ),
         if (_school)
           (label: 'School', icon: 'b-school', build: (_) => SchoolTab(auth: _chats.auth))
+        // A teacher who does not see the school's money: their results.
+        else if (widget.auth.teacherOnly)
+          (label: 'Results', icon: 'b-school', build: (_) => ResultsPage(auth: _chats.auth, tab: true))
         else
           (
             label: 'Orders',

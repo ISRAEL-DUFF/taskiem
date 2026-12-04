@@ -78,6 +78,10 @@ type FamilyView struct {
 	// ReceiptLinks are the receipts' verification pages (/r/<token>) by
 	// receipt id.
 	ReceiptLinks map[string]string `json:"receipt_links,omitempty"`
+	// Results are each student's published terms (R7,
+	// resultsfamily.go), by student id: a held one says nothing of the
+	// result, and only one the family may see carries its card's key.
+	Results map[string][]FamilyResult `json:"results,omitempty"`
 }
 
 // FamilyLinkMinted is a link just minted.
@@ -255,13 +259,25 @@ func (s *Schools) FamilyLinkForInvoice(ctx context.Context, tx pgx.Tx, tenant, i
 // familyView gathers what the public role cannot read: names, account
 // names, invoice page links and receipt links of the family's students.
 func (s *Schools) familyView(ctx context.Context, tx pgx.Tx, tenant, family uuid.UUID) (FamilyView, error) {
-	v := FamilyView{Names: map[string]string{}, AccountNames: map[string]string{}, InvoiceLinks: map[string]string{}, ReceiptLinks: map[string]string{}}
+	v := FamilyView{Names: map[string]string{}, AccountNames: map[string]string{}, InvoiceLinks: map[string]string{}, ReceiptLinks: map[string]string{},
+		Results: map[string][]FamilyResult{}}
 	students, err := s.listStudents(ctx, tx, tenant, `s.family_id = $2`, &family)
+	if err != nil {
+		return v, err
+	}
+	setup, err := resultsSetup(ctx, tx, tenant)
 	if err != nil {
 		return v, err
 	}
 	for _, st := range students {
 		v.Names[st.ID.String()] = st.Name
+		results, err := s.familyResults(ctx, tx, tenant, st.ID, setup.Withhold)
+		if err != nil {
+			return v, err
+		}
+		if len(results) > 0 {
+			v.Results[st.ID.String()] = results
+		}
 		accounts, err := s.StudentAccounts(ctx, tx, tenant, st.ID)
 		if err != nil {
 			return v, err

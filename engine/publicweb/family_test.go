@@ -3,6 +3,7 @@ package publicweb
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"log/slog"
 	"net/http"
@@ -33,6 +34,15 @@ type fakeFamilies struct {
 	asked    []string // kind:student
 	payloads [][]byte
 	answer   string
+	cards    map[uuid.UUID][]byte // family copies by card
+}
+
+func (f *fakeFamilies) Card(_ context.Context, h []byte, card uuid.UUID) (uuid.UUID, []byte, bool, error) {
+	if !bytes.Equal(h, schools.FamilyTokenHash(familyToken)) || f.link.ExpiresAt.Before(time.Now()) {
+		return uuid.Nil, nil, false, nil
+	}
+	b, ok := f.cards[card]
+	return uuid.Nil, b, ok, nil
 }
 
 func (f *fakeFamilies) Link(_ context.Context, h []byte) (FamilyLink, bool, error) {
@@ -295,5 +305,80 @@ func TestFamilyForms(t *testing.T) {
 	f.answer = "expired"
 	if res := postForm(h, formHost, "/s/"+familyToken+"/paid", url.Values{"child": {f.students[0].ID.String()}, "idem": {"e"}, "amount": {"5000"}, "date": {"2026-10-20"}, "how": {"cash"}}); res.Code != http.StatusSeeOther {
 		t.Errorf("claim on an expired link: %d", res.Code)
+	}
+}
+
+// TestFamilyResults (R7): the Results part shows a cleared child's latest
+// term with its card, earlier terms below; a held child's says only to see
+// the bursar, with no figure and no card. The card opens with the key in
+// the view and from no other link; one replaced since sends the parent
+// back to the page.
+func TestFamilyResults(t *testing.T) {
+	f, s := familyWorld(t, false)
+	ebube, chidi := f.students[0].ID, f.students[1].ID
+	card, old, held := uuid.New(), uuid.New(), uuid.New()
+	pdf := []byte("%PDF-1.7 Ebube's card")
+	ct, key, err := schools.SealFamilyPDF(card, pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct2, key2, _ := schools.SealFamilyPDF(old, []byte("%PDF-1.7 earlier"))
+	avg, avg2, sess := 76.25, 74.0, 72.84
+	published := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	view := schools.FamilyView{Names: map[string]string{ebube.String(): "Ebube Eze", chidi.String(): "Chidi Eze"}, Results: map[string][]schools.FamilyResult{
+		ebube.String(): {
+			{TermID: uuid.New(), Term: "First term 2026/2027", Class: "JSS 1 A", Published: published, CardID: card, Key: base64.RawURLEncoding.EncodeToString(key),
+				Average: &avg, Positions: true, Position: 2, Of: 32, Passed: 11, Counted: 11},
+			{TermID: uuid.New(), Term: "Third term 2025/2026", Class: "Primary 6", Published: published.AddDate(0, -4, 0), CardID: old, Key: base64.RawURLEncoding.EncodeToString(key2),
+				Average: &avg2, Positions: true, Position: 3, Tied: true, Of: 30, Passed: 9, Counted: 10,
+				Session: &schools.FamilySession{Average: &sess, Position: 4, Of: 30}}},
+		chidi.String(): {{TermID: uuid.New(), Term: "First term 2026/2027", Class: "JSS 2 A", Published: published, Held: true}}}}
+	if f.link.View, err = schools.SealFamilyView(familyToken, f.link.Link, view); err != nil {
+		t.Fatal(err)
+	}
+	f.cards = map[uuid.UUID][]byte{card: ct, old: ct2, held: []byte("x")}
+	for _, theme := range brand.Themes {
+		withBrand(s, brand.Brand{Theme: theme})
+		s.brands = nil
+		body := get(s.Handler(), "GET", formHost, "/s/"+familyToken).Body.String()
+		for _, want := range []string{"<h1>Fees and results</h1>", ">Results<", "First term 2026/2027 · JSS 1 A", "Published 2 Dec", "76.2% average", "2nd of 32 · 11 of 11 subjects passed",
+			`href="/s/` + familyToken + `/card/` + card.String() + `"`, "Open the report card", formHost + "/rc", "Earlier terms", "Third term 2025/2026 · Primary 6", "3rd (tied) of 30 · 9 of 10 subjects passed",
+			"the session 72.8% average · 4th of 30", `/card/` + old.String()} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: no %q", theme, want)
+			}
+		}
+		body = get(s.Handler(), "GET", formHost, "/s/"+familyToken+"?child="+chidi.String()).Body.String()
+		for _, want := range []string{"Chidi Eze's First term 2026/2027 result is ready.", "Please see the bursar to collect it.", "send it to you here by itself", "Pay the balance"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s held: no %q", theme, want)
+			}
+		}
+		if strings.Contains(body, "average") || strings.Contains(body, "/card/") || strings.Contains(body, "subjects passed") {
+			t.Errorf("%s: a held result shows something of it", theme)
+		}
+	}
+	// The card itself.
+	res := get(s.Handler(), "GET", formHost, "/s/"+familyToken+"/card/"+card.String())
+	if res.Code != 200 || res.Body.String() != string(pdf) || res.Header().Get("Content-Type") != "application/pdf" || !strings.Contains(res.Header().Get("Content-Disposition"), "Ebube%20Eze") {
+		t.Fatalf("card: %d %q %v", res.Code, res.Body.String(), res.Header())
+	}
+	// A card the view holds no key for (held, or another family's) is not found.
+	if res := get(s.Handler(), "GET", formHost, "/s/"+familyToken+"/card/"+held.String()); res.Code != http.StatusNotFound {
+		t.Errorf("a card with no key: %d", res.Code)
+	}
+	// Replaced since (the record has no current card): back to the page.
+	delete(f.cards, card)
+	if res := get(s.Handler(), "GET", formHost, "/s/"+familyToken+"/card/"+card.String()); res.Code != http.StatusSeeOther {
+		t.Errorf("a replaced card: %d", res.Code)
+	}
+	// Another link's token: nothing.
+	if res := get(s.Handler(), "GET", formHost, "/s/"+strings.Repeat("B", 32)+"/card/"+old.String()); res.Code == 200 {
+		t.Errorf("another token: %d", res.Code)
+	}
+	// An expired link: back to the page, which says so.
+	f.link.ExpiresAt = time.Now().Add(-time.Hour)
+	if res := get(s.Handler(), "GET", formHost, "/s/"+familyToken+"/card/"+old.String()); res.Code != http.StatusSeeOther {
+		t.Errorf("expired: %d", res.Code)
 	}
 }

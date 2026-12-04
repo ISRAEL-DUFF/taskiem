@@ -23,6 +23,8 @@ import 'school_chasing.dart';
 import 'school_clearance.dart';
 import 'school_setup.dart';
 import 'close_page.dart';
+import 'results_pages.dart' show ResultsPage;
+import 'results_words.dart' show ResultsCan, classState, resultsApi;
 
 /// Pushes a school page.
 Future<T?> pushSchool<T>(BuildContext context, Widget page) => Navigator.of(context).push<T>(TkRoute<T>(pageBuilder: (_, _, _) => page));
@@ -38,6 +40,7 @@ class SchoolTab extends StatefulWidget {
 class _SchoolTabState extends State<SchoolTab> {
   Map<String, dynamic>? _ov;
   int? _waiting;
+  int? _toCheck;
   String? _error;
 
   Auth get _auth => widget.auth;
@@ -58,7 +61,17 @@ class _SchoolTabState extends State<SchoolTab> {
       } on Object {
         waiting = null;
       }
-      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _error = null));
+      // Results waiting for a look (to check, to publish, a correction).
+      int? toCheck;
+      if (_auth.seesResults) {
+        try {
+          final x = mapOf(await _auth.transport.send('GET', '$resultsApi/classes'));
+          toCheck = maps(x?['classes']).where((c) => classState(c).todo).length;
+        } on Object {
+          toCheck = null;
+        }
+      }
+      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _toCheck = toCheck, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -106,6 +119,15 @@ class _SchoolTabState extends State<SchoolTab> {
               }(),
               onTap: () => _go(ClearancePage(auth: _auth)),
             ),
+            if (_auth.seesResults)
+              TkListRow(
+                title: 'Results',
+                icon: 'b-school',
+                square: look.blue,
+                sub: (_toCheck ?? 0) > 0 ? '$_toCheck to check' : '',
+                subColor: (_toCheck ?? 0) > 0 ? look.orangeInk : null,
+                onTap: () => _go(ResultsPage(auth: _auth)),
+              ),
             TkListRow(title: 'Payments and cash', icon: 'b-cash', square: look.teal, amount: (_waiting ?? 0) > 0 ? '$_waiting waiting' : null, onTap: () => _go(PaymentsPage(auth: _auth))),
             TkListRow(title: 'Receipts', icon: 'b-receipt', square: look.orange, onTap: () => _go(ReceiptsPage(auth: _auth))),
             TkListRow(title: 'Classes, terms and fees', icon: 'b-fees', square: const Color(0xFF8E8E93), onTap: () => _go(TermsPage(auth: _auth))),

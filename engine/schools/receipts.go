@@ -148,7 +148,11 @@ func (s *Schools) IssueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	}
 	// A payment counted for the student answers an "I have paid" claim of
 	// theirs (claims.go).
-	return s.claimsCounted(ctx, tx, tenant, student, k.PaymentID, p.AmountKobo, p.By)
+	if err := s.claimsCounted(ctx, tx, tenant, student, k.PaymentID, p.AmountKobo, p.By); err != nil {
+		return err
+	}
+	// And may clear them: a result held for their fees goes now (R7).
+	return s.releaseAfter(ctx, tx, tenant, student, "system:results")
 }
 
 // VoidReceipt is the Invoices.Undone hook: the part's receipt, if any,
