@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"math/big"
+	"sort"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -225,6 +226,7 @@ type SessionSubject struct {
 	MissedExam []bool     `json:"missed_exam"` // by term
 	Average    *float64   `json:"average"`     // of the terms counted
 	avg        *big.Rat
+	counted    []bool // by term: in the session average
 }
 
 // SessionResult is a student's session so far, shown at its last term.
@@ -234,6 +236,7 @@ type SessionResult struct {
 	Subjects []SessionSubject `json:"subjects"`
 	Average  *float64         `json:"average"` // of the subjects' session averages
 	Position int              `json:"position,omitempty"`
+	Tied     bool             `json:"tied,omitempty"`
 	Of       int              `json:"of"`
 }
 
@@ -368,23 +371,64 @@ func (s *Schools) StudentTermOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 	return out, nil
 }
 
-// sessionOf is a student's session at its last term (third term), with
-// their position among the class; nil at any other term.
-func (s *Schools) sessionOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, student uuid.UUID) (*SessionResult, error) {
+// SessionStudent is one student's line in the class's session (R8).
+type SessionStudent struct {
+	StudentID uuid.UUID  `json:"student_id"`
+	Name      string     `json:"name"`
+	Averages  []*float64 `json:"averages"` // by term; null: no average that term
+	Average   *float64   `json:"average"`
+	Position  int        `json:"position,omitempty"`
+	Tied      bool       `json:"tied,omitempty"`
+}
+
+// SessionSubjectSummary is a subject's session average across the class:
+// the average of its students' session averages in it.
+type SessionSubjectSummary struct {
+	SubjectID uuid.UUID `json:"subject_id"`
+	Average   *float64  `json:"average"`
+}
+
+// ClassSession is a class's session at its last term (R8): the students
+// ranked by session average, and each subject's.
+type ClassSession struct {
+	Terms    []string                `json:"terms"`
+	Average  *float64                `json:"average"` // the students' session averages' average
+	Ranked   int                     `json:"ranked"`
+	Students []SessionStudent        `json:"students"` // ranked when positions are shown, else by name
+	Subjects []SessionSubjectSummary `json:"subjects"`
+}
+
+// classSess is a class's session worked out: each student's, and the
+// class's.
+type classSess struct {
+	terms []ResultTerm
+	each  map[uuid.UUID]*SessionResult
+	class ClassSession
+}
+
+// isLastTerm is whether t is its session's last term, of two or more.
+func isLastTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t ResultTerm) ([]ResultTerm, bool, error) {
 	rows, err := tx.Query(ctx, `SELECT `+resultTermCols+` FROM school_terms t JOIN school_sessions ss ON ss.id = t.session_id
-		WHERE t.tenant_id = $1 AND t.session_id = $2 ORDER BY t.starts_on`, tenant, c.term.SessionID)
+		WHERE t.tenant_id = $1 AND t.session_id = $2 ORDER BY t.starts_on`, tenant, t.SessionID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	terms, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ResultTerm, error) { return scanResultTerm(r) })
 	if err != nil {
+		return nil, false, err
+	}
+	return terms, len(terms) >= 2 && terms[len(terms)-1].ID == t.ID, nil
+}
+
+// sessionOfClass works out a class's session at its last term (third
+// term), with each student's position among the class; nil at any other
+// term. Each earlier term is worked out for the class's students as they
+// are now: their scores follow them.
+func (s *Schools) sessionOfClass(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm) (*classSess, error) {
+	terms, last, err := isLastTerm(ctx, tx, tenant, c.term)
+	if err != nil || !last {
 		return nil, err
 	}
-	if len(terms) < 2 || terms[len(terms)-1].ID != c.term.ID {
-		return nil, nil
-	}
-	// Each term worked out for the class's students as they are now: their
-	// scores follow them.
 	works := make([]termResult, len(terms))
 	for i, t := range terms {
 		if t.ID == c.term.ID {
@@ -399,29 +443,40 @@ func (s *Schools) sessionOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 			return nil, err
 		}
 	}
-	type sess struct {
-		r   SessionResult
-		avg *big.Rat
+	// Each term's result by student.
+	byTerm := make([]map[uuid.UUID]*StudentResult, len(terms))
+	for i, w := range works {
+		byTerm[i] = map[uuid.UUID]*StudentResult{}
+		for k := range w.students {
+			byTerm[i][w.students[k].StudentID] = &w.students[k]
+		}
 	}
-	all := map[uuid.UUID]*sess{}
+	names := make([]string, len(terms))
+	for i, t := range terms {
+		names[i] = t.Name
+	}
+	out := &classSess{terms: terms, each: map[uuid.UUID]*SessionResult{}, class: ClassSession{Terms: names, Students: []SessionStudent{}, Subjects: []SessionSubjectSummary{}}}
+	avgs := map[uuid.UUID]*big.Rat{}
+	subSum := map[uuid.UUID]*big.Rat{}
+	subN := map[uuid.UUID]int{}
 	for _, st := range c.students {
-		x := &sess{r: SessionResult{Subjects: []SessionSubject{}, Averages: make([]*float64, len(terms))}}
+		x := &SessionResult{Terms: names, Subjects: []SessionSubject{}, Averages: make([]*float64, len(terms))}
 		sum, n := big.NewRat(0, 1), 0
 		for _, sub := range c.cs.Subjects {
-			y := SessionSubject{SubjectID: sub.SubjectID, Name: sub.Name, Totals: make([]*float64, len(terms)), MissedExam: make([]bool, len(terms))}
+			y := SessionSubject{SubjectID: sub.SubjectID, Name: sub.Name, Totals: make([]*float64, len(terms)), MissedExam: make([]bool, len(terms)), counted: make([]bool, len(terms))}
 			tot, k := big.NewRat(0, 1), 0
-			for i, w := range works {
-				for _, r := range w.students {
-					if r.StudentID != st.ID {
-						continue
-					}
-					for _, sc := range r.Subjects {
-						if sc.SubjectID == sub.SubjectID {
-							y.Totals[i], y.MissedExam[i] = ptr(sc.Total), sc.MissedExam
-							if sc.Counted {
-								tot.Add(tot, big.NewRat(sc.total, 100))
-								k++
-							}
+			for i := range works {
+				r := byTerm[i][st.ID]
+				if r == nil {
+					continue
+				}
+				for _, sc := range r.Subjects {
+					if sc.SubjectID == sub.SubjectID {
+						y.Totals[i], y.MissedExam[i] = ptr(sc.Total), sc.MissedExam
+						if sc.Counted {
+							tot.Add(tot, big.NewRat(sc.total, 100))
+							k++
+							y.counted[i] = true
 						}
 					}
 				}
@@ -434,43 +489,88 @@ func (s *Schools) sessionOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 				y.Average = ptr(round1(y.avg))
 				sum.Add(sum, y.avg)
 				n++
-			}
-			x.r.Subjects = append(x.r.Subjects, y)
-		}
-		for i, w := range works {
-			for _, r := range w.students {
-				if r.StudentID == st.ID {
-					x.r.Averages[i] = r.Average
+				if subSum[sub.SubjectID] == nil {
+					subSum[sub.SubjectID] = big.NewRat(0, 1)
 				}
+				subSum[sub.SubjectID].Add(subSum[sub.SubjectID], y.avg)
+				subN[sub.SubjectID]++
+			}
+			x.Subjects = append(x.Subjects, y)
+		}
+		for i := range works {
+			if r := byTerm[i][st.ID]; r != nil {
+				x.Averages[i] = r.Average
 			}
 		}
 		if n > 0 {
-			x.avg = sum.Quo(sum, big.NewRat(int64(n), 1))
-			x.r.Average = ptr(round1(x.avg))
+			avgs[st.ID] = sum.Quo(sum, big.NewRat(int64(n), 1))
+			x.Average = ptr(round1(avgs[st.ID]))
 		}
-		all[st.ID] = x
+		out.each[st.ID] = x
 	}
 	var ids []uuid.UUID
 	for _, st := range c.students {
-		if all[st.ID].avg != nil {
+		if avgs[st.ID] != nil {
 			ids = append(ids, st.ID)
 		}
 	}
-	pos := rank(len(ids), func(a, b int) int { return all[ids[a]].avg.Cmp(all[ids[b]].avg) }, c.setup.Ties)
-	me := all[student]
-	if me == nil {
-		return nil, nil
-	}
+	pos := rank(len(ids), func(a, b int) int { return avgs[ids[a]].Cmp(avgs[ids[b]]) }, c.setup.Ties)
+	place := map[uuid.UUID]int{}
+	count := map[int]int{}
 	for k, id := range ids {
-		if id == student && c.setup.ShowPositions {
-			me.r.Position = pos[k]
+		place[id] = pos[k]
+		count[pos[k]]++
+	}
+	all := big.NewRat(0, 1)
+	for _, id := range ids {
+		all.Add(all, avgs[id])
+		x := out.each[id]
+		x.Of = len(ids)
+		if c.setup.ShowPositions {
+			x.Position, x.Tied = place[id], count[place[id]] > 1
 		}
 	}
-	me.r.Of = len(ids)
-	for _, t := range terms {
-		me.r.Terms = append(me.r.Terms, t.Name)
+	for _, st := range c.students {
+		if x := out.each[st.ID]; x != nil && x.Of == 0 {
+			x.Of = len(ids)
+		}
 	}
-	return &me.r, nil
+	out.class.Ranked = len(ids)
+	if len(ids) > 0 {
+		out.class.Average = ptr(round1(all.Quo(all, big.NewRat(int64(len(ids)), 1))))
+	}
+	for _, sub := range c.cs.Subjects {
+		if subN[sub.SubjectID] > 0 {
+			a := new(big.Rat).Quo(subSum[sub.SubjectID], big.NewRat(int64(subN[sub.SubjectID]), 1))
+			out.class.Subjects = append(out.class.Subjects, SessionSubjectSummary{SubjectID: sub.SubjectID, Average: ptr(round1(a))})
+		}
+	}
+	// The students: ranked by session average when positions are shown
+	// (those with none last, by name), else in the class's order.
+	for _, st := range c.students {
+		x := out.each[st.ID]
+		out.class.Students = append(out.class.Students, SessionStudent{StudentID: st.ID, Name: st.Name, Averages: x.Averages, Average: x.Average, Position: x.Position, Tied: x.Tied})
+	}
+	if c.setup.ShowPositions {
+		sort.SliceStable(out.class.Students, func(i, j int) bool {
+			a, b := out.class.Students[i], out.class.Students[j]
+			if (a.Position == 0) != (b.Position == 0) {
+				return b.Position == 0
+			}
+			return a.Position < b.Position
+		})
+	}
+	return out, nil
+}
+
+// sessionOf is a student's session at its last term (third term), with
+// their position among the class; nil at any other term.
+func (s *Schools) sessionOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, student uuid.UUID) (*SessionResult, error) {
+	cs, err := s.sessionOfClass(ctx, tx, tenant, c)
+	if err != nil || cs == nil {
+		return nil, err
+	}
+	return cs.each[student], nil
 }
 
 func anyTotal(xs []*float64) bool {
@@ -520,6 +620,24 @@ func (s *Schools) ClassResultsCSV(ctx context.Context, tx pgx.Tx, tenant, termID
 	if c.setup.ShowPositions {
 		head = append(head, "Position")
 	}
+	// At the session's last term (R8): each subject's session average, each
+	// term's average, the session average and position.
+	year, err := s.sessionOfClass(ctx, tx, tenant, c)
+	if err != nil {
+		return Template{}, err
+	}
+	if year != nil {
+		for _, sub := range c.cs.Subjects {
+			head = append(head, sub.Name+" session average")
+		}
+		for _, t := range year.class.Terms {
+			head = append(head, t+" average")
+		}
+		head = append(head, "Session average")
+		if c.setup.ShowPositions {
+			head = append(head, "Session position")
+		}
+	}
 	var b bytes.Buffer
 	b.WriteString("\uFEFF")
 	w := csv.NewWriter(&b)
@@ -553,9 +671,44 @@ func (s *Schools) ClassResultsCSV(ctx context.Context, tx pgx.Tx, tenant, termID
 			}
 			line = append(line, p)
 		}
+		if year != nil {
+			line = append(line, yearCells(year.each[st.StudentID], c, c.setup.ShowPositions)...)
+		}
 		_ = w.Write(line)
 	}
 	w.Flush()
 	name := fmt.Sprintf("%s-results.csv", fileSlug(c.cs.Class+" "+c.term.Label()))
 	return Template{Name: name, ContentType: "text/csv; charset=utf-8", Body: b.Bytes()}, w.Error()
+}
+
+// yearCells are a student's session cells in the results file.
+func yearCells(y *SessionResult, c classTerm, positions bool) []string {
+	one := func(v *float64) string {
+		if v == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*v, 'f', 1, 64)
+	}
+	var out []string
+	for _, sub := range c.cs.Subjects {
+		v := ""
+		for _, x := range y.Subjects {
+			if x.SubjectID == sub.SubjectID {
+				v = one(x.Average)
+			}
+		}
+		out = append(out, v)
+	}
+	for _, a := range y.Averages {
+		out = append(out, one(a))
+	}
+	out = append(out, one(y.Average))
+	if positions {
+		p := ""
+		if y.Position > 0 {
+			p = Ordinal(y.Position)
+		}
+		out = append(out, p)
+	}
+	return out
 }

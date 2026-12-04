@@ -342,6 +342,7 @@ export interface StudentTerm {
     subjects: { subject_id: string; name: string; totals: (number | null)[]; missed_exam: boolean[]; average: number | null }[];
     average: number | null;
     position?: number;
+    tied?: boolean;
     of: number;
   } | null;
   /** The student's report cards for the term, newest first. */
@@ -381,6 +382,57 @@ export interface ClassResult {
   families?: ClassFamilies | null;
   /** What publishing an approved class would tell families (R7). */
   families_plan?: FamiliesPlan | null;
+  /** The class's session at its last term (R8); null at any other. */
+  session?: ClassSession | null;
+}
+
+/** One student's line in a class's session (R8). */
+export interface SessionStudent {
+  student_id: string;
+  name: string;
+  /** Each term's average; null for a term with none. */
+  averages: (number | null)[];
+  average: number | null;
+  position?: number;
+  tied?: boolean;
+}
+
+/** A class's session at its last term (R8). */
+export interface ClassSession {
+  terms: string[];
+  average: number | null;
+  ranked: number;
+  students: SessionStudent[];
+  subjects: { subject_id: string; average: number | null }[];
+}
+
+/** A term's short name: "First term" → "First". */
+export const termShort = (t: string) => t.split(/\s+/)[0] || t;
+
+/**
+ * A student's session line: each term's average they have, and when they
+ * joined after the first term, which term: "Second 64.1 · Third 67.9 ·
+ * joined in Second term".
+ */
+export function sessionLine(s: SessionStudent, terms: string[]): string {
+  const parts: string[] = [];
+  s.averages.forEach((a, i) => {
+    if (a != null) parts.push(`${termShort(terms[i] ?? "")} ${a.toFixed(1)}`);
+  });
+  const first = s.averages.findIndex((a) => a != null);
+  if (first > 0) parts.push(`joined in ${terms[first]}`);
+  return parts.join(" · ");
+}
+
+/** Where a student stands in the session, for the term's list: "2nd in the session". */
+export function sessionPlace(session: ClassSession | null | undefined, student: string): string {
+  const x = session?.students.find((s) => s.student_id === student);
+  return x?.position ? `${ordinal(x.position)}${x.tied ? " (tied)" : ""} in the session` : "";
+}
+
+/** The top of a class's session, ranked. */
+export function sessionTop(session: ClassSession): SessionStudent | undefined {
+  return session.students.find((s) => s.position === 1) ?? undefined;
 }
 
 export interface SheetProblem {

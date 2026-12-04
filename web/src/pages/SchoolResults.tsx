@@ -31,6 +31,9 @@ import {
   pct,
   planChanges,
   scoresLine,
+  sessionLine,
+  sessionPlace,
+  sessionTop,
   studentLine,
   problemsTitle,
   templateName,
@@ -38,6 +41,7 @@ import {
   uploadChanges,
   uploadTitle,
   type ClassResult,
+  type ClassSession,
   type ResultTerm,
   type ResultsTerm,
   type StudentResult,
@@ -280,6 +284,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
               </dl>
             ) : c.state === "published" ? (
               <dl className="hero-foot results-foot">
+                {c.session && <SessionFoot s={c.session} />}
                 {c.families ? (
                   <>
                     <div>
@@ -288,12 +293,14 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                         {c.families.sent + c.families.held + c.families.released - c.families.nobody} of {c.families.sent + c.families.held + c.families.released}
                       </dd>
                     </div>
-                    <div>
-                      <dt>Held for fees</dt>
-                      <dd>{c.families.held}</dd>
-                    </div>
+                    {!c.session && (
+                      <div>
+                        <dt>Held for fees</dt>
+                        <dd>{c.families.held}</dd>
+                      </div>
+                    )}
                   </>
-                ) : (
+                ) : c.session ? null : (
                   top && (
                     <div>
                       <dt>Top</dt>
@@ -303,7 +310,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                     </div>
                   )
                 )}
-                {c.cards ? (
+                {c.session && c.families ? null : c.cards ? (
                   <div>
                     <dt>Report cards</dt>
                     <dd className="hero-foot-words">{c.cards.made} made</dd>
@@ -314,7 +321,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                     <dd className="hero-foot-words">{c.approval?.approved_by}</dd>
                   </div>
                 )}
-                {!c.families && (
+                {!c.families && !c.session && (
                   <div>
                     <dt>Corrections</dt>
                     <dd className="hero-foot-words">{correctionsLine(c.corrections)}</dd>
@@ -331,11 +338,18 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                   </dd>
                 </div>
               )}
-              {low && (
+              {c.session?.average != null ? (
                 <div>
-                  <dt>Lowest</dt>
-                  <dd>{pct(low.average ?? 0)}</dd>
+                  <dt>Session class average</dt>
+                  <dd data-testid="session-average">{pct(c.session.average)}</dd>
                 </div>
+              ) : (
+                low && (
+                  <div>
+                    <dt>Lowest</dt>
+                    <dd>{pct(low.average ?? 0)}</dd>
+                  </div>
+                )
               )}
               <div>
                 <dt>Missed an exam</dt>
@@ -381,11 +395,13 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                   <th scope="col">Highest</th>
                   <th scope="col">Lowest</th>
                   <th scope="col">Passed</th>
+                  {c.session && <th scope="col">Session average</th>}
                 </tr>
               </thead>
               <tbody>
                 {r.subjects.map((x) => {
                   const weak = x.students > 0 && x.passed * 2 < x.students;
+                  const year = c.session?.subjects.find((y) => y.subject_id === x.subject_id)?.average;
                   return (
                     <tr key={x.subject_id} data-testid="results-summary-row">
                       <th scope="row">{x.name}</th>
@@ -393,6 +409,11 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
                       <td>{x.highest == null ? "—" : num(x.highest)}</td>
                       <td>{x.lowest == null ? "—" : num(x.lowest)}</td>
                       <td className={weak ? "results-weak" : undefined}>{x.students === 0 ? "—" : `${x.passed} of ${x.students}`}</td>
+                      {c.session && (
+                        <td className={year != null && year < r.pass_mark ? "results-weak" : undefined} data-testid="results-summary-session">
+                          {year == null ? "—" : year.toFixed(1)}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -400,6 +421,16 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
             </table>
           </div>
           <p className="hint">Passed: a total of {r.pass_mark} or more, the school's pass mark.</p>
+        </section>
+      )}
+      {c.session && c.state === "published" && (
+        <section className="card" aria-labelledby="results-session-ends" data-testid="session-ends">
+          <h2 id="results-session-ends">The session ends here</h2>
+          <p>
+            This is {c.term.session}'s last term. Promoting students stays yours to do, under{" "}
+            <Link to={`/schools/sessions/${encodeURIComponent(c.term.session_id)}/promotion`}>Classes and terms › Promote</Link>; Download results gives this list, with every term and the
+            session, to keep beside you.
+          </p>
         </section>
       )}
 
@@ -466,10 +497,32 @@ function cardWhen(c: ClassResult, student: string): string {
   return made && at !== made ? `card made again ${dateLabel(at.slice(0, 10))}` : `card ${dateLabel(at.slice(0, 10))}`;
 }
 
+/** The hero's session figures at the last term (R8). */
+function SessionFoot({ s }: { s: ClassSession }) {
+  const top = sessionTop(s);
+  return (
+    <>
+      <div>
+        <dt>Session class average</dt>
+        <dd data-testid="session-average">{s.average == null ? "—" : pct(s.average)}</dd>
+      </div>
+      {top && top.average != null && (
+        <div>
+          <dt>Top of the session</dt>
+          <dd className="hero-foot-words">
+            {top.name}, {pct(top.average)}
+          </dd>
+        </div>
+      )}
+    </>
+  );
+}
+
 function StudentsCard({ c }: { c: ClassResult }) {
   const r = c.results;
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
+  const [tab, setTab] = useState<"term" | "session">(c.session && c.state === "published" ? "session" : "term");
   const needle = q.trim().toLowerCase();
   const found = needle ? r.students.filter((s) => s.name.toLowerCase().includes(needle) || s.admission_number.toLowerCase().includes(needle)) : r.students;
   const shown = needle || all ? found : found.slice(0, FIRST);
@@ -479,6 +532,7 @@ function StudentsCard({ c }: { c: ClassResult }) {
         <h2 id="results-students">Students</h2>
         <input type="search" className="results-find" aria-label="Find a student" placeholder="Find a student" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
+
       {c.records && c.may_edit_records && (
         <div className="record-strip" data-testid="records-strip">
           <div>
@@ -495,6 +549,17 @@ function StudentsCard({ c }: { c: ClassResult }) {
           </Link>
         </div>
       )}
+      {c.session && (
+        <div className="segmented results-tabs" role="group" aria-label="Show the students by">
+          <button type="button" aria-pressed={tab === "term"} onClick={() => setTab("term")} data-testid="tab-term">
+            {c.term.name}
+          </button>
+          <button type="button" aria-pressed={tab === "session"} onClick={() => setTab("session")} data-testid="tab-session">
+            The session
+          </button>
+        </div>
+      )}
+      {c.session && tab === "session" ? <SessionStudents c={c} s={c.session} needle={needle} q={q} all={all} onAll={() => setAll(true)} /> : <>
       {shown.length === 0 ? (
         <p className="hint">No student in {c.class} matches “{q}”.</p>
       ) : (
@@ -512,7 +577,7 @@ function StudentsCard({ c }: { c: ClassResult }) {
                 </>
               }
               side={s.average == null ? "—" : pct(s.average)}
-              sub={<span data-testid="results-student-line">{[studentLine(s), cardWhen(c, s.student_id)].filter(Boolean).join(" · ")}</span>}
+              sub={<span data-testid="results-student-line">{[studentLine(s), sessionPlace(c.session, s.student_id), cardWhen(c, s.student_id)].filter(Boolean).join(" · ")}</span>}
               testid="results-student"
             />
           ))}
@@ -525,7 +590,56 @@ function StudentsCard({ c }: { c: ClassResult }) {
           )}
         </Items>
       )}
+      </>}
     </section>
+  );
+}
+
+/** The class ranked by session average, at the session's last term (R8). */
+function SessionStudents({ c, s, needle, q, all, onAll }: { c: ClassResult; s: ClassSession; needle: string; q: string; all: boolean; onAll: () => void }) {
+  const term = new Map(c.results.students.map((x) => [x.student_id, x]));
+  const found = needle
+    ? s.students.filter((x) => x.name.toLowerCase().includes(needle) || (term.get(x.student_id)?.admission_number ?? "").toLowerCase().includes(needle))
+    : s.students;
+  const shown = needle || all ? found : found.slice(0, FIRST);
+  return (
+    <>
+      {shown.length === 0 ? (
+        <p className="hint">No student in {c.class} matches “{q}”.</p>
+      ) : (
+        <Items label="Students by session average">
+          {shown.map((x) => {
+            const t = term.get(x.student_id);
+            const differs = t?.position && x.position && t.position !== x.position;
+            return (
+              <Item
+                key={x.student_id}
+                to={`/schools/results/${c.term.id}/${c.class_id}/${x.student_id}`}
+                icon="members"
+                letter={x.position ? ordinal(x.position) : x.name.slice(0, 1).toUpperCase()}
+                title={
+                  <>
+                    {x.position ? <span className="sr-only">{ordinal(x.position)} in the session: </span> : null}
+                    {x.name}
+                  </>
+                }
+                side={x.average == null ? "—" : pct(x.average)}
+                sub={<span data-testid="session-student-line">{[sessionLine(x, s.terms), differs ? `${ordinal(t.position ?? 0)} this term` : ""].filter(Boolean).join(" · ")}</span>}
+                testid="session-student"
+              />
+            );
+          })}
+          {!needle && !all && found.length > FIRST && (
+            <li>
+              <button type="button" className="results-all" onClick={onAll}>
+                Show all {found.length} students
+              </button>
+            </li>
+          )}
+        </Items>
+      )}
+      <p className="hint">Ranked by session average: each subject's average over the terms the student sat it, then the average of those. Ties share a place, as the school has set.</p>
+    </>
   );
 }
 

@@ -259,6 +259,8 @@ type familyResultView struct {
 	Held                   bool
 	Average, Line          string
 	CardURL                string
+	// Session is the session's line at its last term (R8): "69.6% average · 2nd of 32".
+	Session string
 }
 
 // familyResults are the chosen child's published terms: the latest, and
@@ -649,6 +651,16 @@ func familyResultsOf(token string, list []schools.FamilyResult) *familyResults {
 				parts = append(parts, fmt.Sprintf("%d of %d subjects passed", x.Passed, x.Counted))
 			}
 			v.Line = strings.Join(parts, " · ")
+			if y := x.Session; y != nil && y.Average != nil {
+				v.Session = strconv.FormatFloat(*y.Average, 'f', 1, 64) + "% average"
+				if y.Position > 0 && y.Of > 0 {
+					p := schools.Ordinal(y.Position)
+					if y.Tied {
+						p += " (tied)"
+					}
+					v.Session += fmt.Sprintf(" · %s of %d", p, y.Of)
+				}
+			}
 			if x.Key != "" && x.CardID != uuid.Nil {
 				v.CardURL = "/s/" + token + "/card/" + x.CardID.String()
 			}

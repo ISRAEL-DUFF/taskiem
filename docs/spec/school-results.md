@@ -9,7 +9,7 @@ session at its last term) and **R4** (comments, attendance and ratings
 typed for one student or the whole class) and **R5** (checking, approving,
 publishing, the head's comments, and corrections decided by a second
 person) and **R6** (report cards as PDFs in the school's look, a class's
-in one PDF or a zip, and the genuineness check on the public host) and **R7** (families told on publishing, the family page's Results, withholding by clearance and sending once cleared), on
+in one PDF or a zip, and the genuineness check on the public host) and **R7** (families told on publishing, the family page's Results, withholding by clearance and sending once cleared) and **R8** (the third term's session on the class's page, the report card, the results file, the family page and the card check), on
 the web. One change from §12 in R2: the
 uploaded file itself is not kept, only its record (name, fingerprint, the
 subjects and students it carried, what it changed, who and when); the scores
@@ -283,8 +283,15 @@ As built in R6:
   KB) from the set-up's Report cards section. A school with no logo gets
   its initials in its colour. **Preview a card** (set-up, and an approved
   class) draws one with PREVIEW across it and no code.
-- Not yet: the student's photo (students have none on file yet) and the
-  third term's columns (R8).
+- Not yet: the student's photo (students have none on file yet). The
+  third term's columns came in R8.
+
+As built in R8 (the third term):
+
+- The session is worked out for the whole class from each earlier term's scores as the class's students are now (their scores follow them), so a student's session position is among their class at the third term. It is shown at a session's last term of two or more.
+- A third term's card has the remark column dropped for the session's columns (each term's total, `*` for a term left out of the subject's session average, and the session average), an Average line under them, and a band with the session average, position and each term's average. The foot says when the next session begins. A sample card at a third term shows a made-up session.
+- Whether a correction remakes a card compares the session's figures too, as it does the term's position.
+- The card's check, the family page's result and the results file carry the session average (and position, when positions are shown).
 
 ## 10. Families
 
@@ -311,7 +318,7 @@ As built in R7:
 - The family page's card is a copy of the student's card PDF made with it, sealed with a key of its own; that key is kept in the family page link's sealed view (and sealed under the student in the vault), so the public host opens a card only for a link that carries it, of a child of that link's family, that is the current card and not held. A replaced card sends the family back to the page.
 - A held student is sent the result when cleared: on a payment's receipt, a plan approved, an override, the withholding turned off, or the daily chasing check (which counts `results_released`). Each runs in its own savepoint, so a failed message never undoes the payment.
 - The Results part's styles are in their own stylesheet, loaded only on a family page that has results, to keep each theme within its size budget.
-- Not yet: the third term's cumulative figures on the family page (R8) and the phone's screens (R9).
+- Not yet: the phone's screens (R9).
 
 ## 11. Permissions
 

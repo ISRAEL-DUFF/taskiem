@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelWords, familiesPlanLines, familiesToldLine, noticeLine, studentFamilyWords, type FamilyNotice } from "./schoolresults";
+import { channelWords, familiesPlanLines, familiesToldLine, noticeLine, sessionLine, sessionPlace, sessionTop, studentFamilyWords, termShort, type FamilyNotice } from "./schoolresults";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-NG")}`;
 const day = (iso: string) => (iso.startsWith("2026-12-02") ? "2 Dec" : iso.startsWith("2026-12-04") ? "4 Dec" : iso);
@@ -67,5 +67,23 @@ describe("families (R7)", () => {
     const corrected = studentFamilyWords(notice({ corrected_at: "2026-12-04T09:00:00Z" }), "Chidi", naira, day);
     expect(corrected.sub).toContain("told on 4 Dec that it was corrected");
     expect(studentFamilyWords(notice({ state: "released", released_at: "2026-12-04T09:00:00Z", released_reason: "override" }), "Chidi", naira, day).sub).toContain("cleared by override");
+  });
+});
+
+describe("the session (R8)", () => {
+  const terms = ["First term", "Second term", "Third term"];
+  const st = (averages: (number | null)[], position?: number, tied?: boolean) => ({ student_id: "s", name: "Amina Yusuf", averages, average: 69.6, position, tied });
+  it("says each term's average, and when a student joined late", () => {
+    expect(termShort("Second term")).toBe("Second");
+    expect(sessionLine(st([72.4, 70.6, 76.8]), terms)).toBe("First 72.4 · Second 70.6 · Third 76.8");
+    expect(sessionLine(st([null, 64.1, 67.9]), terms)).toBe("Second 64.1 · Third 67.9 · joined in Second term");
+    expect(sessionLine(st([72, null, 76]), terms)).toBe("First 72.0 · Third 76.0");
+  });
+  it("places a student in the session, and finds its top", () => {
+    const session = { terms, average: 60.8, ranked: 2, students: [st([1, 2, 3], 1), { ...st([1, 2, 3], 2, true), student_id: "t" }], subjects: [] };
+    expect(sessionPlace(session, "t")).toBe("2nd (tied) in the session");
+    expect(sessionPlace(session, "nobody")).toBe("");
+    expect(sessionPlace(null, "t")).toBe("");
+    expect(sessionTop(session)?.student_id).toBe("s");
   });
 });

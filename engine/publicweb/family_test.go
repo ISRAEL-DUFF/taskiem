@@ -323,14 +323,15 @@ func TestFamilyResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	ct2, key2, _ := schools.SealFamilyPDF(old, []byte("%PDF-1.7 earlier"))
-	avg, avg2 := 76.25, 74.0
+	avg, avg2, sess := 76.25, 74.0, 72.84
 	published := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	view := schools.FamilyView{Names: map[string]string{ebube.String(): "Ebube Eze", chidi.String(): "Chidi Eze"}, Results: map[string][]schools.FamilyResult{
 		ebube.String(): {
 			{TermID: uuid.New(), Term: "First term 2026/2027", Class: "JSS 1 A", Published: published, CardID: card, Key: base64.RawURLEncoding.EncodeToString(key),
 				Average: &avg, Positions: true, Position: 2, Of: 32, Passed: 11, Counted: 11},
 			{TermID: uuid.New(), Term: "Third term 2025/2026", Class: "Primary 6", Published: published.AddDate(0, -4, 0), CardID: old, Key: base64.RawURLEncoding.EncodeToString(key2),
-				Average: &avg2, Positions: true, Position: 3, Tied: true, Of: 30, Passed: 9, Counted: 10}},
+				Average: &avg2, Positions: true, Position: 3, Tied: true, Of: 30, Passed: 9, Counted: 10,
+				Session: &schools.FamilySession{Average: &sess, Position: 4, Of: 30}}},
 		chidi.String(): {{TermID: uuid.New(), Term: "First term 2026/2027", Class: "JSS 2 A", Published: published, Held: true}}}}
 	if f.link.View, err = schools.SealFamilyView(familyToken, f.link.Link, view); err != nil {
 		t.Fatal(err)
@@ -342,7 +343,7 @@ func TestFamilyResults(t *testing.T) {
 		body := get(s.Handler(), "GET", formHost, "/s/"+familyToken).Body.String()
 		for _, want := range []string{"<h1>Fees and results</h1>", ">Results<", "First term 2026/2027 · JSS 1 A", "Published 2 Dec", "76.2% average", "2nd of 32 · 11 of 11 subjects passed",
 			`href="/s/` + familyToken + `/card/` + card.String() + `"`, "Open the report card", formHost + "/rc", "Earlier terms", "Third term 2025/2026 · Primary 6", "3rd (tied) of 30 · 9 of 10 subjects passed",
-			`/card/` + old.String()} {
+			"the session 72.8% average · 4th of 30", `/card/` + old.String()} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: no %q", theme, want)
 			}

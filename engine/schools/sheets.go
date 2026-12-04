@@ -456,6 +456,9 @@ type ClassResult struct {
 	// for those who manage, approve or read the school's records.
 	Families     *ClassFamilies `json:"families"`
 	FamiliesPlan *FamiliesPlan  `json:"families_plan"`
+	// Session is the class's session at its last term (R8), for those who
+	// see the whole class; null at any other term.
+	Session *ClassSession `json:"session"`
 }
 
 // ClassResultOf is a class's results page: for those who set results up or
@@ -531,6 +534,13 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 		n := countRecords(ids, recs, c.setup.Ratings)
 		out.Records, out.MayEditRecords = &n, c.mayEditRecords(v) && !settled
+		cs, err := s.sessionOfClass(ctx, tx, tenant, c)
+		if err != nil {
+			return out, err
+		}
+		if cs != nil {
+			out.Session = &cs.class
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes, u.kind, u.note, u.student_id,
 			ARRAY(SELECT x.name FROM unnest(u.subjects) WITH ORDINALITY AS a(s, n) JOIN school_subjects x ON x.id = a.s ORDER BY a.n)

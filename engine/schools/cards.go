@@ -249,6 +249,20 @@ type CardData struct {
 	Scale       []Band        `json:"scale"`
 	PassMark    int           `json:"pass_mark"`
 	MissedExam  string        `json:"missed_exam"`
+	// Year is the session's figures, on a card of the session's last term
+	// (R8); absent on any other.
+	Year *CardYear `json:"year,omitempty"`
+}
+
+// CardYear is the session on a third term's card: each term's average,
+// the session average and the position in the class by it.
+type CardYear struct {
+	Terms    []string   `json:"terms"`
+	Averages []*float64 `json:"averages"`
+	Average  *float64   `json:"average"`
+	Position int        `json:"position"`
+	Tied     bool       `json:"tied"`
+	Of       int        `json:"of"`
 }
 
 // CardSubject is one subject's line on a card, with the class's figures.
@@ -264,6 +278,12 @@ type CardSubject struct {
 	Highest  *float64   `json:"highest"`
 	Lowest   *float64   `json:"lowest"`
 	Position int        `json:"position"`
+	// On a third term's card (R8): the subject's total each term (null:
+	// not taken), whether each was left out of its session average, and
+	// the session average.
+	Terms          []*float64 `json:"terms,omitempty"`
+	Left           []bool     `json:"left,omitempty"`
+	SessionAverage *float64   `json:"session_average,omitempty"`
 }
 
 // cardFacts are what every card of a class shares: the set-up's words and
@@ -283,7 +303,7 @@ func (s *Schools) factsOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t Re
 }
 
 // cardOf is one student's card from the class's worked-out term.
-func cardOf(c classTerm, st StudentResult, rec storedRecord, daysOpen *int, f cardFacts) CardData {
+func cardOf(c classTerm, st StudentResult, rec storedRecord, daysOpen *int, f cardFacts, year *SessionResult) CardData {
 	d := CardData{StudentID: st.StudentID, Admission: st.Admission, Class: c.cs.Class, Term: c.term.Name, Session: c.term.Session,
 		Assessments: c.setup.Assessments, Subjects: []CardSubject{}, Average: st.Average, Position: st.Position, Tied: st.Tied, Of: c.work.ranked,
 		Passed: st.Passed, Counted: st.Counted, Positions: c.setup.ShowPositions, DaysPresent: rec.daysPresent, DaysOpen: rec.daysOpen,
@@ -311,7 +331,21 @@ func cardOf(c classTerm, st StudentResult, rec storedRecord, daysOpen *int, f ca
 		if !c.setup.ShowPositions {
 			cs.Position = 0
 		}
+		if year != nil {
+			for _, y := range year.Subjects {
+				if y.SubjectID == x.SubjectID {
+					cs.Terms, cs.SessionAverage = y.Totals, y.Average
+					cs.Left = make([]bool, len(y.Totals))
+					for i := range y.Totals {
+						cs.Left[i] = y.Totals[i] != nil && !y.counted[i]
+					}
+				}
+			}
+		}
 		d.Subjects = append(d.Subjects, cs)
+	}
+	if year != nil {
+		d.Year = &CardYear{Terms: year.Terms, Averages: year.Averages, Average: year.Average, Position: year.Position, Tied: year.Tied, Of: year.Of}
 	}
 	return d
 }
@@ -328,12 +362,20 @@ func (s *Schools) cardsOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c cl
 		return nil, err
 	}
 	open := classDaysOpen(recs)
+	year, err := s.sessionOfClass(ctx, tx, tenant, c)
+	if err != nil {
+		return nil, err
+	}
 	out := []CardData{}
 	for _, st := range c.work.students {
 		if st.Taken == 0 {
 			continue
 		}
-		out = append(out, cardOf(c, st, recs[st.StudentID], open, f))
+		var y *SessionResult
+		if year != nil {
+			y = year.each[st.StudentID]
+		}
+		out = append(out, cardOf(c, st, recs[st.StudentID], open, f, y))
 	}
 	return out, nil
 }
@@ -385,12 +427,14 @@ func CardCodeHash(code string) []byte {
 
 // CardCheck is what the public check of a card shows.
 type CardCheck struct {
-	School    string    `json:"school"`
-	Student   string    `json:"student"`
-	Class     string    `json:"class"`
-	Term      string    `json:"term"`
-	Average   *float64  `json:"average"`
-	Published time.Time `json:"published"`
+	School  string   `json:"school"`
+	Student string   `json:"student"`
+	Class   string   `json:"class"`
+	Term    string   `json:"term"`
+	Average *float64 `json:"average"`
+	// SessionAverage is on a third term's card (R8).
+	SessionAverage *float64  `json:"session_average,omitempty"`
+	Published      time.Time `json:"published"`
 }
 
 func checkCipher(code string) (cipher.AEAD, error) {
@@ -519,7 +563,7 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 			return made, err
 		}
 		check, err := SealCardCheck(code, id, CardCheck{School: school.Name, Student: names[d.StudentID], Class: d.Class, Term: d.Term + " " + d.Session,
-			Average: d.Average, Published: s.now()})
+			Average: d.Average, SessionAverage: yearAverage(d), Published: s.now()})
 		if err != nil {
 			return made, err
 		}
@@ -698,4 +742,12 @@ func classCards(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID) (
 		return nil, nil
 	}
 	return out, nil
+}
+
+// yearAverage is a third term card's session average; nil on any other.
+func yearAverage(d CardData) *float64 {
+	if d.Year == nil {
+		return nil
+	}
+	return d.Year.Average
 }

@@ -48,9 +48,14 @@ func TestCardCodes(t *testing.T) {
 // A sample card draws, in a school's look, with and without positions.
 func TestSampleCardDraws(t *testing.T) {
 	setup := DefaultResultsSetup()
-	for _, pos := range []bool{true, false} {
+	for _, c := range []struct {
+		pos  bool
+		year []string
+	}{{true, nil}, {false, nil}, {true, []string{"First term", "Second term", "Third term"}}, {false, []string{"First term", "Second term", "Third term"}}} {
+		pos := c.pos
 		setup.ShowPositions = pos
 		d := sampleCard(setup, "First term", "2026/2027")
+		sampleYear(&d, c.year)
 		d.HeadName, d.HeadTitle, d.NextTerm = "Mrs A. Adeyemi", "Head teacher", "Monday 12 January 2027"
 		out, err := renderCards("t", cardLook{name: "Bright Stars Academy", color: "#1d4ed8", address: "12 Adeola Odeku Street, Lagos"},
 			[]drawnCard{{data: d, name: "Ada Example", code: "7KQ429XM"}}, "https://forms.taskiem.test")
@@ -70,6 +75,12 @@ func TestWriteSampleCard(t *testing.T) {
 	d.HeadName, d.HeadTitle, d.NextTerm = "Mrs A. Adeyemi", "Head teacher", "Monday 12 January 2027"
 	d.Subjects[2].Missed, d.Subjects[2].Counted, d.Subjects[2].Grade, d.Subjects[2].Word = true, false, "ABS", "Absent"
 	d.Subjects[2].Scores[len(d.Subjects[2].Scores)-1] = nil
+	if os.Getenv("TASKIEM_CARD_YEAR") != "" {
+		d.Term = "Third term"
+		sampleYear(&d, []string{"First term", "Second term", "Third term"})
+		d.Subjects[2].Left[2] = true
+		d.Subjects[2].Terms[2] = &d.Subjects[2].Total
+	}
 	pdfBytes, err := renderCards("t", cardLook{name: "Bright Stars Academy", color: "#1d4ed8", address: "12 Adeola Odeku Street, Victoria Island, Lagos · 0803 000 0000"},
 		[]drawnCard{{data: d, name: "Chidinma Okafor", code: "7KQ429XM", made: time.Now()}, {data: d, name: "Chidinma Okafor", preview: true}}, "https://forms.taskiem.test")
 	if err != nil {

@@ -1,9 +1,13 @@
 package api_test
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/israel-duff/taskiem/engine/schools"
 )
 
 // Results, step R3 (docs/spec/school-results.md 6): a class's results
@@ -112,5 +116,52 @@ func TestSchoolResultsWorked(t *testing.T) {
 		fmt.Sprint(eng3["totals"]) != "[86 74 27]" || fmt.Sprint(eng3["missed_exam"]) != "[false false true]" || eng3["average"] != float64(80) ||
 		s3["average"] != 79.8 || s3["position"] != float64(1) || s3["of"] != float64(3) || fmt.Sprint(s3["averages"]) != "[82 74 87]" {
 		t.Fatalf("the session: %v", s3)
+	}
+
+	// Step R8: the class's session at its last term, ranked; none before.
+	if owner.must(200, "GET", base, nil)["session"] != nil {
+		t.Fatal("a first term has a session")
+	}
+	cs := owner.must(200, "GET", third, nil)["session"].(map[string]any)
+	top := cs["students"].([]any)[0].(map[string]any)
+	if fmt.Sprint(cs["terms"]) != "[First term Second term Third term]" || cs["ranked"] != float64(3) || len(cs["students"].([]any)) != 3 ||
+		top["name"] != "Ada Obi" || top["average"] != 79.8 || top["position"] != float64(1) || fmt.Sprint(top["averages"]) != "[82 74 87]" ||
+		len(cs["subjects"].([]any)) != 2 || cs["average"] == nil {
+		t.Fatalf("the class's session: %v", cs)
+	}
+	// The results file at the third term adds the session's columns.
+	_, _, body = owner.getRaw(t, third+"?format=csv")
+	lines = strings.Split(strings.TrimSpace(strings.TrimPrefix(string(body), "\uFEFF")), "\n")
+	if !strings.HasSuffix(lines[0], ",Mathematics session average,English Language session average,First term average,Second term average,Third term average,Session average,Session position") ||
+		!strings.HasSuffix(lines[1], ",79.7,80.0,82.0,74.0,87.0,79.8,1st") {
+		t.Fatalf("csv at the third term:\n%s", body)
+	}
+
+	// Published at the third term, each card carries the session; its
+	// check shows the session average.
+	setup := owner.must(200, "GET", "/v1/schools/results/setup", nil)["setup"].(map[string]any)
+	same := map[string]any{}
+	for _, k := range []string{"assessments", "scale", "pass_mark", "ratings", "show_positions", "ties", "missed_exam", "withhold"} {
+		same[k] = setup[k]
+	}
+	owner.must(200, "PUT", "/v1/schools/results/setup", same)
+	headTeacher := addMember(t, w, owner, "adeyemi", "head_teacher")
+	headTeacher.must(200, "POST", third+"/approve", nil)
+	headTeacher.must(200, "POST", third+"/publish", nil)
+	var raw []byte
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT card FROM school_report_cards WHERE term_id = $1 AND student_id = $2 AND replaced_at IS NULL`, terms[2], ada).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var card schools.CardData
+	if err := json.Unmarshal(raw, &card); err != nil {
+		t.Fatal(err)
+	}
+	if y := card.Year; y == nil || *y.Average != 79.8 || y.Position != 1 || y.Of != 3 || fmt.Sprint(y.Terms) != "[First term Second term Third term]" ||
+		*card.Subjects[1].SessionAverage != 80 || fmt.Sprint(card.Subjects[1].Left) != "[false false true]" || *card.Subjects[1].Terms[0] != 86 {
+		t.Fatalf("the third term's card: %+v %+v", card.Year, card.Subjects)
+	}
+	code, _, pdf := owner.getRaw(t, third+"/students/"+ada+"/report-card")
+	if code != 200 || !strings.HasPrefix(string(pdf), "%PDF-") {
+		t.Fatalf("the card: %d", code)
 	}
 }

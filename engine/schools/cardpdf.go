@@ -197,7 +197,11 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 	fact(1, y, "Admission number", x.Admission, 10)
 	fact(2, y, "Class", x.Class, 10)
 	y += 32
-	figures := [][2]string{{"Average", one(x.Average)}}
+	avgLabel := "Average"
+	if x.Year != nil {
+		avgLabel = x.Term + " average"
+	}
+	figures := [][2]string{{avgLabel, one(x.Average)}}
 	if x.Positions {
 		figures = append(figures, [2]string{"Position in class", placeOf(x.Position, x.Tied, x.Of)})
 	}
@@ -206,6 +210,32 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 		fact(i, y, f[0], f[1], 12)
 	}
 	y += 30
+	// The session, on its last term's card (R8): a tinted band.
+	if yr := x.Year; yr != nil {
+		d.Tint(l.color, 0.09)
+		d.Rect(cardLeft, y-6, width, 36, true)
+		band := [][2]string{{"Session average", one(yr.Average)}}
+		if x.Positions {
+			band = append(band, [2]string{"Session position", placeOf(yr.Position, yr.Tied, yr.Of)})
+		}
+		var each []string
+		for _, a := range yr.Averages {
+			each = append(each, one(a))
+		}
+		band = append(band, [2]string{"Each term", strings.Join(each, " · ")})
+		for i, f := range band {
+			fx := cardLeft + 8 + float64(i)*col
+			d.Gray(cardGray)
+			d.Text(fx, y+6, 8.4, f[0], false)
+			d.Color(l.color)
+			if i == len(band)-1 {
+				d.Gray(0)
+			}
+			d.Text(fx, y+20, 12, fit(d, f[1], 12, true, col-18), true)
+		}
+		d.Gray(0)
+		y += 44
+	}
 
 	// The subjects: each assessment, the total, grade and remark, and the
 	// class's figures.
@@ -214,25 +244,56 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 		w         float64
 		left      bool
 	}
+	// On a third term's card the remark goes (the grades' words are in the
+	// key at the foot) to make room for the session's columns.
+	yr := x.Year
+	aw, tw := 32.0, 32.0
+	if yr != nil {
+		aw, tw = 27, 29
+	}
 	cols := []column{{head: "Subject", left: true}}
 	maxTotal := 0
 	for _, a := range x.Assessments {
-		cols = append(cols, column{head: a.Name, sub: strconv.Itoa(a.Max), w: 32})
+		cols = append(cols, column{head: a.Name, sub: strconv.Itoa(a.Max), w: aw})
 		maxTotal += a.Max
 	}
-	cols = append(cols, column{head: "Total", sub: strconv.Itoa(maxTotal), w: 32}, column{head: "Grade", w: 30}, column{head: "Remark", w: 54},
-		column{head: "Class", sub: "average", w: 40}, column{head: "Highest /", sub: "lowest", w: 50})
+	cols = append(cols, column{head: "Total", sub: strconv.Itoa(maxTotal), w: tw}, column{head: "Grade", w: 30})
+	if yr == nil {
+		cols = append(cols, column{head: "Remark", w: 54})
+	}
+	cols = append(cols, column{head: "Class", sub: "average", w: 40}, column{head: "Highest /", sub: "lowest", w: 50})
 	if x.Positions {
 		cols = append(cols, column{head: "Position", w: 40})
+	}
+	termCols := len(cols)
+	if yr != nil {
+		for _, t := range yr.Terms {
+			head, sub, _ := strings.Cut(t, " ")
+			cols = append(cols, column{head: head, sub: sub, w: 31})
+		}
+		cols = append(cols, column{head: "Session", sub: "average", w: 40})
 	}
 	rest := width
 	for _, c := range cols[1:] {
 		rest -= c.w
 	}
 	cols[0].w = max(rest, 90)
+	sepX := cardLeft
+	for _, c := range cols[:termCols] {
+		sepX += c.w
+	}
+	if yr != nil {
+		// The two groups' names over the columns.
+		d.Color(l.color)
+		d.TextCenter((cardLeft+cols[0].w+sepX)/2, y+8, 8.2, x.Term, true)
+		d.TextCenter((sepX+cardRight)/2, y+8, 8.2, "The session", true)
+		d.Gray(0)
+		y += 13
+	}
 	d.Tint(l.color, 0.09)
 	d.Rect(cardLeft, y, width, 24, true)
 	d.Gray(0)
+	tableTop := y
 	cx := cardLeft
 	for _, c := range cols {
 		if c.left {
@@ -262,7 +323,11 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 			}
 			cells = append(cells, v)
 		}
-		cells = append(cells, strconv.FormatFloat(sb.Total, 'f', -1, 64), sb.Grade, sb.Word, one(sb.Average), score(sb.Highest)+" / "+score(sb.Lowest))
+		cells = append(cells, strconv.FormatFloat(sb.Total, 'f', -1, 64), sb.Grade)
+		if yr == nil {
+			cells = append(cells, sb.Word)
+		}
+		cells = append(cells, one(sb.Average), score(sb.Highest)+" / "+score(sb.Lowest))
 		if x.Positions {
 			p := "–"
 			if sb.Position > 0 && sb.Counted {
@@ -270,10 +335,23 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 			}
 			cells = append(cells, p)
 		}
+		if yr != nil {
+			for i := range yr.Terms {
+				v := "–"
+				if i < len(sb.Terms) && sb.Terms[i] != nil {
+					v = score(sb.Terms[i])
+					if i < len(sb.Left) && sb.Left[i] {
+						v += "*"
+					}
+				}
+				cells = append(cells, v)
+			}
+			cells = append(cells, one(sb.SessionAverage))
+		}
 		base := y + rowH*0.68
 		cx := cardLeft
 		for i, c := range cols {
-			bold := i == len(x.Assessments)+1 || i == len(x.Assessments)+2
+			bold := i == len(x.Assessments)+1 || i == len(x.Assessments)+2 || (yr != nil && i == len(cols)-1)
 			if c.left {
 				d.Text(cx+4, base, size, fit(d, cells[i], size, false, c.w-8), false)
 			} else {
@@ -285,6 +363,29 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 		d.Gray(0.88)
 		d.Line(cardLeft, y, cardRight, y, 0.6)
 		d.Gray(0)
+	}
+	if yr != nil {
+		// The averages under each column, and the line between the groups.
+		base := y + rowH*0.68
+		d.Text(cardLeft+4, base, size, "Average", true)
+		cx := cardLeft
+		for i, c := range cols {
+			v := ""
+			switch {
+			case i == len(x.Assessments)+1:
+				v = one(x.Average)
+			case i >= termCols && i < termCols+len(yr.Terms):
+				v = one(yr.Averages[i-termCols])
+			case i == len(cols)-1:
+				v = one(yr.Average)
+			}
+			if v != "" {
+				d.TextCenter(cx+c.w/2, base, size, v, true)
+			}
+			cx += c.w
+		}
+		y += rowH
+		d.Line(sepX, tableTop, sepX, y, 1.1)
 	}
 	y += 14
 
@@ -359,7 +460,11 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 	// What the grades mean, and next term's first day.
 	var notes []string
 	if x.NextTerm != "" {
-		notes = append(notes, "Next term begins "+x.NextTerm+".")
+		if x.Year != nil {
+			notes = append(notes, "Next session begins "+x.NextTerm+".")
+		} else {
+			notes = append(notes, "Next term begins "+x.NextTerm+".")
+		}
 	}
 	var bands []string
 	for _, b := range x.Scale {
@@ -372,6 +477,9 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 		notes = append(notes, "ABS: missed the exam, left out of the average.")
 	} else {
 		notes = append(notes, "ABS: missed the exam, counted as zero.")
+	}
+	if x.Year != nil {
+		notes = append(notes, "A session average is of the terms the student sat; * a term left out of it.")
 	}
 	notes = append(notes, fmt.Sprintf("Pass mark %d.", x.PassMark))
 	foot := pdf.A4Height - 78
@@ -617,10 +725,21 @@ func (s *Schools) SampleCard(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (
 		return CardFile{}, err
 	}
 	term, session := "First term", "2026/2027"
+	var year []string
 	if t, err := resultTerm(ctx, tx, tenant, nil); err == nil {
 		term, session = t.Name, t.Session
+		terms, last, err := isLastTerm(ctx, tx, tenant, t)
+		if err != nil {
+			return CardFile{}, err
+		}
+		if last {
+			for _, x := range terms {
+				year = append(year, x.Name)
+			}
+		}
 	}
 	d := sampleCard(setup, term, session)
+	sampleYear(&d, year)
 	d.HeadName, d.HeadTitle, d.NextTerm = set.HeadName, set.HeadTitle, set.NextTerm
 	out, err := renderCards("Report card preview", l, []drawnCard{{data: d, name: "Ada Example", preview: true}}, s.FamilyPageBase())
 	return CardFile{Name: "Report card preview.pdf", Data: out}, err
@@ -662,4 +781,41 @@ func sampleCard(setup ResultsSetup, term, session string) CardData {
 		d.Ratings = append(d.Ratings, Rating{t, 5 - i%3})
 	}
 	return d
+}
+
+// sampleYear adds a made-up session to a sample card, at the session's
+// last term (terms are its terms' names); nothing for none.
+func sampleYear(d *CardData, terms []string) {
+	if len(terms) < 2 {
+		return
+	}
+	y := &CardYear{Terms: terms, Position: 3, Of: 30}
+	var all float64
+	for i := range d.Subjects {
+		sb := &d.Subjects[i]
+		var sum float64
+		for k := range terms {
+			v := sb.Total
+			if k < len(terms)-1 {
+				v = max(0, min(100, sb.Total+float64((i+k)%5)*2-4))
+			}
+			sb.Terms = append(sb.Terms, &v)
+			sb.Left = append(sb.Left, false)
+			sum += v
+		}
+		a := float64(int(sum/float64(len(terms))*10+0.5)) / 10
+		sb.SessionAverage = &a
+		all += a
+	}
+	for k := range terms {
+		var sum float64
+		for _, sb := range d.Subjects {
+			sum += *sb.Terms[k]
+		}
+		a := float64(int(sum/float64(len(d.Subjects))*10+0.5)) / 10
+		y.Averages = append(y.Averages, &a)
+	}
+	a := float64(int(all/float64(len(d.Subjects))*10+0.5)) / 10
+	y.Average = &a
+	d.Year = y
 }

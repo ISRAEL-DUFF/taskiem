@@ -63,6 +63,16 @@ type FamilyResult struct {
 	Of        int      `json:"of,omitempty"`
 	Passed    int      `json:"passed,omitempty"`
 	Counted   int      `json:"counted,omitempty"`
+	// Session is the session's figures at its last term (R8).
+	Session *FamilySession `json:"session,omitempty"`
+}
+
+// FamilySession is a third term's session on the family page.
+type FamilySession struct {
+	Average  *float64 `json:"average"`
+	Position int      `json:"position,omitempty"`
+	Tied     bool     `json:"tied,omitempty"`
+	Of       int      `json:"of,omitempty"`
 }
 
 // familyResultsMax is how many terms a child's Results part shows.
@@ -205,6 +215,12 @@ func (s *Schools) familyResults(ctx context.Context, tx pgx.Tx, tenant, student 
 		if d.Positions {
 			x.Position, x.Tied, x.Of = d.Position, d.Tied, d.Of
 		}
+		if y := d.Year; y != nil && y.Average != nil {
+			x.Session = &FamilySession{Average: y.Average}
+			if d.Positions {
+				x.Session.Position, x.Session.Tied, x.Session.Of = y.Position, y.Tied, y.Of
+			}
+		}
 		if k.key != nil {
 			v, err := s.Vault.OpenTx(ctx, tx, tenant, k.key)
 			switch {
@@ -232,8 +248,14 @@ const (
 )
 
 // resultWords are a result message's words, without the link.
+// wordsYear is a result message's words at a session's last term: the
+// session's figures come with it (R8). Its notice is sent.
+const wordsYear = "year"
+
 func resultWords(kind, name, term string) string {
 	switch kind {
+	case wordsYear:
+		return fmt.Sprintf("%s's %s result is ready, with the session's. See it and download the report card on your family page.", name, term)
 	case NoticeHeld:
 		return fmt.Sprintf("%s's %s result is ready. Please see the bursar to collect it. Your family page shows the fees.", name, term)
 	case NoticeReleased:
@@ -310,13 +332,21 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 			cleared[r.StudentID] = r.Status == Cleared
 		}
 	}
+	_, last, err := isLastTerm(ctx, tx, tenant, t)
+	if err != nil {
+		return err
+	}
 	for _, x := range list {
 		state := NoticeSent
 		if setup.Withhold && !cleared[x.student] {
 			state = NoticeHeld
 		}
+		kind := state
+		if state == NoticeSent && last {
+			kind = wordsYear
+		}
 		name := s.studentName(ctx, tx, tenant, x.student)
-		channels, nobody, err := s.tellFamily(ctx, tx, tenant, x.family, state, "result:"+term.String()+":"+x.student.String()+":"+state, name, t.Label(), by)
+		channels, nobody, err := s.tellFamily(ctx, tx, tenant, x.family, kind, "result:"+term.String()+":"+x.student.String()+":"+state, name, t.Label(), by)
 		if err != nil {
 			return err
 		}

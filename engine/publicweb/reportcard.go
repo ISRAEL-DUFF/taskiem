@@ -158,12 +158,21 @@ func (s *Server) serveReportCard(w http.ResponseWriter, r *http.Request, typed s
 	if c.ReplacedAt == nil {
 		d.Title, d.Found, d.Heading = "A genuine report card", "genuine", "A genuine report card"
 		d.Message = business + " published this card, and it is the current one."
-		d.Facts = []cardFact{{"Student", v.Student}, {"Class", v.Class}, {"Term", v.Term}, {"Average", avg}, {"Published", c.MadeAt.In(lagos).Format("2 Jan 2006")}, {"Code", d.Code}}
+		d.Facts = []cardFact{{"Student", v.Student}, {"Class", v.Class}, {"Term", v.Term}, {"Average", avg}}
 		d.Note = "Check the name and average match the card in your hand. Scores are not shown here."
+		if v.SessionAverage != nil {
+			d.Facts = append(d.Facts, cardFact{"Session average", strconv.FormatFloat(*v.SessionAverage, 'f', 1, 64)})
+			d.Note = "Check the name and averages match the card in your hand. Scores are not shown here."
+		}
+		d.Facts = append(d.Facts, cardFact{"Published", c.MadeAt.In(lagos).Format("2 Jan 2006")}, cardFact{"Code", d.Code})
 	} else {
 		d.Title, d.Found, d.Heading = "This card was replaced", "replaced", "This card was replaced"
 		d.Message = business + " corrected " + v.Student + "'s " + v.Term + " result on " + c.ReplacedAt.In(lagos).Format("2 Jan 2006") + ". Ask the school for the new card."
-		d.Facts = []cardFact{{"Student", v.Student}, {"Class", v.Class}, {"Average on this card", avg}, {"Code", d.Code}}
+		d.Facts = []cardFact{{"Student", v.Student}, {"Class", v.Class}, {"Average on this card", avg}}
+		if v.SessionAverage != nil {
+			d.Facts = append(d.Facts, cardFact{"Session average on this card", strconv.FormatFloat(*v.SessionAverage, 'f', 1, 64)})
+		}
+		d.Facts = append(d.Facts, cardFact{"Code", d.Code})
 	}
 	s.renderPrivate(w, r, http.StatusOK, "reportcard.html", d)
 }

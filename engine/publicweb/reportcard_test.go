@@ -20,10 +20,14 @@ import (
 // address, a card genuine or replaced (with only what the code opens), a
 // code no card has, and too many tries slowed down.
 func TestReportCardCheck(t *testing.T) {
-	tenant, genuine, replaced := uuid.New(), uuid.New(), uuid.New()
-	avg := 76.3
+	tenant, genuine, replaced, third := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	avg, sess := 76.3, 69.62
 	view := func(code string, card uuid.UUID, student string) []byte {
-		v, err := schools.SealCardCheck(code, card, schools.CardCheck{School: "Bright Stars Academy", Student: student, Class: "JSS 1A", Term: "First term 2026/2027", Average: &avg})
+		c := schools.CardCheck{School: "Bright Stars Academy", Student: student, Class: "JSS 1A", Term: "First term 2026/2027", Average: &avg}
+		if student == "Ngozi Ike" {
+			c.Term, c.SessionAverage = "Third term 2026/2027", &sess
+		}
+		v, err := schools.SealCardCheck(code, card, c)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -33,6 +37,7 @@ func TestReportCardCheck(t *testing.T) {
 	gone := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	cards := map[string]ReportCardFound{
 		string(schools.CardCodeHash("7KQ429XM")): {Tenant: tenant, Business: "Bright Stars Academy", Card: genuine, MadeAt: made, View: view("7KQ429XM", genuine, "Chidinma Okafor")},
+		string(schools.CardCodeHash("4MWT8QPA")): {Tenant: tenant, Business: "Bright Stars Academy", Card: third, MadeAt: made, View: view("4MWT8QPA", third, "Ngozi Ike")},
 		string(schools.CardCodeHash("3HZD8T2C")): {Tenant: tenant, Business: "Bright Stars Academy", Card: replaced, MadeAt: made, ReplacedAt: &gone, View: view("3HZD8T2C", replaced, "Amina Yusuf")},
 	}
 	srv := &Server{FormHost: formHost, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
@@ -62,6 +67,10 @@ func TestReportCardCheck(t *testing.T) {
 	}
 	check("/rc?code=7KQ", 200, "eight letters and digits")
 	check("/rc/7KQ429XM", 200, "A genuine report card", "Chidinma Okafor", "JSS 1A", "76.3", "2 Dec 2026", "7KQ4 29XM", "Bright Stars Academy")
+	check("/rc/4MWT8QPA", 200, "Third term 2026/2027", "Session average", "69.6", "the name and averages match")
+	if body := get(h, "GET", formHost, "/rc/7KQ429XM").Body.String(); strings.Contains(body, "Session average") {
+		t.Error("a first term card shows a session average")
+	}
 	check("/rc/3HZD8T2C", 200, "This card was replaced", "Amina Yusuf", "13 Dec 2026", "Ask the school for the new card")
 	check("/rc/7KQ429XN", 404, "No report card has this code")
 	check("/rc/0000", 404, "eight letters and digits")

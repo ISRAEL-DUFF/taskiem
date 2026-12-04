@@ -2117,6 +2117,39 @@ for (const scheme of ["light", "dark"] as const)
       expect(vs, describe("asking for a correction", vs)).toEqual([]);
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
+      // Step R8: the same class at the session's last term, ranked by the
+      // session; the term's own list beside it.
+      page_ = {
+        ...published,
+        term: { ...term, name: "Third term" },
+        session: {
+          terms: ["First term", "Second term", "Third term"], average: 60.8, ranked: 4,
+          students: [
+            { student_id: "x", name: "Chidinma Okafor", averages: [78.6, 76.4, 78.7], average: 77.9, position: 1 },
+            { student_id: "a", name: "Amina Yusuf", averages: [72.4, 70.6, 76.8], average: 69.6, position: 2 },
+            { student_id: "k", name: "Kelechi Umeh", averages: [null, 44.1, 41], average: 42.6, position: 3 },
+            { student_id: "b", name: "Bola Ade", averages: [36.8, 40.1, 37.7], average: 38.2, position: 4 },
+          ],
+          subjects: [{ subject_id: "m", average: 62 }, { subject_id: "e", average: 65.1 }, { subject_id: "b", average: 36.4 }],
+        },
+      };
+      await page.reload();
+      await expect(page.getByTestId("tab-session")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("session-student")).toHaveCount(4);
+      await expect(page.getByTestId("session-student-line").nth(2)).toHaveText("Second 44.1 · Third 41.0 · joined in Second term");
+      await expect(page.getByTestId("session-average")).toHaveText("60.8%");
+      await expect(page.getByTestId("results-summary-session")).toHaveCount(3);
+      await expect(page.getByTestId("session-ends")).toContainText("Promoting students stays yours to do");
+      await page.screenshot({ path: `test-results/results-session-${scheme}-${width}.png`, fullPage: true });
+      vs = await axe(page);
+      expect(vs, describe("a class at the session's last term", vs)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.getByTestId("tab-term").click();
+      await expect(page.getByTestId("results-student-line").first()).toContainText("1st in the session");
+      vs = await axe(page);
+      expect(vs, describe("the third term's list", vs)).toEqual([]);
+      page_ = published;
+
       page_ = { ...base, state: "ready", uploads: [], may_approve: true, approve_blocked: "", may_publish: false, may_correct: false, may_head: true, approval: null, corrections: [] };
       await page.reload();
       await expect(page.getByTestId("check-lines")).toContainText("Basic Science: 4 of 4 failed");

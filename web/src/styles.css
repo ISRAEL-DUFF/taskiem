@@ -2858,6 +2858,7 @@ a.treat-went { text-decoration: underline; text-underline-offset: 2px; }
 /* Results: a score sheet's problems and what it will save (pages/SchoolResults.tsx). */
 .results-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .results-head h2 { margin: 0; }
+.results-tabs { margin: 4px 0 10px; }
 .notice.danger { background: color-mix(in srgb, var(--danger) 8%, var(--panel)); border-color: color-mix(in srgb, var(--danger) 28%, transparent); color: var(--danger); }
 .notice.ok strong { color: var(--ok); }
 table.sheet-problems { font-size: 14px; margin: 8px 0 12px; }

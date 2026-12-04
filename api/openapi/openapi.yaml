@@ -52080,6 +52080,8 @@ components:
                 type: ['number', 'null']
               position:
                 type: integer
+              tied:
+                type: boolean
               of:
                 type: integer
         traits:
@@ -52174,6 +52176,54 @@ components:
           items:
             $ref: '#/components/schemas/FamilyNotice'
           description: The held, the released and those nobody could be reached for
+    ClassSession:
+      type: object
+      description: A class's session at its last term (R8). A subject's session average is of the terms a student sat it; a student's is the average of their subjects'.
+      required: [terms, average, ranked, students, subjects]
+      properties:
+        terms:
+          type: array
+          items:
+            type: string
+        average:
+          type: ['number', 'null']
+          description: The students' session averages' average
+        ranked:
+          type: integer
+        students:
+          type: array
+          description: Ranked by session average when positions are shown, else in the class's order
+          items:
+            type: object
+            required: [student_id, name, averages, average]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              averages:
+                type: array
+                description: Each term's average; null for a term with none (not yet in the class)
+                items:
+                  type: ['number', 'null']
+              average:
+                type: ['number', 'null']
+              position:
+                type: integer
+              tied:
+                type: boolean
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [subject_id, average]
+            properties:
+              subject_id:
+                type: string
+                format: uuid
+              average:
+                type: ['number', 'null']
     FamiliesPlan:
       type: object
       required: [withhold, get, held, nobody, nobody_names]
@@ -52718,6 +52768,11 @@ components:
       - may_correct
       - may_head
       properties:
+        session:
+          description: The class's session at its last term (R8), for those who see the whole class; null at any other term.
+          oneOf:
+          - $ref: '#/components/schemas/ClassSession'
+          - type: 'null'
         families:
           description: What a published class's families were told (R7); null before, or for a teacher.
           oneOf:
