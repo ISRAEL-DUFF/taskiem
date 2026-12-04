@@ -42,7 +42,7 @@ import 'pin_pad.dart' show askPin, openPinSettings;
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
-import 'saved_smart.dart' show changeSmartPayment, pickSmartAccount, saveOrGroup, smartPartWords, whichAccountChoices;
+import 'saved_smart.dart' show PartChange, changeSmartPayment, pickSmartAccount, saveOrGroup, smartPartWords, whichAccountChoices;
 
 /// What a payment is for: the catalogue's words ("a delivery") and the
 /// server's (delivery).
@@ -1035,8 +1035,8 @@ class PaymentSheet extends StatefulWidget {
   final Payment payment;
 
   /// Prepared again to another account of its Smarto (Change): the new
-  /// payment, which the sheet now confirms.
-  final ValueChanged<Payment>? onChanged;
+  /// payment, which the sheet now confirms, and its card's words.
+  final ValueChanged<PartChange>? onChanged;
 
   /// An account typed or read for this payment: Save as a beneficiary is
   /// offered (on by default), saved once it is paid.
@@ -1166,7 +1166,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     try {
       final next = await changeSmartPayment(context, _auth, _p);
       if (next == null || !mounted) return;
-      _c.reset(next);
+      _c.reset(next.payment);
       unawaited(_c.look());
       widget.onChanged?.call(next);
     } finally {

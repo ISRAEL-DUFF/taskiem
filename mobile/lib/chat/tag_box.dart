@@ -421,7 +421,7 @@ class TagBox {
       share(s);
       return;
     }
-    final next = s.kind == 'saved' && body != null ? insertWords(v.text, q, caret < end ? end : caret, body) : insertTag(v.text, q, caret < end ? end : caret, s.name, kind: s.kind);
+    final next = s.kind == 'saved' && body != null ? insertWords(v.text, q, caret < end ? end : caret, body) : insertTag(v.text, q, caret < end ? end : caret, s.tagName, kind: s.kind);
     if (s.kind != 'taskiem' && (s.kind != 'saved' || (savedAsTags && body == null))) picked.add(s);
     _picking = true;
     text.value = TextEditingValue(text: next.text, selection: TextSelection.collapsed(offset: next.caret));

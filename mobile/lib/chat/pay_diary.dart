@@ -19,9 +19,8 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'cards.dart' show DiaryLine;
 import 'pay_many.dart' show BatchSheet, batchStatus;
-import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState, payFeeWords, purposeWords;
-import 'saved_smart.dart' show changeSmartPayment, smartPartWords;
-import 'words.dart' show naira;
+import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState;
+import 'saved_smart.dart' show PartChange, changeSmartPayment, smartPartWords;
 import 'payments_page.dart' show openPayment;
 
 /// A payment's (or a batch's) diary line, with how it stands now. Tapping
@@ -130,7 +129,7 @@ const _readyWords = {
 /// cancelled, how it stands. Taken from a Smarto, the account it took
 /// ("@adeyemi · GTB ••6789") with Change while it is to pay
 /// (docs/spec/saved-smart-objects.md §6.3): changed, the card follows the
-/// new payment.
+/// new payment, in the words the server wrote again for it.
 class PayReadyCard extends StatefulWidget {
   const PayReadyCard({super.key, required this.auth, required this.text, this.payment, this.status, this.onDone});
   final Auth auth;
@@ -148,16 +147,18 @@ class PayReadyCard extends StatefulWidget {
 }
 
 /// Payments changed from a card (Change), by the payment the card was
-/// written for: a card drawn again follows the new one until the chat
+/// written for, with the card's words the server wrote again (null when
+/// it did not): a card drawn again follows the new one until the chat
 /// reads its messages again (the server moves the card too).
-final _moved = ValueNotifier<Map<String, Payment>>(const {});
+final _moved = ValueNotifier<Map<String, PartChange>>(const {});
 
 class _PayReadyCardState extends State<PayReadyCard> {
   // The payment as read: its Smarto's account; once changed, the new one.
   late Payment? _p = _movedTo;
   bool _busy = false;
 
-  Payment? get _movedTo => widget.payment == null ? null : _moved.value[widget.payment];
+  PartChange? get _change => widget.payment == null ? null : _moved.value[widget.payment];
+  Payment? get _movedTo => _change?.payment;
   String? get _id => _movedTo?.id ?? widget.payment;
   String? get _status => _movedTo?.status ?? _p?.status ?? widget.status;
   bool get _open => _id != null && (_status == null || _status == 'prepared');
@@ -201,13 +202,15 @@ class _PayReadyCardState extends State<PayReadyCard> {
     }
   }
 
-  void _took(Payment p) {
+  void _took(PartChange c) {
     final was = widget.payment;
-    if (was != null) _moved.value = {..._moved.value, was: p};
-    if (mounted) setState(() => _p = p);
+    // Words not written again keep those it had (a change before this one's).
+    final words = c.cardText ?? _change?.cardText;
+    if (was != null) _moved.value = {..._moved.value, was: (payment: c.payment, cardText: words)};
+    if (mounted) setState(() => _p = c.payment);
   }
 
-  Future<void> _change() async {
+  Future<void> _changeAccount() async {
     final p = _p;
     if (p == null || _busy) return;
     setState(() => _busy = true);
@@ -222,19 +225,19 @@ class _PayReadyCardState extends State<PayReadyCard> {
   Future<void> _pay() async {
     final paid = await openPayment(context, widget.auth, _id!, onChanged: _took);
     if (paid == null) return;
-    if (_movedTo != null) _took(paid);
+    if (_movedTo != null) _took((payment: paid, cardText: null));
     if (mounted) setState(() => _p = paid);
     widget.onDone?.call();
   }
 
-  /// The card's words: as Taskiem wrote them, without the Smarto's account
-  /// (the line under them says it); written again here once the account
-  /// is not the one they name.
+  /// The card's words: as Taskiem wrote them, or once changed as the
+  /// server wrote them again for the new account (in the person's own
+  /// language), without the Smarto's account (the line under them says it).
   String _words(Payment? p) {
+    final text = _change?.cardText ?? widget.text;
     final s = p?.smart;
-    if (p == null || s == null) return widget.text;
-    if (!widget.text.contains(p.account)) return readyWords(p);
-    return widget.text.replaceFirst(RegExp(' · @${RegExp.escape(s.name)} [\\p{L}\\p{N} ]*', unicode: true), '');
+    if (s == null) return text;
+    return text.replaceFirst(RegExp(' · @${RegExp.escape(s.name)} [\\p{L}\\p{N} ]*', unicode: true), '');
   }
 
   @override
@@ -268,26 +271,12 @@ class _PayReadyCardState extends State<PayReadyCard> {
                       child: Text(smartPartWords(smart, p!.account), style: tkText(size: 13.5, weight: 600, lineHeight: 1.3, color: t.text)),
                     ),
                   ),
-                  if (open) TkTextButton(label: 'Change', semantics: 'Change the account for @${smart.name}', onTap: _busy ? null : () => unawaited(_change())),
+                  if (open) TkTextButton(label: 'Change', semantics: 'Change the account for @${smart.name}', onTap: _busy ? null : () => unawaited(_changeAccount())),
                 ],
               ),
       ),
     );
   }
-}
-
-/// A prepared payment's words, as Taskiem writes them on its card: who,
-/// the bank and the account masked, what for; the fee; what to look at.
-String readyWords(Payment p) {
-  final name = p.accountName is String ? (p.accountName as String).trim() : '';
-  final to = name.isEmpty || name.toLowerCase() == p.payee.toLowerCase() ? p.payee : '${p.payee} ($name)';
-  final what = purposeWords(p);
-  return [
-    'Ready to pay ${naira(p.amountKobo)} to $to, ${p.bankName} ${p.account}, for ${what[0].toLowerCase()}${what.substring(1)}.',
-    '${payFeeWords(p)}.',
-    if (p.firstPayment == true) 'First payment to this account.',
-    if (p.changedAccount == true) 'The account changed since they were last paid.',
-  ].join('\n');
 }
 
 class PayChatCard extends StatelessWidget {

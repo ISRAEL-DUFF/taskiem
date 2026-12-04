@@ -486,11 +486,17 @@ List<SavedPart>? whichAccountChoices(Object e) {
   }
 }
 
+/// A payment prepared again to another account of its Smarto (Change),
+/// and its chat card's words as the server wrote them again for it (null
+/// when it did not: the card keeps its words).
+typedef PartChange = ({Payment payment, String? cardText});
+
 /// Change on a payment taken from a Smarto: its accounts, the one taken
 /// ticked; another picked, the payment prepared again to it (a new
-/// payment; the first let go and its chat card moved). The new payment,
-/// or null when nothing changed.
-Future<Payment?> changeSmartPayment(BuildContext context, Auth auth, Payment p) async {
+/// payment; the first let go and its chat card moved). The new payment
+/// with its card's words as the server wrote them again (in the person's
+/// own language; null when it did not), or null when nothing changed.
+Future<PartChange?> changeSmartPayment(BuildContext context, Auth auth, Payment p) async {
   final smart = p.smart;
   if (smart == null) return null;
   final List<PaymentChoicesResponseChoicesItem> choices;
@@ -511,9 +517,10 @@ Future<Payment?> changeSmartPayment(BuildContext context, Auth auth, Payment p) 
   // chat's card drawn again).
   if (part == null || part.id == taken) return null;
   try {
-    final next = (await auth.api.changePaymentPart(id: p.id, body: ChangePaymentPartRequest(savedId: part.id))).payment;
+    final got = await auth.api.changePaymentPart(id: p.id, body: ChangePaymentPartRequest(savedId: part.id));
     if (context.mounted) showTkToast(context, 'Now to ${part.hint.isEmpty ? part.label : part.hint}');
-    return next;
+    final words = got.cardText?.trim() ?? '';
+    return (payment: got.payment, cardText: words.isEmpty ? null : words);
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, sayFailure(e), error: true);
     return null;

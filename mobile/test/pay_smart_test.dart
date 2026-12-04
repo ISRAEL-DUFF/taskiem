@@ -1,10 +1,12 @@
 // Paying a Smarto (docs/spec/saved-smart-objects.md §6.2, §6.3, §12): the
 // chat's pay card says which of its accounts was taken ("@adeyemi · GTB
 // ••6789") with Change, which lists them and prepares the payment again to
-// the one picked, the card following the new payment; the Pay sheet asks
-// which account on a 409 which_account and pays the one picked by its own
-// name; and the "@" picker opens a Smarto's parts, each taken by its own
-// @name. Pictured light and dark.
+// the one picked, the card following the new payment in the words the
+// server wrote again for it (in the person's language); the Pay sheet asks
+// which account on a 409 which_account (a sheet as tall as its rows) and
+// pays the one picked by its own name; and the "@" picker opens a Smarto's
+// parts, each written as the Smarto's name and its label ("@adeyemi opay").
+// Pictured light and dark.
 
 import 'dart:convert';
 
@@ -187,7 +189,11 @@ void main() {
         {'part': _parts[1], 'taken': false},
       ],
     };
-    api.routes['POST /v1/payments/p1/change'] = (_) => {'payment': smartPayment('p2', label: 'Opay', bank: 'Opay', account: '••5485', savedId: 'a2')};
+    // The card's words written again by the server, in the person's own language.
+    api.routes['POST /v1/payments/p1/change'] = (_) => {
+      'payment': smartPayment('p2', label: 'Opay', bank: 'Opay', account: '••5485', savedId: 'a2'),
+      'card_text': 'Ó ti ṣetán láti san ₦20,000 fún Adeyemi (ADEYEMI BOLA) · @adeyemi Opay, Opay ••5485, fún other.\nOwó ìsanwó yóò hàn lẹ́yìn ìsanwó.',
+    };
     api.routes['GET /v1/payments/p2'] = (_) => {'payment': smartPayment('p2', label: 'Opay', bank: 'Opay', account: '••5485', savedId: 'a2')};
     await openTaskiem(t, api, say: 'send 20k to @adeyemi');
 
@@ -217,7 +223,11 @@ void main() {
     // The card follows the new payment: its account, and Check and pay opens it.
     expect(find.text('@adeyemi · Opay ••5485'), findsOneWidget);
     expect(find.text('@adeyemi · GTB ••6789'), findsNothing);
-    expect(find.textContaining('Opay ••5485, for other.'), findsOneWidget);
+    // In the server's words (not written again here in English), without
+    // the account the line under them says.
+    expect(find.textContaining('Ó ti ṣetán láti san ₦20,000 fún Adeyemi (ADEYEMI BOLA), Opay ••5485, fún other.'), findsOneWidget);
+    expect(find.textContaining('Ready to pay ₦20,000'), findsNothing);
+    expect(find.textContaining('· @adeyemi Opay'), findsNothing);
     await snap(t, 'card-changed');
     await press(t, find.bySemanticsLabel('Check and pay'));
     expect(api.sent('GET', '/v1/payments/p2'), isNotEmpty);
@@ -226,6 +236,15 @@ void main() {
     expect(find.text('@adeyemi · Opay ••5485'), findsWidgets);
     expect(find.bySemanticsLabel('Change the account for @adeyemi'), findsWidgets);
     await snap(t, 'confirm-from-card');
+    await drain(t);
+
+    // A card drawn again for the first payment (before the chat reads its
+    // messages again) follows: the new account, in the new words.
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayReadyCard(auth: api.auth(), text: 'Ready to pay ₦20,000 to Adeyemi (ADEYEMI BOLA) · @adeyemi GTB, Guaranty Trust Bank ••6789, for other.', payment: 'p1', status: 'prepared')));
+    await settle(t);
+    expect(find.text('@adeyemi · Opay ••5485'), findsOneWidget);
+    expect(find.textContaining('fún Adeyemi (ADEYEMI BOLA), Opay ••5485'), findsOneWidget);
+    expect(find.textContaining('••6789'), findsNothing);
     await drain(t);
   });
 
@@ -287,7 +306,7 @@ void main() {
     expect(find.text('Not ready to pay'), findsNothing);
   });
 
-  testWidgets('the “@” picker: a Smarto with its parts’ labels and “›”, a part picked by its own @name', (t) async {
+  testWidgets('the “@” picker: a Smarto with its parts’ labels and “›”, a part picked as the Smarto’s name and its label', (t) async {
     final api = _Api();
     final parts = [part(gtb(), 'GTB'), part(opay(), 'Opay', main: false), part(mtn(), 'MTN')];
     api.routes['GET /v1/me/saved'] = (_) => {'saved': <Object>[], 'limit': 200};
@@ -304,8 +323,11 @@ void main() {
     expect(find.bySemanticsLabel('Hide the parts of @adeyemi'), findsOneWidget);
     expect(find.textContaining('Opay · Opay ••5485'), findsOneWidget);
     expect(find.textContaining('GTB · GTBank ••6789 · Main'), findsOneWidget);
+    // Each part as a pick writes it: the Smarto's name and its label.
+    expect(find.text('adeyemi opay'), findsOneWidget);
+    expect(find.text('adeyemi-opay'), findsOneWidget); // its own row, as saved
     await snap(t, 'picker-parts');
     await press(t, find.textContaining('Opay · Opay ••5485'));
-    expect(t.widget<EditableText>(box).controller.text, 'send 20k to @adeyemi-opay ');
+    expect(t.widget<EditableText>(box).controller.text, 'send 20k to @adeyemi opay ');
   });
 }

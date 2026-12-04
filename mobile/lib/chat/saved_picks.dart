@@ -109,8 +109,9 @@ List<TagSuggestion> savedTags(List<SavedObject> mine, List<SavedObject> business
 }
 
 /// A Smarto's part as the picker offers it, opened under the Smarto: its
-/// label and masked hint, Main on the main one; picked, its own @name
-/// ("@adeyemi-opay"), which the server reads as that part.
+/// label and masked hint, Main on the main one; picked, the Smarto's
+/// @name and its label ("@adeyemi opay"), which the server reads as that
+/// part.
 TagSuggestion partTag(TagSuggestion smart, SavedPart p) => TagSuggestion(
   kind: 'saved',
   id: p.id,
@@ -121,6 +122,7 @@ TagSuggestion partTag(TagSuggestion smart, SavedPart p) => TagSuggestion(
   savedOwner: smart.savedOwner,
   savedSensitive: p.kind == 'bank_account',
   partOf: smart.name,
+  partLabel: p.label,
 );
 
 /// saved.MakeCard's rule (an account's number, a person's phone or email,

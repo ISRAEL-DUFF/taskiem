@@ -350,6 +350,9 @@ void main() {
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(api.sent('PUT', '/v1/staff/U2/payrolla').single, {'employee_id': 'e-1'});
+    // The toast gone first: the sheet is as tall as its rows, at the foot
+    // where the toast stands.
+    await t.pump(const Duration(seconds: 5));
 
     await t.tap(find.text('Choose'));
     await settle(t);

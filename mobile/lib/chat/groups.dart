@@ -138,7 +138,8 @@ String? groupPhotoPath(Object? photo) => personPhotoPath(photo);
 // --- one of a few choices, in the app's look ---
 
 /// One of [choices] (value, words, a line under), the one on now ticked;
-/// null when put away. With [icon], each row has that icon in place of a
+/// null when put away. The sheet is as tall as its rows (up to a full
+/// sheet), and full with [searchHint]. With [icon], each row has that icon in place of a
 /// tick: things to take one of (a saved person), not a setting. [status]
 /// a short word on a choice's right, by its value (Main).
 Future<String?> pickOneOf(
@@ -212,9 +213,14 @@ class _PickOneState extends State<_PickOne> {
       for (final c in widget.choices)
         if (c.$1 == widget.value || choiceMatches(c.$2, _q.text)) c,
     ];
+    // A few choices: as tall as they are; with a search (a long list,
+    // banks) full, so it does not jump as the list narrows.
+    final fit = widget.searchHint == null;
     return TkSheet(
       title: widget.title,
+      fit: fit,
       body: ListView(
+        shrinkWrap: fit,
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
         children: [
           if (widget.searchHint != null) TkSearchBox(controller: _q, hint: widget.searchHint!, margin: const EdgeInsets.only(bottom: 12)),

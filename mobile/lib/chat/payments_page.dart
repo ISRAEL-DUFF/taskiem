@@ -31,6 +31,7 @@ import 'invoices_page.dart' show shortDay;
 import 'pay_many.dart';
 import 'pay_sheet.dart';
 import 'payroll_page.dart' show maySeePayroll, openPayroll;
+import 'saved_smart.dart' show PartChange;
 import 'team_pages.dart' show staffRoles;
 import 'words.dart' show naira;
 
@@ -47,8 +48,8 @@ String payLimitWords(PayLimit? l) {
 
 /// Opens one payment by its id over [context], as a link does; true once
 /// it was read. [onChanged]: the payment prepared again to another
-/// account of its Smarto (Change), in its place.
-Future<Payment?> openPayment(BuildContext context, Auth auth, String id, {ValueChanged<Payment>? onChanged}) async {
+/// account of its Smarto (Change), in its place, with its card's words.
+Future<Payment?> openPayment(BuildContext context, Auth auth, String id, {ValueChanged<PartChange>? onChanged}) async {
   final Payment p;
   try {
     p = (await auth.api.getPayment(id: id)).payment;
