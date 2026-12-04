@@ -9827,7 +9827,7 @@
       "reviewed": false
     },
     "wa.smart.none_account": {
-      "text": "@{name} no get bank account wey you save.",
+      "text": "@{name} no get account wey you save. Send the account details, or pay account number instead.",
       "reviewed": false
     },
     "wa.smart.none_phone": {
@@ -9835,7 +9835,7 @@
       "reviewed": false
     },
     "wa.smart.none_place": {
-      "text": "@{name} no get address wey you save.",
+      "text": "@{name} no get address wey you save. Where e go go?",
       "reviewed": false
     },
     "wa.smart.none_person": {
@@ -9888,6 +9888,57 @@
     },
     "wa.smart.kept": {
       "text": "@{name} go stay as e be.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Which account for @{name}?\n{list}\n\nReply with the number, the bank or the last numbers.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Which phone for @{name}?\n{list}\n\nReply with the number, the network or the last numbers.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Which address for @{name}?\n{list}\n\nReply with the number or im name.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Which one of @{name} details?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Which one for @{name}?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "account",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.smart.kind_phone": {
+      "text": "phone",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.smart.kind_place": {
+      "text": "address",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.smart.main_offer": {
+      "text": "You don choose {label} for @{name} two times. Make I set am as @{name} main {what}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} na @{name} main one now.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "E go stay as e be.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Na only person wey dey manage the business saved things fit change that one.",
       "reviewed": false
     }
   }

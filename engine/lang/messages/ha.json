@@ -9559,7 +9559,7 @@
       "reviewed": false
     },
     "wa.smart.none_account": {
-      "text": "@{name} ba shi da asusun banki da aka ajiye.",
+      "text": "@{name} ba shi da asusu da aka ajiye. Aika bayanan asusun, ko ku biya lambar asusu maimakon haka.",
       "reviewed": false
     },
     "wa.smart.none_phone": {
@@ -9567,7 +9567,7 @@
       "reviewed": false
     },
     "wa.smart.none_place": {
-      "text": "@{name} ba shi da adireshi da aka ajiye.",
+      "text": "@{name} ba shi da adireshi da aka ajiye. Ina zai je?",
       "reviewed": false
     },
     "wa.smart.none_person": {
@@ -9620,6 +9620,54 @@
     },
     "wa.smart.kept": {
       "text": "@{name} zai zauna yadda yake.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Wane asusu ne na @{name}?\n{list}\n\nAmsa da lambar, bankin ko lambobin ƙarshe.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Wace waya ce ta @{name}?\n{list}\n\nAmsa da lambar, kamfanin waya ko lambobin ƙarshe.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Wane adireshi ne na @{name}?\n{list}\n\nAmsa da lambar ko sunansa.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Wanne daga cikin bayanan @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Wanne daga cikin @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "asusu",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "waya",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "adireshi",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "Kun zaɓi {label} don @{name} sau biyu. A mayar da shi babban {what} na @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} shi ne babba na @{name} yanzu.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "An bar shi yadda yake.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Wanda ke kula da abubuwan da kasuwancin ya ajiye ne kaɗai zai iya canza hakan.",
       "reviewed": false
     }
   }

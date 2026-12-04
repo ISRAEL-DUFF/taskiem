@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -386,4 +387,358 @@ func (s *Server) waNameBackReply(ctx context.Context, c *chat, cmd string) error
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.smart.named_back", "name", nb.Name, "part", nb.PartName))
+}
+
+// --- which part, in the chat ---
+
+// chatSmartPick is a command waiting for which part of a Smarto: the
+// command (as saved_pick.go keeps it, read again with the answer), whose
+// the Smarto is, and the parts offered, in their order.
+type chatSmartPick struct {
+	Pick    chatSavedPick `json:"pick"`
+	Mine    bool          `json:"mine"`
+	Name    string        `json:"name"`
+	Choices []smartChoice `json:"choices"`
+}
+
+// smartChoice is a part offered: its id, label and the digits it ends
+// with, to be answered by number, label or digits.
+type smartChoice struct {
+	ID     uuid.UUID `json:"id"`
+	Label  string    `json:"label"`
+	Digits string    `json:"digits,omitempty"`
+}
+
+// smartFor is the part of a Smarto found in the chat that a command needs
+// (f itself when it is no Smarto); ok false when the chat was asked which
+// (a numbered list; the command is read again with the answer) or told it
+// has none. A person's address, for a place, is taken as a place. A part
+// chosen that is not the main one, twice, is offered as the main one.
+func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, words string, pick chatSavedPick) (savedFound, bool, error) {
+	if f.row.Kind != saved.KindSmart {
+		if need == saved.NeedPlace {
+			f.row = personAsPlace(f.row)
+		}
+		return f, true, nil
+	}
+	o := savedOwner{person: c.p.UserID, by: c.p.UserID}
+	if !f.mine {
+		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+	}
+	var x savedRow
+	var by string
+	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		var err error
+		if c.smartChoice != uuid.Nil {
+			// The part answered: one of this Smarto's.
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM saved_parts WHERE smart_id = $1 AND part_id = $2`, f.row.ID, c.smartChoice).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				x, err = savedRowTx(ctx, tx, o, c.smartChoice, false)
+				by = "said"
+				return err
+			}
+		}
+		x, by, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words})
+		return err
+	})
+	var which errSmartWhich
+	var none errSmartNone
+	switch {
+	case errors.As(err, &which):
+		return f, false, s.askSmartPart(ctx, c, f, which, pick)
+	case errors.As(err, &none):
+		return f, false, c.say(ctx, s, c.t("wa.smart.none_"+none.need, "name", none.name))
+	}
+	if err != nil {
+		return f, false, err
+	}
+	if by == "said" {
+		if err := s.smartPicked(ctx, c, o, f.row, x); err != nil {
+			return f, false, err
+		}
+	}
+	if need == saved.NeedPlace {
+		x = personAsPlace(x)
+		// One detail from another part (§6.2): a place with no phone
+		// takes the Smarto's phone, for the rider.
+		if v, _ := x.Details["phone"].(string); v == "" {
+			if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+				ph, err := smartPartTx(ctx, tx, o, f.row, saved.NeedPhone, "")
+				if err == nil {
+					d := map[string]any{}
+					for k, v := range x.Details {
+						d[k] = v
+					}
+					d["phone"], _ = ph.Details["phone"].(string)
+					if d["phone"] == "" {
+						d["phone"], _ = ph.Details["number"].(string)
+					}
+					x.Details = d
+				}
+				return nil
+			}); err != nil {
+				return f, false, err
+			}
+		}
+	}
+	return savedFound{x, f.mine}, true, nil
+}
+
+// personAsPlace is a person with an address as a place to deliver to: the
+// address, and the person's phone for the rider.
+func personAsPlace(x savedRow) savedRow {
+	str := func(k string) string { v, _ := x.Details[k].(string); return v }
+	if x.Kind == saved.KindPerson && str("address") != "" {
+		x.Kind, x.Details = saved.KindPlace, map[string]any{"line": str("address"), "phone": str("phone")}
+	}
+	return x
+}
+
+// askSmartPart asks which part, as a numbered list: "1. GTB ••6789
+// (main)", answered "2", "opay" or "5485".
+func (s *Server) askSmartPart(ctx context.Context, c *chat, f savedFound, which errSmartWhich, pick chatSavedPick) error {
+	sp := &chatSmartPick{Pick: pick, Mine: f.mine, Name: which.name}
+	lines := make([]string, 0, len(which.rows))
+	for i, p := range which.rows {
+		line := strconv.Itoa(i+1) + ". " + p.view.Label + ": " + p.chatHint()
+		if p.view.Main {
+			line += " " + c.t("wa.smart.main")
+		}
+		lines = append(lines, line)
+		str := func(k string) string { v, _ := p.details[k].(string); return v }
+		d := str("last4")
+		if d == "" {
+			d = smartLast4(str("phone"))
+		}
+		sp.Choices = append(sp.Choices, smartChoice{ID: p.view.ID, Label: p.view.Label, Digits: d})
+	}
+	if err := s.saveSession(ctx, c, stateCollecting, chatData{SmartPick: sp}, waPendingTTL); err != nil {
+		return err
+	}
+	what := map[string]string{saved.NeedAccount: "wa.smart.which_account", saved.NeedPhone: "wa.smart.which_phone",
+		saved.NeedPlace: "wa.smart.which_place", saved.NeedPerson: "wa.smart.which_person"}[which.need]
+	if what == "" {
+		what = "wa.smart.which_part"
+	}
+	return c.say(ctx, s, c.t(what, "name", which.name, "list", strings.Join(lines, "\n")))
+}
+
+func smartLast4(s string) string {
+	var d []byte
+	for i := 0; i < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' {
+			d = append(d, s[i])
+		}
+	}
+	if len(d) < 4 {
+		return ""
+	}
+	return string(d[len(d)-4:])
+}
+
+// waSmartPickReply reads which part ("2", "opay", "5485") and does the
+// waiting command with it; false when the reply is none of them, which
+// lets the command go and is read as a new message.
+func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (bool, error) {
+	sp := *c.data.SmartPick
+	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+		return true, err
+	}
+	c.state, c.data = stateIdle, chatData{}
+	answer := strings.ToLower(strings.Trim(cmd, " .)"))
+	var got []smartChoice
+	if n, err := strconv.Atoi(answer); err == nil && n >= 1 && n <= len(sp.Choices) && len(answer) < 3 {
+		got = []smartChoice{sp.Choices[n-1]}
+	} else {
+		for _, ch := range sp.Choices {
+			l := strings.ToLower(ch.Label)
+			if answer == l || strings.Contains(" "+answer+" ", " "+l+" ") || ch.Digits != "" && strings.HasSuffix(answer, ch.Digits) && len(answer) >= 4 {
+				got = append(got, ch)
+			}
+		}
+	}
+	if len(got) != 1 {
+		return false, nil
+	}
+	c.smartChoice = got[0].ID
+	c.savedChoice = "business"
+	if sp.Mine {
+		c.savedChoice = "mine"
+	}
+	switch sp.Pick.Kind {
+	case "pay":
+		return s.waPayCommand(ctx, c, sp.Pick.Text)
+	case "invoice":
+		return true, s.waInvoiceStart(ctx, c, "@"+sp.Pick.Name, sp.Pick.Kobo, sp.Pick.What, true)
+	case "deliver":
+		return s.waDeliverToSaved(ctx, c, sp.Pick.Text)
+	case "remind":
+		return s.waSavedReminders(ctx, c, sp.Pick.Text)
+	case "share":
+		return s.waShareSaved(ctx, c, sp.Pick.Text)
+	case "order":
+		return s.waMentionOrder(ctx, c, sp.Pick.Text)
+	case "question":
+		return s.waSavedQuestion(ctx, c, sp.Pick.Text)
+	}
+	return false, nil
+}
+
+// smartPicked counts a part chosen that is not the main one of its kind;
+// the second time, making it the main one is offered, once, after the
+// command (smartMainOffer).
+func (s *Server) smartPicked(ctx context.Context, c *chat, o savedOwner, smart, part savedRow) error {
+	return s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		var picks int
+		var label string
+		err := tx.QueryRow(ctx, `UPDATE saved_parts SET picks = picks + 1 WHERE smart_id = $1 AND part_id = $2 AND NOT main AND NOT offered
+			RETURNING picks, label`, smart.ID, part.ID).Scan(&picks, &label)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && picks < 2 {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE saved_parts SET offered = true WHERE smart_id = $1 AND part_id = $2`, smart.ID, part.ID); err != nil {
+			return err
+		}
+		c.mainOffer = &smartMainOffer{Smart: smart.ID, Part: part.ID, Name: smart.Name, Label: label, Mine: o.mine(), Kind: part.Kind}
+		return nil
+	})
+}
+
+// smartMainOffer is making a part the main one of its kind, offered once
+// after the command that chose it.
+type smartMainOffer struct {
+	Smart, Part uuid.UUID
+	Name, Label string
+	Kind        string
+	Mine        bool
+}
+
+// smartMainPrefix starts the offer's buttons: smain:yes:<smart>:<part>:<m|b>.
+const smartMainPrefix = "smain:"
+
+// sayMainOffer says the offer, its answer carried by its buttons.
+func (s *Server) sayMainOffer(ctx context.Context, c *chat, m *smartMainOffer) error {
+	whose := "b"
+	if m.Mine {
+		whose = "m"
+	}
+	tail := m.Smart.String() + ":" + m.Part.String() + ":" + whose
+	what := c.t("wa.smart.kind_" + map[string]string{saved.KindBankAccount: "account", saved.KindPerson: "phone", saved.KindPlace: "place"}[m.Kind])
+	return c.say(ctx, s, c.t("wa.smart.main_offer", "label", m.Label, "name", m.Name, "what", what),
+		whatsapp.Button{ID: smartMainPrefix + "yes:" + tail, Title: c.t("button.yes")},
+		whatsapp.Button{ID: smartMainPrefix + "no:" + tail, Title: c.t("button.no")})
+}
+
+// waSmartMainReply answers the offer's buttons; false when reply is none.
+func (s *Server) waSmartMainReply(ctx context.Context, c *chat, reply string) (bool, error) {
+	rest, ok := strings.CutPrefix(reply, smartMainPrefix)
+	if !ok {
+		return false, nil
+	}
+	f := strings.Split(rest, ":")
+	if len(f) != 4 {
+		return true, nil
+	}
+	if f[0] != "yes" {
+		return true, c.say(ctx, s, c.t("wa.smart.main_kept"))
+	}
+	smart, err1 := uuid.Parse(f[1])
+	part, err2 := uuid.Parse(f[2])
+	if err1 != nil || err2 != nil {
+		return true, nil //nolint:nilerr // a button not ours to read: nothing to do
+	}
+	o := s.chatSavedOwner(c, f[3] == "b")
+	if f[3] == "b" && !c.p.Can(PermSavedManage) {
+		return true, c.say(ctx, s, c.t("wa.smart.main_not_yours"))
+	}
+	var name, label string
+	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		x, err := savedRowTx(ctx, tx, o, smart, true)
+		if err != nil {
+			return err
+		}
+		name = x.Name
+		ps, err := partsOfTx(ctx, tx, []uuid.UUID{smart})
+		if err != nil {
+			return err
+		}
+		var kind string
+		for _, p := range ps[smart] {
+			if p.view.ID == part {
+				kind, label = p.view.Kind, p.view.Label
+			}
+		}
+		if kind == "" {
+			return pgx.ErrNoRows
+		}
+		var in []savedPartIn
+		for _, p := range ps[smart] {
+			l, m := p.view.Label, p.view.Main
+			if p.view.Kind == kind {
+				m = p.view.ID == part
+			}
+			in = append(in, savedPartIn{ID: p.view.ID, Label: &l, Main: &m})
+		}
+		if err := setPartsTx(ctx, tx, o, smart, in); err != nil {
+			return err
+		}
+		return savedEventBy(ctx, tx, savedWho{p: c.p, where: c.ch.Name()}, o, smart, "changed", map[string]any{"name": x.Name, "main": label})
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, c.say(ctx, s, c.t("wa.smart.main_kept"))
+	}
+	if err != nil {
+		return true, err
+	}
+	return true, c.say(ctx, s, c.t("wa.smart.main_made", "label", label, "name", name))
+}
+
+// smartPayee is the account part a payment in words takes from a Smarto.
+type smartPayee struct {
+	row   savedRow
+	mine  bool
+	smart *uuid.UUID
+}
+
+// payeeSmartPart settles a payee that is a Smarto: the business's first,
+// as payments look (an owner's own after); ok when it was one and its
+// account is taken, done when the chat was asked which or told it has
+// none.
+func (s *Server) payeeSmartPart(ctx context.Context, c *chat, payee, text string, owner bool) (smartPayee, bool, bool, error) {
+	name, err := saved.Name(payee)
+	if err != nil {
+		return smartPayee{}, false, false, nil //nolint:nilerr // not a name: paid as it is
+	}
+	got, err := s.savedFind(ctx, c, name)
+	if err != nil {
+		return smartPayee{}, false, false, err
+	}
+	var f *savedFound
+	for i := range got {
+		if !got[i].mine {
+			f = &got[i]
+		}
+	}
+	if f == nil && owner {
+		for i := range got {
+			if got[i].mine {
+				f = &got[i]
+			}
+		}
+	}
+	if f == nil || f.row.Kind != saved.KindSmart {
+		return smartPayee{}, false, false, nil
+	}
+	one, ok, err := s.smartFor(ctx, c, *f, saved.NeedAccount, text, chatSavedPick{Kind: "pay", Text: text, Name: name})
+	if !ok || err != nil {
+		return smartPayee{}, false, true, err
+	}
+	id := f.row.ID
+	return smartPayee{row: one.row, mine: one.mine, smart: &id}, true, false, nil
 }

@@ -113,6 +113,7 @@ func smartHint(labels []string) string {
 // said; errSmartNone one with none.
 type errSmartWhich struct {
 	name    string
+	need    string
 	choices []savedPartView
 	rows    []partRow
 }
@@ -137,21 +138,30 @@ func savedNamedTx(ctx context.Context, tx pgx.Tx, o savedOwner, name, need, word
 
 // smartPartTx is the part of Smarto x a request needs.
 func smartPartTx(ctx context.Context, tx pgx.Tx, o savedOwner, x savedRow, need, words string) (savedRow, error) {
+	row, _, err := smartPickTx(ctx, tx, o, x, saved.Ask{Need: need, Words: words})
+	return row, err
+}
+
+// smartPickTx is the part of Smarto x a request asks for, and how it was
+// taken (saved.Picked.By).
+func smartPickTx(ctx context.Context, tx pgx.Tx, o savedOwner, x savedRow, a saved.Ask) (savedRow, string, error) {
 	parts, err := partsOfTx(ctx, tx, []uuid.UUID{x.ID})
 	if err != nil {
-		return savedRow{}, err
+		return savedRow{}, "", err
 	}
 	var ps []saved.Part
 	for _, p := range parts[x.ID] {
 		ps = append(ps, p.enginePart())
 	}
-	got := saved.Pick(ps, need, words)
+	a.Name = x.Name
+	got := saved.PickFor(ps, a)
 	switch {
 	case got.Part != nil:
 		id, _ := uuid.Parse(got.Part.ID)
-		return savedRowTx(ctx, tx, o, id, false)
+		row, err := savedRowTx(ctx, tx, o, id, false)
+		return row, got.By, err
 	case len(got.Choices) > 0:
-		e := errSmartWhich{name: x.Name}
+		e := errSmartWhich{name: x.Name, need: a.Need}
 		for _, c := range got.Choices {
 			for _, p := range parts[x.ID] {
 				if p.view.ID.String() == c.ID {
@@ -160,9 +170,9 @@ func smartPartTx(ctx context.Context, tx pgx.Tx, o savedOwner, x savedRow, need,
 				}
 			}
 		}
-		return savedRow{}, e
+		return savedRow{}, "", e
 	}
-	return savedRow{}, errSmartNone{name: x.Name, need: need}
+	return savedRow{}, "", errSmartNone{name: x.Name, need: a.Need}
 }
 
 // smartWords are a Smarto lookup's refusals in words, for the chat.
@@ -607,8 +617,17 @@ func newDetails(in savedIn) map[string]any {
 // partName is a part's own name in a Smarto: the Smarto's, then its label
 // ("adeyemi-gtb"), cut to a name's length.
 func partName(name, label string) string {
-	n := name + "-" + saved.LabelName(label)
-	if saved.LabelName(label) == "" {
+	ln := saved.LabelName(label)
+	// "Adeyemi's shop" under @adeyemi: @adeyemi-shop, not
+	// @adeyemi-adeyemi-s-shop.
+	for _, p := range []string{name + "-s-", name + "-"} {
+		if strings.HasPrefix(ln, p) && len(ln) > len(p) {
+			ln = ln[len(p):]
+			break
+		}
+	}
+	n := name + "-" + ln
+	if ln == "" {
 		n = name + "-part"
 	}
 	if len(n) > 32 {
@@ -816,48 +835,6 @@ func (s *Server) changeSmart(w http.ResponseWriter, r *http.Request, o savedOwne
 	writeJSON(w, http.StatusOK, map[string]any{"saved": v[0]})
 }
 
-// --- in the chat ---
-
-// smartFor is the part of a Smarto found in the chat that a command
-// needs (f itself when it is no Smarto); ok false when the chat was told
-// which to say, or that it has none. A person's address, for a place,
-// is taken as a place.
-func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, words string) (savedFound, bool, error) {
-	if f.row.Kind != saved.KindSmart {
-		return f, true, nil
-	}
-	o := savedOwner{person: c.p.UserID, by: c.p.UserID}
-	if !f.mine {
-		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
-	}
-	var x savedRow
-	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
-		var err error
-		x, err = smartPartTx(ctx, tx, o, f.row, need, words)
-		return err
-	})
-	var which errSmartWhich
-	var none errSmartNone
-	switch {
-	case errors.As(err, &which):
-		var names []string
-		for _, p := range which.rows {
-			names = append(names, "@"+p.view.Name+" ("+p.view.Label+", "+p.chatHint()+")")
-		}
-		return f, false, c.say(ctx, s, c.t("wa.smart.which", "name", which.name, "parts", strings.Join(names, ", ")))
-	case errors.As(err, &none):
-		return f, false, c.say(ctx, s, c.t("wa.smart.none_"+none.need, "name", none.name))
-	}
-	if err != nil {
-		return f, false, err
-	}
-	if need == saved.NeedPlace && x.Kind == saved.KindPerson {
-		str := func(k string) string { v, _ := x.Details[k].(string); return v }
-		x.Kind, x.Details = saved.KindPlace, map[string]any{"line": str("address"), "phone": str("phone")}
-	}
-	return savedFound{x, f.mine}, true, nil
-}
-
 // smartRunFields are what a workflow reads of a Smarto: the main part of
 // each kind's fields, read at each run (settled 6), the first kind to
 // give a field keeping it; its own name, title and kind. A field none of
@@ -908,4 +885,36 @@ func (p partRow) chatHint() string {
 		return p.view.Label
 	}
 	return c.MaskedHint(p.view.Kind)
+}
+
+// smartLabelTx is the Smarto a payment's account was taken from, with
+// that part's label.
+func smartLabelTx(ctx context.Context, tx pgx.Tx, smart uuid.UUID, name string, part uuid.UUID) (*paymentSmart, error) {
+	ps := &paymentSmart{ID: smart, Name: name}
+	err := tx.QueryRow(ctx, `SELECT label FROM saved_parts WHERE smart_id = $1 AND part_id = $2`, smart, part).Scan(&ps.Label)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ps, nil
+	}
+	return ps, err
+}
+
+func (p payeeAccount) smartID() *uuid.UUID {
+	if p.smart == nil {
+		return nil
+	}
+	return &p.smart.ID
+}
+
+func (p payeeAccount) smartName() string {
+	if p.smart == nil {
+		return ""
+	}
+	return p.smart.Name
+}
+
+func (p payeeAccount) smartLabel() string {
+	if p.smart == nil {
+		return ""
+	}
+	return p.smart.Label
 }

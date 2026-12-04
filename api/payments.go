@@ -81,6 +81,8 @@ func (s *Server) paymentRoutes(r chi.Router) {
 	r.With(pay).Get("/payments/{id}", s.getPayment)
 	r.With(pay, s.tenantWide).Post("/payments/{id}/confirm", s.confirmPayment)
 	r.With(pay, s.tenantWide).Post("/payments/{id}/cancel", s.cancelPayment)
+	r.With(pay).Get("/payments/{id}/choices", s.paymentChoices)
+	r.With(pay, s.tenantWide).Post("/payments/{id}/change", s.changePaymentPart)
 	r.With(pay).Get("/pay-limits", s.getPayLimits)
 	r.With(pay, s.tenantWide).Put("/pay-limits/{role}", s.putPayLimit)
 	// Collecting from several messages: the person's own list (pay_collect.go).
@@ -125,6 +127,9 @@ type payment struct {
 	// still waits for their own OK, which did not reach it: confirming it
 	// again gives it.
 	AwaitsYourOK bool `json:"awaits_your_ok"`
+	// Smart: the Smarto its account was taken from, and that part's label
+	// ("Adeyemi · GTB"); Change offers its other accounts.
+	Smart *paymentSmart `json:"smart,omitempty"`
 
 	bankCode string
 	sealed   map[string]any
@@ -168,15 +173,20 @@ type payment struct {
 
 const paymentCols = `id, saved_id, personal, payee_title, bank_name, last4, account_name, amount_kobo, purpose, purpose_note, note, first_payment,
 	changed_account, needs_ok, status, reason, fee_kobo, run_id, started_from, prepared_by, confirmed_by, created_at, confirmed_at, finished_at, bank_code, account_sealed, rider_id, batch_id, staff_id, provider_channel,
-	fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, payout_ref, payee_told, refund_order`
+	fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, payout_ref, payee_told, refund_order, smart_id, smart_name, smart_label`
 
 func scanPayment(r pgx.Row) (payment, error) {
 	var x payment
-	var last4 string
+	var last4, smartName, smartLabel string
+	var smartID *uuid.UUID
 	err := r.Scan(&x.ID, &x.SavedID, &x.Personal, &x.Payee, &x.BankName, &last4, &x.AccountName, &x.AmountKobo, &x.Purpose, &x.PurposeNote, &x.Note,
 		&x.FirstPayment, &x.ChangedAccount, &x.NeedsOK, &x.Status, &x.Reason, &x.FeeKobo, &x.RunID, &x.StartedFrom, &x.PreparedBy, &x.ConfirmedBy,
 		&x.CreatedAt, &x.ConfirmedAt, &x.FinishedAt, &x.bankCode, &x.sealed, &x.RiderID, &x.BatchID, &x.StaffID, &x.provider,
-		&x.FeeQuoteKobo, &x.Route, &x.toWallet, &x.TellPayee, &x.SendReceipt, &x.diaryWhere, &x.payoutRef, &x.payeeTold, &x.RefundOrder)
+		&x.FeeQuoteKobo, &x.Route, &x.toWallet, &x.TellPayee, &x.SendReceipt, &x.diaryWhere, &x.payoutRef, &x.payeeTold, &x.RefundOrder,
+		&smartID, &smartName, &smartLabel)
+	if smartID != nil {
+		x.Smart = &paymentSmart{ID: *smartID, Name: smartName, Label: smartLabel}
+	}
 	x.Account = "••" + last4
 	x.MayTell = payeeReachable(x)
 	return x, err
@@ -191,7 +201,10 @@ type payIn struct {
 	// PayeeWords are what was said with a Smarto's @name ("@adeyemi opay",
 	// "ending 5485"), to take the account it means (saved.Pick).
 	PayeeWords string `json:"payee_words"`
-	Mine       bool   `json:"mine"`
+	// smartOf: the Smarto SavedID is to be one of the accounts of (a
+	// payment's Change).
+	smartOf *uuid.UUID
+	Mine    bool `json:"mine"`
 	// RiderID: one of the business's riders, to the bank account kept for
 	// their payouts.
 	RiderID *uuid.UUID `json:"rider_id"`
@@ -226,17 +239,25 @@ type payRefused struct {
 	status int
 	code   string
 	msg    string
+	// choices: a Smarto's accounts to choose between (which_account).
+	choices []savedPartView
 }
 
 func (e payRefused) Error() string { return e.msg }
 
-func refusePay(status int, code, msg string) error { return payRefused{status, code, msg} }
+func refusePay(status int, code, msg string) error {
+	return payRefused{status: status, code: code, msg: msg}
+}
 
 // payFail answers a payment's refusal, or any other failure.
 func (s *Server) payFail(w http.ResponseWriter, r *http.Request, err error) {
 	var pr payRefused
 	if errors.As(err, &pr) {
-		writeJSON(w, pr.status, map[string]any{"error": pr.msg, "code": pr.code})
+		out := map[string]any{"error": pr.msg, "code": pr.code}
+		if pr.choices != nil {
+			out["choices"] = pr.choices
+		}
+		writeJSON(w, pr.status, out)
 		return
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -268,7 +289,16 @@ func (s *Server) payRail(ctx context.Context, tenant uuid.UUID) (*invoicing.Rail
 
 // payeeAccount is where a payment goes: the saved account it is made
 // from, opened.
+// paymentSmart is the Smarto a payment's account was taken from.
+type paymentSmart struct {
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Label string    `json:"label"`
+}
+
 type payeeAccount struct {
+	// smart: the Smarto the account was taken from, when it was.
+	smart    *paymentSmart
 	saved    *uuid.UUID
 	rider    *uuid.UUID
 	staff    *uuid.UUID
@@ -347,16 +377,20 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 			return err
 		}
 		// A Smarto pays its account: the one said, or its main one.
+		var smart *paymentSmart
 		if x.Kind == saved.KindSmart {
-			name := x.Name
+			name, smartID := x.Name, x.ID
 			if x, err = smartPartTx(ctx, tx, o, x, saved.NeedAccount, in.PayeeWords+" "+in.Note+" "+in.PurposeNote); err != nil {
 				if words, ok := smartWords(err); ok {
 					var which errSmartWhich
 					if errors.As(err, &which) {
-						return refusePay(http.StatusConflict, "which_account", words)
+						return payRefused{status: http.StatusConflict, code: "which_account", msg: words, choices: which.choices}
 					}
 					return refusePay(http.StatusBadRequest, "not_an_account", "@"+name+" has no bank account saved.")
 				}
+				return err
+			}
+			if smart, err = smartLabelTx(ctx, tx, smartID, name, x.ID); err != nil {
 				return err
 			}
 		}
@@ -370,7 +404,19 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 		b := saved.FromDetails(x.Details)
 		b.AccountNumber = number
 		id := x.ID
-		out = payeeAccount{title: x.Title, bank: b, checked: x.CheckedName, personal: in.Mine, saved: &id}
+		if in.smartOf != nil && smart == nil {
+			var name string
+			if err := tx.QueryRow(ctx, `SELECT o.name FROM saved_parts p JOIN saved_objects o ON o.id = p.smart_id WHERE p.smart_id = $1 AND p.part_id = $2`, *in.smartOf, x.ID).Scan(&name); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return refusePay(http.StatusBadRequest, "not_a_part", "That account is not one of its accounts.")
+				}
+				return err
+			}
+			if smart, err = smartLabelTx(ctx, tx, *in.smartOf, name, x.ID); err != nil {
+				return err
+			}
+		}
+		out = payeeAccount{title: x.Title, bank: b, checked: x.CheckedName, personal: in.Mine, saved: &id, smart: smart}
 		return nil
 	})
 	return out, err
@@ -613,11 +659,11 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 		id := uuid.Must(uuid.NewV7())
 		row := tx.QueryRow(ctx, `INSERT INTO payments (id, tenant_id, saved_id, personal, payee_title, bank_name, bank_code, account_sealed, last4, account_name,
 			amount_kobo, purpose, purpose_note, note, first_payment, changed_account, started_from, prepared_by, rider_id, staff_id, provider_channel,
-			fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, refund_order)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, NULLIF($24, ''), $25, $26, $27, NULLIF($28, '')) RETURNING `+paymentCols,
+			fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, refund_order, smart_id, smart_name, smart_label)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, NULLIF($24, ''), $25, $26, $27, NULLIF($28, ''), $29, $30, $31) RETURNING `+paymentCols,
 			id, tenant, payee.saved, payee.personal, payee.title, payee.bank.BankName, code, sealed, saved.Last4(payee.bank.AccountNumber), payee.checked,
 			in.AmountKobo, in.Purpose, strings.TrimSpace(in.PurposeNote), strings.TrimSpace(in.Note), first, changed, from, by, payee.rider, payee.staff, rl.Channel(),
-			fee, route, wallet, tell, in.SendReceipt, where, in.OrderReference)
+			fee, route, wallet, tell, in.SendReceipt, where, in.OrderReference, payee.smartID(), payee.smartName(), payee.smartLabel())
 		if x, err = scanPayment(row); err != nil {
 			return err
 		}

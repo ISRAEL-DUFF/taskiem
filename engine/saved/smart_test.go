@@ -19,16 +19,20 @@ func TestPick(t *testing.T) {
 		want        string
 		choices     int
 	}{
-		{NeedAccount, "send 20k to @adeyemi", "a", 0},             // the main one
-		{NeedAccount, "send 20k to @adeyemi opay", "b", 0},        // a label said
-		{NeedAccount, "send 20k to @adeyemi ending 5485", "b", 0}, // last digits
-		{NeedAccount, "send 20k to @adeyemi for gtb opay", "", 2}, // two said: asked
-		{NeedPhone, "recharge @adeyemi", "c", 0},                  // the only phone
-		{NeedPlace, "deliver to @adeyemi", "", 2},                 // his address and the office, no main place: asked
+		{NeedAccount, "send 20k to @adeyemi", "a", 0},                  // the main one
+		{NeedAccount, "send 20k to @adeyemi opay", "b", 0},             // a label said
+		{NeedAccount, "send 20k to @adeyemi ending 5485", "b", 0},      // last digits
+		{NeedAccount, "send 20k to @adeyemi for opay charges", "a", 0}, // a label not after the name: the main one
+		{NeedAccount, "send 20k to his opay", "b", 0},                  // after "his"
+		{NeedAccount, "send 20k to @adeyemi's opay", "b", 0},
+		{NeedAccount, "send 20k to his opay or his gtb", "", 2}, // two said: asked
+		{NeedPhone, "recharge the 0803 number of @adeyemi", "c", 0},
+		{NeedPhone, "recharge @adeyemi", "c", 0},  // the only phone
+		{NeedPlace, "deliver to @adeyemi", "", 2}, // his address and the office, no main place: asked
 		{NeedPlace, "deliver to @adeyemi office", "d", 0},
 		{NeedPerson, "invoice @adeyemi", "c", 0},
 	} {
-		got := Pick(ps, c.need, c.words)
+		got := Pick(ps, c.need, "adeyemi", c.words)
 		switch {
 		case c.want != "" && (got.Part == nil || got.Part.ID != c.want):
 			t.Errorf("%s %q: %+v, want %s", c.need, c.words, got, c.want)
@@ -37,13 +41,18 @@ func TestPick(t *testing.T) {
 		}
 	}
 	// None of the kind.
-	if got := Pick(ps[:2], NeedPlace, "deliver to @adeyemi"); got.Part != nil || len(got.Choices) != 0 {
+	if got := Pick(ps[:2], NeedPlace, "adeyemi", "deliver to @adeyemi"); got.Part != nil || len(got.Choices) != 0 {
 		t.Errorf("none: %+v", got)
 	}
 	// Two accounts, no main one: asked.
 	two := []Part{ps[1], {ID: "e", Kind: KindBankAccount, Label: "Access", Details: map[string]any{"last4": "1111"}}}
-	if got := Pick(two, NeedAccount, "pay @adeyemi"); got.Part != nil || len(got.Choices) != 2 {
+	if got := Pick(two, NeedAccount, "adeyemi", "pay @adeyemi"); got.Part != nil || len(got.Choices) != 2 {
 		t.Errorf("no main: %+v", got)
+	}
+	// What the request points to: an MTN recharge, two phones.
+	phones := []Part{ps[2], {ID: "f", Kind: KindProviderAccount, Label: "Glo", Main: true, Details: map[string]any{"type": "phone", "number": "09051234567"}}}
+	if got := PickFor(phones, Ask{Need: NeedPhone, Name: "adeyemi", Words: "recharge @adeyemi", Prefer: func(p Part) bool { return p.Label == "MTN" }}); got.Part == nil || got.Part.ID != "c" {
+		t.Errorf("prefer: %+v", got)
 	}
 }
 

@@ -11165,7 +11165,7 @@
       "context": "A Smarto has several parts that fit (two accounts) and none was said; the parts follow, each @name (label, masked hint)"
     },
     "wa.smart.none_account": {
-      "text": "@{name} has no bank account saved.",
+      "text": "@{name} has no account saved. Send the account details, or pay an account number instead.",
       "reviewed": true,
       "context": "A Smarto has no bank account to pay"
     },
@@ -11175,7 +11175,7 @@
       "context": "A Smarto has no phone"
     },
     "wa.smart.none_place": {
-      "text": "@{name} has no address saved.",
+      "text": "@{name} has no address saved. Where should it go?",
       "reviewed": true,
       "context": "A Smarto has no address to deliver to"
     },
@@ -11243,6 +11243,66 @@
       "text": "@{name} stays as it is.",
       "reviewed": true,
       "context": "The person said no to giving the Smarto's name back"
+    },
+    "wa.smart.which_account": {
+      "text": "Which account for @{name}?\n{list}\n\nReply with the number, the bank or the last digits.",
+      "reviewed": true,
+      "context": "A Smarto has several accounts and none was said; a numbered list of them follows (label: masked number)"
+    },
+    "wa.smart.which_phone": {
+      "text": "Which phone for @{name}?\n{list}\n\nReply with the number, the network or the last digits.",
+      "reviewed": true,
+      "context": "A Smarto has several phones and none was said; a numbered list follows"
+    },
+    "wa.smart.which_place": {
+      "text": "Which address for @{name}?\n{list}\n\nReply with the number or its name.",
+      "reviewed": true,
+      "context": "A Smarto has several addresses and none was said; a numbered list follows"
+    },
+    "wa.smart.which_person": {
+      "text": "Which of @{name}'s details?\n{list}\n\nReply with the number.",
+      "reviewed": true,
+      "context": "A Smarto has several people and none was said; a numbered list follows"
+    },
+    "wa.smart.which_part": {
+      "text": "Which one of @{name}?\n{list}\n\nReply with the number.",
+      "reviewed": true,
+      "context": "A Smarto has several parts that fit; a numbered list follows"
+    },
+    "wa.smart.kind_account": {
+      "text": "account",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make Opay his main account?'"
+    },
+    "wa.smart.kind_phone": {
+      "text": "phone",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make MTN his main phone?'"
+    },
+    "wa.smart.kind_place": {
+      "text": "address",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make Office his main address?'"
+    },
+    "wa.smart.main_offer": {
+      "text": "You chose {label} for @{name} twice. Make it @{name}'s main {what}?",
+      "reviewed": true,
+      "context": "Offered once after the person chose the same part of a Smarto, not its main one, twice; Yes and No follow"
+    },
+    "wa.smart.main_made": {
+      "text": "{label} is @{name}'s main one now.",
+      "reviewed": true,
+      "context": "A part was made the main one of its kind"
+    },
+    "wa.smart.main_kept": {
+      "text": "Left as it is.",
+      "reviewed": true,
+      "context": "The person said no to making a part the main one"
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Only someone who manages the business's saved things can change that.",
+      "reviewed": true,
+      "context": "Making a business's Smarto part main was refused"
     }
   }
 }

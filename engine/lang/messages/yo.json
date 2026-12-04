@@ -9560,7 +9560,7 @@
       "reviewed": false
     },
     "wa.smart.none_account": {
-      "text": "@{name} kò ní àkáǹtì báńkì tí a fi pamọ́.",
+      "text": "@{name} kò ní àkáǹtì tí a fi pamọ́. Ẹ fi àlàyé àkáǹtì ránṣẹ́, tàbí ẹ sanwó sí nọ́ńbà àkáǹtì dípò.",
       "reviewed": false
     },
     "wa.smart.none_phone": {
@@ -9568,7 +9568,7 @@
       "reviewed": false
     },
     "wa.smart.none_place": {
-      "text": "@{name} kò ní àdírẹ́sì tí a fi pamọ́.",
+      "text": "@{name} kò ní àdírẹ́sì tí a fi pamọ́. Ibo ló yẹ kí ó lọ?",
       "reviewed": false
     },
     "wa.smart.none_person": {
@@ -9621,6 +9621,54 @@
     },
     "wa.smart.kept": {
       "text": "@{name} yóò wà bí ó ti wà.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Àkáǹtì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà, báńkì tàbí àwọn nọ́ńbà tó gbẹ̀yìn.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Fóònù wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà, nẹ́tíwọ̀ọ̀kì tàbí àwọn nọ́ńbà tó gbẹ̀yìn.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Àdírẹ́sì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà tàbí orúkọ rẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Èwo nínú àwọn àlàyé @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Èwo nínú @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "àkáǹtì",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "fóònù",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "àdírẹ́sì",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "Ẹ ti yan {label} fún @{name} lẹ́ẹ̀mejì. Ṣé kí ó di {what} pàtàkì @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} ni èyí pàtàkì @{name} báyìí.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "A fi sílẹ̀ bí ó ti wà.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Ẹni tó ń ṣàkóso àwọn ohun tí ilé-iṣẹ́ fi pamọ́ nìkan ló lè yí ìyẹn padà.",
       "reviewed": false
     }
   }

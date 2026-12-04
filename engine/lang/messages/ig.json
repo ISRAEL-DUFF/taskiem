@@ -9558,7 +9558,7 @@
       "reviewed": false
     },
     "wa.smart.none_account": {
-      "text": "@{name} enweghị akaụntụ bank echekwara.",
+      "text": "@{name} enweghị akaụntụ echekwara. Zipu nkọwa akaụntụ ahụ, ma ọ bụ kwụọ ụgwọ na nọmba akaụntụ kama.",
       "reviewed": false
     },
     "wa.smart.none_phone": {
@@ -9566,7 +9566,7 @@
       "reviewed": false
     },
     "wa.smart.none_place": {
-      "text": "@{name} enweghị adreesị echekwara.",
+      "text": "@{name} enweghị adreesị echekwara. Ebee ka ọ ga-aga?",
       "reviewed": false
     },
     "wa.smart.none_person": {
@@ -9619,6 +9619,54 @@
     },
     "wa.smart.kept": {
       "text": "@{name} ga-anọgide otú ọ dị.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Akaụntụ olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ, bank ma ọ bụ nọmba ikpeazụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Ekwentị olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ, netwọk ma ọ bụ nọmba ikpeazụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Adreesị olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ ma ọ bụ aha ya.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Olee nke n'ime nkọwa @{name}?\n{list}\n\nZaa na nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Olee nke n'ime @{name}?\n{list}\n\nZaa na nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "akaụntụ",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "ekwentị",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "adreesị",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "I họrọla {label} maka @{name} ugboro abụọ. Mee ya {what} isi @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} bụ nke isi @{name} ugbu a.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "Ahapụrụ ya otú ọ dị.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Naanị onye na-elekọta ihe azụmahịa chekwara nwere ike ịgbanwe nke ahụ.",
       "reviewed": false
     }
   }

@@ -81,54 +81,119 @@ func mainKinds(need string) []string {
 type Picked struct {
 	Part    *Part
 	Choices []Part
+	// By is how Part was taken: "said", "prefer", "only" or "main".
+	By string
 }
 
 var wordRe = regexp.MustCompile(`[a-z0-9]+`)
 
 // Pick is the part a request needs, by the spec's order (§6.2): the one
-// said (its label, or its last digits, among the words), the only one,
-// the main one; else the ones to choose between.
-func Pick(parts []Part, need, words string) Picked {
+// said (its label right after @name or after "his", "her", "'s", "on",
+// "at"; its last digits; a phone's first four), the one prefer points to
+// (an MTN recharge, a light bill), the only one, the main one; else the
+// ones to choose between. name is the Smarto's, as said after @.
+func Pick(parts []Part, need, name, words string) Picked {
+	return PickFor(parts, Ask{Need: need, Name: name, Words: words})
+}
+
+// Ask is what a request asks of a Smarto.
+type Ask struct {
+	Need, Name, Words string
+	// Prefer is the part the request points to, when several fit and none
+	// is said (a recharge's network, a bill's type); nil for none.
+	Prefer func(Part) bool
+}
+
+// PickFor is Pick with all the request says.
+func PickFor(parts []Part, a Ask) Picked {
 	var fit []Part
 	for _, p := range parts {
-		if p.Gives(need) {
+		if p.Gives(a.Need) {
 			fit = append(fit, p)
 		}
 	}
 	if len(fit) == 0 {
 		return Picked{}
 	}
-	if said := saidParts(fit, words); len(said) == 1 {
-		return Picked{Part: &said[0]}
+	if said := saidParts(fit, a.Name, a.Words); len(said) == 1 {
+		return Picked{Part: &said[0], By: "said"}
 	} else if len(said) > 1 {
 		return Picked{Choices: said}
 	}
-	if len(fit) == 1 {
-		return Picked{Part: &fit[0]}
+	if a.Prefer != nil && len(fit) > 1 {
+		var pref []Part
+		for _, p := range fit {
+			if a.Prefer(p) {
+				pref = append(pref, p)
+			}
+		}
+		if len(pref) == 1 {
+			return Picked{Part: &pref[0], By: "prefer"}
+		}
+		if len(pref) > 1 {
+			fit = pref
+		}
 	}
-	for _, k := range mainKinds(need) {
+	if len(fit) == 1 {
+		return Picked{Part: &fit[0], By: "only"}
+	}
+	for _, k := range mainKinds(a.Need) {
 		for i, p := range fit {
 			if p.Main && p.Kind == k {
-				return Picked{Part: &fit[i]}
+				return Picked{Part: &fit[i], By: "main"}
 			}
 		}
 	}
 	return Picked{Choices: fit}
 }
 
-// saidParts are the parts the words name: by label ("opay", "office"), or
-// by their last digits ("ending 5485", "0803").
-func saidParts(fit []Part, words string) []Part {
+// pointers are the words after which a label says a part: "@adeyemi's
+// opay", "to his opay", "on her airtel line", "at his office".
+var pointers = map[string]bool{"his": true, "her": true, "their": true, "s": true, "on": true, "at": true, "my": true}
+
+// saidParts are the parts the words name: by label (or its bank's or
+// provider's name) right after @name or a pointer word; by their last
+// digits ("ending 5485"); a phone by its first four ("the 0803 number").
+// A label anywhere else counts for nothing: "send 20k to @adeyemi for
+// opay charges" names no part.
+func saidParts(fit []Part, name, words string) []Part {
 	w := wordRe.FindAllString(strings.ToLower(words), -1)
 	if len(w) == 0 {
 		return nil
 	}
-	has := func(label string) bool {
+	nameWords := wordRe.FindAllString(strings.ToLower(name), -1)
+	// after[i]: a label may start at w[i].
+	after := make([]bool, len(w)+1)
+	for i := range w {
+		if i > 0 && pointers[w[i-1]] {
+			after[i] = true
+		}
+		if n := len(nameWords); n > 0 && i >= n {
+			match := true
+			for j, x := range nameWords {
+				if w[i-n+j] != x {
+					match = false
+					break
+				}
+			}
+			if match {
+				after[i] = true
+				// "@adeyemi's opay": past the 's.
+				if i < len(w) && w[i] == "s" {
+					after[i+1] = true
+				}
+			}
+		}
+	}
+	at := func(label string) bool {
 		lw := wordRe.FindAllString(strings.ToLower(label), -1)
 		if len(lw) == 0 {
 			return false
 		}
 		for i := 0; i+len(lw) <= len(w); i++ {
+			if !after[i] {
+				continue
+			}
 			match := true
 			for j, x := range lw {
 				if w[i+j] != x {
@@ -144,13 +209,27 @@ func saidParts(fit []Part, words string) []Part {
 	}
 	var out []Part
 	for _, p := range fit {
-		digits := p.str("last4")
-		if digits == "" {
-			digits = tailDigits(p.str("phone"), 4)
+		said := at(p.Label)
+		// The thing in words: its bank's or provider's own name.
+		for _, k := range []string{"bank_name", "provider"} {
+			if v := p.str(k); v != "" && !said {
+				said = at(shortBanks[strings.ToLower(v)]) || at(firstWord(v))
+			}
 		}
-		said := has(p.Label)
+		digits := p.str("last4")
+		phone := p.str("phone")
+		if phone == "" && p.Kind == KindProviderAccount {
+			phone = p.str("number")
+		}
+		if digits == "" {
+			digits = tailDigits(phone, 4)
+		}
+		first := ""
+		if local := localPhone(phone); len(local) == 11 {
+			first = local[:4]
+		}
 		for _, x := range w {
-			if len(x) >= 4 && digits != "" && strings.HasSuffix(x, digits) {
+			if len(x) >= 4 && digits != "" && strings.HasSuffix(x, digits) || len(x) == 4 && x == first {
 				said = true
 			}
 		}
@@ -159,6 +238,39 @@ func saidParts(fit []Part, words string) []Part {
 		}
 	}
 	return out
+}
+
+// firstWord is a bank's first word, as people say it ("Access", "Opay"),
+// when it is more than the bank's kind.
+func firstWord(s string) string {
+	f := strings.Fields(s)
+	if len(f) == 0 || len(f[0]) < 3 {
+		return ""
+	}
+	switch strings.ToLower(f[0]) {
+	case "first", "united", "union", "bank":
+		return ""
+	}
+	return f[0]
+}
+
+// localPhone is a Nigerian phone in its local form (08031234567); "" when
+// it is none.
+func localPhone(phone string) string {
+	var d []byte
+	for i := 0; i < len(phone); i++ {
+		if phone[i] >= '0' && phone[i] <= '9' {
+			d = append(d, phone[i])
+		}
+	}
+	s := string(d)
+	if strings.HasPrefix(s, "234") && len(s) == 13 {
+		s = "0" + s[3:]
+	}
+	if len(s) != 11 {
+		return ""
+	}
+	return s
 }
 
 func tailDigits(s string, n int) string {

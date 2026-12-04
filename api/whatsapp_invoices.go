@@ -287,7 +287,7 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if !ok || err != nil {
 		return true, err
 	}
-	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what); !ok || err != nil {
+	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}); !ok || err != nil {
 		return true, err
 	}
 	x := one.row

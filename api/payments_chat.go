@@ -68,6 +68,14 @@ func readPayWords(text string) (payCommand, bool) {
 		x.AccountNumber = n
 		x.BankName = saved.BankNamed(strings.Replace(who, d, " ", 1))
 	} else {
+		// "@adeyemi opay", "@adeyemi's gtb", "@adeyemi ending 5485": the
+		// name, the rest saying which of a Smarto's accounts (saved.Pick
+		// reads them from the whole message).
+		if strings.HasPrefix(who, "@") {
+			if i := strings.IndexAny(who, " ,'’"); i > 0 {
+				who = who[:i]
+			}
+		}
 		name, err := saved.Name(who)
 		if err != nil || strings.Contains(strings.TrimPrefix(who, "@"), " ") || strings.Trim(name, "0123456789") == "" {
 			return payCommand{}, false
@@ -140,6 +148,15 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	in := payIn{Payee: cmd.Payee, PayeeWords: text, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
 		Purpose: cmd.Purpose, PurposeNote: cmd.PurposeNote, Note: cmd.Note, From: "chat", Where: "taskiem"}
 	owner := slices.Contains(c.p.Roles, "owner")
+	// A Smarto: its account settled first (the one said, the main one, or
+	// asked which; docs/spec/saved-smart-objects.md §6.2).
+	if cmd.Payee != "" {
+		if part, ok, done, err := s.payeeSmartPart(ctx, c, cmd.Payee, text, owner); done || err != nil {
+			return true, err
+		} else if ok {
+			in.Payee, in.Mine, in.smartOf = part.row.Name, part.mine, part.smart
+		}
+	}
 	x, err := s.preparePayment(ctx, c.tenant.ID, c.p.UserID, owner, in, c.p.Actor())
 	var pr payRefused
 	if errors.As(err, &pr) && pr.code == "no_payee" && owner && cmd.Payee != "" {
@@ -216,6 +233,11 @@ func (s *Server) payPreparedWords(c *chat, x payment) string {
 	to := x.Payee
 	if x.AccountName != nil && *x.AccountName != "" && !strings.EqualFold(*x.AccountName, x.Payee) {
 		to += " (" + *x.AccountName + ")"
+	}
+	// From a Smarto: which of its accounts ("@adeyemi · GTB"), so a main
+	// one forgotten is seen before paying.
+	if x.Smart != nil {
+		to += " · @" + x.Smart.Name + " " + x.Smart.Label
 	}
 	what := paymentPurposeWords(x.Purpose)
 	if x.PurposeNote != "" {

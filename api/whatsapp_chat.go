@@ -227,6 +227,11 @@ type chat struct {
 	// picked, "mine" or "business", while the command waiting for it is
 	// read again (saved_pick.go).
 	savedChoice string
+	// smartChoice is the part of a Smarto the person picked, while the
+	// command waiting for it is read again; mainOffer the part to offer as
+	// its kind's main one once the command is done (saved_smart_chat.go).
+	smartChoice uuid.UUID
+	mainOffer   *smartMainOffer
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool
@@ -285,6 +290,9 @@ type chatData struct {
 	// NameBack is a Smarto left with one part, waiting for whether the
 	// part takes its name (saved_smart_chat.go).
 	NameBack *chatNameBack `json:"name_back,omitempty"`
+	// SmartPick is a command waiting for which part of a Smarto
+	// (saved_smart_chat.go).
+	SmartPick *chatSmartPick `json:"smart_pick,omitempty"`
 	// Share is a saved thing to share, waiting for Share (saved_chat_share.go).
 	Share *chatShare `json:"share,omitempty"`
 	// Shop is the storefront being set up, or a change to it being
@@ -849,6 +857,19 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		text = c.in.Reply
 	}
 	cmd := normalizeCommand(text)
+	// A part of a Smarto offered as its main one: its buttons.
+	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// A part chosen twice that is not the main one: offered as it, once
+	// the command is done.
+	defer func() {
+		if err == nil && c.mainOffer != nil {
+			m := c.mainOffer
+			c.mainOffer = nil
+			err = s.sayMainOffer(ctx, c, m)
+		}
+	}()
 	// Commands in the person's language and in English (engine/lang);
 	// yes, no and cancel are only ever matched from the word lists.
 	m, matched := lang.MatchIntent(text, c.lang.Match())
@@ -1062,6 +1083,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)
+	}
+	if c.data.SmartPick != nil && c.state != stateIdle {
+		if done, err := s.waSmartPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
 	}
 	if c.data.SavedPick != nil && c.state != stateIdle {
 		if done, err := s.waSavedPickReply(ctx, c, cmd); done || err != nil {

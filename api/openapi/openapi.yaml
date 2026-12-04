@@ -8398,6 +8398,96 @@ paths:
                     $ref: '#/components/schemas/Payment'
         default:
           $ref: '#/components/responses/Error'
+  /v1/payments/{id}/choices:
+    get:
+      operationId: paymentChoices
+      tags:
+      - Payments
+      summary: The accounts a payment to a Smarto could go to
+      description: 'The accounts of the Smarto its account was taken from, masked; `taken` the one it goes to now. 409 `not_smart` for a payment not taken from one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Its Smarto's accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [smart, choices]
+                properties:
+                  smart:
+                    type: object
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [part, taken]
+                      properties:
+                        part:
+                          $ref: '#/components/schemas/SavedPart'
+                        taken:
+                          type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/payments/{id}/change:
+    post:
+      operationId: changePaymentPart
+      tags:
+      - Payments
+      summary: Pay another account of the Smarto instead
+      description: 'A payment not sent yet goes to another account of its Smarto: prepared again (the bank''s name, the warnings, the fee), the first let go and its chat card moved to the new one. 400 `not_a_part` for an account not its Smarto''s; 409 `not_prepared` once confirmed.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [saved_id]
+              properties:
+                saved_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The payment, prepared to the account chosen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/payments/{id}/cancel:
     post:
       operationId: cancelPayment
@@ -53797,6 +53887,19 @@ components:
         awaits_your_ok:
           type: boolean
           description: 'Confirmed by you, and its run still waits for your own OK, which did not reach it: confirm it again (POST /v1/payments/{id}/confirm) to give it.'
+        smart:
+          type: object
+          additionalProperties: false
+          required: [id, name, label]
+          description: 'The Smarto its account was taken from, and that part''s label ("@adeyemi · GTB"); Change (POST /v1/payments/{id}/change) offers its other accounts.'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            label:
+              type: string
         fee_quote_kobo:
           type: [integer, 'null']
           description: 'The fee the payments account quoted before it was confirmed (the business pays it); null when it quotes none: the fee then shows once paid (`fee_kobo`).'

@@ -93,7 +93,7 @@ func TestSmartos(t *testing.T) {
 	if p := picked("need=account"); p != "adeyemi-gtb" {
 		t.Fatalf("the main one still: %q", p)
 	}
-	if p := picked("need=account&words=" + "the%20access%20one"); p != "adeyemi-access" {
+	if p := picked("need=account&words=" + "@adeyemi%20access"); p != "adeyemi-access" {
 		t.Fatalf("said: %q", p)
 	}
 	pay = owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "adeyemi", "payee_words": "@adeyemi access", "amount_kobo": 2000000, "purpose": "delivery"})["payment"].(map[string]any)
