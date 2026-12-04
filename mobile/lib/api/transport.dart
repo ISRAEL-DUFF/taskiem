@@ -280,8 +280,8 @@ class Transport {
 
   /// Sends a file as the body itself, its type the Content-Type (api.ts
   /// uploadFile: a logo, a profile's photo), and answers the JSON.
-  Future<Object?> sendFile(String path, {required List<int> bytes, required String type}) async {
-    final req = http.Request('POST', _uri(path))
+  Future<Object?> sendFile(String path, {required List<int> bytes, required String type, String method = 'POST'}) async {
+    final req = http.Request(method, _uri(path))
       ..headers['Accept'] = 'application/json'
       ..headers['Content-Type'] = type
       ..bodyBytes = bytes;

@@ -136,6 +136,11 @@ import {
   SchoolGatePage,
 } from "./pages/SchoolClearance";
 import { SchoolOverviewPage } from "./pages/SchoolOverview";
+import { SchoolResultsSetup } from "./pages/SchoolResultsSetup";
+import { SchoolResultsClass, SchoolResultsList } from "./pages/SchoolResults";
+import { SchoolResultsStudent } from "./pages/SchoolResultsStudent";
+import { SchoolResultsRecords } from "./pages/SchoolResultsRecords";
+import { SchoolResultsHead } from "./pages/SchoolResultsCheck";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
@@ -555,6 +560,8 @@ function SignedIn() {
       invoiceAccess(can).see && areaOn(me.areas, "money"),
     ],
     ["/schools", "Schools", "schools", showSchools(me.schools, can)],
+    // A teacher who does not see the rest of Schools sees their own classes' results.
+    ["/schools/results", "Results", "schools", !!me.schools && !!me.teaches && !showSchools(me.schools, can)],
     [
       "/storefront",
       "Storefront",
@@ -1016,6 +1023,12 @@ function SignedIn() {
                     element={<SchoolFamilies />}
                   />
                   <Route path="/schools/classes" element={<SchoolClasses />} />
+                  <Route path="/schools/results" element={<SchoolResultsList />} />
+                  <Route path="/schools/results/setup" element={<SchoolResultsSetup />} />
+                  <Route path="/schools/results/:term/:class" element={<SchoolResultsClass />} />
+                  <Route path="/schools/results/:term/:class/records" element={<SchoolResultsRecords />} />
+                  <Route path="/schools/results/:term/:class/head" element={<SchoolResultsHead />} />
+                  <Route path="/schools/results/:term/:class/:student" element={<SchoolResultsStudent />} />
                   <Route
                     path="/schools/sessions/:id/promotion"
                     element={<SchoolPromotionPage />}

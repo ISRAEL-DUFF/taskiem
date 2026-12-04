@@ -109,6 +109,9 @@ type Families interface {
 	Invoices(ctx context.Context, tokenHash []byte) ([]FamilyInvoice, error)
 	Receipts(ctx context.Context, tokenHash []byte) ([]FamilyReceipt, error)
 	Requests(ctx context.Context, tokenHash []byte) ([]FamilyRequest, error)
+	// Card is a report card's family copy, for a link that works and a
+	// current card of a child in its family; ok is false otherwise.
+	Card(ctx context.Context, tokenHash []byte, card uuid.UUID) (student uuid.UUID, sealed []byte, ok bool, err error)
 	// Ask leaves a sealed ask for the api role: "ok", "expired",
 	// "pending" or "limited", "" for an unknown token.
 	Ask(ctx context.Context, tokenHash []byte, kind string, student *uuid.UUID, idem, payload []byte) (string, error)
@@ -196,6 +199,17 @@ func (d DBFamilies) Requests(ctx context.Context, h []byte) ([]FamilyRequest, er
 	})
 }
 
+// Card implements Families.
+func (d DBFamilies) Card(ctx context.Context, h []byte, card uuid.UUID) (uuid.UUID, []byte, bool, error) {
+	var student uuid.UUID
+	var pdf []byte
+	err := d.Pool.QueryRow(ctx, `SELECT student_id, family_pdf FROM taskiem_public_school_family_card($1, $2)`, h, card).Scan(&student, &pdf)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil, false, nil
+	}
+	return student, pdf, err == nil, err
+}
+
 // Ask implements Families.
 func (d DBFamilies) Ask(ctx context.Context, h []byte, kind string, student *uuid.UUID, idem, payload []byte) (string, error) {
 	var out *string
@@ -239,8 +253,26 @@ type familyRequestView struct {
 	Instalments       []string
 }
 
+// familyResultView is one published term in the Results part.
+type familyResultView struct {
+	Term, Class, Published string
+	Held                   bool
+	Average, Line          string
+	CardURL                string
+	// Session is the session's line at its last term (R8): "69.6% average · 2nd of 32".
+	Session string
+}
+
+// familyResults are the chosen child's published terms: the latest, and
+// those before.
+type familyResults struct {
+	Latest  *familyResultView
+	Earlier []familyResultView
+}
+
 type familyData struct {
 	pageData
+	Heading  string
 	Business string
 	Home     string
 	Action   string // the page's own address, for forms and child links
@@ -269,6 +301,11 @@ type familyData struct {
 	Expires      string
 	CopyScript   string
 	ClaimLimited bool
+	// Results is the child's Results part (R7), nil when no result of
+	// theirs is published; CheckHost is where a card's code is checked.
+	Results      *familyResults
+	CheckHost    string
+	ResultsStyle string
 }
 
 type howOption struct{ Value, Label string }
@@ -325,6 +362,13 @@ func (s *Server) serveFamily(w http.ResponseWriter, r *http.Request, token, sub 
 		}
 		s.serveFamilyAsk(w, r, token, sub)
 	default:
+		if id, ok := strings.CutPrefix(sub, "card/"); ok {
+			if !allowed(w, r, http.MethodGet, http.MethodHead) {
+				return true
+			}
+			s.serveFamilyCard(w, r, token, id)
+			return true
+		}
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 	}
 	return true
@@ -417,7 +461,11 @@ func (s *Server) serveFamilyPage(w http.ResponseWriter, r *http.Request, token s
 	}
 	business := familyBusiness(l)
 	q := r.URL.Query()
-	d := familyData{pageData: pageData{Title: "School fees", Lang: "en", Look: s.lookFor(ctx, l.Tenant, business)}, Business: business,
+	heading := "School fees"
+	if len(view.Results) > 0 {
+		heading = "Fees and results"
+	}
+	d := familyData{pageData: pageData{Title: heading, Lang: "en", Look: s.lookFor(ctx, l.Tenant, business)}, Heading: heading, Business: business, CheckHost: r.Host + "/rc",
 		Action: "/s/" + token, Idem: newIdem(), Today: s.now().In(lagos).Format(time.DateOnly), LinkDays: l.LinkDays,
 		Expires: l.ExpiresAt.In(lagos).Format("2 January 2006 at 3:04pm"), PlanRows: []int{1, 2, 3, 4, 5, 6}, CopyScript: assetNames["copy.js"]}
 	for _, h := range schools.ClaimHows {
@@ -454,6 +502,9 @@ func (s *Server) serveFamilyPage(w http.ResponseWriter, r *http.Request, token s
 	}
 	if child != nil {
 		s.fillChild(&d, token, view, *child, l, invoices, receipts, requests)
+		if d.Results = familyResultsOf(token, view.Results[child.ID.String()]); d.Results != nil {
+			d.ResultsStyle = assetNames["family-results.css"]
+		}
 	}
 	s.renderPrivate(w, r, http.StatusOK, "family.html", d)
 }
@@ -569,6 +620,127 @@ func (s *Server) fillChild(d *familyData, token string, view schools.FamilyView,
 		}
 	}
 	_ = token
+}
+
+// familyResultsOf is a child's Results part from the link's view: a held
+// term says only that it is ready; a card opens only where the view holds
+// its key.
+func familyResultsOf(token string, list []schools.FamilyResult) *familyResults {
+	if len(list) == 0 {
+		return nil
+	}
+	out := &familyResults{}
+	for i, x := range list {
+		v := familyResultView{Term: x.Term, Class: x.Class, Held: x.Held}
+		if !x.Published.IsZero() {
+			v.Published = x.Published.In(lagos).Format("2 Jan")
+		}
+		if !x.Held {
+			if x.Average != nil {
+				v.Average = strconv.FormatFloat(*x.Average, 'f', 1, 64) + "%"
+			}
+			var parts []string
+			if x.Positions && x.Position > 0 && x.Of > 0 {
+				p := schools.Ordinal(x.Position)
+				if x.Tied {
+					p += " (tied)"
+				}
+				parts = append(parts, fmt.Sprintf("%s of %d", p, x.Of))
+			}
+			if x.Counted > 0 {
+				parts = append(parts, fmt.Sprintf("%d of %d subjects passed", x.Passed, x.Counted))
+			}
+			v.Line = strings.Join(parts, " · ")
+			if y := x.Session; y != nil && y.Average != nil {
+				v.Session = strconv.FormatFloat(*y.Average, 'f', 1, 64) + "% average"
+				if y.Position > 0 && y.Of > 0 {
+					p := schools.Ordinal(y.Position)
+					if y.Tied {
+						p += " (tied)"
+					}
+					v.Session += fmt.Sprintf(" · %s of %d", p, y.Of)
+				}
+			}
+			if x.Key != "" && x.CardID != uuid.Nil {
+				v.CardURL = "/s/" + token + "/card/" + x.CardID.String()
+			}
+		}
+		if i == 0 {
+			out.Latest = &v
+		} else {
+			out.Earlier = append(out.Earlier, v)
+		}
+	}
+	return out
+}
+
+// serveFamilyCard serves a child's report card from the family page:
+// GET /s/{token}/card/{id}. The copy opens only with the key in the
+// link's view, which a held result's entry does not carry.
+func (s *Server) serveFamilyCard(w http.ResponseWriter, r *http.Request, token, id string) {
+	ctx := r.Context()
+	card, err := uuid.Parse(id)
+	if err != nil {
+		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+		return
+	}
+	hash := schools.FamilyTokenHash(token)
+	l, ok, err := s.Families.Link(ctx, hash)
+	if err != nil {
+		s.tryLater(w, r, "family page", err)
+		return
+	}
+	if !ok || !l.ExpiresAt.After(s.now()) {
+		http.Redirect(w, r, "/s/"+token, http.StatusSeeOther) //nolint:gosec // G710: a relative path; the token was checked against invoiceTokenRe
+		return
+	}
+	view, err := schools.OpenFamilyView(token, l.Link, l.View)
+	if err != nil {
+		s.familyNoLink(w, r, token, nil, "")
+		return
+	}
+	var key, term, name string
+	for st, list := range view.Results {
+		for _, x := range list {
+			if x.CardID == card && x.Key != "" && !x.Held {
+				key, term, name = x.Key, x.Term, view.Names[st]
+			}
+		}
+	}
+	if key == "" {
+		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+		return
+	}
+	_, sealed, ok, err := s.Families.Card(ctx, hash, card)
+	if err != nil {
+		s.tryLater(w, r, "family page", err)
+		return
+	}
+	if !ok {
+		// Replaced by a corrected card since the link was sent: the page
+		// says what there is now.
+		http.Redirect(w, r, "/s/"+token, http.StatusSeeOther) //nolint:gosec // G710: a relative path; the token was checked against invoiceTokenRe
+		return
+	}
+	pdf, err := schools.OpenFamilyPDF(card, key, sealed)
+	if err != nil {
+		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+		return
+	}
+	file := strings.Join(strings.Fields(strings.Map(func(c rune) rune {
+		if c == '/' || c == '"' || c == '\\' || c < ' ' {
+			return '-'
+		}
+		return c
+	}, "Report card - "+name+" - "+term)), " ") + ".pdf"
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `inline; filename="report-card.pdf"; filename*=UTF-8''`+url.PathEscape(file))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(len(pdf)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(pdf) //nolint:gosec // a PDF the school made, opened with the link's key, sent with its own type and nosniff
+	}
 }
 
 func plural(n int, word string) string {

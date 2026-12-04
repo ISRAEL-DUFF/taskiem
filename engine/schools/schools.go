@@ -87,8 +87,15 @@ type Schools struct {
 	// public host's inbox key (storefront.InboxKey of TASKIEM_PUBLIC_KEY);
 	// nil: the inbox is not drained here.
 	InboxKey []byte
-	Logger   *slog.Logger
-	Now      func() time.Time
+	// CardKey keys report card codes' hashes (CardKey of
+	// TASKIEM_PUBLIC_KEY); the public host's check uses the same.
+	CardKey []byte
+	// Logo fetches a school's logo from its public URL for its report
+	// cards (cardpdf.go); nil, or a fetch that fails: the cards show the
+	// school's initials in its colour.
+	Logo   func(ctx context.Context, tenant uuid.UUID, url string) ([]byte, error)
+	Logger *slog.Logger
+	Now    func() time.Time
 }
 
 func (s *Schools) now() time.Time {

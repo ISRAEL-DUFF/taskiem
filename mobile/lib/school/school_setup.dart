@@ -114,7 +114,7 @@ class _TermsPageState extends State<TermsPage> {
               for (final term in maps(x['terms']))
                 TkListRow(
                   title: str(term['name']),
-                  sub: '${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}${kobo(term['enrolled']) > 0 ? ' · ${kobo(term['enrolled'])} enrolled' : ''}',
+                  sub: '${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}${kobo(term['enrolled']) > 0 ? ' · ${kobo(term['enrolled'])} enrolled' : ''}${term['last_of_session'] == true ? ' · ends the session' : ''}',
                   icon: 'b-term',
                   square: look.violet,
                   status: str(term['state']) == 'current' ? 'Current' : (str(term['state']) == 'planned' ? 'Planned' : 'Past'),
@@ -172,6 +172,62 @@ class _TermsPageState extends State<TermsPage> {
   }
 }
 
+/// A term's "Ends the session" switch: saved once (a second tap while it
+/// saves does nothing), then the page closes so Terms reads it again.
+class _EndsSession extends StatefulWidget {
+  const _EndsSession({required this.auth, required this.term});
+  final Auth auth;
+  final Map<String, dynamic> term;
+
+  @override
+  State<_EndsSession> createState() => _EndsSessionState();
+}
+
+class _EndsSessionState extends State<_EndsSession> {
+  bool _busy = false;
+
+  Future<void> _save(bool v) async {
+    if (_busy) return;
+    final term = widget.term;
+    setState(() => _busy = true);
+    try {
+      await widget.auth.transport.send('PUT', '$schoolApi/terms/${Uri.encodeComponent(str(term['id']))}', body: {
+        'name': term['name'],
+        'starts_on': term['starts_on'],
+        'ends_on': term['ends_on'],
+        'fees_due_on': term['fees_due_on'],
+        'ends_session': v,
+      });
+      if (!mounted) return;
+      said(context, v ? '${str(term['name'])} ends the session' : '${str(term['name'])} doesn’t end the session');
+      Navigator.of(context).pop();
+    } on Object catch (e) {
+      if (mounted) {
+        said(context, errorWords(e), error: true);
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final term = widget.term;
+    final last = term['last_of_session'] == true;
+    final chosen = term['ends_session'];
+    return TkListRow(
+      title: 'Ends the session',
+      icon: 'b-calendar',
+      sub: switch (chosen) {
+        true => 'Session averages and positions come with it',
+        false => 'You chose that it doesn’t; the session ends at its last term',
+        _ => last ? 'The session’s last term, so session averages come with it' : 'Switch on if the session ends with this term',
+      },
+      chevron: false,
+      trailing: TkSwitch(label: 'Ends the session', on: last, onChanged: widget.auth.schoolManage && !_busy ? _save : null),
+    );
+  }
+}
+
 /// One term: its fees, invoicing it, its invoices.
 class _TermPage extends StatelessWidget {
   const _TermPage({required this.auth, required this.term, required this.session});
@@ -206,6 +262,14 @@ class _TermPage extends StatelessWidget {
               ),
             if (str(term['state']) != 'planned')
               TkListRow(title: 'Invoices', sub: 'Who has been billed, and what is still due', icon: 'b-receipt', square: look.teal, onTap: () => pushSchool<void>(context, TermInvoicesPage(auth: auth, term: term))),
+          ],
+        ),
+        // Results (docs/spec/school-results.md, R8): the term that ends the
+        // session gives each class its session average and positions.
+        TkSection(
+          title: 'Results',
+          children: [
+            _EndsSession(auth: auth, term: term),
           ],
         ),
       ],

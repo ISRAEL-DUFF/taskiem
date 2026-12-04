@@ -3004,7 +3004,7 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.schools, this.secondProof, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
@@ -3047,6 +3047,10 @@ class Me {
   /// needed to enter the person's businesses from this device, whether the
   /// device has one, and which the person could give.
   final MeSecondProof? secondProof;
+  /// The person is named a subject or class teacher in the school's results
+  /// set-up, so they see Results for their classes (docs/spec/school-results.md
+  /// 11).
+  final bool? teaches;
   final Object? tenantId;
   /// What the tenant is (taskiem-for-everyone §18.2). A workflows workspace
   /// has every area off and is never listed for other businesses to find;
@@ -3077,6 +3081,7 @@ class Me {
         roles: j['roles'],
         schools: j['schools'] == null ? null : j['schools'] as bool,
         secondProof: j['second_proof'] == null ? null : MeSecondProof.fromJson(j['second_proof'] as Map<String, dynamic>),
+        teaches: j['teaches'] == null ? null : j['teaches'] as bool,
         tenantId: j['tenant_id'],
         tenantKind: j['tenant_kind'] == null ? null : j['tenant_kind'] as String,
         tenantName: j['tenant_name'] == null ? null : j['tenant_name'] as String,
@@ -3101,6 +3106,7 @@ class Me {
         'roles': ?roles,
         'schools': ?schools,
         'second_proof': ?secondProof?.toJson(),
+        'teaches': ?teaches,
         'tenant_id': ?tenantId,
         'tenant_kind': ?tenantKind,
         'tenant_name': ?tenantName,

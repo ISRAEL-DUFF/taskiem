@@ -1007,6 +1007,14 @@ school_receipts.token
 school_receipts.token_hash
 school_receipts.void_reason
 school_receipts.voided_at
+school_report_cards.check_view
+school_report_cards.code_hash
+school_report_cards.family_pdf
+school_report_cards.id
+school_report_cards.made_at
+school_report_cards.replaced_at
+school_report_cards.student_id
+school_report_cards.tenant_id
 school_sessions.id
 school_sessions.label
 school_settings.enabled

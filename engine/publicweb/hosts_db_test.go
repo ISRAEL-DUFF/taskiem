@@ -187,7 +187,9 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// The customer's own account number on their invoice's page (W3): the number and bank only.
 		"taskiem_public_invoice_own_account(bytea)": true,
 		// A school receipt's verification page (B5): Valid or Voided, the school, the amount and the date, by the receipt's token.
-		"taskiem_public_school_receipt(bytea)": true,
+		"taskiem_public_school_receipt(bytea)":          true,
+		"taskiem_public_report_card(bytea)":             true,
+		"taskiem_public_school_family_card(bytea,uuid)": true,
 		// A school family's page (B6): the link, the family's students, invoices, receipts and requests, and what its forms send to the inbox.
 		"taskiem_public_school_family(bytea)": true, "taskiem_public_school_family_students(bytea)": true, "taskiem_public_school_family_invoices(bytea)": true,
 		"taskiem_public_school_family_receipts(bytea)": true, "taskiem_public_school_family_requests(bytea)": true,
