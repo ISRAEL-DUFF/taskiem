@@ -1898,6 +1898,8 @@ export interface PaymentsCheckInput {
   bank_code: Val<string>;
   needs_ok: Val<boolean>;
   payment_id: Val<string>;
+  /** A bill's plan or bouquet, for the buy-bill workflow (bank_code is then the biller, account_number the phone, meter or smartcard) */
+  product_code?: Val<string>;
   /** How the run pays it: bank (the default) or wallet */
   route?: Val<"bank" | "wallet">;
   /** The Taskiem wallet paid */
@@ -1913,6 +1915,10 @@ export interface PaymentsFinishInput {
   /** How it went: a bank transfer (the default), or Taskiem wallet to Taskiem wallet */
   route?: Val<"bank" | "wallet">;
   status: Val<"paid" | "failed" | "unknown" | "rejected">;
+  /** A bill bought (the buy-bill workflow): a prepaid meter's token, kept sealed on the purchase */
+  token?: Val<string>;
+  /** A bill bought: what the token buys (45.2 kWh) */
+  units?: Val<string>;
 }
 export interface PaymentsPrepareInput {
   amount_kobo: Val<number>;
