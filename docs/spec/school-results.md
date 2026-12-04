@@ -371,9 +371,9 @@ Under `/v1/schools/results/` (tag Schools, permissions as §11):
 - `PUT terms/{term}/students/{student}` (comments, attendance, ratings); `PUT terms/{term}/students/{student}/scores` (one subject's scores, before publishing).
 - `POST terms/{term}/classes/{class}/approve`, `.../reopen` (`{reason}`), `.../publish`; `POST terms/{term}/publish` (every approved class).
 - `POST terms/{term}/corrections` and `POST corrections/{id}` (`{decision, reason}`).
-- `GET terms/{term}/students/{student}/report-card` (PDF), `GET terms/{term}/classes/{class}/report-cards?format=pdf|zip`.
-- `GET check/{code}` (public, the genuineness check).
-- The family page: `GET /s/{token}/results` (the published cards the family may see).
+- `GET terms/{term}/classes/{class}/students/{student}/report-card` (PDF; `?card=` an earlier one; only a card made in that class), `GET terms/{term}/classes/{class}/report-cards?format=pdf|zip`, `GET terms/{term}/classes/{class}/report-cards/preview` (an approved class only); `GET` / `PUT cards/setup`, `GET` / `PUT` / `DELETE cards/signature`, `GET cards/sample`.
+- `PUT /v1/schools/terms/{id}` takes `ends_session` (the term ends its session, or not).
+- On the public host: `GET /rc` and `GET /rc/{code}` (the genuineness check); the family page (`/s/{token}`) shows the results it may see in its Results part, and `GET /s/{token}/card/{id}` downloads a card's family copy.
 - `schools@1` gains `results_published` (event) and `class_result` (read) for workflows.
 
 ## 14. Screens
