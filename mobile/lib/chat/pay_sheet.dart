@@ -101,7 +101,12 @@ int? payBalanceAfter(Payment p) {
 
 /// A diary line's state (lib/payments.ts diaryState): received, failed
 /// with Try again, or on its way.
-({String words, bool again}) payDiaryState(String status) => switch (status) {
+/// A purchase (airtime, data, electricity, TV) is bought, not received
+/// by a bank (lib/payments.ts billDiaryWords).
+({String words, bool again}) payDiaryState(String status, {bool bill = false}) => switch (status) {
+  'paid' when bill => (words: 'Bought', again: false),
+  'failed' when bill => (words: 'Not bought: refunded to your balance', again: true),
+  'sending' || 'unknown' when bill => (words: 'Buying…', again: false),
   'paid' => (words: 'Received by the bank', again: false),
   'failed' => (words: 'Failed: refunded to your balance', again: true),
   'reversed' => (words: 'Came back: refunded to your balance', again: true),

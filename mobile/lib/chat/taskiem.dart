@@ -1321,7 +1321,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           }
           if (m.kind == 'diary') return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}');
           if (m.kind == 'pay_ready') {
-            return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, onDone: d.pull);
+            return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, kind: m.paymentKind, onDone: d.pull);
           }
           if (m.kind == 'receipt' || m.kind == 'paid_you') return PayChatCard(auth: d.chats.auth, kind: m.kind, text: m.text, payment: m.payment, status: m.paymentStatus);
           // startsRun: a run is one side's.

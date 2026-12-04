@@ -86,7 +86,7 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
   Widget build(BuildContext context) {
     final p = _p;
     final b = _b;
-    final state = p == null ? null : payDiaryState(p.status);
+    final state = p == null ? null : payDiaryState(p.status, bill: p.kind == 'bill');
     return DiaryLine(
       words: widget.words,
       sub: state != null ? '· ${state.words}' : (b != null ? '· ${batchStatus(b).words}' : null),
@@ -133,10 +133,13 @@ const _readyWords = {
 /// (docs/spec/saved-smart-objects.md §6.3): changed, the card follows the
 /// new payment, in the words the server wrote again for it.
 class PayReadyCard extends StatefulWidget {
-  const PayReadyCard({super.key, required this.auth, required this.text, this.payment, this.status, this.onDone});
+  const PayReadyCard({super.key, required this.auth, required this.text, this.payment, this.status, this.kind, this.onDone});
   final Auth auth;
   final String text;
   final String? payment;
+
+  /// What the payment is, as the chat says: transfer or bill.
+  final String? kind;
 
   /// prepared while it is to pay; then how it stands.
   final String? status;
@@ -167,7 +170,7 @@ class _PayReadyCardState extends State<PayReadyCard> {
 
   /// A purchase's card (airtime, data, electricity, TV) is read once paid
   /// too, for a prepaid meter's token.
-  bool get _read => _open || (_id != null && widget.text.startsWith('Ready to buy'));
+  bool get _read => _open || (_id != null && (widget.kind == 'bill' || widget.text.startsWith('Ready to buy')));
 
   @override
   void initState() {
