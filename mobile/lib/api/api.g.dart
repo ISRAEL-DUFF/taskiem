@@ -16669,15 +16669,20 @@ class ChangePaymentPartRequest {
 }
 
 class ChangePaymentPartResponse {
-  const ChangePaymentPartResponse({required this.payment});
+  const ChangePaymentPartResponse({this.cardText, required this.payment});
 
+  /// The chat card's words, written again for the account now taken, in the
+  /// language the person is spoken to in.
+  final String? cardText;
   final Payment payment;
 
   factory ChangePaymentPartResponse.fromJson(Map<String, dynamic> j) => ChangePaymentPartResponse(
+        cardText: j['card_text'] == null ? null : j['card_text'] as String,
         payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
+        'card_text': ?cardText,
         'payment': payment.toJson(),
       };
 }
