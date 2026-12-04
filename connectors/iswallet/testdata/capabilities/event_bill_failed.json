@@ -1,0 +1,23 @@
+{
+  "trigger": "bill_payment_event",
+  "body": {
+    "id": "evt_bill_2",
+    "event_type": "bill_payment.failed",
+    "wallet_id": "6f1e",
+    "data": {
+      "id": "bp_2",
+      "wallet_id": "6f1e",
+      "status": "failed",
+      "amount_kobo": 1900000,
+      "fee_kobo": 0,
+      "failure_code": "BILLER_UNAVAILABLE"
+    }
+  },
+  "event": "bill_payment.failed",
+  "expect": {
+    "payout_id": "bp_2",
+    "amount_kobo": 1900000,
+    "fee_kobo": 0,
+    "reason": "BILLER_UNAVAILABLE"
+  }
+}

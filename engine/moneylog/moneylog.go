@@ -367,6 +367,20 @@ func FromEvent(channel, event string, fields map[string]any) (Entry, bool) {
 	case "payout.settled":
 		e.Direction, e.Kind, e.Status, e.Reference = "out", "payout", "settled", str(fields, "payout_id")
 		e.OccurredAt = when(fields, "settled_at")
+	case "bill_payment.completed":
+		// A bill paid (airtime, data, electricity, TV; docs/spec/bills-airtime.md):
+		// money out as a payout is, keyed by the rail's payment, so the
+		// purchase it is (payments.payout_ref) says what it was for. Its
+		// fee is the purchase's own line, written when it ends.
+		e.Direction, e.Kind, e.Status, e.Reference = "out", "payout", "settled", str(fields, "payout_id")
+		e.Event = "payout.settled"
+		e.OccurredAt = when(fields, "settled_at")
+	case "bill_payment.failed", "bill_payment.reversed":
+		e.Direction, e.Kind, e.Reference = "out", "payout", str(fields, "payout_id")
+		e.Status = map[string]string{"bill_payment.failed": "failed", "bill_payment.reversed": "reversed"}[event]
+		e.Event = "payout." + e.Status
+		e.Note = clip(str(fields, "reason"), 300)
+		e.FeeKobo = kobo(fields, "fee_kobo")
 	case "payout.failed", "payout.reversed":
 		e.Direction, e.Kind, e.Reference = "out", "payout", str(fields, "payout_id")
 		e.Status = strings.TrimPrefix(event, "payout.")

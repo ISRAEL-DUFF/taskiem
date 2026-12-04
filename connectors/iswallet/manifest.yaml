@@ -10,9 +10,9 @@
 # October 2026 (docs/spec/iswallet-account-numbers.md).
 manifest: connector/v1
 id: iswallet
-version: 1.5.0
+version: 1.6.0
 name: iswallet
-description: Wallet-to-wallet transfers, bank payouts, balances, wallets, customers' account numbers and wallet events on iswallet.
+description: Wallet-to-wallet transfers, bank payouts, balances, wallets, customers' account numbers, bills (airtime, data, electricity, TV) and wallet events on iswallet.
 category: payments
 kind: rail
 regions: [NG]
@@ -399,7 +399,150 @@ actions:
         truncated:    { type: boolean }
     pii:
       - { field: output.transactions, category: other }
+  # Bills (docs/spec/bills-airtime.md §4): airtime, data, electricity and
+  # TV paid from a wallet. Built against the interface Taskiem asked iswallet
+  # for (not yet in iswallet's published API), served in tests by
+  # iswallettest; to be checked against iswallet's own once it ships.
+  list_billers:
+    title: List billers
+    description: The networks, electricity companies and TV providers of a category (GET /v1/bills/billers?category=).
+    class: read
+    input:
+      type: object
+      required: [category]
+      properties:
+        category: { type: string, enum: [airtime, data, electricity, tv] }
+    output:
+      type: object
+      properties:
+        billers: { type: array, items: { type: object }, description: "id, name, short_name, category, customer_field (phone, meter_number, smartcard_number), meter_types, min_amount_kobo, max_amount_kobo, fixed_price" }
+  list_bill_products:
+    title: List a biller's products
+    description: A network's data plans or a TV provider's bouquets, each at its price (GET /v1/bills/billers/{id}/products).
+    class: read
+    input:
+      type: object
+      required: [biller_id]
+      properties:
+        biller_id: { type: string }
+    output:
+      type: object
+      properties:
+        products: { type: array, items: { type: object }, description: "code, name, amount_kobo, validity_days" }
+  validate_bill:
+    title: Check a bill's customer
+    description: >-
+      POST /v1/bills/validate: the name (and a meter's address) on a phone,
+      meter or smartcard before it is paid. A number the biller does not know
+      (INVALID_CUSTOMER) answers valid false.
+    class: read
+    input:
+      type: object
+      required: [biller_id, customer]
+      properties:
+        biller_id:    { type: string }
+        customer:     { type: string, description: The phone, meter or smartcard number }
+        meter_type:   { type: string, enum: [prepaid, postpaid] }
+        product_code: { type: string }
+    output:
+      type: object
+      properties:
+        valid:            { type: boolean }
+        customer_name:    { type: string }
+        address:          { type: string }
+        current_product:  { type: string }
+        min_amount_kobo:  { type: integer }
+        outstanding_kobo: { type: integer }
+    pii:
+      - { field: customer, category: account_number }
+      - { field: output.customer_name, category: name }
+      - { field: output.address, category: other }
+  pay_bill:
+    title: Pay a bill
+    description: >-
+      POST /v1/bills/payments from a wallet, under the step's Idempotency-Key
+      (also sent as the reference). Answers successful, pending or failed; a
+      pending payment ends in a bill_payment event (get_bill_payment reads
+      it). A refusal after which no money left the wallet (an unknown
+      customer, the biller down, not enough money, an amount or plan it does
+      not sell, a limit) answers failed with why. A prepaid meter's token and
+      units come on the payment and its event.
+    class: idempotent_write
+    idempotency:
+      field: header:Idempotency-Key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { max_length: 255 }
+    compensate: null
+    input:
+      type: object
+      required: [wallet_id, biller_id, customer, amount_kobo]
+      properties:
+        wallet_id:    { type: string }
+        biller_id:    { type: string }
+        customer:     { type: string }
+        amount_kobo:  { type: integer, minimum: 1, description: Kobo }
+        product_code: { type: string }
+        meter_type:   { type: string, enum: [prepaid, postpaid] }
+    output:
+      type: object
+      properties:
+        id:           { type: string, description: "iswallet's id for the payment: for get_bill_payment and bill_payment events" }
+        reference:    { type: string }
+        wallet_id:    { type: string }
+        status:       { type: string, enum: [pending, successful, failed, reversed] }
+        amount_kobo:  { type: integer }
+        fee_kobo:     { type: integer }
+        token:        { type: string, description: A prepaid meter's token }
+        units:        { type: string }
+        failure_code: { type: string }
+        reversed:     { type: boolean }
+        completed_at: { type: string }
+        reason:       { type: string, description: Why it failed, in words }
+        request_id:   { type: string }
+    pii:
+      - { field: customer, category: account_number }
+      - { field: output.token, category: other }
+  get_bill_payment:
+    title: Get a bill payment
+    class: read
+    input:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    output:
+      type: object
+      properties:
+        id:           { type: string }
+        reference:    { type: string }
+        wallet_id:    { type: string }
+        status:       { type: string, enum: [pending, successful, failed, reversed] }
+        reversed:     { type: boolean }
+        amount_kobo:  { type: integer }
+        fee_kobo:     { type: integer }
+        token:        { type: string }
+        units:        { type: string }
+        failure_code: { type: string }
+        reason:       { type: string }
+        completed_at: { type: string }
+    pii:
+      - { field: output.token, category: other }
 triggers:
+  bill_payment_event:
+    type: webhook
+    title: Bills
+    where: "Taskiem subscribes this connection itself; a subscription made by hand instead needs its signing secret on this connection"
+    registration: connection
+    verify: { scheme: hmac_sha256_timestamped, header: X-iSpend-Signature, timestamp_header: X-iSpend-Timestamp, tolerance: 5m, secret_field: webhook_secret }
+    events: [bill_payment.completed, bill_payment.failed, bill_payment.reversed]
+    event_type: =body.event_type
+    dedup: =body.id
+    # The payment's id; an event of another kind (this trigger is the first
+    # a platform delivery is read with) names its wallet.
+    correlation: "=has(body.data) && has(body.data.id) ? string(body.data.id) : body.wallet_id"
+    route: { key: =body.wallet_id, field: wallet_ids }
   outflow_event:
     type: webhook
     title: Payouts
@@ -569,7 +712,82 @@ capabilities:
         ?'event': string(t.virtual_account.reference).startsWith('tot_') ? optional.of('payment.received') : optional.none()})
       truncated: "=output.?truncated"
     requires: [account]
+  # Bills (docs/spec/bills-airtime.md §4, §5). buy_airtime, as the chat
+  # first asked it, is pay_bill for the airtime and data billers.
+  list_billers:
+    action: list_billers
+    input: { category: "=input.category" }
+    output: { billers: "=output.billers" }
+  list_bill_products:
+    action: list_bill_products
+    input: { biller_id: "=input.biller_id" }
+    output: { products: "=output.products" }
+  validate_bill_customer:
+    action: validate_bill
+    input:
+      biller_id: "=input.biller_id"
+      customer: "=input.customer"
+      meter_type: "=input.?meter_type"
+      product_code: "=input.?product_code"
+    output:
+      valid: "=output.valid"
+      customer_name: "=output.?customer_name"
+      address: "=output.?address"
+      current_product: "=output.?current_product"
+      min_amount_kobo: "=output.?min_amount_kobo"
+      outstanding_kobo: "=output.?outstanding_kobo"
+  pay_bill:
+    # From a named wallet; pending until the bill_payment event, or the
+    # lookup, says. A refusal before any money moved answers failed.
+    action: pay_bill
+    input:
+      wallet_id: "=input.source"
+      biller_id: "=input.biller_id"
+      customer: "=input.customer"
+      amount_kobo: "=input.amount_kobo"
+      product_code: "=input.?product_code"
+      meter_type: "=input.?meter_type"
+    output:
+      payout_id: "=output.?id.orValue(output.?request_id.orValue('refused'))"
+      status: "=output.status == 'successful' ? 'settled' : output.status in ['failed', 'reversed'] ? 'failed' : 'pending'"
+      fee_kobo: "=output.?fee_kobo"
+      token: "=output.?token"
+      units: "=output.?units"
+      reason: "=output.?reason"
+    requires: [source]
+    fixed: { currency: NGN }
+    settles_by: { trigger: bill_payment_event, lookup: get_bill_payment }
+  get_bill_payment:
+    action: get_bill_payment
+    input: { id: "=input.payout_id" }
+    output:
+      status: "=output.status == 'successful' ? 'settled' : output.status == 'reversed' ? 'reversed' : output.status == 'failed' ? 'failed' : 'pending'"
+      settled_at: "=output.?completed_at"
+      fee_kobo: "=output.?fee_kobo"
+      token: "=output.?token"
+      units: "=output.?units"
+      reason: "=output.?reason"
 events:
+  bill_payment.completed:
+    # A bill paid: a prepaid meter's token and units with it.
+    trigger: bill_payment_event
+    when: "=body.event_type == 'bill_payment.completed'"
+    fields:
+      payout_id: "=body.data.id"
+      amount_kobo: "=body.data.?amount_kobo"
+      fee_kobo: "=body.data.?fee_kobo"
+      token: "=body.data.?token"
+      units: "=body.data.?units"
+      settled_at: "=body.data.?completed_at.orValue(body.?occurred_at.orValue(''))"
+  bill_payment.failed:
+    # Not paid: iswallet's money is back in the wallet when it says so.
+    trigger: bill_payment_event
+    when: "=body.event_type == 'bill_payment.failed'"
+    fields: { payout_id: "=body.data.id", amount_kobo: "=body.data.?amount_kobo", fee_kobo: "=body.data.?fee_kobo", reason: "=body.data.?failure_code" }
+  bill_payment.reversed:
+    trigger: bill_payment_event
+    when: "=body.event_type == 'bill_payment.reversed'"
+    fields: { payout_id: "=body.data.id", amount_kobo: "=body.data.?amount_kobo", fee_kobo: "=body.data.?fee_kobo", reason: "=body.data.?failure_code" }
   virtual_account.credited:
     # A transfer into a customer's permanent number (27 October 2026):
     # data.virtual_account.reference is ours, data.amount what the payer
