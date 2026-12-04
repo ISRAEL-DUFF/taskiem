@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
+import 'package:taskiem/school/results_check.dart' show HeadCommentsPage;
 import 'package:taskiem/school/results_pages.dart';
 import 'package:taskiem/school/results_setup.dart';
 import 'package:taskiem/school/results_sheets.dart';
@@ -36,6 +37,14 @@ void main() {
     expect(ordinal(1), '1st');
     expect(ordinal(12), '12th');
     expect(ordinal(23), '23rd');
+    expect(scoreOf('NaN', 70).ok, isFalse);
+    expect(scoreOf('0x1F', 70).ok, isFalse);
+    expect(scoreOf('45,5', 70).v, 45.5);
+    expect(assessmentsProblem([{'name': 'CA', 'max': '30'}, {'name': 'Exam', 'max': '60'}]), contains('add up to 90'));
+    expect(assessmentsProblem([{'name': 'CA', 'max': '30'}, {'name': 'Exam', 'max': '70'}]), '');
+    expect(scaleProblem([{'grade': 'A', 'from': '70', 'to': '100'}, {'grade': 'F', 'from': '0', 'to': '60'}], '40'), 'Totals 61 to 69 have no grade.');
+    expect(templatesProblem([{'from': '0', 'to': '60', 'text': 'a'}, {'from': '50', 'to': '100', 'text': 'b'}]), contains('overlaps'));
+    expect(sessionLine({'averages': [null, 64.1, 67.9]}, ['First term', 'Second term', 'Third term']), 'Second 64.1 · Third 67.9 · joined in Second term');
   });
 
   Future<List<Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {List<String> perms = const ['school.read', 'school.manage', 'school.results.manage', 'school.results.approve'], bool teaches = false}) async {
@@ -79,6 +88,10 @@ void main() {
     await looks(t, 'results-class');
     expect(find.text('Chidinma Okafor'), findsOneWidget);
     expect(find.text('Mathematics'), findsWidgets);
+    expect(find.text('What stands out'), findsOneWidget);
+    expect(find.text('4 of 4 failed · class average 35.0 · pass mark 40'), findsOneWidget);
+    expect(find.text('Missed the Mathematics exam · marked ABS'), findsOneWidget);
+    expect(find.text('Preview a card'), findsNothing, reason: 'only once approved');
     expect(find.text('Approve'), findsOneWidget);
     await t.tap(find.text('Approve'));
     await settle(t);
@@ -94,6 +107,8 @@ void main() {
     await looks(t, 'results-published');
     expect(find.textContaining('Amina Yusuf'), findsWidgets);
     expect(find.text('Decide'), findsOneWidget);
+    expect(find.text('Send back'), findsNothing);
+    expect(find.text('Preview a card'), findsNothing);
     expect(find.textContaining('Held'), findsWidgets);
   });
 
@@ -140,6 +155,37 @@ void main() {
     expect(find.textContaining('CA1'), findsWidgets);
     expect(find.text('Mathematics'), findsWidgets);
     expect(find.textContaining('Mrs Adeyemi'), findsWidgets);
+  });
+
+  testWidgets('a subject teacher: their subject’s scores only, no class figures, no CSV', (t) async {
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c9', title: 'SS 1 Science'), perms: const [], teaches: true);
+    await looks(t, 'results-teacher');
+    expect(find.textContaining('Mathematics'), findsWidgets);
+    expect(find.text('No scores yet'), findsNothing, reason: 'each student shows their Mathematics scores');
+    expect(find.textContaining('CA1 8'), findsWidgets);
+    expect(find.text('Upload again'), findsOneWidget);
+    expect(find.text('What stands out'), findsNothing);
+  });
+
+  testWidgets('an approved class: Send back and Preview for the approver', (t) async {
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c3', title: 'JSS 1B'));
+    expect(find.text('Publish'), findsOneWidget);
+    expect(find.text('Preview a card'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('More'));
+    await settle(t);
+    expect(find.text('Send back'), findsOneWidget);
+  });
+
+  testWidgets('the head’s comments: templates are hints, not typed', (t) async {
+    final sent = await open(t, (c) => HeadCommentsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
+    expect(find.text('Save'), findsOneWidget, reason: 'nothing changed yet');
+    await t.enterText(find.byType(EditableText).first, 'A fine term.');
+    await t.pump();
+    await t.tap(find.text('Save 1 change'));
+    await settle(t);
+    final body = sent.singleWhere((s) => s.path.endsWith('/head-comments')).body! as Map;
+    expect(body['students'], [{'student_id': 'x', 'comment': 'A fine term.'}]);
+    await t.pump(const Duration(seconds: 6));
   });
 
   testWidgets('a teacher only: their classes, waiting for them', (t) async {

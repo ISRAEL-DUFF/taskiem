@@ -425,28 +425,46 @@ new on the server: the screens read and send what the web's pages do.
 - **Where it lives.** Staff who see the school open **Results** from the
   School tab's Go to (with how many classes are to check). A teacher who
   has no school pages (no `school.read`) gets **Results** as a tab of their
-  own, listing the classes they teach as **Waiting for you** and **In**.
+  own, listing the classes they teach as **Waiting for you** and **In**. A
+  subject teacher's class (`view: subjects`) shows their own subject only,
+  as the web's: its class average, highest and lowest, each student's
+  scores, total, grade and subject position, a subject pick when they teach
+  several, and Upload; no class figures, student pages or CSV.
 - **The term**: how many classes are published on top, chips (All, To
   check, Collecting, Done), the classes that need a look first, and
-  **Publish N approved classes**; another term and the set-up under ⋮.
+  **Publish N approved classes**; another term and the set-up under ⋮ (the
+  set-up's changes for `school.results.manage` only, as the server).
 - **A class**: its state as the page's figure, Download template, Upload a
-  sheet, Preview a card; what needs a look (corrections to decide, the
-  head's comments, a missed exam, why approving is blocked); what publishing
-  will do; the families told and held (Clear for `school.results.approve`,
-  Remind for `school.manage`); report cards; the session at its last term;
-  the students, subjects (with Upload), the records and the uploads; one
-  button at the foot (Approve, Publish or Upload a sheet); Download results,
-  Send back and Ask for a correction under ⋮.
+  sheet, Preview a card (an approved class, for an approver); what needs a
+  look (corrections to decide, why approving is blocked); what stands out as
+  it is checked, as the web's (a subject most failed, each missed exam, a
+  student failing most subjects, the class teacher's and the head's
+  comments, those left taking the templates); corrections decided, with who
+  and why; what publishing will do; the families told and held (Clear for
+  `school.approve`, clearing for the results' own term; Remind for
+  `school.manage` without it); report cards; the session at its last term
+  (each student's terms, joined later, their place this term, each
+  subject's session average); the students, subjects (with Upload), the
+  records and every upload; one button at the foot (Approve, Publish or
+  Upload a sheet); Download results, Send back (an approver, once approved)
+  and Ask for a correction under ⋮.
 - **A student**: the average on top, each subject with Change a score
-  before approving, the session, comments, attendance and ratings (Edit,
-  with Save and next), report cards with Share, what the family was told;
-  Before and Next under ⋮.
-- **Records and the head's comments**: one student at a time; the head's
-  fields filled from the school's comment for each average.
+  before approving (the subjects the server says this person may change),
+  the session with each subject's terms, comments, attendance and ratings
+  (Edit, with Save and next; the days the school opened can be changed
+  there too), report cards with Share, what the family was told; Before and
+  Next under ⋮.
+- **Records and the head's comments**: one student at a time. A blank
+  head's comment shows the template for the student's average as a hint and
+  stays blank, taking it when the class is approved; typing over it makes it
+  the head's own.
 - **Set-up**: assessments, grades and the pass mark, the head's comments by
   average, the rules, subjects, each class's subjects and teachers (a class
   with no teacher in orange), what teachers rate, and the report card's
-  head, address, signature and a sample. The term's page has **Ends the
+  head, address, signature and a sample. Each list is checked as the web
+  checks it before saving (assessments adding to 100, grades with no gap or
+  overlap, at most 10 comments by average, ratings once each), and the
+  set-up saves one change at a time. The term's page has **Ends the
   session**.
 - **Uploads.** A sheet comes from **Files** (which has Google Drive and
   iCloud in it) or from **WhatsApp**: on Android, Taskiem is in WhatsApp's
@@ -456,6 +474,9 @@ new on the server: the screens read and send what the web's pages do.
   number, or by a colleague) has **Upload as a results sheet** in its menu.
   The sheet is checked before anything is saved: the problems with where
   they are, or what saving changes, then **Save** with the plan's hash.
+  Android reads a shared file off the main thread, refuses one over 2 MB
+  whole (never cut short), names it from its type when its name has no
+  extension, and does not open it again when the app is restored.
 - Not yet: Taskiem in the iPhone's Share menu (a share extension); until
   then an iPhone saves the sheet to Files, or uses the chat.
 

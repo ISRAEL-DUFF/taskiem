@@ -6,7 +6,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-typedef SharedFile = ({String name, String type, Uint8List bytes});
+/// A shared file; [tooBig] when it was over 2 MB (no bytes are passed on).
+typedef SharedFile = ({String name, String type, Uint8List bytes, bool tooBig});
 
 class SharedFiles extends ChangeNotifier {
   SharedFiles({MethodChannel? channel}) : _channel = channel {
@@ -27,9 +28,13 @@ class SharedFiles extends ChangeNotifier {
     if (c == null) return null;
     try {
       final m = await c.invokeMapMethod<String, Object?>('take');
-      final bytes = m?['bytes'];
-      if (m == null || bytes is! Uint8List) return null;
-      return (name: (m['name'] as String?) ?? 'file', type: (m['type'] as String?) ?? '', bytes: bytes);
+      if (m == null) return null;
+      final name = (m['name'] as String?) ?? 'file';
+      final type = (m['type'] as String?) ?? '';
+      if (m['too_big'] == true) return (name: name, type: type, bytes: Uint8List(0), tooBig: true);
+      final bytes = m['bytes'];
+      if (bytes is! Uint8List) return null;
+      return (name: name, type: type, bytes: bytes, tooBig: false);
     } on PlatformException {
       return null;
     } on MissingPluginException {

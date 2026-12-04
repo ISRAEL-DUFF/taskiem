@@ -11,43 +11,68 @@ import io.flutter.plugin.common.MethodChannel
 // lock) shows its prompt as a fragment.
 class MainActivity : FlutterFragmentActivity() {
     // lib/app/shared_files.dart: a file shared to Taskiem (a results sheet
-    // from WhatsApp), kept until the app takes it. Up to 2 MB: a class's
-    // sheet is far smaller, and the server takes no more.
-    private var shared: Map<String, Any>? = null
+    // from WhatsApp), kept as its address until the app takes it; read then,
+    // off the main thread (a sheet from Drive can come over the network).
+    // Up to 2 MB, the server's limit: a larger file is refused whole, never
+    // passed on cut short.
+    private var shared: Intent? = null
     private var sharedChannel: MethodChannel? = null
+    private val maxShared = 2 * 1024 * 1024
 
     private fun keepShared(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_SEND) return false
         @Suppress("DEPRECATION")
-        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return false
-        var name = "sheet"
-        try {
+        intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return false
+        shared = intent
+        return true
+    }
+
+    // The file's name (with an extension from its type when it has none),
+    // its type and its bytes; or too_big; or null when it can't be read.
+    private fun readShared(intent: Intent): Map<String, Any>? {
+        @Suppress("DEPRECATION")
+        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return null
+        val type = intent.type ?: contentResolver.getType(uri) ?: ""
+        var name = ""
+        return try {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) name = c.getString(0) ?: name
+                if (c.moveToFirst()) name = c.getString(0) ?: ""
             }
-            val bytes = contentResolver.openInputStream(uri)?.use { s ->
-                val out = java.io.ByteArrayOutputStream()
+            if (name.isBlank()) name = uri.lastPathSegment?.substringAfterLast('/') ?: "sheet"
+            if (!name.contains('.')) {
+                name += when {
+                    type.contains("csv") || type.contains("comma-separated") -> ".csv"
+                    type.contains("spreadsheetml") || type.contains("excel") -> ".xlsx"
+                    else -> ""
+                }
+            }
+            val out = java.io.ByteArrayOutputStream()
+            var tooBig = false
+            contentResolver.openInputStream(uri)?.use { s ->
                 val buf = ByteArray(16384)
-                var total = 0
                 while (true) {
                     val n = s.read(buf)
                     if (n < 0) break
-                    total += n
-                    if (total > 2 * 1024 * 1024 + 1) break
+                    if (out.size() + n > maxShared) {
+                        tooBig = true
+                        break
+                    }
                     out.write(buf, 0, n)
                 }
-                out.toByteArray()
-            } ?: return false
-            shared = mapOf("name" to name, "type" to (intent.type ?: ""), "bytes" to bytes)
-            return true
+            } ?: return null
+            if (tooBig) mapOf("name" to name, "type" to type, "too_big" to true)
+            else mapOf("name" to name, "type" to type, "bytes" to out.toByteArray())
         } catch (_: Exception) {
-            return false
+            null
         }
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        keepShared(intent)
+        // Not again when Android brings the app back after closing it, or
+        // when it is opened from Recents with the share it started with.
+        val fromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState == null && !fromHistory) keepShared(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -61,8 +86,16 @@ class MainActivity : FlutterFragmentActivity() {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "take" -> {
-                        result.success(shared)
+                        val i = shared
                         shared = null
+                        if (i == null) {
+                            result.success(null)
+                        } else {
+                            Thread {
+                                val x = readShared(i)
+                                runOnUiThread { result.success(x) }
+                            }.start()
+                        }
                     }
                     else -> result.notImplemented()
                 }

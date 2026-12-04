@@ -47,7 +47,7 @@ class RecordSheet extends StatefulWidget {
 class _RecordSheetState extends State<RecordSheet> {
   late final Map<String, dynamic> _rec = mapOf(widget.x['record']) ?? const {};
   late final _days = TextEditingController(text: _rec['days_present'] == null ? '' : '${kobo(_rec['days_present'])}');
-  late final _open = TextEditingController();
+  late final _open = TextEditingController(text: _rec['days_open'] == null ? '' : '${kobo(_rec['days_open'])}');
   late final _comment = TextEditingController(text: str(_rec['comment']));
   late final Map<String, int> _ratings = {for (final g in maps(_rec['ratings'])) str(g['name']): kobo(g['value'])};
   bool _busy = false;
@@ -68,7 +68,10 @@ class _RecordSheetState extends State<RecordSheet> {
     super.dispose();
   }
 
-  int? get _openDays => _rec['days_open'] == null ? int.tryParse(_open.text.trim()) : kobo(_rec['days_open']);
+  /// The days the school opened, as typed (the class's, changeable here as on the web).
+  int? get _openDays => RegExp(r'^\d{1,3}$').hasMatch(_open.text.trim()) ? int.parse(_open.text.trim()) : null;
+
+  bool get _openChanged => _open.text.trim() != (_rec['days_open'] == null ? '' : '${kobo(_rec['days_open'])}');
 
   String get _problem {
     final d = _days.text.trim();
@@ -89,7 +92,7 @@ class _RecordSheetState extends State<RecordSheet> {
         'days_present': _days.text.trim().isEmpty ? null : int.parse(_days.text.trim()),
         'comment': _comment.text.trim(),
         'ratings': {for (final e in _ratings.entries) if (e.value > 0) e.key: e.value},
-        if (_rec['days_open'] == null && _openDays != null) 'days_open': _openDays,
+        if (_openChanged && _openDays != null) 'days_open': _openDays,
       });
       if (!mounted) return;
       said(context, '${str(r['name'])}’s record saved');
@@ -108,7 +111,7 @@ class _RecordSheetState extends State<RecordSheet> {
     final r = mapOf(x['result']) ?? const {};
     final traits = strs(x['traits']);
     final next = mapOf(x['next']);
-    final bad = _problem.isNotEmpty || (_rec['days_open'] == null && _open.text.trim().isNotEmpty && int.tryParse(_open.text.trim()) == null);
+    final bad = _problem.isNotEmpty || (_open.text.trim().isNotEmpty && _openDays == null);
     return TkFormSheet(
       title: str(r['name']),
       crumb: '${str(x['class'])} · comments, attendance, ratings',
@@ -119,8 +122,7 @@ class _RecordSheetState extends State<RecordSheet> {
       children: [
         TkFormGroup(
           children: [
-            if (_rec['days_open'] == null)
-              TkKitField(label: 'Days the school opened this term', hint: 'Set once for the class.', child: TkTextBox(controller: _open, digits: 3, size: 15, height: 46)),
+            TkKitField(label: 'Days the school opened this term', hint: 'The same for the whole class.', child: TkTextBox(controller: _open, digits: 3, size: 15, height: 46)),
             TkKitField(
               label: _openDays == null ? 'Days present' : 'Days present (of $_openDays)',
               error: _problem.isEmpty ? null : _problem,
@@ -189,9 +191,10 @@ class _RecordsPageState extends State<RecordsPage> {
         x = mapOf(await widget.auth.transport.send('GET', '${widget.path}/students/${Uri.encodeComponent(student)}'));
       } on Object catch (e) {
         if (mounted) said(context, errorWords(e), error: true);
-        return;
+        break;
       }
-      if (!mounted || x == null) return;
+      // What was saved before still shows: the list reloads below.
+      if (!mounted || x == null) break;
       final next = await showTkSheet<String>(context, (_) => TkAppLook(child: RecordSheet(auth: widget.auth, x: x!)));
       if (next == null) break;
       student = next;
@@ -289,8 +292,11 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
       if (!mounted) return;
       for (final s in maps(x?['students'])) {
         final id = str(s['student_id']);
-        final text = str(s['head_comment']).isNotEmpty ? str(s['head_comment']) : str(s['head_template']);
-        _was[id] = str(s['head_comment']);
+        // A blank stays blank: the template fills it when the class is
+        // approved, and shows as the field's hint until then. Typing over
+        // it makes the comment the head's own.
+        final text = str(s['head_comment']);
+        _was[id] = text;
         (_drafts[id] ??= TextEditingController()..addListener(() => setState(() {}))).text = text;
       }
       setState(() => (_x = x, _error = null));
@@ -328,7 +334,7 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     return TkPageScreen(
       title: 'Head’s comments',
       backLabel: 'Back to the class',
-      description: 'The head’s comment on each report card. Where the set-up has comments by average, each starts with the one for the student’s average: change any before saving.',
+      description: 'The head’s comment on each report card. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
       foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 ? null : _save) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
@@ -340,7 +346,8 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
               for (final s in students)
                 TkKitField(
                   label: '${str(s['name'])} · ${avg(s['average'])}${kobo(s['position']) > 0 ? ' · ${ordinal(kobo(s['position']))}' : ''}',
-                  child: TkTextBox(controller: _drafts[str(s['student_id'])]!, lines: 2, max: 500, size: 15, height: 70, enabled: may),
+                  hint: str(s['head_comment']).isEmpty && str(s['head_template']).isNotEmpty && _drafts[str(s['student_id'])]!.text.trim().isEmpty ? 'From the template when you approve' : null,
+                  child: TkTextBox(controller: _drafts[str(s['student_id'])]!, lines: 2, max: 500, size: 15, height: 70, enabled: may, hint: str(s['head_template']).isEmpty ? null : str(s['head_template'])),
                 ),
             ],
           ),
@@ -477,16 +484,29 @@ class _ApproveSheetState extends State<ApproveSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final c = widget.c;
+    final r = mapOf(c['results']) ?? const <String, dynamic>{};
+    final rec = mapOf(c['records']);
+    final typed = kobo(rec?['head']);
+    final missed = kobo(r['missed_exam']);
     return TkFormSheet(
       title: 'Approve ${str(c['class'])}?',
       action: _busy ? 'Approving…' : 'Approve',
       onAction: _busy ? null : _approve,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
+      foot: 'Sheets, scores and comments lock. You or another approver can send it back with a reason until it is published.',
       children: [
-        Text('Sheets, scores and comments lock. A change after this needs a second person.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+        TkSection(
+          title: 'The class',
+          children: [
+            TkListRow(title: 'Students', icon: 'b-people', amount: '${kobo(c['students'])}'),
+            TkListRow(title: 'Class average', icon: 'b-bars', amount: avg(r['average'])),
+            TkListRow(title: 'Subjects in', icon: 'b-check', amount: '${kobo(c['in'])} of ${maps(c['subjects']).length}'),
+            TkListRow(title: 'Missed an exam', icon: 'b-alert', amount: missed == 0 ? 'No one' : count(missed, 'student')),
+            if (rec != null) TkListRow(title: 'Head’s comments', icon: 'b-note', sub: '$typed typed · ${kobo(rec['students']) - typed} from templates'),
+          ],
+        ),
         TkSection(
           title: 'When it is published',
           children: [
@@ -599,7 +619,6 @@ class _DecideSheetState extends State<DecideSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final k = widget.k;
     final s = mapOf(k['summary']) ?? const {};
     final changes = maps(s['changes']);
@@ -614,7 +633,7 @@ class _DecideSheetState extends State<DecideSheet> {
       onSecond: () => setState(() => _declining = !_declining),
       foot: summaryWords(s),
       children: [
-        if (str(k['reason']).isNotEmpty) Text('“${str(k['reason'])}”', style: tkText(size: 14.5, lineHeight: 1.4, color: t.text)),
+        if (str(k['reason']).isNotEmpty) TkSection(title: 'Why', children: [TkListRow(title: '“${str(k['reason'])}”', icon: 'b-note', subLines: 4)]),
         TkSection(
           title: 'What changes',
           children: [
@@ -919,7 +938,7 @@ class _FamiliesPageState extends State<FamiliesPage> {
                     sub: noticeLine(n, naira),
                     subLines: 3,
                     trailing: _auth.can('school.approve')
-                        ? TkTextButton(label: 'Clear', semantics: 'Clear ${str(n['name'])} by override', onTap: () => _sheet(OverrideSheet(auth: _auth, student: {'id': n['student_id'], 'name': n['name'], 'class': c['class']})))
+                        ? TkTextButton(label: 'Clear', semantics: 'Clear ${str(n['name'])} by override', onTap: () => _sheet(OverrideSheet(auth: _auth, term: str(mapOf(c['term'])?['id']), student: {'id': n['student_id'], 'name': n['name'], 'class': c['class']})))
                         : (_auth.can('school.manage') && kobo(n['balance_kobo']) > 0
                             ? TkTextButton(label: 'Remind', semantics: 'Remind the family', onTap: () => _sheet(RemindSheet(auth: _auth, students: [{'student_id': n['student_id'], 'name': n['name']}], balances: [kobo(n['balance_kobo'])])))
                             : null),

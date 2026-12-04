@@ -83,6 +83,23 @@ final publishedClass = {
   ],
 };
 
+/// SS 1 Science as Mr Okon sees it: his Mathematics only (`view: subjects`;
+/// the server strips the rest, no averages or positions).
+final subjectTeacherClass = {
+  ...readyClass, 'state': 'collecting', 'view': 'subjects', 'may_approve': false, 'may_head': false, 'may_upload_class': false, 'records': null,
+  'subjects': [_subjects[0], {..._subjects[1], 'may_upload': false}, {..._subjects[2], 'may_upload': false}],
+  'results': {..._results, 'average': null, 'students': [
+    for (final st in _students) {'student_id': st['student_id'], 'name': st['name'], 'admission_number': st['admission_number'], 'subjects': [(st['subjects'] as List).first], 'grades': <Object>[], 'missed_exam': <String>[]},
+  ]},
+};
+
+/// JSS 1B approved: the approver may publish, preview or send back.
+final approvedClass = {
+  ..._base('c3', 'JSS 1B'), 'state': 'approved', 'may_approve': false, 'approve_blocked': '', 'may_publish': true,
+  'approval': {'state': 'approved', 'approved_by': 'Mrs Adeyemi', 'approved_at': '2026-12-03T10:00:00Z', 'published_by': '', 'published_at': null, 'sent_back_by': '', 'sent_back_at': null, 'sent_back_reason': ''},
+  'families_plan': {'withhold': true, 'get': 3, 'held': 1, 'nobody': 0, 'nobody_names': <String>[]},
+};
+
 Map<String, dynamic> _row(String id, String name, String state, int inn, List<String> waiting, {int corrections = 0, Map<String, dynamic>? approval}) =>
     {'class_id': id, 'class': name, 'students': 30, 'subjects': 9, 'in': inn, 'waiting': waiting, 'state': state, 'approval': approval, 'corrections': corrections};
 
@@ -136,6 +153,16 @@ Future<http.Response?> resultsServer(http.Request req) async {
   if (p == '$r/classes') return _j(resultsClasses);
   if (p == '$r/terms/t1/classes/c1') return _j(readyClass);
   if (p == '$r/terms/t1/classes/c2') return _j(publishedClass);
+  if (p == '$r/terms/t1/classes/c3') return _j(approvedClass);
+  if (p == '$r/terms/t1/classes/c9') return _j(subjectTeacherClass);
+  if (p == '$r/terms/t1/classes/c1/records') {
+    return _j({'term': resultsTerm, 'class_id': 'c1', 'class': 'SS 1 Science', 'class_teacher': 'Mrs Bello', 'traits': ['Neatness'], 'days_open': 62, 'may_edit': true, 'may_head': true, 'state': 'ready',
+      'filled': readyClass['records'], 'templates': <Object>[],
+      'students': [
+        {'student_id': 'x', 'name': 'Chidinma Okafor', 'admission_number': 'x', 'average': 78.6, 'position': 1, 'days_present': 60, 'comment': 'Good', 'ratings': {'Neatness': 5}, 'done': true, 'head_comment': '', 'head_template': 'An excellent term.'},
+        {'student_id': 'a', 'name': 'Amina Yusuf', 'admission_number': 'a', 'average': 72.4, 'position': 2, 'days_present': 58, 'comment': 'Good', 'ratings': {'Neatness': 4}, 'done': true, 'head_comment': 'Well done.', 'head_template': 'An excellent term.'},
+      ]});
+  }
   if (p.startsWith('$r/terms/t1/classes/c1/students/')) return _j(studentTerm);
   if (p == '$r/setup') return _j(resultsSetup);
   if (p == '$r/subjects') return _j({'subjects': [{'id': 'm', 'name': 'Mathematics', 'short_name': 'MTH', 'classes': 5}, {'id': 'e', 'name': 'English Language', 'short_name': 'ENG', 'classes': 5}]});

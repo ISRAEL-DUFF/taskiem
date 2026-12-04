@@ -21,6 +21,8 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
+import '../kit/look.dart' show TkCallout, TkSquare;
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'results_parts.dart';
 import 'results_setup.dart' show ClassSubjectsPage;
@@ -60,8 +62,8 @@ Future<String?> pickWhichSheet(BuildContext context, Map<String, dynamic> c, {St
 }
 
 /// Download a template for the class: Excel, with its students in already.
-Future<void> downloadTemplate(BuildContext context, Auth auth, Map<String, dynamic> c) async {
-  final sheet = await pickWhichSheet(context, c);
+Future<void> downloadTemplate(BuildContext context, Auth auth, Map<String, dynamic> c, {String? only}) async {
+  final sheet = only ?? await pickWhichSheet(context, c);
   if (sheet == null || !context.mounted) return;
   final how = await pickAction(context, title: 'Download template', note: 'It has the class’s students in it already: type the scores only.', actions: const [
     ('xlsx', 'Excel (.xlsx)', 'b-download', false),
@@ -279,7 +281,7 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
           for (final ch in changes) TkListRow(title: str(ch['subject']), sub: changeLine(ch).split(': ').last, icon: ch['new'] == true ? 'b-plus' : 'b-note'),
           for (final a in absent)
             TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: a blank score, marked ABS, not zero', icon: 'b-clock', amount: '${kobo(a['students'])}'),
-          if (extras.isNotEmpty) TkListRow(title: 'New to the class', sub: namesLine(extras), icon: 'b-plus'),
+          if (extras.isNotEmpty) TkListRow(title: 'Also brings in', sub: namesLine(extras), icon: 'b-plus'),
         ],
       ),
       if (read.isNotEmpty || ignored.isNotEmpty)
@@ -360,7 +362,7 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final r = _list;
     final classes = maps(r?['classes']);
     final c = _class;
@@ -430,14 +432,18 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
             ],
           ),
         if (locked)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('${str(c['class'])} is ${stateWords[str(c['state'])]?.toLowerCase()}: a change now is a correction, asked for on the class’s page.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+          TkCallout(
+            leading: TkSquare('b-lock', color: look.orange),
+            title: '${str(c['class'])} is ${stateWords[str(c['state'])]?.toLowerCase()}',
+            sub: 'A change now is a correction, asked for on the class’s page.',
+            color: look.orange,
           ),
         if (c != null && !locked && _sheet == null && pickable(c) == 0)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('You aren’t named to upload a sheet for ${str(c['class'])}.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+          TkCallout(
+            leading: TkSquare('b-alert', color: look.orange),
+            title: 'You aren’t named to upload a sheet for ${str(c['class'])}',
+            sub: 'The class teacher, or whoever sets results up, can.',
+            color: look.orange,
           ),
       ],
     );

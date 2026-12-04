@@ -16,7 +16,9 @@ String classPath(String term, String cls) => '$resultsApi/terms/${Uri.encodeComp
 /// server says what each page allows (`may_upload`, `may_approve`…); these
 /// only decide what is shown before a page is read.
 extension ResultsCan on Auth {
-  bool get resultsManage => can('school.results.manage') || can('school.manage');
+  /// Setting results up and uploading any class's sheets: the server
+  /// takes `school.results.manage` alone (a Bursar's `school.manage` is not it).
+  bool get resultsManage => can('school.results.manage');
   bool get resultsApprove => can('school.results.approve');
 
   /// Results at all: staff who see the school, or a named teacher.
@@ -136,7 +138,7 @@ String resultLine(Map<String, dynamic> st) {
   return parts.join(' · ');
 }
 
-/// "2nd" or "2nd (tied)".
+/// "2nd", or "2nd =" when tied (short, for the end of a row).
 String placeWords(Map<String, dynamic> x) {
   final p = kobo(x['position']);
   if (p == 0) return '';
@@ -279,11 +281,160 @@ bool isSheetName(String name) {
 
 const maxSheetBytes = 2 << 20;
 
-/// A score as typed: a number up to [max], blank (null), or not one (undefined → false).
+/// A score as typed, as the web reads it: up to three figures and two
+/// decimal places, 0 to [max]; blank or ABS is no score (null); anything
+/// else is not a score (ok false).
 ({bool ok, num? v}) scoreOf(String s, num max) {
-  final x = s.trim();
+  final x = s.trim().replaceAll(',', '.');
   if (x.isEmpty || x.toUpperCase() == 'ABS') return (ok: true, v: null);
-  final n = num.tryParse(x);
-  if (n == null || n < 0 || n > max) return (ok: false, v: null);
+  if (!RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(x)) return (ok: false, v: null);
+  final n = num.parse(x);
+  if (n > max) return (ok: false, v: null);
   return (ok: true, v: n);
+}
+
+/// What stands out as a class is checked (the web's standOuts): a subject
+/// most failed, a missed exam, a student failing most subjects, then how
+/// far the comments are. Short titles (a name), the detail under them, a
+/// count at the end; `todo` marks what wants a look (orange), `danger` a
+/// subject most of the class failed.
+typedef StandOut = ({String title, String sub, String amount, bool todo, bool danger, bool head});
+
+List<StandOut> standOuts(Map<String, dynamic> r, Map<String, dynamic>? records) {
+  final out = <StandOut>[];
+  for (final x in maps(r['subjects'])) {
+    final n = kobo(x['students']);
+    final failed = n - kobo(x['passed']);
+    if (n > 0 && failed * 2 > n) {
+      out.add((title: str(x['name']), sub: '$failed of $n failed · class average ${avg(x['average'])} · pass mark ${kobo(r['pass_mark'])}', amount: '', todo: true, danger: true, head: false));
+    }
+  }
+  for (final st in maps(r['students'])) {
+    final missed = strs(st['missed_exam']);
+    if (missed.isNotEmpty) out.add((title: str(st['name']), sub: 'Missed the ${namesLine(missed)} exam · marked ABS', amount: '', todo: true, danger: false, head: false));
+  }
+  for (final st in maps(r['students'])) {
+    final counted = kobo(st['counted']);
+    final failed = counted - kobo(st['passed']);
+    if (counted >= 2 && failed * 2 > counted) {
+      final place = kobo(st['position']);
+      out.add((
+        title: str(st['name']),
+        sub: ['Failed $failed of $counted subjects', if (st['average'] is num) '${avg(st['average'])} average', if (place > 0) ordinal(place)].join(' · '),
+        amount: '',
+        todo: true,
+        danger: false,
+        head: false,
+      ));
+    }
+  }
+  if (records != null) {
+    final n = kobo(records['students']);
+    out.add((
+      title: 'Class teacher’s comments',
+      sub: ['Days present ${kobo(records['days'])} of $n', if (kobo(records['traits']) > 0) 'ratings ${kobo(records['ratings'])} of $n'].join(' · '),
+      amount: '${kobo(records['comments'])} of $n',
+      todo: kobo(records['comments']) != n,
+      danger: false,
+      head: false,
+    ));
+    final left = n - kobo(records['head']);
+    out.add((
+      title: 'Head’s comments',
+      sub: left == 0 ? 'Every student has one' : 'The other $left take your templates when you approve',
+      amount: '${kobo(records['head'])} of $n',
+      todo: false,
+      danger: false,
+      head: true,
+    ));
+  }
+  return out;
+}
+
+/// A correction's state in words.
+const correctionWords = {'waiting': 'Waiting', 'approved': 'Approved', 'declined': 'Declined'};
+
+/// A student's session line: "Second 64.1 · Third 67.9 · joined in Second term".
+String sessionLine(Map<String, dynamic> st, List<String> terms) {
+  final a = (st['averages'] as List?) ?? const [];
+  final parts = [
+    for (var i = 0; i < terms.length && i < a.length; i++)
+      if (a[i] != null) '${termShort(terms[i])} ${avg(a[i])}',
+  ];
+  final first = a.indexWhere((x) => x != null);
+  if (first > 0 && first < terms.length) parts.add('joined in ${terms[first]}');
+  return parts.join(' · ');
+}
+
+// --- The set-up's checks (the web's setupProblem), before saving ---
+
+const maxTemplates = 10;
+
+int? _whole(String? v) => RegExp(r'^\s*\d{1,3}\s*$').hasMatch(v ?? '') ? int.parse(v!.trim()) : null;
+
+/// The assessments: 1 to 6, named once each, whole marks adding up to 100.
+String assessmentsProblem(List<Map<String, String>> rows) {
+  if (rows.isEmpty) return 'Add at least one assessment, such as Exam.';
+  if (rows.length > 6) return 'A school may have up to 6 assessments.';
+  final seen = <String>{};
+  var total = 0;
+  for (final (i, a) in rows.indexed) {
+    final name = (a['name'] ?? '').trim();
+    if (name.isEmpty) return 'Give assessment ${i + 1} a name, such as CA1 or Exam.';
+    if (!seen.add(name.toLowerCase())) return 'Two assessments are called $name.';
+    final max = _whole(a['max']);
+    if (max == null || max < 1) return 'Give $name its most marks, a whole number such as 10.';
+    total += max;
+  }
+  return total == 100 ? '' : 'The assessments add up to $total: they must add up to 100.';
+}
+
+/// The grades from the highest down, 0 to 100 with no gap or overlap; the pass mark.
+String scaleProblem(List<Map<String, String>> rows, String? pass) {
+  if (rows.isEmpty) return 'Add the grades, from the highest down.';
+  if (rows.length > 12) return 'A scale may have up to 12 grades.';
+  var top = 100;
+  final grades = <String>{};
+  for (final b in rows) {
+    final grade = (b['grade'] ?? '').trim();
+    if (grade.isEmpty) return 'Give every band a grade, such as A.';
+    if (!grades.add(grade.toLowerCase())) return 'Two bands are graded $grade.';
+    final from = _whole(b['from']);
+    final to = _whole(b['to']);
+    if (from == null || to == null || from > to || to > 100) return 'Grade $grade needs marks from a lower to a higher number, 0 to 100.';
+    if (to > top) return 'Grade $grade overlaps the grade above it.';
+    if (to < top) return 'Totals ${to + 1} to $top have no grade.';
+    top = from - 1;
+  }
+  if (top >= 0) return 'Totals 0 to $top have no grade.';
+  final p = _whole(pass);
+  if (p == null || p > 100) return 'The pass mark is a whole number from 0 to 100.';
+  return '';
+}
+
+/// What teachers rate: up to 12, each once.
+String ratingsProblem(List<String> names) {
+  final r = [for (final n in names) if (n.trim().isNotEmpty) n.trim().toLowerCase()];
+  if (r.length > 12) return 'A school may rate up to 12 things.';
+  if (r.toSet().length != r.length) return 'A rating is listed twice.';
+  return '';
+}
+
+/// The head's comments by average: up to 10, none overlapping.
+String templatesProblem(List<Map<String, String>> rows) {
+  if (rows.length > maxTemplates) return 'Up to $maxTemplates comment templates.';
+  final bands = <(int, int)>[];
+  for (final (i, r) in rows.indexed) {
+    final from = _whole(r['from']);
+    final to = _whole(r['to']);
+    final text = (r['text'] ?? '').trim();
+    if (text.isEmpty) return 'Give template ${i + 1} its comment.';
+    if (text.length > 300) return 'Template ${i + 1} is over 300 characters.';
+    if (from == null || to == null || from > to || to > 100) return 'Template ${i + 1} needs averages from a lower to a higher number, 0 to 100.';
+    for (final (a, b) in bands) {
+      if (from <= b && to >= a) return 'Template ${i + 1} overlaps another: an average can take one comment only.';
+    }
+    bands.add((from, to));
+  }
+  return '';
 }

@@ -20,7 +20,7 @@ import '../kit/mobile.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart';
-import '../theme/theme.dart';
+import '../kit/look.dart' show TkCallout, TkSquare;
 import 'results_parts.dart';
 import 'results_words.dart';
 import 'school_tab.dart' show pushSchool, said;
@@ -87,26 +87,37 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
     }
   }
 
+  /// A save in flight: the set-up is saved whole, so one at a time, each
+  /// from the set-up as the last one left it (two quick switches never
+  /// undo each other).
+  bool _saving = false;
+
   /// The whole set-up, with [change] made, saved as the web saves it.
   Future<bool> _put(Map<String, dynamic> change) async {
+    if (_saving) return false;
+    final was = _setup;
     final s = {...?_setup, ...change};
+    setState(() => (_saving = true, _setup = s));
     final body = {
       for (final k in ['assessments', 'scale', 'pass_mark', 'ratings', 'show_positions', 'ties', 'missed_exam', 'withhold', 'comment_templates']) k: s[k],
     };
     try {
       final r = mapOf(await _auth.transport.send('PUT', '$resultsApi/setup', body: body));
       if (!mounted) return false;
-      setState(() => _setup = mapOf(r?['setup']) ?? s);
+      setState(() => (_setup = mapOf(r?['setup']) ?? s, _saving = false));
       final roles = strs(r?['roles_added']);
       said(context, roles.isEmpty ? 'Saved' : 'Saved. ${namesLine(roles.map((x) => const {'exam_officer': 'Exam officer', 'head_teacher': 'Head teacher', 'teacher': 'Teacher'}[x] ?? x).toList())} can now be given under Members');
       return true;
     } on Object catch (e) {
-      if (mounted) said(context, errorWords(e), error: true);
+      if (mounted) {
+        setState(() => (_setup = was, _saving = false));
+        said(context, errorWords(e), error: true);
+      }
       return false;
     }
   }
 
-  Future<void> _rows(String title, String key, List<_Col> cols, {String? extraLabel, String? extraKey, String? note}) async {
+  Future<void> _rows(String title, String key, List<_Col> cols, {String? extraLabel, String? extraKey, String? note, String Function(List<Map<String, String>> rows, String? extra)? check, int? most}) async {
     final s = _setup;
     if (s == null) return;
     await pushSchool<void>(
@@ -118,6 +129,8 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
         extraLabel: extraLabel,
         extra: extraKey == null ? null : num2(s[extraKey]),
         note: note,
+        check: check,
+        most: most,
         onSave: (rows, extra) => _put({
           key: [for (final r in rows) {for (final c in cols) c.key: c.number ? num.tryParse(r[c.key]!.trim()) : r[c.key]!.trim()}],
           ?extraKey: num.tryParse(extra ?? ''),
@@ -136,6 +149,8 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
         cols: const [_Col('name', 'Trait')],
         rows: [for (final r in strs(s['ratings'])) {'name': r}],
         note: 'Each is rated 1 to 5 on the report card: ${ratingWords.first} to ${ratingWords.last}.',
+        check: (rows, _) => ratingsProblem([for (final r in rows) r['name']!]),
+        most: 12,
         onSave: (rows, _) => _put({'ratings': [for (final r in rows) if (r['name']!.trim().isNotEmpty) r['name']!.trim()]}),
       ),
     );
@@ -201,7 +216,7 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
                 ? TkTextButton(
                     label: 'Change',
                     semantics: 'Change the assessments',
-                    onTap: () => _rows('Assessments', 'assessments', const [_Col('name', 'Name'), _Col('max', 'Most marks', number: true)], note: 'In order, the exam last. They must add up to 100.'),
+                    onTap: () => _rows('Assessments', 'assessments', const [_Col('name', 'Name'), _Col('max', 'Most marks', number: true)], note: 'In order, the exam last. They must add up to 100.', check: (rows, _) => assessmentsProblem(rows), most: 6),
                   )
                 : null,
             children: [
@@ -224,7 +239,9 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
                       const [_Col('from', 'From', number: true), _Col('to', 'To', number: true), _Col('grade', 'Grade'), _Col('word', 'Word')],
                       extraLabel: 'Pass mark',
                       extraKey: 'pass_mark',
-                      note: 'From 0 to 100 with no gaps or overlaps.',
+                      note: 'From the highest down, 0 to 100 with no gaps or overlaps.',
+                      check: scaleProblem,
+                      most: 12,
                     ),
                   )
                 : null,
@@ -280,7 +297,9 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
                     label: 'Change',
                     semantics: 'Change the head’s comments by average',
                     onTap: () => _rows('Head’s comments', 'comment_templates', const [_Col('from', 'From', number: true), _Col('to', 'To', number: true), _Col('text', 'Comment', wide: true)],
-                        note: 'Each student’s head’s comment starts as the one for their average; the head can change any.'),
+                        note: 'A student with no head’s comment takes the one for their average when the class is approved; the head can write their own.',
+                        check: (rows, _) => templatesProblem(rows),
+                        most: maxTemplates),
                   )
                 : null,
             empty: 'None: the head writes each one.',
@@ -375,13 +394,20 @@ class _Col {
 /// A list of rows to change (assessments, grades, comments, traits): each
 /// row's fields, Add and Remove, and Save.
 class _RowsPage extends StatefulWidget {
-  const _RowsPage({required this.title, required this.cols, required this.rows, required this.onSave, this.extraLabel, this.extra, this.note});
+  const _RowsPage({required this.title, required this.cols, required this.rows, required this.onSave, this.extraLabel, this.extra, this.note, this.check, this.most});
   final String title;
   final List<_Col> cols;
   final List<Map<String, String>> rows;
   final String? extraLabel;
   final String? extra;
   final String? note;
+
+  /// What is wrong with the rows as typed ('' when they can be saved), the
+  /// web's checks, so the school sees it before saving.
+  final String Function(List<Map<String, String>> rows, String? extra)? check;
+
+  /// The most rows the server takes.
+  final int? most;
   final Future<bool> Function(List<Map<String, String>> rows, String? extra) onSave;
 
   @override
@@ -390,10 +416,26 @@ class _RowsPage extends StatefulWidget {
 
 class _RowsPageState extends State<_RowsPage> {
   late final List<Map<String, TextEditingController>> _rows = [for (final r in widget.rows) _row(r)];
-  late final _extra = TextEditingController(text: widget.extra ?? '');
+  late final _extra = TextEditingController(text: widget.extra ?? '')..addListener(_changed);
   bool _busy = false;
 
-  Map<String, TextEditingController> _row([Map<String, String>? r]) => {for (final c in widget.cols) c.key: TextEditingController(text: r?[c.key] ?? '')};
+  Map<String, TextEditingController> _row([Map<String, String>? r]) => {
+    for (final c in widget.cols) c.key: TextEditingController(text: r?[c.key] ?? '')..addListener(_changed),
+  };
+
+  void _changed() => setState(() {});
+
+  List<Map<String, String>> get _typed => [for (final r in _rows) {for (final e in r.entries) e.key: e.value.text}];
+
+  String get _problem => widget.check?.call(_typed, widget.extraLabel == null ? null : _extra.text.trim()) ?? '';
+
+  void _remove(int i) {
+    final gone = _rows.removeAt(i);
+    for (final c in gone.values) {
+      c.dispose();
+    }
+    setState(() {});
+  }
 
   @override
   void dispose() {
@@ -408,7 +450,7 @@ class _RowsPageState extends State<_RowsPage> {
 
   Future<void> _save() async {
     setState(() => _busy = true);
-    final ok = await widget.onSave([for (final r in _rows) {for (final e in r.entries) e.key: e.value.text}], widget.extraLabel == null ? null : _extra.text.trim());
+    final ok = await widget.onSave(_typed, widget.extraLabel == null ? null : _extra.text.trim());
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();
@@ -419,13 +461,16 @@ class _RowsPageState extends State<_RowsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final problem = _problem;
+    final full = widget.most != null && _rows.length >= widget.most!;
     return TkPageScreen(
       title: widget.title,
       backLabel: 'Back to Results set-up',
-      foot: TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy ? null : _save),
+      description: widget.note,
+      foot: TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy || problem.isNotEmpty ? null : _save),
       children: [
-        if (widget.note != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(widget.note!, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
+        if (problem.isNotEmpty) TkCallout(leading: TkSquare('b-alert', color: look.orange), title: problem, color: look.orange, subLines: 3),
         for (var i = 0; i < _rows.length; i++)
           TkFormGroup(
             title: '${widget.title.endsWith('s') ? widget.title.substring(0, widget.title.length - 1) : widget.title} ${i + 1}',
@@ -442,11 +487,11 @@ class _RowsPageState extends State<_RowsPage> {
               for (final c in widget.cols.where((c) => c.wide)) TkKitField(label: c.label, child: TkTextBox(controller: _rows[i][c.key]!, lines: 2, max: 500, size: 15, height: 70)),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TkTextButton(label: 'Remove', danger: true, semantics: 'Remove row ${i + 1}', onTap: () => setState(() => _rows.removeAt(i))),
+                child: TkTextButton(label: 'Remove', danger: true, semantics: 'Remove row ${i + 1}', onTap: () => _remove(i)),
               ),
             ],
           ),
-        ResultsActions([('Add one', 'Add a row', () => setState(() => _rows.add(_row())))]),
+        if (!full) ResultsActions([('Add one', 'Add a row', () => setState(() => _rows.add(_row())))]),
         if (widget.extraLabel != null) TkFormGroup(children: [TkKitField(label: widget.extraLabel!, child: TkTextBox(controller: _extra, digits: 3, size: 15, height: 46))]),
       ],
     );

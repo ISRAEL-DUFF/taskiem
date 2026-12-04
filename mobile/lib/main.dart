@@ -548,7 +548,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       showTkToast(context, 'Results sheets are uploaded by the school’s results staff and teachers', error: true);
       return;
     }
-    if (f.bytes.length > maxSheetBytes) {
+    if (f.tooBig || f.bytes.length > maxSheetBytes) {
       showTkToast(context, 'That file is over 2 MB: a class’s sheet is much smaller', error: true);
       return;
     }
