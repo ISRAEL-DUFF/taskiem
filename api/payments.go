@@ -188,7 +188,10 @@ type payIn struct {
 	// Mine, an owner's own (only an owner's, recorded as personal).
 	SavedID *uuid.UUID `json:"saved_id"`
 	Payee   string     `json:"payee"`
-	Mine    bool       `json:"mine"`
+	// PayeeWords are what was said with a Smarto's @name ("@adeyemi opay",
+	// "ending 5485"), to take the account it means (saved.Pick).
+	PayeeWords string `json:"payee_words"`
+	Mine       bool   `json:"mine"`
 	// RiderID: one of the business's riders, to the bank account kept for
 	// their payouts.
 	RiderID *uuid.UUID `json:"rider_id"`
@@ -342,6 +345,20 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 		}
 		if err != nil {
 			return err
+		}
+		// A Smarto pays its account: the one said, or its main one.
+		if x.Kind == saved.KindSmart {
+			name := x.Name
+			if x, err = smartPartTx(ctx, tx, o, x, saved.NeedAccount, in.PayeeWords+" "+in.Note+" "+in.PurposeNote); err != nil {
+				if words, ok := smartWords(err); ok {
+					var which errSmartWhich
+					if errors.As(err, &which) {
+						return refusePay(http.StatusConflict, "which_account", words)
+					}
+					return refusePay(http.StatusBadRequest, "not_an_account", "@"+name+" has no bank account saved.")
+				}
+				return err
+			}
 		}
 		if x.Kind != saved.KindBankAccount {
 			return refusePay(http.StatusBadRequest, "not_an_account", "@"+x.Name+" is not a bank account.")

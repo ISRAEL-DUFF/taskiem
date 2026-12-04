@@ -287,6 +287,9 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if !ok || err != nil {
 		return true, err
 	}
+	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what); !ok || err != nil {
+		return true, err
+	}
 	x := one.row
 	if x.Kind != saved.KindPerson {
 		return true, c.say(ctx, s, c.t("wa.invoice.saved_kind", "name", x.Name, "kind", savedKindWords(x)))

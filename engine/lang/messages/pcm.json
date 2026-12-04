@@ -9813,6 +9813,82 @@
       "text": "Which one: {names}? Talk am again with im full name.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(main one)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Nothing dey inside am yet.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} get pass one of dem. Talk which one: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} no get bank account wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} no get phone number wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} no get address wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} no get person wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "You don get @{name} before. Make I save dis one too and join dem together under @{name}?\n\n{card}\n\nE go enter {where}. Each one go still keep im own name, like @{name}-gtb.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem; \"send 20k to @{name}\" go pay im main account.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "To join dem, name two or more saved things and the name for the group, like \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "I no fit find all of dem for your saved things. Type @ to see dem.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} na group already. Group no fit hold another group.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} no be group of saved things.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "@{name} don scatter. Im parts still dey: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "E don do. Type @{name} to see am.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Nothing remain for @{name}, so e don comot. Im parts still dey.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "Na only @{part} remain for @{name}. Make I give am the name @{name} back?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} don be @{name} again.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} go stay as e be.",
+      "reviewed": false
     }
   }
 }

@@ -9545,6 +9545,82 @@
       "text": "Wanne: {names}? Sake faɗi da cikakken sunansa.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(babba)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Babu komai a ciki tukuna.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} yana da fiye da ɗaya daga cikinsu. Faɗi wanne: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} ba shi da asusun banki da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} ba shi da lambar waya da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} ba shi da adireshi da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} ba shi da mutum da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "Kuna da @{name} tuni. A ajiye wannan ma a haɗa su ƙarƙashin @{name}?\n\n{card}\n\nZai shiga {where}. Kowanne zai riƙe sunansa ma, kamar @{name}-gtb.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su; \"send 20k to @{name}\" zai biya babban asusunsa.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Don haɗawa, ambaci abubuwa biyu ko fiye da aka ajiye da sunan rukunin, kamar \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Ban sami duka su ba cikin abubuwan da kuka ajiye. Rubuta @ don ganin su.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} rukuni ne tuni. Rukuni ba zai iya ɗaukar wani rukuni ba.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} ba rukunin abubuwan da aka ajiye ba ne.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "An raba @{name}. Sassansa suna nan: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "An gama. Rubuta @{name} don ganinsa.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Babu wani abu a cikin @{name}, don haka ya tafi. Sassansa suna nan.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "@{part} kaɗai ya rage a cikin @{name}. A mayar masa da sunan @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} ya sake zama @{name}.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} zai zauna yadda yake.",
+      "reviewed": false
     }
   }
 }

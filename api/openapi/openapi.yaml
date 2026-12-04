@@ -8253,6 +8253,9 @@ paths:
                   format: uuid
                 payee:
                   type: string
+                payee_words:
+                  type: string
+                  description: What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to take the account it means; its main account otherwise. 409 `which_account` when several fit and none is said.
                 staff_id:
                   type: string
                   format: uuid
@@ -32460,7 +32463,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [bank_account, person, place, text, provider_account, file, custom]
+          enum: [bank_account, person, place, text, provider_account, file, custom, smart]
       - name: q
         in: query
         schema:
@@ -32513,6 +32516,132 @@ paths:
                 $ref: '#/components/schemas/SavedObjectResult'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/saved/group:
+    post:
+      operationId: groupMySaved
+      tags:
+      - Saved
+      summary: Save a thing and group it under a name taken
+      description: 'The new thing is saved under its own name (name-label, as the 409 `group_offer` said) and grouped with what has the name: a Smarto gains it; anything else is renamed by its label and a Smarto takes the name, holding both. 404 when nothing has the name any more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, saved]
+              properties:
+                name:
+                  type: string
+                saved:
+                  $ref: '#/components/schemas/SavedObjectIn'
+      responses:
+        '201':
+          description: Grouped
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [saved, added]
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  added:
+                    $ref: '#/components/schemas/SavedObject'
+                  check_problem:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/saved/{id}/parts:
+    put:
+      operationId: setPartsMySaved
+      tags:
+      - Saved
+      summary: Set a Smarto's parts
+      description: 'It holds those now, in that order; the first of a kind is its main one unless another is said. None: it is removed (its parts stay). One left: name_back.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SavedPartIn'
+      responses:
+        '200':
+          description: Its parts set
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  removed:
+                    type: boolean
+                  name_back:
+                    $ref: '#/components/schemas/SavedNameBack'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/saved/{id}/ungroup:
+    post:
+      operationId: ungroupMySaved
+      tags:
+      - Saved
+      summary: Ungroup a Smarto
+      description: 'The Smarto goes, its parts stay under their own names; name_to, one of them, takes its name.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name_to:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Ungrouped
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/saved/resolve:
     get:
       operationId: resolveMySaved
@@ -32531,6 +32660,17 @@ paths:
         schema:
           type: string
         description: The name, with or without @.
+      - name: need
+        in: query
+        schema:
+          type: string
+          enum: [account, phone, place, person]
+        description: For a Smarto, the part a request needs (picked, or choices).
+      - name: words
+        in: query
+        schema:
+          type: string
+        description: What was said with the name, to take the part said (its label, its last digits).
       responses:
         '200':
           description: What the name stands for
@@ -32673,6 +32813,19 @@ paths:
       responses:
         '204':
           description: Removed
+        '200':
+          description: Removed; a Smarto it was in has one part left, which may take its name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name_back]
+                properties:
+                  name_back:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedNameBack'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/saved/{id}/reveal:
@@ -40815,7 +40968,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [bank_account, person, place, text, provider_account, file, custom]
+          enum: [bank_account, person, place, text, provider_account, file, custom, smart]
       - name: q
         in: query
         schema:
@@ -40870,6 +41023,138 @@ paths:
                 $ref: '#/components/schemas/SavedObjectResult'
         default:
           $ref: '#/components/responses/Error'
+  /v1/saved/group:
+    post:
+      operationId: groupSaved
+      tags:
+      - Saved
+      summary: Save a thing and group it under a name taken
+      description: 'The new thing is saved under its own name (name-label, as the 409 `group_offer` said) and grouped with what has the name: a Smarto gains it; anything else is renamed by its label and a Smarto takes the name, holding both. 404 when nothing has the name any more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: saved.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, saved]
+              properties:
+                name:
+                  type: string
+                saved:
+                  $ref: '#/components/schemas/SavedObjectIn'
+      responses:
+        '201':
+          description: Grouped
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [saved, added]
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  added:
+                    $ref: '#/components/schemas/SavedObject'
+                  check_problem:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/saved/{id}/parts:
+    put:
+      operationId: setPartsSaved
+      tags:
+      - Saved
+      summary: Set a Smarto's parts
+      description: 'It holds those now, in that order; the first of a kind is its main one unless another is said. None: it is removed (its parts stay). One left: name_back.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: saved.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SavedPartIn'
+      responses:
+        '200':
+          description: Its parts set
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  removed:
+                    type: boolean
+                  name_back:
+                    $ref: '#/components/schemas/SavedNameBack'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/saved/{id}/ungroup:
+    post:
+      operationId: ungroupSaved
+      tags:
+      - Saved
+      summary: Ungroup a Smarto
+      description: 'The Smarto goes, its parts stay under their own names; name_to, one of them, takes its name.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: saved.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name_to:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Ungrouped
+        default:
+          $ref: '#/components/responses/Error'
   /v1/saved/resolve:
     get:
       operationId: resolveSaved
@@ -40888,6 +41173,17 @@ paths:
         schema:
           type: string
         description: The name, with or without @.
+      - name: need
+        in: query
+        schema:
+          type: string
+          enum: [account, phone, place, person]
+        description: For a Smarto, the part a request needs (picked, or choices).
+      - name: words
+        in: query
+        schema:
+          type: string
+        description: What was said with the name, to take the part said (its label, its last digits).
       responses:
         '200':
           description: What the name stands for
@@ -41187,6 +41483,19 @@ paths:
       responses:
         '204':
           description: Removed
+        '200':
+          description: Removed; a Smarto it was in has one part left, which may take its name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name_back]
+                properties:
+                  name_back:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedNameBack'
         default:
           $ref: '#/components/responses/Error'
   /v1/saved/{id}/runs:
@@ -56641,8 +56950,21 @@ components:
           type: string
         kind:
           type: string
-          enum: [bank_account, person, place, text, provider_account, file, custom]
-          description: custom is one of the owner's own kinds (kind_id).
+          enum: [bank_account, person, place, text, provider_account, file, custom, smart]
+          description: custom is one of the owner's own kinds (kind_id); smart a Smarto, holding no details, only its parts.
+        parts:
+          type: array
+          description: A Smarto's parts, in their order (docs/spec/saved-smart-objects.md).
+          items:
+            $ref: '#/components/schemas/SavedPart'
+        picked:
+          $ref: '#/components/schemas/SavedObject'
+          description: On resolve with `need`, the part of a Smarto it takes.
+        choices:
+          type: array
+          description: On resolve with `need`, the parts to choose between when it takes none.
+          items:
+            $ref: '#/components/schemas/SavedPart'
         share_sensitive:
           type: boolean
           description: Sharing it in a chat shares what is sensitive (an account number, a phone, an email), so the sender is asked first.
@@ -56887,7 +57209,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [bank_account, person, place, text, provider_account, file, custom]
+          enum: [bank_account, person, place, text, provider_account, file, custom, smart]
         kind_name:
           type: string
           description: A made-up kind's name ("Car").
@@ -56916,6 +57238,55 @@ components:
             type: string
         sensitive:
           type: boolean
+    SavedPart:
+      type: object
+      additionalProperties: false
+      required: [id, name, title, kind, hint, label, main]
+      description: A part of a Smarto, as a list shows it (masked).
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+        hint:
+          type: string
+        label:
+          type: string
+          description: What it is called in the Smarto ("GTB", "home", "MTN").
+        main:
+          type: boolean
+          description: The main one of its kind, taken when none is said.
+    SavedPartIn:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          maxLength: 20
+        main:
+          type: boolean
+    SavedNameBack:
+      type: object
+      additionalProperties: false
+      description: A Smarto left with one part; the part may take its name (POST …/ungroup with name_to).
+      properties:
+        smart:
+          type: string
+          format: uuid
+        part:
+          type: string
+          format: uuid
+        name:
+          type: string
     SavedObjectResult:
       type: object
       additionalProperties: false
@@ -56937,7 +57308,12 @@ components:
           type: string
         kind:
           type: string
-          enum: [bank_account, person, place, text, provider_account, file, custom]
+          enum: [bank_account, person, place, text, provider_account, file, custom, smart]
+        parts:
+          type: array
+          description: For kind smart, the saved things it holds.
+          items:
+            $ref: '#/components/schemas/SavedPartIn'
         kind_id:
           type: string
           format: uuid

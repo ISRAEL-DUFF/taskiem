@@ -9546,6 +9546,82 @@
       "text": "Èwo: {names}? Tún sọ ọ́ pẹ̀lú orúkọ rẹ̀ ní kíkún.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(èyí tó ṣe pàtàkì)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Kò sí nǹkan nínú rẹ̀ síbẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} ní ju ọ̀kan lọ nínú wọn. Ẹ sọ èwo: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} kò ní àkáǹtì báńkì tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} kò ní nọ́ńbà fóònù tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} kò ní àdírẹ́sì tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} kò ní ènìyàn tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "Ẹ ti ní @{name}. Ṣé kí a fi èyí náà pamọ́ kí a sì kó wọn jọ sábẹ́ @{name}?\n\n{card}\n\nYóò lọ sínú {where}. Ọ̀kọ̀ọ̀kan yóò tún ní orúkọ tirẹ̀, bí @{name}-gtb.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn; \"send 20k to @{name}\" yóò sanwó sí àkáǹtì rẹ̀ tó ṣe pàtàkì.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Láti kó wọn jọ, ẹ dárúkọ ohun méjì tàbí jù bẹ́ẹ̀ lọ àti orúkọ fún àkójọ náà, bí \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Mi ò rí gbogbo wọn láàrin àwọn ohun tí ẹ fi pamọ́. Ẹ tẹ @ láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} ti jẹ́ àkójọ tẹ́lẹ̀. Àkójọ kan kò lè gbé àkójọ mìíràn.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} kì í ṣe àkójọ àwọn ohun tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "A ti tú @{name} ká. Àwọn apá rẹ̀ wà síbẹ̀: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "Ó ti parí. Ẹ tẹ @{name} láti rí i.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Kò sí nǹkan mìíràn nínú @{name}, nítorí náà ó ti lọ. Àwọn apá rẹ̀ wà síbẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "@{part} nìkan ló kù nínú @{name}. Ṣé kí a dá orúkọ @{name} padà fún un?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} tún ti di @{name}.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} yóò wà bí ó ti wà.",
+      "reviewed": false
     }
   }
 }

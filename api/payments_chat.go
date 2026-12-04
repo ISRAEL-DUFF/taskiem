@@ -137,7 +137,7 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	if cmd.AccountNumber != "" && cmd.BankName == "" {
 		return true, c.say(ctx, s, c.t("wa.pay.which_bank"))
 	}
-	in := payIn{Payee: cmd.Payee, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
+	in := payIn{Payee: cmd.Payee, PayeeWords: text, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
 		Purpose: cmd.Purpose, PurposeNote: cmd.PurposeNote, Note: cmd.Note, From: "chat", Where: "taskiem"}
 	owner := slices.Contains(c.p.Roles, "owner")
 	x, err := s.preparePayment(ctx, c.tenant.ID, c.p.UserID, owner, in, c.p.Actor())

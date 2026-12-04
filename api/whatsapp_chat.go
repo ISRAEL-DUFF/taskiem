@@ -282,6 +282,9 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// NameBack is a Smarto left with one part, waiting for whether the
+	// part takes its name (saved_smart_chat.go).
+	NameBack *chatNameBack `json:"name_back,omitempty"`
 	// Share is a saved thing to share, waiting for Share (saved_chat_share.go).
 	Share *chatShare `json:"share,omitempty"`
 	// Shop is the storefront being set up, or a change to it being
@@ -1090,6 +1093,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
 		}
+		if c.data.NameBack != nil {
+			return s.waNameBackReply(ctx, c, cmd)
+		}
 		if c.data.Share != nil {
 			return s.waShareReply(ctx, c, cmd)
 		}
@@ -1131,6 +1137,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		on := s.chatAreas(ctx, c)
 		// A saved thing by its name alone (saved_chat.go): "@mum"; one
 		// saved in words (saved_words.go): "save mum: GTBank 0123456789".
+		// "group @a and @b as @name", "ungroup @name" (saved_smart_chat.go).
+		if done, err := s.waSmartWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if done, err := s.waSavedName(ctx, c, text); done || err != nil {
 			return err
 		}

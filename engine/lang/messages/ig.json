@@ -9544,6 +9544,82 @@
       "text": "Kedu nke: {names}? Kwuo ya ọzọ na aha ya zuru ezu.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(nke bụ isi)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Ọ nweghị ihe dị n'ime ya ugbu a.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} nwere ihe karịrị otu n'ime ha. Kwuo nke ọ bụ: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} enweghị akaụntụ bank echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} enweghị nọmba ekwentị echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} enweghị adreesị echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} enweghị onye echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "I nweela @{name}. Chekwaa nke a kwa ma jikọta ha n'okpuru @{name}?\n\n{card}\n\nỌ ga-aba na {where}. Onye ọ bụla ga-ejikwa aha nke ya, dịka @{name}-gtb.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "Ejikọtala ha n'okpuru @{name}: {parts}. Pịa @{name} ka ịhụ ha; \"send 20k to @{name}\" ga-akwụ ụgwọ na akaụntụ isi ya.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Iji jikọta, kpọọ aha ihe abụọ ma ọ bụ karịa echekwara na aha otu ahụ, dịka \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Ahụghị m ha niile n'ime ihe ndị i chekwara. Pịa @ ka ịhụ ha.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} bụbu otu. Otu enweghị ike ijide otu ọzọ.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} abụghị otu ihe echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "Ekewapụla @{name}. Akụkụ ya ka dị: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "Emechaala. Pịa @{name} ka ịhụ ya.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Ọ nweghị ihe ọzọ fọdụrụ na @{name}, ya mere ọ pụọla. Akụkụ ya ka dị.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "Ọ bụ naanị @{part} fọdụrụ na @{name}. Nyeghachi ya aha @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} bụkwa @{name} ọzọ.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} ga-anọgide otú ọ dị.",
+      "reviewed": false
     }
   }
 }

@@ -125,6 +125,9 @@ func (s *Server) savedRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x 
 			sealed[k] = category
 		}
 	}
+	if x.Kind == saved.KindSmart {
+		return s.smartRunFields(ctx, tx, o, x)
+	}
 	put("name", x.Name, "")
 	// A person's title is their name.
 	titleCat := ""

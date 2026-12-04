@@ -11148,6 +11148,101 @@
       "text": "Which one: {names}? Say it again with their full name.",
       "reviewed": true,
       "context": "Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(main)",
+      "reviewed": true,
+      "context": "After a part of a Smarto (a group of saved things under one @name): it is the main one of its kind"
+    },
+    "wa.smart.empty": {
+      "text": "Nothing in it yet.",
+      "reviewed": true,
+      "context": "A Smarto (a group of saved things under one @name) holds nothing"
+    },
+    "wa.smart.which": {
+      "text": "@{name} holds more than one of those. Say which: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto has several parts that fit (two accounts) and none was said; the parts follow, each @name (label, masked hint)"
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} has no bank account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no bank account to pay"
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} has no phone number saved.",
+      "reviewed": true,
+      "context": "A Smarto has no phone"
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} has no address saved.",
+      "reviewed": true,
+      "context": "A Smarto has no address to deliver to"
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} has no person saved.",
+      "reviewed": true,
+      "context": "A Smarto has no person (for an invoice)"
+    },
+    "wa.smart.group_ask": {
+      "text": "You already have @{name}. Save this too and group them under @{name}?\n\n{card}\n\nIt goes in {where}. Each keeps its own name too, like @{name}-gtb.",
+      "reviewed": true,
+      "context": "Saving in words under a name already used: the two are offered to be grouped under it (a Smarto); Save, Keep it to myself and Cancel follow"
+    },
+    "wa.smart.grouped": {
+      "text": "Grouped under @{name}: {parts}. Type @{name} to see them; \"send 20k to @{name}\" pays its main account.",
+      "reviewed": true,
+      "context": "Saved things were grouped under one @name (a Smarto); its parts follow, each @name (label)"
+    },
+    "wa.smart.group_how": {
+      "text": "To group, name two or more saved things and the name for the group, like \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": true,
+      "context": "The words to group saved things were incomplete"
+    },
+    "wa.smart.not_all": {
+      "text": "I could not find all of those among your saved things. Type @ to see them.",
+      "reviewed": true,
+      "context": "Grouping words named a saved thing that does not exist, or things of different owners"
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} is a group already. A group cannot hold another group.",
+      "reviewed": true,
+      "context": "A Smarto was named as a part of another"
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} is not a group of saved things.",
+      "reviewed": true,
+      "context": "Ungroup or change words named something that is not a Smarto"
+    },
+    "wa.smart.ungrouped": {
+      "text": "@{name} is ungrouped. Its parts stay: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto was removed; its parts' names follow"
+    },
+    "wa.smart.changed": {
+      "text": "Done. Type @{name} to see it.",
+      "reviewed": true,
+      "context": "A Smarto's part was added, removed, made main or labelled"
+    },
+    "wa.smart.emptied": {
+      "text": "@{name} held nothing else, so it is gone. Its parts stay.",
+      "reviewed": true,
+      "context": "The last part was taken out of a Smarto, so it was removed"
+    },
+    "wa.smart.name_back": {
+      "text": "Only @{part} is left in @{name}. Give it the name @{name} back?",
+      "reviewed": true,
+      "context": "A Smarto has one part left: the part is offered the Smarto's name; Yes and No follow"
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} is @{name} again.",
+      "reviewed": true,
+      "context": "The last part took its Smarto's name back"
+    },
+    "wa.smart.kept": {
+      "text": "@{name} stays as it is.",
+      "reviewed": true,
+      "context": "The person said no to giving the Smarto's name back"
     }
   }
 }
