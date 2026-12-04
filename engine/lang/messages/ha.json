@@ -9693,6 +9693,66 @@
     "wa.airtime.not_yet": {
       "text": "Katin waya da data ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
       "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} ba shi da asusun wutar lantarki da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} ba shi da asusun TV da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Wutar lantarki da TV ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "A shirye don sayen {what} ga {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Sunan da ke kai: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Adireshi: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "An sayi irin wannan ga wannan lamba a cikin kwana ɗaya da ya wuce: duba kada a saya sau biyu.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Sake faɗa tare da zaɓinka.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "{what} nawa? Sake faɗa tare da adadin.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "An sayi {what} ga {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Lambar mita: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "Ba a saya ba: {what} ga {who}. {reason} Kuɗin ya dawo cikin walat ɗinka.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Mai sayarwa ya mayar da {what} ga {who}: kuɗin ya dawo cikin walat ɗinka.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "Ba a saya ba: an ƙi {what} ga {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "A shirye don sayen {what} ga {biller} {number}.",
+      "reviewed": false
     }
   }
 }

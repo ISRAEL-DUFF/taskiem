@@ -131,6 +131,32 @@ against the server.
 3. The card and the Pay sheet in the app and on the web; the token.
 4. The request to iswallet.
 
+### Built: phases 1 and 2
+
+- **The stand-in** is `connectors/iswallet/iswallettest` (and `go run
+  ./tools/fakeiswallet -addr 127.0.0.1:12830`, with `/_standin/complete`,
+  `fail`, `reverse`, `down`, `pending` and `balance` to drive it by hand).
+  The web's end-to-end server does not start it yet: point
+  `TASKIEM_ISWALLET_TEST_URL` at it to buy against it.
+- **The connector**: iswallet 1.6.0's `list_billers`, `list_bill_products`,
+  `validate_bill`, `pay_bill` and `get_bill_payment`, and the
+  `bill_payment_event` trigger ([iswallet.md](../integrations/iswallet.md#bills-airtime-data-electricity-and-tv)).
+  `pay_bill` answers as a payout; a bill settles by the `bill_payment.*`
+  events and `get_bill_payment` (`capability.SettleOf`).
+- **Purchases**: `payments.kind` is `bill`, the biller standing where a bank
+  does (`bank_name`, `bank_code`), the number sealed as the account with its
+  last four digits, the name found as the account's name; `payment_bills`
+  keeps the category, the product, the meter type, a network guessed, the
+  meter's address and the token (both sealed) and the units. The managed
+  workflow is `templates/library/buy-bill.json` (`bill_settings`), under the
+  `taskiem_payments` policy. API: `GET /v1/bills/billers?category=`,
+  `GET /v1/bills/billers/{id}/products`, `POST /v1/bills/validate`,
+  `POST /v1/bills/purchases`; confirmed, cancelled and tried again as any
+  payment (`/v1/payments/{id}/…`), its `bill` on the payment, the token on
+  the payment read alone once paid.
+- **Words**: `api/airtime_chat.go` (airtime, data) and `api/bills_chat.go`
+  (electricity, TV).
+
 ## 10. The request to iswallet
 
 A page for iswallet's team: every call, field, refusal and event of §4, why

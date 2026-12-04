@@ -27,6 +27,10 @@ const (
 	NeedPlace   = "place"   // an address: a place, or a person's address
 	NeedPerson  = "person"  // who it is to (an invoice)
 	NeedAny     = "any"     // any one part: what is shared
+	// NeedElectricity and NeedTV: an account with a provider of that type,
+	// for a light bill or a TV subscription (docs/spec/bills-airtime.md).
+	NeedElectricity = "electricity"
+	NeedTV          = "tv"
 )
 
 // Part is one part of a Smarto, as Pick reads it.
@@ -54,6 +58,8 @@ func (p Part) Gives(need string) bool {
 		return p.Kind == KindPlace || p.Kind == KindPerson && p.str("address") != ""
 	case NeedPerson:
 		return p.Kind == KindPerson
+	case NeedElectricity, NeedTV:
+		return p.Kind == KindProviderAccount && p.str("type") == need
 	case NeedAny:
 		return true
 	}
@@ -75,6 +81,8 @@ func mainKinds(need string) []string {
 		return []string{KindPlace}
 	case NeedPerson:
 		return []string{KindPerson}
+	case NeedElectricity, NeedTV:
+		return []string{KindProviderAccount}
 	}
 	return nil
 }

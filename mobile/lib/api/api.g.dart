@@ -16051,7 +16051,7 @@ class ListPaymentsResponse {
 }
 
 class Payment {
-  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.mayTell, this.needsOk, this.note, required this.payee, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
+  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
 
   /// The account number masked (••6789).
   final String account;
@@ -16069,6 +16069,7 @@ class Payment {
   final String bankName;
   /// The list it was paid in, when it was
   final Object? batchId;
+  final PaymentBill? bill;
   final bool? changedAccount;
   final Object? confirmedAt;
   final Object? confirmedBy;
@@ -16081,6 +16082,12 @@ class Payment {
   final Object? finishedAt;
   final bool? firstPayment;
   final String id;
+  /// A transfer to a bank account or a wallet, or a purchase of airtime, data,
+  /// electricity or TV (POST /v1/bills/purchases), whose `bill` says what. On a
+  /// purchase the biller stands where the bank does: `bank_name` is its name,
+  /// `account` the phone, meter or smartcard masked, `account_name` the name
+  /// the biller found on it.
+  final String? kind;
   /// The person paid can be told in a chat of theirs (a rider, a staff member,
   /// for anything but wages or a refund): the sheet offers Tell them in the
   /// chat; else Send them a receipt.
@@ -16094,6 +16101,8 @@ class Payment {
   /// An owner's own saved account, paid from the business (owner's drawings).
   final bool personal;
   final String preparedBy;
+  /// What it is for, as the money log keeps it; a purchase is airtime (airtime
+  /// and data), utilities (electricity) or subscriptions (TV).
   final String purpose;
   final String? purposeNote;
   final Object? reason;
@@ -16125,6 +16134,7 @@ class Payment {
         balanceKobo: j['balance_kobo'],
         bankName: j['bank_name'] as String,
         batchId: j['batch_id'],
+        bill: j['bill'] == null ? null : PaymentBill.fromJson(j['bill'] as Map<String, dynamic>),
         changedAccount: j['changed_account'] == null ? null : j['changed_account'] as bool,
         confirmedAt: j['confirmed_at'],
         confirmedBy: j['confirmed_by'],
@@ -16134,6 +16144,7 @@ class Payment {
         finishedAt: j['finished_at'],
         firstPayment: j['first_payment'] == null ? null : j['first_payment'] as bool,
         id: j['id'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
         mayTell: j['may_tell'] == null ? null : j['may_tell'] as bool,
         needsOk: j['needs_ok'] == null ? null : j['needs_ok'] as String,
         note: j['note'] == null ? null : j['note'] as String,
@@ -16165,6 +16176,7 @@ class Payment {
         'balance_kobo': ?balanceKobo,
         'bank_name': bankName,
         'batch_id': ?batchId,
+        'bill': ?bill?.toJson(),
         'changed_account': ?changedAccount,
         'confirmed_at': ?confirmedAt,
         'confirmed_by': ?confirmedBy,
@@ -16174,6 +16186,7 @@ class Payment {
         'finished_at': ?finishedAt,
         'first_payment': ?firstPayment,
         'id': id,
+        'kind': ?kind,
         'may_tell': ?mayTell,
         'needs_ok': ?needsOk,
         'note': ?note,
@@ -16194,6 +16207,70 @@ class Payment {
         'started_from': startedFrom,
         'status': status,
         'tell_payee': ?tellPayee,
+      };
+}
+
+/// What a purchase buys (docs/spec/bills-airtime.md). The number is masked; a
+/// meter's address and, once paid, a prepaid meter's token are given on the
+/// payment read alone (GET /v1/payments/{id}), to who may see it.
+class PaymentBill {
+  const PaymentBill({this.address, required this.biller, required this.billerId, required this.category, required this.customer, required this.customerField, this.customerName, required this.hasToken, this.meterType, this.networkGuess, this.product, this.productCode, this.token, this.units});
+
+  /// A meter's address, as the company has it
+  final String? address;
+  final String biller;
+  final String billerId;
+  final String category;
+  /// The phone, meter or smartcard masked (••4567)
+  final String customer;
+  final String customerField;
+  /// The name the biller found on it
+  final Object? customerName;
+  final bool hasToken;
+  final Object? meterType;
+  /// A phone's network as its prefix shows it, when the network bought on was
+  /// said and differs (shown, never bought on alone)
+  final Object? networkGuess;
+  /// The data plan or bouquet
+  final Object? product;
+  final Object? productCode;
+  /// A prepaid meter's token, once paid
+  final String? token;
+  /// What a prepaid token buys (45.2 kWh), once paid
+  final Object? units;
+
+  factory PaymentBill.fromJson(Map<String, dynamic> j) => PaymentBill(
+        address: j['address'] == null ? null : j['address'] as String,
+        biller: j['biller'] as String,
+        billerId: j['biller_id'] as String,
+        category: j['category'] as String,
+        customer: j['customer'] as String,
+        customerField: j['customer_field'] as String,
+        customerName: j['customer_name'],
+        hasToken: j['has_token'] as bool,
+        meterType: j['meter_type'],
+        networkGuess: j['network_guess'],
+        product: j['product'],
+        productCode: j['product_code'],
+        token: j['token'] == null ? null : j['token'] as String,
+        units: j['units'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'biller': biller,
+        'biller_id': billerId,
+        'category': category,
+        'customer': customer,
+        'customer_field': customerField,
+        'customer_name': ?customerName,
+        'has_token': hasToken,
+        'meter_type': ?meterType,
+        'network_guess': ?networkGuess,
+        'product': ?product,
+        'product_code': ?productCode,
+        'token': ?token,
+        'units': ?units,
       };
 }
 

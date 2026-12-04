@@ -61,7 +61,11 @@ func receiptOf(business string, x payment) receiptView {
 		what = x.PurposeNote
 	}
 	route := "Bank transfer"
-	if x.Route == "wallet" {
+	switch {
+	case x.Kind == "bill":
+		// A purchase (bills_buy.go): what was bought, paid to the biller.
+		what, route = billWhat(x), "Bill payment"
+	case x.Route == "wallet":
 		route = "Taskiem wallet"
 	}
 	return receiptView{Business: business, Payee: payeeWords(x), Bank: x.BankName, Account: x.Account, Amount: x.AmountKobo, For: what,

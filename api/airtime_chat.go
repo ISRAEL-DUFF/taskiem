@@ -17,9 +17,10 @@ import (
 // @adeyemi", "send 1k airtime to 08031234567". The words are read and the
 // number taken (a Smarto's phone, the one on the network said when he has
 // two); the confirmation says the network and the number, a guess from the
-// number's prefix never bought on alone. Buying needs a provider that
-// sells airtime (the buy_airtime capability); until one is connected, the
-// answer says what it would buy and that it cannot yet.
+// number's prefix never bought on alone. With a payments account that sells
+// airtime (pay_bill; bills_buy.go) it is prepared as a purchase and answered
+// with its card; until one is connected, the answer says what it would buy
+// and that it cannot yet.
 
 var (
 	airtimeWords = regexp.MustCompile(`(?i)\b(airtime|recharge|credit|data|top\s*-?\s*up)\b`)
@@ -87,6 +88,7 @@ func (s *Server) waAirtimeCommand(ctx context.Context, c *chat, text string) (bo
 	// The number: a phone typed, or a saved thing's (a Smarto's phone, the
 	// one on the network said).
 	who, phone := a.To, ""
+	var smart *paymentSmart
 	if strings.HasPrefix(a.To, "@") {
 		name, err := saved.Name(a.To)
 		if err != nil {
@@ -107,8 +109,14 @@ func (s *Server) waAirtimeCommand(ctx context.Context, c *chat, text string) (bo
 			net := a.Network
 			c.smartPrefer = func(p saved.Part) bool { return strings.EqualFold(p.Label, net) || partNetwork(p) == net }
 		}
+		whole := one.row
 		if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPhone, text, chatSavedPick{Kind: "airtime", Text: text, Name: name}); !ok || err != nil {
 			return true, err
+		}
+		if whole.Kind == saved.KindSmart {
+			if sm, err := s.billSmartLabel(ctx, c, one, whole.ID, name); err == nil {
+				smart = sm
+			}
 		}
 		str := func(k string) string { v, _ := one.row.Details[k].(string); return v }
 		phone = str("phone")
@@ -121,6 +129,23 @@ func (s *Server) waAirtimeCommand(ctx context.Context, c *chat, text string) (bo
 		who = "@" + name
 	} else {
 		phone = a.To
+	}
+	rails, err := s.airtimeRails(ctx, c.tenant.ID)
+	if err != nil {
+		return true, err
+	}
+	if rails {
+		// Bought as a purchase (bills_buy.go): its card, or what is missing
+		// asked (how much, which plan).
+		cat := "airtime"
+		if a.Data {
+			cat = "data"
+		}
+		in := billIn{Category: cat, Provider: a.Network, ProductWords: a.Size, AmountKobo: a.AmountKobo, Customer: phone, From: "chat", Where: "taskiem", smart: smart}
+		if strings.HasPrefix(who, "@") {
+			in.title = who
+		}
+		return true, s.sayBillPrepared(ctx, c, in)
 	}
 	network := saved.Network(phone)
 	shown := network
@@ -135,13 +160,9 @@ func (s *Server) waAirtimeCommand(ctx context.Context, c *chat, text string) (bo
 	if a.Network != "" && network != "" && network != a.Network {
 		lines = append(lines, c.t("wa.airtime.network_guess", "network", network))
 	}
-	rails, err := s.airtimeRails(ctx, c.tenant.ID)
-	if err != nil {
-		return true, err
-	}
-	if !rails {
-		lines = append(lines, c.t("wa.airtime.not_yet"))
-	}
+	// No payments account that sells airtime: said what it would buy, and
+	// that it cannot yet.
+	lines = append(lines, c.t("wa.airtime.not_yet"))
 	return true, c.say(ctx, s, strings.Join(lines, "\n"))
 }
 
@@ -156,14 +177,11 @@ func partNetwork(p saved.Part) string {
 }
 
 // airtimeRails says whether a provider the business connected sells
-// airtime (the buy_airtime capability).
+// airtime: buy_airtime, as phase 3a asked it, is pay_bill for the airtime
+// and data billers (docs/spec/bills-airtime.md §5).
 func (s *Server) airtimeRails(ctx context.Context, tenant uuid.UUID) (bool, error) {
-	rails := s.accountRails()
-	if rails == nil {
-		return false, nil
-	}
-	list, err := rails.Capable(ctx, tenant, "buy_airtime")
-	return len(list) > 0, err
+	rl, err := s.billRail(ctx, tenant)
+	return rl != nil, err
 }
 
 // nairaOr is an amount in naira, or "" when none was said.

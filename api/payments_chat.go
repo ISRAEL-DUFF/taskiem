@@ -232,6 +232,9 @@ func (s *Server) payReadyWords(c *chat, x payment) string {
 // payPreparedWords say a prepared payment, with what the person confirming
 // should know, and where to confirm it.
 func (s *Server) payPreparedWords(c *chat, x payment) string {
+	if x.Kind == "bill" {
+		return s.billPreparedWords(c, x)
+	}
 	to := x.Payee
 	if x.AccountName != nil && *x.AccountName != "" && !strings.EqualFold(*x.AccountName, x.Payee) {
 		to += " (" + *x.AccountName + ")"
@@ -270,15 +273,19 @@ func (s *Server) payPreparedWords(c *chat, x payment) string {
 	if x.Again {
 		lines = append(lines, c.t("wa.pay.again"))
 	}
+	return strings.Join(append(lines, s.payConfirmLine(c, x)), "\n")
+}
+
+// payConfirmLine says where a prepared payment is confirmed: the last line
+// of its words, which its card leaves out.
+func (s *Server) payConfirmLine(c *chat, x payment) string {
 	if s.PublicURL != "" && c.ch.Name() == "web" {
 		// The app's (or the web's) own Taskiem chat: the link opens the
 		// payment there, confirmed with the PIN on the phone, the passkey on
 		// the web (the founder, 2 December 2026).
-		lines = append(lines, c.t("wa.pay.confirm_tap", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String()))
+		return c.t("wa.pay.confirm_tap", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String())
 	} else if s.PublicURL != "" {
-		lines = append(lines, c.t("wa.pay.confirm_link", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String()))
-	} else {
-		lines = append(lines, c.t("wa.pay.confirm_app"))
+		return c.t("wa.pay.confirm_link", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String())
 	}
-	return strings.Join(lines, "\n")
+	return c.t("wa.pay.confirm_app")
 }

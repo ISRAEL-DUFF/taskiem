@@ -96,8 +96,13 @@ func (c *client) validateBill(ctx context.Context, req connector.Request) (conne
 	}
 	var r map[string]any
 	err := c.do(ctx, req, http.MethodPost, "/v1/bills/validate", body, &r)
-	if code := ErrorCode(err); code == "INVALID_CUSTOMER" {
+	switch code := ErrorCode(err); code {
+	case "INVALID_CUSTOMER":
 		return connector.Response{Output: map[string]any{"valid": false}}, nil
+	case "BILLER_UNAVAILABLE":
+		// Not selling now: the purchase ends here, nothing taken, rather
+		// than waiting on retries (bought again with Try again).
+		return connector.Response{}, fmt.Errorf("%s (%s): %w", BillRefusal(code), err.Error(), effects.ErrFatal)
 	}
 	if err != nil {
 		return connector.Response{}, err

@@ -87,6 +87,8 @@ func (s *Server) waSavedPickReply(ctx context.Context, c *chat, cmd string) (boo
 		return s.waShareSaved(ctx, c, pick.Text)
 	case "order":
 		return s.waMentionOrder(ctx, c, pick.Text)
+	case "bill":
+		return s.waBuyBillCommand(ctx, c, pick.Text)
 	case "airtime":
 		return s.waAirtimeCommand(ctx, c, pick.Text)
 	}

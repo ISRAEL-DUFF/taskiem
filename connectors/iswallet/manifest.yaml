@@ -727,8 +727,8 @@ capabilities:
     input:
       biller_id: "=input.biller_id"
       customer: "=input.customer"
-      meter_type: "=input.?meter_type"
-      product_code: "=input.?product_code"
+      meter_type: "=input.?meter_type.orValue('') != '' ? input.?meter_type : optional.none()"
+      product_code: "=input.?product_code.orValue('') != '' ? input.?product_code : optional.none()"
     output:
       valid: "=output.valid"
       customer_name: "=output.?customer_name"
@@ -745,8 +745,8 @@ capabilities:
       biller_id: "=input.biller_id"
       customer: "=input.customer"
       amount_kobo: "=input.amount_kobo"
-      product_code: "=input.?product_code"
-      meter_type: "=input.?meter_type"
+      product_code: "=input.?product_code.orValue('') != '' ? input.?product_code : optional.none()"
+      meter_type: "=input.?meter_type.orValue('') != '' ? input.?meter_type : optional.none()"
     output:
       payout_id: "=output.?id.orValue(output.?request_id.orValue('refused'))"
       status: "=output.status == 'successful' ? 'settled' : output.status in ['failed', 'reversed'] ? 'failed' : 'pending'"

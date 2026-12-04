@@ -596,6 +596,8 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 		return s.waShareSaved(ctx, c, sp.Pick.Text)
 	case "order":
 		return s.waMentionOrder(ctx, c, sp.Pick.Text)
+	case "bill":
+		return s.waBuyBillCommand(ctx, c, sp.Pick.Text)
 	case "airtime":
 		return s.waAirtimeCommand(ctx, c, sp.Pick.Text)
 	case "question":

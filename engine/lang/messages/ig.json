@@ -9692,6 +9692,66 @@
     "wa.airtime.not_yet": {
       "text": "Kaadị ekwentị na data adịbeghị na Taskiem: ọ dịghị ihe azụrụ.",
       "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} enweghị akaụntụ ọkụ eletrik echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} enweghị akaụntụ TV echekwara.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Ọkụ eletrik na TV adịbeghị na Taskiem: ọ dịghị ihe azụrụ.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "Ọ dịla njikere ịzụta {what} maka {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Aha dị na ya: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Adreesị: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "Azụrụla otu ihe ahụ maka nọmba a n'ime otu ụbọchị gara aga: lelee ka a ghara ịzụta ya ugboro abụọ.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Kwughachi ya na nhọrọ gị.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "Ego ole bụ {what}? Kwughachi ya na ego ahụ.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "Azụrụla {what} maka {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Koodu mita: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "Azụghị ya: {what} maka {who}. {reason} Ego ahụ alọghachila n'obere akpa gị.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Onye na-ere ahịa atụgharịla {what} maka {who}: ego ahụ alọghachila n'obere akpa gị.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "Azụghị ya: a jụrụ {what} maka {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ọ dịla njikere ịzụta {what} maka {biller} {number}.",
+      "reviewed": false
     }
   }
 }

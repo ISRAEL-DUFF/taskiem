@@ -1201,6 +1201,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if done, err := s.waAirtimeCommand(ctx, c, text); done || err != nil {
 			return err
 		}
+		// "pay light bill for @shop 10k", "renew DStv compact for @home"
+		// (bills_chat.go).
+		if done, err := s.waBuyBillCommand(ctx, c, text); done || err != nil {
+			return err
+		}
 		// "save this as @name" with no message replied to: said how.
 		if done, err := s.waSaveQuoted(ctx, c, text); done || err != nil {
 			return err

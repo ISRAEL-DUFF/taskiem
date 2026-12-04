@@ -165,6 +165,12 @@ type payment struct {
 	// RefundOrder: the order whose refund it pays back (Pay it back).
 	RefundOrder *string `json:"refund_order,omitempty"`
 
+	// Kind is "transfer" (to a bank account or a wallet), or "bill": a
+	// purchase of airtime, data, electricity or TV (bills_buy.go), whose
+	// Bill says what (its customer masked, a prepaid token once paid).
+	Kind string       `json:"kind"`
+	Bill *paymentBill `json:"bill,omitempty"`
+
 	toWallet   *string
 	diaryWhere *string
 	payoutRef  *string
@@ -173,7 +179,8 @@ type payment struct {
 
 const paymentCols = `id, saved_id, personal, payee_title, bank_name, last4, account_name, amount_kobo, purpose, purpose_note, note, first_payment,
 	changed_account, needs_ok, status, reason, fee_kobo, run_id, started_from, prepared_by, confirmed_by, created_at, confirmed_at, finished_at, bank_code, account_sealed, rider_id, batch_id, staff_id, provider_channel,
-	fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, payout_ref, payee_told, refund_order, smart_id, smart_name, smart_label`
+	fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, payout_ref, payee_told, refund_order, smart_id, smart_name, smart_label,
+	kind, ` + billCol
 
 func scanPayment(r pgx.Row) (payment, error) {
 	var x payment
@@ -183,11 +190,14 @@ func scanPayment(r pgx.Row) (payment, error) {
 		&x.FirstPayment, &x.ChangedAccount, &x.NeedsOK, &x.Status, &x.Reason, &x.FeeKobo, &x.RunID, &x.StartedFrom, &x.PreparedBy, &x.ConfirmedBy,
 		&x.CreatedAt, &x.ConfirmedAt, &x.FinishedAt, &x.bankCode, &x.sealed, &x.RiderID, &x.BatchID, &x.StaffID, &x.provider,
 		&x.FeeQuoteKobo, &x.Route, &x.toWallet, &x.TellPayee, &x.SendReceipt, &x.diaryWhere, &x.payoutRef, &x.payeeTold, &x.RefundOrder,
-		&smartID, &smartName, &smartLabel)
+		&smartID, &smartName, &smartLabel, &x.Kind, &x.Bill)
 	if smartID != nil {
 		x.Smart = &paymentSmart{ID: *smartID, Name: smartName, Label: smartLabel}
 	}
 	x.Account = "••" + last4
+	if x.Bill != nil {
+		x.Bill.Customer, x.Bill.CustomerName = x.Account, x.AccountName
+	}
 	x.MayTell = payeeReachable(x)
 	return x, err
 }
@@ -241,6 +251,9 @@ type payRefused struct {
 	msg    string
 	// choices: a Smarto's accounts to choose between (which_account).
 	choices []savedPartView
+	// options: what a purchase may be, to choose from (which_biller: the
+	// billers; which_product: the plans or bouquets).
+	options any
 }
 
 func (e payRefused) Error() string { return e.msg }
@@ -256,6 +269,9 @@ func (s *Server) payFail(w http.ResponseWriter, r *http.Request, err error) {
 		out := map[string]any{"error": pr.msg, "code": pr.code}
 		if pr.choices != nil {
 			out["choices"] = pr.choices
+		}
+		if pr.options != nil {
+			out["options"] = pr.options
 		}
 		writeJSON(w, pr.status, out)
 		return
@@ -1006,6 +1022,9 @@ var (
 // account a staff member is linked to, a rider's bank) being the one
 // sealed in the payment. It answers the payments account to send from.
 func (s *Server) stillAsPrepared(ctx context.Context, tenant uuid.UUID, x payment) (*invoicing.Rail, error) {
+	if x.Kind == "bill" {
+		return s.billStillAsPrepared(ctx, tenant, x)
+	}
 	rl, err := s.payRail(ctx, tenant)
 	if err != nil {
 		return nil, err
@@ -1142,8 +1161,9 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 	if x.Personal && !owner {
 		return x, "", refusePay(http.StatusForbidden, "not_yours", "An owner's own payment is theirs to confirm.")
 	}
-	if !owner && x.SavedID == nil && x.RiderID == nil {
-		// Staff pay the business's saved accounts (and its riders) only.
+	if !owner && x.SavedID == nil && x.RiderID == nil && x.Kind != "bill" {
+		// Staff pay the business's saved accounts (and its riders) only;
+		// they buy bills for the business (its own, never personal).
 		return x, "", refusePay(http.StatusForbidden, "saved_only", "Staff pay the business's saved accounts: an owner confirms this one.")
 	}
 	if x.Status != "prepared" {
@@ -1253,6 +1273,14 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if x.Kind == "bill" {
+		// A purchase: the business's buy-bill workflow (bills_buy.go).
+		ref, err := s.sendBillRun(r, x, *rl, needs, p)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		return s.payRunStarted(r, x, ref.ID, needs, p, method)
+	}
 	var wf uuid.UUID
 	var version int
 	var number string
@@ -1290,17 +1318,23 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 	if err != nil {
 		return uuid.Nil, err
 	}
+	return s.payRunStarted(r, x, ref.ID, needs, p, method)
+}
+
+// payRunStarted records the run a payment was sent with and, within the
+// payer's limit, gives the payer's own confirmation as its approval.
+func (s *Server) payRunStarted(r *http.Request, x payment, run uuid.UUID, needs string, p *Principal, method string) (uuid.UUID, error) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE payments SET run_id = $2 WHERE id = $1`, x.ID, ref.ID)
+		_, err := tx.Exec(r.Context(), `UPDATE payments SET run_id = $2 WHERE id = $1`, x.ID, run)
 		return err
 	}); err != nil {
-		return ref.ID, err
+		return run, err
 	}
 	if needs != "" {
-		return ref.ID, nil
+		return run, nil
 	}
 	// Within the limit: the payer's passkey is the approval.
-	return ref.ID, s.payerVote(r, ref.ID, p, method, "payment.confirm")
+	return run, s.payerVote(r, run, p, method, "payment.confirm")
 }
 
 // payWorkflowTx is the business's pay-person workflow on rl, made (or a
@@ -1518,6 +1552,11 @@ func (s *Server) getPayment(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			x.AwaitsYourOK, err = awaitsPayerTx(r.Context(), tx, x, principalFrom(r.Context()))
 		}
+		if err == nil {
+			// A purchase's meter address, and once paid its token: to who
+			// may see the payment.
+			err = s.billOpenTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &x)
+		}
 		return err
 	})
 	if err != nil {
@@ -1595,7 +1634,8 @@ func (s *Server) putPayLimit(w http.ResponseWriter, r *http.Request) {
 
 // paymentPurposeWords is what a payment's purpose says.
 func paymentPurposeWords(p string) string {
-	return map[string]string{"bill": "a bill", "wages": "wages", "delivery": "a delivery", "refund": "a refund", "stock": "stock bought"}[p] + map[bool]string{true: "other"}[p == "other"]
+	return map[string]string{"bill": "a bill", "wages": "wages", "delivery": "a delivery", "refund": "a refund", "stock": "stock bought",
+		"airtime": "airtime", "utilities": "electricity", "subscriptions": "a TV subscription"}[p] + map[bool]string{true: "other"}[p == "other"]
 }
 
 // paymentStatusWords is a payment's status in words.
@@ -1668,6 +1708,10 @@ func (o *payOps) Check(ctx context.Context, tenant, run, id uuid.UUID, in paycon
 		if in.AmountKobo != x.AmountKobo || in.BankCode != x.bankCode || in.AccountNumber != fmt.Sprint(number) || in.NeedsOK != (x.NeedsOK != "") ||
 			route != x.Route || in.WalletID != deref(x.toWallet) {
 			return refused("the run's input is not the payment's")
+		}
+		// A purchase's plan or bouquet is the purchase's own too.
+		if x.Kind == "bill" && (x.Bill == nil || in.ProductCode != deref(x.Bill.ProductCode)) || x.Kind != "bill" && in.ProductCode != "" {
+			return refused("the run's input is not the purchase's")
 		}
 		if x.ConfirmedBy == nil {
 			return refused("the payment was not confirmed")
@@ -1792,6 +1836,7 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(ctx)
 	owner := isOwnerOf(p)
 	var in payIn
+	var bill *billIn
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1 AND (NOT personal OR $2)`, id, owner))
 		if err != nil {
@@ -1802,6 +1847,12 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 		}
 		if !owner && x.PreparedBy != p.Actor() {
 			return refusePay(http.StatusForbidden, "not_yours", "Only who prepared this payment, or an owner, tries it again.")
+		}
+		if x.Kind == "bill" && x.Bill != nil {
+			// A purchase: the same bill to the same number, checked again.
+			b, err := s.billAgain(ctx, tx, p, x)
+			bill = &b
+			return err
 		}
 		in = payIn{SavedID: x.SavedID, RiderID: x.RiderID, StaffID: x.StaffID, Mine: x.Personal, AmountKobo: x.AmountKobo, Purpose: x.Purpose,
 			PurposeNote: x.PurposeNote, Note: x.Note, From: x.StartedFrom, TellPayee: &x.TellPayee, SendReceipt: x.SendReceipt, Where: deref(x.diaryWhere),
@@ -1824,7 +1875,12 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	x, err := s.preparePayment(ctx, p.TenantID, p.UserID, owner, in, p.Actor())
+	var x payment
+	if bill != nil {
+		x, err = s.prepareBill(ctx, p.TenantID, p.UserID, *bill, p.Actor())
+	} else {
+		x, err = s.preparePayment(ctx, p.TenantID, p.UserID, owner, in, p.Actor())
+	}
 	if err != nil {
 		s.payFail(w, r, err)
 		return

@@ -187,7 +187,8 @@ func smartWords(err error) (string, bool) {
 		}
 		return "@" + which.name + " holds more than one of those. Say which: " + strings.Join(names, ", ") + ".", true
 	case errors.As(err, &none):
-		what := map[string]string{saved.NeedAccount: "account", saved.NeedPhone: "phone", saved.NeedPlace: "address", saved.NeedPerson: "person"}[none.need]
+		what := map[string]string{saved.NeedAccount: "account", saved.NeedPhone: "phone", saved.NeedPlace: "address", saved.NeedPerson: "person",
+			saved.NeedElectricity: "electricity account", saved.NeedTV: "TV account"}[none.need]
 		return "@" + none.name + " has no " + what + " saved.", true
 	}
 	return "", false

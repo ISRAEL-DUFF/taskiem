@@ -9694,6 +9694,66 @@
     "wa.airtime.not_yet": {
       "text": "Àtìmí àti dátà kò tíì sí lórí Taskiem: a kò ra nǹkankan.",
       "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} kò ní àkáǹtì iná mànàmáná tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} kò ní àkáǹtì TV tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Iná mànàmáná àti TV kò tíì sí lórí Taskiem: a kò ra nǹkankan.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "Ó ti ṣetán láti ra {what} fún {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Orúkọ tó wà lórí rẹ̀: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Àdírẹ́sì: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "A ti ra ohun kan náà fún nọ́ńbà yìí ní ọjọ́ kan sẹ́yìn: ṣàyẹ̀wò pé a kò rà á lẹ́ẹ̀mejì.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Tún sọ ọ́ pẹ̀lú èyí tí o yàn.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "Èló ni {what}? Tún sọ ọ́ pẹ̀lú iye owó náà.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "A ti ra {what} fún {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Kóòdù mítà: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "A kò rà á: {what} fún {who}. {reason} Owó náà ti padà sínú àpò rẹ.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Olùtajà ti dá {what} fún {who} padà: owó náà ti padà sínú àpò rẹ.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "A kò rà á: a kọ {what} fún {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ó ti ṣetán láti ra {what} fún {biller} {number}.",
+      "reviewed": false
     }
   }
 }

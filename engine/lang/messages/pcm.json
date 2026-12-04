@@ -9967,6 +9967,68 @@
     "wa.airtime.not_yet": {
       "text": "Airtime and data never dey for Taskiem yet: nothing dey bought.",
       "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} no get electricity account wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} no get TV account wey you save.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Electricity and TV never dey for Taskiem yet: nothing dey bought.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "E don ready to buy {what} for {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Name wey dey on top am: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Address: {address}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.again": {
+      "text": "Dem don buy the same thing for this number for the last one day: check say you no go buy am two times.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Talk am again with the one wey you choose.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "How much {what}? Talk am again with the amount.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "We don buy {what} for {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Meter code: {token} ({units}).",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.result.failed": {
+      "text": "We no fit buy am: {what} for {who}. {reason} The money don return to your wallet.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "The biller don reverse {what} for {who}: the money don return to your wallet.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "We no buy am: dem decline {what} for {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "E don ready to buy {what} for {biller} {number}.",
+      "reviewed": false
     }
   }
 }

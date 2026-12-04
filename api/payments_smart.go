@@ -30,6 +30,11 @@ func (s *Server) smartPaymentTx(r *http.Request, tx pgx.Tx, id uuid.UUID) (payme
 	if x.Smart == nil {
 		return x, refusePay(http.StatusConflict, "not_smart", "This payment's account was not taken from a group of saved things.")
 	}
+	if x.Kind == "bill" {
+		// A purchase's number is changed by buying for another: Change
+		// offers bank accounts.
+		return x, refusePay(http.StatusConflict, "not_smart", "A purchase's number is not changed here: cancel it and buy for the other one.")
+	}
 	return x, nil
 }
 

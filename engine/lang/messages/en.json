@@ -11333,6 +11333,81 @@
       "text": "Airtime and data aren't available on Taskiem yet: nothing was bought.",
       "reviewed": true,
       "context": "A recharge was read but no provider that sells airtime is connected"
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} has no electricity account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no account with an electricity company (for a light bill)"
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} has no TV account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no account with a TV provider (DStv, GOtv)"
+    },
+    "wa.bill.not_yet": {
+      "text": "Electricity and TV aren't available on Taskiem yet: nothing was bought.",
+      "reviewed": true,
+      "context": "A light bill or a TV subscription was read but no payments account that sells them is connected"
+    },
+    "wa.bill.prepared": {
+      "text": "Ready to buy {what} for {who}: {biller} {number}.",
+      "reviewed": true,
+      "context": "A purchase prepared: what (₦500 MTN airtime, DStv Compact), for whom (@name or a masked number), the biller and the number masked"
+    },
+    "wa.bill.name": {
+      "text": "Name on it: {name}",
+      "reviewed": true,
+      "context": "The name the biller has on the meter or smartcard, shown large so a wrong number is seen"
+    },
+    "wa.bill.address": {
+      "text": "Address: {address}",
+      "reviewed": true,
+      "context": "A meter's address, as the electricity company has it"
+    },
+    "wa.bill.again": {
+      "text": "The same was bought for this number in the last day: check it is not bought twice.",
+      "reviewed": true,
+      "context": "The same purchase was made in the last day"
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Say it again with your choice.",
+      "reviewed": true,
+      "context": "A purchase misses a piece: the question (Which electricity company? Which DStv bouquet?) and the choices, separated by semicolons"
+    },
+    "wa.bill.how_much": {
+      "text": "How much {what}? Say it again with the amount.",
+      "reviewed": true,
+      "context": "A purchase was read with no amount (airtime, electricity)"
+    },
+    "wa.bill.result.paid": {
+      "text": "Bought {what} for {who}.",
+      "reviewed": true,
+      "context": "A purchase prepared from the chat was paid"
+    },
+    "wa.bill.result.token": {
+      "text": "Meter code: {token} ({units}).",
+      "reviewed": true,
+      "context": "A prepaid meter's token and the units it buys, after a light bill was paid"
+    },
+    "wa.bill.result.failed": {
+      "text": "Not bought: {what} for {who}. {reason} The money is back in your wallet.",
+      "reviewed": true,
+      "context": "A purchase prepared from the chat failed; nothing was taken"
+    },
+    "wa.bill.result.reversed": {
+      "text": "{what} for {who} was reversed by the biller: the money is back in your wallet.",
+      "reviewed": true,
+      "context": "A purchase paid was reversed afterwards"
+    },
+    "wa.bill.result.rejected": {
+      "text": "Not bought: {what} for {who} was declined.",
+      "reviewed": true,
+      "context": "A purchase waiting for the owner's OK was declined"
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ready to buy {what} for {biller} {number}.",
+      "reviewed": true,
+      "context": "A purchase prepared for a number typed: what (₦500 MTN airtime), the biller and the number masked"
     }
   }
 }

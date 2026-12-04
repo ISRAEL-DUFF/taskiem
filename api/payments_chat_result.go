@@ -129,6 +129,9 @@ func payeeWords(x payment) string {
 
 // payEndWords say how one payment ended.
 func payEndWords(l lang.Tag, x payment) string {
+	if x.Kind == "bill" {
+		return billEndWords(l, x)
+	}
 	reason := ""
 	if x.Reason != nil {
 		reason = strings.TrimSpace(*x.Reason)
@@ -207,6 +210,10 @@ func (s *Server) sendPayResultItem(ctx context.Context, it whatsapp.OutboxItem) 
 		case it.Payment != nil:
 			var err error
 			one, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, *it.Payment))
+			if err == nil {
+				// A purchase's token, to the person who bought it.
+				err = s.billOpenTx(ctx, tx, it.Tenant, &one)
+			}
 			return err
 		}
 		return fmt.Errorf("%w: no payment", whatsapp.ErrNothingToSend)

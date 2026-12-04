@@ -9671,6 +9671,215 @@ paths:
                       $ref: '#/components/schemas/Bill'
         default:
           $ref: '#/components/responses/Error'
+  /v1/bills/billers:
+    get:
+      operationId: listBillBillers
+      tags:
+      - Payments
+      summary: Who sells airtime, data, electricity or TV
+      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: category
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [airtime, data, electricity, tv]
+      responses:
+        '200':
+          description: The billers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [billers]
+                properties:
+                  billers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillBiller'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/billers/{id}/products:
+    get:
+      operationId: listBillProducts
+      tags:
+      - Payments
+      summary: A biller's data plans or bouquets
+      description: 'What a biller that sells by product sells, each at its price: a network''s data plans, a TV provider''s bouquets. 409 `no_provider`; 502 `provider_unavailable`.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The products
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [products]
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillProduct'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/validate:
+    post:
+      operationId: validateBillCustomer
+      tags:
+      - Payments
+      summary: Check a phone, meter or smartcard with its biller
+      description: 'The name (and a meter''s address) the biller has on a customer, before buying; a meter whose type is not said is tried prepaid, then postpaid, and the type found is said. An unknown number answers `valid` false. 400 `customer` without a biller and a number; 409 `no_provider`; 502 `provider_unavailable`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [biller_id, customer]
+              properties:
+                biller_id:
+                  type: string
+                customer:
+                  type: string
+                  description: The phone, meter or smartcard number
+                meter_type:
+                  type: string
+                  enum: [prepaid, postpaid]
+                product_code:
+                  type: string
+      responses:
+        '200':
+          description: What the biller has on the customer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [valid]
+                properties:
+                  valid:
+                    type: boolean
+                  customer_name:
+                    type: string
+                  address:
+                    type: string
+                  current_product:
+                    type: string
+                    description: A smartcard's bouquet now
+                  min_amount_kobo:
+                    type: integer
+                  outstanding_kobo:
+                    type: integer
+                    description: A postpaid meter's debt
+                  meter_type:
+                    type: string
+                    enum: [prepaid, postpaid]
+                    description: The meter's type, as the biller took it
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/purchases:
+    post:
+      operationId: createBillPurchase
+      tags:
+      - Payments
+      summary: Prepare a purchase of airtime, data, electricity or TV
+      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from; 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: money.pay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [category]
+              properties:
+                category:
+                  type: string
+                  enum: [airtime, data, electricity, tv]
+                biller_id:
+                  type: string
+                provider:
+                  type: string
+                  description: The biller as said (MTN, ikeja, DStv), when biller_id is not given
+                product_code:
+                  type: string
+                product_words:
+                  type: string
+                  description: The plan or bouquet as said (1GB, compact), when product_code is not given
+                customer:
+                  type: string
+                  description: The phone, meter or smartcard number typed
+                saved_id:
+                  type: string
+                  format: uuid
+                  description: A saved thing whose number it is
+                payee:
+                  type: string
+                  description: A saved thing by its name (@shop)
+                payee_words:
+                  type: string
+                  description: What was said with a Smarto's name, to take the part it means
+                amount_kobo:
+                  type: integer
+                  minimum: 0
+                  description: For airtime and electricity; a plan or bouquet is at its price
+                meter_type:
+                  type: string
+                  enum: [prepaid, postpaid]
+                note:
+                  type: string
+                  maxLength: 100
+                from:
+                  type: string
+                  enum: [tools, chat, card]
+                where:
+                  type: string
+                  description: The chat it was bought from, for its diary line (as for a payment)
+      responses:
+        '201':
+          description: The purchase, prepared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/bills/pay:
     get:
       operationId: getBillPay
@@ -53846,7 +54055,8 @@ components:
           type: integer
         purpose:
           type: string
-          enum: [bill, wages, delivery, refund, stock, other]
+          enum: [bill, wages, delivery, refund, stock, other, airtime, utilities, subscriptions]
+          description: What it is for, as the money log keeps it; a purchase is airtime (airtime and data), utilities (electricity) or subscriptions (TV).
         purpose_note:
           type: string
         note:
@@ -53923,6 +54133,98 @@ components:
         refund_order:
           type: string
           description: The order whose refund it pays back, when it does
+        kind:
+          type: string
+          enum: [transfer, bill]
+          description: 'A transfer to a bank account or a wallet, or a purchase of airtime, data, electricity or TV (POST /v1/bills/purchases), whose `bill` says what. On a purchase the biller stands where the bank does: `bank_name` is its name, `account` the phone, meter or smartcard masked, `account_name` the name the biller found on it.'
+        bill:
+          $ref: '#/components/schemas/PaymentBill'
+    PaymentBill:
+      type: object
+      additionalProperties: false
+      required: [category, biller_id, biller, customer_field, customer, has_token]
+      description: What a purchase buys (docs/spec/bills-airtime.md). The number is masked; a meter's address and, once paid, a prepaid meter's token are given on the payment read alone (GET /v1/payments/{id}), to who may see it.
+      properties:
+        category:
+          type: string
+          enum: [airtime, data, electricity, tv]
+        biller_id:
+          type: string
+        biller:
+          type: string
+        customer_field:
+          type: string
+          enum: [phone, meter_number, smartcard_number]
+        customer:
+          type: string
+          description: The phone, meter or smartcard masked (••4567)
+        customer_name:
+          type: [string, 'null']
+          description: The name the biller found on it
+        product_code:
+          type: [string, 'null']
+        product:
+          type: [string, 'null']
+          description: The data plan or bouquet
+        meter_type:
+          type: [string, 'null']
+          enum: [prepaid, postpaid, null]
+        network_guess:
+          type: [string, 'null']
+          description: A phone's network as its prefix shows it, when the network bought on was said and differs (shown, never bought on alone)
+        units:
+          type: [string, 'null']
+          description: What a prepaid token buys (45.2 kWh), once paid
+        has_token:
+          type: boolean
+        address:
+          type: string
+          description: A meter's address, as the company has it
+        token:
+          type: string
+          description: A prepaid meter's token, once paid
+    BillBiller:
+      type: object
+      additionalProperties: false
+      required: [id, name, short_name, category, customer_field, meter_types, min_amount_kobo, max_amount_kobo, fixed_price]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        short_name:
+          type: string
+        category:
+          type: string
+          enum: [airtime, data, electricity, tv]
+        customer_field:
+          type: string
+          enum: [phone, meter_number, smartcard_number]
+        meter_types:
+          type: [array, 'null']
+          items:
+            type: string
+            enum: [prepaid, postpaid]
+        min_amount_kobo:
+          type: integer
+        max_amount_kobo:
+          type: integer
+        fixed_price:
+          type: boolean
+          description: Bought by product (a data plan, a bouquet) at its price
+    BillProduct:
+      type: object
+      additionalProperties: false
+      required: [code, name, amount_kobo]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        amount_kobo:
+          type: integer
+        validity_days:
+          type: integer
     PayReceipt:
       type: object
       additionalProperties: false
@@ -53936,7 +54238,7 @@ components:
         for: {type: string}
         paid_at: {type: string, format: date-time}
         reference: {type: string}
-        route: {type: string, description: Bank transfer, or Taskiem wallet}
+        route: {type: string, description: Bank transfer, Taskiem wallet, or Bill payment (a purchase of airtime, data, electricity or TV)}
     PaymentBatch:
       type: object
       required: [id, title, kind, status, created_by, created_at, payments, total_kobo, count, paid_kobo, waiting, failed]
