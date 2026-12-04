@@ -23,9 +23,11 @@ export interface SavedThing {
   name: string;
   title: string;
   /** custom: one of the owner's own kinds (kind_id, kind_name). */
-  kind: SavedKind | "custom";
+  kind: SavedKind | "custom" | "smart";
   kind_id?: string;
   kind_name?: string;
+  /** A Smarto's parts (smart only), in its order. */
+  parts?: SavedPart[];
   /** A made-up kind's values by field key, each sensitive one masked. */
   values?: Record<string, string>;
   /** A made-up kind's file fields: each file's name, type and size. */
@@ -117,6 +119,125 @@ export const KIND_WORDS: Record<SavedKind, { many: string; one: string; icon: st
   file: { many: "Files", one: "a photo or document", icon: "file" },
   provider_account: { many: "Bills", one: "an account with a provider", icon: "invoices" },
 };
+
+/** A Smarto (docs/spec/saved-smart-objects.md): a saved thing of kind
+ * smart, holding no details, only parts: others of the same owner's saved
+ * things, each with a short label, one of each kind the main one. */
+export const SMART_WORDS = { many: "Smartos", one: "a Smarto", icon: "box" };
+
+export interface SavedPart {
+  id: string;
+  name: string;
+  title: string;
+  kind: string;
+  /** The part's own masked hint ("Guaranty Trust Bank ••6789"). */
+  hint: string;
+  label: string;
+  main: boolean;
+}
+
+/** A part as PUT …/parts takes it. */
+export interface SavedPartIn {
+  id: string;
+  label?: string;
+  main?: boolean;
+}
+
+/** What saving under a taken name offers: to group the new thing with
+ * what has the name, under it, each keeping a name of its own. */
+export interface GroupOffer {
+  name: string;
+  holder: SavedThing;
+  /** The holder's label and new name, when it is no Smarto yet. */
+  holder_label?: string;
+  holder_name?: string;
+  /** The holder's parts, when it is a Smarto already. */
+  parts?: SavedPart[];
+  new_label: string;
+  new_name: string;
+}
+
+/** A Smarto left with one part: the part may take its name back. */
+export interface NameBack {
+  smart?: string;
+  part: string;
+  name: string;
+}
+
+/** The group offer a refused save carries, if any. */
+export function groupOfferOf(e: unknown): GroupOffer | null {
+  if (!(e && typeof e === "object" && "status" in e && "body" in e)) return null;
+  const x = e as { status: number; body: Record<string, unknown> };
+  const o = x.body?.group_offer as GroupOffer | undefined;
+  return x.status === 409 && o && typeof o.name === "string" && o.holder ? o : null;
+}
+
+/** What a thing is, in a few words: its title and masked hint. */
+export const thingLine = (x: { title: string; hint: string }) => (x.hint ? `${x.title} (${x.hint})` : x.title);
+
+/** The group offer in words: the question, why, and what each will be
+ * called once grouped. */
+export function groupOfferWords(o: GroupOffer, title: string, kind = ""): { title: string; body: string; names: { name: string; what: string; kind: string }[] } {
+  const smart = o.holder.kind === "smart";
+  const added = { name: `@${o.new_name}`, what: `${title}, as ${o.new_label}`, kind };
+  if (smart) {
+    return {
+      title: `Add it to @${o.name}?`,
+      body: `@${o.name} already holds ${(o.parts ?? []).map((p) => p.label).join(", ") || "other things"}. Each keeps a name of its own:`,
+      names: [...(o.parts ?? []).map((p) => ({ name: `@${p.name}`, what: `${p.title}, as ${p.label}`, kind: p.kind })), added],
+    };
+  }
+  return {
+    title: `Group them under @${o.name}?`,
+    body: `@${o.name} is taken by ${thingLine(o.holder)}. Each keeps a name of its own:`,
+    names: [{ name: `@${o.holder_name ?? o.name}`, what: `${o.holder.title}, as ${o.holder_label ?? ""}`, kind: o.holder.kind }, added],
+  };
+}
+
+/** A Smarto's parts as PUT …/parts takes them. */
+export const partsIn = (ps: SavedPart[]): SavedPartIn[] => ps.map((p) => ({ id: p.id, label: p.label, main: p.main }));
+
+/** The parts with id made the main one of its kind. */
+export function partsMain(ps: SavedPart[], id: string): SavedPartIn[] {
+  const kind = ps.find((p) => p.id === id)?.kind;
+  return ps.map((p) => ({ id: p.id, label: p.label, main: p.kind === kind ? p.id === id : p.main }));
+}
+
+/** The parts without id: the first left of its kind is main when it was. */
+export function partsWithout(ps: SavedPart[], id: string): SavedPartIn[] {
+  const gone = ps.find((p) => p.id === id);
+  const left = ps.filter((p) => p.id !== id);
+  const heir = gone?.main ? left.find((p) => p.kind === gone.kind) : undefined;
+  return left.map((p) => ({ id: p.id, label: p.label, main: p.main || p === heir }));
+}
+
+/** The parts with id's label changed. */
+export const partsLabelled = (ps: SavedPart[], id: string, label: string): SavedPartIn[] =>
+  ps.map((p) => ({ id: p.id, label: p.id === id ? label.trim().replace(/\s+/g, " ") : p.label, main: p.main }));
+
+/** What is wrong with a label typed, if anything. */
+export function labelProblem(typed: string): string | null {
+  const l = typed.trim();
+  if (!l) return "Give it a label, like GTB or home.";
+  if ([...l].length > 20) return "A label is 20 letters at most.";
+  return null;
+}
+
+/** The parts as a Smarto's sheet lists them: by kind, as the page lists
+ * kinds, each kind's in their order. */
+export function partsByKind(ps: SavedPart[]): SavedPart[] {
+  const at = (k: string) => {
+    const i = SAVED_KINDS.indexOf(k as SavedKind);
+    return i < 0 ? SAVED_KINDS.length : i;
+  };
+  return ps
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => at(a.p.kind) - at(b.p.kind) || a.i - b.i)
+    .map((x) => x.p);
+}
+
+/** The name-back question: one part left in a Smarto. */
+export const nameBackQuestion = (part: string, name: string) => `Only @${part} is left in @${name}. Give it the name @${name} back?`;
 
 /** The fields a form for kind offers, other than the bank account's, each
  * with its label and hint, in order. */
@@ -298,7 +419,7 @@ export function numberProblem(typed: string): string | null {
 
 /** The line under a saved account's title: its @name, bank and masked
  * number ("@bayo · GTBank ••6789"). */
-export const savedSub = (x: SavedThing) => (x.hint ? `@${x.name} · ${x.hint}` : `@${x.name}`);
+export const savedSub = (x: SavedThing | SavedPart) => (x.hint ? `@${x.name} · ${x.hint}` : `@${x.name}`);
 
 /** What a row says of the bank's name for the account. */
 export function checkLine(x: SavedThing): { words: string; tone: "ok" | "warn" } {
@@ -379,7 +500,7 @@ export function providerLine(p: SavedProvider | undefined): string | null {
 export const showConnectStep = (p: SavedProvider | undefined) => !!p && !p.connected && p.owner;
 
 /** A saved thing's icon by its kind. */
-export const savedIcon = (kind?: string) => KIND_WORDS[kind as SavedKind]?.icon ?? "note";
+export const savedIcon = (kind?: string) => (kind === "smart" ? SMART_WORDS.icon : (KIND_WORDS[kind as SavedKind]?.icon ?? "note"));
 
 /** The picker's suggestions for saved things (saved objects S1): the
  * person's own first, then the business's, each by its @name with its

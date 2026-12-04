@@ -54,6 +54,7 @@ const OWNER_FILES = [
   "lib/toolbuild.ts",
   "pages/SearchEverywhere.tsx",
   "pages/Saved.tsx",
+  "pages/SavedSmart.tsx",
   "lib/saved.ts",
   "pages/Payments.tsx",
   "pages/PaySheet.tsx",
