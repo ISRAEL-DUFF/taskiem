@@ -198,6 +198,19 @@ func TestSchoolResultsApproval(t *testing.T) {
 	if st, h, body := head.rawGet(t, base+"/students/"+bayo+"/report-card"); st != 200 || !strings.HasPrefix(body, "%PDF-") || !strings.Contains(h.Get("Content-Disposition"), "Bayo%20Ade") {
 		t.Fatalf("Bayo's card's PDF: %d %v", st, h)
 	}
+	// Published, the class's cards are there: no preview.
+	if st, _, _ := head.rawGet(t, base+"/report-cards/preview"); st != 409 {
+		t.Fatalf("a preview once published: %d", st)
+	}
+	// A card keeps the look it was made in: with the signature taken off
+	// since, Bayo's card still shows it; the sample, in today's look, not.
+	owner.must(200, "DELETE", "/v1/schools/results/cards/signature", nil)
+	if _, _, body := head.rawGet(t, base+"/students/"+bayo+"/report-card"); !strings.Contains(body, "/Subtype /Image") {
+		t.Fatal("the card lost the signature it was made with")
+	}
+	if _, _, body := head.rawGet(t, "/v1/schools/results/cards/sample"); strings.Contains(body, "/Subtype /Image") {
+		t.Fatal("the sample still shows a signature taken off")
+	}
 	if st, _, body := head.rawGet(t, base+"/report-cards"); st != 200 || !strings.Contains(body, "/Count 2") {
 		t.Fatalf("the class's cards in one PDF: %d", st)
 	}

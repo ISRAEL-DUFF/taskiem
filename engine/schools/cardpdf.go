@@ -4,6 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"image"
 	"strconv"
@@ -29,6 +32,110 @@ import (
 type cardLook struct {
 	name, color, address string
 	logo, signature      image.Image
+	// The pictures' bytes, kept with the cards made in this look.
+	logoRaw, signatureRaw []byte
+}
+
+// maxPixels is the most pixels a logo or signature may have to be drawn:
+// a small file can claim a huge picture, and decoding it would take the
+// memory of one.
+const maxPixels = 4000 * 4000
+
+// decodeImage is a picture from its bytes, or nil where it can't be read
+// or is too big to draw.
+func decodeImage(raw []byte) image.Image {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxPixels {
+		return nil
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	return img
+}
+
+// keptLook is the look a card was made in, as kept with it: the
+// pictures by their hash (school_card_images).
+type keptLook struct {
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+	Address   string `json:"address,omitempty"`
+	Logo      string `json:"logo,omitempty"`
+	Signature string `json:"signature,omitempty"`
+}
+
+// keepLook keeps a look's pictures, once a school, and is the look to
+// keep with the cards made in it.
+func keepLook(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l cardLook) ([]byte, error) {
+	k := keptLook{Name: l.name, Color: l.color, Address: l.address}
+	for _, p := range []struct {
+		raw []byte
+		to  *string
+	}{{l.logoRaw, &k.Logo}, {l.signatureRaw, &k.Signature}} {
+		if len(p.raw) == 0 || len(p.raw) > 1<<20 {
+			continue
+		}
+		h := sha256.Sum256(p.raw)
+		if _, err := tx.Exec(ctx, `INSERT INTO school_card_images (tenant_id, hash, data) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, tenant, h[:], p.raw); err != nil {
+			return nil, err
+		}
+		*p.to = hex.EncodeToString(h[:])
+	}
+	return json.Marshal(k)
+}
+
+// keptLooks are the looks cards were made in, read once each, with
+// their pictures; a card with none kept is drawn in today's look.
+type keptLooks struct {
+	ctx    context.Context
+	tx     pgx.Tx
+	tenant uuid.UUID
+	looks  map[string]*cardLook
+	images map[string]image.Image
+}
+
+func newKeptLooks(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) *keptLooks {
+	return &keptLooks{ctx: ctx, tx: tx, tenant: tenant, looks: map[string]*cardLook{}, images: map[string]image.Image{}}
+}
+
+func (k *keptLooks) of(raw []byte) (*cardLook, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if l, ok := k.looks[string(raw)]; ok {
+		return l, nil
+	}
+	var kept keptLook
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		return nil, err
+	}
+	l := &cardLook{name: kept.Name, color: kept.Color, address: kept.Address}
+	for _, p := range []struct {
+		hash string
+		to   *image.Image
+	}{{kept.Logo, &l.logo}, {kept.Signature, &l.signature}} {
+		if p.hash == "" {
+			continue
+		}
+		img, ok := k.images[p.hash]
+		if !ok {
+			h, err := hex.DecodeString(p.hash)
+			if err != nil {
+				return nil, err
+			}
+			var data []byte
+			err = k.tx.QueryRow(k.ctx, `SELECT data FROM school_card_images WHERE tenant_id = $1 AND hash = $2`, k.tenant, h).Scan(&data)
+			if err != nil && err != pgx.ErrNoRows {
+				return nil, err
+			}
+			img = decodeImage(data)
+			k.images[p.hash] = img
+		}
+		*p.to = img
+	}
+	k.looks[string(raw)] = l
+	return l, nil
 }
 
 func (s *Schools) cardLookOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (cardLook, error) {
@@ -43,7 +150,7 @@ func (s *Schools) cardLookOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (
 		return out, err
 	}
 	if len(sig) > 0 {
-		out.signature, _, _ = image.Decode(bytes.NewReader(sig))
+		out.signature, out.signatureRaw = decodeImage(sig), sig
 	}
 	if l.Logo && s.Logo != nil {
 		var urls map[string]string
@@ -58,7 +165,9 @@ func (s *Schools) cardLookOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (
 			if u != "" {
 				// A logo that can't be fetched leaves the initials in its place.
 				if raw, err := s.Logo(ctx, tenant, u); err == nil {
-					out.logo, _, _ = image.Decode(bytes.NewReader(raw))
+					if out.logo = decodeImage(raw); out.logo != nil {
+						out.logoRaw = raw
+					}
 				}
 			}
 		}
@@ -74,6 +183,8 @@ type drawnCard struct {
 	code    string
 	made    time.Time
 	preview bool
+	// look is the look the card was made in, where it kept one.
+	look *cardLook
 }
 
 // initials are a school's initials for its logo's place: "BS" for Bright
@@ -143,6 +254,9 @@ const (
 )
 
 // drawCard draws one card on the document's current page.
+// minSubject is the narrowest the subject's column gets, in points.
+const minSubject = 90.0
+
 func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 	x := c.data
 	width := cardRight - cardLeft
@@ -258,7 +372,14 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 		maxTotal += a.Max
 	}
 	cols = append(cols, column{head: "Total", sub: strconv.Itoa(maxTotal), w: tw}, column{head: "Grade", w: 30})
-	if yr == nil {
+	// The remark, where there is room for it beside the subject's name
+	// (with five or six assessments there may not be).
+	fixed := float64(len(x.Assessments))*aw + tw + 30 + 40 + 50
+	if x.Positions {
+		fixed += 40
+	}
+	remark := yr == nil && width-fixed-54 >= minSubject
+	if remark {
 		cols = append(cols, column{head: "Remark", w: 54})
 	}
 	cols = append(cols, column{head: "Class", sub: "average", w: 40}, column{head: "Highest /", sub: "lowest", w: 50})
@@ -277,7 +398,16 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 	for _, c := range cols[1:] {
 		rest -= c.w
 	}
-	cols[0].w = max(rest, 90)
+	if rest < minSubject {
+		// Too many columns for the page: all but the subject's narrow
+		// alike, so the table keeps to the page.
+		k := (width - minSubject) / (width - rest)
+		for i := range cols[1:] {
+			cols[i+1].w *= k
+		}
+		rest = minSubject
+	}
+	cols[0].w = rest
 	sepX := cardLeft
 	for _, c := range cols[:termCols] {
 		sepX += c.w
@@ -324,7 +454,7 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 			cells = append(cells, v)
 		}
 		cells = append(cells, strconv.FormatFloat(sb.Total, 'f', -1, 64), sb.Grade)
-		if yr == nil {
+		if remark {
 			cells = append(cells, sb.Word)
 		}
 		cells = append(cells, one(sb.Average), score(sb.Highest)+" / "+score(sb.Lowest))
@@ -389,75 +519,8 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 	}
 	y += 14
 
-	// Ratings and attendance on the left; the comments and the head
-	// teacher's signature on the right.
-	half := (width - 18) / 2
-	ly, ry := y, y
-	heading := func(xx, yy float64, s string) {
-		d.Color(l.color)
-		d.Text(xx, yy, 9, s, true)
-		d.Gray(0)
-	}
-	if len(x.Ratings) > 0 {
-		heading(cardLeft, ly, "Ratings")
-		ly += 5
-		for _, r := range x.Ratings {
-			ly += 13
-			d.Text(cardLeft, ly, 8.6, fit(d, r.Name, 8.6, false, half-80), false)
-			w := ""
-			if r.Value >= 1 && r.Value < len(RatingWords) {
-				w = " · " + RatingWords[r.Value]
-			}
-			d.TextRight(cardLeft+half, ly, 8.6, strconv.Itoa(r.Value)+w, false)
-			d.Gray(0.9)
-			d.Line(cardLeft, ly+4, cardLeft+half, ly+4, 0.5)
-			d.Gray(0)
-		}
-		ly += 20
-	}
-	if x.DaysPresent != nil {
-		heading(cardLeft, ly, "Attendance")
-		ly += 15
-		att := fmt.Sprintf("Present %d days", *x.DaysPresent)
-		if x.DaysOpen != nil {
-			att = fmt.Sprintf("Present %d of %d days", *x.DaysPresent, *x.DaysOpen)
-		}
-		d.Text(cardLeft, ly, 9, att, false)
-		ly += 16
-	}
-	rx := cardLeft + half + 18
-	comment := func(title, body string) {
-		heading(rx, ry, title)
-		ry += 13
-		for _, line := range d.Wrap(body, 9, false, half) {
-			d.Text(rx, ry, 9, line, false)
-			ry += 12
-		}
-		ry += 8
-	}
-	if x.Teacher != "" {
-		comment("Class teacher's comment", x.Teacher)
-	}
-	if x.Head != "" {
-		comment("Head teacher's comment", x.Head)
-	}
-	if l.signature != nil {
-		d.Image(l.signature, rx, ry-4, 110, 34)
-		ry += 36
-	}
-	if x.HeadName != "" {
-		who := x.HeadName
-		if x.HeadTitle != "" {
-			who += ", " + x.HeadTitle
-		}
-		d.Gray(cardGray)
-		d.Text(rx, ry, 8.6, fit(d, who, 8.6, false, half), false)
-		d.Gray(0)
-		ry += 14
-	}
-	y = max(ly, ry) + 4
-
-	// What the grades mean, and next term's first day.
+	// What the grades mean, and next term's first day, at the foot: what
+	// is above keeps clear of them.
 	var notes []string
 	if x.NextTerm != "" {
 		if x.Year != nil {
@@ -483,12 +546,124 @@ func drawCard(d *pdf.Doc, l cardLook, c drawnCard, base string) {
 	}
 	notes = append(notes, fmt.Sprintf("Pass mark %d.", x.PassMark))
 	foot := pdf.A4Height - 78
-	y = min(y, foot-36)
+	noteLines := d.Wrap(strings.Join(notes, " · "), 8, false, width)
+	limit := foot - 16 - 10.5*float64(len(noteLines))
+
+	// Ratings and attendance on the left; the comments and the head
+	// teacher's signature on the right.
+	half := (width - 18) / 2
+	ly, ry := y, y
+	heading := func(xx, yy float64, s string) {
+		d.Color(l.color)
+		d.Text(xx, yy, 9, s, true)
+		d.Gray(0)
+	}
+	if len(x.Ratings) > 0 {
+		heading(cardLeft, ly, "Ratings")
+		ly += 5
+		// Many ratings close up to keep above the foot.
+		after := 20.0
+		if x.DaysPresent != nil {
+			after += 31
+		}
+		step := min(13, max(9, (limit-ly-after)/float64(len(x.Ratings))))
+		rs := min(8.6, step*0.68)
+		for _, r := range x.Ratings {
+			ly += step
+			d.Text(cardLeft, ly, rs, fit(d, r.Name, rs, false, half-80), false)
+			w := ""
+			if r.Value >= 1 && r.Value < len(RatingWords) {
+				w = " · " + RatingWords[r.Value]
+			}
+			d.TextRight(cardLeft+half, ly, rs, strconv.Itoa(r.Value)+w, false)
+			d.Gray(0.9)
+			d.Line(cardLeft, ly+step*0.3, cardLeft+half, ly+step*0.3, 0.5)
+			d.Gray(0)
+		}
+		ly += 20
+	}
+	if x.DaysPresent != nil {
+		heading(cardLeft, ly, "Attendance")
+		ly += 15
+		att := fmt.Sprintf("Present %d days", *x.DaysPresent)
+		if x.DaysOpen != nil {
+			att = fmt.Sprintf("Present %d of %d days", *x.DaysPresent, *x.DaysOpen)
+		}
+		d.Text(cardLeft, ly, 9, att, false)
+		ly += 16
+	}
+	rx := cardLeft + half + 18
+	// The comments, in what room there is above the signature and the
+	// foot: smaller if they need it, and cut short at the last.
+	var said [][2]string
+	if x.Teacher != "" {
+		said = append(said, [2]string{"Class teacher's comment", x.Teacher})
+	}
+	if x.Head != "" {
+		said = append(said, [2]string{"Head teacher's comment", x.Head})
+	}
+	room := limit - ry
+	if l.signature != nil {
+		room -= 36
+	}
+	if x.HeadName != "" {
+		room -= 14
+	}
+	cs, lead := 9.0, 12.0
+	wrapped := func() ([][]string, int) {
+		var out [][]string
+		n := 0
+		for _, c := range said {
+			w := d.Wrap(c[1], cs, false, half)
+			out = append(out, w)
+			n += len(w)
+		}
+		return out, n
+	}
+	lines, n := wrapped()
+	if float64(n)*lead+21*float64(len(said)) > room {
+		cs, lead = 7.8, 10
+		lines, n = wrapped()
+	}
+	if over := float64(n)*lead + 21*float64(len(said)) - room; over > 0 && n > 0 {
+		keep := max(len(said), n-int(over/lead+0.999))
+		for i := range lines {
+			share := max(1, keep*len(lines[i])/n)
+			if share < len(lines[i]) {
+				lines[i] = lines[i][:share]
+				lines[i][share-1] = fit(d, lines[i][share-1]+" …", cs, false, half)
+			}
+		}
+	}
+	for i, c := range said {
+		heading(rx, ry, c[0])
+		ry += 13
+		for _, line := range lines[i] {
+			d.Text(rx, ry, cs, line, false)
+			ry += lead
+		}
+		ry += 8
+	}
+	if l.signature != nil {
+		d.Image(l.signature, rx, ry-4, 110, 34)
+		ry += 36
+	}
+	if x.HeadName != "" {
+		who := x.HeadName
+		if x.HeadTitle != "" {
+			who += ", " + x.HeadTitle
+		}
+		d.Gray(cardGray)
+		d.Text(rx, ry, 8.6, fit(d, who, 8.6, false, half), false)
+		d.Gray(0)
+		ry += 14
+	}
+	y = min(max(ly, ry)+4, limit)
 	d.Gray(0.85)
 	d.Line(cardLeft, y, cardRight, y, 0.6)
 	d.Gray(0.2)
 	y += 12
-	for _, line := range d.Wrap(strings.Join(notes, " · "), 8, false, width) {
+	for _, line := range noteLines {
 		d.Text(cardLeft, y, 8, line, false)
 		y += 10.5
 	}
@@ -531,7 +706,11 @@ func renderCards(title string, l cardLook, cards []drawnCard, base string) ([]by
 		if i > 0 {
 			d.NewPage()
 		}
-		drawCard(d, l, c, base)
+		look := l
+		if c.look != nil {
+			look = *c.look
+		}
+		drawCard(d, look, c, base)
 	}
 	return d.Bytes()
 }
@@ -595,7 +774,11 @@ func (s *Schools) StudentCardPDF(ctx context.Context, tx pgx.Tx, tenant, term, c
 	if name == "" {
 		name = s.studentName(ctx, tx, tenant, student)
 	}
-	out, err := renderCards("Report card", l, []drawnCard{{data: k.data, name: name, code: k.code, made: k.MadeAt}}, s.FamilyPageBase())
+	look, err := newKeptLooks(ctx, tx, tenant).of(k.look)
+	if err != nil {
+		return CardFile{}, err
+	}
+	out, err := renderCards("Report card", l, []drawnCard{{data: k.data, name: name, code: k.code, made: k.MadeAt, look: look}}, s.FamilyPageBase())
 	return CardFile{Name: fileName(name, k.data.Class, k.data.Term+" "+strings.ReplaceAll(k.data.Session, "/", "-")), Data: out}, err
 }
 
@@ -637,17 +820,27 @@ func (s *Schools) ClassCardsPDF(ctx context.Context, tx pgx.Tx, tenant, term, cl
 	if err != nil {
 		return CardFile{}, err
 	}
+	looks := newKeptLooks(ctx, tx, tenant)
 	var cards []drawnCard
+	add := func(k storedCard, name string) error {
+		look, err := looks.of(k.look)
+		cards = append(cards, drawnCard{data: k.data, name: name, code: k.code, made: k.MadeAt, look: look})
+		return err
+	}
 	for _, st := range c.work.students {
 		if k, ok := byStudent[st.StudentID]; ok {
-			cards = append(cards, drawnCard{data: k.data, name: st.Name, code: k.code, made: k.MadeAt})
+			if err := add(k, st.Name); err != nil {
+				return CardFile{}, err
+			}
 			delete(byStudent, st.StudentID)
 		}
 	}
 	// Cards of students who have since left the class come last.
 	for _, k := range list {
 		if _, ok := byStudent[k.student]; ok {
-			cards = append(cards, drawnCard{data: k.data, name: s.studentName(ctx, tx, tenant, k.student), code: k.code, made: k.MadeAt})
+			if err := add(k, s.studentName(ctx, tx, tenant, k.student)); err != nil {
+				return CardFile{}, err
+			}
 		}
 	}
 	term_ := c.term.Name + " " + strings.ReplaceAll(c.term.Session, "/", "-")
@@ -657,17 +850,13 @@ func (s *Schools) ClassCardsPDF(ctx context.Context, tx pgx.Tx, tenant, term, cl
 	}
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	seen := map[string]int{}
+	seen := map[string]bool{}
 	for _, card := range cards {
 		out, err := renderCards("Report card", l, []drawnCard{card}, s.FamilyPageBase())
 		if err != nil {
 			return CardFile{}, err
 		}
-		name := fileName(card.name, c.cs.Class, term_)
-		if n := seen[name]; n > 0 {
-			name = strings.TrimSuffix(name, ".pdf") + fmt.Sprintf(" (%d).pdf", n+1)
-		}
-		seen[name]++
+		name := uniqueName(seen, fileName(card.name, c.cs.Class, term_))
 		f, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: s.now()})
 		if err != nil {
 			return CardFile{}, err
@@ -682,9 +871,20 @@ func (s *Schools) ClassCardsPDF(ctx context.Context, tx pgx.Tx, tenant, term, cl
 	return CardFile{Name: strings.TrimSuffix(fileName("Report cards", c.cs.Class, term_), ".pdf") + ".zip", Data: buf.Bytes()}, nil
 }
 
+// uniqueName is name, or "name (2).pdf", "name (3).pdf" and on where
+// two students share a name, marking it taken.
+func uniqueName(seen map[string]bool, name string) string {
+	out := name
+	for n := 2; seen[out]; n++ {
+		out = strings.TrimSuffix(name, ".pdf") + fmt.Sprintf(" (%d).pdf", n)
+	}
+	seen[out] = true
+	return out
+}
+
 // PreviewCard is how a class's first student's card would look now,
 // marked PREVIEW, with no code: for a class approved but not published,
-// or before, for those who see the whole class.
+// for those who see the whole class.
 func (s *Schools) PreviewCard(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, v Viewer) (CardFile, error) {
 	c, err := s.workClass(ctx, tx, tenant, term, class, v)
 	if err != nil {
@@ -692,6 +892,15 @@ func (s *Schools) PreviewCard(ctx context.Context, tx pgx.Tx, tenant, term, clas
 	}
 	if !c.whole(v) {
 		return CardFile{}, ErrNotYours
+	}
+	// Only an approved class's: before, its results may still change; once
+	// published, its cards are there to download.
+	a, err := approvalOf(ctx, tx, tenant, term, class, false)
+	if err != nil {
+		return CardFile{}, err
+	}
+	if a == nil || a.State != ResultApproved {
+		return CardFile{}, refused("a card can be previewed once %s's results are approved, before they are published", c.cs.Class)
 	}
 	cards, err := s.cardsOf(ctx, tx, tenant, c)
 	if err != nil {

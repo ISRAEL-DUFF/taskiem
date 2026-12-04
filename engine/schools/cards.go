@@ -17,6 +17,7 @@ import (
 	_ "image/png"
 	"math/big"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -556,6 +557,7 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 		return 0, err
 	}
 	var look *cardLook
+	var kept []byte
 	made := 0
 	for _, d := range cards {
 		raw, _ := json.Marshal(d)
@@ -585,6 +587,10 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 				return made, err
 			}
 			look = &l
+			// The card keeps this look, to be printed in it again later.
+			if kept, err = keepLook(ctx, tx, tenant, l); err != nil {
+				return made, err
+			}
 		}
 		familyPDF, familyKey, err := s.familyCopy(ctx, tx, tenant, *look, id, d, names[d.StudentID], code, subject)
 		if err != nil {
@@ -595,8 +601,8 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 				return made, err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by, family_pdf, family_key)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(s.CardKey, code), raw, check, reason, by, familyPDF, familyKey); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by, family_pdf, family_key, look)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(s.CardKey, code), raw, check, reason, by, familyPDF, familyKey, kept); err != nil {
 			return made, err
 		}
 		made++
@@ -605,24 +611,48 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 }
 
 // sameCard is whether a kept card shows the same result for its student
-// as d: what the set-up adds (the head teacher's name, next term's day) and
-// the class's figures beside each subject (its average, highest and
-// lowest) are left out, so a correction remakes only the cards of the
-// students whose own result it changed.
+// as d, so a correction remakes only the cards of the students whose own
+// result it changed. Left out: what the set-up adds (the head teacher's
+// name, next term's day), the class's own figures (each subject's
+// average, highest and lowest, the days the school opened), the names of
+// the class and term and the admission number, which are not the result
+// and may be edited since, and the order the subjects are listed in.
 func sameCard(kept []byte, d CardData) bool {
 	var o CardData
 	if json.Unmarshal(kept, &o) != nil {
 		return false
 	}
-	o.HeadName, o.HeadTitle, o.NextTerm = d.HeadName, d.HeadTitle, d.NextTerm
-	if len(o.Subjects) == len(d.Subjects) {
-		for i := range o.Subjects {
-			o.Subjects[i].Average, o.Subjects[i].Highest, o.Subjects[i].Lowest = d.Subjects[i].Average, d.Subjects[i].Highest, d.Subjects[i].Lowest
+	o.HeadName, o.HeadTitle, o.NextTerm, o.DaysOpen = d.HeadName, d.HeadTitle, d.NextTerm, d.DaysOpen
+	o.Class, o.Term, o.Session, o.Admission = d.Class, d.Term, d.Session, d.Admission
+	a, b := own(o.Subjects), own(d.Subjects)
+	if len(a) != len(b) {
+		return false
+	}
+	o.Subjects, d.Subjects = nil, nil
+	x, _ := json.Marshal(o)
+	y, _ := json.Marshal(d)
+	if !bytes.Equal(x, y) {
+		return false
+	}
+	for i := range a {
+		if !bytes.Equal(a[i], b[i]) {
+			return false
 		}
 	}
-	a, _ := json.Marshal(o)
-	b, _ := json.Marshal(d)
-	return bytes.Equal(a, b)
+	return true
+}
+
+// own is each subject's own result on a card, without the class's
+// figures, in the order of their names.
+func own(list []CardSubject) [][]byte {
+	out := make([][]byte, 0, len(list))
+	for _, sb := range list {
+		sb.Average, sb.Highest, sb.Lowest = nil, nil, nil
+		raw, _ := json.Marshal(sb)
+		out = append(out, raw)
+	}
+	sort.Slice(out, func(i, j int) bool { return bytes.Compare(out[i], out[j]) < 0 })
+	return out
 }
 
 // makeClassCards makes a published class's cards, worked out as one who
@@ -655,10 +685,11 @@ type storedCard struct {
 	student uuid.UUID
 	data    CardData
 	code    string
+	look    []byte
 }
 
 func (s *Schools) storedCards(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, class, student *uuid.UUID, current bool) ([]storedCard, error) {
-	rows, err := tx.Query(ctx, `SELECT id, student_id, code, card, reason, made_at, replaced_at FROM school_report_cards
+	rows, err := tx.Query(ctx, `SELECT id, student_id, code, card, reason, made_at, replaced_at, look FROM school_report_cards
 		WHERE tenant_id = $1 AND term_id = $2 AND ($3::uuid IS NULL OR class_id = $3) AND ($4::uuid IS NULL OR student_id = $4) AND (NOT $5 OR replaced_at IS NULL)
 		ORDER BY made_at DESC`, tenant, term, class, student, current)
 	if err != nil {
@@ -671,7 +702,7 @@ func (s *Schools) storedCards(ctx context.Context, tx pgx.Tx, tenant, term uuid.
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.k.ID, &x.k.student, &x.code, &x.card, &x.k.Reason, &x.k.MadeAt, &x.k.ReplacedAt)
+		return x, r.Scan(&x.k.ID, &x.k.student, &x.code, &x.card, &x.k.Reason, &x.k.MadeAt, &x.k.ReplacedAt, &x.k.look)
 	})
 	if err != nil {
 		return nil, err

@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 //go:embed fonts/receipt-sans-regular.ttf
@@ -101,7 +103,7 @@ func (d *Doc) font(bold bool) (*Font, int) {
 // Width is a string's width at size, in points.
 func (d *Doc) Width(s string, size float64, bold bool) float64 {
 	f, _ := d.font(bold)
-	return f.Width(s, size)
+	return f.Width(norm.NFC.String(s), size)
 }
 
 // Text draws s with its baseline at y, starting at x.
@@ -119,7 +121,10 @@ func (d *Doc) Text(x, y, size float64, s string, bold bool) {
 func (d *Doc) glyphs(s string, bold bool) string {
 	f, i := d.font(bold)
 	var hex strings.Builder
-	for _, r := range s {
+	// Letters and their marks typed apart (e and a dot below) are drawn
+	// as one where the font has the letter (ẹ); a mark left over sits on
+	// the letter before it, having no width of its own.
+	for _, r := range norm.NFC.String(s) {
 		g := f.Glyph(r)
 		if g == 0 && r != ' ' {
 			g = f.Glyph('?')
