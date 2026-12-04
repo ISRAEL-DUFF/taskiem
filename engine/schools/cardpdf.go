@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"strconv"
@@ -126,7 +127,7 @@ func (k *keptLooks) of(raw []byte) (*cardLook, error) {
 			}
 			var data []byte
 			err = k.tx.QueryRow(k.ctx, `SELECT data FROM school_card_images WHERE tenant_id = $1 AND hash = $2`, k.tenant, h).Scan(&data)
-			if err != nil && err != pgx.ErrNoRows {
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, err
 			}
 			img = decodeImage(data)
@@ -146,7 +147,7 @@ func (s *Schools) cardLookOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (
 	out := cardLook{name: l.Name, color: l.Color}
 	var sig []byte
 	err = tx.QueryRow(ctx, `SELECT address, signature FROM school_results_card WHERE tenant_id = $1`, tenant).Scan(&out.address, &sig)
-	if err != nil && err != pgx.ErrNoRows {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
 	if len(sig) > 0 {

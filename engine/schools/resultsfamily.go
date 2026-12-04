@@ -143,25 +143,13 @@ func (s *Schools) familyCopy(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l
 
 // --- held or not ---
 
-// heldNow is whether a student's published result for a term is held
+// heldBy is whether a student's published result for a term is held
 // from their family now. What the family was told decides it: held until
 // released, not held once sent or released. A result no family was told
 // of yet (published before families were told) is held while the school
 // withholds and the student is not cleared; a student the term's
 // clearance does not know of is not held.
-func (s *Schools) heldNow(ctx context.Context, tx pgx.Tx, tenant, student, term uuid.UUID, withhold bool) (bool, error) {
-	if !withhold {
-		return false, nil
-	}
-	var state string
-	err := tx.QueryRow(ctx, `SELECT state FROM school_result_notices WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, term, student).Scan(&state)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return false, err
-	}
-	return s.heldBy(ctx, tx, tenant, student, term, withhold, state)
-}
-
-// heldBy is heldNow with the notice's state read already ("" for none).
+// The notice's state is read already ("" for none).
 func (s *Schools) heldBy(ctx context.Context, tx pgx.Tx, tenant, student, term uuid.UUID, withhold bool, state string) (bool, error) {
 	switch {
 	case !withhold:
@@ -346,7 +334,7 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 		return err
 	}
 	// Held: not cleared for the term; one the term's clearance does not
-	// know of is not held (heldNow).
+	// know of is not held (heldBy).
 	held := map[uuid.UUID]bool{}
 	if setup.Withhold && len(list) > 0 {
 		l, err := s.TermClearance(ctx, tx, tenant, term, &class)

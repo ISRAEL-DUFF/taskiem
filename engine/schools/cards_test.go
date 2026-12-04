@@ -74,10 +74,7 @@ func fullSetup() ResultsSetup {
 	setup := DefaultResultsSetup()
 	setup.ShowPositions = true
 	setup.Assessments = []Assessment{{"First test", 10}, {"Second test", 10}, {"Assignment", 10}, {"Project", 10}, {"Practical", 10}, {"Exam", 50}}
-	setup.Ratings = nil
-	for _, r := range []string{"Punctuality", "Neatness", "Politeness", "Honesty", "Relationship with others", "Self-control", "Leadership", "Attentiveness", "Handwriting", "Sports", "Music", "Crafts"} {
-		setup.Ratings = append(setup.Ratings, r)
-	}
+	setup.Ratings = []string{"Punctuality", "Neatness", "Politeness", "Honesty", "Relationship with others", "Self-control", "Leadership", "Attentiveness", "Handwriting", "Sports", "Music", "Crafts"}
 	return setup
 }
 

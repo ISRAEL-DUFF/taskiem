@@ -865,8 +865,8 @@ func blankAll(xs []*int64) bool {
 	return true
 }
 
-// summarize is what new scores do to a class: worked out with and without.
-func summarize(c classTerm, was, now termScores) ChangeSummary {
+// summarise is what new scores do to a class: worked out with and without.
+func summarise(c classTerm, was, now termScores) ChangeSummary {
 	before := work(c.setup, c.cs.Subjects, c.students, was)
 	after := work(c.setup, c.cs.Subjects, c.students, now)
 	pos := func(r termResult) map[uuid.UUID]StudentResult {
@@ -1059,7 +1059,7 @@ func (s *Schools) EditScores(ctx context.Context, tx pgx.Tx, tenant, termID, stu
 	}
 	old, had := was[st.ID][sub.SubjectID]
 	now[st.ID][sub.SubjectID] = vals
-	if out.Summary = summarize(c, was, now); had && sameHundredths(old, vals) {
+	if out.Summary = summarise(c, was, now); had && sameHundredths(old, vals) {
 		return out, nil
 	}
 	if err := writeScores(ctx, tx, tenant, c, st, sub, vals, !had, UploadEdit, "", v.UserID, by); err != nil {
@@ -1196,7 +1196,7 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 			now[st.ID] = map[uuid.UUID][]*int64{}
 		}
 		now[st.ID][sub.SubjectID] = vals
-		plan.Summary = summarize(c, was, now)
+		plan.Summary = summarise(c, was, now)
 		based = basedOn(was, nil, []uuid.UUID{st.ID}, []uuid.UUID{sub.SubjectID})
 		student, subject, names = &st.ID, &sub.SubjectID, [2]string{st.Name, sub.Name}
 		scoresRaw, _ = json.Marshal(hundredthsOf(vals))
@@ -1227,7 +1227,7 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 		if err != nil {
 			return plan, err
 		}
-		plan.Summary = summarize(c, was, sheetScores(was, rows, c.setup))
+		plan.Summary = summarise(c, was, sheetScores(was, rows, c.setup))
 		var recs map[uuid.UUID]storedRecord
 		if f.subject == nil && carriesRecords(cols) {
 			if recs, err = loadRecords(ctx, tx, tenant, c.term.ID, c.ids()); err != nil {
