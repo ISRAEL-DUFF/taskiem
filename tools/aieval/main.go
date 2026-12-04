@@ -11,13 +11,16 @@
 // The repair suite (evals/repair) checks failure classification and
 // patches (-mode repair). The chat suite (evals/chat) checks the model's
 // routing of the table and debtor commands and its query specs for
-// questions over tables (-mode chat).
+// questions over tables (-mode chat). The understanding suite
+// (evals/understanding) checks the reading of messages to pay, by the
+// rules and through the grounded model path (-mode understanding).
 //
 //	go run ./tools/aieval                                          # offline heuristic
 //	go run ./tools/aieval -compare evals/builder/baseline.json     # the CI gate
 //	go run ./tools/aieval -provider anthropic -min-gate 0.7 -out r.json -markdown r.md
 //	go run ./tools/aieval -mode repair -compare evals/repair/baseline.json
 //	go run ./tools/aieval -mode chat -compare evals/chat/baseline.json
+//	go run ./tools/aieval -mode understanding -compare evals/understanding/baseline.json
 //
 // The fake provider is a keyword heuristic, not a model: it exercises the
 // pipeline and the grader offline, deterministically, so a change to the
@@ -66,7 +69,7 @@ type options struct {
 func run(args []string, stdout io.Writer) error {
 	var o options
 	fs := flag.NewFlagSet("aieval", flag.ContinueOnError)
-	fs.StringVar(&o.mode, "mode", "builder", "builder | repair | chat")
+	fs.StringVar(&o.mode, "mode", "builder", "builder | repair | chat | understanding")
 	fs.StringVar(&o.suite, "suite", "", "a .jsonl file or a directory of them (default evals/<mode>)")
 	fs.StringVar(&o.provider, "provider", "fake", "fake | anthropic | selfhosted (configured by TASKIEM_AI_* and ANTHROPIC_API_KEY)")
 	fs.StringVar(&o.model, "model", "", "model id (default: TASKIEM_AI_MODEL or claude-opus-5-5); answers from another model are not scored")
@@ -113,6 +116,8 @@ func run(args []string, stdout io.Writer) error {
 		return runRepairSuite(o, prices, reg, stdout)
 	case "chat":
 		return runChatSuite(o, prices, stdout)
+	case "understanding":
+		return runUnderstandingSuite(o, stdout)
 	}
 	return fmt.Errorf("unknown -mode %q", o.mode)
 }

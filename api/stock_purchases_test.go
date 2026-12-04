@@ -176,6 +176,13 @@ func TestPurchaseOrdersByChat(t *testing.T) {
 		t.Fatalf("stock: %v", items)
 	}
 
+	// In the owner's words, the supplier by name: asked, then not done.
+	if r := w.say(t, on, "I paid Dangote 10k by transfer"); !strings.Contains(r, "*paid Dangote 10000 transfer*") {
+		t.Fatalf("paid in words: %q", r)
+	}
+	if r := w.say(t, on, "no"); !strings.Contains(r, "OK, I left it.") {
+		t.Fatalf("left: %q", r)
+	}
 	// Paid by chat: an expense; what is owed falls.
 	if r := w.say(t, on, "paid dangote 500,000 transfer"); !strings.Contains(r, "Paid *Dangote Depot* ₦500,000 by transfer, for "+ref+"?") {
 		t.Fatalf("paid: %q", r)

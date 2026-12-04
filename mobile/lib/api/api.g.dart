@@ -15915,30 +15915,52 @@ class ReadPaymentRequest {
 }
 
 class ReadPaymentResponse {
-  const ReadPaymentResponse({this.accountNumber, this.amountKobo, this.bankCode, this.bankName, required this.found, this.likely, this.name, this.paid, this.payee});
+  const ReadPaymentResponse({this.accountNumber, this.amountKobo, this.bankCode, this.bankName, this.confidence, required this.found, this.likely, this.missing, this.name, this.paid, this.payFor, this.payee, this.purpose, this.readBy, this.unsure});
 
   final String? accountNumber;
   final int? amountKobo;
   final String? bankCode;
   final String? bankName;
+  /// How sure the reading is, 0 to 1
+  final double? confidence;
   final bool found;
   final List<ReadPaymentResponseLikelyItem>? likely;
+  /// The needed values the message does not give (bank)
+  final List<String>? missing;
   final String? name;
   final ReadPaymentResponsePaid? paid;
+  /// The Pay sheet's "What is it for?" choice the purpose names ("for stock" is
+  /// stock bought), when it names one
+  final String? payFor;
   /// The business's saved account with this number, by its name (staff pay
   /// saved accounts only)
   final String? payee;
+  /// What the message says the payment is for ("rent")
+  final String? purpose;
+  /// rules, or rules+model when the model, asked about a message the rules were
+  /// unsure of (masked and redacted), filled something in that the rules then
+  /// checked
+  final String? readBy;
+  /// The values read with doubt (a misspelt bank as close to two); likely then
+  /// lists those banks first
+  final List<String>? unsure;
 
   factory ReadPaymentResponse.fromJson(Map<String, dynamic> j) => ReadPaymentResponse(
         accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
         bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        confidence: j['confidence'] == null ? null : (j['confidence'] as num).toDouble(),
         found: j['found'] as bool,
         likely: j['likely'] == null ? null : (j['likely'] as List).map((e) => ReadPaymentResponseLikelyItem.fromJson(e as Map<String, dynamic>)).toList(),
+        missing: j['missing'] == null ? null : (j['missing'] as List).map((e) => e as String).toList(),
         name: j['name'] == null ? null : j['name'] as String,
         paid: j['paid'] == null ? null : ReadPaymentResponsePaid.fromJson(j['paid'] as Map<String, dynamic>),
+        payFor: j['pay_for'] == null ? null : j['pay_for'] as String,
         payee: j['payee'] == null ? null : j['payee'] as String,
+        purpose: j['purpose'] == null ? null : j['purpose'] as String,
+        readBy: j['read_by'] == null ? null : j['read_by'] as String,
+        unsure: j['unsure'] == null ? null : (j['unsure'] as List).map((e) => e as String).toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -15946,11 +15968,17 @@ class ReadPaymentResponse {
         'amount_kobo': ?amountKobo,
         'bank_code': ?bankCode,
         'bank_name': ?bankName,
+        'confidence': ?confidence,
         'found': found,
         'likely': ?likely?.map((e) => e.toJson()).toList(),
+        'missing': ?missing?.map((e) => e).toList(),
         'name': ?name,
         'paid': ?paid?.toJson(),
+        'pay_for': ?payFor,
         'payee': ?payee,
+        'purpose': ?purpose,
+        'read_by': ?readBy,
+        'unsure': ?unsure?.map((e) => e).toList(),
       };
 }
 

@@ -2678,11 +2678,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "Cancel booking {ref}: {service}, {when}? We go text di customer.",
+      "text": "Cancel booking {ref} for {name}: {service}, {when}? We go text di customer.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "Move booking {ref} ({service}) from {from} go {to}? We go text di customer.",
+      "text": "Move booking {ref} for {name} ({service}) from {from} go {to}? We go text di customer.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {
@@ -5257,6 +5257,86 @@
       "text": "*{name}* no get price. Send di sale again with di amount, like *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send di order again.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "We never dey count dem, so dem no dey di order: {names}. To start to count one, send *add 10 {first}*, then order am.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "I don hear: 1 {unit} of *{name}* na {per} {base}. From now, sales and orders of {name} for {unit} go count like dat.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "*{name}* dey count for {unit}. Talk how many {unit} make one, like *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.unit.no_unit": {
+      "text": "*{name}* no get unit, so we dey count am one by one. Talk how many pieces dey 1 {unit}, like *1 {unit} of {name} is 40 pieces*, or give {name} im unit for Stock page first.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "*{name}* dey count for {base}, and one dozen na 12 pieces, no be 12 {base}. Send am again for {base}, like *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "How many *{name}* you want? Send the order again with the number, like *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send di sale again.",
+      "reviewed": false
+    },
+    "wa.unit.unknown": {
+      "text": "*{name}* dey count for {base}. How many {base} make 1 {unit}? Send am like *1 {unit} of {name} is 40 {base}*, then send am again.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "How many *{name}* dey inside 1 {unit}? Send am like *1 {unit} of {name} is 40 pieces*, then send am again.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Dat one na price, no be how many dey inside {unit}. To talk how many, send am like *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "E don do: orders wey talk *{words}* go match your products by dia name again.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_forgot": {
+      "text": "E don do: addresses for *{place}* go get dia delivery area from your areas name again.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "No delivery area dey kept for *{place}*, so nothing to forget.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "No product dey kept for *{words}*, so nothing to forget.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "Na so we count am: {list}.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted": {
+      "text": "E never dey your products: {names}. We don write di money; we no count stock for am.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* never dey your products, so e no get price. Send di sale again with di amount, like *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "To put *{name}* for your products for {price}, send *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "To put *{name}* for your products, send *add product {name}* with im price, like *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "You sell {items} for {amount}, {how}?",
       "reviewed": false
@@ -5283,6 +5363,10 @@
     },
     "wa.sale.credit_owes": {
       "text": "{name} go owe {total} in all.",
+      "reviewed": false
+    },
+    "wa.sale.credit_who": {
+      "text": "Na who you give am for credit? Send: *sold {said} on credit to* and the person name.",
       "reviewed": false
     },
     "wa.sale.credit_new": {
@@ -8398,6 +8482,10 @@
       "text": "Total",
       "reviewed": false,
       "same": true
+    },
+    "customer.chat_not_sold": {
+      "text": "Sorry, we no dey sell: {items}.",
+      "reviewed": false
     },
     "customer.chat_pay_link": {
       "text": "Pay by bank transfer for here: {link}",
