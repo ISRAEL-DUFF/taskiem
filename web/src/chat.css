@@ -56,6 +56,20 @@
 }
 .tk-pick.first, .tk-pick:hover:not(:disabled), .tk-pick:focus-visible { background: var(--tk-soft); }
 .tk-pick:focus-visible { box-shadow: var(--ring); }
+/* A Smarto: its row with "›" to its parts, each picked by its own name. */
+.tk-pick-row { display: flex; align-items: center; gap: 4px; }
+.tk-pick-row > .tk-pick { flex: 1; min-width: 0; }
+.tk-pick-parts {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
+  background: none; border: 0; box-shadow: none; color: var(--muted); padding: 0;
+}
+.tk-pick-parts:hover, .tk-pick-parts:focus-visible { background: var(--tk-soft); color: var(--text); }
+.tk-pick-parts:focus-visible { box-shadow: var(--ring); }
+.tk-pick-parts svg { width: 20px; height: 20px; transition: transform var(--t-picker, 0.15s) ease; }
+.tk-pick-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.tk-pick-part-list { margin-left: 26px; padding-left: 8px; border-left: 2px solid var(--border); }
+.tk-pick-part { min-height: 50px; }
+.tk-pick-part .pick-icon { width: 34px; height: 34px; border-radius: 10px; }
 .pick-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
 .pick-icon svg { width: 20px; height: 20px; }
 .pick-icon.soft { background: var(--tk-lime-soft); color: var(--brand); }

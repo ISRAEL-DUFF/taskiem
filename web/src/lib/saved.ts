@@ -522,6 +522,25 @@ export function savedSuggestions(mine: SavedThing[], business: SavedThing[], tex
     savedSensitive: savedSensitive(x),
     savedFile: x.kind === "file" && x.details.file ? { name: x.details.file_name ?? x.name, type: x.details.file_type ?? "" } : undefined,
     body: x.kind === "text" ? (x.details.body ?? "") : undefined,
+    parts: x.kind === "smart" && !textsOnly ? smartPartPicks(x) : undefined,
+  }));
+}
+
+/** A Smarto's parts as the picker offers them under it: each by its own
+ * @name, its label and masked hint under it ("GTB · Guaranty Trust Bank
+ * ••6789"), the main one of its kind said. */
+export function smartPartPicks(x: Pick<SavedThing, "owner" | "parts">): Suggestion[] {
+  return partsByKind(x.parts ?? []).map((p) => ({
+    kind: "saved" as const,
+    id: p.id,
+    name: p.name,
+    sub: [p.label, p.hint, p.main ? "Main" : ""].filter(Boolean).join(" · "),
+    words: p.title,
+    savedKind: p.kind,
+    savedOwner: x.owner,
+    // A part's details are not in the list: an account, a person or a
+    // place is asked about before it is shared.
+    savedSensitive: p.kind === "bank_account" || p.kind === "person" || p.kind === "place",
   }));
 }
 

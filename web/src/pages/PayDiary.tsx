@@ -12,6 +12,8 @@ import { naira } from "../lib/invoices";
 import { progressWords, type PaymentBatch } from "../lib/batches";
 import { diaryState, type Payment } from "../lib/payments";
 import { toast } from "../toast";
+import { changedWords, wordsFit } from "../lib/smartPay";
+import { SmartPart } from "./SmartPay";
 
 /** How a payment (or a batch) a diary line names stands now, after its
  * words; Try again on one that did not reach them. */
@@ -166,7 +168,9 @@ const readyWords: Record<string, string> = {
 
 /** A payment Taskiem prepared from the chat's words: its words, and Check
  * and pay, which opens its own page here to confirm it (never a link in
- * the words); once confirmed or cancelled, how it stands. */
+ * the words); once confirmed or cancelled, how it stands. One taken from
+ * a Smarto says which account, with Change while it is not sent: the
+ * card then follows the payment prepared in its place. */
 export function PayReadyCard({
   text,
   payment,
@@ -176,22 +180,40 @@ export function PayReadyCard({
   payment?: string;
   status?: string;
 }) {
-  const open = !status || status === "prepared";
+  const [x, setX] = useState<Payment>();
+  const wanted = !!payment && (!status || status === "prepared");
+  useEffect(() => {
+    if (!wanted || !payment) return;
+    let live = true;
+    get<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(payment)}`).then(
+      (r) => live && setX(r.payment),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [payment, wanted]);
+  const id = x?.id ?? payment;
+  const st = x?.status ?? status;
+  const open = !st || st === "prepared";
+  // Changed to another account: the words it came with name the first.
+  const words = x?.smart && !wordsFit(text, x) ? changedWords(x) : text;
   return (
     <div className="pay-chat-card" data-testid="pay-ready-card">
       <span className="pay-chat-card-label">Ready to pay</span>
-      <strong>{text}</strong>
-      {open && payment ? (
+      <strong>{words}</strong>
+      {x?.smart && <SmartPart x={x} onChanged={setX} />}
+      {open && id ? (
         <Link
           className="button small primary"
-          to={`/payments/${encodeURIComponent(payment)}`}
+          to={`/payments/${encodeURIComponent(id)}`}
           data-testid="pay-ready-go"
         >
           Check and pay
         </Link>
       ) : (
         <span className="pay-diary-state" data-testid="pay-ready-state">
-          {readyWords[status ?? ""] ?? status}
+          {readyWords[st ?? ""] ?? st}
         </span>
       )}
     </div>

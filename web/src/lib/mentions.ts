@@ -46,6 +46,9 @@ export interface Suggestion {
   savedSensitive?: boolean;
   /** A saved file's name and type: picked, it is attached as itself. */
   savedFile?: { name: string; type: string };
+  /** A Smarto's parts (saved-smart-objects §12): each to pick directly,
+   * by its own @name, which the server reads as that part. */
+  parts?: Suggestion[];
 }
 
 /** A mention as a message stores it. */

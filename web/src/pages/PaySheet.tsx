@@ -33,6 +33,8 @@ import {
 } from "../lib/paymessage";
 import { toast } from "../toast";
 import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
+import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
+import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
 import {
   accountDigits,
   balanceAfter,
@@ -55,7 +57,7 @@ import {
 /** The prepared payment as the person confirming sees it: the bank's name
  * for the account large, then who, where, how much and what for, and
  * what they must know first. */
-export function PayCheck({ x }: { x: Payment }) {
+export function PayCheck({ x, part }: { x: Payment; part?: ReactNode }) {
   const warnings = payWarnings(x);
   return (
     <div className="pay-check" data-testid="pay-check">
@@ -69,6 +71,8 @@ export function PayCheck({ x }: { x: Payment }) {
         {x.account_name && x.payee !== x.account_name && !x.payee.includes(x.account) ? `${x.payee} · ` : ""}
         {x.bank_name} · {x.account}
       </span>
+      {/* From a Smarto: which of its accounts, with Change. */}
+      {part}
       <dl className="pay-check-facts">
         <div>
           <dt>Amount</dt>
@@ -964,6 +968,7 @@ export function PaySheet({
   const [error, setError] = useState<unknown>();
   const [prepared, setPrepared] = useState<Payment>();
   const [sent, setSent] = useState<Payment>();
+  const [which, setWhich] = useState<{ name: string; choices: PayChoice[] }>();
   useEffect(() => {
     if (!fields.some((f) => f.kind === "payee")) return;
     let live = true;
@@ -990,6 +995,8 @@ export function PaySheet({
     !prepared.personal &&
     /^\d{10}$/.test(accountDigits(values.number ?? "")) &&
     can("saved.manage");
+  // From a Smarto: Change prepares it again to another of its accounts.
+  const smartCh = useSmartChange(prepared, (p) => setPrepared(p));
   const pay = usePayConfirm(
     prepared,
     (x) => {
@@ -1020,7 +1027,7 @@ export function PaySheet({
     },
   );
 
-  const prepare = async () => {
+  const prepare = async (vals = values) => {
     setTried(true);
     if (!ready || preparing) return;
     setPreparing(true);
@@ -1029,17 +1036,24 @@ export function PaySheet({
       const r = await post<{ payment: Payment }>(
         "/v1/payments",
         {
-          ...payBody(values, from, where),
+          ...payBody(vals, from, where),
           // Paying back an order's refund: the server holds it to the order.
           ...(orderReference ? { order_reference: orderReference } : {}),
         },
       );
+      setWhich(undefined);
       setPrepared(r.payment);
       setTell(r.payment.tell_payee ?? true);
       setReceipt(r.payment.send_receipt ?? false);
       setSaveName((cur) => cur || beneficiaryName(r.payment.account_name));
     } catch (e) {
-      setError(e);
+      // A Smarto with several accounts said and none settled: which one,
+      // in a sheet; the one picked is paid by its own @name.
+      const choices = whichChoices(e);
+      if (choices && choices.length > 0) {
+        const said = String(payBody(vals, from).payee ?? "").replace(/^@/, "");
+        setWhich({ name: said, choices });
+      } else setError(e);
     } finally {
       setPreparing(false);
     }
@@ -1108,6 +1122,33 @@ export function PaySheet({
       setPhotoBusy(false);
     }
   };
+  // Which of a Smarto's accounts: asked before it is prepared, or on
+  // Change once it is.
+  if (which && !prepared)
+    return (
+      <Sheet title={whichTitle(which.name)} from={rect} onClose={onClose} onBack={() => setWhich(undefined)} testid="pay-sheet">
+        <div className="tk-form-body">
+          <WhichAccountList
+            choices={which.choices}
+            busy={preparing}
+            error={error}
+            onPick={(p) => {
+              const next = { ...values, who: `@${p.name}` };
+              setValues(next);
+              void prepare(next);
+            }}
+          />
+        </div>
+      </Sheet>
+    );
+  if (prepared?.smart && smartCh.choices)
+    return (
+      <Sheet title={whichTitle(prepared.smart.name)} from={rect} onClose={close} onBack={smartCh.close} testid="pay-sheet">
+        <div className="tk-form-body">
+          <WhichAccountList choices={smartCh.choices} busy={smartCh.busy} error={smartCh.error} onPick={(p) => void smartCh.pick(p)} />
+        </div>
+      </Sheet>
+    );
   if (sent)
     return (
       <Sheet title={title} from={rect} onClose={onClose} testid="pay-sheet">
@@ -1133,7 +1174,8 @@ export function PaySheet({
         testid="pay-sheet"
       >
         <div className="tk-form-body">
-          <PayCheck x={prepared} />
+          <PayCheck x={prepared} part={<SmartPartLine x={prepared} busy={smartCh.busy} onChange={() => void smartCh.open()} />} />
+          {!smartCh.choices && <ErrorBox error={smartCh.error} />}
           {nameWarning(expectName, prepared.account_name, saidIn) && (
             <div
               className="pay-warn warn"

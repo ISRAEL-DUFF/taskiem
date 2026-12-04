@@ -26,6 +26,7 @@ import {
 } from "../lib/payments";
 import { PayCheck, PaySheet, payWords, ReceiptActions, usePayConfirm } from "./PaySheet";
 import { BatchesCard } from "./PayBatch";
+import { SmartPart } from "./SmartPay";
 
 function StatusPill({ status }: { status: string }) {
   const s = paymentStatus(status);
@@ -297,7 +298,9 @@ export function PaymentPage() {
           </section>
           <section className="card" aria-labelledby="pay-to-h">
             <h2 id="pay-to-h">Who is paid</h2>
-            <PayCheck x={x} />
+            {/* From a Smarto: which account, and Change while it is not
+                sent (a new payment, opened in its place). */}
+            <PayCheck x={x} part={<SmartPart x={x} onChanged={(p) => navigate(`/payments/${encodeURIComponent(p.id)}`, { replace: true })} />} />
             {x.status === "prepared" && pay.view}
             {x.status === "prepared" && (
               <div className="toolbar">

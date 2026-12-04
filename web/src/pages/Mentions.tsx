@@ -91,6 +91,8 @@ export function useMentions(
 ) {
   const [q, setQ] = useState<MentionQuery | null>(null);
   const [picked, setPicked] = useState<Suggestion[]>([]);
+  // A Smarto opened to its parts ("@adeyemi ›"), by its id.
+  const [opened, setOpened] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   // Chat tools phase 6: "@" with a few letters also asks Explore, so a
   // business we are not linked with can be found; picking one shows its
@@ -395,6 +397,9 @@ export function useMentions(
     pickedPeople,
     reset,
     close: () => setQ(null),
+    /** Which Smarto shows its parts; opened or shut. */
+    opened,
+    toggleParts: (id: string) => setOpened((cur) => (cur === id ? null : id)),
     box,
     chips,
     chip,
@@ -657,7 +662,7 @@ function Picker({
           {g.items.map((s) => {
             n++;
             const first = s === m.enterPick;
-            return (
+            const pick = (
               <button
                 key={`${s.kind}:${s.id}`}
                 type="button"
@@ -686,6 +691,48 @@ function Picker({
                   </span>
                 )}
               </button>
+            );
+            if (!s.parts?.length) return pick;
+            // A Smarto: "›" opens its parts, each picked by its own name.
+            const open = m.opened === s.id;
+            return (
+              <div key={`${s.kind}:${s.id}`} className="tk-pick-smart" data-testid="pick-smart" data-name={s.name}>
+                <div className="tk-pick-row">
+                  {pick}
+                  <button
+                    type="button"
+                    className="tk-pick-parts"
+                    aria-expanded={open}
+                    aria-label={`Parts of @${s.name}`}
+                    onClick={() => m.toggleParts(s.id)}
+                    onKeyDown={(e) => moveIn(m, e)}
+                    data-testid="pick-smart-parts"
+                  >
+                    <Icon name="chevron" />
+                  </button>
+                </div>
+                {open && (
+                  <div role="group" aria-label={`Parts of @${s.name}`} className="tk-pick-part-list">
+                    {s.parts.map((p) => (
+                      <button
+                        key={`part:${p.id}`}
+                        type="button"
+                        className="tk-pick tk-pick-part"
+                        onClick={(e) => m.pick(p, e.currentTarget.getBoundingClientRect())}
+                        onKeyDown={(e) => moveIn(m, e)}
+                        data-testid="pick-part"
+                        data-name={p.name}
+                      >
+                        <PickIcon s={p} />
+                        <span className="pick-words">
+                          <span className="pick-name">{p.name}</span>
+                          {p.sub && <span className="pick-sub">{p.sub}</span>}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -732,8 +779,13 @@ function PlainList({ m }: { m: Mentions }) {
       }
       data-testid="mention-list"
     >
-      {m.shown.map((s) => (
-        <li key={`${s.kind}:${s.id}`}>
+      {m.shown.flatMap((s) => [
+        <li
+          key={`${s.kind}:${s.id}`}
+          className={s.parts?.length ? "mention-smart" : undefined}
+          data-testid={s.parts?.length ? "pick-smart" : undefined}
+          data-name={s.parts?.length ? s.name : undefined}
+        >
           <button type="button" onClick={() => m.pick(s)} onKeyDown={move}>
             <span className="name">
               {s.kind === "save-new" ? (
@@ -747,8 +799,32 @@ function PlainList({ m }: { m: Mentions }) {
             </span>
             {s.sub && <span className="hint">{s.sub}</span>}
           </button>
-        </li>
-      ))}
+          {!!s.parts?.length && (
+            <button
+              type="button"
+              className="mention-parts"
+              aria-expanded={m.opened === s.id}
+              aria-label={`Parts of @${s.name}`}
+              onClick={() => m.toggleParts(s.id)}
+              onKeyDown={move}
+              data-testid="pick-smart-parts"
+            >
+              <Icon name="chevron" />
+            </button>
+          )}
+        </li>,
+        // A Smarto opened: its parts, each by its own @name.
+        ...(m.opened === s.id
+          ? (s.parts ?? []).map((p) => (
+              <li key={`part:${p.id}`} className="mention-part">
+                <button type="button" onClick={() => m.pick(p)} onKeyDown={move} data-testid="pick-part" data-name={p.name}>
+                  <span className="name">@{p.name}</span>
+                  {p.sub && <span className="hint">{p.sub}</span>}
+                </button>
+              </li>
+            ))
+          : []),
+      ])}
     </ul>
   );
 }

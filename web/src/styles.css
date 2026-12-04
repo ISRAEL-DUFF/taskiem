@@ -1855,6 +1855,10 @@ fieldset.path-set legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; 
 .mention-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; color: var(--text); }
 .mention-list button:hover, .mention-list button:focus-visible { background: var(--panel-2); }
 .mention-list .name { font-weight: 600; overflow-wrap: anywhere; }
+.mention-list li.mention-smart { display: flex; align-items: center; gap: 4px; }
+.mention-list button.mention-parts { flex: none; width: 40px; align-self: stretch; align-items: center; justify-content: center; color: var(--muted); }
+.mention-list button.mention-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.mention-list li.mention-part { margin-left: 16px; border-left: 2px solid var(--border); }
 .bubble .mention { font-weight: 600; color: var(--tint-text); }
 .bubble button.mention-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--tint-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
@@ -2630,6 +2634,16 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .pay-chat-card { max-width: 420px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); display: grid; gap: 6px; font-size: 14px; }
 .pay-chat-card-label { font-size: 12px; color: var(--muted); text-transform: none; }
 .pay-chat-card strong { font-size: 16px; overflow-wrap: anywhere; }
+/* A payment to a Smarto (pages/SmartPay.tsx): the account taken, with
+   Change; the sheet of its accounts, the one taken ticked. */
+.smart-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; color: var(--text); }
+.smart-part-words { font-weight: 600; overflow-wrap: anywhere; }
+.pay-check .smart-part { margin-top: 4px; }
+.which-row { width: 100%; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.which-row:disabled { cursor: default; opacity: 1; }
+.which-row .item-top .badge { flex: none; }
+.which-taken { display: inline-flex; color: color-mix(in srgb, var(--ok) 75%, var(--text)); }
+.which-taken svg { width: 20px; height: 20px; }
 .batch-short { margin: 10px 0; }
 .card .pay-check + .pay-warn, .card .pay-check ~ .toolbar { margin-top: 14px; }
 

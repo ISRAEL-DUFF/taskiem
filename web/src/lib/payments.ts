@@ -69,6 +69,9 @@ export interface Payment {
   /** The balance when it was prepared, where the account says it. */
   balance_kobo?: number | null;
   rider_id?: string | null;
+  /** The Smarto its account was taken from, and that part's label
+   * ("@adeyemi · GTB"); Change offers its other accounts. */
+  smart?: { id: string; name: string; label: string };
 }
 
 /** What people are paid from: GET /v1/payments/balance. */
@@ -281,7 +284,12 @@ export function payBody(
     body.account_number = number;
     body.bank_name = (values.bank ?? "").trim();
   } else {
-    body.payee = (values.who ?? "").trim();
+    // "@adeyemi opay": the name, and the words saying which of a
+    // Smarto's accounts (the server reads them).
+    const who = (values.who ?? "").trim();
+    const m = /^(@[\p{L}\p{N}][\p{L}\p{N}_-]*)\s+\S/u.exec(who);
+    body.payee = m ? m[1] : who;
+    if (m) body.payee_words = who;
   }
   const kobo = payAmountKobo(values.amount ?? "");
   if (kobo !== undefined && !Number.isNaN(kobo)) body.amount_kobo = kobo;
