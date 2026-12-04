@@ -32,6 +32,7 @@ import '../screens/you_fingerprint.dart' show turnOnFingerprintSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'bills.dart' show BillFor, BillToken, billIcon, billWhat, billWhatShort, billWho, buyBills;
 import 'chats.dart' show ChatAvatar;
 import 'deal.dart' show dealKobo;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
@@ -969,6 +970,17 @@ class _PaySheetState extends State<PaySheet> {
     return out;
   }
 
+  /// Airtime, data and bills offered on a sheet opened to pay anyone
+  /// (not a rider, a staff member or a refund, nor one filled in).
+  bool get _billsOffered => widget.riderId == null && widget.staffId == null && widget.orderReference == null && widget.initial.isEmpty;
+
+  /// Airtime, data, electricity or TV bought instead: the sheet closes
+  /// with the purchase once it is sent.
+  Future<void> _buyBills() async {
+    final p = await buyBills(context, widget.auth, from: widget.from == 'tools' || widget.from == 'card' ? widget.from : 'chat', where: widget.where);
+    if (p != null && mounted) Navigator.of(context).pop(p);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _payment;
@@ -997,6 +1009,16 @@ class _PaySheetState extends State<PaySheet> {
       foot: TkCta(label: _busy ? 'Checking…' : 'Continue', onTap: _busy || problem != null ? null : _prepare),
       children: [
         PayBalanceRow(auth: widget.auth),
+        if (_billsOffered)
+          TkListRow(
+            title: 'Airtime, data and bills',
+            sub: 'Airtime, data, electricity and TV',
+            icon: 'b-bolt',
+            square: look.teal,
+            chevron: false,
+            semanticsLabel: 'Airtime, data and bills: buy airtime, data, electricity or TV',
+            onTap: _busy ? null : () => unawaited(_buyBills()),
+          ),
         if (_photoOffered) _photoRow(),
         TkFormGroup(children: _ordered()),
         if (problem != null && problem.isNotEmpty && _fields.every((f) => f.optional == true || f.kind == 'choice' || _value(f).isNotEmpty))
@@ -1072,6 +1094,9 @@ class _PaymentSheetState extends State<PaymentSheet> {
   late final _saveName = TextEditingController(text: beneficiaryName(widget.payment.accountName is String ? widget.payment.accountName as String : null));
   // A step of the sheet's own (cancelling, preparing again) under way.
   bool _working = false;
+  // A purchase on its way, asked after; how many times.
+  Timer? _after;
+  int _asks = 0;
 
   Auth get _auth => widget.auth;
   bool get _busy => _working || _c.busy;
@@ -1086,6 +1111,32 @@ class _PaymentSheetState extends State<PaymentSheet> {
     // The PIN on its own sheet, only when Pay is tapped.
     _c.pinPad = (ask) => askPin(context, ask);
     _c.onForgotPin = () => openPinSettings(context, widget.auth);
+    _follow();
+  }
+
+  bool get _bill => _p.kind == 'bill' && _p.bill != null;
+
+  /// A purchase on its way is asked after until it ends (for two minutes
+  /// at most); a prepaid one paid is read again for its token, which only
+  /// the payment read alone carries.
+  void _follow() {
+    _after?.cancel();
+    if (!_bill || _asks >= 24) return;
+    final p = _p;
+    final waiting = p.status == 'sending' || p.status == 'unknown';
+    final token = p.status == 'paid' && p.bill!.hasToken && (p.bill!.token ?? '').isEmpty;
+    if (!waiting && !token) return;
+    _after = Timer(Duration(seconds: token && _asks == 0 ? 0 : 5), () async {
+      _asks++;
+      try {
+        final n = (await _auth.api.getPayment(id: p.id)).payment;
+        if (!mounted || n.id != _p.id) return;
+        _c.took(n);
+      } on Object {
+        // Asked again in a while.
+      }
+      if (mounted) _follow();
+    });
   }
 
   void _redraw() {
@@ -1095,6 +1146,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
   @override
   void dispose() {
     _saveName.dispose();
+    _after?.cancel();
     // Prepared here and let go unpaid: nothing is left waiting.
     if (widget.fresh && !_c.tried && _p.status == 'prepared') {
       unawaited(_auth.api.cancelPayment(id: _p.id).then((_) {}, onError: (Object _) {}));
@@ -1188,6 +1240,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     // the receipt to share; Done closes it with the payment.
     setState(() => _sent = true);
     unawaited(_saveBeneficiary(p));
+    _follow();
   }
 
   /// Turning the fingerprint on from the sheet, then Pay uses it.
@@ -1255,6 +1308,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final again = _c.again;
     final name = paymentName(p);
     final note = (p.note ?? '').trim();
+    final bill = _bill;
+    final guess = bill && p.bill!.networkGuess is String ? (p.bill!.networkGuess as String).trim() : '';
     final lines = <(String, String)>[
       ('Amount', amount),
       if (prepared) (p.route == 'wallet' ? 'How' : (_koboOf(p.feeQuoteKobo) == null ? 'Fee' : 'With the fee'), payFeeWords(p)),
@@ -1272,6 +1327,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       if (differs) _warn('b-alert', look.orangeInk, 'The ${widget.saidIn} says ${widget.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
       if (p.changedAccount == true) _warn('b-warn', t.danger, 'The account changed since they were last paid. Check the new number with them by phone first: the owner’s OK is asked before it goes.'),
       if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
+      if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
       if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
     ];
     // The details on the soft colour, as a receipt's.
@@ -1283,7 +1339,31 @@ class _PaymentSheetState extends State<PaymentSheet> {
     if (prepared) {
       // Confirm, as a bank app's: what is sent, large; to whom; the
       // details; what to look at first. The PIN only when Pay is tapped.
-      final head = Semantics(
+      final head = bill
+          ? Semantics(
+              container: true,
+              label: 'You are buying ${billWhat(p)}. ${[if (name != p.payee) name, billWho(p)].join(', ')}.',
+              excludeSemantics: true,
+              child: Column(
+                children: [
+                  Text(again ? 'You are buying again' : 'You are buying', style: tkText(size: 14, weight: 500, color: t.muted)),
+                  const SizedBox(height: 4),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TkIcon(billIcon(p.bill!.category), size: 18, stroke: 2, color: look.icon),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text(billWhatShort(p), textAlign: TextAlign.center, style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: t.text))),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  BillFor(payment: p, center: true),
+                ],
+              ),
+            )
+          : Semantics(
         container: true,
         label: 'You are sending $amount to $name. ${paymentWhere(p)}.',
         excludeSemantics: true,
@@ -1326,18 +1406,21 @@ class _PaymentSheetState extends State<PaymentSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TkCta(label: _busy ? 'Paying…' : (again ? 'Pay again $amount' : 'Pay $amount'), icon: _c.actionIcon, onTap: !_working && _c.ready ? _pay : null),
-              if (widget.onBack == null) Center(child: TkTextButton(label: 'Cancel this payment', danger: true, onTap: _busy ? null : _cancel)),
+              if (widget.onBack == null) Center(child: TkTextButton(label: bill ? 'Cancel this purchase' : 'Cancel this payment', danger: true, onTap: _busy ? null : _cancel)),
             ],
           ),
           children: [
             head,
             // From a Smarto: the account it took, and Change (§6.3).
-            if (p.smart != null) _smartLine(p.smart!, p),
+            if (p.smart != null && !bill) _smartLine(p.smart!, p),
             details,
             ...warnings,
             // How it is confirmed: why the passkey, the other ways (the
             // PIN itself on its own sheet).
             ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
+            // A purchase tells no one and is saved as nothing: its receipt
+            // is shared once it is paid.
+            if (!bill)
             TkFormGroup(
               title: 'After paying',
               children: [
@@ -1376,8 +1459,32 @@ class _PaymentSheetState extends State<PaymentSheet> {
       'cancelled' => ('b-x', look.soft, look.icon),
       _ => ('b-clock', look.orange.withValues(alpha: 0.16), look.orangeInk),
     };
-    final words = _sent ? (p.status == 'paid' ? 'Transfer sent' : paymentSentWords(p)) : status.words;
-    final top = Semantics(
+    final words = _sent
+        ? (p.status == 'paid' ? (bill ? 'Bought' : 'Transfer sent') : (bill ? (p.status == 'waiting_ok' ? 'Sent for the owner’s OK' : 'Sent to ${p.bill!.biller}') : paymentSentWords(p)))
+        : status.words;
+    final token = bill && p.status == 'paid' ? (p.bill!.token ?? '').trim() : '';
+    final top = bill
+        ? Semantics(
+            container: true,
+            liveRegion: _sent,
+            label: '$words. ${billWhat(p)}. ${[if (name != p.payee) name, billWho(p)].join(', ')}.',
+            excludeSemantics: true,
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(width: 76, height: 76, decoration: BoxDecoration(color: ring, shape: BoxShape.circle), alignment: Alignment.center, child: TkIcon(icon, size: 38, stroke: 2.6, color: ink)),
+                const SizedBox(height: 18),
+                Text(words, textAlign: TextAlign.center, style: tkText(size: 20, weight: 600, color: t.text)),
+                const SizedBox(height: 4),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
+                const SizedBox(height: 4),
+                Text(billWhatShort(p), textAlign: TextAlign.center, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text)),
+                const SizedBox(height: 10),
+                BillFor(payment: p, center: true),
+              ],
+            ),
+          )
+        : Semantics(
       container: true,
       liveRegion: _sent,
       label: '$words. $amount to $name. ${paymentWhere(p)}.${note.isEmpty ? '' : ' $note.'}',
@@ -1399,7 +1506,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final paid = p.status == 'paid';
     final failed = p.status == 'failed' || p.status == 'reversed';
     return TkPageScreen(
-      title: _sent ? 'Sent' : 'Payment',
+      title: _sent ? (bill && p.status == 'paid' ? 'Bought' : 'Sent') : (bill ? 'Purchase' : 'Payment'),
       backLabel: 'Done',
       onBack: _done,
       foot: Column(
@@ -1424,6 +1531,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
       ),
       children: [
         top,
+        // A prepaid meter's token, to type into the meter: first.
+        if (token.isNotEmpty) BillToken(token: token, units: p.bill!.units is String ? p.bill!.units as String : null),
         details,
         ..._c.parts(context),
       ],

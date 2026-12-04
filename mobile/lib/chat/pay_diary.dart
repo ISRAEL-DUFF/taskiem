@@ -17,9 +17,11 @@ import '../kit/look.dart';
 import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'bills.dart' show BillFor, BillToken, billIcon, billWhat;
 import 'cards.dart' show DiaryLine;
 import 'pay_many.dart' show BatchSheet, batchStatus;
-import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState;
+import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState, payFeeWords;
+import 'words.dart' show naira;
 import 'saved_smart.dart' show PartChange, changeSmartPayment, smartPartWords;
 import 'payments_page.dart' show openPayment;
 
@@ -163,11 +165,15 @@ class _PayReadyCardState extends State<PayReadyCard> {
   String? get _status => _movedTo?.status ?? _p?.status ?? widget.status;
   bool get _open => _id != null && (_status == null || _status == 'prepared');
 
+  /// A purchase's card (airtime, data, electricity, TV) is read once paid
+  /// too, for a prepaid meter's token.
+  bool get _read => _open || (_id != null && widget.text.startsWith('Ready to buy'));
+
   @override
   void initState() {
     super.initState();
     _moved.addListener(_follow);
-    if (_open) unawaited(_load());
+    if (_read) unawaited(_load());
   }
 
   @override
@@ -187,7 +193,7 @@ class _PayReadyCardState extends State<PayReadyCard> {
     super.didUpdateWidget(old);
     if (old.payment != widget.payment || old.status != widget.status) {
       _p = _movedTo;
-      if (_open) unawaited(_load());
+      if (_read) unawaited(_load());
     }
   }
 
@@ -240,6 +246,40 @@ class _PayReadyCardState extends State<PayReadyCard> {
     return text.replaceFirst(RegExp(' · @${RegExp.escape(s.name)} [\\p{L}\\p{N} ]*', unicode: true), '');
   }
 
+  /// A purchase's card: what it buys, the name the biller found large
+  /// with the number masked and a meter's address, the fee; once paid, a
+  /// prepaid meter's token with Copy. Never a Smarto's Change.
+  Widget _billCard(Payment p, bool open, String? state) {
+    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
+    final token = p.status == 'paid' ? (p.bill!.token ?? '').trim() : '';
+    final fee = p.feeKobo is num ? naira((p.feeKobo as num).toInt()) : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: TkCallout(
+        leading: TkSquare(billIcon(p.bill!.category), color: look.teal),
+        title: billWhat(p),
+        sub: open ? 'Ready to buy' : (state ?? 'Bought'),
+        color: look.teal,
+        button: open ? 'Check and pay' : null,
+        semantics: open ? 'Check and pay' : null,
+        onPressed: open && !_busy ? () => unawaited(_pay()) : null,
+        foot: Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BillFor(payment: p),
+              const SizedBox(height: 4),
+              Text(open ? payFeeWords(p) : (fee == null ? '' : 'Fee $fee'), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+              if (token.isNotEmpty) ...[const SizedBox(height: 8), BillToken(token: token, units: p.bill!.units is String ? p.bill!.units as String : null)],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
@@ -248,6 +288,7 @@ class _PayReadyCardState extends State<PayReadyCard> {
     final status = _status;
     final state = open ? null : _readyWords[status] ?? status;
     final p = _p;
+    if (p != null && p.kind == 'bill' && p.bill != null) return _billCard(p, open, state);
     final smart = p?.smart;
     final text = _words(p);
     return Padding(

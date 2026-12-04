@@ -388,6 +388,11 @@ getPayBalance
 getPaymentReceipt
 sharePaymentReceipt
 payAgain
+# Airtime, data, electricity and TV (docs/spec/bills-airtime.md)
+listBillBillers
+listBillProducts
+validateBillCustomer
+createBillPurchase
 getPayLimits
 putPayLimit
 # Where a staff member is paid, outside payroll (Pay on their page)

@@ -157,6 +157,25 @@ against the server.
 - **Words**: `api/airtime_chat.go` (airtime, data) and `api/bills_chat.go`
   (electricity, TV).
 
+### Built: phase 3 in the app
+
+- **The card** (`mobile/lib/chat/pay_diary.dart`, `PayReadyCard`): a
+  purchase's card says what is bought ("₦500 MTN airtime", "1GB data, 7
+  days", "₦10,000 Ikeja Electric prepaid", "DStv Compact"), for whom (the
+  name found large in the accent, the number masked, a meter's address) and
+  the fee; no Smarto's Change. Once paid, a prepaid token in groups of four
+  with Copy, and its units (`BillToken`, `mobile/lib/chat/bills.dart`).
+- **Confirm** (`PaymentSheet`): "You are buying", the amount, what, the
+  name found; nothing to tell or save after paying; once paid the token
+  first. A purchase on its way is asked after until it ends.
+- **The Pay sheet**: Airtime, data and bills (the four kinds), then the
+  biller, the plan or bouquet, prepaid or postpaid, the number (typed, or
+  Saved: a phone, a meter, a TV account), the amount where it is not fixed;
+  a meter or smartcard is checked (`POST /v1/bills/validate`) and its name
+  shown before Continue. `no_provider` says "Bills aren't set up for this
+  business yet"; `which_biller` and `which_product` are asked with their
+  options and bought again.
+
 ## 10. The request to iswallet
 
 A page for iswallet's team: every call, field, refusal and event of §4, why

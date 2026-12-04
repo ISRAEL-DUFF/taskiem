@@ -1824,6 +1824,30 @@ class TaskiemApi {
     return PayAgainResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Who sells airtime, data, electricity or TV (`GET /v1/bills/billers`)
+  Future<ListBillBillersResponse> listBillBillers({String? category}) async {
+    final j = await _t.send('GET', '/v1/bills/billers', query: {'category': ?category});
+    return ListBillBillersResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A biller's data plans or bouquets (`GET /v1/bills/billers/{id}/products`)
+  Future<ListBillProductsResponse> listBillProducts({required String id}) async {
+    final j = await _t.send('GET', '/v1/bills/billers/${Uri.encodeComponent(id)}/products');
+    return ListBillProductsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Check a phone, meter or smartcard with its biller (`POST /v1/bills/validate`)
+  Future<ValidateBillCustomerResponse> validateBillCustomer({required ValidateBillCustomerRequest body}) async {
+    final j = await _t.send('POST', '/v1/bills/validate', body: body.toJson());
+    return ValidateBillCustomerResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Prepare a purchase of airtime, data, electricity or TV (`POST /v1/bills/purchases`)
+  Future<CreateBillPurchaseResponse> createBillPurchase({required CreateBillPurchaseRequest body}) async {
+    final j = await _t.send('POST', '/v1/bills/purchases', body: body.toJson());
+    return CreateBillPurchaseResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// What each role may pay without the owner's OK (`GET /v1/pay-limits`)
   Future<GetPayLimitsResponse> getPayLimits() async {
     final j = await _t.send('GET', '/v1/pay-limits');
@@ -16914,6 +16938,230 @@ class PayAgainResponse {
   final Payment payment;
 
   factory PayAgainResponse.fromJson(Map<String, dynamic> j) => PayAgainResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class ListBillBillersResponse {
+  const ListBillBillersResponse({required this.billers});
+
+  final List<BillBiller> billers;
+
+  factory ListBillBillersResponse.fromJson(Map<String, dynamic> j) => ListBillBillersResponse(
+        billers: (j['billers'] as List).map((e) => BillBiller.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'billers': billers.map((e) => e.toJson()).toList(),
+      };
+}
+
+class BillBiller {
+  const BillBiller({required this.category, required this.customerField, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, required this.shortName});
+
+  final String category;
+  final String customerField;
+  /// Bought by product (a data plan, a bouquet) at its price
+  final bool fixedPrice;
+  final String id;
+  final int maxAmountKobo;
+  final Object? meterTypes;
+  final int minAmountKobo;
+  final String name;
+  final String shortName;
+
+  factory BillBiller.fromJson(Map<String, dynamic> j) => BillBiller(
+        category: j['category'] as String,
+        customerField: j['customer_field'] as String,
+        fixedPrice: j['fixed_price'] as bool,
+        id: j['id'] as String,
+        maxAmountKobo: (j['max_amount_kobo'] as num).toInt(),
+        meterTypes: j['meter_types'],
+        minAmountKobo: (j['min_amount_kobo'] as num).toInt(),
+        name: j['name'] as String,
+        shortName: j['short_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'category': category,
+        'customer_field': customerField,
+        'fixed_price': fixedPrice,
+        'id': id,
+        'max_amount_kobo': maxAmountKobo,
+        'meter_types': ?meterTypes,
+        'min_amount_kobo': minAmountKobo,
+        'name': name,
+        'short_name': shortName,
+      };
+}
+
+class ListBillProductsResponse {
+  const ListBillProductsResponse({required this.products});
+
+  final List<BillProduct> products;
+
+  factory ListBillProductsResponse.fromJson(Map<String, dynamic> j) => ListBillProductsResponse(
+        products: (j['products'] as List).map((e) => BillProduct.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'products': products.map((e) => e.toJson()).toList(),
+      };
+}
+
+class BillProduct {
+  const BillProduct({required this.amountKobo, required this.code, required this.name, this.validityDays});
+
+  final int amountKobo;
+  final String code;
+  final String name;
+  final int? validityDays;
+
+  factory BillProduct.fromJson(Map<String, dynamic> j) => BillProduct(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        code: j['code'] as String,
+        name: j['name'] as String,
+        validityDays: j['validity_days'] == null ? null : (j['validity_days'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'code': code,
+        'name': name,
+        'validity_days': ?validityDays,
+      };
+}
+
+class ValidateBillCustomerRequest {
+  const ValidateBillCustomerRequest({required this.billerId, required this.customer, this.meterType, this.productCode});
+
+  final String billerId;
+  /// The phone, meter or smartcard number
+  final String customer;
+  final String? meterType;
+  final String? productCode;
+
+  factory ValidateBillCustomerRequest.fromJson(Map<String, dynamic> j) => ValidateBillCustomerRequest(
+        billerId: j['biller_id'] as String,
+        customer: j['customer'] as String,
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
+        productCode: j['product_code'] == null ? null : j['product_code'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'biller_id': billerId,
+        'customer': customer,
+        'meter_type': ?meterType,
+        'product_code': ?productCode,
+      };
+}
+
+class ValidateBillCustomerResponse {
+  const ValidateBillCustomerResponse({this.address, this.currentProduct, this.customerName, this.meterType, this.minAmountKobo, this.outstandingKobo, required this.valid});
+
+  final String? address;
+  /// A smartcard's bouquet now
+  final String? currentProduct;
+  final String? customerName;
+  /// The meter's type, as the biller took it
+  final String? meterType;
+  final int? minAmountKobo;
+  /// A postpaid meter's debt
+  final int? outstandingKobo;
+  final bool valid;
+
+  factory ValidateBillCustomerResponse.fromJson(Map<String, dynamic> j) => ValidateBillCustomerResponse(
+        address: j['address'] == null ? null : j['address'] as String,
+        currentProduct: j['current_product'] == null ? null : j['current_product'] as String,
+        customerName: j['customer_name'] == null ? null : j['customer_name'] as String,
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
+        minAmountKobo: j['min_amount_kobo'] == null ? null : (j['min_amount_kobo'] as num).toInt(),
+        outstandingKobo: j['outstanding_kobo'] == null ? null : (j['outstanding_kobo'] as num).toInt(),
+        valid: j['valid'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'current_product': ?currentProduct,
+        'customer_name': ?customerName,
+        'meter_type': ?meterType,
+        'min_amount_kobo': ?minAmountKobo,
+        'outstanding_kobo': ?outstandingKobo,
+        'valid': valid,
+      };
+}
+
+class CreateBillPurchaseRequest {
+  const CreateBillPurchaseRequest({this.amountKobo, this.billerId, required this.category, this.customer, this.from, this.meterType, this.note, this.payee, this.payeeWords, this.productCode, this.productWords, this.provider, this.savedId, this.where});
+
+  /// For airtime and electricity; a plan or bouquet is at its price
+  final int? amountKobo;
+  final String? billerId;
+  final String category;
+  /// The phone, meter or smartcard number typed
+  final String? customer;
+  final String? from;
+  final String? meterType;
+  final String? note;
+  /// A saved thing by its name (@shop)
+  final String? payee;
+  /// What was said with a Smarto's name, to take the part it means
+  final String? payeeWords;
+  final String? productCode;
+  /// The plan or bouquet as said (1GB, compact), when product_code is not given
+  final String? productWords;
+  /// The biller as said (MTN, ikeja, DStv), when biller_id is not given
+  final String? provider;
+  /// A saved thing whose number it is
+  final String? savedId;
+  /// The chat it was bought from, for its diary line (as for a payment)
+  final String? where;
+
+  factory CreateBillPurchaseRequest.fromJson(Map<String, dynamic> j) => CreateBillPurchaseRequest(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        billerId: j['biller_id'] == null ? null : j['biller_id'] as String,
+        category: j['category'] as String,
+        customer: j['customer'] == null ? null : j['customer'] as String,
+        from: j['from'] == null ? null : j['from'] as String,
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        payee: j['payee'] == null ? null : j['payee'] as String,
+        payeeWords: j['payee_words'] == null ? null : j['payee_words'] as String,
+        productCode: j['product_code'] == null ? null : j['product_code'] as String,
+        productWords: j['product_words'] == null ? null : j['product_words'] as String,
+        provider: j['provider'] == null ? null : j['provider'] as String,
+        savedId: j['saved_id'] == null ? null : j['saved_id'] as String,
+        where: j['where'] == null ? null : j['where'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'biller_id': ?billerId,
+        'category': category,
+        'customer': ?customer,
+        'from': ?from,
+        'meter_type': ?meterType,
+        'note': ?note,
+        'payee': ?payee,
+        'payee_words': ?payeeWords,
+        'product_code': ?productCode,
+        'product_words': ?productWords,
+        'provider': ?provider,
+        'saved_id': ?savedId,
+        'where': ?where,
+      };
+}
+
+class CreateBillPurchaseResponse {
+  const CreateBillPurchaseResponse({required this.payment});
+
+  final Payment payment;
+
+  factory CreateBillPurchaseResponse.fromJson(Map<String, dynamic> j) => CreateBillPurchaseResponse(
         payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
       );
 
