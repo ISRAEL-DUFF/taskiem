@@ -7106,7 +7106,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [promises_kept, promises_missed, arrears, results_released]
+                required: [promises_kept, promises_missed, arrears, results_released, results_retold]
                 properties:
                   promises_kept:
                     type: integer
@@ -7118,6 +7118,9 @@ paths:
                   results_released:
                     type: integer
                     description: Results held for fees that went to their families, the students now cleared (results R7)
+                  results_retold:
+                    type: integer
+                    description: Families nobody could reach with a result, told again now a guardian has a phone
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/overview:

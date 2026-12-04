@@ -1490,8 +1490,13 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 			if _, err := s.makeClassCards(ctx, tx, tenant, term, class, v.UserID, CardCorrection, by); err != nil {
 				return Correction{}, err
 			}
-			// Families sent the result are told it was corrected.
+			// Families sent the result are told it was corrected; a student
+			// whose first card this is (no result at publishing) is told
+			// as on publishing.
 			if err := s.tellCorrected(ctx, tx, tenant, term, class, by); err != nil {
+				return Correction{}, err
+			}
+			if err := s.tellClassFamilies(ctx, tx, tenant, term, class, by); err != nil {
 				return Correction{}, err
 			}
 		}

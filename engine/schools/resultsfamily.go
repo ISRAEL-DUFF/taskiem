@@ -144,36 +144,48 @@ func (s *Schools) familyCopy(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l
 // --- held or not ---
 
 // heldNow is whether a student's published result for a term is held
-// from their family now: the school withholds, the family was not sent it
-// already, and the student is not cleared for the term.
-func (s *Schools) heldNow(ctx context.Context, tx pgx.Tx, tenant, student, term uuid.UUID, withhold bool) (bool, Clearance, error) {
+// from their family now. What the family was told decides it: held until
+// released, not held once sent or released. A result no family was told
+// of yet (published before families were told) is held while the school
+// withholds and the student is not cleared; a student the term's
+// clearance does not know of is not held.
+func (s *Schools) heldNow(ctx context.Context, tx pgx.Tx, tenant, student, term uuid.UUID, withhold bool) (bool, error) {
 	if !withhold {
-		return false, Clearance{}, nil
+		return false, nil
 	}
 	var state string
 	err := tx.QueryRow(ctx, `SELECT state FROM school_result_notices WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, term, student).Scan(&state)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return false, Clearance{}, err
+		return false, err
 	}
-	if state == "sent" || state == "released" {
-		return false, Clearance{}, nil
+	return s.heldBy(ctx, tx, tenant, student, term, withhold, state)
+}
+
+// heldBy is heldNow with the notice's state read already ("" for none).
+func (s *Schools) heldBy(ctx context.Context, tx pgx.Tx, tenant, student, term uuid.UUID, withhold bool, state string) (bool, error) {
+	switch {
+	case !withhold:
+		return false, nil
+	case state != "":
+		return state == NoticeHeld, nil
 	}
 	c, err := s.Clearance(ctx, tx, tenant, student, term)
 	if errors.Is(err, ErrNotFound) {
-		return false, c, nil
+		return false, nil
 	}
 	if err != nil {
-		return false, c, err
+		return false, err
 	}
-	return c.Status != Cleared, c, nil
+	return c.Status != Cleared, nil
 }
 
 // familyResults are a child's published terms for a family page's view,
 // newest first.
 func (s *Schools) familyResults(ctx context.Context, tx pgx.Tx, tenant, student uuid.UUID, withhold bool) ([]FamilyResult, error) {
-	rows, err := tx.Query(ctx, `SELECT c.id, c.term_id, c.card, c.family_key, r.published_at
+	rows, err := tx.Query(ctx, `SELECT c.id, c.term_id, c.card, c.family_key, r.published_at, coalesce(n.state, '')
 		FROM school_report_cards c JOIN school_terms t ON t.id = c.term_id
 		JOIN school_class_results r ON r.tenant_id = c.tenant_id AND r.term_id = c.term_id AND r.class_id = c.class_id AND r.state = 'published'
+		LEFT JOIN school_result_notices n ON n.term_id = c.term_id AND n.student_id = c.student_id
 		WHERE c.tenant_id = $1 AND c.student_id = $2 AND c.replaced_at IS NULL
 		ORDER BY t.starts_on DESC, t.id LIMIT $3`, tenant, student, familyResultsMax)
 	if err != nil {
@@ -184,10 +196,11 @@ func (s *Schools) familyResults(ctx context.Context, tx pgx.Tx, tenant, student 
 		card      []byte
 		key       map[string]any
 		published *time.Time
+		state     string
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (kept, error) {
 		var k kept
-		return k, r.Scan(&k.id, &k.term, &k.card, &k.key, &k.published)
+		return k, r.Scan(&k.id, &k.term, &k.card, &k.key, &k.published, &k.state)
 	})
 	if err != nil {
 		return nil, err
@@ -202,7 +215,7 @@ func (s *Schools) familyResults(ctx context.Context, tx pgx.Tx, tenant, student 
 		if k.published != nil {
 			x.Published = *k.published
 		}
-		held, _, err := s.heldNow(ctx, tx, tenant, student, k.term, withhold)
+		held, err := s.heldBy(ctx, tx, tenant, student, k.term, withhold, k.state)
 		if err != nil {
 			return nil, err
 		}
@@ -252,6 +265,10 @@ const (
 // session's figures come with it (R8). Its notice is sent.
 const wordsYear = "year"
 
+// wordsUnheld is a held result's words when it goes because the school
+// stopped withholding: nothing was paid to thank them for.
+const wordsUnheld = "unheld"
+
 func resultWords(kind, name, term string) string {
 	switch kind {
 	case wordsYear:
@@ -260,6 +277,8 @@ func resultWords(kind, name, term string) string {
 		return fmt.Sprintf("%s's %s result is ready. Please see the bursar to collect it. Your family page shows the fees.", name, term)
 	case NoticeReleased:
 		return fmt.Sprintf("%s's fees are cleared, thank you. The %s result is on your family page now.", name, term)
+	case wordsUnheld:
+		return fmt.Sprintf("%s's %s result is on your family page now.", name, term)
 	case "corrected":
 		return fmt.Sprintf("%s's %s result was corrected. The new report card is on your family page.", name, term)
 	}
@@ -322,14 +341,16 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 	if err != nil {
 		return err
 	}
-	cleared := map[uuid.UUID]bool{}
+	// Held: not cleared for the term; one the term's clearance does not
+	// know of is not held (heldNow).
+	held := map[uuid.UUID]bool{}
 	if setup.Withhold && len(list) > 0 {
 		l, err := s.TermClearance(ctx, tx, tenant, term, &class)
 		if err != nil {
 			return err
 		}
 		for _, r := range l.Rows {
-			cleared[r.StudentID] = r.Status == Cleared
+			held[r.StudentID] = r.Status != Cleared
 		}
 	}
 	_, last, err := isLastTerm(ctx, tx, tenant, t)
@@ -338,7 +359,7 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 	}
 	for _, x := range list {
 		state := NoticeSent
-		if setup.Withhold && !cleared[x.student] {
+		if setup.Withhold && held[x.student] {
 			state = NoticeHeld
 		}
 		kind := state
@@ -427,35 +448,65 @@ func (s *Schools) releaseHeld(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	}
 	n := 0
 	for _, h := range list {
-		reason := "not_held"
-		if setup.Withhold {
-			c, err := s.Clearance(ctx, tx, tenant, h.student, h.term)
-			if err != nil && !errors.Is(err, ErrNotFound) {
+		// Each in a savepoint of its own: one that fails is logged and
+		// left for the next check, not holding up the rest (or failing
+		// what called for the release).
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			return n, err
+		}
+		went, err := s.releaseOne(ctx, sp, tenant, h.term, h.student, h.family, setup.Withhold, by)
+		if err != nil {
+			s.log().Warn("schools: releasing a held result", "student", h.student, "term", h.term, "err", err)
+			if err := sp.Rollback(ctx); err != nil {
 				return n, err
 			}
-			if err == nil && c.Status != Cleared {
-				continue
-			}
-			if err == nil {
-				reason = c.Reason
-			}
+			continue
 		}
-		t, err := resultTerm(ctx, tx, tenant, &h.term)
-		if err != nil {
+		if err := sp.Commit(ctx); err != nil {
 			return n, err
 		}
-		channels, nobody, err := s.tellFamily(ctx, tx, tenant, h.family, NoticeReleased, "result:"+h.term.String()+":"+h.student.String()+":released",
-			s.studentName(ctx, tx, tenant, h.student), t.Label(), by)
-		if err != nil {
-			return n, err
+		if went {
+			n++
 		}
-		if _, err := tx.Exec(ctx, `UPDATE school_result_notices SET state = 'released', released_at = now(), released_reason = $4, channels = $5, nobody = $6
-			WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3 AND state = 'held'`, tenant, h.term, h.student, reason, channels, nobody); err != nil {
-			return n, err
-		}
-		n++
 	}
 	return n, nil
+}
+
+// releaseOne sends one held result, when its student is cleared or the
+// school no longer withholds: whether it went.
+func (s *Schools) releaseOne(ctx context.Context, tx pgx.Tx, tenant, term, student uuid.UUID, family *uuid.UUID, withhold bool, by string) (bool, error) {
+	reason, kind := "not_held", wordsUnheld
+	if withhold {
+		c, err := s.Clearance(ctx, tx, tenant, student, term)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return false, err
+		}
+		if err == nil && c.Status != Cleared {
+			return false, nil
+		}
+		if err == nil {
+			reason, kind = c.Reason, NoticeReleased
+		}
+	}
+	t, err := resultTerm(ctx, tx, tenant, &term)
+	if err != nil {
+		return false, err
+	}
+	// Claimed first, so two checks at once send it once.
+	tag, err := tx.Exec(ctx, `UPDATE school_result_notices SET state = 'released', released_at = now(), released_reason = $4
+		WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3 AND state = 'held'`, tenant, term, student, reason)
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
+	}
+	channels, nobody, err := s.tellFamily(ctx, tx, tenant, family, kind, "result:"+term.String()+":"+student.String()+":released",
+		s.studentName(ctx, tx, tenant, student), t.Label(), by)
+	if err != nil {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE school_result_notices SET channels = $4, nobody = $5 WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`,
+		tenant, term, student, channels, nobody)
+	return err == nil, err
 }
 
 // releaseAfter is releaseHeld for one student after something that may
@@ -544,6 +595,25 @@ func (s *Schools) notices(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	// The held students' clearance: a class's at once, rather than one by
+	// one.
+	held := 0
+	for _, n := range list {
+		if n.State == NoticeHeld {
+			held++
+		}
+	}
+	var known map[uuid.UUID]Clearance
+	if class != nil && held > 1 {
+		l, err := s.TermClearance(ctx, tx, tenant, term, class)
+		if err != nil {
+			return nil, err
+		}
+		known = make(map[uuid.UUID]Clearance, len(l.Rows))
+		for _, r := range l.Rows {
+			known[r.StudentID] = r.Clearance
+		}
+	}
 	for i := range list {
 		n := &list[i]
 		if n.Name = names[n.StudentID]; n.Name == "" {
@@ -555,12 +625,17 @@ func (s *Schools) notices(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID
 		if n.State != NoticeHeld {
 			continue
 		}
-		c, err := s.Clearance(ctx, tx, tenant, n.StudentID, term)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
+		c, ok := known[n.StudentID]
+		if !ok {
+			// Not in the class's list (moved since): their own.
+			var err error
+			c, err = s.Clearance(ctx, tx, tenant, n.StudentID, term)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 		n.Reason = c.Reason
 		if fees {
@@ -614,7 +689,7 @@ func (s *Schools) familiesPlan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		return nil, err
 	}
 	out := &FamiliesPlan{Withhold: setup.Withhold, Names: []string{}}
-	cleared := map[uuid.UUID]bool{}
+	held := map[uuid.UUID]bool{}
 	if setup.Withhold {
 		class := c.cs.ClassID
 		l, err := s.TermClearance(ctx, tx, tenant, c.term.ID, &class)
@@ -622,21 +697,12 @@ func (s *Schools) familiesPlan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			return nil, err
 		}
 		for _, r := range l.Rows {
-			cleared[r.StudentID] = r.Status == Cleared
+			held[r.StudentID] = r.Status != Cleared
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT s.id FROM school_students s WHERE s.tenant_id = $1 AND s.id = ANY($2)
-		AND (s.family_id IS NULL OR NOT EXISTS (SELECT 1 FROM school_guardians g WHERE g.tenant_id = s.tenant_id AND g.family_id = s.family_id))`, tenant, c.ids())
+	nobody, err := s.unreachable(ctx, tx, tenant, c.ids())
 	if err != nil {
 		return nil, err
-	}
-	unreached, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return nil, err
-	}
-	nobody := map[uuid.UUID]bool{}
-	for _, id := range unreached {
-		nobody[id] = true
 	}
 	for _, st := range c.work.students {
 		if st.Taken == 0 {
@@ -646,11 +712,153 @@ func (s *Schools) familiesPlan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		case nobody[st.StudentID]:
 			out.Nobody++
 			out.Names = append(out.Names, st.Name)
-		case setup.Withhold && !cleared[st.StudentID]:
+		case setup.Withhold && held[st.StudentID]:
 			out.Held++
 		default:
 			out.Get++
 		}
 	}
 	return out, nil
+}
+
+// unreachable are the students whose family no message can reach, as
+// SendFamily finds it: no family, no guardian with a phone (or the
+// guardians' details erased), or no family page to send.
+func (s *Schools) unreachable(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, students []uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := tx.Query(ctx, `SELECT s.id, s.family_id, g.details FROM school_students s
+		LEFT JOIN school_guardians g ON g.tenant_id = s.tenant_id AND g.family_id = s.family_id
+		WHERE s.tenant_id = $1 AND s.id = ANY($2)`, tenant, students)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		student uuid.UUID
+		family  *uuid.UUID
+		env     map[string]any
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.student, &x.family, &x.env)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]bool{}
+	reached := map[uuid.UUID]bool{}
+	for _, x := range list {
+		if _, seen := out[x.student]; !seen {
+			out[x.student] = true
+		}
+		if x.family == nil || x.env == nil || s.FamilyPageBase() == "" {
+			continue
+		}
+		ok, seen := reached[*x.family]
+		if !seen {
+			// A guardian, of one family checked once however many
+			// children it has.
+			var d guardianSealed
+			erased, err := s.open(ctx, tx, tenant, x.env, &d)
+			if err != nil {
+				return nil, err
+			}
+			ok = !erased && d.Phone != ""
+			if ok {
+				reached[*x.family] = true
+			}
+		}
+		if ok {
+			out[x.student] = false
+		}
+	}
+	for id, v := range out {
+		if !v {
+			delete(out, id)
+		}
+	}
+	return out, nil
+}
+
+// retellNobody tells again the families nobody could reach with a result
+// (no guardian with a phone then, or messages over the allowance) once
+// one can be: up to three tries, a day apart, within a month of the
+// result. It reports how many reached someone.
+func (s *Schools) retellNobody(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT n.term_id, n.student_id, s.family_id, n.state, n.released_reason, n.tries
+		FROM school_result_notices n JOIN school_students s ON s.id = n.student_id
+		WHERE n.tenant_id = $1 AND n.nobody AND n.tries < 3 AND s.family_id IS NOT NULL
+		  AND n.told_at > now() - interval '30 days' AND (n.retried_at IS NULL OR n.retried_at < now() - interval '1 day')
+		ORDER BY n.told_at, n.student_id LIMIT 500`, tenant)
+	if err != nil {
+		return 0, err
+	}
+	type untold struct {
+		term, student uuid.UUID
+		family        *uuid.UUID
+		state, reason string
+		tries         int
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (untold, error) {
+		var x untold
+		return x, r.Scan(&x.term, &x.student, &x.family, &x.state, &x.reason, &x.tries)
+	})
+	if err != nil || len(list) == 0 {
+		return 0, err
+	}
+	ids := make([]uuid.UUID, len(list))
+	for i, x := range list {
+		ids[i] = x.student
+	}
+	nobody, err := s.unreachable(ctx, tx, tenant, ids)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, x := range list {
+		if nobody[x.student] {
+			continue // still no one to tell: not a try
+		}
+		kind := x.state
+		if x.state == NoticeReleased && x.reason == "not_held" {
+			kind = wordsUnheld
+		}
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			return n, err
+		}
+		reached, err := func() (bool, error) {
+			t, err := resultTerm(ctx, sp, tenant, &x.term)
+			if err != nil {
+				return false, err
+			}
+			if x.state == NoticeSent {
+				if _, last, err := isLastTerm(ctx, sp, tenant, t); err != nil {
+					return false, err
+				} else if last {
+					kind = wordsYear
+				}
+			}
+			key := fmt.Sprintf("result:%s:%s:%s:again:%d", x.term, x.student, x.state, x.tries+1)
+			channels, none, err := s.tellFamily(ctx, sp, tenant, x.family, kind, key, s.studentName(ctx, sp, tenant, x.student), t.Label(), by)
+			if err != nil {
+				return false, err
+			}
+			_, err = sp.Exec(ctx, `UPDATE school_result_notices SET channels = $4, nobody = $5, tries = tries + 1, retried_at = now()
+				WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, x.term, x.student, channels, none)
+			return !none, err
+		}()
+		if err != nil {
+			s.log().Warn("schools: telling a family again", "student", x.student, "term", x.term, "err", err)
+			if err := sp.Rollback(ctx); err != nil {
+				return n, err
+			}
+			continue
+		}
+		if err := sp.Commit(ctx); err != nil {
+			return n, err
+		}
+		if reached {
+			n++
+		}
+	}
+	return n, nil
 }

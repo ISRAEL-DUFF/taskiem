@@ -134,6 +134,28 @@ func TestSchoolResultsFamilies(t *testing.T) {
 	if f := owner.must(200, "GET", base+"/students/"+ids["GCA/003"], nil)["family"].(map[string]any); f["state"] != "released" {
 		t.Fatalf("Tolu's family: %v", f)
 	}
+	// A family nobody reached (say, no phone then) is told again by the
+	// hourly check once someone can be, and only once a day.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE school_result_notices SET nobody = true, channels = '{}' WHERE student_id = $1`, ids["GCA/003"]); err != nil {
+		t.Fatal(err)
+	}
+	if got := owner.must(200, "POST", "/v1/schools/chasing/check", nil); got["results_retold"] != float64(1) {
+		var tr int
+		var nb bool
+		_ = w.env.DB.Admin.QueryRow(context.Background(), `SELECT tries, nobody FROM school_result_notices WHERE student_id = $1`, ids["GCA/003"]).Scan(&tr, &nb)
+		t.Fatalf("the check told again: %v (%d %v)", got, tr, nb)
+	}
+	if n := familyMessages(t, w, tenant, "result"); n != 6 {
+		t.Fatalf("%d result messages after telling again, want 6", n)
+	}
+	var tries int
+	var nobody bool
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT tries, nobody FROM school_result_notices WHERE student_id = $1`, ids["GCA/003"]).Scan(&tries, &nobody); err != nil || tries != 1 || nobody {
+		t.Fatalf("after telling again: %d tries, nobody %v, %v", tries, nobody, err)
+	}
+	if got := owner.must(200, "POST", "/v1/schools/chasing/check", nil); got["results_retold"] != float64(0) {
+		t.Fatalf("told again twice: %v", got)
+	}
 }
 
 // familyMessages counts the messages of a purpose sent a school's families.

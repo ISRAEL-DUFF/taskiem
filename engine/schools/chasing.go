@@ -1009,6 +1009,9 @@ type Checked struct {
 	// ResultsReleased is how many results held for fees went to their
 	// families, the students now cleared (R7).
 	ResultsReleased int `json:"results_released"`
+	// ResultsRetold is how many families nobody could reach with a result
+	// were told again, a guardian's phone since added.
+	ResultsRetold int `json:"results_retold"`
 }
 
 // CheckChasing runs the chasing check for one school now (docs/schools.md
@@ -1028,7 +1031,10 @@ func (s *Schools) CheckChasing(ctx context.Context, tenant uuid.UUID) (Checked, 
 		if out.Arrears, err = s.checkPlans(ctx, tx, tenant); err != nil {
 			return err
 		}
-		out.ResultsReleased, err = s.releaseHeld(ctx, tx, tenant, nil, "system:results")
+		if out.ResultsReleased, err = s.releaseHeld(ctx, tx, tenant, nil, "system:results"); err != nil {
+			return err
+		}
+		out.ResultsRetold, err = s.retellNobody(ctx, tx, tenant, "system:results")
 		return err
 	})
 	return out, err
@@ -1060,6 +1066,7 @@ func (s *Schools) CheckAllChasing(ctx context.Context) (Checked, error) {
 		total.PromisesMissed += c.PromisesMissed
 		total.Arrears += c.Arrears
 		total.ResultsReleased += c.ResultsReleased
+		total.ResultsRetold += c.ResultsRetold
 	}
 	return total, nil
 }
