@@ -9940,6 +9940,10 @@
     "wa.smart.main_not_yours": {
       "text": "Na only person wey dey manage the business saved things fit change that one.",
       "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "All of dem",
+      "reviewed": false
     }
   }
 }

@@ -9,16 +9,17 @@
 -- its kind, and whether making it the main one was offered (once).
 --
 -- chat_history: a payment card follows its payment when Change prepares
--- it again to another account (only its payment_id is ever changed).
+-- it again to another account: its payment_id, and its words, written
+-- again in the person's language for the account now taken.
 -- +goose Up
 ALTER TABLE payments ADD COLUMN smart_id uuid,
   ADD COLUMN smart_name text NOT NULL DEFAULT '',
   ADD COLUMN smart_label text NOT NULL DEFAULT '';
 ALTER TABLE saved_parts ADD COLUMN picks integer NOT NULL DEFAULT 0,
   ADD COLUMN offered boolean NOT NULL DEFAULT false;
-GRANT UPDATE (payment_id) ON chat_history TO taskiem_app;
+GRANT UPDATE (payment_id, body) ON chat_history TO taskiem_app;
 
 -- +goose Down
-REVOKE UPDATE (payment_id) ON chat_history FROM taskiem_app;
+REVOKE UPDATE (payment_id, body) ON chat_history FROM taskiem_app;
 ALTER TABLE saved_parts DROP COLUMN picks, DROP COLUMN offered;
 ALTER TABLE payments DROP COLUMN smart_id, DROP COLUMN smart_name, DROP COLUMN smart_label;

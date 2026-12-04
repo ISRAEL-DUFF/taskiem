@@ -70,7 +70,21 @@ func TestSmartosInRequests(t *testing.T) {
 	}
 
 	// Change: to his Opay, prepared again; the first let go.
-	x := owner.must(200, "POST", "/v1/payments/"+id+"/change", map[string]any{"saved_id": opay})["payment"].(map[string]any)
+	changed := owner.must(200, "POST", "/v1/payments/"+id+"/change", map[string]any{"saved_id": opay})
+	x := changed["payment"].(map[string]any)
+	// The card's words follow, in the person's language, kept so.
+	if ct, _ := changed["card_text"].(string); !strings.Contains(ct, "••5485") || strings.Contains(ct, "6789") {
+		t.Fatalf("the card's words: %v", changed["card_text"])
+	}
+	kept := ""
+	for _, m := range owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		if mm := m.(map[string]any); mm["kind"] == "pay_ready" && mm["payment"] == x["id"] {
+			kept, _ = mm["text"].(string)
+		}
+	}
+	if !strings.Contains(kept, "••5485") {
+		t.Fatalf("the card kept: %q", kept)
+	}
 	if x["account"] != "••5485" || x["smart"].(map[string]any)["label"] != "Opay" || x["id"] == id {
 		t.Fatalf("changed: %v", x)
 	}

@@ -11303,6 +11303,11 @@
       "text": "Only someone who manages the business's saved things can change that.",
       "reviewed": true,
       "context": "Making a business's Smarto part main was refused"
+    },
+    "wa.smart.all": {
+      "text": "All of them",
+      "reviewed": true,
+      "context": "After a Smarto's parts in a numbered list for a share: sharing every part"
     }
   }
 }

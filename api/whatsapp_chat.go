@@ -232,6 +232,8 @@ type chat struct {
 	// its kind's main one once the command is done (saved_smart_chat.go).
 	smartChoice uuid.UUID
 	mainOffer   *smartMainOffer
+	// smartAll: "all of them" was answered to a share's which part.
+	smartAll bool
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool

@@ -9670,6 +9670,10 @@
     "wa.smart.main_not_yours": {
       "text": "Ẹni tó ń ṣàkóso àwọn ohun tí ilé-iṣẹ́ fi pamọ́ nìkan ló lè yí ìyẹn padà.",
       "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Gbogbo wọn",
+      "reviewed": false
     }
   }
 }

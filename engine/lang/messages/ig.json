@@ -9668,6 +9668,10 @@
     "wa.smart.main_not_yours": {
       "text": "Naanị onye na-elekọta ihe azụmahịa chekwara nwere ike ịgbanwe nke ahụ.",
       "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Ha niile",
+      "reviewed": false
     }
   }
 }

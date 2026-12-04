@@ -399,6 +399,8 @@ type chatSmartPick struct {
 	Mine    bool          `json:"mine"`
 	Name    string        `json:"name"`
 	Choices []smartChoice `json:"choices"`
+	// All: "all of them" is offered after the parts (a share).
+	All bool `json:"all,omitempty"`
 }
 
 // smartChoice is a part offered: its id, label and the digits it ends
@@ -515,6 +517,11 @@ func (s *Server) askSmartPart(ctx context.Context, c *chat, f savedFound, which 
 		}
 		sp.Choices = append(sp.Choices, smartChoice{ID: p.view.ID, Label: p.view.Label, Digits: d})
 	}
+	if pick.Kind == "share" {
+		// Shared whole: each part, one card each (§6.5).
+		lines = append(lines, strconv.Itoa(len(lines)+1)+". "+c.t("wa.smart.all"))
+		sp.All = true
+	}
 	if err := s.saveSession(ctx, c, stateCollecting, chatData{SmartPick: sp}, waPendingTTL); err != nil {
 		return err
 	}
@@ -549,6 +556,14 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 	}
 	c.state, c.data = stateIdle, chatData{}
 	answer := strings.ToLower(strings.Trim(cmd, " .)"))
+	if sp.All && (answer == "all" || answer == "all of them" || answer == "everything" || answer == strconv.Itoa(len(sp.Choices)+1)) {
+		c.smartAll = true
+		c.savedChoice = "business"
+		if sp.Mine {
+			c.savedChoice = "mine"
+		}
+		return s.waShareSaved(ctx, c, sp.Pick.Text)
+	}
 	var got []smartChoice
 	if n, err := strconv.Atoi(answer); err == nil && n >= 1 && n <= len(sp.Choices) && len(answer) < 3 {
 		got = []smartChoice{sp.Choices[n-1]}
@@ -804,4 +819,28 @@ func (s *Server) smartAnswer(ctx context.Context, c *chat, f savedFound, asked, 
 		lines = append(lines, c.t("wa.saved.in_full"))
 	}
 	return strings.Join(lines, "\n"), true, nil
+}
+
+// smartPartsOf are a Smarto's parts as saved things, in their order.
+func (s *Server) smartPartsOf(ctx context.Context, c *chat, f savedFound) ([]savedRow, error) {
+	o := savedOwner{person: c.p.UserID, by: c.p.UserID}
+	if !f.mine {
+		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+	}
+	var out []savedRow
+	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		ps, err := partsOfTx(ctx, tx, []uuid.UUID{f.row.ID})
+		if err != nil {
+			return err
+		}
+		for _, p := range ps[f.row.ID] {
+			x, err := savedRowTx(ctx, tx, o, p.view.ID, false)
+			if err != nil {
+				return err
+			}
+			out = append(out, x)
+		}
+		return nil
+	})
+	return out, err
 }

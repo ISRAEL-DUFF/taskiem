@@ -26,6 +26,7 @@ const (
 	NeedPhone   = "phone"   // a phone: a person's, or an account with a provider for a phone
 	NeedPlace   = "place"   // an address: a place, or a person's address
 	NeedPerson  = "person"  // who it is to (an invoice)
+	NeedAny     = "any"     // any one part: what is shared
 )
 
 // Part is one part of a Smarto, as Pick reads it.
@@ -53,6 +54,8 @@ func (p Part) Gives(need string) bool {
 		return p.Kind == KindPlace || p.Kind == KindPerson && p.str("address") != ""
 	case NeedPerson:
 		return p.Kind == KindPerson
+	case NeedAny:
+		return true
 	}
 	return false
 }

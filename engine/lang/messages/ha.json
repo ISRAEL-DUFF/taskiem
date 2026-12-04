@@ -9669,6 +9669,10 @@
     "wa.smart.main_not_yours": {
       "text": "Wanda ke kula da abubuwan da kasuwancin ya ajiye ne kaɗai zai iya canza hakan.",
       "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Duka su",
+      "reviewed": false
     }
   }
 }

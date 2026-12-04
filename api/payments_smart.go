@@ -126,6 +126,7 @@ func (s *Server) changePaymentPart(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
+	var cardText string
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', reason = 'changed', finished_at = now() WHERE id = $1 AND status = 'prepared'`, id)
 		if err != nil {
@@ -138,6 +139,35 @@ func (s *Server) changePaymentPart(w http.ResponseWriter, r *http.Request) {
 			}
 			return refusePay(http.StatusConflict, "not_prepared", "It was confirmed meanwhile: it goes to the account it was confirmed for.")
 		}
+		// The card follows the new payment, its words written again for
+		// the account now taken, in the language its reader is spoken to in.
+		rows, err := tx.Query(ctx, `SELECT id, user_id FROM chat_history WHERE payment_id = $1 AND kind = 'pay_ready'`, id)
+		if err != nil {
+			return err
+		}
+		type card struct{ id, user uuid.UUID }
+		cards, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (card, error) {
+			var c card
+			return c, r.Scan(&c.id, &c.user)
+		})
+		if err != nil {
+			return err
+		}
+		for _, cd := range cards {
+			c := &chat{ch: &webChannel{s: s, tenant: p.TenantID}, addr: webAddr(cd.user), p: p, tenant: tenantRef{ID: p.TenantID}}
+			c.lang = s.chooseLang(ctx, p.TenantID, c.addr, "")
+			words := s.payReadyWords(c, x)
+			if cd.user == p.UserID {
+				cardText = words
+			}
+			env, err := s.sealMemberText(ctx, tx, p.TenantID, cd.user, words)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE chat_history SET payment_id = $2, body = $3 WHERE id = $1`, cd.id, x.ID, env); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `UPDATE chat_history SET payment_id = $2 WHERE payment_id = $1`, id, x.ID); err != nil {
 			return err
 		}
@@ -146,5 +176,9 @@ func (s *Server) changePaymentPart(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"payment": x})
+	out := map[string]any{"payment": x}
+	if cardText != "" {
+		out["card_text"] = cardText
+	}
+	writeJSON(w, http.StatusOK, out)
 }

@@ -8486,6 +8486,9 @@ paths:
                 properties:
                   payment:
                     $ref: '#/components/schemas/Payment'
+                  card_text:
+                    type: string
+                    description: 'The chat card''s words, written again for the account now taken, in the language the person is spoken to in.'
         default:
           $ref: '#/components/responses/Error'
   /v1/payments/{id}/cancel:
