@@ -9,7 +9,7 @@ import (
 // Two linked businesses writing to each other at the same moment never
 // deadlock: each message enters the link (taskiem_link_enter), which
 // appends to both businesses' audit chains; both chains are locked in one
-// order whoever writes (migration 00880). Before, each locked its own
+// order whoever writes (migration 00950). Before, each locked its own
 // first, and two at once could wait on each other for ever (seen in CI).
 func TestLinkEnterNoDeadlock(t *testing.T) {
 	w := newWAWorld(t)

@@ -644,7 +644,7 @@ The founder asked why paying from the app's chat went to the web at all.
 Decided: **in the app's and the web's own Taskiem chat, a payment prepared
 from the words ("send 200 to @israel for foodstuff") is a card that
 carries the payment, never a link to a web page.** The server keeps it in
-the history as kind `pay_ready` with its `payment_id` (migration 00850),
+the history as kind `pay_ready` with its `payment_id` (migration 00920),
 its words without "Tap to check it and pay", and says how it stands
 (`payment_status`). The card shows the words and **Check and pay**, which
 opens the payment's own Confirm here: on the phone the sheet below (the

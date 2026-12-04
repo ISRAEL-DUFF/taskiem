@@ -16,7 +16,7 @@ import (
 
 // Smartos (docs/spec/saved-smart-objects.md, phase 1): a saved thing of
 // kind smart holds no details, only its parts (saved_parts, migration
-// 00860), other saved things of the same owner. Each request takes the
+// 00930), other saved things of the same owner. Each request takes the
 // part it needs (saved.Pick): "send 20k to @adeyemi" his account. When a
 // name is taken, saving offers to group the two under it (group_offer);
 // grouping renames the parts by their labels (@adeyemi-gtb) and the

@@ -250,7 +250,7 @@ Recharging airtime or sending data needs a provider Taskiem buys them through (a
   - `PUT /v1/saved/{id}/parts` (and `/v1/me/saved/{id}/parts`) sets them;
   - saving a thing under a taken name answers `409` with `group_offer` (the thing that has the name, and the names each would take), and `POST …/group` does the grouping of §5.1 in one step;
   - `GET /v1/saved/resolve?name=&need=` answers the part §6.2 picks, or the ones to choose from.
-- **Migration** `00860_saved_parts.sql`: the table, its policies, and `smart` added to the kind check.
+- **Migration** `00930_saved_parts.sql`: the table, its policies, and `smart` added to the kind check.
 
 ## 12. Screens
 
