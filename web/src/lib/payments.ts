@@ -80,6 +80,23 @@ export interface Payment {
    * says what; the biller stands where the bank does. */
   kind?: "transfer" | "bill";
   bill?: PaymentBill;
+  /** On You, what it pays from the wallet (personal-money.md phase 5): an
+   * order, an invoice or a friend's share card, in a few words. */
+  pays?: PaymentPays;
+}
+
+/** What a payment from a person's wallet pays: an order ("Order MA-7KQ2
+ * from Mama's Kitchen"), an invoice, or a share card ("Share: The cake");
+ * settled once its order or invoice counted it, or its card is marked. */
+export interface PaymentPays {
+  kind: "order" | "invoice" | "share";
+  title: string;
+  business_id?: string;
+  /** The order's reference, the invoice's id, the share card's message. */
+  reference: string;
+  chat_id?: string;
+  group_id?: string;
+  settled: boolean;
 }
 
 /** What people are paid from: GET /v1/payments/balance. */

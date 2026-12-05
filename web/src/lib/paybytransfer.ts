@@ -53,6 +53,9 @@ export interface CustomerTransfer {
   paid_at?: string;
   /** The business's provider gives longer than the default. */
   longer?: boolean;
+  /** Something is due in naira and the person's wallet can pay it: Pay
+   * from my wallet (personal-money.md phase 5). */
+  pay_from_wallet?: boolean;
 }
 
 /** A customer's invoice number in the bill's shape, so one card shows both. */

@@ -3040,3 +3040,12 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
   .you-tabs a { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
 }
 .refusal-title { display: block; }
+/* Pay from my wallet (personal-money.md phase 5): beside a pay link, a
+   transfer or a share card; what it pays above the check; in place inside
+   another sheet. */
+.wallet-pay-said { flex: 1 1 100%; min-width: 0; }
+.wallet-pay-said .error { margin: 6px 0 0; }
+.wallet-pay-what { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; overflow-wrap: anywhere; }
+.wallet-pay-inline { flex: 1 1 100%; min-width: 0; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); }
+.wallet-pay-head { font-size: 15px; margin: 0 0 8px; }
+.wallet-pay-foot { margin-top: 10px; }

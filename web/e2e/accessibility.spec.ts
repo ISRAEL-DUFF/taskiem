@@ -2386,3 +2386,252 @@ for (const scheme of ["light", "dark"] as const)
       expect(business, business.join(", ")).toEqual([]);
       expect(found, found.join("\n\n")).toEqual([]);
     });
+
+// Pay from my wallet (docs/spec/personal-money.md §10.1, phase 5 web): an
+// order on Orders and its page, a pay link, an invoice and an order in a
+// chat with a business, and a friend's share card, each offered only where
+// the server says pay_from_wallet; the payment prepared for what is shown
+// (Try again on the same key), checked, confirmed with the PIN, paid and
+// read again, and refused in plain words with the pay link kept. The
+// server's answers stood in for (you-money.spec.ts pays for real). Set
+// WALLET_PAY_SHOTS to a folder to keep screenshots of each.
+const walletShots = process.env.WALLET_PAY_SHOTS;
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [360, 390, 1280])
+    test(`paying from the wallet passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: width > 800 ? 900 : 800 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const found: string[] = [];
+      const check = async (where: string, shot: string) => {
+        await page.waitForTimeout(150);
+        const vs = await axe(page);
+        if (vs.length > 0) found.push(describe(where, vs));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+        if (walletShots) await page.screenshot({ path: `${walletShots}/${shot}-${width}-${scheme}.png`, fullPage: width > 800 });
+      };
+      const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+      const now = new Date().toISOString();
+      const order = (reference: string, extra: Record<string, unknown> = {}) => ({
+        business_id: "b1",
+        business: "Mama's Kitchen",
+        reference,
+        kind: "order",
+        state: "awaiting_payment",
+        summary: "2 × Jollof rice",
+        total_kobo: 450_000,
+        due_kobo: 450_000,
+        pay: true,
+        pay_from_wallet: true,
+        made_at: now,
+        chat_id: "c1",
+        ...extra,
+      });
+      let paidOrder = false;
+      await page.route(/\/v1\//, (r) => r.fulfill(json({ error: "not here" }, 404)));
+      await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await youSettingsStandIns(page);
+      await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+      await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ error: "not found" }, 404)));
+      await page.route(/\/v1\/me\/orders\?/, (r) =>
+        r.fulfill(
+          json({
+            orders: [
+              paidOrder ? order("MA-7KQ2", { pay: false, pay_from_wallet: false, due_kobo: 0, state: "paid" }) : order("MA-7KQ2"),
+              // Payable by its link only: no Pay from my wallet.
+              order("MA-9ZZ1", { pay_from_wallet: false, business: "Bola's Cakes", business_id: "b2" }),
+            ],
+            next: null,
+            waiting_count: 0,
+          }),
+        ),
+      );
+      await page.route("**/v1/me/orders/b1/MA-7KQ3", (r) => r.fulfill(json({ ...order("MA-7KQ3"), lines: [{ name: "Jollof rice", quantity: 2, price_kobo: 225_000, line_kobo: 450_000 }], paid_kobo: 0 })));
+      await page.route("**/v1/me/orders/b1/MA-7KQ3/pay", (r) => r.fulfill(json({ reference: "MA-7KQ3", url: "https://pay.example.test/o/MA-7KQ3", due_kobo: 450_000, pay_from_wallet: true })));
+      const pays = (kind: string, title: string, reference: string, extra: Record<string, unknown> = {}) => ({ kind, title, reference, settled: false, ...extra });
+      const prepared = (id: string, amount: number, p: Record<string, unknown>, payee: string) => ({
+        id,
+        status: "prepared",
+        saved_id: null,
+        personal: false,
+        payee,
+        bank_name: "Taskiem wallet",
+        account: "••0042",
+        account_name: payee.toUpperCase(),
+        amount_kobo: amount,
+        purpose: "other",
+        purpose_note: String(p.title),
+        note: "",
+        first_payment: false,
+        changed_account: false,
+        needs_ok: "",
+        reason: null,
+        fee_kobo: null,
+        started_from: "card",
+        prepared_by: "you",
+        confirmed_by: null,
+        created_at: now,
+        confirmed_at: null,
+        finished_at: null,
+        again: false,
+        route: "wallet",
+        fee_quote_kobo: 0,
+        balance_kobo: 4_250_000,
+        pays: p,
+      });
+      const keys: string[] = [];
+      const asked: Record<string, unknown>[] = [];
+      let fail502 = true;
+      await page.route("**/v1/me/payments", (r) => {
+        if (r.request().method() !== "POST") return r.fulfill(json({ payments: [] }));
+        keys.push(r.request().headers()["idempotency-key"] ?? "");
+        const body = r.request().postDataJSON() as Record<string, unknown>;
+        asked.push(body);
+        if ("order" in body) {
+          const o = body.order as { reference: string };
+          if (o.reference === "MA-7KQ3") return r.fulfill(json({ error: "It is ₦5,000 now: look again before you pay.", code: "amount_changed" }, 409));
+          if (fail502) {
+            fail502 = false;
+            return r.fulfill(json({ error: "Taskiem could not finish that just now: try again.", code: "provider" }, 502));
+          }
+          return r.fulfill(json({ payment: prepared("pw1", 450_000, pays("order", `Order ${o.reference} from Mama's Kitchen`, o.reference, { business_id: "b1" }), "Mama's Kitchen") }, 201));
+        }
+        if ("invoice" in body) return r.fulfill(json({ payment: prepared("pw2", 100_000, pays("invoice", "Invoice INV-0001 from Mama's Kitchen", "f1", { business_id: "b1", chat_id: "c1" }), "Mama's Kitchen") }, 201));
+        return r.fulfill(json({ payment: prepared("pw3", 300_000, pays("share", "Share: the cake", "m7", { chat_id: "p-c1" }), "Kemi Adeyemi") }, 201));
+      });
+      let sharePaid = false;
+      await page.route(/\/v1\/me\/payments\/(pw\d)\/confirm$/, (r) => {
+        const id = /payments\/(pw\d)\//.exec(r.request().url())?.[1] ?? "";
+        const body = r.request().postDataJSON() as { pin?: string };
+        if (id === "pw2") return r.fulfill(json({ error: "It is ₦1,500 now, not ₦1,000: nothing was sent. Start again to pay it.", code: "changed" }, 409));
+        if (!body.pin) return r.fulfill(json({ error: "Confirm with your PIN.", code: "step_up", step_up: "required", methods: ["pin"], operation: "money.pay", target: `payment:${id}`, pin_limit_kobo: 10_000_000 }, 403));
+        const base = id === "pw1" ? prepared("pw1", 450_000, pays("order", "Order MA-7KQ2 from Mama's Kitchen", "MA-7KQ2", { business_id: "b1" }), "Mama's Kitchen") : prepared("pw3", 300_000, pays("share", "Share: the cake", "m7", { chat_id: "p-c1" }), "Kemi Adeyemi");
+        if (id === "pw1") paidOrder = true;
+        else sharePaid = true;
+        return r.fulfill(json({ payment: { ...base, status: "paid", confirmed_at: now, finished_at: now, fee_kobo: 0, pays: { ...base.pays, settled: true } } }));
+      });
+      await page.route(/\/v1\/me\/payments\/pw\d\/cancel$/, (r) => r.fulfill(json({ payment: { id: "x", status: "cancelled" } })));
+
+      // Orders: offered on the order its wallet can pay, not the other.
+      await page.goto("/you/orders");
+      await expect(page.getByTestId("you-order")).toHaveCount(2);
+      await expect(page.getByTestId("wallet-pay")).toHaveCount(1);
+      await expect(page.getByTestId("order-pay")).toHaveCount(2);
+      await check("orders with Pay from my wallet", "w01-orders");
+      // The first try did not finish: Try again, on the same key.
+      await page.getByTestId("wallet-pay").click();
+      await expect(page.getByTestId("wallet-pay-again")).toBeVisible();
+      await expect(page.getByTestId("order-pay")).toHaveCount(2);
+      await check("paying from the wallet, to try again", "w02-try-again");
+      await page.getByTestId("wallet-pay-again").click();
+      await expect(page.getByTestId("wallet-pay-sheet")).toBeVisible();
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+      expect(asked[0]).toEqual({ order: { business_id: "b1", reference: "MA-7KQ2" }, amount_kobo: 450_000, from: "card" });
+      await expect(page.getByTestId("wallet-pay-what")).toContainText("Order MA-7KQ2 from Mama's Kitchen");
+      await expect(page.getByTestId("pay-fee")).toBeVisible();
+      await check("checking a payment from the wallet", "w03-check");
+      await page.getByTestId("pay-confirm").click();
+      await expect(page.getByTestId("pay-pin")).toBeVisible();
+      await check("the PIN for a payment from the wallet", "w04-pin");
+      await page.getByTestId("pay-pin").fill("4826");
+      await page.getByTestId("pay-pin-confirm").click();
+      await expect(page.getByTestId("pay-sent")).toBeVisible();
+      await expect(page.getByTestId("pay-receipt")).toBeVisible();
+      await check("paid from the wallet", "w05-paid");
+      await page.getByTestId("wallet-pay-done").click();
+      // Read again: paid, nothing more to pay.
+      await expect(page.getByTestId("wallet-pay")).toHaveCount(0);
+      await expect(page.getByTestId("order-pay")).toHaveCount(1);
+
+      // An order's page: the amount changed, said, with its pay link kept.
+      await page.goto("/you/orders/b1/MA-7KQ3");
+      await expect(page.getByTestId("you-order-hero")).toBeVisible();
+      await page.getByTestId("wallet-pay").click();
+      await expect(page.getByTestId("refusal")).toContainText("The amount changed");
+      await expect(page.getByTestId("refusal")).toContainText("look again before you pay");
+      await expect(page.getByTestId("wallet-pay-look")).toBeVisible();
+      await expect(page.getByTestId("order-pay")).toBeVisible();
+      await check("an order whose amount changed", "w06-amount-changed");
+      await page.getByTestId("order-pay").click();
+      await expect(page.getByTestId("order-pay-open")).toBeVisible();
+      await expect(page.getByTestId("wallet-pay")).toBeVisible();
+
+      // A chat with a business: a pay link, an order and an invoice.
+      const chat = { id: "c1", business: "b1", name: "Mama's Kitchen", last: "Hello", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "no", ask_offers: false, hours: { open: true, line: "Open now" }, lines: ["app"] };
+      await page.route("**/v1/me/chats/c1", (r) => r.fulfill(json(chat)));
+      await page.route("**/v1/me/chats/c1/read", (r) => r.fulfill({ status: 204 }));
+      await page.route("**/v1/me/chats/c1/messages", (r) =>
+        r.fulfill(
+          json({
+            messages: [
+              { id: "m1", mine: false, kind: "card", body: "Pay", card: { type: "pay", reference: "MK-2", title: "Pay for MK-2", total_kobo: 250_000, url: "https://pay.example.test/o/MK-2", pay_from_wallet: true }, read_at: now, created_at: now },
+              { id: "m2", mine: false, kind: "card", body: "Order", card: { type: "order", reference: "MK-1", title: "Order MK-1", line: "1 × Jollof rice", status: "awaiting_payment", total_kobo: 250_000, pay_from_wallet: true }, read_at: now, created_at: now },
+              { id: "m3", mine: false, kind: "card", body: "Invoice", card: { type: "invoice", reference: "INV-0001", invoice_id: "f1", title: "Invoice INV-0001", status: "sent", total_kobo: 100_000, pay_from_wallet: true }, read_at: now, created_at: now },
+            ],
+            more: false,
+          }),
+        ),
+      );
+      await page.route("**/v1/me/chats/c1/orders", (r) =>
+        r.fulfill(
+          json({
+            orders: [
+              { reference: "MK-1", kind: "order", status: "awaiting_payment", summary: "1 × Jollof rice", total_kobo: 250_000, due_kobo: 250_000, pay: true, pay_from_wallet: true, created_at: now },
+              { reference: "MK-2", kind: "order", status: "awaiting_payment", summary: "1 × Fried rice", total_kobo: 250_000, due_kobo: 250_000, pay: true, pay_from_wallet: true, created_at: now },
+            ],
+          }),
+        ),
+      );
+      await page.route("**/v1/me/chats/c1/invoices/f1/transfer", (r) => r.fulfill(json({ invoice: "f1", reference: "INV-0001", due_kobo: 100_000, state: "none", pay_from_wallet: true })));
+      await page.goto("/you/chats/c1");
+      await expect(page.getByTestId("wallet-pay")).toHaveCount(3);
+      await check("a chat with a business, paid from the wallet", "w07-business-chat");
+      // The invoice changed as it was confirmed: said, and read again.
+      await page.getByRole("button", { name: "Pay from my wallet for Invoice INV-0001" }).click();
+      await expect(page.getByTestId("wallet-pay-sheet")).toBeVisible();
+      expect(asked.at(-1)).toEqual({ invoice: { chat_id: "c1", invoice_id: "f1" }, amount_kobo: 100_000, from: "card" });
+      await page.getByTestId("pay-confirm").click();
+      await expect(page.getByTestId("refusal")).toContainText("It changed");
+      await expect(page.getByTestId("wallet-pay-look")).toBeVisible();
+      await check("an invoice that changed as it was confirmed", "w08-changed");
+      await page.getByTestId("wallet-pay-look").click();
+      await expect(page.getByTestId("wallet-pay-sheet")).toHaveCount(0);
+
+      // A friend's share card: paid, marked, and the line in the chat.
+      const kemi = { id: "p1", name: "Kemi Adeyemi", deleted: false, contact_name: "Kemi (school)", in_contacts: true, they_added_you: true, photo: null, last_seen_at: now, online: false, read_ticks: true };
+      const pchat = { id: "p-c1", kind: "person", person_id: "p1", name: "Kemi (school)", gone: false, last: "Your share", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, request: false, waiting: false, blocked: false, contact: true, phone: "+2348031234567", person: kemi };
+      await page.route("**/v1/me/people/p-c1", (r) => r.fulfill(json(pchat)));
+      await page.route(/\/v1\/me\/people\/p-c1\/read$/, (r) => r.fulfill({ status: 204 }));
+      const share = { type: "split", title: "Your share", amount_kobo: 300_000, what: "the cake", pay_to: { bank: "GTBank", account_number: "0123456789", account_name: "Kemi Adeyemi" } };
+      await page.route(/\/v1\/me\/people\/p-c1\/messages(\?|$)/, (r) =>
+        r.fulfill(
+          json({
+            messages: [
+              { id: "m6", mine: false, kind: "text", body: "Here is your share of the cake", read_at: now, created_at: now },
+              { id: "m7", mine: false, kind: "card", body: "", card: sharePaid ? { ...share, paid: true, paid_at: now, paid_by_me: true } : { ...share, paid: false, pay_from_wallet: true }, read_at: now, created_at: now },
+              ...(sharePaid ? [{ id: "m8", mine: true, kind: "text", body: "Paid ₦3,000 from my Taskiem wallet.", reply_to: "m7", status: "sent", read_at: null, created_at: now }] : []),
+            ],
+            more: false,
+          }),
+        ),
+      );
+      await page.goto("/you/people/p-c1");
+      await expect(page.getByTestId("wallet-pay")).toBeVisible();
+      await expect(page.getByTestId("split-paid")).toBeVisible();
+      await expect(page.getByTestId("split-copy")).toBeVisible();
+      await check("a friend's share card with Pay from my wallet", "w09-share");
+      await page.getByTestId("wallet-pay").click();
+      await expect(page.getByTestId("wallet-pay-what")).toContainText("Share: the cake");
+      expect(asked.at(-1)).toEqual({ share: { chat_id: "p-c1", message_id: "m7" }, amount_kobo: 300_000, from: "card" });
+      await page.getByTestId("pay-confirm").click();
+      await page.getByTestId("pay-pin").fill("4826");
+      await page.getByTestId("pay-pin-confirm").click();
+      await expect(page.getByTestId("pay-sent")).toBeVisible();
+      await page.getByTestId("wallet-pay-done").click();
+      await expect(page.getByTestId("wallet-pay")).toHaveCount(0);
+      await expect(page.getByText("Paid ₦3,000 from my Taskiem wallet.", { exact: true })).toBeVisible();
+      await expect(page.locator("[data-type=split]").getByText("Paid", { exact: true })).toBeVisible();
+      await check("a share paid from the wallet", "w10-share-paid");
+      expect(found, found.join("\n\n")).toEqual([]);
+    });

@@ -10,7 +10,8 @@
 // command, and the payment's own page (/payments/<id>, the link the chat
 // sends) confirms with the same parts.
 
-import { apiHref, pageLink } from "../lib/youMoney";
+import { apiHref, pageLink, refusalTitle, youMoneyOn } from "../lib/youMoney";
+import { walletPayTitle } from "../lib/walletPay";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
@@ -333,10 +334,32 @@ export function usePayConfirm(
           <Link to={pageLink("/account")}>Go to Account</Link>
         </div>
       )}
-      <ErrorBox error={error} />
+      <PayRefusal error={error} />
     </>
   );
-  return { busy, again: !!again, confirm, view };
+  return { busy, again: !!again, confirm, view, error };
+}
+
+/** A refusal of confirming: on You, titled by its code (over a limit, the
+ * PIN, an order or share that changed), with the server's own sentence
+ * under it; otherwise as any error. */
+export function PayRefusal({ error, action }: { error: unknown; action?: ReactNode }) {
+  if (!error) return null;
+  const code = error instanceof ApiError ? error.body.code : undefined;
+  const title = error instanceof ApiError && youMoneyOn() ? (refusalTitle(code) ?? walletPayTitle(code)) : undefined;
+  if (!title)
+    return (
+      <>
+        <ErrorBox error={error} />
+        {action && <div className="toolbar refusal-acts">{action}</div>}
+      </>
+    );
+  return (
+    <div className="error" role="alert" data-testid="refusal" data-code={String(code)}>
+      <strong className="refusal-title">{title}</strong> {(error as ApiError).message}
+      {action && <div className="toolbar refusal-acts">{action}</div>}
+    </div>
+  );
 }
 
 /** The confirming foot's words: "Pay ₦45,000", "Pay again". */

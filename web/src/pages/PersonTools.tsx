@@ -29,6 +29,8 @@ import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
 import { ErrorBox, useLoad } from "../ui";
 import { AnswerView, useAnswer } from "./MadeToolSheet";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
 
 // The tools of a person's chat with a business (docs/spec/taskiem-for-
 // everyone.md §8.3): Their shop, Book, Your orders with them and Pay,
@@ -826,16 +828,48 @@ export function BookSheet({
   );
 }
 
-/** Pay one order: its pay link asked for, then opened by the person. */
-export function PayButton({ chat, order }: { chat: string; order: Pick<DoorOrder, "reference" | "due_kobo"> }) {
+/** Pay one order: its pay link asked for, then opened by the person; and,
+ * where the person's wallet can pay it (the order's or the link's
+ * pay_from_wallet) and the business is known, Pay from my wallet beside
+ * it, in place (it is often inside a sheet already). */
+export function PayButton({
+  chat,
+  order,
+  businessId,
+  inline = true,
+  onPaid,
+}: {
+  chat: string;
+  order: Pick<DoorOrder, "reference" | "due_kobo" | "pay_from_wallet">;
+  /** The business the order is with: paid from the wallet by it. */
+  businessId?: string;
+  inline?: boolean;
+  /** Paid from the wallet: the orders are read again. */
+  onPaid?: () => void;
+}) {
   const [url, setUrl] = useState<string>();
+  const [wallet, setWallet] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
+  const fromWallet =
+    businessId && showWalletPay({ pay_from_wallet: wallet ?? order.pay_from_wallet }) ? (
+      <WalletPay
+        pays={{ order: { business_id: businessId, reference: order.reference } }}
+        amountKobo={order.due_kobo}
+        what={order.reference}
+        inline={inline}
+        onPaid={onPaid}
+        onChanged={onPaid}
+      />
+    ) : null;
   if (url)
     return (
-      <a className="tk-btn primary" href={url} target="_blank" rel="noopener noreferrer" data-testid="pay-open">
-        Open the pay page<span className="sr-only"> for {order.reference}</span>
-      </a>
+      <>
+        <a className="tk-btn primary" href={url} target="_blank" rel="noopener noreferrer" data-testid="pay-open">
+          Open the pay page<span className="sr-only"> for {order.reference}</span>
+        </a>
+        {fromWallet}
+      </>
     );
   return (
     <>
@@ -847,21 +881,25 @@ export function PayButton({ chat, order }: { chat: string; order: Pick<DoorOrder
         onClick={() => {
           setBusy(true);
           setError(undefined);
-          get<{ url: string }>(`${base(chat)}/orders/${encodeURIComponent(order.reference)}/pay`)
-            .then((r) => setUrl(r.url), setError)
+          get<{ url: string; pay_from_wallet?: boolean }>(`${base(chat)}/orders/${encodeURIComponent(order.reference)}/pay`)
+            .then((r) => {
+              setUrl(r.url);
+              if (typeof r.pay_from_wallet === "boolean") setWallet(r.pay_from_wallet);
+            }, setError)
             .finally(() => setBusy(false));
         }}
       >
         {busy ? "One moment…" : `Pay ${order.due_kobo > 0 ? formatPrice(order.due_kobo) : ""}`.trim()}
         <span className="sr-only"> for {order.reference}</span>
       </button>
+      {fromWallet}
       <ErrorBox error={error} />
     </>
   );
 }
 
 /** Your orders with them, and those with something to pay (Pay). */
-export function OrdersSheet({ chat, business, from, only, onClose }: { chat: string; business: string; from?: DOMRect | null; only?: "pay"; onClose: () => void }) {
+export function OrdersSheet({ chat, business, businessId, from, only, onClose }: { chat: string; business: string; /** The business's id: Pay from my wallet pays by it. */ businessId?: string; from?: DOMRect | null; only?: "pay"; onClose: () => void }) {
   const list = useLoad(() => get<{ orders: DoorOrder[] }>(`${base(chat)}/orders`), [chat]);
   const orders = (list.data?.orders ?? []).filter((o) => !only || o.pay);
   return (
@@ -890,7 +928,7 @@ export function OrdersSheet({ chat, business, from, only, onClose }: { chat: str
                   {st.label && <Pill tone={st.tone}>{st.label}</Pill>}
                 </span>
                 {o.delivery && <DeliveryLine d={o.delivery} />}
-                {o.pay && <PayButton chat={chat} order={o} />}
+                {o.pay && <PayButton chat={chat} order={o} businessId={businessId} onPaid={list.reload} />}
               </li>
             );
           })}
