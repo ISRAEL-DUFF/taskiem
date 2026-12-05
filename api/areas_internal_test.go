@@ -100,6 +100,11 @@ func init() {
 	} {
 		alwaysOn[r] = "a people group's invite link (people_groups.go, people-chatting 5b A4), not a business's links"
 	}
+	for _, r := range []string{
+		"GET /v1/me/bills/billers", "GET /v1/me/bills/billers/{id}/products", "POST /v1/me/bills/validate", "POST /v1/me/bills/purchases",
+	} {
+		alwaysOn[r] = "bills from a person's own wallet on You (you_pay.go, personal-money §5): their money space has Money on, and a business session's parts never gate the person's own money"
+	}
 }
 
 // TestAreaRoutesAreMapped walks the router: a route whose path names a
