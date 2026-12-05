@@ -300,7 +300,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		// On hold or closed: money asked for is answered with how the
 		// wallet stands; nothing is paid or bought.
 		if _, asked := lang.MatchYou(text, c.lang.Match()); asked || youPayWords.MatchString(cmd) {
-			return c.say(ctx, s, c.t("you.chat."+c.p.youHeld))
+			if c.p.youHeld == "closed" {
+				return c.say(ctx, s, c.t("you.chat.closed"))
+			}
+			return c.say(ctx, s, c.t("you.chat.on_hold"))
 		}
 	} else if done, err := s.youMoneyWords(ctx, c, text); done || err != nil {
 		return err
