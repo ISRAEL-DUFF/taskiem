@@ -881,3 +881,134 @@ Pictures: `you-wallet-before`, `you-wallet`, `you-withdraw-confirm`,
 - The new pages are checked for large text and pressing in their own test,
   not in `sizes_test`/`targets_test`, whose screens are the web-matched
   parity set.
+
+## As built: phase 4 (5 December 2026)
+
+The web (`web/`): You's money on the business's own pages, and a Wallet
+page for businesses. No server change was needed.
+
+### How the pages are shared: the session's money
+
+- `web/src/lib/youMoney.ts`, as the app's `you_money.dart`: while the
+  session is the person's own (You: `me.personal`, or no business and not
+  the gate; set by `auth.tsx` as `/v1/me` is read, cleared on signing
+  out), `api.ts` sends each business money call to its `/v1/me/` address
+  (`YOU_ROUTES`: `/v1/payments…`, `/v1/bills/{billers,validate,purchases}`,
+  `/v1/money/entries…` as `/v1/me/transactions…`, `/v1/money/exports/log`
+  as `/v1/me/statement`, `/v1/taskiem-chat…`, `/v1/chat/stream`,
+  `/v1/chat/actions…`, `/v1/saved…` as the person's own), a passkey for
+  `money.pay`, `you.withdraw`, `you.bank_account` or `you.pay_limit` to
+  `/v1/me/wallet/step-up/options`, and refuses a business's own money
+  things (invoices, batches, payroll, receive money, the Taskiem chat's
+  files, link chats…) before asking (403 `not_on_you`, "That is for a
+  business. Start something to have one."). `getBlob` and links
+  (`apiHref`: a receipt's PDF, the statement) and page links (`pageLink`:
+  a payment, Transactions, the Taskiem chat) follow the same switch. A
+  business's session is untouched: nothing is rewritten there.
+- **Idempotency-Keys.** On You every `POST /v1/me/payments` and `POST
+  /v1/me/bills/purchases` is sent with a key by the transport: the same
+  request again (a retry after the network failed) takes the same key; once
+  the server answered, the next is a new one. A business's payments are
+  sent as before, with no key of the web's. A withdrawal has its own key
+  (below).
+- `YouMoneyAuth` (`auth.tsx`): inside it the person is the one owner of
+  their money (`roles: owner`, `money.pay`, `run.start`, `invoice.read`,
+  `pii.reveal`, `saved.manage`; no business area on), so the business's
+  Pay sheet, payment page, Transactions and bill sheet work unchanged.
+- **Decided differently**, as in the app: the brief said to parameterise
+  the API base in each component; one rewriting layer (with `youMoneyOn()`
+  for the few differences) was chosen instead, so business behaviour stays
+  as it was. The differences: Transactions without the account and matched
+  filters, money in "Received" (nothing to match), no "What it paid for";
+  Send money without Pay several people or the roles' limits; confirming
+  says "Pay ₦X" (PIN or passkey); the Taskiem chat on You loads nothing of
+  a business's (linked businesses, price lists, stock, made tools, pages),
+  saves to Mine, says photos and voice notes are not read yet, and its
+  `you:start` button opens Start something.
+- **Never a business**: `businessesOnly` leaves a `personal` tenant out of
+  `/v1/me`'s businesses (the switcher, You's lists, the phone way in),
+  should the server ever list one.
+
+### Pages
+
+- **Tabs**: Chats, **Wallet**, Orders, Discover, Settings (they fit 360 px).
+  The Taskiem chat is the first row of Chats.
+- **Wallet** (`pages/Wallet.tsx` `YouWalletPage`, `/you/wallet`): before a
+  wallet, what it is for, the starting limits, the email and BVN with the
+  server's `why` for each, Open my wallet (refusals titled by their code);
+  a wallet whose number did not come, Try again (POST with no body). Open:
+  the balance on pine with the number, bank and name; Add money (the
+  number to copy or share), Send, Withdraw, Airtime and bills; the latest
+  eight movements with See all; Your wallet (its limits in the server's
+  words, Your bank account, Daily limit); Statement (two days, PDF or
+  CSV). On hold or closed: said, and no actions.
+- **Withdraw** (`/you/wallet/withdraw`): with no checked bank account, Your
+  bank account first; else to it (Change), the amount checked against the
+  balance ("the bank's fee comes on top"), a note while a changed account
+  waits its 24 hours. Asked with no proof; on `step_up` the PIN (with what
+  it confirms now) or the passkey, as `methods` say (`useYouProof`; the web
+  has no fingerprint). One key per withdrawal, a new one when the amount
+  changes; Try again (offered when nothing is known to have reached
+  Taskiem, or for a 429 or 5xx) sends the same one. Then it is followed
+  every three seconds until sent, not sent or not known, in the server's
+  words.
+- **Transactions** (`/you/wallet/transactions`, `/:id`): the business's
+  pages. A movement's receipt is on its payment's page (Send money): the
+  money log does not link a movement to its payment.
+- **Send money** (`/you/pay`, `/you/payments/:id`): the business's Pay
+  people page and payment page (Pay someone, Pay an account number,
+  Airtime, data and bills), confirmed by `usePayConfirm` (PIN or passkey).
+- **Taskiem chat** (`/you/taskiem`): the business's `TaskiemPane` with
+  `you`, its own live stream (`TaskiemLiveProvider` on
+  `/v1/me/taskiem-chat/stream`, `taskiem` events only), menus and their
+  close, allowed actions.
+- **Smartos**: Settings › Your saved things already grouped Mine through
+  `/v1/me/saved/…`; unchanged.
+- **Settings**: Your wallet (Your bank account, Daily limit), Your PIN (set
+  with a code to the phone: You's session asks no passkey for it), the
+  fingerprint's phones, Money coming in (was there). **Your bank account**
+  (`/you/settings/payout`) now chooses the bank from `/v1/me/wallet/banks`
+  and lets the bank name the account (typed as before where Taskiem has no
+  banks), and asks the PIN or a passkey to change or remove one the bank
+  named. **Daily limit** (`/you/settings/limit`): the limit and what left
+  today, a new one, Take the limit away (raising and taking away ask the
+  PIN or passkey).
+- In a business's session, `/you/wallet…`, `/you/pay`, `/you/payments/…` and
+  `/you/taskiem` (a tapped push) say the money is on You, with Open it on
+  You (`MoneyOnYou`).
+- **The business's Wallet page** (`/money/wallet`, `BusinessWalletPage`, a
+  tab of Money): its Taskiem wallet (receive money with Taskiem) on the same
+  parts: the balance and number, Add money, Send (Pay people), Withdraw
+  (Payments settings, under its approvals as before), Airtime and bills,
+  the latest movements, Statement; without a wallet, Turn it on for an
+  owner.
+
+### Tests
+
+`src/lib/youMoney.test.ts` (the addresses, the refusals, the step-up, the
+switch in `api()` and `getBlob`, one key per request and a retry on it,
+none for a business, the wallet's states and words, the refusal titles);
+`plainwords.test.ts` has `Wallet.tsx` and `youMoney.ts`.
+`e2e/accessibility.spec.ts`: `/money/wallet` with the business pages, and
+"money on You" at 360, 390 and 1280 px in both themes with the server
+stood in for (the wallet before, to finish, open, on hold; withdrawing by
+PIN, refused by the tier, Try again on the same key; Your bank account,
+the daily limit, Settings, Transactions and a movement, Send money and a
+payment, Chats and the Taskiem chat with Start something), holding the
+pages to asking only `/v1/me/`. `e2e/you-money.spec.ts` against the real
+server and the stand-in iswallet: a person in with their phone opens the
+wallet (email and BVN), reads the statement, saves Your bank account
+(named by the bank), sets a PIN by a code, withdraws with it (a wrong PIN
+first) until sent on one key, buys airtime with its key and the PIN, sets
+and takes away a daily limit, and asks the Taskiem chat for the balance
+and a business's words.
+
+### Left
+
+- A withdrawal's bank narration is "Withdrawal <its key>" (the
+  withdraw-to-bank template), so a movement on Transactions reads so; the
+  web's key is short (`wd-…`) for it. Wording it otherwise is a server
+  change, left.
+- Adding money for real (a deposit event to the money space) is not in the
+  web's end-to-end run: the stand-in iswallet's events are not posted to
+  the e2e server.

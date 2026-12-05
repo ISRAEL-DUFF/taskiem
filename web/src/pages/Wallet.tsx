@@ -575,7 +575,7 @@ function FinishWallet({ onDone }: { onDone: () => void }) {
 
 // --- You: /you/wallet/withdraw ---
 
-const newKey = () => `web-wd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+const newKey = () => `wd-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** /you/wallet/withdraw: to Your bank account, confirmed with the PIN or a
  * passkey, then followed until it is sent, not sent, or not known. */
