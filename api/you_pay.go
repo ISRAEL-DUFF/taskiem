@@ -101,7 +101,7 @@ func (s *Server) youPayRoutes(r chi.Router) {
 	r.Post("/me/payments", y(s.createYouPayment))
 	r.Get("/me/payments/{id}", y(s.getPayment))
 	r.Post("/me/payments/{id}/confirm", confirm(s.confirmPayment))
-	r.Post("/me/payments/{id}/fingerprint", confirm(s.fingerprintChallenge))
+	r.Post("/me/payments/{id}/fingerprint", y(s.youProved(s.fingerprintChallenge)))
 	r.Post("/me/payments/{id}/fingerprint/confirm", confirm(s.confirmPaymentFingerprint))
 	r.Post("/me/payments/{id}/cancel", y(s.cancelPayment))
 	r.Post("/me/payments/{id}/again", y(s.payAgain))
@@ -130,6 +130,18 @@ func (s *Server) youWalletOpen(h http.HandlerFunc) http.HandlerFunc {
 		}
 		if !open {
 			s.payFail(w, r, errNoWallet)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// youProved holds a route on You that leads to moving money to a proved
+// device (refuseUnproved): a session made by a code to the phone, on a
+// device with no second proof, of someone who could give one, is refused.
+func (s *Server) youProved(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.refuseUnproved(w, r) {
 			return
 		}
 		h(w, r)
@@ -398,7 +410,7 @@ func (s *Server) walletPaidIn(ctx context.Context, tenant, id uuid.UUID) {
 		}
 		return tx.QueryRow(ctx, `SELECT taskiem_wallet_tenant($1)`, *x.toWallet).Scan(&to)
 	}); err != nil {
-		s.Logger.Warn("payments: the wallet paid, its own line", "payment", id, "err", err)
+		s.warn("payments: the wallet paid, its own line", "payment", id, "err", err)
 		return
 	}
 	if to == nil {
@@ -415,7 +427,15 @@ func (s *Server) walletPaidIn(ctx context.Context, tenant, id uuid.UUID) {
 		_, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
 		return err
 	}); err != nil {
-		s.Logger.Warn("payments: the wallet paid, its own line", "payment", id, "err", err)
+		s.warn("payments: the wallet paid, its own line", "payment", id, "err", err)
+	}
+}
+
+// warn logs a warning where the server has a logger (the workers' payments
+// operations may have none).
+func (s *Server) warn(msg string, args ...any) {
+	if s.Logger != nil {
+		s.Logger.Warn(msg, args...)
 	}
 }
 

@@ -647,3 +647,188 @@ func TestYouBills(t *testing.T) {
 		t.Fatalf("TV in words: %q", got)
 	}
 }
+
+// The Taskiem chat on You (§5, §6): its own, in the person's money space
+// (made with no wallet); money words with the card, its Change and the
+// diary line; balance and the account number; a business's command
+// answered as one, with Start something; Orders pointed at; Smarto words
+// and questions on the person's own saved things; the menus of what You
+// has; the live stream; nobody else's.
+func TestYouTaskiemChat(t *testing.T) {
+	w := newYouPayWorld(t)
+	// With no wallet: the chat works, and says to open one.
+	kemi, _ := phoneIn(t, w.world, w.sms, "+2348031119040", appDevice(uuid.NewString()))
+	if got, _, _ := youSays(t, kemi, "balance"); !strings.Contains(got, "Open your Taskiem wallet first") {
+		t.Fatalf("balance before a wallet: %q", got)
+	}
+	if got, _, _ := youSays(t, kemi, "send 5k to 0123456789 gtbank"); !strings.Contains(got, "Open your Taskiem wallet first") {
+		t.Fatalf("paying before a wallet: %q", got)
+	}
+
+	tolu, toluID, space, _ := w.person(t, "+2348031119041")
+	w.pin(t, toluID)
+	tolu.must(201, "POST", "/v1/me/saved", map[string]any{"name": "adeyemi", "title": "Adeyemi", "bank_name": "GTBank", "account_number": fitting(t, "058", "012345670")})
+	g := tolu.must(201, "POST", "/v1/me/saved/group", map[string]any{"name": "adeyemi", "saved": map[string]any{"title": "Adeyemi", "bank_name": "OPay", "account_number": "2222225485"}})
+	var opay string
+	for _, p := range g["saved"].(map[string]any)["parts"].([]any) {
+		if p.(map[string]any)["label"] == "Opay" {
+			opay = p.(map[string]any)["id"].(string)
+		}
+	}
+	if opay == "" {
+		t.Fatalf("grouped: %v", g)
+	}
+
+	// Paying from words: the card, Change, confirmed, the diary line.
+	got, id, _ := youSays(t, tolu, "send 20k to @adeyemi for baby snacks")
+	if id == "" || !strings.Contains(got, "₦20,000") {
+		t.Fatalf("the card: %q", got)
+	}
+	ch := tolu.must(200, "GET", "/v1/me/payments/"+id+"/choices", nil)
+	if len(ch["choices"].([]any)) != 2 {
+		t.Fatalf("choices: %v", ch)
+	}
+	changed := tolu.must(200, "POST", "/v1/me/payments/"+id+"/change", map[string]any{"saved_id": opay})["payment"].(map[string]any)
+	if changed["account"] != "••5485" || changed["smart"].(map[string]any)["label"] != "Opay" {
+		t.Fatalf("changed: %v", changed)
+	}
+	id = changed["id"].(string)
+	if p := w.paid(t, tolu, id); p["status"] != "paid" {
+		t.Fatalf("paid: %v", p)
+	}
+	diary := false
+	for _, m := range tolu.must(200, "GET", "/v1/me/taskiem-chat", nil)["messages"].([]any) {
+		// The card it was prepared on is its line in the chat, as it stands.
+		if mm := m.(map[string]any); (mm["kind"] == "diary" || mm["kind"] == "pay_ready") && mm["payment"] == id && mm["payment_status"] == "paid" && strings.Contains(mm["text"].(string), "₦20,000") {
+			diary = true
+		}
+	}
+	if !diary {
+		t.Fatal("no diary line on You")
+	}
+	if got, id, _ := youSays(t, tolu, "transfer 5k to "+fitting(t, "044", "012345671")+" access bank"); id == "" || !strings.Contains(got, "₦5,000") {
+		t.Fatalf("to an account number: %q", got)
+	}
+
+	// The wallet's words.
+	if got, _, _ := youSays(t, tolu, "balance"); !strings.Contains(got, "Your Taskiem wallet holds ₦") {
+		t.Fatalf("balance: %q", got)
+	}
+	if got, _, _ := youSays(t, tolu, "my account number"); !strings.Contains(got, w.number(t, space)) || !strings.Contains(got, "Wema Bank") {
+		t.Fatalf("the account number: %q", got)
+	}
+
+	// A business's command, and Start something.
+	for _, words := range []string{"record a sale", "sold 3 bags of rice 45,000 cash", "invoice Ada 5k for rice", "cash in 5,000 till", "stock", "invite +2348031119049 as cashier"} {
+		got, _, buttons := youSays(t, tolu, words)
+		if !strings.Contains(got, "That is for a business. Start something to have one.") || len(buttons) != 1 || buttons[0].(map[string]any)["id"] != "you:start" {
+			t.Fatalf("%q: %q %v", words, got, buttons)
+		}
+	}
+	start := tolu.must(200, "POST", "/v1/me/taskiem-chat", map[string]any{"reply": "you:start", "text": "Start something"})["messages"].([]any)
+	if !strings.Contains(stringOf(start), "/start-something") {
+		t.Fatalf("Start something: %v", start)
+	}
+	if got, _, _ := youSays(t, tolu, "Where is my order?"); !strings.Contains(got, "Orders") {
+		t.Fatalf("an order: %q", got)
+	}
+
+	// Smarto words and questions, on the person's own.
+	tolu.must(201, "POST", "/v1/me/saved", map[string]any{"name": "bola-gtb", "title": "Bola", "bank_name": "GTBank", "account_number": fitting(t, "058", "012345672")})
+	tolu.must(201, "POST", "/v1/me/saved", map[string]any{"name": "bola-opay", "title": "Bola", "bank_name": "OPay", "account_number": "2222221234"})
+	if got, _, _ := youSays(t, tolu, "group @bola-gtb and @bola-opay as @bola"); !strings.Contains(got, "@bola") {
+		t.Fatalf("grouped in words: %q", got)
+	}
+	if got, _, _ := youSays(t, tolu, "make @bola-opay the main one"); !strings.Contains(got, "Done.") {
+		t.Fatalf("main in words: %q", got)
+	}
+	if got, _, _ := youSays(t, tolu, "what's @adeyemi's opay account number?"); !strings.Contains(got, "••5485") {
+		t.Fatalf("a question: %q", got)
+	}
+	if got, _, _ := youSays(t, tolu, "ungroup @bola"); !strings.Contains(got, "@bola") {
+		t.Fatalf("ungrouped in words: %q", got)
+	}
+	var business int
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM saved_objects WHERE tenant_id = $1`, space).Scan(&business); err != nil || business != 0 {
+		t.Fatalf("saved in the money space, not Mine: %d %v", business, err)
+	}
+
+	// The menus: paying and saved things only.
+	topics := map[string]bool{}
+	for _, tp := range tolu.must(200, "GET", "/v1/me/chat/actions", nil)["topics"].([]any) {
+		topics[tp.(map[string]any)["id"].(string)] = true
+	}
+	if !topics["pay"] || !topics["saved"] || len(topics) != 2 {
+		t.Fatalf("the menus' topics: %v", topics)
+	}
+	if st, _ := tolu.do("POST", "/v1/me/chat/actions/sales.today/run", nil); st != 404 {
+		t.Fatalf("a business's action on You: %d", st)
+	}
+	if got, _, _ := youSays(t, tolu, "help"); got == "" {
+		t.Fatal("no help")
+	}
+
+	// The live stream: the person's Taskiem chat on You.
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", w.base+"/v1/me/taskiem-chat/stream", nil)
+	req.Header.Set("Authorization", "Bearer "+tolu.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 64)
+	n, _ := res.Body.Read(buf)
+	_ = res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(buf[:n]), "ready") {
+		t.Fatalf("the stream: %d %q", res.StatusCode, buf[:n])
+	}
+
+	// Nobody else's.
+	for _, m := range kemi.must(200, "GET", "/v1/me/taskiem-chat", nil)["messages"].([]any) {
+		if strings.Contains(stringOf(m), "adeyemi") {
+			t.Fatalf("another person's chat: %v", m)
+		}
+	}
+	if st, _ := kemi.do("POST", "/v1/me/taskiem-chat/menus/"+uuid.NewString()+"/close", nil); st != 404 {
+		t.Fatalf("closing another's menu: %d", st)
+	}
+}
+
+// Smartos on You by their routes (§5): from the person's own side, on
+// their own saved things: grouped under a name, a part labelled and made
+// the main one, ungrouped.
+func TestYouSmartoRoutes(t *testing.T) {
+	w := newYouPayWorld(t)
+	tolu, _ := phoneIn(t, w.world, w.sms, "+2348031119051", appDevice(uuid.NewString()))
+	tolu.must(201, "POST", "/v1/me/saved", map[string]any{"name": "chidi", "title": "Chidi", "bank_name": "GTBank", "account_number": "0123456789"})
+	g := tolu.must(201, "POST", "/v1/me/saved/group", map[string]any{"name": "chidi", "saved": map[string]any{"title": "Chidi", "bank_name": "OPay", "account_number": "2222225485"}})
+	smart := g["saved"].(map[string]any)
+	parts := smart["parts"].([]any)
+	if smart["kind"] != "smart" || len(parts) != 2 {
+		t.Fatalf("grouped: %v", g)
+	}
+	var in []map[string]any
+	for _, p := range parts {
+		pm := p.(map[string]any)
+		in = append(in, map[string]any{"id": pm["id"], "label": map[bool]string{true: "Work", false: "Home"}[pm["label"] == "Opay"], "main": pm["label"] == "Opay"})
+	}
+	set := tolu.must(200, "PUT", "/v1/me/saved/"+smart["id"].(string)+"/parts", map[string]any{"parts": in})["saved"].(map[string]any)
+	labels := map[string]bool{}
+	for _, p := range set["parts"].([]any) {
+		pm := p.(map[string]any)
+		labels[fmt.Sprint(pm["label"], " ", pm["main"])] = true
+	}
+	if !labels["Work true"] || !labels["Home false"] {
+		t.Fatalf("labelled: %v", set)
+	}
+	tolu.must(204, "POST", "/v1/me/saved/"+smart["id"].(string)+"/ungroup", map[string]any{})
+	if l := tolu.must(200, "GET", "/v1/me/saved", nil); strings.Contains(stringOf(l), "kind:smart") {
+		t.Fatalf("ungrouped: %v", l)
+	}
+	// Another person's Smarto is not theirs to change.
+	ola, _ := phoneIn(t, w.world, w.sms, "+2348031119052", appDevice(uuid.NewString()))
+	ola.must(201, "POST", "/v1/me/saved", map[string]any{"name": "xavi", "title": "X", "bank_name": "GTBank", "account_number": "0123456788"})
+	og := ola.must(201, "POST", "/v1/me/saved/group", map[string]any{"name": "xavi", "saved": map[string]any{"title": "X", "bank_name": "OPay", "account_number": "2222225486"}})
+	if st, _ := tolu.do("POST", "/v1/me/saved/"+og["saved"].(map[string]any)["id"].(string)+"/ungroup", map[string]any{}); st != 404 {
+		t.Fatalf("another's Smarto: %d", st)
+	}
+}

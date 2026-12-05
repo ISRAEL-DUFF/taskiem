@@ -102,11 +102,11 @@ and for the same person in a business session.
 
 | Area | Routes (the business handler they run) |
 | --- | --- |
-| Wallet | `GET /v1/me/wallet` (none yet: what opening asks; or balance, account number, bank, name, tier and its limits); `POST /v1/me/wallet` `{email, bvn}`; `GET /v1/me/wallet/banks`; `POST /v1/me/wallet/withdraw` `{amount_kobo, pin? \| passkey?}` (to the person's one bank account, Your bank account; no `saved_id`); `GET /v1/me/wallet/withdrawals/{run}` |
+| Wallet | `GET /v1/me/wallet` (none yet: what opening asks; or balance, account number, bank, name, tier and its limits); `POST /v1/me/wallet` `{email, bvn}`; `GET /v1/me/wallet/banks`; `POST /v1/me/wallet/withdraw` `{amount_kobo, pin? \| passkey? \| fingerprint?}` (to the person's one bank account, Your bank account; no `saved_id`); `POST /v1/me/wallet/withdraw/fingerprint` `{amount_kobo, key_id}` (phase 2); `GET /v1/me/wallet/withdrawals/{run}`; `POST /v1/me/wallet/step-up/options` `{operation, target?}` (`money.pay` with `payment:<id>` for a payment, phase 2) |
 | Transactions | `GET /v1/me/transactions` (as `/v1/money/entries?movements=true`, its filters and totals), `GET /v1/me/transactions/{id}`, `GET /v1/me/statement?format=pdf\|csv&from&to` |
-| Send | `GET/POST /v1/me/payments`, `GET /v1/me/payments/{id}`, `…/confirm`, `…/fingerprint`, `…/fingerprint/confirm`, `…/cancel`, `…/again`, `…/choices`, `…/change`, `…/receipt`, `…/receipt/pdf`, `…/share`; `GET /v1/me/payments/banks`, `POST /v1/me/payments/name-check`, `POST /v1/me/payments/read`, `GET /v1/me/payments/balance` |
-| Bills | `GET /v1/me/bills/billers`, `…/billers/{id}/products`, `POST /v1/me/bills/validate`, `POST /v1/me/bills/purchases` |
-| Taskiem chat | `GET/POST /v1/me/taskiem-chat`, its replies, menus, actions, and its live stream |
+| Send | `GET/POST /v1/me/payments` (POST takes an `Idempotency-Key`), `GET /v1/me/payments/{id}`, `…/confirm`, `…/fingerprint`, `…/fingerprint/confirm`, `…/cancel`, `…/again`, `…/choices`, `…/change`, `…/receipt`, `…/receipt/pdf`, `…/share`; `GET /v1/me/payments/banks`, `POST /v1/me/payments/name-check`, `POST /v1/me/payments/read`, `GET /v1/me/payments/balance` |
+| Bills | `GET /v1/me/bills/billers`, `…/billers/{id}/products`, `POST /v1/me/bills/validate`, `POST /v1/me/bills/purchases` (with an `Idempotency-Key`; confirmed, cancelled and tried again as a payment on You) |
+| Taskiem chat | `GET/POST /v1/me/taskiem-chat` (a reply is `{reply, text}`), `POST /v1/me/taskiem-chat/menus/{id}/close`, `GET /v1/me/chat/actions`, `…/{id}/choices`, `POST /v1/me/chat/actions/{id}/run`, and its live stream `GET /v1/me/taskiem-chat/stream` |
 | Smartos | `POST /v1/me/saved/group`, `/v1/me/saved/{id}/parts…`, ungroup, label, main (the business's Smarto handlers, for Mine) |
 | Settings | `/v1/me/fingerprint…` (now allowed on You); `GET/PUT /v1/me/pay-limit` (the person's own daily limit) |
 
@@ -466,3 +466,183 @@ limit; opening finished and limited; deletion closing the wallet; money
 in turned off, and told whatever); `TestReceiptOpensTheTokenOnly`;
 `TestElectricityTokenIsATokenInEveryLanguage`; web
 `src/ops/Pages.test.ts`.
+
+## As built: phase 2 (5 December 2026)
+
+Server only: paying, bills, wallet to wallet, the Taskiem chat and
+Smartos on You. Migration `00990_personal_money_pay.sql`.
+
+### Send and bills (`api/you_pay.go`)
+
+The business's payment and purchase handlers, mounted under `/v1/me/`
+through `asYou`, so `/v1/me/payments` is always the person's own money,
+from their own session or a business one, and a business's
+`/v1/payments` stays the business's. Every route but `GET
+/v1/me/payments` needs the wallet open (409 `no_wallet`); all are on the
+personal allow-list.
+
+| Route | What |
+| --- | --- |
+| `GET /v1/me/payments` | `{payments: [Payment]}`, as `/v1/payments` |
+| `POST /v1/me/payments` | as `/v1/payments`: `saved_id` or `payee` (`@name`, `payee_words` for a Smarto's part) of the person's own saved things, or `account_number` and `bank_name` (named by the bank); `amount_kobo`, `purpose`, `purpose_note`, `note`, `send_receipt`, `where`. 201 `{payment}`; with an `Idempotency-Key`, the same request again 200 `{payment}` (the one it made), another request 409 `key_reused`. 400 `payee` for `rider_id`, `staff_id` or `order_reference`; 409 `tier_limit`, `over_daily_limit`, `short`, `name_not_checked`, `which_account`; 400 `no_account` |
+| `GET /v1/me/payments/{id}`, `…/choices`, `POST …/change`, `…/cancel`, `…/again`, `GET …/receipt`, `…/receipt/pdf`, `POST …/share` | as the business's. A receipt is "Sent with Taskiem by <the person's name>" and always has its `url` for the person paid |
+| `POST /v1/me/payments/{id}/confirm` | `{pin}`, `{passkey}` (from `POST /v1/me/wallet/step-up/options {operation: "money.pay", target: "payment:<id>"}`; 404 for a payment not the person's), `again`, `send_receipt`. 202 `{payment}`; asked again of one the person confirmed, 200 `{payment, already: true}`, nothing sent again. 403 `step_up` (`methods`, `pin_limit_kobo`, `pin_why`), `pin_limit`, `pin_wrong`, `pin_locked`, `no_pin`, `passkey`; 409 `tier_limit`, `over_daily_limit`, `pay_again`, `not_prepared`, `account_changed`; 401 second proof on a device not proved |
+| `POST /v1/me/payments/{id}/fingerprint`, `…/fingerprint/confirm` | as the business's, within ₦500,000 a payment (403 `fingerprint_limit`); confirm asked again 200 `already` |
+| `GET /v1/me/payments/banks`, `…/balance`; `POST …/name-check`, `…/read` | as the business's, on the person's wallet |
+| `GET /v1/me/bills/billers`, `…/billers/{id}/products`; `POST /v1/me/bills/validate` | as the business's |
+| `POST /v1/me/bills/purchases` | as `/v1/bills/purchases`; `saved_id` and `payee` are the person's own saved things; `Idempotency-Key` as a payment's. Confirmed, cancelled, tried again through `/v1/me/payments/{id}/…` |
+
+- **One owner, no approvals.** The money space's principal is its owner,
+  so no owner's OK and no staff limit is ever asked (`confirmCheckTx`
+  asks none of an owner). A saved payee is always the person's own
+  (Mine): `preparePayment` sets `mine` in a money space, and bills read
+  the person's saved things there (`billPayeeOf`). A payment to a saved
+  thing is therefore `personal: true` on You; it still has its receipt
+  link (on You there is nobody to keep it from).
+- **Limits.** `youSpentTodayTx` now counts withdrawals (as phase 1),
+  payments and purchases together: confirmed, sending, waiting, paid or
+  unknown; failed, refused, cancelled or sent back not. The person's own
+  daily limit counts all of it. The wallet's tier (TIER_1: ₦50,000) holds
+  for every payment, and for the day for what went by bank (payouts,
+  bills, withdrawals). **Decided differently:** a payment wallet to
+  wallet is held to the tier's limit a payment but not its day, since
+  iswallet's daily limit is for bank payouts only (`docs/integrations/
+  iswallet.md`: "Wallet-to-wallet transfers are bound by the
+  per-transaction limit only"); it still counts in the person's own
+  limit. `youPayFitsTx` checks as a payment or purchase is prepared (so
+  the card never offers what cannot go) and again in `confirmCheckTx`
+  under the money space's `payments:` lock, which a withdrawal now takes
+  too (after `pin-pay:` and `fingerprint-pay:`, the order the payments
+  take them), so a payment and a withdrawal at once cannot both fit.
+  The PIN's caps are shared with every business as before
+  (`taskiem_pin_paid_today`); the fingerprint's too.
+- **iswallet's refusals in plain words.** A payment from a money space
+  that failed at iswallet with `LIMIT_EXCEEDED` (or
+  `INSUFFICIENT_FUNDS`) has its reason in the person's words ("Your
+  wallet's limit for today is reached: nothing left your wallet."),
+  read from its run's failed step when it ends (`youPayFailedWordsTx`);
+  a business's payments are left as they were.
+- **Keys.** A payment's or purchase's `Idempotency-Key` is kept on it
+  (`payments.request_key`, `request_sum`: a hash of what was asked;
+  unique per money space). Looked up first; a request racing another
+  with the same key lets its own prepared payment go (`cancelled`,
+  "Asked for twice") and answers the first one. Confirming needs no key:
+  the payment is its own, and a confirm asked again answers it as it
+  stands.
+- **Who is told.** A money space has no riders or staff, so nobody is
+  told in a chat (`may_tell` false); Send them a receipt and Share stay.
+  The diary line, and the card a chat payment was prepared on, are in
+  the person's Taskiem chat on You; a payment from that chat is not told
+  again on WhatsApp, Telegram or Slack (`chatPayResultTx` skips a money
+  space).
+- **Membership checks.** `payments@1 check` (the run's owner's OK) now
+  counts the person whose money space it is as its owner; on You no OK
+  is ever asked, so it is a guard only. `payments_after.go`'s membership
+  check is about a staff member paid (the payee), which a money space
+  never has: left as it is. `factorsOf` reads the person's own row in
+  their person scope, as a money space has no members (it answered 404
+  for a confirm with no proof).
+
+### Wallet to wallet
+
+- A person's wallet number joins `wallet_accounts` when it is issued
+  (`issueAccountNumber` keeps every wallet's now), and a wallet opened in
+  phase 1 joins when its person next reads `GET /v1/me/wallet`. It is
+  kept only as a key of its bank's code and its number (sha256), read
+  only by `taskiem_wallet_for_account` to route a payment typed or saved
+  to it: never listed, searched or named.
+- Paying any Taskiem wallet's number (a person's or a business's), from
+  You or from a business, goes wallet to wallet: free (`fee_quote_kobo`
+  0), at once, `route: wallet`.
+- **The wallet paid has its own line** (`walletPaidIn`, as the payment
+  ends paid): money in (`account_credit`, settled, reference
+  `transfer:<the transfer's id>`, the payer by name) in its holder's money
+  log, found by `taskiem_wallet_tenant(wallet)` (00990: an active
+  tenant's id only, never the asker's). So a person sees it in
+  Transactions and is pushed "₦15,000 came in from Tolu Ade"; a business
+  paid wallet to wallet by another business now has the line too, where
+  before it had none. Built this way, not from iswallet's
+  `wallet.transfer.completed`, whose body Taskiem has not seen.
+
+### The Taskiem chat on You (`api/you_chat.go`)
+
+`GET/POST /v1/me/taskiem-chat`, `POST /v1/me/taskiem-chat/menus/{id}/close`,
+`GET /v1/me/chat/actions`, `…/{id}/choices`, `POST /v1/me/chat/actions/{id}/run`
+and `GET /v1/me/taskiem-chat/stream` (server-sent events, `taskiem` events
+only): the business's handlers through `asYou(create)`, so the money space
+is made the first time the chat is used, with no wallet. Not built: files
+(voice notes, photos) in it.
+
+- Every message is read by `converseYou` and `waYouCommand`, never by a
+  business's: `waCommand` hands a chat on You to it, so menus, forms and
+  the understanding engine land there too. Its principal holds
+  `money.pay` alone, so what is saved in words is the person's own
+  (Mine), and nothing is read from or saved to a business.
+- It reads: cancel; a save offered; a forwarded account; the menus
+  (only `pay.person`, `pay.account`, `saved.add`, `saved.ask`,
+  `saved.remind`, `saved.reminders` on You: `mayAct`); questions about
+  saved things; a Smarto's pick and a saved thing's pick; the Smarto
+  words (group, add, remove, main, label, ungroup), a saved thing by its
+  name, save words, reminders; send, transfer, airtime, data,
+  electricity and TV; "balance" and "my account number" (the wallet's,
+  or "Open your Taskiem wallet first"); "where is my order?" (Orders on
+  You); help and a topic's words (its menu); the language.
+- A business's command (a recognised intent of a business, or its
+  English words: a sale, stock, invoices, cash in or out, staff,
+  invitations, riders, customers, suppliers, the shop, tables, payroll)
+  is answered "That is for a business. Start something to have one."
+  with a Start something button (`you:start`), which answers with Start
+  something's link. Messages: `you.chat.*`, `button.start_something`
+  (drafts in Hausa, Igbo, Yoruba and Pidgin).
+
+### Smartos on You
+
+`POST /v1/me/saved/group`, `PUT /v1/me/saved/{id}/parts` (labels and the
+main one) and `POST /v1/me/saved/{id}/ungroup` existed for a business
+session; they are on the personal allow-list now. No new routes.
+
+### The fingerprint confirms a withdrawal
+
+`POST /v1/me/wallet/withdraw/fingerprint {amount_kobo, key_id}` with the
+withdrawal's `Idempotency-Key` (400 `key_needed`) answers `{challenge,
+expires_in, limit_kobo}`: words bound to that withdrawal (its money space
+and key) and its amount, for the phone's key to sign, once, for two
+minutes. `POST /v1/me/wallet/withdraw` takes `fingerprint: {key_id,
+challenge, signature}` with the same key: 403 `fingerprint_limit` (₦500,000
+a time, ₦1,000,000 a day, counted with fingerprint payments in every
+business: `taskiem_fingerprint_paid_today` adds withdrawals, 00990),
+`fingerprint_expired`, `fingerprint_wrong` (audited); 400 `fingerprint`.
+Its `step_up` answer lists `fingerprint` for a person with a phone that
+has it on, with `fingerprint_limit_kobo`.
+
+### The stand-in iswallet
+
+`iswallettest` now pays bank accounts (`POST /v1/outflows`, confirmed at
+once with `PayoutFeeKobo`, or refused with `RefuseNextPayout(code)`),
+moves money between wallets (`POST /v1/transfers`), names accounts by
+`Names`, opens wallets at `Tier`, and lists Wema Bank and OPay among its
+banks.
+
+### Tests
+
+`api/you_pay_test.go`: `TestYouSend` (before a wallet; to a saved account
+of the person's own once per key; a business's payees refused; by PIN,
+paid from the wallet; confirmed again; the receipt in the person's name
+with its link, its PDF, shared; to an account number, named by the bank;
+cancelled; `LIMIT_EXCEEDED` in plain words, tried again; nothing told on
+a chat app), `TestYouConfirmAndLimits` (the fingerprint within its cap;
+the PIN's cap and its day shared with a business; a purchase and a
+withdrawal counted with payments; the own limit as prepared and as
+confirmed; the tier a payment and a day; a withdrawal over the tier's
+day; a withdrawal by fingerprint, bound to its key and amount, counted in
+the fingerprint's day; a business owner's passkey from their business
+session; the business's payments its own; another person reaches
+nothing), `TestYouWalletToWallet` (person to person, business to person,
+person to business: free, at once, both logs, Transactions; another bank
+by bank; the number kept hashed), `TestYouBills` (each kind from the API,
+to a number and to a saved person, the token on the receipt, once per
+key; from words; a pending purchase's event routed to the money space),
+`TestYouTaskiemChat` (no wallet; the card, Change, paid, its line; an
+account number; balance; the account number; business commands and Start
+something; Orders; Smarto words and a question, saved as Mine; the menus;
+the stream; nobody else's), `TestYouSmartoRoutes`.
