@@ -32,6 +32,7 @@ class _Server {
   final sent = <String>[];
   final states = <String, String>{};
   final words = <String, String>{};
+  final lines = <String, String>{};
   final posts = <String>[];
   final puts = <Map<String, dynamic>>[];
   Map<String, dynamic> settings = {
@@ -48,7 +49,7 @@ class _Server {
     'said_at': '2026-11-02T10:00:00Z',
     'state': states[id] ?? 'received',
     'words': words[id] ?? '',
-    'line': states[id] == 'recorded' ? 'Sale recorded: ${words[id]}' : '',
+    'line': lines[id] ?? (states[id] == 'recorded' ? 'Sale recorded: ${words[id]}' : ''),
     'reason': states[id] == 'unsorted' ? 'No amount heard' : '',
     'where': 'today',
     'seconds': 3,
@@ -79,7 +80,7 @@ class _Server {
           ? ids
           : [
               for (final id in sent.reversed)
-                if (u.queryParameters['tab'] != 'to_sort' || states[id] == 'unsorted') id,
+                if (u.queryParameters['tab'] != 'to_sort' || states[id] == 'unsorted' || states[id] == 'held') id,
             ];
       return _json({'commands': [for (final id in list) cmd(id)], 'to_sort': states.values.where((s) => s == 'unsorted').length});
     }
@@ -98,10 +99,22 @@ class _Server {
       posts.add('${u.path.split('/')[4]} delete');
       return http.Response('', 204);
     }
+    if (req.method == 'POST' && u.path == '/v1/voice/commands/send') {
+      final ids = ((jsonDecode(req.body) as Map)['ids'] as List).cast<String>();
+      posts.add('send ${ids.join(',')}');
+      for (final id in ids) {
+        states[id] = 'sent';
+      }
+      return _json({'results': [for (final id in ids) {'id': id, 'sent': true, 'command': cmd(id)}], 'sent': ids.length});
+    }
     if (req.method == 'POST' && u.path.startsWith('/v1/voice/commands/')) {
       final parts = u.path.split('/');
       posts.add('${parts[4]} ${parts[5]}');
-      states[parts[4]] = parts[5] == 'nothing' ? 'nothing' : 'recorded';
+      states[parts[4]] = switch (parts[5]) {
+        'nothing' => 'nothing',
+        'undo' => 'undone',
+        _ => 'recorded',
+      };
       return _json(cmd(parts[4]));
     }
     return _json({'error': 'not here'}, 404);
@@ -334,4 +347,119 @@ void main() {
     await looks(t, 'voice-sale');
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a sale made by voice: Undo, asked first', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '33333333-3333-4333-8333-333333333333';
+    final c = VoiceCommand({...s.cmd(id), 'state': 'recorded', 'words': 'sold two rice 9000', 'line': 'Sale recorded: 2 rice, ₦9,000', 'made_kind': 'sale', 'made_id': 'x1', 'can_undo': true});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c)));
+    await t.pumpAndSettle();
+    await looks(t, 'voice-undo');
+    await t.tap(find.text('Undo this sale'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('its stock goes back'), findsOneWidget);
+    await t.tap(find.text('Undo').last);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['$id undo']);
+    expect(find.text('Undone'), findsWidgets);
+    expect(find.text('Undo this sale'), findsNothing);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('not understood: Fill it in opens its place; I filled it in sorts it', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '44444444-4444-4444-8444-444444444444';
+    final opened = <String>[];
+    final c = VoiceCommand({...s.cmd(id), 'state': 'unsorted', 'words': 'pay Musa', 'reason': 'Over this month\'s voice: play it and fill it in', 'action': 'pay.person'});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c, onOpenPath: opened.add)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Fill it in'));
+    expect(opened, ['/payments']);
+    await t.tap(find.text('I filled it in'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['$id filled']);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('an invoice made and held: made, only its message waits', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '55555555-5555-4555-8555-555555555555';
+    final c = VoiceCommand({
+      ...s.cmd(id),
+      'state': 'held',
+      'words': 'invoice Kemi 18,500',
+      'line': 'Invoice INV-0012, Kemi Adeyemi, ₦18,500: made, not sent',
+      'made_kind': 'invoice',
+      'made_id': 'inv1',
+      'can_undo': true,
+    });
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c)));
+    await t.pumpAndSettle();
+    expect(find.text('Made, waiting to be sent'), findsOneWidget);
+    expect(find.textContaining('only its message waits'), findsOneWidget);
+    expect(find.text('Undo this invoice'), findsOneWidget);
+    await looks(t, 'voice-held-made');
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('Send the messages: the held ones, each checked, sent at once', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final page = _HeldList(s);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(page.ids.length, 3);
+    await t.tap(find.text('Send the messages (3)'));
+    await t.pumpAndSettle();
+    await looks(t, 'voice-send-all');
+    await t.tap(find.text('Invoice to Bola, ₦2,000'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send 2'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['send ${page.ids[2]},${page.ids[0]}'], reason: 'newest first, as listed');
+    expect(find.text('2 messages sent'), findsOneWidget);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('Settings › Voice: the month\'s minutes of the plan\'s, and used up', (t) async {
+    final s = _Server();
+    s.settings = {...s.settings, 'month': {'seconds': 18000, 'commands': 900, 'people': 4, 'limit_minutes': 300}};
+    final a = _auth(s);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceSettingsPage(auth: a)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('300 of 300'), findsOneWidget);
+    expect(find.text('This month\'s voice is used up'), findsOneWidget);
+    await looks(t, 'voice-settings-over');
+    await t.pumpWidget(const SizedBox());
+  });
+}
+
+/// Three held messages in the stand-in's To sort.
+class _HeldList {
+  _HeldList(_Server s) {
+    for (final (i, who) in [(1, 'Ada'), (2, 'Bola'), (3, 'Chidi')]) {
+      final id = '6666666$i-6666-4666-8666-666666666666';
+      ids.add(id);
+      s.sent.add(id);
+      s.states[id] = 'held';
+      s.words[id] = 'invoice $who';
+      s.lines[id] = 'Invoice to $who, ₦$i,000';
+    }
+  }
+  final ids = <String>[];
 }

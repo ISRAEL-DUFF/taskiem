@@ -69,7 +69,7 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();
   await expect(page.getByTestId("voice-mic-top")).toHaveCount(0);
   await page.getByTestId("voice-on").getByLabel("Use your voice").check();
-  await expect(page.getByTestId("voice-minutes")).toHaveText("0");
+  await expect(page.getByTestId("voice-minutes")).toHaveText("0 of 300");
   await axeBoth(page, "Settings › Voice");
 
   // What was said is sent, then read: the quiet line says what was done.
@@ -77,14 +77,30 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   const waiting = "0192e2e0-0000-7000-8000-00000000a0a2";
   const read = new Map<string, Record<string, unknown>>();
   read.set(waiting, command({ id: waiting, state: "waiting", words: "sold one cake 90 thousand", reason: "A big figure: check it first", line: "Sale: 1 Cake, ₦90,000 cash" }));
+  const heldIds = ["0192e2e0-0000-7000-8000-00000000c0c1", "0192e2e0-0000-7000-8000-00000000c0c2"];
+  heldIds.forEach((id, i) =>
+    read.set(id, command({ id, state: "held", words: `invoice acme ${i + 2}0k`, reason: "Not sent yet: Send, or Don't send", line: `Invoice INV-000${i + 1}, Acme Ltd, ₦${i + 2}0,000: made, not sent`, made_kind: "invoice", made_id: `0192e2e0-0000-7000-8000-00000000d0d${i}`, can_undo: true })),
+  );
+  const toSortOf = (c: Record<string, unknown>) => c.state === "waiting" || c.state === "held";
   await page.route("**/v1/voice/commands**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (req.method() === "POST" && url.pathname === "/v1/voice/commands") {
       const id = /name="id"\r\n\r\n([^\r]+)/.exec(req.postDataBuffer()?.toString("latin1") ?? "")?.[1] ?? "";
       sent.push(id);
-      read.set(id, command({ id, words: "sold two bread cash", line: "Sale recorded: 2 Bread, ₦1,000 cash", made_kind: "sale", made_id: "0192e2e0-0000-7000-8000-00000000b0b1" }));
+      read.set(id, command({ id, words: "sold two bread cash", line: "Sale recorded: 2 Bread, ₦1,000 cash", made_kind: "sale", made_id: "0192e2e0-0000-7000-8000-00000000b0b1", can_undo: true }));
       return route.fulfill({ status: 202, json: { id, state: "received" } });
+    }
+    if (req.method() === "POST" && url.pathname === "/v1/voice/commands/send") {
+      const ids = (req.postDataJSON() as { ids: string[] }).ids;
+      for (const id of ids) read.set(id, { ...read.get(id), state: "sent", reason: "", can_undo: false });
+      return route.fulfill({ json: { sent: ids.length, results: ids.map((id) => ({ id, sent: true })) } });
+    }
+    if (req.method() === "POST" && url.pathname.endsWith("/undo")) {
+      const id = url.pathname.split("/")[4] ?? "";
+      const done = { ...read.get(id), state: "undone", can_undo: false };
+      read.set(id, done);
+      return route.fulfill({ json: done });
     }
     if (req.method() === "POST" && url.pathname.endsWith("/send")) {
       const done = { ...read.get(waiting), state: "recorded", reason: "" };
@@ -93,9 +109,10 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
     }
     const ids = url.searchParams.get("ids");
     const all = [...read.values()];
-    const list = ids ? all.filter((c) => ids.split(",").includes(String(c.id))) : url.searchParams.get("tab") === "to_sort" ? all.filter((c) => c.state === "waiting") : all;
-    const toSort = all.filter((c) => c.state === "waiting").length;
-    return route.fulfill({ json: { commands: list, to_sort: toSort, to_sort_by: toSort ? { waiting: toSort } : {}, sales_by_voice_today: 1 } });
+    if (url.searchParams.get("made")) return route.fulfill({ json: { commands: [], to_sort: 0, to_sort_by: {} } });
+    const list = ids ? all.filter((c) => ids.split(",").includes(String(c.id))) : url.searchParams.get("tab") === "to_sort" ? all.filter(toSortOf) : all;
+    const by = { waiting: all.filter((c) => c.state === "waiting").length, held: all.filter((c) => c.state === "held").length };
+    return route.fulfill({ json: { commands: list, to_sort: by.waiting + by.held, to_sort_by: by, sales_by_voice_today: 1 } });
   });
 
   await page.goto("/home");
@@ -113,13 +130,27 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Recorded" })).toBeVisible();
   await expect(page.getByTestId("voice-command")).toContainText("“sold two bread cash”");
   await expect(page.getByRole("link", { name: "See what it recorded" })).toHaveAttribute("href", "/storefront/stock");
+  // Undo: said first, then done; the command stays, Undone.
+  await page.getByRole("button", { name: "Undo this sale" }).click();
+  await expect(page.getByRole("dialog")).toContainText("its stock goes back");
+  await page.getByRole("dialog").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("heading", { name: "Undone" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo this sale" })).toHaveCount(0);
 
-  // The list: what waits first, in words.
+  // The list: what waits first, in words; the held messages sent at once.
   await page.getByRole("link", { name: "Back to Voice commands" }).click();
-  await expect(page.getByRole("button", { name: "To sort (1)" })).toBeVisible();
-  await expect(page.getByTestId("voice-sort-words")).toHaveText("1 waiting for a tap");
+  await expect(page.getByRole("button", { name: "To sort (3)" })).toBeVisible();
+  await expect(page.getByTestId("voice-sort-words")).toHaveText("2 messages · 1 waiting for a tap");
   await axeBoth(page, "Voice commands");
-  await page.getByTestId("voice-row").first().click();
+  await page.getByRole("button", { name: "Send the messages (2)" }).click();
+  const sendAll = page.getByRole("dialog", { name: "Send the messages" });
+  await expect(sendAll.getByRole("checkbox")).toHaveCount(2);
+  await axeBoth(page, "Send the messages");
+  await sendAll.getByRole("checkbox").first().uncheck();
+  await sendAll.getByRole("button", { name: "Send 1" }).click();
+  await expect(page.getByRole("button", { name: "To sort (2)" })).toBeVisible();
+  await expect(page.getByTestId("voice-sort-words")).toHaveText("1 message · 1 waiting for a tap");
+  await page.getByTestId("voice-row").filter({ hasText: "cake" }).click();
   await expect(page.getByRole("heading", { name: "Waiting for your tap" })).toBeVisible();
   await expect(page.getByTestId("voice-reason")).toContainText("A big figure: check it first");
   await axeBoth(page, "a voice command waiting for a tap");

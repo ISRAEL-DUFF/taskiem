@@ -3015,6 +3015,8 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .voice-command { display: flex; flex-direction: column; gap: 8px; }
 .voice-command audio { width: 100%; }
 .voice-command .voice-heard-label { font-size: 13px; font-weight: 500; color: var(--muted); margin: 8px 0 0; }
-.voice-command .voice-heard { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+.voice-command .voice-heard, .voice-origin .voice-heard { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+.voice-origin { display: grid; gap: 8px; }
+.voice-origin p { margin: 0; }
 .voice-command .voice-acts { flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
 .notice.warn { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }

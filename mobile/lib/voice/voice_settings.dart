@@ -18,6 +18,9 @@ import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
+import '../kit/icon.dart';
+import '../kit/look.dart';
+import '../theme/look.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 
 const voiceSettingsApi = '/v1/voice/settings';
@@ -104,6 +107,8 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
     final own = s?['big_figure_kobo'] == null ? null : _int(s?['big_figure_kobo']);
     final month = (s?['month'] as Map?)?.cast<String, dynamic>() ?? const {};
     final minutes = (_int(month['seconds']) / 60).ceil();
+    final limit = _int(month['limit_minutes']);
+    final over = limit > 0 && _int(month['seconds']) >= limit * 60;
     final edit = _manages && !_busy;
     return TkPageScreen(
       title: 'Voice',
@@ -167,11 +172,19 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                   _int(month['people']) == 1 ? '1 person' : '${_int(month['people'])} people',
                 ].join(' · '),
                 icon: 'b-mic',
-                amount: '$minutes',
+                amount: limit > 0 ? '$minutes of $limit' : '$minutes',
                 chevron: false,
               ),
             ],
           ),
+          if (over)
+            TkCallout(
+              leading: TkIcon('b-alert', size: 20, color: TkLook.of(context).orangeInk),
+              title: 'This month\'s voice is used up',
+              sub: 'What is said is still kept, in To sort, to play and fill in by hand. More minutes come with a bigger plan.',
+              subLines: 3,
+              color: TkLook.of(context).orange,
+            ),
         ],
       ],
     );

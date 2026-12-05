@@ -163,7 +163,7 @@ func staffFiguresTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, peri
 
 	// Sales they recorded, by how they were paid.
 	rows, err = tx.Query(ctx, `SELECT paid_how, count(*), COALESCE(sum(amount_kobo), 0) FROM stock_sales
-		WHERE tenant_id = $1 AND actor = $2 AND sold_at >= $3 AND sold_at < $4 GROUP BY paid_how`, tenant, user.String(), from, end)
+		WHERE tenant_id = $1 AND actor = $2 AND sold_at >= $3 AND sold_at < $4 AND undone_at IS NULL GROUP BY paid_how`, tenant, user.String(), from, end)
 	if err != nil {
 		return f, err
 	}

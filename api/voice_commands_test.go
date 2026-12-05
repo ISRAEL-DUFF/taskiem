@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/voice"
 )
 
@@ -58,6 +60,8 @@ func TestVoiceCommands(t *testing.T) {
 	ctx := context.Background()
 	w := newWATablesWorld(t)
 	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
 	withStock(w.world)
 	owner := w.tenant(t, "Ada's Kitchen", "ada@voice.test")
 
@@ -204,6 +208,36 @@ func TestVoiceCommands(t *testing.T) {
 		t.Errorf("sales by voice today: %v", byRecord["sales_by_voice_today"])
 	}
 
+	// Undo: the sale is marked undone, its stock goes back and its takings
+	// are reversed; it is in no day's sales. Undone once only.
+	breadCount := func() int64 {
+		t.Helper()
+		var n int64
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count FROM stock_items WHERE name = 'Bread'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if sv["can_undo"] != true || breadCount() != 38 {
+		t.Fatalf("before undo: %v, %d bread", sv, breadCount())
+	}
+	if u := owner.must(200, "POST", "/v1/voice/commands/"+sale.String()+"/undo", nil); u["state"] != "undone" || u["can_undo"] != false || u["has_recording"] != true {
+		t.Fatalf("undone: %v", u)
+	}
+	if n := breadCount(); n != 40 {
+		t.Errorf("stock after undo: %d", n)
+	}
+	var reversed int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM money_entries WHERE status = 'reversed' AND corrects IS NOT NULL AND reference LIKE 'sale:%'`).Scan(&reversed); err != nil || reversed != 1 {
+		t.Errorf("takings reversed: %d %v", reversed, err)
+	}
+	if got := owner.must(200, "GET", "/v1/stock/sales", nil)["sales"].([]any); len(got) != 0 {
+		t.Errorf("an undone sale in the day's sales: %v", got)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+sale.String()+"/undo", nil)
+	// Nothing made: nothing to undo.
+	owner.must(409, "POST", "/v1/voice/commands/"+empty.String()+"/undo", nil)
+
 	// Record at once off: a sale waits for a tap; To sort says what waits.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "at_once": false, "keep_days": 90})
 	tap := uuid.New()
@@ -245,6 +279,110 @@ func TestVoiceCommands(t *testing.T) {
 		t.Errorf("a script: %d", code)
 	}
 
+	// An invoice said: made at once, its sending held (D12); Send sends that
+	// invoice; another one held is undone (voided, never sent).
+	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "acme", "title": "Acme Ltd", "kind": "person", "details": map[string]any{"email": "pay@acme.ng"}})
+	invoices := func(status string) int {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM customer_invoices WHERE tenant_id = $1 AND coalesce(CASE WHEN voided_at IS NOT NULL THEN 'void' END, status) = $2`, tenantID(t, owner), status).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	held := uuid.New()
+	owner.voiceSay(t, held, recording(40, "invoice @acme 25k for the October job"), time.Now())
+	hv := owner.voiceEnded(t, held)
+	if hv["state"] != "held" || hv["made_kind"] != "invoice" || !strings.Contains(hv["line"].(string), "made, not sent") || hv["can_undo"] != true {
+		t.Fatalf("held invoice: %v", hv)
+	}
+	if n := invoices("draft"); n != 1 {
+		t.Fatalf("invoices made before Send: %d", n)
+	}
+	held2 := uuid.New()
+	owner.voiceSay(t, held2, recording(41, "invoice @acme 30k for the November job"), time.Now())
+	if v := owner.voiceEnded(t, held2); v["state"] != "held" {
+		t.Fatalf("second held: %v", v)
+	}
+	all := owner.must(200, "POST", "/v1/voice/commands/send", map[string]any{"ids": []string{held.String()}})
+	if all["sent"].(float64) != 1 {
+		t.Fatalf("send all: %v", all)
+	}
+	if v := owner.voiceEnded(t, held); v["state"] != "sent" || v["can_undo"] != false {
+		t.Fatalf("sent: %v", v)
+	}
+	if n := invoices("sent"); n != 1 {
+		t.Errorf("invoices sent: %d", n)
+	}
+	if u := owner.must(200, "POST", "/v1/voice/commands/"+held2.String()+"/undo", nil); u["state"] != "undone" {
+		t.Fatalf("held undone: %v", u)
+	}
+	if n := invoices("draft"); n != 0 {
+		t.Errorf("an undone invoice still open: %d", n)
+	}
+
+	// Over the business's month (the plan's minutes): kept, not read, to
+	// fill in by hand; Fill it in done takes it out of To sort.
+	tenant := tenantID(t, owner)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": 1}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET seconds = 59 WHERE id = $1`, spent); err != nil {
+		t.Fatal(err)
+	}
+	overID := uuid.New()
+	if code, got := owner.voiceSay(t, overID, recording(50, "spent 1k on soap"), time.Now()); code != 202 || got["state"] != "unsorted" || !strings.Contains(got["reason"].(string), "this month's voice") {
+		t.Fatalf("over the month: %d %v", code, got)
+	}
+	if s := owner.must(200, "GET", "/v1/voice/settings", nil); s["month"].(map[string]any)["limit_minutes"].(float64) != 1 {
+		t.Errorf("month's limit: %v", s["month"])
+	}
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+overID.String()+"/filled", nil); v["state"] != "recorded" || v["line"] != "Filled in by hand" {
+		t.Fatalf("filled: %v", v)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+overID.String()+"/filled", nil)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": nil}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+
+	// The evening notice, after closing (the test's clock is past it or
+	// not: moved to tomorrow 23:00 Lagos), and the warning before a
+	// recording to sort is deleted; each once.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() + interval '3 days' WHERE id = $1`, held2); err != nil {
+		t.Fatal(err)
+	}
+	stuck := uuid.New()
+	owner.voiceSay(t, stuck, recording(60, "zzkq again"), time.Now())
+	if v := owner.voiceEnded(t, stuck); v["state"] != "unsorted" {
+		t.Fatalf("stuck: %v", v)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() + interval '3 days' WHERE id = $1`, stuck); err != nil {
+		t.Fatal(err)
+	}
+	lagos := time.FixedZone("WAT", 3600)
+	late := time.Now().In(lagos)
+	w.srv.SetPreviewClock(func() time.Time { return time.Date(late.Year(), late.Month(), late.Day(), 23, 0, 0, 0, lagos) })
+	for range 2 {
+		if err := w.srv.WhatsAppTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.srv.SetPreviewClock(nil)
+	bell := owner.must(200, "GET", "/v1/notifications", nil)["notifications"].([]any)
+	kinds := map[string]int{}
+	for _, n := range bell {
+		n := n.(map[string]any)
+		kinds[n["kind"].(string)] += int(n["count"].(float64))
+		if n["kind"] == "voice_to_sort" && (n["title"] != "1 voice command to sort" || n["body"] != "1 not understood" || n["link"] != "/voice?tab=to_sort") {
+			t.Errorf("evening notice: %v", n)
+		}
+	}
+	if kinds["voice_to_sort"] != 1 || kinds["voice_deleting"] != 1 {
+		t.Errorf("bell: %v", bell)
+	}
+
 	// Past its keeping time, the recording is deleted; the words stay.
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() - interval '1 minute' WHERE id = $1`, spent); err != nil {
 		t.Fatal(err)
@@ -256,6 +394,15 @@ func TestVoiceCommands(t *testing.T) {
 		t.Errorf("kept past its time: %v", v)
 	}
 	owner.must(410, "GET", "/v1/voice/commands/"+spent.String()+"/recording", nil)
+	// Money spent undone: a reversed entry naming it; the command stays.
+	if v := owner.voiceEnded(t, rush[1]); v["made_kind"] != "money" || v["can_undo"] != true {
+		t.Fatalf("money by voice: %v", v)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+rush[1].String()+"/undo", nil)
+	var back string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT e.status FROM money_entries e JOIN voice_commands v ON e.corrects = v.made_id WHERE v.id = $1`, rush[1]).Scan(&back); err != nil || back != "reversed" {
+		t.Errorf("money undone: %q %v", back, err)
+	}
 	// The speaker deletes a recording whenever they like.
 	owner.must(204, "DELETE", "/v1/voice/commands/"+big.String()+"/recording", nil)
 	if v := owner.voiceEnded(t, big); v["has_recording"] != false {

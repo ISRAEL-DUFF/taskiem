@@ -1146,6 +1146,7 @@ stock_sales.amount_kobo
 stock_sales.entry_id
 stock_sales.status
 stock_sales.tenant_id
+stock_sales.undone_at
 storefront_actions.builtin
 storefront_actions.enabled
 storefront_actions.form
@@ -1377,6 +1378,7 @@ tenant_limits.storefront_orders_monthly
 tenant_limits.tenant_id
 tenant_limits.updated_at
 tenant_limits.updated_by
+tenant_limits.voice_minutes_monthly
 tenant_limits.whatsapp_templates_monthly
 tenant_limits.worker_concurrency
 tenant_onboarding.channel_hash
@@ -1452,7 +1454,10 @@ voice_commands.id
 voice_commands.received_at
 voice_commands.state
 voice_commands.tenant_id
+voice_commands.twice
+voice_commands.twice_seen
 voice_commands.user_id
+voice_commands.warned_at
 voice_transcripts.expires_at
 voice_transcripts.id
 wallet_accounts.account_key

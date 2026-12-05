@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { VoiceOrigin } from "./Voice";
 import {
   Link,
   NavLink,
@@ -1877,6 +1878,7 @@ export function InvoicePage() {
             />
             <ErrorBox error={undo.error} />
           </section>
+          <VoiceOrigin made={x.id} />
         </>
       )}
     </>

@@ -38,6 +38,46 @@ String voiceTitle(VoiceCommand c) {
   };
 }
 
+/// Undo's words for what a command made.
+String voiceUndoWords(String? kind) => switch (kind) {
+  'sale' => 'Undo this sale',
+  'money' => 'Undo this money',
+  'debt' => 'Undo this debt',
+  'debt_payment' => 'Undo this payment',
+  'stock' => 'Undo this stock change',
+  'invoice' => 'Undo this invoice',
+  _ => 'Undo',
+};
+
+/// What Undo does, asked before it is done.
+String voiceUndoBody(String? kind) => switch (kind) {
+  'sale' => 'The sale is marked undone: its stock goes back and its money comes out of the day\'s figures.',
+  'money' => 'The money comes out of your figures. Its record stays, marked undone.',
+  'debt' || 'invoice' => 'It is made void: nothing is owed on it and nothing is sent.',
+  'debt_payment' => 'The payment is taken off the debts it paid, and comes out of your figures.',
+  'stock' => 'The stock is put back as it was, with a change of its own.',
+  _ => 'What it recorded is put back.',
+};
+
+/// Where a command not understood is filled in by hand, by what it was
+/// about (as the web's voiceFillPath, in the phone's own places).
+String voiceFillPath(String? action) {
+  final a = action ?? '';
+  if (a == 'money.invoice' || a.startsWith('owe.')) return '/invoices';
+  if (a.startsWith('pay.')) return '/payments';
+  if (a.startsWith('money.')) return '/money';
+  return '/home';
+}
+
+/// The page a made record opens on the phone, or null.
+String? voiceMadePath(String? kind, String? id) => switch (kind) {
+  _ when id == null => null,
+  'invoice' || 'debt' => '/invoices/$id',
+  'payment' => '/payments/$id',
+  'money' || 'debt_payment' => '/money',
+  _ => null,
+};
+
 extension on VoiceCommand {
   bool get toSortState => const {'held', 'ready_to_pay', 'unsorted', 'waiting'}.contains(state);
 }
@@ -82,6 +122,12 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     if (words != null && mounted) await _post('text', {'words': words});
   }
 
+  Future<void> _undo() async {
+    final kind = _c.j['made_kind'] as String?;
+    if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true)) return;
+    await _post('undo');
+  }
+
   Future<void> _deleteRecording() async {
     if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete', danger: true)) return;
     try {
@@ -101,6 +147,10 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final c = _c;
     final twice = c.j['twice'] == true && c.j['twice_seen'] != true;
     final madeId = c.j['made_id'] as String?;
+    final madeKind = c.j['made_kind'] as String?;
+    final made = madeId != null && madeKind != null && madeKind != 'payment';
+    final open = widget.onOpenPath;
+    final madePath = voiceMadePath(madeKind, madeId);
     final crumb = [
       whenWords(c.saidAt, widget.now()),
       if (c.byName.isNotEmpty) c.byName,
@@ -120,11 +170,15 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       if (c.state == 'waiting' || c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
       if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
       if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
+      if (c.state == 'unsorted' && open != null) TkTextButton(label: 'Fill it in', onTap: () => open(voiceFillPath(c.j['action'] as String?))),
+      if (c.state == 'unsorted' || c.state == 'waiting') TkTextButton(label: 'I filled it in', onTap: _busy ? null : () => unawaited(_post('filled'))),
       if (const {'unsorted', 'waiting', 'ready_to_pay', 'answered'}.contains(c.state))
         TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
+      if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
     ];
     final note = switch (c.state) {
-      'unsorted' => 'Changed words are read again, as if said.',
+      'unsorted' => 'Changed words are read again, as if said. Filled in by hand? Tap I filled it in.',
+      'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
       'ready_to_pay' => 'Paying asks for your PIN.',
       'waiting' => 'Nothing is recorded until you tap.',
@@ -171,9 +225,17 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         ],
         if (c.line.isNotEmpty)
           TkSection(
-            title: c.state == 'held' ? 'Will be made when you send' : 'What Taskiem did',
+            title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What Taskiem did',
             inset: 56,
-            children: [TkListRow(title: c.line, titleLines: 3, icon: c.state == 'held' ? 'b-send' : 'b-check', chevron: false)],
+            children: [
+              TkListRow(
+                title: c.line,
+                titleLines: 3,
+                icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : 'b-check'),
+                chevron: false,
+                onTap: madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null,
+              ),
+            ],
           ),
         if (cta != null) ...[
           const SizedBox(height: 20),

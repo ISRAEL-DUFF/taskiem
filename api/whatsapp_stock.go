@@ -931,6 +931,9 @@ func (s *Server) waStockApply(ctx context.Context, c *chat) error {
 		if err != nil {
 			return s.stockChatFail(ctx, c, err)
 		}
+		if c.made != nil {
+			c.made("stock", m.ID)
+		}
 		msg = stockDone(c, sh, m)
 	case "stock_adjust":
 		d := in.Change
@@ -938,6 +941,9 @@ func (s *Server) waStockApply(ctx context.Context, c *chat) error {
 			Actor: c.p.Actor(), Key: key}, audit)
 		if err != nil {
 			return s.stockChatFail(ctx, c, err)
+		}
+		if c.made != nil {
+			c.made("stock", m.ID)
 		}
 		msg = stockDone(c, sh, m)
 	}
@@ -984,12 +990,15 @@ func (s *Server) stockChatFail(ctx context.Context, c *chat, err error) error {
 func (s *Server) shopCountItem(ctx context.Context, c *chat, sf storefront.Storefront) error {
 	sh := c.data.Shop
 	n := *sh.Stock
-	_, err := s.stockMove(s.waTablesCtx(ctx, c), c.tenant.ID, stock.Move{ItemID: sh.Row, Item: sh.Name, Reason: stock.Count, SetTo: &n,
+	m, err := s.stockMove(s.waTablesCtx(ctx, c), c.tenant.ID, stock.Move{ItemID: sh.Row, Item: sh.Name, Reason: stock.Count, SetTo: &n,
 		Actor: c.p.Actor(), Key: "wa-" + sh.Nonce}, func(tx pgx.Tx, action, target string, detail map[string]any) error {
 		return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 	})
 	if err != nil {
 		return s.stockChatFail(ctx, c, err)
+	}
+	if c.made != nil {
+		c.made("stock", m.ID)
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err

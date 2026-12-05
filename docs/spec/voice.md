@@ -667,7 +667,7 @@ Each phase is drawn for the founder's review first, as school results was.
 | **V8** | Each language out of beta once its corpus passes (§21); a second speech service where it hears a language better (D17). | Everyone |
 | Later | *Read answers aloud*, a setting, off by default (D18). | Everyone |
 
-### 22.1 V1 as built so far
+### 22.1 V1 as built
 
 Built (5 December 2026):
 
@@ -747,24 +747,55 @@ Then (5 December 2026, the web's V1; `web/src/voice.tsx`,
   phone's. Stock's *Sold today* marks a sale *by voice* with *What was
   said*, opening its command.
 
-Not yet (the rest of V1):
+Then (5 December 2026, the rest of V1; migration 00915,
+`api/voice_undo.go`, `api/voice_held.go`, `api/voice_allowance.go`):
 
-- **Undo** on a record made by voice: each record's own undo is to be
-  wired to the command (a sale voided, a debt removed); until then a wrong
-  record is changed as any record is.
-- **Held messages** are made when **Send** is tapped, not before: an
-  invoice or a debt sent waits whole, record and message, rather than the
-  record being made at once with only its message held.
-- *By voice* and Play on records other than sales (debts, money spent,
-  stock); **Fill it in** on a command not understood (the action's own page
-  with what was read); the month's allowance in Settings › Voice (the use
-  is shown, no limit beside it); the languages' states there; the
-  microphone in the web's long boxes (§8); the evening notice of what is
-  left to sort; the warning seven days before an unsorted recording is
-  deleted.
-- Recordings are scanned for malware when the server has a scanner; where
-  it has none, they are stored as cleaned audio only (their tags taken
-  out), as they are only ever played back inside the business.
+- **Undo** (§6): a command keeps what it made (`made_kind`, `made_id`: a
+  sale, money in or out, a debt, a payment of debts, a stock change, an
+  invoice, a payment to make) and says whether it can still be undone
+  (`can_undo`); `POST …/{id}/undo` puts it back and the command is
+  *Undone*, its recording kept. A sale is marked undone
+  (`stock_sales.undone_at`): its stock goes back by movements of their
+  own, a cash sale's money is reversed, a credit sale's debt is voided,
+  and it leaves the day's figures, matching and staff figures. Money
+  entered is reversed by a new entry (the log stays append-only); a debt
+  or an invoice not yet sent is voided; a payment of debts is taken off
+  the debts it paid, then reversed; a stock change is put back by an
+  adjustment. A record once paid against, matched, sent or changed since
+  is changed where it is kept, not undone. The phone and the web show
+  *Undo this sale* (and so on) in red words, asked first.
+- **Held messages (D12)**: an invoice said by voice is **made at once** and
+  only its sending waits (*Made, waiting to be sent*); Send sends it, Don't
+  send keeps it unsent, Undo voids it. Other held commands (a debt
+  reminder, an order to a rider, an order moved) still wait whole, and
+  Send reads them again with the person's Yes. **Send the messages (N)**
+  on To sort sends the checked ones at once (`POST /v1/voice/commands/send`
+  with their ids), saying any that could not go and why.
+- **Fill it in**: a command not understood opens the place to do it by hand
+  (Invoices, Payments, Money, else Today; on the web its own form), and
+  *I filled it in* (`POST …/{id}/filled`) takes it out of To sort.
+- **By voice and Play** on invoices, debts and money entered (the web's
+  invoice and transaction pages: *By voice*, Play, *What was said*), as on
+  sales.
+- **The month's allowance** (D14): `voice_minutes_monthly` per plan (300
+  on Free, 600, 600, 1,500, 5,000, none on Enterprise; `deploy/plans.yaml`).
+  Over it, or over a person's day, a recording is **still kept**, in To
+  sort with why (*Over this month's voice: play it and fill it in*), never
+  refused. Settings › Voice shows the minutes *of* the plan's, and says
+  when they are used up.
+- **The evening notice** (§14): once a day, after the business closes (its
+  closing time, else the evening sales total's hour, 9pm; not a fixed 8pm),
+  each person with voice commands to sort is told in the bell how many
+  and what ("2 not understood · 1 message"). **The warning**: recordings
+  to sort that are deleted within seven days are said once, with the day.
+
+Moved out of V1, by the phase table: the microphone in the web's long
+boxes is typing by voice (V5), and each language's state in Settings ›
+Voice is V8.
+
+Still: recordings are scanned for malware when the server has a scanner;
+where it has none, they are stored as cleaned audio only (their tags taken
+out), as they are only ever played back inside the business.
 
 ## 23. The V1 drawings
 

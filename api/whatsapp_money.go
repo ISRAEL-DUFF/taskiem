@@ -437,6 +437,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, cmd string) error {
 	in := moneylog.Entered{Kind: m.Kind, Direction: m.Direction, AmountKobo: m.AmountKobo, Description: m.Description, Vendor: m.Vendor,
 		Key: "chat:" + c.data.Nonce}
 	category := "cash"
+	var entry uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		if m.Kind == "expense" && m.Label != "" {
 			// The label found or made at Yes: one typed by someone else
@@ -447,9 +448,13 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, cmd string) error {
 			}
 			in.LabelID, in.Category, category = &l.ID, l.Name, l.Name
 		}
-		_, _, err := s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
+		var err error
+		entry, _, err = s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
 		return err
 	})
+	if err == nil && c.made != nil {
+		c.made("money", entry)
+	}
 	if errors.Is(err, moneylog.ErrInvalid) || errors.Is(err, spend.ErrLabel) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 		reason := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "moneylog: invalid entry: "), "spend: label: ")

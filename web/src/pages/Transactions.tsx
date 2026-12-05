@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { VoiceOrigin } from "./Voice";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
@@ -406,6 +407,7 @@ export function MoneyTransaction() {
               </Items>
             </section>
           )}
+          <VoiceOrigin made={m.movement} />
         </>
       )}
     </>

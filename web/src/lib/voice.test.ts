@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSort, voiceClock, voiceMadePath, voiceMinutes, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, type VoiceCommand } from "./voice";
+import { toSort, voiceClock, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, type VoiceCommand } from "./voice";
 import { VoiceQueue, refusedForGood } from "./voiceQueue";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
@@ -115,5 +115,36 @@ describe("voice queue", () => {
     expect(refusedForGood({ status: 429 })).toBe(false);
     expect(refusedForGood({ status: 502 })).toBe(false);
     expect(refusedForGood(new TypeError("Failed to fetch"))).toBe(false);
+  });
+});
+
+describe("what a command made, undone, filled in", () => {
+  it("opens each kind of record on its own page", () => {
+    expect(voiceMadePath(cmd({ made_kind: "invoice", made_id: "i1" }))).toBe("/invoices/i1");
+    expect(voiceMadePath(cmd({ made_kind: "debt", made_id: "i2" }))).toBe("/invoices/i2");
+    expect(voiceMadePath(cmd({ made_kind: "money", made_id: "e1" }))).toBe("/money/transactions/e1");
+    expect(voiceMadePath(cmd({ made_kind: "debt_payment", made_id: "e2" }))).toBe("/money/transactions/e2");
+    expect(voiceMadePath(cmd({ made_kind: "stock", made_id: "m1" }))).toBe("/storefront/stock");
+    expect(voiceMadePath(cmd({ made_kind: "", made_id: undefined }))).toBeNull();
+  });
+
+  it("says what Undo puts back", () => {
+    expect(voiceUndoWords(cmd({ made_kind: "sale" }))).toBe("Undo this sale");
+    expect(voiceUndoWords(cmd({ made_kind: "invoice" }))).toBe("Undo this invoice");
+    expect(voiceUndoWords(cmd({ made_kind: "debt_payment" }))).toBe("Undo this payment");
+  });
+
+  it("fills a command in on the page its action is made on", () => {
+    expect(voiceFillPath({ action: "sales.sell" })).toBe("/storefront/stock");
+    expect(voiceFillPath({ action: "money.spent" })).toBe("/money/entries");
+    expect(voiceFillPath({ action: "money.invoice" })).toBe("/invoices/new");
+    expect(voiceFillPath({})).toBe("/home");
+  });
+
+  it("says the month against the plan's minutes", () => {
+    expect(voiceMonthWords({ seconds: 61, commands: 3, people: 1, limit_minutes: 300 })).toBe("2 of 300");
+    expect(voiceMonthWords({ seconds: 61, commands: 3, people: 1 })).toBe("2");
+    expect(voiceMonthOver({ seconds: 18_000, commands: 3, people: 1, limit_minutes: 300 })).toBe(true);
+    expect(voiceMonthOver({ seconds: 18_000, commands: 3, people: 1, limit_minutes: 0 })).toBe(false);
   });
 });
