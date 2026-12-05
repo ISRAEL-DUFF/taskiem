@@ -1043,9 +1043,13 @@ with it 409 `key_reused`). A payee with it (`saved_id`, `payee`,
 | invoice | share, title, business_id?, reference, chat_id?, group_id?,
 settled}` (`reference`: the order's reference, the invoice's id, or the
 share card's message id; `title`: "Order MA-7KQ2 from Mama's Kitchen",
-"Invoice INV-0012 from Mama's Kitchen", "Share: The cake"; `settled`: once
-paid, see below). Its `purpose` is `other` and `purpose_note` the order,
-invoice or share in words.
+"Invoice INV-0012 from Mama's Kitchen", "Your share: The cake" (or "Your
+share" when the card says nothing); `settled`: once paid, see below). Its
+`purpose` is `other` and `purpose_note` the same words as `title` (cut to
+80), so the receipt, the payment's page and its line in Transactions say
+"Order MA-7KQ2 from Mama's Kitchen" or "Your share: The cake", never
+"Other" (the follow-up of 5 December; before it, the note was "Order
+MA-7KQ2" or "Share: The cake" and the web showed "Other: Share: …").
 
 ### Where it goes
 
@@ -1225,9 +1229,10 @@ one thing). `TestOrdersOnYou` now lists `pay_from_wallet`.
 
 ### Left
 
-- The app's and the web's "Pay from my wallet" buttons (phase 5, app and
-  web): on these fields and this route.
 - `pay_from_wallet` on the live connection's messages.
+- The order placed in the app (`POST /v1/me/chats/{id}/orders`) answers
+  before the business has it (its inbox), so its `pay_from_wallet` is
+  false there: the clients follow the pay link's, once Pay asks for it.
 - An order paid by its pay link while a wallet payment of it is on its way
   is paid twice (the second is left in the business's To match to send
   back), as two pay links paid at once would be.
@@ -1314,10 +1319,21 @@ card heard live read again; large text and what can be pressed. Pictures
 (light and dark, looked at): `you-order-wallet`, `you-chat-wallet-cards`,
 `you-share-wallet`, `you-pay-wallet-confirm`, `you-pay-wallet-refused`.
 
+**Follow-up (5 December):** the **Orders tab**'s rows show it too: under a
+row whose order says `pay_from_wallet` (and Pay, not an earlier order),
+"Pay from my wallet" in green words beside the face, under the words (the
+row itself opens the order, where Pay is; so a second button needs no
+choice sheet here). It pays `due_kobo` as the order page does, then the
+list is read again in place (`_refresh`). Pictured `you-orders-wallet`
+(light and dark); `you_pay_wallet_test.dart` has it offered on one order of
+three, paid with the PIN and read again, none where nothing is offered, and
+large text. The payment's confirm says **For** with the server's title
+only (no Label line), now "Your share: the cake" for a share; the
+payments list and "Confirm it again"'s "What for" read `purpose_note`, now the same
+words.
+
 ### Left
 
-- The rows of the Orders tab carry the flag but show no button: the order's
-  page does.
 - `pay_from_wallet` on the live connection (server): the app reads again
   in its place.
 
@@ -1404,5 +1420,15 @@ the line is in the chat and her wallet holds it.
   with a published shop, an accepted order and a Taskiem wallet of its own
   takes more of the harness than this run builds; the server's Go tests and
   the stood-in run cover it.
-- The shop sheet's Pay after an order is placed (paid at order) shows no
-  wallet button: it does not know the business's id.
+- Done in the follow-up (5 December): the shop sheet is given the chat's
+  business id (`ShopSheet businessId`, `orderWalletPays`), so its Pay after
+  an order is placed (paid at order) offers "Pay from my wallet" beside
+  "Open the pay page" once the pay link says `pay_from_wallet` (the placed
+  order's own answer cannot: the business has not taken it yet). No server
+  change for it. Its "Order sent" step is padded as the sheet's other
+  bodies. "What for" (`purposeWords`) says what a payment from the wallet
+  pays (`pays.title`: "Your share: the cake", "Order MA-7KQ2 from Mama's
+  Kitchen"), never "Other: …", on its check, its page and its line in the
+  payments list; the server's `purpose_note` says the same for the
+  receipt. Tests: `walletPay.test.ts`, `payments.test.ts`, and the
+  accessibility run's shop sheet and share check.

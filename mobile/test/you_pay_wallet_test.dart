@@ -23,7 +23,7 @@ import 'package:taskiem/chat/pay_from_wallet.dart';
 import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/people_live.dart';
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
-import 'package:taskiem/chat/your_orders.dart' show YourOrderPage;
+import 'package:taskiem/chat/your_orders.dart' show YourOrderPage, YourOrdersTab;
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -416,6 +416,67 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('the Orders tab: Pay from my wallet under a row only where the server offers it; paid with the PIN, then the list read again', (t) async {
+    phone(t);
+    final api = Api();
+    var paid = false;
+    api.routes['GET /v1/me/orders'] = (_) => {
+      'orders': [
+        _order(pay: !paid),
+        // Payable by its pay link only: no wallet button.
+        {..._order(wallet: false), 'business_id': 'b2', 'business': 'Bola Stores', 'reference': 'BS-221', 'made_at': '2026-11-14T16:20:00Z'},
+        // Paid: nothing to pay.
+        {..._order(pay: false), 'reference': 'MK-0990', 'made_at': '2026-11-02T12:30:00Z'},
+      ],
+      'next': null,
+      'waiting_count': 0,
+    };
+    const pays = {'kind': 'order', 'title': 'Order MK-1042 from Mama’s Kitchen', 'business_id': 'b1', 'reference': 'MK-1042'};
+    api.routes['POST /v1/me/payments'] = (_) => answer({'payment': paysPayment('p1', pays)}, 201);
+    confirmByPin(api, 'p1', () {
+      paid = true;
+      return paysPayment('p1', pays, status: 'paid');
+    });
+    await t.pumpWidget(TaskiemApp(home: YourOrdersTab(auth: api.auth(), onOpenChat: (_, {notice, draft = '', tool}) async {}, now: () => at, back: true)));
+    await settle(t);
+    expect(find.text('Bola Stores'), findsOneWidget);
+    expect(find.text(_wallet), findsOneWidget, reason: 'only on the order the wallet can pay');
+    expect(find.bySemanticsLabel('Pay ₦4,500 for Order MK-1042 with Mama’s Kitchen from my wallet'), findsOneWidget);
+    await looks(t, 'you-orders-wallet');
+    await press(t, find.text(_wallet));
+    expect(api.body(api.sent('POST', '/v1/me/payments').single), {
+      'order': {'business_id': 'b1', 'reference': 'MK-1042'},
+      'amount_kobo': 450000,
+      'from': 'card',
+    });
+    // The payment's own page: what it pays, then the PIN.
+    expect(find.text('Order MK-1042 from Mama’s Kitchen'), findsOneWidget);
+    await payWithPin(t, 'Pay ₦4,500');
+    expect(find.text('Transfer sent'), findsOneWidget);
+    await press(t, find.text('Done').last);
+    // Read again: paid, so no longer offered; the row did not open.
+    expect(api.sent('GET', '/v1/me/orders'), hasLength(2));
+    expect(find.text(_wallet), findsNothing);
+    expect(find.text('Bola Stores'), findsOneWidget);
+    expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), isEmpty);
+    await drain(t);
+  });
+
+  testWidgets('the Orders tab with no order the wallet can pay: no wallet button', (t) async {
+    phone(t);
+    final api = Api();
+    api.routes['GET /v1/me/orders'] = (_) => {
+      'orders': [_order(wallet: false), {..._order(pay: false), 'reference': 'MK-0990'}],
+      'next': null,
+      'waiting_count': 0,
+    };
+    await t.pumpWidget(TaskiemApp(home: YourOrdersTab(auth: api.auth(), onOpenChat: (_, {notice, draft = '', tool}) async {}, now: () => at, back: true)));
+    await settle(t);
+    expect(find.text('Mama’s Kitchen'), findsNWidgets(2));
+    expect(find.text(_wallet), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('a share card: Pay from my wallet beside Mark as paid, only on one sent to me and not paid; paid, then the line in the chat', (t) async {
     phone(t);
     var paid = false;
@@ -424,7 +485,7 @@ void main() {
       share(id: 's2', mine: true),
       if (paid) {'id': 'm9', 'mine': true, 'kind': 'text', 'body': 'Paid ₦3,000 from my Taskiem wallet.', 'reply_to': 's1', 'status': 'delivered', 'read_at': null, 'created_at': '2026-11-17T09:30:00Z'},
     ]);
-    const pays = {'kind': 'share', 'title': 'Share: the cake', 'reference': 's1', 'chat_id': 'pc1'};
+    const pays = {'kind': 'share', 'title': 'Your share: the cake', 'reference': 's1', 'chat_id': 'pc1'};
     api.routes['POST /v1/me/payments'] = (_) => answer({'payment': paysPayment('p3', pays, kobo: 300000, payee: 'Ada Obi')}, 201);
     confirmByPin(api, 'p3', () {
       paid = true;
@@ -441,7 +502,7 @@ void main() {
       'amount_kobo': 300000,
       'from': 'card',
     });
-    expect(find.text('Share: the cake'), findsOneWidget);
+    expect(find.text('Your share: the cake'), findsOneWidget);
     await payWithPin(t, 'Pay ₦3,000');
     await press(t, find.text('Done').last);
     expect(find.text('Paid ₦3,000 from my Taskiem wallet.'), findsOneWidget);
@@ -533,6 +594,10 @@ void main() {
     final o = Api();
     o.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => _order();
     o.routes['POST /v1/me/payments'] = (_) => _err(409, 'amount_changed', 'It is ₦5,000 now: look again before you pay.');
+    final rows = Api();
+    rows.routes['GET /v1/me/orders'] = (_) => {'orders': [_order(), {..._order(wallet: false), 'reference': 'MK-1043'}], 'next': null, 'waiting_count': 0};
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: YourOrdersTab(auth: rows.auth(), onOpenChat: (_, {notice, draft = '', tool}) async {}, now: () => at, back: true)), drive: settle);
+    await drain(t);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: WalletPayPage(auth: o.auth().you, what: WalletPays.order(business: 'b1', reference: 'MK-1042'), amountKobo: 450000)), drive: settle);
     expect(find.text('The amount changed'), findsOneWidget);
     await drain(t);

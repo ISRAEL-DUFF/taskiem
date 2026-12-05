@@ -291,21 +291,7 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
         if (orders != null && orders.isNotEmpty)
           TkSection(
             children: [
-              for (final o in orders)
-                TkListRow(
-                  key: ValueKey('order ${o.businessId} ${o.reference}'),
-                  title: o.business,
-                  sub: yourOrderLine(o, listTime(o.madeAt, now)),
-                  face: BusinessFace(name: o.business, urls: o.photo?.urls, size: 40),
-                  amount: o.pay ? '${naira(o.dueKobo)} due' : null,
-                  amountKobo: o.pay ? null : o.totalKobo,
-                  status: yourOrderStatus(o.state),
-                  statusTone: calmOrderTone(o.state, pay: o.pay),
-                  waiting: o.pay,
-                  semanticsLabel:
-                      '${orderWord(o.kind, o.bookingType)} ${o.reference} with ${o.business}: ${o.earlier == true ? earlierWords : o.summary}, ${yourOrderStatus(o.state)}, ${naira(o.totalKobo)}${o.pay ? ', ${naira(o.dueKobo)} to pay' : ''}',
-                  onTap: () => _open(o),
-                ),
+              for (final o in orders) _row(o, now),
             ],
           ),
         // Older pages on a tap, drawn as the app's own (TkLoadMore's small
@@ -315,6 +301,53 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Center(child: TkTextButton(label: _more ? 'Loading…' : 'Show older orders', onTap: _more ? null : _older)),
           ),
+      ],
+    );
+  }
+
+  /// Pay from my wallet on a row (personal-money.md §10.1), where the
+  /// server says the person's wallet can pay it: what it asks now; then
+  /// the list read again, paid or not.
+  Future<void> _payFromWallet(PersonOrder o) async {
+    await payFromWallet(context, widget.auth, WalletPays.order(business: o.businessId, reference: o.reference, what: '${orderWord(o.kind, o.bookingType)} ${o.reference} from ${o.business}'), amountKobo: o.dueKobo);
+    if (mounted) await _refresh();
+  }
+
+  /// An order's row; where its wallet can pay it, "Pay from my wallet" in
+  /// green words under it (the row opens the order, its Pay is there).
+  Widget _row(PersonOrder o, DateTime now) {
+    final row = TkListRow(
+      key: ValueKey('order ${o.businessId} ${o.reference}'),
+      title: o.business,
+      sub: yourOrderLine(o, listTime(o.madeAt, now)),
+      face: BusinessFace(name: o.business, urls: o.photo?.urls, size: 40),
+      amount: o.pay ? '${naira(o.dueKobo)} due' : null,
+      amountKobo: o.pay ? null : o.totalKobo,
+      status: yourOrderStatus(o.state),
+      statusTone: calmOrderTone(o.state, pay: o.pay),
+      waiting: o.pay,
+      semanticsLabel:
+          '${orderWord(o.kind, o.bookingType)} ${o.reference} with ${o.business}: ${o.earlier == true ? earlierWords : o.summary}, ${yourOrderStatus(o.state)}, ${naira(o.totalKobo)}${o.pay ? ', ${naira(o.dueKobo)} to pay' : ''}',
+      onTap: () => _open(o),
+    );
+    if (!o.pay || o.earlier == true || o.payFromWallet != true) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        // Under the words, beside the face (4 + 40 + 14, less the button's
+        // own 6).
+        Padding(
+          padding: const EdgeInsets.only(left: 52, bottom: 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TkTextButton(
+              label: payFromWalletWords,
+              semantics: 'Pay ${naira(o.dueKobo)} for ${orderWord(o.kind, o.bookingType)} ${o.reference} with ${o.business} from my wallet',
+              onTap: () => _payFromWallet(o),
+            ),
+          ),
+        ),
       ],
     );
   }
