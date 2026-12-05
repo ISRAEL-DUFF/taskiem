@@ -1,6 +1,6 @@
 # Voice: using Taskiem by speaking
 
-**Status: decided and drawn (5 December 2026); V1 built on the server, the phone and the web (§22.1).**
+**Status: decided and drawn (5 December 2026); V1 built on the server, the phone and the web (§22.1). The founder's direction, *the listening buddy* (§25), is drawn for review (§26) and wins where it differs.**
 Decided with the founder on 5 December 2026: voice is to be one of the main
 ways people use Taskiem, not an extra. Every question is answered (§2, D1 to
 D24). Each phase is drawn for the founder's review before it is built.
@@ -39,6 +39,8 @@ reads every message), [the chat's flows](chat-five-more-flows.md)
 22. [Phases](#22-phases)
 23. [The V1 drawings](#23-the-v1-drawings)
 24. [Answered questions](#24-answered-questions)
+25. [The listening buddy](#25-the-listening-buddy)
+26. [The listening buddy's drawings](#26-the-listening-buddys-drawings)
 
 ## 1. Summary
 
@@ -49,7 +51,10 @@ beside typing and tapping, everywhere a person works.
 
 The founder's picture of it: **a busy trader in the rush hour**, saying
 "sold two rice 5k", "Ada took one carton on credit", "sold three Indomie",
-one after another, never stopping to confirm anything. Taskiem keeps up:
+one after another, never stopping to confirm anything. Taskiem keeps up. It is **a listening buddy** (§25, which wins over
+the rest): it listens, keeps the record, acts where it can, and waits
+patiently to be told what it did not understand; what is said only to be
+kept is **a note**, never a failure.
 
 - **Speak, and keep going.** Each recording is saved the moment it ends,
   and the next can start at once. Taskiem reads them in the background,
@@ -86,7 +91,7 @@ Settled with the founder on 5 December 2026, one question at a time.
 | D3 | How far does voice go by itself? | **Records at once; money out always asks.** Sales, stock in and corrections, customers' debts and payments, cash in and money spent, and orders and riders are **recorded at once** with no tap (D5). **Paying someone**, and any other money leaving the business, always waits for a tap and the PIN (or the passkey). *(Replaces the first answer, "always confirm", the same day, once the founder added D5 and D6.)* |
 | D4 | Who puts speech in words? | **The outside service Taskiem already supports** (`engine/voice`: OpenAI's transcription, or a service speaking the same API). The provider can be changed later; each language's quality is checked with native speakers before it is offered. |
 | D5 | Can a person record many commands without waiting? | **Yes.** A person may record one command after another, whether or not the last was read or acted on. Each is saved as soon as it ends, read in the background in the order said, and recorded at once where D3 allows. Nothing is lost, understood or not. |
-| D6 | What of a recording Taskiem cannot understand? | **It waits in a list to sort** (Not sorted yet), with its recording and whatever words were heard. The person listens later and fixes the words, or fills the record by hand. Nothing is recorded from it until then. |
+| D6 | What of a recording Taskiem cannot understand? | **It waits in a list to sort** (Not sorted yet), with its recording and whatever words were heard. The person listens later and fixes the words, or fills the record by hand. Nothing is recorded from it until then. *(§25 changes this: Taskiem asks one question, or keeps it as a note.)* |
 | D7 | And with no network? | **Kept on the phone and sent later**, by itself, when the network is back ("Waiting to send"). Closing the app loses nothing. |
 | D8 | Which recordings are kept? | **Every voice command**: its recording and its words, whether it recorded something, waits unsorted, or did nothing. |
 | D9 | For how long? | **A set time** (D20: 90 days by default): then the recording is deleted; its words stay with the record as long as the record. |
@@ -404,7 +409,7 @@ microphone (D2, D11):
   "one at a time" and "only new requests by voice" give way for these. A
   voice note in the middle of a question Taskiem asked is a new command,
   not the answer: the question stays open, to be answered by typing or a
-  tap.
+  tap. *(§25.3 changes this: a reply to the question answers it.)*
 - **Recorded at once** where §6 says, the reply short: "Recorded: sale, 2 ×
   rice, ₦5,000" with an **Undo** button. Several in a row are answered in
   one reply when they come close together ("Recorded 3: …").
@@ -465,7 +470,8 @@ Rush hour in a market is often where the network is worst (D7):
   (Settings › Voice); **its words stay** with the record as
   long as the record. Something not sorted yet is not deleted unsorted
   without warning: seven days before, it is in the day's notice ("2 not
-  sorted will lose their recordings on 12 March").
+  sorted will lose their recordings on 12 March"). *(§25.5 replaces
+  this: what waits keeps its recording until it is answered.)*
 - **Deleting**: the speaker or the owner can delete a recording at any time
   (the record and its words stay). Undoing a record keeps its recording
   (it is why the record was undone).
@@ -848,3 +854,226 @@ the PIN. In screens 2 to 4 the Today behind the sheet is cut down.
 
 The twelve questions this spec left open were answered by the founder on
 5 December 2026, one at a time; they are D13 to D24 in §2. None is open.
+
+## 25. The listening buddy
+
+**The direction, set by the founder on 5 December 2026. Where this section
+and an earlier one differ, this one wins.**
+
+> Picture Taskiem's voice assistant as a listening buddy of yours who
+> simply listens to you, keeps a record of the communication, takes action
+> where it can, and waits patiently for you to clarify what it didn't
+> understand, so it can take action or simply keep the record for you.
+
+And on notes: *the business person may just be keeping a note for
+himself, to be used for business decisions later. The buddy should be
+smart enough to understand this and not count it as a failure.*
+
+The V1 already built (§22.1) keeps its machinery: the recording saved
+first, read in the order said, recorded at once where §6 allows, Undo,
+held messages, ready to pay, the allowance. What changes is what happens
+to everything that is not a record, how Taskiem talks, and how it waits.
+
+### 25.1 Four things the buddy does
+
+1. **Listens.** As §5: speak and keep going; the microphone is free again
+   at once. Nothing said to it is ever thrown away.
+2. **Keeps the record.** Everything said is kept, in its own words with its
+   recording, and findable later. What is not an action is **a note**
+   (§25.2), not a failure.
+3. **Acts where it can.** As §6: a sale, stock, a debt, a payment are
+   recorded at once; money out and messages to others wait for the
+   person's tap, filled in.
+4. **Waits patiently to be told.** What it could not finish, it **asks
+   about**: one short question, the one thing it needs (§25.3). It waits
+   for the answer as long as it takes; it reminds gently at most, and
+   never deletes what it is still waiting on (§25.5).
+
+### 25.2 Notes
+
+A **note** is something said for keeping, not for doing: "Ada said she
+will pay on Friday", "rice is going up next week, Mama Nkechi said",
+"the freezer is making noise again", "remember to ask Tunde about the
+carton he broke", "Saturdays are slow since the road was closed".
+
+- **Taskiem tells a note from a failure.** Words that ask for no action
+  and are about the business (a customer, a product, a supplier, a staff
+  member, money, a price, a day, a plan, the shop) are a note. So is
+  anything said after "note", "remember" or "keep this". Only a record
+  half-said ("sold three Indomie for…", a value missing) or words heard
+  too badly to read is something to ask about.
+- **Kept, never counted against anyone.** A note is recorded at once, as a
+  sale is, and the moment's line says so: *Kept as a note: Ada will pay on
+  Friday*. It is never in a "not understood" count, never in the evening
+  reminder, never in "to sort".
+- **Joined to what it is about.** The names it mentions are matched as
+  records' names are (customers, products, suppliers, staff): a note about
+  Ada is on Ada's page under **Notes**; about rice, on the rice's page. A
+  name the business does not have is kept as said, not guessed.
+- **Dated as said**, with when it is about if it says ("on Friday" →
+  Friday 13 March), so it can come back on the day: a note about a
+  promised payment shows on Today that morning ("Ada said she'd pay
+  today") when the owner turns on *Bring notes back on their day*
+  (Settings › Voice; on by default).
+- **Found and used.** The voice page's **Notes** lists them, newest first,
+  with search. Questions use them (§10): "what did Ada say about paying?"
+  answers from the notes about Ada, with Play; "what did I note about rice
+  this month?" lists them. A week's notes are summed up in a line on
+  Monday's Today if there are any ("6 notes last week: 3 about prices,
+  2 about customers").
+- **Changed or acted on later.** A note can have its words changed, be
+  joined to a customer or product by hand, be deleted, or be **made into
+  something** (*Make it a debt*, *a task*, *a reminder*), opening that
+  form with what was said; the note stays, linked to what it made.
+- **Talk not meant for Taskiem** ("okay, okay, I go call you back", a
+  customer in the background, a song) is kept quietly in **Everything**
+  as *Kept, nothing to do*, with its recording: not a note, not a
+  question, not a failure. The person can make it a note.
+- **Who sees a note**: the person who said it, and those who may check the
+  business's records (the owner, managers), as §7. A staff member's notes
+  are theirs and the owner's; a note joined to a customer shows on the
+  customer's page only to those two.
+- **Kept as long as the record** (the words); the recording follows the
+  keeping time (§14), as any record's.
+
+### 25.3 Asking, not sorting
+
+What Taskiem could not finish, it asks about in its own words, as a person
+would:
+
+| Instead of | Taskiem asks |
+| --- | --- |
+| Not sorted yet: no amount heard | "How much were the 3 Indomie?" with the usual prices as taps (₦1,500 · ₦4,500) |
+| No customer called Bisi | "Who is Bisi?" with the closest names (Bisola Ade · Bisi Market) and *Someone new* |
+| A big figure (D21) | "₦150,000 for 2 bags of rice: is that right?" *Yes* · *It was ₦15,000* |
+| Two actions as likely | "Did Tunde pay you, or did you pay Tunde?" |
+| Nothing heard | "I didn't catch that one. Play it and tell me?" |
+| Over the allowance (D14) | "I kept this but couldn't read it this month. Play it and tell me what to do?" |
+
+- **One question each, the smallest thing needed**, with likely answers as
+  taps where there are some, and **Answer by voice**: the question's own
+  microphone, so the answer is never taken for a new command. Typing is
+  there too. The answer finishes what was said: the sale is recorded with
+  the amount given, the debt with the customer chosen.
+- **Or keep it as said**: every question has *Just keep it* (a note,
+  §25.2) beside it. Nothing is ever only "not understood".
+- **On WhatsApp**: the question is a message with buttons; replying to it,
+  in words or a voice note, answers it (a reply to the question is the
+  answer; a voice note that replies to nothing is a new one). This
+  replaces the last sentence of §12's first point.
+- **Where**: the questions wait in the voice page's **Questions**, and
+  Today says how many in one quiet row (*Taskiem has 2 questions*).
+  The moment's line says it too: *One question about the Indomie ·
+  Answer*.
+- **Held messages and payments** are questions too, in the same words:
+  "Send Kemi her invoice for ₦18,500?" *Send* · *Change first* · *Don't
+  send*; "Pay Chidi Okeke ₦45,000 for cement?" *Pay*. They are in
+  Questions, above the others.
+- Fill it in, Change the words and Nothing to do (§7) stay, as the
+  question's quieter choices (*Change what I heard*, *Do it myself*,
+  *Just keep it*).
+
+### 25.4 How Taskiem talks
+
+The buddy speaks as **I** and to **you**, short and warm, in the app's
+plain words; never as a machine reporting errors.
+
+| Was | Is |
+| --- | --- |
+| Voice commands | Voice notes (the page: **Voice**) |
+| To sort · Not sorted yet · Not understood | **Questions** · "I have a question" |
+| Nothing to do | Kept, nothing to do |
+| Sale recorded: 2 × rice, ₦5,000 | Recorded: 2 rice, ₦5,000 |
+| Invoice for Kemi made, not sent yet · Check | I made Kemi's invoice. Send it? |
+| N voice notes to sort (Today) | Taskiem has N questions |
+| 2 not sorted will lose their recordings on 12 March | (no longer said, §25.5) |
+
+The voice page's tabs: **Questions** · **Notes** · **Everything** (and
+*Waiting to send* while there is any). Records made, notes and questions
+answered are all in Everything, each saying what became of it.
+
+D18 stands: Taskiem answers on the screen and in text; reading answers
+aloud is a later setting, off by default. The buddy listens; it does not
+talk over the shop.
+
+### 25.5 Patient
+
+- **A question waits as long as it takes.** No count of failures, no red,
+  no "overdue".
+- **Its recording is kept while it waits.** The keeping time (§14, D20)
+  starts when a question is answered or kept as a note, not when it was
+  said; so nothing waiting on the person loses its sound. The seven-day
+  warning (§14, §22.1) goes.
+- **Reminded gently, at most once a day.** The evening notification (§7)
+  stays only as *Remind me in the evening* (Settings › Voice, on by
+  default): one line, after closing, only when there is a question, in the
+  buddy's words ("2 questions when you have a minute"). Notes are never
+  in it.
+- **Money and messages still wait for a tap.** Patience does not send or
+  pay for anyone: a held message or a payment waits, as D3 and D12 say,
+  until the person answers.
+
+### 25.6 What changes in what is built
+
+The server keeps `voice_commands`; what changes:
+
+- **A new outcome, `note`**, with its links (`voice_note_links`: customer,
+  product, supplier, staff, by id) and the day it is about (`about_on`).
+  The reader learns notes as an intent (`note.keep`): said with "note",
+  "remember", "keep this", or about the business and asking nothing. Talk
+  not about the business is `kept` (was `nothing`).
+- **`unsorted` becomes `asking`**, with the question: its words, what it
+  asks for (`amount`, `customer`, `confirm`, `which`, `again`), the
+  likely answers. `POST …/{id}/answer {value | words | audio}` finishes
+  it; *Just keep it* is `POST …/{id}/keep`. Change the words and Fill it
+  in stay.
+- **The keeping time** counts from `sorted_at` for what waited; the
+  sweep skips `asking`, `held` and `ready_to_pay`.
+- **The notices**: the evening one only with a question, in the new
+  words, behind the setting; the seven-day warning removed; *Bring notes
+  back on their day* and the Monday line on Today.
+- **The words** on the phone and the web as §25.4; the voice page's tabs
+  as there; a customer's and a product's page get **Notes**.
+
+The phases (§22) take it in this order, each drawn first:
+
+| Phase | What |
+| --- | --- |
+| **B1** | Notes: kept and joined, the Notes tab, notes on a customer's and a product's page; the words of §25.4; *Kept, nothing to do*. |
+| **B2** | Asking: questions with their taps, Answer by voice, Just keep it; held messages and payments as questions; patience (§25.5). |
+| **B3** | Notes used: questions answered from notes, notes back on their day, the Monday line, Make it into something. |
+| **B4** | On WhatsApp: questions as messages with buttons, replies as answers. |
+
+## 26. The listening buddy's drawings
+
+Drawn on 5 December 2026 for the founder's review: ten phone screens in the
+app's calm look, light and dark ([`voice/`](voice/): `b-1`, `b-2`,
+`b-3`; drawn by `voice/mock.py`, parts 4 to 6).
+
+![After a rush, Today, the Questions tab](voice/b-1-light.png)
+
+1. **The moment's lines** in the buddy's words: *Recorded: 2 rice, ₦5,000*,
+   *Kept as a note: Ada will pay on Friday*, *One question about the
+   Indomie · Answer*.
+2. **Today**: *Taskiem has 2 questions* (not "to sort"), and *Ada said she'd
+   pay today* brought back on its day.
+3. **Questions**: messages to send and payments first, then the questions,
+   each in a sentence with its taps.
+
+![One question, notes, a note](voice/b-2-light.png)
+
+4. **One question**: "How much were the 3 Indomie?", the usual prices as
+   taps, Answer by voice, Type it, and the quieter Change what I heard, Do
+   it myself, Just keep it.
+5. **Notes**: newest first, each with what it is about, search, Play.
+6. **One note**: its words and recording, joined to Ada, the day it is
+   about, Make it into something, Change, Delete.
+
+![Notes on a customer, asking about notes, Everything, the first time](voice/b-3-light.png)
+
+7. **A customer's page** with **Notes** about her.
+8. **Asking about notes**: "what did Ada say about paying?" answered from
+   her notes, with Play.
+9. **Everything**: records, notes, questions answered and *Kept, nothing
+   to do*, none of them red.
+10. **The first time**, in the buddy's words.

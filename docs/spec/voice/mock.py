@@ -1,5 +1,6 @@
-# The V1 voice drawings (docs/spec/voice.md §23), as HTML in the app's calm look.
-# python3 mock.py OUT.html light|dark 1|2|3, then: node shot.js DIR (Playwright).
+# The voice drawings, as HTML in the app's calm look: V1 (docs/spec/voice.md
+# §23, parts 1 to 3) and the listening buddy (§26, parts 4 to 6).
+# python3 mock.py OUT.html light|dark 1..6, then: node shot.cjs DIR (Playwright; .cjs as the repository is ESM).
 import sys, random, os
 OUT, MODE, PART = sys.argv[1], sys.argv[2], sys.argv[3]
 FONTS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../mobile/assets/fonts'))
@@ -26,6 +27,7 @@ I = {
  'q':'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.2v.1"/>','trash':'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
  'lock':'<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>','globe':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
  'stock':'<path d="M4 7.5l8-4 8 4v9l-8 4-8-4z"/>','x':'<path d="M6 6l12 12M18 6L6 18"/>','search':'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
+ 'note':'<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.5 9h7M8.5 12.5h4"/>','bell':'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
  'bolt':'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>','gauge':'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>',
 }
 def ic(n,c=None,s=22,sw=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c or T["icon"]}" color="{c or T["icon"]}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round" style="flex:none">{I[n]}</svg>'
@@ -229,11 +231,146 @@ def firsttime():
            f'<div style="text-align:center;margin-top:14px">{textbtn("Not now")}</div></div>')
     return phone(today_body(), bar='Today', over=sheet)
 
+# ---------- the listening buddy (§25, §26) ----------
+def pill(t, on=False):
+    return f'<span style="padding:8px 15px;border-radius:999px;font:500 15px Inter;background:{T["chipOn"] if on else T["soft"]};color:{T["chipOnText"] if on else T["text"]}">{t}</span>'
+def pills(ts, pad='10px 16px 0'):
+    return f'<div style="display:flex;flex-wrap:wrap;gap:8px;padding:{pad}">'+''.join(pill(t) for t in ts)+'</div>'
+def qrow(ask, said, meta, taps, last=False):
+    return (f'<div style="padding:12px 16px 14px;border-bottom:{"0" if last else "1px solid "+T["line"]}">'
+            f'<div style="display:flex;gap:12px;align-items:flex-start"><div style="flex:1"><div style="font:500 16.5px/1.4 Inter">{ask}</div>'
+            f'<div style="font:14px Inter;color:{T["muted"]};margin-top:3px">“{said}” · {meta}</div></div>'
+            f'<div style="width:34px;height:34px;border-radius:50%;background:{T["soft"]};display:flex;align-items:center;justify-content:center;flex:none">{ic("play",T["icon"],14,0)}</div></div>'
+            + pills(taps, '10px 0 0') + '</div>')
+def nrow(words, about, meta, last=False):
+    return (f'<div style="display:flex;gap:20px;padding:0 16px 0 20px;align-items:center"><span style="display:flex">{ic("note",None,22,1.8)}</span>'
+            f'<div style="flex:1;min-width:0;padding:11px 0;border-bottom:{"0" if last else "1px solid "+T["line"]};display:flex;gap:12px;align-items:center">'
+            f'<div style="flex:1;min-width:0"><div style="font:16px/1.4 Inter">“{words}”</div>'
+            f'<div style="font:13.5px Inter;color:{T["muted"]};margin-top:3px">{about} · {meta}</div></div>'
+            f'<div style="width:34px;height:34px;border-radius:50%;background:{T["soft"]};display:flex;align-items:center;justify-content:center;flex:none">{ic("play",T["icon"],14,0)}</div></div></div>')
+def search(t):
+    return f'<div style="margin:8px 16px 2px;height:42px;border-radius:999px;background:{T["soft"]};display:flex;align-items:center;gap:10px;padding:0 14px;font:15px Inter;color:{T["muted"]}">{ic("search",T["muted"],18,2)}{t}</div>'
+def b_lines():
+    over=(f'<div style="position:absolute;left:0;right:0;bottom:100px">'
+          + toast([('Recorded: 2 rice, ₦5,000','Undo'),('Kept as a note: Ada will pay on Friday','See'),('One question about the Indomie','Answer')])
+          + f'<div style="display:flex;justify-content:center;margin-top:10px">{counter("1 being read","clock")}</div></div>')
+    return phone(b_today_body(), bar='Today', over=over)
+def b_today_body():
+    return (head('Today',back=False)+label('Needs you')+row('q','Taskiem has 1 question','About the Indomie',last=True)
+          +label('Today')+row('cart','Sales','16 today · 11 by voice','₦50,000')+row('note','Notes','3 kept today')+row('stock','Stock','2 running low',last=True))
+def b_today():
+    top=(f'<div style="padding:44px 16px 4px;display:flex;align-items:center"><div style="flex:1"><div style="font:600 22px Inter">Good morning, Ada</div>'
+         f'<div style="font:14px Inter;color:{T["muted"]};margin-top:2px">Friday 13 March · Ada’s Kitchen</div></div>'
+         f'<div style="width:40px;height:40px;border-radius:50%;background:{"#2d2a4a" if D else "#e9e3fb"};color:{"#c9b8ff" if D else "#5b3fc4"};font:600 15px Inter;display:flex;align-items:center;justify-content:center">AO</div></div>')
+    pine=(f'<div style="margin:12px 16px 0;border-radius:22px;background:{T["pine"]};padding:16px 18px;color:#fff">'
+          f'<div style="font:600 13.5px Inter;color:{T["lime"]}">Money in today</div><div style="font:700 30px Inter;margin-top:4px">₦12,500</div>'
+          f'<div style="font:13px Inter;color:rgba(255,255,255,.72);margin-top:2px">5 sales · 4 by voice</div></div>')
+    return phone(top+pine+label('Needs you')
+        + row('q','Taskiem has 2 questions','When you have a minute')
+        + row('note','Ada said she’d pay today','Your note on Tuesday · she owes ₦5,000',last=True)
+        + label('Today')
+        + row('cart','Sales','5 today · 4 by voice','₦12,500')
+        + row('note','6 notes last week','3 about prices · 2 about customers',last=True), bar='Today')
+def b_questions():
+    return phone(head('Voice', hb('search')+hb('more'))+chips(['Questions · 4','Notes','Everything'],0)
+        + label('Send or pay')
+        + qrow('I made Kemi’s invoice for ₦18,500. Send it?', 'invoice Kemi 18,500 for hair braiding', '12:30', ['Send','Change first','Don’t send'])
+        + qrow('Pay Chidi Okeke ₦45,000 for cement?', 'send 45k to Chidi for cement', '11:58', ['Pay','Not now'], last=True)
+        + label('Questions')
+        + qrow('How much were the 3 Indomie?', 'sold three Indomie, uh, for…', '12:52', ['₦1,500','₦4,500','Just keep it'])
+        + qrow('Who is Bisi?', 'Bisi took two carton on credit', '12:47 · Tunde', ['Bisola Ade','Bisi Market','Someone new'], last=True), bar=None)
+def b_question():
+    return phone(head('A question', hb('more'), sub='Today 12:52 · Ada · 0:06')
+        + player('0:06', 11, 5, '8px 16px 0')
+        + f'<div style="padding:14px 16px 0;font:14px Inter;color:{T["muted"]}">You said</div>'
+        + f'<div style="padding:4px 16px 0">{heard("sold three Indomie, uh, for…")}</div>'
+        + f'<div style="padding:22px 16px 0;font:600 20px/1.35 Inter">How much were the 3 Indomie?</div>'
+        + f'<div style="padding:4px 16px 0;font:14px Inter;color:{T["muted"]}">Your usual: ₦500 each</div>'
+        + pills(['₦1,500','₦4,500'], '14px 16px 0')
+        + f'<div style="margin:22px 16px 0;height:50px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 16px Inter;display:flex;align-items:center;justify-content:center;gap:10px">{ic("mic",T["btnText"],20,2)}Answer by voice</div>'
+        + f'<div style="text-align:center;padding:16px 0 0">{textbtn("Type it")}</div>'
+        + label('Or')
+        + row('edit','Change what I heard','Read again as you put it')
+        + row('cart','Do it myself','The sale, with what I read')
+        + row('note','Just keep it','As a note, nothing recorded',last=True)
+        + f'<div style="padding:14px 16px 0;font:13.5px Inter;color:{T["muted"]};text-align:center">I’ll record the sale when you answer. No rush: I keep it and its recording until then.</div>', bar=None)
+def b_notes():
+    return phone(head('Voice', hb('more'))+chips(['Questions · 4','Notes','Everything'],1)
+        + search('Search your notes')
+        + label('Today')
+        + nrow('Ada said she will pay on Friday', 'Ada Obi · Friday 13 March', '12:57')
+        + nrow('rice is going up next week, Mama Nkechi said', 'Rice (bag) · Mama Nkechi', '12:21', last=True)
+        + label('This week')
+        + nrow('the freezer is making noise again', 'The shop', 'Wed 11:40')
+        + nrow('remember to ask Tunde about the carton he broke', 'Tunde (staff)', 'Tue 17:05')
+        + nrow('Saturdays are slow since the road was closed', 'Sales', 'Mon 19:30', last=True), bar=None)
+def b_note():
+    return phone(head('Note', hb('more'), sub='Tuesday 10 March, 12:57 · Ada · by voice')
+        + player('0:04', 0, 4, '8px 16px 0')
+        + f'<div style="padding:12px 16px 0">{heard("Ada said she will pay on Friday")}</div>'
+        + f'<div style="padding:6px 16px 0;font:13.5px Inter;color:{T["muted"]}">Kept as a note · the recording until 8 June, the words always</div>'
+        + label('About')
+        + row('user','Ada Obi','Customer · owes ₦5,000')
+        + row('clock','Friday 13 March','I’ll bring it back that morning',last=True)
+        + label('Do something with it')
+        + row('note','Make it into something','A debt, a task or a reminder, with what you said')
+        + row('edit','Change the words')
+        + row('trash','Delete the note',last=True), bar=None)
+def b_customer():
+    return phone(head('Ada Obi', hb('more'), sub='Customer since January · 0803 555 0142')
+        + f'<div style="padding:10px 16px 0"><div style="font:500 13.5px Inter;color:{T["muted"]}">Owes you</div><div style="font:700 28px Inter;margin-top:2px">₦5,000</div>'
+        + f'<div style="font:14px Inter;color:{T["muted"]};margin-top:2px">1 debt · since 2 March</div></div>'
+        + label('Notes','See all 4')
+        + nrow('Ada said she will pay on Friday', 'Friday 13 March', 'Tue')
+        + nrow('she wants the big pot of jollof for her daughter’s party', 'April', '4 March')
+        + nrow('Ada says end of the month for the balance', 'End of March', '2 March', last=True)
+        + label('Recent')
+        + row('cart','Sale on credit','2 March · by voice','₦5,000')
+        + row('cash','Paid','14 February','₦3,000',last=True), bar=None)
+def b_ask():
+    sheet=(f'<div style="position:absolute;inset:0;background:{T["scrim"]}"></div>'
+           f'<div style="position:absolute;left:0;right:0;bottom:0;background:{T["sheet"]};border-radius:22px 22px 0 0;padding:14px 20px 26px">'
+           f'<div style="width:36px;height:4px;border-radius:2px;background:{T["line"]};margin:0 auto 16px"></div>'
+           f'<div style="font:14px Inter;color:{T["muted"]}">You asked</div>'
+           f'<div style="font:16.5px Inter;margin-top:3px">“what did Ada say about paying?”</div>'
+           f'<div style="font:600 18px/1.4 Inter;margin-top:16px">Ada said twice when she’d pay. She owes you ₦5,000.</div>'
+           + ''.join(f'<div style="margin-top:12px;padding:10px 12px;border-radius:14px;background:{T["panel"]}"><div style="font:15px Inter">“{w}”</div><div style="display:flex;align-items:center;gap:10px;margin-top:8px"><div style="width:30px;height:30px;border-radius:50%;background:{T["soft"]};display:flex;align-items:center;justify-content:center">{ic("play",T["icon"],12,0)}</div><span style="font:13.5px Inter;color:{T["muted"]}">{m}</span></div></div>' for w,m in [
+               ('Ada said she will pay on Friday','Your note, Tuesday 10 March'),('Ada says end of the month for the balance','Your note, 2 March')])
+           + f'<div style="display:flex;justify-content:center;gap:28px;margin-top:18px">{textbtn("See Ada")}{textbtn("All her notes")}</div></div>')
+    return phone(b_today_body(), bar='Today', over=sheet)
+def b_everything():
+    return phone(head('Voice', hb('search')+hb('more'))+chips(['Questions · 4','Notes','Everything'],2)
+        + label('Today','14')
+        + vrow('', f'“sold {mark("2 rice")} {mark("5k")}”', '12:58 · Ada', 'Recorded')
+        + vrow('', f'“{mark("Ada")} said she will pay on {mark("Friday")}”', '12:57 · Ada', 'Kept as a note')
+        + vrow('', f'“sold three {mark("Indomie")}, uh, for…”', '12:52 · Ada', 'Asked: how much? · ₦1,500, recorded')
+        + vrow('', f'“how much came in today?”', '12:10 · Ada', 'Answered: ₦38,000')
+        + vrow('', f'“sold {mark("1 jollof")} {mark("2,500")}”', '11:40 · Ada', 'Undone')
+        + vrow('', f'“invoice {mark("Kemi")} {mark("18,500")}”', '11:31 · Ada', 'Asking: send it?', T['green'])
+        + vrow('', f'“okay, okay, I go call you back”', '11:02 · Ada', 'Kept, nothing to do', last=True), bar=None)
+def b_first():
+    sheet=(f'<div style="position:absolute;inset:0;background:{T["scrim"]}"></div>'
+           f'<div style="position:absolute;left:0;right:0;bottom:0;background:{T["sheet"]};border-radius:22px 22px 0 0;padding:14px 20px 26px">'
+           f'<div style="width:36px;height:4px;border-radius:2px;background:{T["line"]};margin:0 auto 18px"></div>'
+           f'<div style="width:52px;height:52px;border-radius:50%;background:{T["greenSoft"]};display:flex;align-items:center;justify-content:center">{ic("mic",T["green"],26,2)}</div>'
+           f'<div style="font:600 20px Inter;margin-top:14px">I’m listening</div>'
+           f'<div style="font:15px/1.5 Inter;color:{T["muted"]};margin-top:6px">Tell me your sales, stock and payments, or anything you want to remember, and keep going. I record what I can, keep your notes, and ask you when I’m not sure.</div>'
+           + ''.join(f'<div style="display:flex;gap:12px;margin-top:14px">{ic(i,T["icon"],20,2)}<div style="font:14.5px/1.45 Inter">{t}</div></div>' for i,t in [
+               ('note','Say “note” or just say it: what isn’t a sale or a payment, I keep as a note for you.'),
+               ('q','I wait for your answer as long as it takes. Paying and messages always wait for you.'),
+               ('lock','Your recordings are kept 90 days; you can delete them. They are put in words by a speech service and not used to train it.')])
+           + f'<div style="margin-top:22px;height:50px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 16px Inter;display:flex;align-items:center;justify-content:center">Start talking</div>'
+           f'<div style="text-align:center;margin-top:14px">{textbtn("Not now")}</div></div>')
+    return phone(b_today_body(), bar='Today', over=sheet)
+
 def cap(t, x): return f'<div style="display:flex;flex-direction:column;gap:10px"><div style="font:600 15px Inter;color:{T["text"]}">{t}</div>{x}</div>'
 parts = {
  '1': [('1 · Today: the microphone in the bar', today()), ('2 · Listening (2 still being read)', listening()), ('3 · Results arrive as quiet lines', results()), ('4 · First time', firsttime())],
  '2': [('5 · Voice notes: To sort', tosort()), ('6 · Voice notes: All', allv()), ('7 · Waiting to send (no network)', waiting())],
  '3': [('8 · Sorting one not understood', sortone()), ('9 · A held message', held()), ('10 · A sale by voice, with Play', sale()), ('11 · Settings › Voice', settings())],
+ '4': [('1 · The moment’s lines, in its words', b_lines()), ('2 · Today: questions, a note back on its day', b_today()), ('3 · Questions', b_questions())],
+ '5': [('4 · One question', b_question()), ('5 · Notes', b_notes()), ('6 · One note', b_note())],
+ '6': [('7 · Notes on a customer', b_customer()), ('8 · Asking about notes', b_ask()), ('9 · Everything', b_everything()), ('10 · The first time', b_first())],
 }
 css = f'<style>@font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin.ttf); }} @font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin-ext.ttf); unicode-range: U+0100-024F, U+20A6; }} body {{ margin:0; padding:24px; display:flex; gap:28px; background:{"#050606" if D else "#eceff1"}; align-items:flex-start; width:max-content }}</style>'
 open(OUT,'w').write(f'<html><head><meta charset="utf-8">{css}</head><body>'+''.join(cap(t,x) for t,x in parts[PART])+'</body></html>')
