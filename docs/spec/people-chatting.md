@@ -16,7 +16,7 @@ Competing with WhatsApp for chats between people head-on is hard. In Nigeria nea
 
 - **Shopping together.** "Look at this dress" with the product, its price and sizes as a live card, not a screenshot. The friend taps it and is in the shop.
 - **Ordering together.** A family or an office orders lunch from one business in one group: each picks, one person pays, or each pays their share. Today that is a long WhatsApp thread and a spreadsheet.
-- **Splitting what was paid.** "I paid ₦18,000 for the cake; your share is ₦3,000": a share card each person can pay. (Who holds the money is §11's question; Taskiem never holds money today.)
+- **Splitting what was paid.** "I paid ₦18,000 for the cake; your share is ₦3,000": a share card each person can pay. (Who holds the money is §11's question. Taskiem holds no money between people; since money on You, phase 5 ([personal-money.md §10.1](personal-money.md#10-settled-with-the-founder-5-december-2026)), a share card can also be paid from the payer's own Taskiem wallet, to the friend's wallet or the bank account the bank named as theirs: decision 8 below.)
 - **One place for orders.** Sharing an order or a delivery's progress with whoever is waiting for it.
 - **The same app.** Their business chats, orders and Discover are already here; their own chats sit beside them.
 
@@ -485,7 +485,7 @@ ScreenStranger(ctx, from, to, text) (Verdict, error)           // Allow; Warn (d
   - a product of a business's published shop, or a business, through the **card door** (`taskiem_people_card_enter`: the person in scope, no other door open, an active business with a published shop or a Discover listing shown, that has not blocked them; audited `customer.card` in the business's chain);
   - one of the sharer's own orders (Orders on You's row: business, reference, state), or its delivery once a rider holds it (through the order door).
   - Opening a card reads it live as the person opening it: the product's current price and stock, the business's card, an order only when it is theirs (`yours`); otherwise only what was shared. 403 `blocked` when that business blocked them. Looks are limited per person, as looks at orders are.
-- **Share cards** (§11 A): `{type: split, amount_kobo, what, pay_to?}`, with the account as typed, else the person's saved payout account (sealed, never checked by Taskiem, which moves no money). Either side marks it paid; it is not forwarded.
+- **Share cards** (§11 A): `{type: split, amount_kobo, what, pay_to?}`, with the account as typed, else the person's saved payout account (sealed; the account typed on a card is never checked by Taskiem, and Taskiem never pays into it). Either side marks it paid; it is not forwarded. Since money on You, phase 5 (decision 8), the card can also be paid from the payer's own Taskiem wallet, never to the account on the card: to the friend's wallet, else to their own "Your bank account" the bank named as theirs, and the card is then marked paid by the payer ([personal-money.md](personal-money.md), "As built: phase 5 (server)" and "Phase 5 review fixes (server)").
 - **Account deletion** (§14): the person's copies, files, blocks, saved account and key go, with their requests. The other person's copy keeps the messages, shown as from "Deleted account" (`gone`), and takes no more (409).
 
 **Deviations from the plan.**

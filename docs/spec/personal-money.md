@@ -1235,7 +1235,230 @@ one thing). `TestOrdersOnYou` now lists `pay_from_wallet`.
   false there: the clients follow the pay link's, once Pay asks for it.
 - An order paid by its pay link while a wallet payment of it is on its way
   is paid twice (the second is left in the business's To match to send
-  back), as two pay links paid at once would be.
+  back), as two pay links paid at once would be. (Phase 5 review fixes: the
+  app's and web's Pay from my wallet and the pay link's `wallet_paying` make
+  it less likely.)
+
+## Phase 5 review fixes (server) (5 December 2026)
+
+The review of phase 5's server, fixed. Migration
+`01020_personal_money_pays_review.sql`; code in `api/you_pays.go` (and the
+places below); tests in `api/you_pay5_review_test.go`.
+
+### What is paid of an order or an invoice: the part asked now
+
+**Changed:** `you_pays.target` (and so `you_pays_one_live`) was
+`order:<business>:<reference>`, `invoice:<business>:<invoice>`: once one
+payment of it from a wallet was paid, nothing more of it could ever be paid
+from a wallet (409 `already_paid`), though the lists still offered it (an
+order's later step after its deposit, more due on an invoice). It is now
+`order:<business>:<reference>:<left>` and
+`invoice:<business>:<invoice>:<due>`: what is left on it as it is read.
+Once its business counts a payment of it, what is left changes, and the
+next part is another target. Until then (paid by bank, the business's
+provider not yet telling of it; or wallet to wallet in the moment before
+its line is counted) the payment still holds it: 409 `already_paid` in
+plain words ("A payment of this from a Taskiem wallet went through: it shows
+as paid once they count it."). A payment the business could not take
+(`not_counted`, left in its To match) holds that part until the business
+matches it by hand; this is said here, not built further. The index did not
+change; no rows needed moving (phase 5 was not released).
+
+### Shares by bank: the friend's own account, not one just changed
+
+- A share goes by bank only to a "Your bank account" the bank named whose
+  name shares a word with the friend's Taskiem name (`namesMeet`, the
+  words folded: case and tone marks let go, `lang.Fold`); otherwise 409
+  `no_way`, the same words as having no account.
+- Not while the friend's account was changed less than 24 hours ago (as
+  their own withdrawals wait, phase 1's rule): 409 `bank_account_new`,
+  "Their bank account was changed lately: pay them another way, or try
+  again after 6 Dec, 14:05."
+- **Decided:** saving "Your bank account" without a wallet still keeps an
+  account in another name (no `not_your_name`): with no wallet it is only
+  shown on share cards for friends paying by their own bank app, and a
+  person may want to be paid back into a family account. What matters is
+  enforced where money moves from a wallet: a share is never paid by bank
+  to it. With a wallet, `not_your_name` holds as before.
+- `nameWords` folds tone marks for every name check (withdrawals too):
+  "ADEBAYO OLA" and "Adébáyọ̀ Ọlá" now meet.
+
+### A friend who cannot be paid
+
+A share from a wallet is refused, 409 `cannot_pay` ("They can't be paid from
+your wallet right now. Pay them another way."), when the friend blocked the
+payer, their account is suspended or closed by Taskiem's moderators (or
+deleted), or their own money space is held. One answer for all, never which
+(`taskiem_you_pays_friend_ok`, a yes or no in the payer's own scope).
+
+### A share sent back
+
+A share marked paid by a wallet payment that the bank then sends back
+(`reversed`) is unmarked once (`you_pays.undone_at`), on both copies (a
+group's: only the payer's own mark), and a line goes in the chat from the
+payer, in their language: "The ₦3,000 I paid from my Taskiem wallet was sent
+back by the bank: this share is not paid yet." (`you.pays.share_back`). The
+sweep (`SettleYouPays`) does it; Try again does it first, so the card can be
+paid again at once. (The sweep's reading of the money spaces due was broken
+by a scan of two columns from one: fixed; it only showed once rows were due.)
+
+### Paid before, after a share or an order
+
+`paidAgainTx` again counts payments that paid an order, invoice or share as
+earlier payments: another payment of the same amount to the same account
+(the friend's wallet's own number, say) is asked about (`pay_again`) as any
+other. A payment that pays an order, invoice or share is still never asked
+about itself (its target's own rule holds).
+
+### A payment claimed and left with no run
+
+The server stopping between claiming a payment (`sending`) and starting its
+run left it, and so its target, `live` for good: every payer was refused
+`being_paid`. Business payments have no such sweep; this one is the money
+spaces' only. `FreeStuckYouPays` (with the money pushes, every 15 seconds)
+looks, ten minutes after the claim (`you_pays.live_at`), at each such
+payment once (`claim_checked_at`): one whose run started but was not
+recorded (its `trigger_receipts` row) is given its run (it then waits for
+its payer's OK, as any); one with no run is cancelled ("It was not sent:
+nothing left your wallet. Try again."), which frees its target.
+`being_paid` now says "A payment of this from a Taskiem wallet is on its
+way, or waiting for the bank to check it. Wait for it to end before you
+pay."
+
+### The doors' looks, limited
+
+Preparing a payment of an order or an invoice, and checking it again as it
+is confirmed, each look through the order's or chat's door (audited in the
+business's chain), take from the same allowance as the order's own pages
+(`orderLookAllowed`, 30 then one every 2 seconds): 429 `slow_down`. Checking
+again as it is confirmed now runs only once the PIN, passkey or fingerprint
+was checked (it used to run before): a confirm that proves nothing never
+looks through a door nor cancels the payment.
+
+### The business's wallet that cannot be prepared
+
+Where preparing the payment to the business's (or a friend's) Taskiem
+wallet number is refused for the account's sake (the bank names no
+account, the bank fails), it is prepared again as if they had no wallet
+(the order's or invoice's own account number, the friend's bank account),
+where there is one; else the first refusal is answered. A refusal for the
+payer's sake (their wallet, its hold, limits, balance) is answered as it is.
+
+### "Pay from my wallet" offered only when it can be paid now
+
+`pay_from_wallet` is now false wherever a payment of the thing from a
+Taskiem wallet (anyone's) is on its way or paid and not yet counted
+(`taskiem_you_pays_busy` on its target), on every list (Orders on You, the
+chat's orders), the pay links, the invoice's transfer, and the cards:
+
+- **Cards in a chat with a business are read live**, not from the copy as
+  sent: an order or pay link card from the person's order as Orders on You
+  has it (Pay, what is left), an invoice card from the invoice as the
+  business has it (`taskiem_you_invoices_payable`: sent to the person,
+  payable in naira, something due, not being paid). A paid or closed
+  order's card, or a paid invoice's, no longer offers it.
+- **Share cards** likewise not while one is on its way.
+- **The order's pay links** (`GET /v1/me/orders/{business}/{reference}/pay`,
+  `GET /v1/me/chats/{id}/orders/{reference}/pay`) also answer
+  `wallet_paying: true` while one is on its way or paid and not counted,
+  for the app and the web to say "A payment from a wallet is on its way"
+  beside the link (a new field, additive). The public pay page itself says
+  nothing yet: the business's page is not the person's.
+
+This is what made "paid twice by the pay link" likely (phase 5 server,
+Left): the pay link stays open to anyone holding it, so it can still happen
+when someone pays the link meanwhile; the second payment waits in the
+business's To match, as before.
+
+### The Taskiem chat on You
+
+- "pay my share to <name>": both the name said and the friend's name are
+  folded (`lang.Fold`): "adebayo", "Adébáyọ̀" and "OLA" find "Adébáyọ̀
+  Ọlá".
+- "pay my share" skips the share cards of chats the person blocked, and, in
+  a group, cards naming someone else (a basket paid by one sends one card
+  per member, each mentioning and naming its member): the newest card that
+  is the person's own.
+- "pay order 2" where more than one order ends with 2 asks which ("More than
+  one of your orders ends with 2: say its whole number, like "pay order
+  MA-7KQ2"."), never picks one; a whole reference still wins.
+- Every refusal of paying from the wallet is now in the message catalogue
+  (`you.pays.*`, English reviewed; Pidgin, Hausa, Igbo and Yoruba drafts,
+  marked unreviewed), said in the person's language in the chat (within
+  `wa.pay.not` where the payment was not prepared). The API keeps answering
+  English `error` words with the same codes. Igbo and Yoruba
+  `you.pays.share_line` now say the wallet as the other strings do ("obere
+  akpa", "àpamọ́wọ́").
+
+### Confirming: the bank too
+
+Checking again as it is confirmed compares the bank (its code in the
+payments account's list, as preparing it read it) as well as the account
+number: the same number at another bank is another account (409 `changed`).
+
+### Money in, wallet to wallet: the payer's account
+
+The paid wallet's line (`moneylog.WalletTransferIn`) now carries the
+payer's wallet's own account number as its payer account (sealed, as every
+payer's account), beside the payer's name. **Not built:** refunds. A refund
+of a wallet to wallet payment would need: the payer's wallet found from that
+account (`taskiem_wallet_for_account`), a payment from the paid side's wallet
+to it (wallet to wallet, free) linked to the line it refunds, the refund's
+own line on both sides, the order's or invoice's count undone (as the
+business's refunds do), and the payer told.
+
+### Privacy: what preparing shows (decided)
+
+**Decided by the founder:** as built. Preparing a payment shows whom it
+goes to: the payee's name as the bank gives it and the account's last four
+digits (`account: ••5566`), as every payment on You. The person paying must
+see who they pay before they confirm; this is what tells them a share is
+going to the friend they mean, and a business's payment to that business.
+A refusal that says there is no way to pay a friend (`no_way`,
+`cannot_pay`) says neither whether they have a wallet nor anything of their
+account.
+
+### Refusals added
+
+| Code | When |
+| --- | --- |
+| 409 `bank_account_new` | A share by bank to an account the friend changed less than 24 hours ago |
+| 409 `cannot_pay` | A share to a friend who blocked the person, is suspended, closed or deleted, or whose wallet is held |
+| 429 `slow_down` | Too many looks at orders or invoices through their doors |
+| 409 `already_paid` | Also: a payment of it from a wallet was paid and is not yet counted |
+| (chat only) `which_order` | "pay order …" matching the end of more than one order |
+
+`refused` (a door's own refusal, with its status) and 400 `share` are now in
+the OpenAPI document too.
+
+### Tests
+
+`api/you_pay5_review_test.go`: `TestYouPayReviewSteps` (an order's deposit
+then its rest from the wallet, each counted; an invoice part paid by hand,
+its rest from the wallet, the hand's part undone and the more due paid from
+the wallet; order and invoice cards in the chat offered, not while a
+payment is on its way (lists, both pay links with `wallet_paying`), the
+second payment refused `being_paid`; a payment claimed with no run given
+back after ten minutes, once, the card offered again; a paid invoice's card
+not offered; the business's wallet number the bank does not name paid by
+the order's account number instead; the looks limited, 429), 
+`TestYouPayReviewShares` (a just-changed bank account refused, then paid a
+day later; an account in another name refused `no_way`; a friend who
+blocked, one suspended and one whose wallet is held refused in the same
+words; a share paid, the same amount to the friend's wallet number then
+asked about as paid before, the share sent back: unmarked on both sides,
+the line, undone once, Try again paying it), `TestYouPayReviewShareWords`
+("pay my share to" a tone-marked name, either way; Yoruba, Hausa and Igbo
+words, and a refusal in each language), `TestYouPayReviewBasketShares` (a
+group basket paid by one: each member's "pay my share" finds their own
+card).
+
+### Left
+
+- The public pay page saying a wallet payment is on its way.
+- Refunds of wallet to wallet payments (above).
+- A payment left `not_counted` holds its part of the order or invoice until
+  the business matches it.
 
 ## As built: phase 5 (app) (5 December 2026)
 
