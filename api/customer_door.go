@@ -795,6 +795,19 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	// Pay from my wallet, where the card is the person's to pay.
+	ready := -1
+	for i := range out {
+		if c := out[i].Card; c != nil && !out[i].Mine && (c.Type == "order" || c.Type == "pay" || c.Type == "invoice") {
+			if ready < 0 {
+				ready = 0
+				if s.youWalletReady(ctx, person) {
+					ready = 1
+				}
+			}
+			c.PayFromWallet = ready == 1
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

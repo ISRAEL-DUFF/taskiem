@@ -275,6 +275,10 @@ type doorOrder struct {
 	StartsAt    *time.Time `json:"starts_at,omitempty"`
 	// Pay: something is due now; GET .../orders/{reference}/pay is its link.
 	Pay bool `json:"pay"`
+	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
+	// (opened, not on hold or closed; its limits are checked as it is
+	// prepared): POST /v1/me/payments {order}.
+	PayFromWallet bool `json:"pay_from_wallet"`
 	// Delivery: the rider's progress, once a rider has taken it.
 	Delivery  *deliveryProgress `json:"delivery,omitempty"`
 	CreatedAt time.Time         `json:"created_at"`
@@ -372,6 +376,10 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	ready := len(out) > 0 && s.youWalletReady(r.Context(), person)
+	for i := range out {
+		out[i].PayFromWallet = ready && out[i].Pay
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": out})
 }
 
@@ -407,7 +415,7 @@ func (s *Server) doorPay(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due})
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": s.youWalletReady(r.Context(), person)})
 }
 
 // errOrderClosed is what a person is told for a pay link of an order that

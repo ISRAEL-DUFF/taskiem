@@ -57,8 +57,12 @@ type personOrder struct {
 	DueKobo   int64  `json:"due_kobo"`
 	// Pay: something is due now and can be paid in the app;
 	// GET /v1/me/orders/{business_id}/{reference}/pay is its link.
-	Pay    bool      `json:"pay"`
-	MadeAt time.Time `json:"made_at"`
+	Pay bool `json:"pay"`
+	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
+	// (opened, not on hold or closed; its limits are checked as it is
+	// prepared): POST /v1/me/payments {order: {business_id, reference}}.
+	PayFromWallet bool      `json:"pay_from_wallet"`
+	MadeAt        time.Time `json:"made_at"`
 	// Earlier: a storefront order found through the person's phone, made
 	// before the phone was verified on this account (founder's decision
 	// A): shown short only (business, reference, state, total, date),
@@ -237,6 +241,10 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []personOrder{}
 	}
+	ready := len(list) > 0 && s.youWalletReady(r.Context(), person)
+	for i := range list {
+		list[i].PayFromWallet = ready && list[i].Pay
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": list, "next": next, "waiting_count": waiting})
 }
 
@@ -348,6 +356,7 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = out.Pay && s.youWalletReady(ctx, person)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -390,5 +399,5 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due})
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": s.youWalletReady(ctx, person)})
 }

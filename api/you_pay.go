@@ -118,7 +118,7 @@ func youPayFitsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) e
 func (s *Server) youPayRoutes(r chi.Router) {
 	// Every route but the list needs the wallet: before it, 409 no_wallet.
 	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYou(false, s.youWalletOpen(h)) }
-	confirm := func(h http.HandlerFunc) http.HandlerFunc { return y(s.youConfirmOnce(h)) }
+	confirm := func(h http.HandlerFunc) http.HandlerFunc { return y(s.youConfirmOnce(s.youPaysFresh(h))) }
 	r.Get("/me/payments", s.asYou(false, s.listPayments))
 	r.Get("/me/payments/banks", y(s.listPayBanks))
 	r.Get("/me/payments/balance", y(s.getPayBalance))
@@ -130,7 +130,7 @@ func (s *Server) youPayRoutes(r chi.Router) {
 	r.Post("/me/payments/{id}/fingerprint", y(s.youProved(s.fingerprintChallenge)))
 	r.Post("/me/payments/{id}/fingerprint/confirm", confirm(s.confirmPaymentFingerprint))
 	r.Post("/me/payments/{id}/cancel", y(s.cancelPayment))
-	r.Post("/me/payments/{id}/again", y(s.payAgain))
+	r.Post("/me/payments/{id}/again", y(s.youPaysAgain(s.payAgain)))
 	r.Get("/me/payments/{id}/choices", y(s.paymentChoices))
 	r.Post("/me/payments/{id}/change", y(s.changePaymentPart))
 	r.Get("/me/payments/{id}/receipt", y(s.getPaymentReceipt))
@@ -332,6 +332,9 @@ type youPayBody struct {
 	RiderID        *uuid.UUID `json:"rider_id"`
 	StaffID        *uuid.UUID `json:"staff_id"`
 	OrderReference string     `json:"order_reference"`
+	// What is paid instead of a payee (phase 5, you_pays.go): one of a
+	// business's order, its invoice, or a friend's share card.
+	youPaysReq
 }
 
 // createYouPayment is POST /v1/me/payments: a payment prepared from the
@@ -354,6 +357,28 @@ func (s *Server) createYouPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if in.given() > 0 {
+		// An order, an invoice or a share card: what is due on it, where it
+		// goes; no payee of the person's own with it.
+		pi := in.payIn
+		if pi.SavedID != nil || pi.Payee != "" || pi.PayeeWords != "" || pi.AccountNumber != "" || pi.BankName != "" || pi.Mine {
+			s.payFail(w, r, refusePay(http.StatusBadRequest, "payee", "Pay an order, an invoice or a share card, or a payee: one of them."))
+			return
+		}
+		from := pi.From
+		if from == "" {
+			from = "tools"
+		}
+		sum := struct {
+			youPaysReq
+			Amount int64  `json:"amount_kobo"`
+			Where  string `json:"where"`
+		}{in.youPaysReq, pi.AmountKobo, pi.Where}
+		s.youPrepareOnce(w, r, key, youRequestSum(sum), func() (payment, error) {
+			return s.youPaysPrepare(r.Context(), p, in.youPaysReq, pi.AmountKobo, from, pi.Where)
+		}, map[string]any{"pays": in.kind(), "via": "you"})
+		return
+	}
 	pi := in.payIn
 	pi.Mine = pi.Mine || pi.AccountNumber == ""
 	sum := pi
@@ -488,8 +513,13 @@ func (s *Server) walletTransfersInOf(ctx context.Context, payer uuid.UUID) (int,
 	}
 	var list []due
 	var name string
+	hold := false
 	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, payer).Scan(&name); err != nil {
+			return err
+		}
+		var err error
+		if hold, err = s.youPaysHold(ctx, tx, payer); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT transfer_id, to_wallet, amount_kobo, occurred_at, tries FROM wallet_transfers_in
@@ -508,6 +538,11 @@ func (s *Server) walletTransfersInOf(ctx context.Context, payer uuid.UUID) (int,
 	n := 0
 	var errs []error
 	for _, d := range list {
+		if hold && time.Since(d.at) < youPaysHoldFor {
+			// An order or invoice paid wallet to wallet whose end is being
+			// recorded: its line waits a moment, to be counted as written.
+			continue
+		}
 		outcome, err := s.walletTransferIn(ctx, payer, name, d.id, d.to, d.amount, d.at)
 		if err != nil {
 			s.warn("payments: the wallet paid, its own line; tried again later", "payer", payer, "err", err)
@@ -559,7 +594,18 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, id
 		return "dropped", nil
 	}
 	e := moneylog.WalletTransferIn(runtime.WalletTransferChannel, id, amount, name, &at)
-	err := s.tenantTx(ctx, *to, func(tx pgx.Tx) error {
+	// An order or invoice paid from a wallet on You: counted with its line.
+	pays, err := s.youPaysOnLine(ctx, payer, id)
+	if err != nil {
+		return "", err
+	}
+	if pays != nil && (pays.business == nil || *pays.business != *to) {
+		pays = nil
+	}
+	var after func(context.Context) error
+	counted := ""
+	err = s.tenantTx(ctx, *to, func(tx pgx.Tx) error {
+		after, counted = nil, ""
 		// The same transfer heard another way (by its bare id, or as a
 		// credit's): one line already (moneylog.WalletTransferIn).
 		var heard bool
@@ -567,11 +613,25 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, id
 			AND (reference = $3 OR credit_id = $3))`, *to, e.Channel, id).Scan(&heard); err != nil || heard {
 			return err
 		}
-		_, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
+		entry, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
+		if err != nil || pays == nil {
+			return err
+		}
+		after, counted, err = s.youPaysCountTx(ctx, tx, *to, *pays, entry)
 		return err
 	})
 	if err != nil {
 		return "", err
+	}
+	if after != nil {
+		if err := after(ctx); err != nil {
+			s.warn("you: an order or invoice paid from a wallet, after", "business", *to, "err", err)
+		}
+	}
+	if counted != "" {
+		if err := youPaysSettled(ctx, s, payer, pays.payment, counted); err != nil {
+			s.warn("you: marking what a wallet paid settled", "payment", pays.payment, "err", err)
+		}
 	}
 	return "written", nil
 }

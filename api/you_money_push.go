@@ -47,6 +47,10 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 		if _, err := s.WriteWalletTransfersIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("payments: writing the wallets paid their lines", "err", err)
 		}
+		// What a wallet paid (an order, an invoice, a share card), settled.
+		if _, err := s.SettleYouPays(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("you: settling what wallets paid", "err", err)
+		}
 		if _, err := s.TellMoneyIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling money in", "err", err)
 		}

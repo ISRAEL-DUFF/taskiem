@@ -125,6 +125,19 @@ type peopleCard struct {
 	// as the sender named them (in a group, one card per member).
 	ForID *uuid.UUID `json:"for_id,omitempty"`
 	For   string     `json:"for,omitempty"`
+	// PayFromWallet: a share card sent to the reader, not paid, theirs
+	// to pay (in a group: naming them, or no one), that their Taskiem
+	// wallet can pay (opened, not on hold or closed): POST
+	// /v1/me/payments {share}. Whether the sender has a wallet is not
+	// said. Never kept: set as messages are read.
+	PayFromWallet bool `json:"pay_from_wallet,omitempty"`
+}
+
+// shareWalletPayable says whether card, read by person (mine: they sent
+// it), is a share they may pay from a wallet.
+func shareWalletPayable(card *peopleCard, mine bool, person uuid.UUID) bool {
+	return card != nil && card.Type == "split" && !mine && !card.Paid && card.AmountKobo != nil && *card.AmountKobo >= 100 &&
+		(card.ForID == nil || *card.ForID == person)
 }
 
 // cardRequest is a card to share.
@@ -463,43 +476,8 @@ func (s *Server) markSplitPaid(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if m.cardType == nil || *m.cardType != "split" || m.Deleted {
-			return customerSendErr{http.StatusConflict, "Only a share card is marked paid."}
-		}
-		// Both copies show it: not from a suspended person.
-		if err := notSuspendedTx(ctx, tx, person); err != nil {
+		if err := splitPaidTx(ctx, tx, person, c, m, in.Paid); err != nil {
 			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE people_messages SET paid_at = CASE WHEN $3 THEN now() END, paid_by_me = CASE WHEN $3 THEN true END
-			WHERE person_id = $1 AND id = $2`, person, m.ID, in.Paid); err != nil {
-			return err
-		}
-		// The other's copy shows it only once the chat is no longer a
-		// request on either side and no block stands between them: a
-		// request's sender learns nothing of the recipient (as with read
-		// marks and reactions).
-		if c.RequestAt == nil && !c.Blocked {
-			peer, ok, err := reachIfDeliveredTx(ctx, tx, c, m)
-			if err != nil {
-				return err
-			}
-			if ok {
-				theyBlocked, err := theyBlockedTx(ctx, tx, peer, person)
-				if err != nil {
-					return err
-				}
-				var theirRequest bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM people_chats WHERE person_id = $1 AND conversation_id = $2 AND request_at IS NOT NULL)`,
-					peer, c.Conversation).Scan(&theirRequest); err != nil {
-					return err
-				}
-				if !theyBlocked && !theirRequest {
-					if _, err := tx.Exec(ctx, `UPDATE people_messages SET paid_at = CASE WHEN $4 THEN now() END, paid_by_me = CASE WHEN $4 THEN false END
-						WHERE person_id = $1 AND conversation_id = $2 AND id = $3`, peer, c.Conversation, m.ID, in.Paid); err != nil {
-						return err
-					}
-				}
-			}
 		}
 		row, err := ownMessageTx(ctx, tx, person, c, m.ID.String())
 		if err != nil {
@@ -522,6 +500,52 @@ func (s *Server) markSplitPaid(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// splitPaidTx marks share card m of the person's copy c paid (or not yet),
+// by the person: their copy, and the other's once the chat is no longer a
+// request on either side and no block stands between them. Mark as paid,
+// and a share paid from the person's wallet (you_pays.go).
+func splitPaidTx(ctx context.Context, tx pgx.Tx, person uuid.UUID, c peopleCopy, m peopleRow, paid bool) error {
+	if m.cardType == nil || *m.cardType != "split" || m.Deleted {
+		return customerSendErr{http.StatusConflict, "Only a share card is marked paid."}
+	}
+	// Both copies show it: not from a suspended person.
+	if err := notSuspendedTx(ctx, tx, person); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE people_messages SET paid_at = CASE WHEN $3 THEN now() END, paid_by_me = CASE WHEN $3 THEN true END
+		WHERE person_id = $1 AND id = $2`, person, m.ID, paid); err != nil {
+		return err
+	}
+	// The other's copy shows it only once the chat is no longer a
+	// request on either side and no block stands between them: a
+	// request's sender learns nothing of the recipient (as with read
+	// marks and reactions).
+	if c.RequestAt == nil && !c.Blocked {
+		peer, ok, err := reachIfDeliveredTx(ctx, tx, c, m)
+		if err != nil {
+			return err
+		}
+		if ok {
+			theyBlocked, err := theyBlockedTx(ctx, tx, peer, person)
+			if err != nil {
+				return err
+			}
+			var theirRequest bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM people_chats WHERE person_id = $1 AND conversation_id = $2 AND request_at IS NOT NULL)`,
+				peer, c.Conversation).Scan(&theirRequest); err != nil {
+				return err
+			}
+			if !theyBlocked && !theirRequest {
+				if _, err := tx.Exec(ctx, `UPDATE people_messages SET paid_at = CASE WHEN $4 THEN now() END, paid_by_me = CASE WHEN $4 THEN false END
+					WHERE person_id = $1 AND conversation_id = $2 AND id = $3`, peer, c.Conversation, m.ID, paid); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // payoutAccountTx is the person's saved account, opened; nil without one.

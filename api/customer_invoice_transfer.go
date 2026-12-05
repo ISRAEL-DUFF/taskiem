@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
 // A customer pays an invoice by transfer from its card in their chat with
@@ -34,6 +36,17 @@ type customerTransfer struct {
 	// Longer: the business's provider gives longer than the default ("I
 	// need longer" is offered).
 	Longer bool `json:"longer,omitempty"`
+	// PayFromWallet: something is due in naira, and the person's Taskiem
+	// wallet can pay it (opened, not on hold or closed; its limits are
+	// checked as it is prepared): POST /v1/me/payments {invoice: {chat_id,
+	// invoice_id}}.
+	PayFromWallet bool `json:"pay_from_wallet"`
+}
+
+// invoiceWalletPayable says whether an invoice may be paid from a wallet:
+// something due on it, in naira.
+func invoiceWalletPayable(x invoicing.Invoice) bool {
+	return x.Payable() && x.DueKobo > 0 && (x.Currency == "" || strings.EqualFold(x.Currency, moneylog.Naira))
 }
 
 // customerInvoiceTx is the person's own invoice from the business of chat
@@ -108,12 +121,14 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(r.Context(), tx, x)
 		out.Longer = s.transferLonger(r.Context(), c.Business, x.Connection)
+		out.PayFromWallet = invoiceWalletPayable(x)
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = out.PayFromWallet && s.youWalletReady(r.Context(), person)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -194,11 +209,13 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(ctx, tx, x)
 		out.Longer = s.transferLonger(ctx, c.Business, x.Connection)
+		out.PayFromWallet = invoiceWalletPayable(x)
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = out.PayFromWallet && s.youWalletReady(ctx, person)
 	writeJSON(w, http.StatusOK, out)
 }

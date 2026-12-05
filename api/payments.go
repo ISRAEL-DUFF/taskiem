@@ -173,6 +173,9 @@ type payment struct {
 	// Bill says what (its customer masked, a prepaid token once paid).
 	Kind string       `json:"kind"`
 	Bill *paymentBill `json:"bill,omitempty"`
+	// Pays: on You, the order, invoice or share card it pays from the
+	// person's wallet (you_pays.go).
+	Pays *paymentPays `json:"pays,omitempty"`
 
 	toWallet   *string
 	diaryWhere *string
@@ -183,7 +186,7 @@ type payment struct {
 const paymentCols = `id, saved_id, personal, payee_title, bank_name, last4, account_name, amount_kobo, purpose, purpose_note, note, first_payment,
 	changed_account, needs_ok, status, reason, fee_kobo, run_id, started_from, prepared_by, confirmed_by, created_at, confirmed_at, finished_at, bank_code, account_sealed, rider_id, batch_id, staff_id, provider_channel,
 	fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, payout_ref, payee_told, refund_order, smart_id, smart_name, smart_label,
-	kind, ` + billCol
+	kind, ` + billCol + `, ` + paysCol
 
 func scanPayment(r pgx.Row) (payment, error) {
 	var x payment
@@ -193,7 +196,7 @@ func scanPayment(r pgx.Row) (payment, error) {
 		&x.FirstPayment, &x.ChangedAccount, &x.NeedsOK, &x.Status, &x.Reason, &x.FeeKobo, &x.RunID, &x.StartedFrom, &x.PreparedBy, &x.ConfirmedBy,
 		&x.CreatedAt, &x.ConfirmedAt, &x.FinishedAt, &x.bankCode, &x.sealed, &x.RiderID, &x.BatchID, &x.StaffID, &x.provider,
 		&x.FeeQuoteKobo, &x.Route, &x.toWallet, &x.TellPayee, &x.SendReceipt, &x.diaryWhere, &x.payoutRef, &x.payeeTold, &x.RefundOrder,
-		&smartID, &smartName, &smartLabel, &x.Kind, &x.Bill)
+		&smartID, &smartName, &smartLabel, &x.Kind, &x.Bill, &x.Pays)
 	if smartID != nil {
 		x.Smart = &paymentSmart{ID: *smartID, Name: smartName, Label: smartLabel}
 	}
@@ -741,10 +744,17 @@ func (s *Server) paidThroughPayments(ctx context.Context, tx pgx.Tx, tenant uuid
 // payee in the last day.
 func paidAgainTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) (bool, error) {
 	// The same payee: a saved account by its id; an account number not
-	// saved by its bank and last four digits (its number is sealed).
+	// saved by its bank and last four digits (its number is sealed). An
+	// order, invoice or share card paid from a wallet on You is paid once
+	// by its own rule (you_pays.go), and another order of the same amount
+	// is no payment again: neither asks.
+	if x.Pays != nil {
+		return false, nil
+	}
 	var again bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM payments p WHERE p.tenant_id = $1 AND p.amount_kobo = $3 AND p.id <> $4
 		AND p.status IN ('sending', 'waiting_ok', 'paid', 'unknown') AND p.created_at > now() - interval '1 day'
+		AND NOT EXISTS (SELECT 1 FROM you_pays y WHERE y.payment_id = p.id)
 		AND CASE WHEN $2::uuid IS NOT NULL THEN p.saved_id = $2 ELSE p.saved_id IS NULL AND NOT p.personal AND p.bank_code = $5 AND p.last4 = $6 END)`,
 		tenant, x.SavedID, x.AmountKobo, x.ID, x.bankCode, strings.TrimPrefix(x.Account, "••")).Scan(&again)
 	return again, err
@@ -1248,7 +1258,9 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 		}
 		if _, err := tx.Exec(ctx, `UPDATE payments SET status = $2, needs_ok = $3, confirmed_by = $4, confirmed_at = now() WHERE id = $1`,
 			x.ID, x.Status, need, p.Actor()); err != nil {
-			return x, "", err
+			// The one payment of an order, invoice or share card from a
+			// wallet on its way or paid already: refused (you_pays.go).
+			return x, "", youPaysUnique(err)
 		}
 	}
 	return x, need, nil
@@ -1885,6 +1897,13 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 		// cannot).
 		if _, e := o.s.walletTransfersInOf(ctx, tenant); e != nil {
 			o.s.warn("payments: the wallet paid, its own line", "payment", id, "err", e)
+		}
+	}
+	if err == nil && out["status"] == "paid" {
+		// On You, an order, an invoice or a share card it paid: settled now
+		// (the sweep does what cannot be done now).
+		if _, e := o.s.settleYouPaysOf(ctx, tenant); e != nil {
+			o.s.warn("payments: settling what a wallet paid", "payment", id, "err", e)
 		}
 	}
 	if err == nil && refunded != "" && o.s.Orders != nil {

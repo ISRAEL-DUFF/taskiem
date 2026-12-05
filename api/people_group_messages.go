@@ -975,6 +975,7 @@ func (s *Server) groupMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	s.markSharesPayable(ctx, person, len(out), func(i int) (*peopleCard, bool) { return out[i].Card, out[i].Mine })
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

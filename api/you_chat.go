@@ -289,7 +289,7 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.p.youHeld == "" {
 		// Paying and buying, from the wallet.
-		handlers = append(handlers, s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand)
+		handlers = append(handlers, s.youPaysChatWords, s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand)
 	}
 	for _, h := range handlers {
 		if done, err := h(ctx, c, text); done || err != nil {
@@ -299,7 +299,8 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	if c.p.youHeld != "" {
 		// On hold or closed: money asked for is answered with how the
 		// wallet stands; nothing is paid or bought.
-		if _, asked := lang.MatchYou(text, c.lang.Match()); asked || youPayWords.MatchString(cmd) {
+		_, _, pays := lang.MatchYouPay(text, c.lang.Match())
+		if _, asked := lang.MatchYou(text, c.lang.Match()); asked || pays || youPayWords.MatchString(cmd) {
 			if c.p.youHeld == "closed" {
 				return c.say(ctx, s, c.t("you.chat.closed"))
 			}
