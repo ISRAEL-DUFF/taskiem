@@ -30,6 +30,7 @@ import 'door.dart' show deliveryStep, yourOrderStatus, doorTone;
 import 'groups.dart' show pickChatsAndGroups;
 import 'my_chat.dart' show OpenMyChat, chatWithBusiness, sayFailure;
 import 'people.dart';
+import 'pin_pad.dart' show askPin, openPinSettings, PinAsk, PinOk, PinOutcome, PinStop, PinWrong;
 import 'saved_fill.dart' show SavedButton, fillSavedAccount;
 import 'words.dart';
 
@@ -858,8 +859,10 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     }
     setState(() => (_busy = true, _error = null));
     try {
-      final a = await widget.auth.api.putPayoutAccount(body: PayoutAccount(bank: _bank.text.trim(), accountNumber: number, accountName: _name.text.trim()));
-      if (!mounted) return;
+      PutPayoutAccountRequest body({String? pin}) =>
+          PutPayoutAccountRequest(bank: _bank.text.trim(), accountNumber: number, accountName: _name.text.trim(), pin: pin);
+      final a = await _proved((pin) => widget.auth.api.putPayoutAccount(body: body(pin: pin)), 'Change your bank account to ${_bank.text.trim()} ••${number.substring(6)}');
+      if (!mounted || a == null) return;
       setState(() => _show(a));
       showTkToast(context, 'Saved');
     } on Object catch (e) {
@@ -880,11 +883,49 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     }
   }
 
+  /// [call] as is; when the server asks for the PIN (a change to a bank
+  /// account the bank named: 403 step_up), the PIN sheet with [line], and
+  /// [call] again with it. Null when the person closed the sheet; the
+  /// server's own words when it takes no PIN (a passkey only, or none).
+  Future<T?> _proved<T>(Future<T> Function(String? pin) call, String line) async {
+    try {
+      return await call(null);
+    } on ApiError catch (e) {
+      if (e.status != 403 || e.body['code'] != 'step_up') rethrow;
+      final methods = ((e.body['methods'] as List?) ?? const []).whereType<String>();
+      if (!methods.contains('pin') || !mounted) rethrow;
+      T? got;
+      ApiError? refused;
+      final outcome = await askPin(
+        context,
+        PinAsk(
+          line: line,
+          submit: (digits) async {
+            try {
+              got = await call(digits);
+              return const PinOk();
+            } on ApiError catch (e) {
+              if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
+              refused = e;
+              return const PinStop();
+            }
+          },
+        ),
+      );
+      if (outcome == PinOutcome.forgot && mounted) openPinSettings(context, widget.auth);
+      if (refused != null) throw refused!;
+      return got;
+    }
+  }
+
   Future<void> _remove() async {
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.api.deletePayoutAccount();
-      if (!mounted) return;
+      final done = await _proved((pin) async {
+        await widget.auth.api.deletePayoutAccount(body: DeletePayoutAccountRequest(pin: pin));
+        return true;
+      }, 'Remove your bank account');
+      if (!mounted || done == null) return;
       setState(() => _show(const PayoutAccountAnswer(account: null, checked: false, words: '')));
       showTkToast(context, 'Removed');
     } on Object catch (e) {

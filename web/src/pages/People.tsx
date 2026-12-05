@@ -34,6 +34,7 @@ import {
   type PersonLinkCard,
   type RequestList,
 } from "../lib/people";
+import { asksForPin } from "../lib/youaccount";
 import { usePagedList } from "../lib/usePagedList";
 import { requestsWithChat, requestsWithGone } from "../lib/peoplelive";
 import { livePoll, usePeopleLive } from "./PeopleLive";
@@ -592,11 +593,19 @@ export function PayoutPage() {
   const view = useLoad(() => get<{ account: PayoutAccount | null; words: string }>("/v1/me/payout-account"), []);
   const [acct, setAcct] = useState<PayoutAccount>({ bank: "", account_number: "", account_name: "" });
   const [fillProblem, setFillProblem] = useState("");
+  // A bank account the bank named is changed or removed with the PIN: the
+  // field shows once the server asks for it (403 step_up).
+  const [pinAsked, setPinAsked] = useState(false);
+  const [pin, setPin] = useState("");
   const act = useAction();
   const sure = useConfirm();
   useEffect(() => {
     if (view.data?.account) setAcct(view.data.account);
   }, [view.data?.account]);
+  useEffect(() => {
+    if (asksForPin(act.error)) setPinAsked(true);
+  }, [act.error]);
+  const proof = pinAsked && pin ? { pin } : {};
   return (
     <>
       <p className="crumbs">
@@ -614,7 +623,9 @@ export function PayoutPage() {
             onSubmit={(e) => {
               e.preventDefault();
               void act.run(async () => {
-                await put("/v1/me/payout-account", { ...acct, account_number: acct.account_number.replace(/[\s-]/g, "") });
+                await put("/v1/me/payout-account", { ...acct, account_number: acct.account_number.replace(/[\s-]/g, ""), ...proof });
+                setPin("");
+                setPinAsked(false);
                 view.reload();
               }, "Saved");
             }}
@@ -638,6 +649,19 @@ export function PayoutPage() {
               </p>
             )}
             <AccountFields value={acct} onChange={setAcct} />
+            {pinAsked && (
+              <KitField label="Your PIN" hint="Changing a bank account the bank checked needs your PIN.">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                  data-testid="payout-pin"
+                />
+              </KitField>
+            )}
             <div className="row-actions">
               <button type="submit" className="primary" disabled={act.busy} data-testid="payout-save">
                 Save
@@ -652,7 +676,9 @@ export function PayoutPage() {
                       (yes) =>
                         yes &&
                         act.run(async () => {
-                          await del("/v1/me/payout-account");
+                          await del("/v1/me/payout-account", proof);
+                          setPin("");
+                          setPinAsked(false);
                           setAcct({ bank: "", account_number: "", account_name: "" });
                           view.reload();
                         }, "Removed"),
