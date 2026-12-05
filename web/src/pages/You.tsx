@@ -33,6 +33,7 @@ import { YouPayLimitPage, YouWalletPage, YouWithdrawPage } from "./Wallet";
 import { MoneyTransaction, MoneyTransactions } from "./Transactions";
 import { PaymentPage, PaymentsPage } from "./Payments";
 import { Items, Item } from "../ui";
+import { WalletPayHost } from "./WalletPay";
 
 // You (docs/spec/taskiem-for-everyone.md §7): a person's own side, where a
 // session with no business lands. Its tabs: Chats (chats with businesses,
@@ -80,6 +81,9 @@ export function YouApp() {
       <main className="you-main" id="main" tabIndex={-1}>
         <TermsBanner />
         <StandingNotice />
+        {/* Pay from my wallet's sheet, held here so that a chat or list
+            read again while it is open never takes it away. */}
+        <WalletPayHost>
         <Routes>
           <Route path="/you" element={<YouHome />} />
           <Route path="/you/orders" element={<YouOrders />} />
@@ -119,6 +123,7 @@ export function YouApp() {
           <Route path="/second-proof" element={<SecondProofPage />} />
           <Route path="*" element={<Navigate to="/you" replace />} />
         </Routes>
+        </WalletPayHost>
       </main>
     </div>
     </PeopleLiveProvider>

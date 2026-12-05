@@ -1320,3 +1320,89 @@ card heard live read again; large text and what can be pressed. Pictures
   page does.
 - `pay_from_wallet` on the live connection (server): the app reads again
   in its place.
+
+## As built: phase 5 (web) (5 December 2026)
+
+The web (`web/`): "Pay from my wallet" on the phase 5 server's routes. No
+server change was needed.
+
+### Where the button shows
+
+Only where the answer says `pay_from_wallet: true` (`showWalletPay`), beside
+the actions already there, which stay:
+
+- **Orders** (`/you/orders`) rows and **an order's page**
+  (`/you/orders/{business}/{reference}`), beside Pay (`OrderPay`); after
+  Pay asks for the pay link, the link's own `pay_from_wallet` is followed.
+- **A chat with a business** (`/you/chats/{id}`): an order card (from the
+  chat's orders, `PayButton`), a pay link card (its order, `{order}` by the
+  chat's business), an invoice card (`CustomerInvoiceCard`, the
+  `…/transfer` answer's flag, else the card's), beside Pay, the account
+  number shown and "Pay on their page"; and the chat's **Your orders** and
+  **Pay** sheets, where it opens in place (no sheet over a sheet).
+- **A friend's share card** in a people chat and a group (`PeopleCardView`'s
+  `wallet`), beside Copy number and Mark as paid; the card's line then says
+  "Pay from your Taskiem wallet, or with your bank app and then mark it
+  paid." The live connection carries no flag: the last known value is kept
+  while the card is the same share, not paid (`keepWalletPay` in
+  `threadWithLive` and `groupThreadWithLive`); the lists' reads set it.
+
+### The flow (`pages/WalletPay.tsx`, `lib/walletPay.ts`)
+
+- Pressed: `POST /v1/me/payments` with `{order | invoice | share}`, the
+  amount the page shows as `amount_kobo` (when it shows one) and `from:
+  card`, with one Idempotency-Key per payment (`wp-…`). Try again (offered
+  when nothing is known to have reached Taskiem, a 429 or a 5xx) sends the
+  same key; once the server answered, the next press is a new key.
+- Then the business's own parts, as every payment on You: `PayCheck` (with
+  "From your wallet" and the payment's `pays.title` above it),
+  `usePayConfirm` (the PIN or a passkey for `payment:<id>`), Cancel (the
+  payment cancelled), `Sent` followed until it ends, with its receipt and
+  See the payment. On Done what it paid is read again (the order, the
+  chat's messages and orders, the invoice's transfer): paid, and the
+  share's line in the chat.
+- **Held by You's frame** (`WalletPayHost` in `You.tsx`), not by the
+  button: a chat or list read again while the sheet is open (the card now
+  paid, so no longer offered) never takes it away. Found by the real-server
+  run: the chat's poll unmounted the button and its sheet mid-payment.
+- **Refusals**, titled by their code with the server's sentence under it
+  (`walletPayTitle`, and `refusalTitle` for the wallet's own and the
+  limits): already_paid "Paid already", being_paid "Being paid now", closed
+  "This is closed", not_payable "Pay it another way", amount_changed "The
+  amount changed", changed "It changed", no_account "Pay on their pay page",
+  no_way "Pay from your bank app", own_share, not_a_share, not_accepted,
+  blocked, not_your_share, not_found, earlier, area_off, other_currency. On
+  amount_changed, changed, already_paid, closed and being_paid, Look again
+  reads it again (and a payment refused `changed` as it is confirmed can no
+  longer be confirmed). The pay link, transfer and share card's own actions
+  stay throughout.
+- `usePayConfirm` now returns its error, and on You titles a refusal by
+  its code (`PayRefusal`); a business's session shows it as before.
+- `Payment.pays` and `pay_from_wallet` on the person's orders, chat orders,
+  cards, share cards and an invoice's transfer are typed by hand (the web's
+  types are not generated).
+
+### Tests
+
+`src/lib/walletPay.test.ts` (offered only on true; the request bodies; the
+key kept for Try again and new after an answer, through the transport; the
+refusal titles; the last known offer kept live); `plainwords.test.ts` has
+`WalletPay.tsx` and `walletPay.ts`. `e2e/accessibility.spec.ts` "paying
+from the wallet" at 360, 390 and 1280 px in both themes with the server
+stood in for: Orders offering it on one order of two, Try again on the same
+key, the check, the PIN, paid and read again; an order's page refused
+amount_changed with its pay link kept; a business chat's pay link, order and
+invoice cards, an invoice refused `changed` as it was confirmed; a friend's
+share card paid, marked, with the line. `e2e/you-money.spec.ts` against the
+real server and the stand-in iswallet: Tolu pays Kemi's share card from his
+wallet into hers with his PIN, on one key; the card is marked on both sides,
+the line is in the chat and her wallet holds it.
+
+### Left
+
+- Paying an order from the wallet is not in the real-server run: a business
+  with a published shop, an accepted order and a Taskiem wallet of its own
+  takes more of the harness than this run builds; the server's Go tests and
+  the stood-in run cover it.
+- The shop sheet's Pay after an order is placed (paid at order) shows no
+  wallet button: it does not know the business's id.

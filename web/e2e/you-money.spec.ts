@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { createConnection } from "node:net";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
 // Money on You on the web (docs/spec/personal-money.md §8, web end to end),
@@ -13,7 +13,8 @@ import { axe, describe } from "./a11y";
 // saves Your bank account (named by the bank), sets a PIN, withdraws with
 // it and follows the withdrawal until it is sent, buys airtime from the
 // wallet with its key, sets a daily limit, reads the statement, and talks
-// to their own Taskiem chat. Codes go out on WhatsApp to the fake Graph API
+// to their own Taskiem chat; and (phase 5) a friend's share card is paid
+// from the wallet, wallet to wallet. Codes go out on WhatsApp to the fake Graph API
 // (as you.spec.ts), so this spec runs alone with those that share its
 // ports. Phone width, axe in both themes. Set YOU_MONEY_SHOTS to keep
 // screenshots.
@@ -250,4 +251,111 @@ test("a person opens their wallet, withdraws with their PIN, buys airtime and ta
   await look(page, "the Taskiem chat", "7-taskiem");
   await page.getByRole("button", { name: "Start something", exact: true }).click();
   await expect(page).toHaveURL(/\/you\/start$/);
+});
+
+const H = { "X-Taskiem-Request": "1" };
+
+async function must<T>(r: Promise<{ status(): number; text(): Promise<string>; json(): Promise<unknown> }>, status: number): Promise<T> {
+  const res = await r;
+  expect(res.status(), await res.text()).toBe(status);
+  return (await res.json()) as T;
+}
+
+/** The person's wallet opened (the stand-in iswallet), with its number. */
+async function openWallet(req: APIRequestContext, email: string, bvn: string) {
+  const r = await req.post("/v1/me/wallet", { headers: H, data: { email, bvn } });
+  expect([200, 201, 202]).toContain(r.status());
+  await expect
+    .poll(async () => ((await (await req.get("/v1/me/wallet")).json()) as { wallet?: { account_number?: string | null } | null }).wallet?.account_number ?? "", { timeout: 30_000 })
+    .toMatch(/^\d{10}$/);
+}
+
+// Pay from my wallet (personal-money.md §10.1, phase 5 web): Kemi asks Tolu
+// for his share of the cake in their chat; Tolu pays it from his wallet into
+// hers, confirmed with his PIN; the card is marked paid and the line is in
+// the chat, on one key.
+test("a friend's share card is paid from the wallet, wallet to wallet", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const kemiCtx = await browser.newContext({ bypassCSP: true, baseURL: "http://localhost:18080", viewport: { width: 360, height: 780 } });
+  const kemi = await kemiCtx.newPage();
+  await person(kemi, "Kemi Adeyemi");
+  await openWallet(kemi.request, "kemi@example.com", "22212345679");
+  const kemiID = (await must<{ user: { id: string } }>(kemi.request.get("/v1/me"), 200)).user.id;
+
+  const toluCtx = await browser.newContext({ bypassCSP: true, baseURL: "http://localhost:18080", viewport: { width: 360, height: 780 } });
+  const page = await toluCtx.newPage();
+  await page.addInitScript(() => {
+    try {
+      if (!localStorage.getItem("taskiem-theme")) localStorage.setItem("taskiem-theme", "system");
+    } catch {
+      // no storage: light
+    }
+  });
+  const n = await person(page, "Tolu Bello");
+  await openWallet(page.request, "tolu@example.com", "22212345670");
+  // His PIN, by a code to his phone.
+  await page.goto("/you/settings");
+  const card = page.getByTestId("your-pin");
+  await card.getByRole("textbox", { name: /^PIN / }).fill("4829");
+  await card.getByLabel("The same PIN again").fill("4829");
+  const before = sent.length;
+  await card.getByRole("button", { name: "Send me a code" }).click();
+  await card.getByTestId("your-pin-code").fill(await codeFor(n.e164, before));
+  await card.getByRole("button", { name: "Set PIN" }).click();
+  await expect(card.getByTestId("your-pin-state")).toContainText("PIN set");
+
+  // Their chat, accepted; Kemi sends Tolu his share.
+  const chat = (await must<{ id: string }>(page.request.post("/v1/me/people", { headers: H, data: { person_id: kemiID } }), 201)).id;
+  await must(page.request.post(`/v1/me/people/${chat}/messages`, { headers: H, data: { text: "Hi Kemi", client_id: `c-${Date.now()}` } }), 201);
+  const reqs = await must<{ requests: { id: string }[] }>(kemi.request.get("/v1/me/people/requests"), 200);
+  const hers = reqs.requests[0]?.id ?? "";
+  await must(kemi.request.post(`/v1/me/people/${hers}/accept`, { headers: H }), 200);
+  await must(
+    kemi.request.post(`/v1/me/people/${hers}/messages`, {
+      headers: H,
+      data: { card: { type: "split", amount_kobo: 300_000, what: "the cake", pay_to: { bank: "GTBank", account_number: "0123456789", account_name: "Kemi Adeyemi" } }, client_id: `c-${Date.now()}` },
+    }),
+    201,
+  );
+
+  const keyed: { key?: string; body: unknown }[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (r.method() === "POST" && u.pathname === "/v1/me/payments") keyed.push({ key: r.headers()["idempotency-key"], body: r.postDataJSON() });
+  });
+  await page.goto(`/you/people/${chat}`);
+  const share = page.locator('[data-testid="people-card"][data-type="split"]');
+  await expect(share.getByTestId("wallet-pay")).toBeVisible({ timeout: 20_000 });
+  await expect(share.getByTestId("split-paid")).toBeVisible();
+  await look(page, "a share card with Pay from my wallet", "8-share");
+  await share.getByTestId("wallet-pay").click();
+  const sheet = page.getByTestId("wallet-pay-sheet");
+  await expect(sheet.getByTestId("wallet-pay-what")).toContainText("the cake");
+  await expect(sheet.getByTestId("pay-amount")).toHaveText("₦3,000");
+  await expect(sheet.getByTestId("pay-fee")).toContainText(/free|Taskiem wallet/i);
+  await look(page, "checking a share's payment", "9-share-check");
+  await sheet.getByTestId("pay-confirm").click();
+  await sheet.getByTestId("pay-pin").fill("4829");
+  await sheet.getByTestId("pay-pin-confirm").click();
+  await expect(sheet.getByTestId("pay-sent")).toContainText("Received by the bank", { timeout: 60_000 });
+  await look(page, "a share paid from the wallet", "10-share-paid");
+  await sheet.getByTestId("wallet-pay-done").click();
+  expect(keyed).toHaveLength(1);
+  expect(keyed[0]?.key).toBeTruthy();
+  expect(keyed[0]?.body).toMatchObject({ share: { chat_id: chat }, amount_kobo: 300_000 });
+  // Read again: marked paid, no longer offered, and the line in the chat
+  // (it may wait for the sweep that settles it).
+  await expect(async () => {
+    await page.reload();
+    await expect(share.getByText("Paid", { exact: true })).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByText("Paid ₦3,000 from my Taskiem wallet.", { exact: true })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(share.getByTestId("wallet-pay")).toHaveCount(0);
+  // Kemi sees it paid, and the money in her wallet.
+  const theirs = await must<{ messages: { card?: { type: string; paid?: boolean } }[] }>(kemi.request.get(`/v1/me/people/${hers}/messages`), 200);
+  expect(theirs.messages.find((m) => m.card?.type === "split")?.card?.paid).toBe(true);
+  const w = await must<{ wallet: { balance_kobo: number | null } }>(kemi.request.get("/v1/me/wallet"), 200);
+  expect(w.wallet.balance_kobo).toBe(50_300_000);
+  await kemiCtx.close();
+  await toluCtx.close();
 });
