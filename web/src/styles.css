@@ -1855,6 +1855,10 @@ fieldset.path-set legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; 
 .mention-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; color: var(--text); }
 .mention-list button:hover, .mention-list button:focus-visible { background: var(--panel-2); }
 .mention-list .name { font-weight: 600; overflow-wrap: anywhere; }
+.mention-list li.mention-smart { display: flex; align-items: center; gap: 4px; }
+.mention-list button.mention-parts { flex: none; width: 40px; align-self: stretch; align-items: center; justify-content: center; color: var(--muted); }
+.mention-list button.mention-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.mention-list li.mention-part { margin-left: 16px; border-left: 2px solid var(--border); }
 .bubble .mention { font-weight: 600; color: var(--tint-text); }
 .bubble button.mention-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--tint-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
@@ -2630,6 +2634,31 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .pay-chat-card { max-width: 420px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); display: grid; gap: 6px; font-size: 14px; }
 .pay-chat-card-label { font-size: 12px; color: var(--muted); text-transform: none; }
 .pay-chat-card strong { font-size: 16px; overflow-wrap: anywhere; }
+/* Buying bills (docs/spec/bills-airtime.md): the name a biller found large,
+   as a bank's is; a prepaid meter's token large, in groups, to type in. */
+.pay-chat-card strong.pay-chat-card-name { font-size: 20px; line-height: 1.25; }
+.pay-chat-card-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.pay-check-facts .bill-what { grid-column: 1 / -1; }
+.bill-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bill-kind { width: 100%; text-align: left; background: none; border: 0; box-shadow: none; cursor: pointer; font: inherit; min-height: 64px; }
+.bill-kind .go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.bill-found { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.bill-code { display: grid; gap: 8px; margin: 0 0 12px; padding: 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border-strong); min-width: 0; }
+.pay-chat-card .bill-code, .pay-sent .bill-code { margin: 4px 0; width: 100%; box-sizing: border-box; }
+.bill-code-label { font-size: 13px; color: var(--muted); }
+.bill-code-digits { font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; word-spacing: 0.1em; overflow-wrap: anywhere; color: var(--text); }
+.bill-code-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+.bill-code-foot svg { width: 18px; height: 18px; }
+/* A payment to a Smarto (pages/SmartPay.tsx): the account taken, with
+   Change; the sheet of its accounts, the one taken ticked. */
+.smart-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; color: var(--text); }
+.smart-part-words { font-weight: 600; overflow-wrap: anywhere; }
+.pay-check .smart-part { margin-top: 4px; }
+.which-row { width: 100%; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.which-row:disabled { cursor: default; opacity: 1; }
+.which-row .item-top .badge { flex: none; }
+.which-taken { display: inline-flex; color: color-mix(in srgb, var(--ok) 75%, var(--text)); }
+.which-taken svg { width: 20px; height: 20px; }
 .batch-short { margin: 10px 0; }
 .card .pay-check + .pay-warn, .card .pay-check ~ .toolbar { margin-top: 14px; }
 
@@ -2991,3 +3020,32 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .results-signature img { max-width: 160px; max-height: 56px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 12px; background: var(--qr-ground); }
 .results-code { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 14px; }
+
+/* The Wallet page (pages/Wallet.tsx; personal-money.md §7): a person's own and a business's. */
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.card-head h2 { margin: 0 0 8px; }
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.wallet-actions .button, .wallet-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.wallet-actions svg { width: 18px; height: 18px; }
+.hero-foot .wallet-name { grid-column: 1 / -1; }
+.statement-days { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.statement-days .field { flex: 1 1 140px; min-width: 0; }
+.refusal-acts { margin-top: 8px; }
+@media (max-width: 420px) {
+  .wallet-actions > * { flex: 1 1 calc(50% - 4px); justify-content: center; }
+}
+/* You's five tabs (Chats, Wallet, Orders, Discover, Settings) fit a 360 px phone. */
+@media (max-width: 420px) {
+  .you-tabs { display: flex; width: 100%; flex-wrap: nowrap; }
+  .you-tabs a { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
+}
+.refusal-title { display: block; }
+/* Pay from my wallet (personal-money.md phase 5): beside a pay link, a
+   transfer or a share card; what it pays above the check; in place inside
+   another sheet. */
+.wallet-pay-said { flex: 1 1 100%; min-width: 0; }
+.wallet-pay-said .error { margin: 6px 0 0; }
+.wallet-pay-what { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; overflow-wrap: anywhere; }
+.wallet-pay-inline { flex: 1 1 100%; min-width: 0; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); }
+.wallet-pay-head { font-size: 15px; margin: 0 0 8px; }
+.wallet-pay-foot { margin-top: 10px; }

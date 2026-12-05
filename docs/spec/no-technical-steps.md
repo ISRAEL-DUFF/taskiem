@@ -416,4 +416,12 @@ From the read-only audit of the owner-facing code (21 October 2026). Every findi
 
 ## Appendix C: words an owner never sees
 
-The gate's text test fails if an owner's page or a chat message (outside **Advanced** and **Details**) contains: `JSON`, `schema`, `wd/v1`, `wd-test`, `expression`, `CEL`, `cron`, `kobo`, `token` (other than in "code"), `webhook`, `HMAC`, `endpoint`, `payload`, `API key` (outside the guided key screen), `secret_key`, `step id`, `trigger.body`, `=steps`, `null`, `undefined`, a JSON pointer (`/steps/0/…`), or a raw HTTP status.
+The gate's text test fails if an owner's page or a chat message (outside **Advanced** and **Details**) contains: `JSON`, `schema`, `wd/v1`, `wd-test`, `expression`, `CEL`, `cron`, `kobo`, `token` (other than in "code", and a prepaid meter's token: see below), `webhook`, `HMAC`, `endpoint`, `payload`, `API key` (outside the guided key screen), `secret_key`, `step id`, `trigger.body`, `=steps`, `null`, `undefined`, a JSON pointer (`/steps/0/…`), or a raw HTTP status.
+
+**The one exception: a prepaid meter's token** (5 December 2026). The
+prepaid electricity number is called a token on every screen, as people and
+discos say it ([bills-airtime.md, Settled with the founder](bills-airtime.md#settled-with-the-founder-5-december-2026)).
+The web's test (`web/src/lib/plainwords.test.ts`, `ELECTRICITY_TOKEN`) allows
+the word only on the bill's card (`pages/BillCard.tsx`) and only in its exact
+words there ("Token", "Token: type it into the meter"); "token" anywhere else
+on an owner's page still fails.

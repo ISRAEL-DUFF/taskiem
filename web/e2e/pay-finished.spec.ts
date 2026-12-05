@@ -180,6 +180,8 @@ for (const width of [390, 360])
           { id: "22222222-0000-4000-8000-0000000000d3", channel: "web", inbound: false, kind: "receipt", created_at: now, payment: ID, text: "Paid CHIDI OKEKE ₦45,000 for a delivery on 24 Nov 2026 · Guaranty Trust Bank ••6789." },
           { id: "22222222-0000-4000-8000-0000000000d5", channel: "web", inbound: false, kind: "paid_you", created_at: now, payment: FAILED, payment_status: "reversed", text: "Ada Foods paid you ₦3,000 for a delivery on 24 Nov 2026, to your account ending 2108." },
           { id: "22222222-0000-4000-8000-0000000000d4", channel: "web", inbound: false, kind: "diary", created_at: now, batch: B1, text: "Paid 2 people ₦30,000 (riders, week 45)" },
+          { id: "22222222-0000-4000-8000-0000000000d6", channel: "web", inbound: false, kind: "pay_ready", created_at: now, payment: AGAIN, payment_status: "prepared", text: "Ready to pay ₦400 to ISRAEL DUFF SATURDAY, Opay ••5485, for testing Taskiem." },
+          { id: "22222222-0000-4000-8000-0000000000d7", channel: "web", inbound: false, kind: "pay_ready", created_at: now, payment: ID, payment_status: "paid", text: "Ready to pay ₦45,000 to CHIDI OKEKE, Guaranty Trust Bank ••6789, for a delivery." },
         ],
       });
     });
@@ -212,6 +214,13 @@ for (const width of [390, 360])
     // A payment to this person the bank sent back: its card says so.
     await expect(page.getByTestId("pay-paid-you")).toContainText("Came back");
     await expect(page.getByTestId("pay-paid-you-back")).toBeVisible();
+    // A payment prepared from the words: Check and pay opens its own page
+    // here, no link in its words; one already paid says so.
+    const ready = page.getByTestId("pay-ready-card");
+    await expect(ready.filter({ hasText: "ISRAEL DUFF" }).getByTestId("pay-ready-go")).toHaveAttribute("href", `/payments/${AGAIN}`);
+    await expect(ready.filter({ hasText: "ISRAEL DUFF" })).not.toContainText("https://");
+    await expect(ready.filter({ hasText: "CHIDI OKEKE" }).getByTestId("pay-ready-state")).toHaveText("Paid");
+    await expect(ready.filter({ hasText: "CHIDI OKEKE" }).getByTestId("pay-ready-go")).toHaveCount(0);
     await noAxe(page, "payments in the chat");
     await noSideways(page, width);
     await lines.filter({ hasText: "MUSA BELLO" }).getByTestId("pay-try-again").click();

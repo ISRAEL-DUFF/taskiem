@@ -10,6 +10,8 @@
 // command, and the payment's own page (/payments/<id>, the link the chat
 // sends) confirms with the same parts.
 
+import { apiHref, pageLink, refusalTitle, youMoneyOn } from "../lib/youMoney";
+import { walletPayTitle } from "../lib/walletPay";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
@@ -33,6 +35,10 @@ import {
 } from "../lib/paymessage";
 import { toast } from "../toast";
 import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
+import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
+import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
+import { BillCheck, BillToken } from "./BillCard";
+import { billOutcome, isBill } from "../lib/billbuy";
 import {
   accountDigits,
   balanceAfter,
@@ -55,7 +61,9 @@ import {
 /** The prepared payment as the person confirming sees it: the bank's name
  * for the account large, then who, where, how much and what for, and
  * what they must know first. */
-export function PayCheck({ x }: { x: Payment }) {
+export function PayCheck({ x, part }: { x: Payment; part?: ReactNode }) {
+  // A purchase: what is bought and the name the biller found.
+  if (isBill(x)) return <BillCheck x={x} />;
   const warnings = payWarnings(x);
   return (
     <div className="pay-check" data-testid="pay-check">
@@ -69,6 +77,8 @@ export function PayCheck({ x }: { x: Payment }) {
         {x.account_name && x.payee !== x.account_name && !x.payee.includes(x.account) ? `${x.payee} · ` : ""}
         {x.bank_name} · {x.account}
       </span>
+      {/* From a Smarto: which of its accounts, with Change. */}
+      {part}
       <dl className="pay-check-facts">
         <div>
           <dt>Amount</dt>
@@ -321,13 +331,35 @@ export function usePayConfirm(
           {ask.methods.length === 0
             ? "Paying needs a passkey: add one under Account first."
             : "This browser cannot use your passkey here."}{" "}
-          <Link to="/account">Go to Account</Link>
+          <Link to={pageLink("/account")}>Go to Account</Link>
         </div>
       )}
-      <ErrorBox error={error} />
+      <PayRefusal error={error} />
     </>
   );
-  return { busy, again: !!again, confirm, view };
+  return { busy, again: !!again, confirm, view, error };
+}
+
+/** A refusal of confirming: on You, titled by its code (over a limit, the
+ * PIN, an order or share that changed), with the server's own sentence
+ * under it; otherwise as any error. */
+export function PayRefusal({ error, action }: { error: unknown; action?: ReactNode }) {
+  if (!error) return null;
+  const code = error instanceof ApiError ? error.body.code : undefined;
+  const title = error instanceof ApiError && youMoneyOn() ? (refusalTitle(code) ?? walletPayTitle(code)) : undefined;
+  if (!title)
+    return (
+      <>
+        <ErrorBox error={error} />
+        {action && <div className="toolbar refusal-acts">{action}</div>}
+      </>
+    );
+  return (
+    <div className="error" role="alert" data-testid="refusal" data-code={String(code)}>
+      <strong className="refusal-title">{title}</strong> {(error as ApiError).message}
+      {action && <div className="toolbar refusal-acts">{action}</div>}
+    </div>
+  );
 }
 
 /** The confirming foot's words: "Pay ₦45,000", "Pay again". */
@@ -335,7 +367,7 @@ export const payWords = (x: Payment, again: boolean) =>
   again ? `Pay ${naira(x.amount_kobo)} again` : `Pay ${naira(x.amount_kobo)}`;
 
 /** Where it went, in a few words, after it was confirmed. */
-function Sent({ x: first, where }: { x: Payment; where?: string }) {
+export function Sent({ x: first, where }: { x: Payment; where?: string }) {
   // Followed while it is on its way, so it turns to "Received by the
   // bank" here, with its receipt.
   const [x, setX] = useState(first);
@@ -350,17 +382,19 @@ function Sent({ x: first, where }: { x: Payment; where?: string }) {
     return () => window.clearTimeout(t);
   }, [x]);
   const st = paymentStatus(x.status);
+  const bill = isBill(x);
   return (
     <div className="pay-sent" role="status" data-testid="pay-sent">
       <span className={`badge sf-status ${st.tone}`}>
-        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? "Received by the bank" : st.label}
+        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received by the bank") : st.label}
       </span>
-      <p>{outcomeWords(x)}</p>
+      <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
+      {bill && x.bill && <BillToken bill={x.bill} />}
       {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
         <p className="pay-foot-hint">The fee shows after paying.</p>
       )}
-      {x.status === "paid" && <ReceiptActions x={x} where={where} />}
-      <Link to={`/payments/${encodeURIComponent(x.id)}`}>See the payment</Link>
+      {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
+      <Link to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}>See the payment</Link>
     </div>
   );
 }
@@ -368,11 +402,11 @@ function Sent({ x: first, where }: { x: Payment; where?: string }) {
 /** A paid payment's receipt: its PDF to keep or send, and sent back into
  * the chat it was paid from (the person who sent the account details
  * sees it was paid). */
-export function ReceiptActions({ x, where }: { x: Pick<Payment, "id">; where?: string }) {
+export function ReceiptActions({ x, where, pdfOnly }: { x: Pick<Payment, "id">; where?: string; /** A purchase: its receipt to keep, with nobody to send it to. */ pdfOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [sent, setSent] = useState(false);
-  const pdf = `/v1/payments/${encodeURIComponent(x.id)}/receipt/pdf`;
+  const pdf = apiHref(`/v1/payments/${encodeURIComponent(x.id)}/receipt/pdf`);
   const share = async () => {
     setBusy(true);
     setError(undefined);
@@ -410,10 +444,12 @@ export function ReceiptActions({ x, where }: { x: Pick<Payment, "id">; where?: s
         <a className="tk-btn soft" href={pdf} target="_blank" rel="noreferrer" data-testid="pay-receipt-pdf">
           Receipt (PDF)
         </a>
-        <button type="button" className="tk-btn soft" onClick={() => void share()} disabled={busy} data-testid="pay-receipt-send">
-          Send them the receipt
-        </button>
-        {!sent && (
+        {!pdfOnly && (
+          <button type="button" className="tk-btn soft" onClick={() => void share()} disabled={busy} data-testid="pay-receipt-send">
+            Send them the receipt
+          </button>
+        )}
+        {!sent && !pdfOnly && (
           <button type="button" className="tk-btn soft" onClick={() => void toChat()} disabled={busy} data-testid="pay-receipt-chat">
             Put it in the chat
           </button>
@@ -964,6 +1000,7 @@ export function PaySheet({
   const [error, setError] = useState<unknown>();
   const [prepared, setPrepared] = useState<Payment>();
   const [sent, setSent] = useState<Payment>();
+  const [which, setWhich] = useState<{ name: string; choices: PayChoice[] }>();
   useEffect(() => {
     if (!fields.some((f) => f.kind === "payee")) return;
     let live = true;
@@ -990,6 +1027,8 @@ export function PaySheet({
     !prepared.personal &&
     /^\d{10}$/.test(accountDigits(values.number ?? "")) &&
     can("saved.manage");
+  // From a Smarto: Change prepares it again to another of its accounts.
+  const smartCh = useSmartChange(prepared, (p) => setPrepared(p));
   const pay = usePayConfirm(
     prepared,
     (x) => {
@@ -1020,7 +1059,7 @@ export function PaySheet({
     },
   );
 
-  const prepare = async () => {
+  const prepare = async (vals = values) => {
     setTried(true);
     if (!ready || preparing) return;
     setPreparing(true);
@@ -1029,17 +1068,24 @@ export function PaySheet({
       const r = await post<{ payment: Payment }>(
         "/v1/payments",
         {
-          ...payBody(values, from, where),
+          ...payBody(vals, from, where),
           // Paying back an order's refund: the server holds it to the order.
           ...(orderReference ? { order_reference: orderReference } : {}),
         },
       );
+      setWhich(undefined);
       setPrepared(r.payment);
       setTell(r.payment.tell_payee ?? true);
       setReceipt(r.payment.send_receipt ?? false);
       setSaveName((cur) => cur || beneficiaryName(r.payment.account_name));
     } catch (e) {
-      setError(e);
+      // A Smarto with several accounts said and none settled: which one,
+      // in a sheet; the one picked is paid by its own @name.
+      const choices = whichChoices(e);
+      if (choices && choices.length > 0) {
+        const said = String(payBody(vals, from).payee ?? "").replace(/^@/, "");
+        setWhich({ name: said, choices });
+      } else setError(e);
     } finally {
       setPreparing(false);
     }
@@ -1108,6 +1154,33 @@ export function PaySheet({
       setPhotoBusy(false);
     }
   };
+  // Which of a Smarto's accounts: asked before it is prepared, or on
+  // Change once it is.
+  if (which && !prepared)
+    return (
+      <Sheet title={whichTitle(which.name)} from={rect} onClose={onClose} onBack={() => setWhich(undefined)} testid="pay-sheet">
+        <div className="tk-form-body">
+          <WhichAccountList
+            choices={which.choices}
+            busy={preparing}
+            error={error}
+            onPick={(p) => {
+              const next = { ...values, who: `@${p.name}` };
+              setValues(next);
+              void prepare(next);
+            }}
+          />
+        </div>
+      </Sheet>
+    );
+  if (prepared?.smart && smartCh.choices)
+    return (
+      <Sheet title={whichTitle(prepared.smart.name)} from={rect} onClose={close} onBack={smartCh.close} testid="pay-sheet">
+        <div className="tk-form-body">
+          <WhichAccountList choices={smartCh.choices} busy={smartCh.busy} error={smartCh.error} onPick={(p) => void smartCh.pick(p)} />
+        </div>
+      </Sheet>
+    );
   if (sent)
     return (
       <Sheet title={title} from={rect} onClose={onClose} testid="pay-sheet">
@@ -1133,7 +1206,8 @@ export function PaySheet({
         testid="pay-sheet"
       >
         <div className="tk-form-body">
-          <PayCheck x={prepared} />
+          <PayCheck x={prepared} part={<SmartPartLine x={prepared} busy={smartCh.busy} onChange={() => void smartCh.open()} />} />
+          {!smartCh.choices && <ErrorBox error={smartCh.error} />}
           {nameWarning(expectName, prepared.account_name, saidIn) && (
             <div
               className="pay-warn warn"

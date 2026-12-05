@@ -12,6 +12,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import 'session.dart';
 import 'store.dart';
+import 'you_money.dart';
 
 enum AuthState { checking, signedOut, signedIn, outdated }
 
@@ -54,6 +55,15 @@ class Auth extends ChangeNotifier {
 
   /// Who is signed in, once they are.
   Me? me;
+
+  /// The person's own money (docs/spec/personal-money.md): the same person,
+  /// as the owner of their own wallet; the business's money screens given
+  /// it work on the person's money, at its /v1/me/ addresses
+  /// (lib/app/you_money.dart).
+  late final Auth you = YouMoney(this);
+
+  /// Whether this is the person's own money ([you]), not a business's.
+  bool get isYou => false;
 
   /// auth.tsx can: any of the permissions, "a|b".
   bool can(String perm) => perm.split('|').any((p) => me?.permissions.contains(p) ?? false);

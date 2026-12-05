@@ -9545,6 +9545,427 @@
       "text": "Wanne: {names}? Sake faɗi da cikakken sunansa.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(babba)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Babu komai a ciki tukuna.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} yana da fiye da ɗaya daga cikinsu. Faɗi wanne: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} ba shi da asusu da aka ajiye. Aika bayanan asusun, ko ku biya lambar asusu maimakon haka.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} ba shi da lambar waya da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} ba shi da adireshi da aka ajiye. Ina zai je?",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} ba shi da mutum da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "Kuna da @{name} tuni. A ajiye wannan ma a haɗa su ƙarƙashin @{name}?\n\n{card}\n\nZai shiga {where}. Kowanne zai riƙe sunansa ma.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su; \"send 20k to @{name}\" zai biya babban asusunsa.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Don haɗawa, ambaci abubuwa biyu ko fiye da aka ajiye da sunan rukunin, kamar \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Ban sami duka su ba cikin abubuwan da kuka ajiye. Rubuta @ don ganin su.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} rukuni ne tuni. Rukuni ba zai iya ɗaukar wani rukuni ba.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} ba rukunin abubuwan da aka ajiye ba ne.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "An raba @{name}. Sassansa suna nan: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "An gama. Rubuta @{name} don ganinsa.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Babu wani abu a cikin @{name}, don haka ya tafi. Sassansa suna nan.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "@{part} kaɗai ya rage a cikin @{name}. A mayar masa da sunan @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} ya sake zama @{name}.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} zai zauna yadda yake.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Wane asusu ne na @{name}?\n{list}\n\nAmsa da lambar, bankin ko lambobin ƙarshe.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Wace waya ce ta @{name}?\n{list}\n\nAmsa da lambar, kamfanin waya ko lambobin ƙarshe.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Wane adireshi ne na @{name}?\n{list}\n\nAmsa da lambar ko sunansa.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Wanne daga cikin bayanan @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Wanne daga cikin @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "asusu",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "waya",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "adireshi",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "Kun zaɓi {label} don @{name} sau biyu. A mayar da shi babban {what} na @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} shi ne babba na @{name} yanzu.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "An bar shi yadda yake.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Wanda ke kula da abubuwan da kasuwancin ya ajiye ne kaɗai zai iya canza hakan.",
+      "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Duka su",
+      "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Katin waya {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Data {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} zuwa {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Lambar tana kama da {network} daga lambobinta na farko; lambobi suna canza kamfani, don haka ku duba kafin ku saya.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Katin waya da data ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} ba shi da asusun wutar lantarki da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} ba shi da asusun TV da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Wutar lantarki da TV ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "A shirye don sayen {what} ga {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Sunan da ke kai: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Adireshi: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "An sayi irin wannan ga wannan lamba a cikin kwana ɗaya da ya wuce: duba kada a saya sau biyu.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Sake faɗa tare da zaɓinka.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "{what} nawa? Sake faɗa tare da adadin.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "An sayi {what} ga {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Token ɗinka: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "Ba a saya ba: {what} ga {who}. {reason} Kuɗin ya dawo cikin walat ɗinka.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Mai sayarwa ya mayar da {what} ga {who}: kuɗin ya dawo cikin walat ɗinka.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "Ba a saya ba: an ƙi {what} ga {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "A shirye don sayen {what} ga {biller} {number}.",
+      "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Wannan na kasuwanci ne. Ku danna Start something don ku samu ɗaya.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: {link}",
+      "reviewed": false
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: nemi Start something a menu na Taskiem.",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Ku fara buɗe walat ɗin ku na Taskiem: Wallet, a You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Lambar asusun walat ɗin ku ba ta shirya ba tukuna: ku buɗe Wallet, a You, ku danna Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "An dakatar da walat ɗinku na Taskiem: ba za a iya biya ko saya komai daga gare shi ba yanzu. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "An rufe walat ɗinku na Taskiem: ba za a iya biya ko saya komai daga gare shi ba.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Lambar asusun walat ɗin ku na Taskiem:\nLambar asusu: {account}\nBanki: {bank}\nSunan asusu: {name}\nKowa zai iya aiko muku da kuɗi a ciki.",
+      "reviewed": false
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "Ba a iya biyan walat ɗin Taskiem ɗinsu yanzu ba: babu kuɗin da ya fita daga walat ɗinku. Sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.share_line": {
+      "text": "Na biya {amount} daga walat ɗina na Taskiem.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "Ba za mu iya cewa ko {amount} ya isa ga {to} ba tukuna. Taskiem na dubawa da banki; ana ƙidaya shi a iyakar yau har sai lokacin.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Biya",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
+    },
+    "you.pays.not_found": {
+      "text": "Babu wani abu irin wannan da za ku biya.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Ku biya abu ɗaya: oda, takardar kuɗi ko katin kaso.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "An rufe wannan odar.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "An riga an biya wannan: babu abin da ya rage a biya.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "An biya wannan daga walat na Taskiem: zai nuna an biya da zarar sun ƙidaya shi.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Ana kan biyan wannan daga walat na Taskiem, ko yana jiran banki ya duba shi. Ku jira ya ƙare kafin ku biya.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Ba su da walat na Taskiem ko lambar asusu da za a biya daga walat ɗinku. Ku biya a shafin biyansu maimakon haka.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Wannan katin kason ku ne: sauran ne za su biya shi.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "Wannan kason na wani ne a ƙungiyar.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Kowa yana biyan kason sa na wannan odar: ku biya daga kwandon a hirarku ko ƙungiyarku.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "Wannan odar tana jiran ku amince da sabon farashi. Ku tambaye su a hira.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Suna karɓar biyan wannan a wajen manhajar. Ku tambaye su yadda za ku biya.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "Za ku biya da zarar sun amince da odarku. Za su gaya muku a hira.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Ba a neman komai a wannan odar yanzu: za su faɗi lokacin da sauran zai cika.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "Wannan takardar kuɗi tana cikin {currency}: walat ɗinku tana biyan naira kawai. Ku biya a shafin takardar.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "An soke wannan takardar kuɗi: babu abin da za a biya.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Ku faɗi wane katin kaso za a biya: hirarsa ko ƙungiyarsa, da katin.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Katin kaso kaɗai ake biya ta wannan hanyar.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "Kun toshe su. Ku buɗe su don biyan kasonsu.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Ku amince da buƙatar saƙonsu kafin ku biya su.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Ba su da walat na Taskiem ko asusun banki da za a biya daga naku. Ku biya su daga manhajar bankinku da asusun da ke kan katin.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "Ba za a iya biyan su daga walat ɗinku yanzu ba. Ku biya su ta wata hanya.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "An canza asusun bankinsu kwanan nan: ku biya su ta wata hanya, ko ku sake gwadawa bayan {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "Yanzu {amount} ne: ku sake duba kafin ku biya.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "Wannan ba naku ba ne ku biya kuma: ba a aika komai ba.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "Lambar asusun wannan ta ƙare: ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "Yanzu {amount} ne, ba {was} ba: ba a aika komai ba. Ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Inda ake biyan sa ya canza tun lokacin da kuka duba: ba a aika komai ba. Ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "Babu katin kaso daga {name} da ke jiran ku biya.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "Babu katin kaso da ke jiran ku biya.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Ku faɗi wace oda: lambarta, kamar \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "Babu ɗaya daga cikin odarku da yake {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Fiye da oda ɗaya na ku ta ƙare da {reference}: ku faɗi cikakkiyar lambarta, kamar \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "Gwaje-gwaje sun yi yawa. Ku jira ɗan lokaci ku sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "Wannan kasuwancin ba ya karɓar saƙonni daga gare ku.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "Wannan kasuwancin ya kashe wannan a yanzu. Ku tambaye su a hira.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "An yi wannan odar da lambarku kafin ta kasance a asusunku, don haka ba za a iya biyan ta nan ba. Ku yi hira da kasuwancin a kanta.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Biyan da bai isa gare su ba kaɗai ake sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "Banki ya mayar da {amount} da na biya daga walat ɗina na Taskiem: ba a biya wannan kason ba tukuna.",
+      "reviewed": false
     }
   }
 }

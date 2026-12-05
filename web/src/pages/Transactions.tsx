@@ -43,6 +43,7 @@ import {
   type TxPeriod,
 } from "../lib/transactions";
 import { MoneyTabs } from "./Money";
+import { apiHref, pageLink, youMoneyOn } from "../lib/youMoney";
 
 /** The periods one press away; the rest are under "Other". */
 const QUICK = TX_PERIODS.filter((c) => c.value === "today" || c.value === "week" || c.value === "month");
@@ -56,6 +57,9 @@ function TxBadge({ m }: { m: Movement }) {
  * movement of the money log, newest first, filtered and searched, with
  * the totals for the filter and the period's CSV. */
 export function MoneyTransactions() {
+  // On You (personal-money.md §7): the person's own wallet, without the
+  // business's filters (which account, matched).
+  const you = youMoneyOn();
   const [params, setParams] = useSearchParams();
   const f = txFilter(params);
   const problem = txProblem(f);
@@ -106,8 +110,22 @@ export function MoneyTransactions() {
   const channels = page?.channels ?? [];
   return (
     <>
-      <PageHeader title="Transactions" description="Every payment in and out of the business, newest first. Open one to see its fee, its reference and what it paid for." />
-      <MoneyTabs />
+      {you && (
+        <p className="crumbs">
+          <Link to="/you/wallet" aria-label="Back to Wallet">
+            Wallet
+          </Link>
+        </p>
+      )}
+      <PageHeader
+        title="Transactions"
+        description={
+          you
+            ? "Every movement of your Taskiem wallet, newest first. Open one to see its fee, its reference and its receipt."
+            : "Every payment in and out of the business, newest first. Open one to see its fee, its reference and what it paid for."
+        }
+      />
+      {!you && <MoneyTabs />}
       <div className="period-bar">
         <div className="segmented" role="group" aria-label="Period">
           {QUICK.map((c) => (
@@ -161,6 +179,7 @@ export function MoneyTransactions() {
             ))}
           </select>
         </label>
+        {!you && (<>
         <label>
           <span className="sr-only">Where</span>
           <select aria-label="Where" value={f.channel} onChange={(e) => set({ channel: e.target.value })}>
@@ -182,6 +201,7 @@ export function MoneyTransactions() {
             ))}
           </select>
         </label>
+        </>)}
       </div>
       {problem && (
         <div className="error" role="alert">
@@ -217,7 +237,7 @@ export function MoneyTransactions() {
                   <Item
                     key={m.movement}
                     testid="tx-row"
-                    to={`/money/transactions/${encodeURIComponent(m.id)}`}
+                    to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`)}
                     icon={m.direction === "in" ? "money" : "send"}
                     tone={s.tone === "ok" ? undefined : s.tone}
                     title={txTitle(m)}
@@ -242,13 +262,13 @@ export function MoneyTransactions() {
         <section className="card" aria-labelledby="tx-csv-h" data-testid="tx-csv">
           <h2 id="tx-csv-h">Download</h2>
           <p className="hint">
-            {narrowed(f) ? "What the filters show" : "Every transaction"} of {periodWords(period)}: a PDF statement to send or print, or a CSV file for your accountant or a spreadsheet.
+            {narrowed(f) ? "What the filters show" : "Every transaction"} of {periodWords(period)}: a PDF statement to send or print, or a CSV file {you ? "for a spreadsheet" : "for your accountant or a spreadsheet"}.
           </p>
           <p className="toolbar">
-            <a className="button primary" href={txExportPath(f, period, "pdf")} download={txExportName(period, "pdf")}>
+            <a className="button primary" href={apiHref(txExportPath(f, period, "pdf"))} download={txExportName(period, "pdf")}>
               PDF statement
             </a>{" "}
-            <a className="button" href={txExportPath(f, period, "csv")} download={txExportName(period, "csv")}>
+            <a className="button" href={apiHref(txExportPath(f, period, "csv"))} download={txExportName(period, "csv")}>
               CSV spreadsheet
             </a>
           </p>
@@ -263,6 +283,7 @@ export function MoneyTransactions() {
 export function MoneyTransaction() {
   const { id = "" } = useParams();
   const { can } = useAuth();
+  const you = youMoneyOn();
   const [reveal, setReveal] = useState(false);
   const one = useLoad(() => get<MovementAnswer>(txEntryPath(id, reveal)), [id, reveal]);
   const a = one.data;
@@ -272,7 +293,7 @@ export function MoneyTransaction() {
   return (
     <>
       <p className="crumbs">
-        <Link to="/money/transactions" aria-label="Back to Transactions">
+        <Link to={pageLink("/money/transactions")} aria-label="Back to Transactions">
           Transactions
         </Link>
       </p>
@@ -328,8 +349,12 @@ export function MoneyTransaction() {
                   </dd>
                 </>
               )}
-              <dt>Where</dt>
-              <dd>{whereWords(m.channel) || "—"}</dd>
+              {!you && (
+                <>
+                  <dt>Where</dt>
+                  <dd>{whereWords(m.channel) || "—"}</dd>
+                </>
+              )}
               {shownReference(m.reference) && (
                 <>
                   <dt>Reference</dt>
@@ -372,7 +397,7 @@ export function MoneyTransaction() {
               </dd>
             </dl>
           </section>
-          <section className="card" aria-labelledby="tx-counts-h" data-testid="tx-counts">
+          {!you && <section className="card" aria-labelledby="tx-counts-h" data-testid="tx-counts">
             <h2 id="tx-counts-h">What it paid for</h2>
             {m.counts.length === 0 ? (
               <p className="hint">{m.direction === "in" ? "Not matched to an invoice or order yet." : "Nothing: money out is not matched."}</p>
@@ -388,7 +413,7 @@ export function MoneyTransaction() {
                 })}
               </Items>
             )}
-          </section>
+          </section>}
           {m.history.length > 1 && (
             <section className="card" aria-labelledby="tx-history-h" data-testid="tx-history">
               <h2 id="tx-history-h">What happened</h2>

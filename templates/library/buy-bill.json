@@ -1,0 +1,399 @@
+{
+  "id": "buy-bill",
+  "title": "Buy airtime, data, electricity or TV, safely",
+  "summary": "Buys airtime, data, electricity or a TV subscription from your wallet once someone who may pay confirms it; the phone, meter or smartcard is checked with the biller first.",
+  "description": "Taskiem's own workflow for buying bills (the chat and the Pay sheet). The person buying confirms it with a PIN, fingerprint or passkey in Taskiem, which approves it here; over the payer's limit it waits for the owner's approval instead. Then the phone, meter or smartcard is checked with the biller, the bill is paid once from the wallet (a retry never pays twice), Taskiem waits for the biller to confirm and records how it ended on the purchase, with a prepaid meter's token and units. A purchase the biller refuses or fails takes no money: it is back in the wallet.",
+  "category": "payments",
+  "tags": [
+    "managed"
+  ],
+  "keywords": [
+    "airtime",
+    "data",
+    "electricity",
+    "tv"
+  ],
+  "requires": [],
+  "connectors": [
+    "payments@1",
+    "capability:validate_bill_customer",
+    "capability:pay_bill"
+  ],
+  "variables": [],
+  "params": [
+    {
+      "name": "rail_connection",
+      "type": "connection",
+      "capability": [
+        "pay_bill",
+        "validate_bill_customer"
+      ],
+      "title": "Pay from",
+      "description": "The payments account bills are bought from: any you connected that sells airtime, data, electricity and TV.",
+      "required": false,
+      "default": "",
+      "example": ""
+    },
+    {
+      "name": "funding_account",
+      "type": "string",
+      "title": "Wallet to pay from",
+      "description": "Only for payments accounts that hold several wallets: the one bills are paid from. Leave it blank otherwise.",
+      "required": false,
+      "default": "",
+      "example": "",
+      "max_length": 100
+    }
+  ],
+  "definition": {
+    "schema": "wd/v1",
+    "id": "wf_buyBill",
+    "version": 1,
+    "name": "Buy a bill, safely",
+    "trigger": {
+      "type": "manual"
+    },
+    "inputs": {
+      "schema": {
+        "type": "object",
+        "required": [
+          "payment_id",
+          "what",
+          "payee",
+          "category",
+          "biller_id",
+          "customer",
+          "amount_kobo",
+          "product_code",
+          "meter_type",
+          "needs_ok",
+          "needs",
+          "account"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "Purchase"
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "title": "What is bought"
+          },
+          "payee": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "title": "For whom",
+            "x-pii": "name"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "airtime",
+              "data",
+              "electricity",
+              "tv"
+            ],
+            "title": "Kind of bill"
+          },
+          "biller_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "title": "Biller"
+          },
+          "customer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "title": "Phone, meter or smartcard",
+            "x-pii": "account_number"
+          },
+          "amount_kobo": {
+            "type": "integer",
+            "minimum": 100,
+            "title": "Amount (kobo)"
+          },
+          "product_code": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Plan or bouquet",
+            "description": "Empty when bought by amount"
+          },
+          "meter_type": {
+            "type": "string",
+            "enum": [
+              "",
+              "prepaid",
+              "postpaid"
+            ],
+            "title": "Meter type",
+            "description": "Empty unless it is electricity"
+          },
+          "needs_ok": {
+            "type": "boolean",
+            "title": "Needs the owner's OK"
+          },
+          "needs": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Why the owner's OK is asked"
+          },
+          "account": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "The number, masked"
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "approve",
+        "type": "approval",
+        "name": "Confirm the purchase",
+        "config": {
+          "role": "owner",
+          "count": 1,
+          "timeout": "48h",
+          "on_timeout": "reject",
+          "subject": {
+            "what": "=trigger.body.what",
+            "payee": "=trigger.body.payee",
+            "account": "=trigger.body.account",
+            "amount_naira": "=double(trigger.body.amount_kobo) / 100.0",
+            "for": "=trigger.body.category",
+            "needs_ok": "=trigger.body.needs_ok",
+            "why": "=trigger.body.needs"
+          }
+        }
+      },
+      {
+        "id": "verify",
+        "type": "connector",
+        "name": "Check the purchase is the one confirmed",
+        "connector": "payments@1",
+        "action": "check",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "amount_kobo": "=trigger.body.amount_kobo",
+          "bank_code": "=trigger.body.biller_id",
+          "account_number": "=trigger.body.customer",
+          "needs_ok": "=trigger.body.needs_ok",
+          "product_code": "=trigger.body.product_code"
+        },
+        "needs": [
+          "approve"
+        ],
+        "when": "=steps.approve.output.decision == 'approved'",
+        "on_error": {
+          "steps": [
+            {
+              "id": "record_not_checked",
+              "type": "connector",
+              "name": "Record that the purchase was stopped",
+              "connector": "payments@1",
+              "action": "finish",
+              "input": {
+                "payment_id": "=trigger.body.payment_id",
+                "status": "rejected",
+                "reason": "Stopped before paying: it was not approved by whom it must be."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "check_customer",
+        "type": "capability",
+        "uses": "validate_bill_customer",
+        "name": "Check the phone, meter or smartcard",
+        "connection": "{{rail_connection}}",
+        "input": {
+          "biller_id": "=trigger.body.biller_id",
+          "customer": "=trigger.body.customer",
+          "meter_type": "=trigger.body.meter_type",
+          "product_code": "=trigger.body.product_code"
+        },
+        "retry": {
+          "max": 5,
+          "backoff": "exponential",
+          "initial": "5s",
+          "max_delay": "1m",
+          "max_duration": "10m"
+        },
+        "on_error": {
+          "steps": [
+            {
+              "id": "record_not_checked_customer",
+              "type": "connector",
+              "name": "Record that the biller could not be asked",
+              "connector": "payments@1",
+              "action": "finish",
+              "input": {
+                "payment_id": "=trigger.body.payment_id",
+                "status": "failed",
+                "reason": "The biller could not check the number just now. Nothing was taken."
+              }
+            }
+          ]
+        },
+        "needs": [
+          "verify"
+        ]
+      },
+      {
+        "id": "record_unknown_customer",
+        "type": "connector",
+        "name": "Record that the biller does not know the number",
+        "connector": "payments@1",
+        "action": "finish",
+        "needs": [
+          "check_customer"
+        ],
+        "when": "=steps.check_customer.output.valid != true",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "status": "failed",
+          "reason": "The biller does not know that number. Nothing was taken."
+        }
+      },
+      {
+        "id": "pay",
+        "type": "capability",
+        "uses": "pay_bill",
+        "name": "Pay the bill",
+        "connection": "{{rail_connection}}",
+        "needs": [
+          "check_customer"
+        ],
+        "when": "=steps.check_customer.output.valid == true",
+        "input": {
+          "biller_id": "=trigger.body.biller_id",
+          "customer": "=trigger.body.customer",
+          "amount_kobo": "=trigger.body.amount_kobo",
+          "product_code": "=trigger.body.product_code",
+          "meter_type": "=trigger.body.meter_type",
+          "source": "{{funding_account}}"
+        },
+        "effect": {
+          "idempotency_seed": "='payment:' + trigger.body.payment_id"
+        },
+        "retry": {
+          "max": 8,
+          "backoff": "exponential",
+          "initial": "5s",
+          "max_delay": "10m",
+          "max_duration": "6h"
+        },
+        "on_error": {
+          "steps": [
+            {
+              "id": "record_not_paid",
+              "type": "connector",
+              "name": "Record that the bill could not be paid",
+              "connector": "payments@1",
+              "action": "finish",
+              "input": {
+                "payment_id": "=trigger.body.payment_id",
+                "status": "failed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "settle",
+        "type": "capability",
+        "uses": "await_settlement",
+        "name": "Wait for the biller to confirm",
+        "needs": [
+          "pay"
+        ],
+        "timeout": "72h",
+        "when": "=steps.pay.output.status == 'pending'",
+        "input": {
+          "payout_id": "=steps.pay.output.payout_id"
+        },
+        "on_error": {
+          "steps": [
+            {
+              "id": "record_unknown",
+              "type": "connector",
+              "name": "Record that the biller did not say",
+              "connector": "payments@1",
+              "action": "finish",
+              "input": {
+                "payment_id": "=trigger.body.payment_id",
+                "status": "unknown",
+                "payout_id": "=steps.pay.output.payout_id"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "record_paid",
+        "type": "connector",
+        "name": "Record how the purchase went",
+        "connector": "payments@1",
+        "action": "finish",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "status": "=steps.pay.output.status == 'settled' ? 'paid' : 'failed'",
+          "payout_id": "=steps.pay.output.payout_id",
+          "reason": "=steps.pay.output.?reason.orValue('')",
+          "fee_kobo": "=steps.pay.output.?fee_kobo.orValue(0)",
+          "token": "=steps.pay.output.?token.orValue('')",
+          "units": "=steps.pay.output.?units.orValue('')"
+        },
+        "needs": [
+          "pay"
+        ],
+        "when": "=steps.pay.output.status != 'pending'"
+      },
+      {
+        "id": "record_settled",
+        "type": "connector",
+        "name": "Record how the purchase went",
+        "connector": "payments@1",
+        "action": "finish",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "status": "=steps.settle.output.status == 'settled' ? 'paid' : steps.settle.output.status == 'failed' ? 'failed' : 'unknown'",
+          "payout_id": "=steps.pay.output.payout_id",
+          "reason": "=steps.settle.output.?reason.orValue('')",
+          "fee_kobo": "=steps.settle.output.?fee_kobo.orValue(steps.pay.output.?fee_kobo.orValue(0))",
+          "token": "=steps.settle.output.?token.orValue('')",
+          "units": "=steps.settle.output.?units.orValue('')"
+        },
+        "needs": [
+          "settle"
+        ]
+      },
+      {
+        "id": "record_rejected",
+        "type": "connector",
+        "name": "Record that nothing was bought",
+        "connector": "payments@1",
+        "action": "finish",
+        "needs": [
+          "approve"
+        ],
+        "when": "=steps.approve.output.decision != 'approved'",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "status": "rejected"
+        }
+      }
+    ],
+    "settings": {
+      "timeout": "7d"
+    }
+  }
+}

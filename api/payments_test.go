@@ -313,9 +313,27 @@ func TestPayOnePerson(t *testing.T) {
 
 	// From the chat: prepared, never sent, with where to confirm it.
 	w.srv.PublicURL = "https://app.taskiem.test"
-	if said := taskiemSays(t, owner, "send 2,500 to @bayo for a delivery: rice"); !strings.Contains(said, "Ready to pay ₦2,500 to Bayo Rice Mills") ||
-		!strings.Contains(said, "for a delivery") || !strings.Contains(said, "Tap to check it and pay: https://app.taskiem.test/payments/") || strings.Contains(said, "passkey") {
-		t.Fatalf("from the chat: %q", said)
+	// In the app's and the web's own Taskiem chat it is a card carrying the
+	// payment (Check and pay on it), never a link to a web page.
+	var card map[string]any
+	for _, x := range owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "send 2,500 to @bayo for a delivery: rice"})["messages"].([]any) {
+		if m := x.(map[string]any); m["kind"] == "pay_ready" {
+			card = m
+		}
+	}
+	if card == nil || !strings.Contains(card["text"].(string), "Ready to pay ₦2,500 to Bayo Rice Mills") || !strings.Contains(card["text"].(string), "for a delivery") ||
+		strings.Contains(card["text"].(string), "https://") || strings.Contains(card["text"].(string), "passkey") || card["payment"] == nil || card["payment_status"] != "prepared" {
+		t.Fatalf("from the chat: %v (%v)", card, stringOf(owner.must(200, "GET", "/v1/taskiem-chat", nil)))
+	}
+	// Kept in the history with the payment and how it stands.
+	var kept map[string]any
+	for _, x := range owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		if m := x.(map[string]any); m["kind"] == "pay_ready" && m["payment"] == card["payment"] {
+			kept = m
+		}
+	}
+	if kept == nil || kept["payment_status"] != "prepared" {
+		t.Fatalf("kept: %v", kept)
 	}
 	if said := taskiemSays(t, owner, "transfer 3k to 0123456789 for stock"); !strings.Contains(said, "Which bank") {
 		t.Fatalf("no bank: %q", said)

@@ -1,0 +1,32 @@
+{
+  "capability": "validate_bill_customer",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "ikeja-electric",
+    "customer": "45012345678",
+    "meter_type": "prepaid"
+  },
+  "exchanges": [
+    {
+      "name": "validate_meter",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/validate",
+        "headers": { "Authorization": "Bearer isw_test_key" },
+        "body": { "biller_id": "ikeja-electric", "customer": "45012345678", "meter_type": "prepaid" }
+      },
+      "response": {
+        "status": 200,
+        "body": { "valid": true, "customer_name": "ADEYEMI STORES", "address": "12 Allen Avenue, Ikeja", "min_amount_kobo": 100000 }
+      }
+    }
+  ],
+  "expect": {
+    "valid": true,
+    "customer_name": "ADEYEMI STORES",
+    "address": "12 Allen Avenue, Ikeja",
+    "min_amount_kobo": 100000
+  }
+}

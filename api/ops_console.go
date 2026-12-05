@@ -485,6 +485,10 @@ type opsTenantRow struct {
 	Plan         *string    `json:"plan"`
 	Subscription *string    `json:"subscription_status"`
 	Pool         string     `json:"pool"`
+	// Kind is what the tenant is: business, workflows, or personal (a
+	// person's own money space, docs/spec/personal-money.md §4: never a
+	// business, shown so).
+	Kind string `json:"kind"`
 }
 
 func (s *Server) opsTenants(w http.ResponseWriter, r *http.Request) {

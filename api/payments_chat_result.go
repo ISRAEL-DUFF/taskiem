@@ -49,6 +49,11 @@ func chatPayResultTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) error
 	if from != "chat" || perr != nil || !slices.Contains(payEnded, status) {
 		return nil //nolint:nilerr // prepared by no person: nobody to tell
 	}
+	// On You the chat it was prepared from is the person's Taskiem chat
+	// there, whose diary line shows how it ended: no chat app is told.
+	if space, err := isMoneySpaceTx(ctx, tx, tenant); err != nil || space {
+		return err
+	}
 	it := whatsapp.OutboxItem{Tenant: tenant, Kind: outboxPayment, User: user, Payment: &id}
 	key := "payment:" + id.String()
 	if batch != nil {
@@ -129,6 +134,9 @@ func payeeWords(x payment) string {
 
 // payEndWords say how one payment ended.
 func payEndWords(l lang.Tag, x payment) string {
+	if x.Kind == "bill" {
+		return billEndWords(l, x)
+	}
 	reason := ""
 	if x.Reason != nil {
 		reason = strings.TrimSpace(*x.Reason)
@@ -207,6 +215,10 @@ func (s *Server) sendPayResultItem(ctx context.Context, it whatsapp.OutboxItem) 
 		case it.Payment != nil:
 			var err error
 			one, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, *it.Payment))
+			if err == nil {
+				// A purchase's token, to the person who bought it.
+				err = s.billOpenTx(ctx, tx, it.Tenant, &one)
+			}
 			return err
 		}
 		return fmt.Errorf("%w: no payment", whatsapp.ErrNothingToSend)

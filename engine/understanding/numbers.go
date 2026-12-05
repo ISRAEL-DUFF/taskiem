@@ -487,6 +487,11 @@ func (a *Analysis) readAmounts() {
 		if commaPointRe.MatchString(figure) && i+1 < len(toks) && toks[i+1].glued && (toks[i+1].fold == "k" || toks[i+1].fold == "m") {
 			figure = strings.Replace(figure, ",", ".", 1)
 		}
+		// Inside a code, a letter stuck to what comes before it: an order's
+		// reference "AD-C7N2NE" holds no ₦2.
+		if i > 1 && t.glued && toks[i-1].glued && (toks[i-2].typ == tWord || toks[i-2].typ == tNum) {
+			continue
+		}
 		// A currency before it: "₦45,000", "N45000", "NGN 5,000", "#8000".
 		currency := false
 		if i > 0 && toks[i-1].line == t.line && !a.used[i-1] {

@@ -8,6 +8,7 @@
 // card folds to one line saying what happened (no "Show again": 21
 // November 2026).
 
+import { pageLink } from "../lib/youMoney";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -223,7 +224,7 @@ export function MenuCard({
     }
     if (a.opens === "page" && a.page) {
       choose(a, true);
-      return navigate(a.page);
+      return navigate(pageLink(a.page));
     }
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
@@ -520,7 +521,7 @@ export function ActionAnswer({
       testid="action-answer"
       footer={
         <>
-          <button type="button" className="secondary" onClick={() => (onClose(), navigate("/chat?with=taskiem"))}>
+          <button type="button" className="secondary" onClick={() => (onClose(), navigate(pageLink("/chat?with=taskiem")))}>
             Taskiem chat
           </button>
           <button type="button" onClick={onClose}>

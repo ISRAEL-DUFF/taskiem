@@ -9813,6 +9813,436 @@
       "text": "Which one: {names}? Talk am again with im full name.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(main one)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Nothing dey inside am yet.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} get pass one of dem. Talk which one: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} no get account wey you save. Send the account details, or pay account number instead.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} no get phone number wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} no get address wey you save. Where e go go?",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} no get person wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "You don get @{name} before. Make I save dis one too and join dem together under @{name}?\n\n{card}\n\nE go enter {where}. Each one go still keep im own name.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem; \"send 20k to @{name}\" go pay im main account.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "To join dem, name two or more saved things and the name for the group, like \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "I no fit find all of dem for your saved things. Type @ to see dem.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} na group already. Group no fit hold another group.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} no be group of saved things.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "@{name} don scatter. Im parts still dey: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "E don do. Type @{name} to see am.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Nothing remain for @{name}, so e don comot. Im parts still dey.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "Na only @{part} remain for @{name}. Make I give am the name @{name} back?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} don be @{name} again.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} go stay as e be.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Which account for @{name}?\n{list}\n\nReply with the number, the bank or the last numbers.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Which phone for @{name}?\n{list}\n\nReply with the number, the network or the last numbers.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Which address for @{name}?\n{list}\n\nReply with the number or im name.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Which one of @{name} details?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Which one for @{name}?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "account",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.smart.kind_phone": {
+      "text": "phone",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.smart.kind_place": {
+      "text": "address",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.smart.main_offer": {
+      "text": "You don choose {label} for @{name} two times. Make I set am as @{name} main {what}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} na @{name} main one now.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "E go stay as e be.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Na only person wey dey manage the business saved things fit change that one.",
+      "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "All of dem",
+      "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "{amount} airtime",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.airtime.data": {
+      "text": "{size} data",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.airtime.would": {
+      "text": "{what} to {who}: {network} {number}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.airtime.network_guess": {
+      "text": "The number be like {network} from im first numbers; numbers dey move from one network go another, so check am before you buy.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Airtime and data never dey for Taskiem yet: nothing dey bought.",
+      "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} no get electricity account wey you save.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} no get TV account wey you save.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Electricity and TV never dey for Taskiem yet: nothing dey bought.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "E don ready to buy {what} for {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Name wey dey on top am: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Address: {address}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.again": {
+      "text": "Dem don buy the same thing for this number for the last one day: check say you no go buy am two times.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Talk am again with the one wey you choose.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "How much {what}? Talk am again with the amount.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "We don buy {what} for {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Token: {token} ({units}).",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.result.failed": {
+      "text": "We no fit buy am: {what} for {who}. {reason} The money don return to your wallet.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "The biller don reverse {what} for {who}: the money don return to your wallet.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "We no buy am: dem decline {what} for {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "E don ready to buy {what} for {biller} {number}.",
+      "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Na for business be dat one. Start something to get one.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something go make business for you, with im own chat: {link}",
+      "reviewed": false
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something go make business for you, with im own chat: find Start something for Taskiem menu.",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Your orders dey under Orders, for You: each one dey talk where e reach.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Open your Taskiem wallet first: Wallet, for You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Your wallet account number never ready: open Wallet, for You, press Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "Dem don hold your Taskiem wallet: you no fit pay or buy anything from am for now. Write to Taskiem support make you know why.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "Your Taskiem wallet don close: you no fit pay or buy anything from am.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Your Taskiem wallet account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnybody fit send you money enter am.",
+      "reviewed": false
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "We no fit pay their Taskiem wallet now now: no money comot from your wallet. Try again.",
+      "reviewed": false
+    },
+    "you.pays.share_line": {
+      "text": "I don pay {amount} from my Taskiem wallet.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "We never fit talk whether {amount} don reach {to}. Taskiem dey check with the bank; e go count for today limit until then.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Payment",
+      "reviewed": false,
+      "same": true
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
+    },
+    "you.pays.not_found": {
+      "text": "You no get anything like that to pay.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Pay one thing: order, invoice or share card.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "Dem don close this order.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "Dem don pay am already: nothing remain to pay.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "Person don pay am from Taskiem wallet: e go show as paid once dem count am.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Payment for this from Taskiem wallet dey go already, or e dey wait make bank check am. Wait make e finish before you pay.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Dem no get Taskiem wallet or account number wey you fit pay enter from your wallet. Pay for their pay page instead.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Na your own share card be this: the others go pay am.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "This share na for another person for the group.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Everybody dey pay their own share for this order: pay from the basket for your chat or group.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "This order dey wait make you agree new price. Ask them for the chat.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Dem dey collect payment for this outside the app. Ask them how to pay.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "You go pay once dem accept your order. Dem go tell you for the chat.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Dem no dey ask anything for this order now: dem go talk when the rest dey due.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "This invoice dey for {currency}: your wallet dey pay naira only. Pay for the invoice page.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "Dem don cancel this invoice: nothing dey due.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Talk which share card you wan pay: im chat or group, and the card.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Na only share card dem dey pay like this.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "You don block them. Unblock them make you fit pay their share.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Make you first accept their message request before you pay them.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Dem no get Taskiem wallet or bank account wey you fit pay enter from your own. Pay them from your bank app with the account wey dey the card.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "You no fit pay them from your wallet now. Pay them another way.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "Dem just change their bank account: pay them another way, or try again after {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "Na {amount} e be now: look am again before you pay.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "This no be your own to pay again: nothing go.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "The account number for this don expire: start again make you pay am.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "Na {amount} e be now, no be {was}: nothing go. Start again make you pay am.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Where dem dey pay am don change since you look am: nothing go. Start again make you pay am.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "No share card from {name} dey wait make you pay.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "No share card dey wait make you pay.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Talk which order: im number, like \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "None of your orders na {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Pass one of your orders end with {reference}: talk the whole number, like \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "You don try too many times. Wait small, then try again.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "This business no dey take message from you.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "This business don off this for now. Ask them for the chat.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "Dem make this order with your number before e enter your account, so you no fit pay am here. Chat with the business about am.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Na only payment wey no reach them dem dey try again.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "The {amount} wey I pay from my Taskiem wallet, bank don send am back: this share never pay yet.",
+      "reviewed": false
     }
   }
 }

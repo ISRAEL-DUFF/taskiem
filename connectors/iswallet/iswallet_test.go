@@ -626,3 +626,20 @@ func TestSharedClientMakesNoWalletOrSubscription(t *testing.T) {
 		t.Errorf("a subscription on a shared client: %v", err)
 	}
 }
+
+// A transfer between Taskiem wallets has its line of money in written by
+// Taskiem (engine/moneylog WalletTransferIn, keyed transfer:<id>): no event
+// of iswallet's for a transfer is mapped to a money log entry, or the same
+// money would be in twice. A credit is mapped only with its virtual
+// account's reference, which a transfer between wallets does not carry.
+func TestNoTransferEventIsMoney(t *testing.T) {
+	m := New(Options{}).Manifest
+	for name, ev := range m.Events {
+		if ev.Trigger == "transfer_event" || strings.Contains(ev.When, "wallet.transfer.") {
+			t.Errorf("event %s maps a transfer: build its entry with moneylog.WalletTransferIn instead", name)
+		}
+		if ev.Trigger == "credit_event" && strings.Contains(ev.When, "wallet.credit.posted") && !strings.Contains(ev.When, "virtual_account.reference") {
+			t.Errorf("event %s maps a credit with no account's reference: a transfer between wallets would be in twice", name)
+		}
+	}
+}
