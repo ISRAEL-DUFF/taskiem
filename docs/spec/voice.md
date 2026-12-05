@@ -9,8 +9,9 @@ Builds on: [decision 0029](../decisions/0029-languages-and-voice-notes.md)
 (languages and voice notes, a beta), [architecture §11.6](architecture.md)
 (languages and voice), [understanding](understanding.md) (one engine that
 reads every message), [the chat's flows](chat-five-more-flows.md)
-(customers' voice notes read for orders), [school results](school-results.md),
-[the phone app's look](mobile-app-look.md), [the transaction PIN](transaction-pin.md).
+(customers' voice notes read for orders), [offline](offline.md),
+[school results](school-results.md), [the phone app's look](mobile-app-look.md),
+[the transaction PIN](transaction-pin.md).
 
 ## Contents
 
@@ -18,42 +19,58 @@ reads every message), [the chat's flows](chat-five-more-flows.md)
 2. [Decisions](#2-decisions)
 3. [Words used here](#3-words-used-here)
 4. [What is there today](#4-what-is-there-today)
-5. [The loop: say it, see it, confirm it](#5-the-loop-say-it-see-it-confirm-it)
-6. [Where the microphone is](#6-where-the-microphone-is)
-7. [What each person can say](#7-what-each-person-can-say)
-8. [Questions, answered on the screen](#8-questions-answered-on-the-screen)
-9. [Typing by voice](#9-typing-by-voice)
-10. [On WhatsApp](#10-on-whatsapp)
-11. [Languages, accents and noise](#11-languages-accents-and-noise)
-12. [Safety](#12-safety)
-13. [Privacy](#13-privacy)
-14. [Cost and limits](#14-cost-and-limits)
-15. [Turning it on](#15-turning-it-on)
-16. [How the server does it](#16-how-the-server-does-it)
-17. [How we know it works](#17-how-we-know-it-works)
-18. [Phases](#18-phases)
-19. [Open questions](#19-open-questions)
+5. [Speak, and keep going](#5-speak-and-keep-going)
+6. [What happens to each recording](#6-what-happens-to-each-recording)
+7. [The voice list](#7-the-voice-list)
+8. [Where the microphone is](#8-where-the-microphone-is)
+9. [What each person can say](#9-what-each-person-can-say)
+10. [Questions, answered on the screen](#10-questions-answered-on-the-screen)
+11. [Typing by voice](#11-typing-by-voice)
+12. [On WhatsApp](#12-on-whatsapp)
+13. [No network](#13-no-network)
+14. [Recordings kept and played back](#14-recordings-kept-and-played-back)
+15. [Languages, accents and noise](#15-languages-accents-and-noise)
+16. [Safety](#16-safety)
+17. [Privacy](#17-privacy)
+18. [Cost and limits](#18-cost-and-limits)
+19. [Turning it on](#19-turning-it-on)
+20. [How the server does it](#20-how-the-server-does-it)
+21. [How we know it works](#21-how-we-know-it-works)
+22. [Phases](#22-phases)
+23. [Open questions](#23-open-questions)
 
 ## 1. Summary
 
 Many of the people Taskiem is for would rather talk than type: a trader
 with stock in both hands, a rider on a bike, a teacher with forty report
 cards, a bursar at a queue of parents. Voice becomes a first way in,
-beside typing and tapping, everywhere a person works:
+beside typing and tapping, everywhere a person works.
 
-- **A microphone within reach** on the main pages of the app and the web,
-  not only inside a chat.
-- **Say it, see it, confirm it.** What a person says is put in words,
-  read by the [understanding engine](understanding.md), and shown as the
-  thing it would do, already filled in: the Pay page, a sale, an order, an
-  invoice, a task, a score sheet. Nothing is done until they tap it, and
-  money also takes the PIN.
-- **Questions answered on the screen.** "How much came in today?", "Who
-  still owes in JSS2?", "How many cartons of Indomie remain?"
-- **Typing by voice** in any long box: a report card comment, a product's
-  description, a note.
-- **The same on WhatsApp.** A voice note to Taskiem does what the app's
-  microphone does, and its confirmation is a card with buttons.
+The founder's picture of it: **a busy trader in the rush hour**, saying
+"sold two rice 5k", "Ada took one carton on credit", "sold three Indomie",
+one after another, never stopping to confirm anything. Taskiem keeps up:
+
+- **Speak, and keep going.** Each recording is saved the moment it ends,
+  and the next can start at once. Taskiem reads them in the background,
+  in the order they were said.
+- **Recorded at once.** Sales, stock, customers' debts and payments, and
+  orders and riders are recorded straight away, marked *by voice*, with
+  the recording on the record. They can be checked, changed or undone
+  later.
+- **Nothing lost.** What Taskiem cannot understand waits in **Not sorted
+  yet**, with its recording, for the person to sort when the rush is over.
+  With no network, recordings wait on the phone and are sent when it is
+  back.
+- **Money out still asks.** Paying someone is never done by voice alone:
+  it waits, filled in, for a tap and the PIN. Anything that would message
+  a customer or a rider waits for a check too, so a word heard wrong never
+  reaches them.
+- **Recordings kept to play back.** Every voice command keeps its
+  recording and its words, so the person can later hear what they said.
+  The recording is deleted after a set time (90 days proposed); the words
+  stay with the record.
+- **Questions answered on the screen**, **typing by voice** in long boxes,
+  and **the same on WhatsApp**.
 - **The way Nigerians speak:** English, Pidgin, Yoruba, Hausa and Igbo,
   and words of one in a sentence of another, in a market or on the road.
 
@@ -65,20 +82,34 @@ Settled with the founder on 5 December 2026, one question at a time.
 | --- | --- | --- |
 | D1 | Who is it for first? | **Everyone**, in this order: business owners first, then school staff, then staff and riders, then customers and parents. |
 | D2 | Where can people speak to Taskiem? | **In the app (and the web) and on WhatsApp.** Taskiem answers on the screen or in text; it does not speak back (a later choice). |
-| D3 | How far does voice go by itself? | **Always confirm.** Voice fills in anything; every action waits for a tap, and money also for the PIN (or the passkey). On WhatsApp, a card with Confirm. Nothing is done on voice alone. |
-| D4 | Who puts speech in words? | **The outside service Taskiem already supports** (`engine/voice`: OpenAI's transcription, or a service speaking the same API). Recordings are sent, put in words and not kept. The provider can be changed later; each language's quality is checked with native speakers before it is offered. |
+| D3 | How far does voice go by itself? | **Records at once; money out always asks.** Sales, stock in and corrections, customers' debts and payments, cash in and money spent, and orders and riders are **recorded at once** with no tap (D5). **Paying someone**, and any other money leaving the business, always waits for a tap and the PIN (or the passkey). *(Replaces the first answer, "always confirm", the same day, once the founder added D5 and D6.)* |
+| D4 | Who puts speech in words? | **The outside service Taskiem already supports** (`engine/voice`: OpenAI's transcription, or a service speaking the same API). The provider can be changed later; each language's quality is checked with native speakers before it is offered. |
+| D5 | Can a person record many commands without waiting? | **Yes.** A person may record one command after another, whether or not the last was read or acted on. Each is saved as soon as it ends, read in the background in the order said, and recorded at once where D3 allows. Nothing is lost, understood or not. |
+| D6 | What of a recording Taskiem cannot understand? | **It waits in a list to sort** (Not sorted yet), with its recording and whatever words were heard. The person listens later and fixes the words, or fills the record by hand. Nothing is recorded from it until then. |
+| D7 | And with no network? | **Kept on the phone and sent later**, by itself, when the network is back ("Waiting to send"). Closing the app loses nothing. |
+| D8 | Which recordings are kept? | **Every voice command**: its recording and its words, whether it recorded something, waits unsorted, or did nothing. |
+| D9 | For how long? | **A set time** (90 days proposed, §23): then the recording is deleted; its words stay with the record as long as the record. |
+| D10 | Who can play a recording back? | **Whoever can see the record** it made. |
+| D11 | Who else records at once? | **Staff in the app** who may record those things (each record says who said it), and **voice notes to Taskiem on WhatsApp** (the reply says what was recorded, with Undo). |
+| D12 | What of records that message someone? | **Recorded at once, the message held.** A record that would tell a customer or a rider (a debt or a balance sent to a customer, an invoice, an order given to a rider, a reminder) is kept, but nothing is sent until someone checks it in the voice list. A rider's own update ("delivered") goes through at once. |
 
 ## 3. Words used here
 
-- **Speaking**: a person pressing the microphone and saying something.
+- **A voice command**: one recording made to Taskiem, from the microphone
+  or as a voice note to Taskiem on WhatsApp, from the press to Done.
 - **What was heard** (the transcript): the words the speech service gave
   back.
 - **A reading**: what the [understanding engine](understanding.md) made of
-  those words: an action (pay, a sale, an order…) with its values, what is
-  missing and what is in doubt.
-- **The filled page**: the app's own page or sheet for that action, opened
-  with the reading's values in it (the Pay page with the account, bank,
-  amount and what for).
+  those words: an action (a sale, a payment, an order…) with its values,
+  what is missing and what is in doubt.
+- **Recorded by voice**: a record (a sale, a debt…) made from a reading
+  with no tap, marked so, with its voice command on it.
+- **Held**: recorded, but the message it would send to a customer or a
+  rider not sent yet (D12).
+- **Not sorted yet**: a voice command Taskiem could not make into a sure
+  reading (D6).
+- **The voice list**: every voice command a person made, newest first,
+  with what became of it (§7).
 - **Typing by voice** (dictation): words spoken into one box, with no
   action read from them.
 
@@ -88,10 +119,9 @@ Voice is there as a **beta** ([decision 0029](../decisions/0029-languages-and-vo
 
 - **Putting speech in words** (`engine/voice`): one small interface in front
   of a speech service; OpenAI's endpoint, or a self-hosted one speaking its
-  API (`TASKIEM_TRANSCRIBE_*`). Audio is held in memory only, capped in
-  size (1 MB) and length (60 seconds, read from the stream for Ogg; other
-  formats are held to the size cap only). The person's language is sent as
-  a hint.
+  API (`TASKIEM_TRANSCRIBE_*`). Audio is capped in size (1 MB) and length
+  (60 seconds, read from the stream for Ogg; other formats are held to the
+  size cap only). The person's language is sent as a hint.
 - **Off unless switched on twice**: the deployment needs a provider, and the
   business turns voice notes on (Settings › Languages, `voice_notes`).
 - **To Taskiem on WhatsApp** (`api/whatsapp_voice.go`): a voice note is
@@ -104,47 +134,108 @@ Voice is there as a **beta** ([decision 0029](../decisions/0029-languages-and-vo
 - **Customers' voice notes** to a business's own WhatsApp number are put in
   words, replacing "Voice note" in the thread, and read for an order
   (`customerVoice`).
-- **What was heard is kept sealed** for seven days (`voice_transcripts`),
-  never logged; the audio is never kept.
+- **The audio is never kept**; what was heard is kept sealed for seven days
+  (`voice_transcripts`), never logged. **D8 and D9 change this** (§14).
+- **One at a time**: a voice note is read and answered before the next, and
+  everything that changes something asks Yes first. **D3 and D5 change
+  this** (§5, §6).
 - **Voice notes between people** (chats, linked businesses) are recorded,
   sent and played as WhatsApp's are; they are not put in words.
 
-What is missing is the rest of this spec: voice is a message someone reads,
-not yet a way to *do* things from wherever the person is.
+## 5. Speak, and keep going
 
-## 5. The loop: say it, see it, confirm it
+1. **Speak.** The person presses the microphone and speaks. The app shows
+   it is listening: a moving line for the sound, the seconds, Done and
+   Cancel. Done, a tap of the microphone again, or two seconds of silence
+   after speech ends it. Cancel, or sliding away, throws it away: nothing
+   is kept or sent.
+2. **Saved at once.** The moment it ends, the recording is saved on the
+   phone with the time it was said and a number of its own, and sent. A
+   small line under the microphone counts what is on its way: "3 being
+   read". **The microphone is free again at once**: the person can speak
+   the next command straight away, as many as they like.
+3. **Read in the background**, in the order said: put in words, read by
+   the engine, and dealt with as §6 says.
+4. **Told, without being stopped.** Each result appears for a moment as a
+   quiet line over the page, without taking it over ("Sale recorded: 2 ×
+   rice, ₦5,000 · Undo"), and stays in the voice list (§7). The person is
+   never made to look, tap or wait.
+5. **Sorted when there is time.** What waits (not sorted yet, held
+   messages, payments to make) is counted on Today ("4 to sort") and in the
+   voice list.
 
-Every use of voice that does something follows one loop.
+**The time of a record is the time it was said**, not the time it was read
+or sent: a sale said at 12:41 in a market with no network, sent at 13:30,
+is a 12:41 sale.
 
-1. **Say it.** The person presses the microphone and speaks. The app
-   shows it is listening: a moving line for the sound, the seconds, and
-   Done and Cancel. Done (or a tap of the microphone again) ends it;
-   silence for two seconds after speech ends it too. Cancel, or sliding
-   away, throws it away; nothing is sent.
-2. **Hear it.** The recording goes to the server, is put in words and read.
-   While that happens the app says "Listening…" then "Reading…", never a
-   blank wait. Aim: under three seconds for ten seconds of speech.
-3. **See it.** The app shows **what was heard**, in the person's words,
-   with the values Taskiem read marked (an amount, a name, a bank), and
-   under it **what Taskiem will do**: one row naming the action ("Pay
-   ₦45,000 to Chidi Okeke, GTBank"). Tapping it opens the **filled page**.
-   - Words heard wrong are fixed **by hand** (Change the words) and read
-     again, at no new cost; or the person speaks again.
-   - Something missing is asked on the filled page as any empty field is
-     (no bank: the bank picker opens).
-   - Something in doubt is shown as such (two banks as close: both listed
-     first).
-   - Words that ask nothing Taskiem can do: "I didn't catch something to
-     do in that", with what was heard, Speak again, and Send to the
-     Taskiem chat (where the model may help, as typed messages are).
-4. **Confirm it.** On the filled page, the page's own button, as if the
-   person had typed it all: Pay asks for the PIN, a sale asks nothing more
-   than its button, an invoice is sent with Send. Nothing is done before.
+## 6. What happens to each recording
 
-The filled pages are the app's existing ones. Voice adds a way to open
-them filled; it does not add a second way to pay, sell or send.
+Each voice command ends in one of these, shown in the voice list:
 
-## 6. Where the microphone is
+| What Taskiem made of it | What happens | The person sees |
+| --- | --- | --- |
+| **A record, sure** (every value read, nothing in doubt): a sale, stock in, a count corrected, a customer's debt, a payment received, cash in, money spent, an order marked ready or delivered | **Recorded at once**, *by voice*, with the command on it (D3) | "Sale recorded: 2 × rice, ₦5,000 · Undo" |
+| **A record that would message someone**: a debt or balance sent to a customer, an invoice, an order given to a rider, a reminder | **Recorded, the message held** (D12) | "Invoice for Kemi made, not sent yet · Check" |
+| **Money out**: pay an account, pay a supplier by transfer, pay riders | **Waits, filled in**, for a tap and the PIN | "Ready to pay ₦45,000 to Chidi Okeke · Pay" |
+| **A question** | Answered (§10) | the answer, and where to see more |
+| **Not sure**: a value missing or in doubt, two actions as likely, words that ask nothing, nothing heard | **Not sorted yet** (D6); nothing recorded | "Not sorted yet: 'sold … rice' (no amount) · Sort" |
+| **Several things** in one recording ("sold two rice and Ada paid 5k") | Each dealt with as above, on its own | one line each |
+
+What is **sure** is the engine's own test for typed messages
+([understanding](understanding.md), phase 3): every needed value read and
+none in doubt, no "not", no question, not forwarded. Voice adds two more
+before recording at once:
+
+- **A name heard must be one the business has** (a customer, a product, a
+  rider), matched as the engine matches typed names. A name it does not
+  have is not sure: a sale on credit to a customer not in the book waits
+  to be sorted rather than adding a customer from a mishearing.
+- **A big figure is not sure.** An amount over a limit the business sets
+  (proposed: ten times its usual sale or debt, §23) waits to be sorted, so
+  "fifteen thousand" heard as "fifty thousand" is caught where it matters
+  most.
+
+**Undo** is the record's own undo (a sale voided puts its stock back, a
+debt removed, an order's status put back), and is there from the moment's
+line, the voice list and the record itself. A record once checked, paid
+against or sent on is changed as any record is, not undone.
+
+**The same thing said twice** is recorded twice: in a rush a trader sells
+three Indomie twice. Two records the same within a minute are marked
+"said twice?" in the voice list for a look, never left out.
+
+## 7. The voice list
+
+One page for every voice command, reached from Today ("4 to sort"), from
+the microphone's line, and from the record a command made. Newest first,
+grouped by day; each row has its words (the read values in the accent),
+its time, who said it (for the owner and managers, who see everyone's),
+what became of it, and **Play**.
+
+Its tabs:
+
+- **To sort**: not sorted yet, held messages, payments ready, "said
+  twice?". This is the work after the rush. Each opens what it needs:
+  - **Not sorted yet**: Play, what was heard, **Change the words** (read
+    again at no new cost), or **Fill it in** (the action's own page, with
+    what was read), or **Nothing to do** (kept in All, done).
+  - **Held**: the record and the message it will send; **Send**, or
+    **Change** first, or **Don't send** (the record stays, nothing sent).
+    **Send all checked** for a day's held messages at once.
+  - **Ready to pay**: the Pay page filled; the PIN.
+- **All**: everything, with what became of it ("Recorded", "Undone",
+  "Answered", "Did nothing").
+- **Waiting to send**: what is still on the phone (§13).
+
+At the end of a trading day (the business's closing time, or 8pm) a
+quiet notification says what is still to sort, if anything.
+
+Who sees which commands: each person their own; those who may check the
+business's records (the owner, managers) everyone's, and they can sort,
+send or undo a staff member's commands. Held messages and payments are
+sorted by someone allowed to send or pay them.
+
+## 8. Where the microphone is
 
 **In the app**, one microphone, the same everywhere:
 
@@ -152,13 +243,12 @@ them filled; it does not add a second way to pay, sell or send.
   bottom right, over the page (the one floating button these pages have).
   What is heard there can be anything Taskiem does; the page only decides
   which reading wins when two are as likely (on School, a school action).
-- **The Taskiem chat**: the composer's microphone, as today; a voice note
-  there is answered in the thread, with the same filled card (§5 step 3)
-  instead of text alone.
+- **The Taskiem chat**: the composer's microphone; a voice note there is a
+  voice command, answered in the thread as well as in the voice list.
 - **A page with a list**, beside its search: say what to find ("Ada
   Obi", "unpaid this week") and the list is filtered.
 - **Every long text box** (comments, descriptions, notes, a message): a
-  microphone in the box, for typing by voice (§9).
+  microphone in the box, for typing by voice (§11).
 - **Holding the microphone** records while held and stops when let go
   (as a voice note in a chat); a tap records until Done. Both are taught
   once, the first time.
@@ -170,298 +260,409 @@ School, and in long boxes; the browser asks for the microphone once.
 
 The look (to be drawn for review, as for school results): calm, as the
 rest of the app (`docs/spec/mobile-app-look.md`); the microphone in grey
-line icons, green only while listening; "what was heard" as a quiet panel
-with the read values in the accent.
+line icons, green only while listening; the moment's lines quiet, over the
+page's foot.
 
-## 7. What each person can say
+## 9. What each person can say
 
 What can be said is what the [understanding engine](understanding.md)
 reads (phases 1 to 4 built): every action it reads by its words, with its
 Pidgin, Yoruba, Hausa and Igbo words. Voice adds no reader of its own; a new
 action for voice is a new action for typing too, and the reverse.
 
-### 7.1 Business owners (first)
+### 9.1 Business owners (first)
 
-Already read today, from typing, and so from speech:
+Recorded at once when sure (§6):
 
-- **Money**: "send 45k to 0123456789 GTB Chidi Okeke for cement"; "pay
-  Mama Tunde 20k"; "I paid Dangote 425k by transfer"; "spent 12k on
-  diesel"; "cash in 50k".
-- **Sales and stock**: "I sell 3 bags of rice and 2 cartons of Indomie, 45k
-  cash"; "20 cartons of Peak milk came in"; "2 cartons of Indomie spoilt";
-  "change jollof rice price to 2,800"; "hide jollof rice".
-- **Customers**: "Ada owes 15k"; "Ada paid 5,000 cash"; "send Mama Tunde
-  her balance"; "invoice Kemi 18,500 for hair braiding".
-- **Orders and riders**: "give TK-A1B2C3 to Kunle"; "mark TK-A1B2C3
-  delivered"; "order 20 bags of rice from Dangote".
-- **Bookings and the team**: "move Bola's booking to 6 December 3pm"; "tell
-  Tunde to sweep the shop before 8am".
-- **Saved things**: "what's mum's number", "remind me when car insurance is
-  due".
+- **Sales**: "I sell 3 bags of rice and 2 cartons of Indomie, 45k cash";
+  "sold one carton to Mama Tunde on credit".
+- **Stock**: "20 cartons of Peak milk came in"; "2 cartons of Indomie
+  spoilt".
+- **Customers and cash**: "Ada owes 15k"; "Ada paid 5,000 cash"; "spent 12k
+  on diesel"; "cash in 50k"; "I paid Dangote 425k cash" (a payment made in
+  cash, recorded against their bill).
+- **Orders**: "mark TK-A1B2C3 ready", "TK-A1B2C3 delivered".
+
+Recorded, message held (D12): "send Mama Tunde her balance"; "invoice Kemi
+18,500 for hair braiding"; "give TK-A1B2C3 to Kunle"; "remind Ngozi of what
+she owes".
+
+Ready to pay (PIN): "send 45k to 0123456789 GTB Chidi Okeke for cement";
+"pay Mama Tunde 20k"; "I paid Dangote 425k by transfer" when it is to be
+paid from the business's account.
+
+Other things, as typed today, waiting for a tap in the voice list (they
+change the shop's settings or the team's day, and are rare in a rush):
+"change jollof rice price to 2,800"; "hide jollof rice"; "move Bola's
+booking to 6 December 3pm"; "tell Tunde to sweep the shop before 8am";
+"order 20 bags of rice from Dangote". Which of these join "recorded at
+once" is §23's.
 
 New for voice, because people say them more than they type them:
 
 - **Several things at once**: "sold two rice and one beans, and Ada paid
-  5k" gives two rows under what was heard, each confirmed on its own.
+  5k".
 - **Numbers as spoken**: "forty-five thousand", "one point two million",
   "five k", "zero one two three…" read digit by digit; "double five" (55);
-  Pidgin "ten thousand naira" and the four languages' numbers (drafts,
-  checked by native speakers). The speech service writes many of these as
-  digits; the engine reads the rest.
+  the four languages' numbers (drafts, checked by native speakers). The
+  speech service writes many of these as digits; the engine reads the rest.
 
-### 7.2 School staff (second)
+### 9.2 School staff (second)
 
-- **The bursar**: "Ada Obi paid 120 thousand cash for school fees" (a
-  payment recorded, for a second person's approval as cash is today); "who
-  still owes in JSS2?"; "send a reminder to the Okafors"; "how much came in
-  today?". These need the school words the chat does not have yet
-  ([schools in the chat](schools-in-the-chat.md), "Words in the Taskiem
-  chat"); they are built for typing and voice together.
+- **The bursar**: "Ada Obi paid 120 thousand cash for school fees" (recorded
+  at once, and for a second person's approval as cash is today); "who still
+  owes in JSS2?"; "send a reminder to the Okafors" (held). These need the
+  school words the chat does not have yet ([schools in the
+  chat](schools-in-the-chat.md), "Words in the Taskiem chat"); they are
+  built for typing and voice together.
 - **A teacher's scores**, on the class's score sheet for one subject: the
   teacher reads down the register, "Ada Obi sixty-five, Bola Ade seventy-two,
   Chinedu absent…". Each name is matched to the class's students (as
   uploads match them, [school results §5](school-results.md)), each score
-  checked against the column's top mark; the sheet is shown filled, names
-  in doubt or missing marked, and nothing is saved until **Save**. ABS for
+  checked against the column's top mark; the sheet fills as they speak,
+  names in doubt or missing marked, and is saved as a draft at once (never
+  lost), submitted only with **Submit**, as typed scores are. ABS for
   "absent", "not there", "no show".
-- **Comments**: a report card comment by typing by voice (§9), for one
+- **Comments**: a report card comment by typing by voice (§11), for one
   student or down the class as the comments page goes.
 - **The head**: "approve JSS1 results" opens the approval with its checks,
-  as the button does; publishing is never by voice alone.
+  as the button does; approving and publishing are never by voice alone.
 
-### 7.3 Staff and riders (third)
+### 9.3 Staff and riders (third)
 
+- **Staff** who may record sales, stock or payments do so by voice as the
+  owner does (D11); each record says who said it.
 - **Riders**: "delivered TK-A1B2C3", "picked up", "customer not home",
-  "I'm on my way"; the rider's order page opens with that change ready to
-  confirm (one tap; no PIN unless money moves).
-- **Staff**: "task done", "out of rice", "count: Indomie 38 cartons", a
-  sale at the counter, a customer's order taken by phone.
+  "I'm on my way": recorded at once (D12), the customer told as when the
+  rider taps it.
 
-### 7.4 Customers and parents (fourth)
+### 9.4 Customers and parents (fourth)
 
-Mostly on WhatsApp (§10), and in the app for those who have it:
+Mostly on WhatsApp (§12), and in the app for those who have it:
 
 - **Customers**: an order by voice note to a business's number (already
-  read today); "what do I owe?"; "is my order ready?".
+  read today, for staff to confirm as now); "what do I owe?"; "is my order
+  ready?".
 - **Parents**: "how much do I still owe for Ada?"; "has the result come
   out?" (the family page's own answers: never another child's).
 
-## 8. Questions, answered on the screen
+A customer's or parent's voice note records nothing at once: what they say
+goes to the business, which acts on it as it does on their typed messages.
 
-A question is shown, never done: "how much came in today?" opens Money's
-today with the figure on top and "what was heard" above it; "who owes
-in JSS2?" opens the class's owing list. When there is no page for it,
-the answer is a short line in the voice panel (the figure, and "See all"
-to the nearest page). The engine's question rules hold ("is", "how
+## 10. Questions, answered on the screen
+
+A question is shown, never done: "how much came in today?" gives the
+figure in the moment's line, with **See** to Money's today; "who owes in
+JSS2?" to the class's owing list. If the person has moved on, the answer
+waits in the voice list. The engine's question rules hold ("is", "how
 many"… ask, never tell; [understanding](understanding.md), phase 3).
 
 What a person may hear about is what their role may read: a teacher asking
 "how much came in today?" is told they cannot see the school's money, as
 the page would.
 
-## 9. Typing by voice
+## 11. Typing by voice
 
 In a long box the microphone puts the words into the box where the cursor
-is, and nothing more: no action is read. The person changes them as typed
-words.
+is, and nothing more: no action is read, and it is not a voice command
+(nothing is kept beyond the words typed).
 
 - Up to five minutes a time (the service's ceiling, `engine/voice`), longer
-  than an action's 60 seconds.
+  than a command's 60 seconds.
 - Punctuation from the service; "full stop", "comma", "new line" spoken
   are made the marks.
 - The words go through the same length limits as typed ones (a comment's
   500).
-- Where the phone's own speech typing already works well (English on most
-  phones), the keyboard's microphone is still there; Taskiem's adds Pidgin
-  and the four languages, and the same hearing as the rest of the app.
+- Where the phone's own speech typing works well (English on most phones),
+  the keyboard's microphone is still there; Taskiem's adds Pidgin and the
+  four languages, and the same hearing as the rest of the app.
 
-## 10. On WhatsApp
+## 12. On WhatsApp
 
-A voice note to Taskiem's number does what the app's microphone does
-(D2), within WhatsApp:
+A voice note to Taskiem's number is a voice command, as from the app's
+microphone (D2, D11):
 
-- Taskiem replies with **what was heard** and, when there is something to
-  do, a **card with buttons**: Confirm, Change, Cancel (WhatsApp's reply
-  buttons, as the chat's other cards). Money goes on to the PIN as typed
-  payments do today (the PIN or passkey page, never the PIN in the chat).
-- The rule kept from today: voice starts a request; **the answer to a
-  question, a "yes" or a confirmation is tapped or typed**, never a voice
-  note (a voice note mid-question is told to tap or type).
+- **Many in a row** are taken, each read in the order sent (D5); today's
+  "one at a time" and "only new requests by voice" give way for these. A
+  voice note in the middle of a question Taskiem asked is a new command,
+  not the answer: the question stays open, to be answered by typing or a
+  tap.
+- **Recorded at once** where §6 says, the reply short: "Recorded: sale, 2 ×
+  rice, ₦5,000" with an **Undo** button. Several in a row are answered in
+  one reply when they come close together ("Recorded 3: …").
+- **Held, ready to pay and not sorted** are said in the reply with a link
+  to the voice list in the app or on the web ("Not sorted yet: open
+  Taskiem to sort"); a payment goes on to the PIN or passkey page as
+  typed payments do, never the PIN in the chat.
+- **Kept** as the app's are (D8): the voice note is fetched from WhatsApp
+  and stored with its words (§14).
 - The "beta" words stay in the reply until each language is out of beta
-  (§11).
+  (§15).
 - **Customers and parents** on a business's or school's number: their voice
-  note is read as their typed message is (an order, a question about what
-  they owe); staff see the words in the thread, as today.
+  note is read as their typed message is; staff see the words in the
+  thread, as today; nothing is recorded at once (§9.4).
 - Telegram, where it is on, the same as WhatsApp.
 
-## 11. Languages, accents and noise
+## 13. No network
+
+Rush hour in a market is often where the network is worst (D7):
+
+- Every recording is **saved on the phone first**, in the app's own
+  storage, with the time it was said, the person, the business and a
+  number of its own. Only then is it sent.
+- With no network it waits, and the line under the microphone says
+  "Waiting to send (3)". The person keeps recording.
+- **Sent by itself** when the network is back, oldest first, even if the
+  app was closed (the phone's background work), and on opening the app.
+  Sending the same recording twice is harmless: the server knows it by its
+  number and keeps one.
+- It leaves the phone only when the server says it is safely stored. A
+  phone that is lost or reset before then loses what was waiting; the
+  voice list shows "Waiting to send" so the person knows.
+- Up to 200 recordings (about an hour's speech) wait on a phone; beyond
+  that the microphone says to connect first, never throwing one away.
+- Signing out with recordings waiting asks first ("3 recordings have not
+  been sent").
+- Recorded at once still means **at once when it arrives**: a sale said
+  offline is recorded when it reaches the server, at the time it was said.
+  Today's figures on the phone show "+3 waiting to send" until then.
+
+## 14. Recordings kept and played back
+
+- **Every voice command is kept** (D8): the recording and its words,
+  whether it recorded something, waits unsorted, or did nothing.
+  A recording cancelled before Done was never a command: nothing is kept.
+- **On the record**: a sale, a debt, a payment recorded by voice shows
+  *by voice* and a small player; so does the voice list's row. Wherever
+  the record is shown (the sale, the customer's statement, the day's
+  sales), **Play** is there.
+- **Who can play it** (D10): whoever can see the record. A command that
+  made no record (unsorted, a question, nothing to do): its speaker, and
+  those who may check the business's records.
+- **For how long** (D9): the recording is deleted after the business's
+  keeping time (90 days proposed); **its words stay** with the record as
+  long as the record. Something not sorted yet is not deleted unsorted
+  without warning: seven days before, it is in the day's notice ("2 not
+  sorted will lose their recordings on 12 March").
+- **Deleting**: the speaker or the owner can delete a recording at any time
+  (the record and its words stay). Undoing a record keeps its recording
+  (it is why the record was undone).
+- **Stored** in the business's own storage (as photos and files are),
+  sealed, never in a public place; played through a short-lived link only
+  to someone allowed (§17).
+
+## 15. Languages, accents and noise
 
 - **Hints, not a lock.** The person's language (Settings › Language) is
   sent as a hint; a sentence that mixes English and Pidgin, or Yoruba
   numbers in English, is common and must be read.
 - **Each language has a state**, shown in Settings › Languages: *ready*
   (checked), *beta* (works, still checked), *not yet*. A language is
-  *ready* when native speakers' recordings (§17) reach the bar; until then
-  it is offered as beta, with "beta" in the reply. English and Pidgin are
-  expected first; Yoruba, Hausa and Igbo after their checks.
+  *ready* when native speakers' recordings (§21) reach the bar; until then
+  it is offered as beta. English and Pidgin are expected first; Yoruba,
+  Hausa and Igbo after their checks.
+- **In beta, more waits to be sorted.** Recording at once is only as good as
+  the hearing. In a language still in beta, a reading is recorded at once
+  only when it would be sure in a ready language **and** the speech service
+  is sure of the words; otherwise it is not sorted yet. (Proposed: §23.)
 - **Names**: Nigerian names are the hardest part to hear. The business's
-  own names (customers, staff, riders, suppliers, products, students) are
-  passed to the speech service as a prompt where it takes one, and the
+  own names (customers, staff, riders, suppliers, products, students) can be
+  passed to the speech service as a prompt where it takes one (§23), and the
   engine matches what was heard to them, one letter off as it does for
-  typing. A name never matched is shown as heard, for the person to fix.
+  typing. A name never matched is not sure (§6).
 - **Numbers are never guessed.** An account number heard with nine or eleven
-  digits is shown as heard and asked, not padded. Amounts are read back
-  in figures to be checked on the filled page.
+  digits is not sure, never padded. A big figure waits (§6).
 - **Noise**: a market, a road, a generator. The app records in a format
-  that holds speech well (AAC, mono); "I couldn't hear that clearly" when
-  the service hears almost nothing, rather than reading a few stray words.
+  that holds speech well (AAC, mono); a recording with almost nothing
+  heard is "Not sorted yet: nothing heard clearly", kept to play back,
+  never read from a few stray words.
 
-## 12. Safety
+## 16. Safety
 
-- **Nothing on voice alone (D3).** Every action stops at its page's
-  button. Money stops again at the PIN or the passkey, as typed. The PIN
-  is **never** spoken: no microphone on the PIN pad, and a PIN said in a
-  recording is not read.
+Recording at once (D3) is safe only with these:
+
+- **Money out never moves by voice alone.** Paying someone waits for a tap
+  and the PIN or passkey, as typed. The PIN is **never** spoken: no
+  microphone on the PIN pad, and a PIN said in a recording is not read.
+- **No one is told until it is checked** (D12): a customer, a rider or a
+  supplier hears nothing from a record made by voice until someone checks
+  it. The one exception is the rider's own update of their delivery.
+- **Only what is sure is recorded** (§6): every value read, names the
+  business has, no big figure, nothing in doubt. Everything else waits.
+- **Every voice record can be undone**, and carries its recording, so what
+  was said can always be heard again when a figure looks wrong.
 - **Someone else's voice.** Voice gives no more than the person's phone
   already gives: the person signed in, their role and their permissions.
-  Recorded speech played back, or another person nearby, reaches no further
-  than the signed-in phone's buttons would.
-- **Read back what matters.** On the filled page the amount, the account
-  and the name are shown large enough to check, the bank's checked name
-  under the account as today.
+  A staff member's voice records only what they may record by hand.
 - **Weightier words win** and **not** rules out, as for typing
   ([understanding](understanding.md), phase 3): "don't pay Chidi" pays no
-  one.
-- **Forwarded voice notes** on WhatsApp are someone else's words: shown,
-  never made into an action (as forwarded text).
+  one; "Ada hasn't paid" records nothing.
+- **Forwarded voice notes** on WhatsApp are someone else's words: kept and
+  shown in the voice list, never recorded.
+- **Approvals stay.** Where a second person approves (a school's cash, a
+  discount), a voice record waits for them as a typed one does.
 
-## 13. Privacy
+## 17. Privacy
 
-- **The audio is never kept**: in memory only, sent to the speech service,
-  then dropped. Each provider's terms are checked before it is used: it
-  must not train on the audio, and where it offers keeping nothing at all
-  (zero retention), that is asked for. (OpenAI's API does not train on it
-  by default, but may hold it for a short time for abuse checks unless
-  zero retention is agreed.)
-- **What was heard is kept sealed** for seven days (as today), for the
-  person to see and for fixing mistakes, then deleted. It is personal data
-  (sealed, as `voice_transcripts`), and must be in what a person's data
-  export gives and what erasure removes (to be checked in V1).
+- **Recordings are kept** (D8, D9), which they were not before: this is
+  personal data, the person's voice. It is stored sealed in the business's
+  storage, played only to those allowed (§14), deleted after the keeping
+  time, and in what a person's data export gives and what erasure removes.
+- **The speech service** is sent the recording and the language hint, never
+  the person's name, phone or business. Each provider's terms are checked
+  before it is used: it must not train on the audio, and where it offers
+  keeping nothing at all (zero retention), that is asked for. (OpenAI's API
+  does not train on it by default, but may hold it for a short time for
+  abuse checks unless zero retention is agreed.)
 - **The first time** a person uses the microphone, one line says their
-  recording is sent to a speech service to be put in words and is not kept,
-  with a link to more. The phone's own permission is asked then, not at
-  sign-in.
-- **What leaves the server** is the recording and the language hint; never
-  the person's name, phone or business. The business's own names sent as a
-  prompt (§11) are names only, and only where the person turns that on
-  (§19).
+  recording is kept for the business's keeping time so they can play it
+  back, can be deleted, and is sent to a speech service to be put in
+  words. The phone's own permission is asked then, not at sign-in.
+- **Staff are told** the same when they first speak: the business's owner
+  and managers can play what they record.
+- **Recordings waiting on the phone** (§13) sit in the app's own storage,
+  which the phone keeps from other apps, and are deleted from it once sent.
 
-## 14. Cost and limits
+## 18. Cost and limits
 
-Speech services charge by the minute. Voice is to be used often, so the
-costs are kept in sight:
+Speech services charge by the minute, and recordings take space. Voice is
+to be used often, so the costs are kept in sight:
 
-- **An action**: up to 60 seconds (today's cap); most are under ten.
+- **A command**: up to 60 seconds (today's cap); most are under ten.
   **Typing by voice**: up to five minutes.
-- **Per person**: today's five every 30 seconds, and a daily cap (proposed
-  100 actions or 60 minutes); **per business**: a monthly budget within the
+- **Space**: about 0.4 MB a minute as recorded (AAC, mono, 48 kbps); a
+  busy trader's 200 commands a day of 6 seconds each is about 8 MB a day,
+  some 700 MB over 90 days. Counted in the business's storage, as photos
+  are.
+- **Per person**: no limit on how fast commands are made in the app (D5;
+  the server reads them as they come), and a daily cap (proposed 300
+  commands or 60 minutes); **per business**: a monthly budget within the
   plan, as the AI's (`reserveAI`), counted in minutes.
-- **Plans**: voice on every plan for actions (the founder's "major means"
-  needs it everywhere); typing by voice and the daily cap per plan (§19).
-- Each recording is counted (`voice_usage`: seconds, provider, business,
-  kind) and shown to the business owner in Settings, as AI use is.
-- When the budget is spent, the microphone says so and offers typing; it
-  is never a silent failure.
+- **Plans**: voice on every plan for commands (the founder's "major means"
+  needs it everywhere); typing by voice and the daily cap per plan (§23).
+- Each command is counted (seconds, provider, business, kind) and shown to
+  the owner in Settings, as AI use is.
+- When the budget is spent, **commands are still kept**: recorded on the
+  phone and stored, put in "Not sorted yet: over this month's voice" to
+  play and fill in by hand, never lost; the microphone says so.
 
-## 15. Turning it on
+## 19. Turning it on
 
 Today voice notes are off until a business turns them on (§4). For voice to
 be a main way in:
 
 - **On by default** wherever the deployment has a provider: for every
-  business, and for people's own accounts. A business can turn it off
-  (Settings › Languages › Voice).
+  business, and for people's own accounts (§23). A business can turn it off
+  (Settings › Languages › Voice), and can turn off **recording at once**
+  alone, so every voice command waits in To sort for a tap.
 - The microphone shows only where it is on; where it is off, it is not
   there at all (never a microphone that says "off" when pressed).
 
-## 16. How the server does it
+## 20. How the server does it
 
-One new endpoint, for the app and the web:
-
-- **`POST /v1/voice/read`**: a recording (multipart, as `taskiem-chat/files`),
-  where it was said (`today`, `money`, `school`, `orders`, `chat`, a page's
-  search, or `dictate` with the box's kind) and the person's language.
-  Answers:
-  - `heard`: the words, with spans for the values read;
-  - `actions`: zero or more readings, each with its action, values,
-    `missing`, `unsure`, and **where to open it** (a route the app knows:
-    the Pay page, a sale, an order, the score sheet) with its values;
-  - `answer`: for a question, the figure or line and the page to open;
-  - or `dictated` text, for typing by voice.
-- **Read with the same engine** as the Taskiem chat (`api/chat_engine.go`),
-  with the business's `Known` names, so speech and typing never differ.
-  The model is asked only where it is asked for typed words, and its values
-  checked the same way.
-- **Nothing is done** by this endpoint: it only reads. Doing is the filled
-  page's own endpoint, with its own checks and the PIN.
+- **`POST /v1/voice/commands`**: one recording (multipart), with its own
+  number (a UUID the phone made), the time it was said, where it was said
+  (`today`, `money`, `school`, `orders`, `chat`, a page's search) and the
+  person's language. The server **stores it first** and answers `202` with
+  its state, `received`, in well under a second; sending the same number
+  again answers the same, storing nothing twice. Nothing else is done
+  while the phone waits.
+- **Read in the background**, per person in the order said (the time said,
+  then the number): put in words, read by the same engine as the Taskiem
+  chat (`api/chat_engine.go`), with the business's `Known` names, so speech
+  and typing never differ; the model asked only where it is for typed words,
+  its values checked the same way. Then dealt with as §6 says, through each
+  record's own code (the sale command, the debt book, an order's status),
+  with `by_voice` and the command's number on what it records.
+- **The command's state** is kept (`voice_commands`): `received`, `heard`,
+  then `recorded`, `held`, `ready_to_pay`, `answered`, `unsorted`,
+  `nothing`, `undone`, with what it made (each record's kind and id), what
+  was heard (sealed) and the recording's place. The app is told of each
+  change (the live updates the chat uses) and reads the list from
+  `GET /v1/voice/commands`.
+- **Sorting**: `POST /v1/voice/commands/{id}/text` (Change the words: read
+  again, no new transcription); `…/nothing`; `…/undo`; `…/send` (a held
+  message), `…/dont-send`; filling one in by hand is the action's own
+  endpoint with the command's number, which marks it sorted.
 - **Checks before sending audio** (`voice.Check`), extended: the length of
   an MP4/M4A recording (the app's own format) read from its header, as Ogg's
   is, so the 60-second cap holds for the app's recordings too.
+- **Typing by voice**: `POST /v1/voice/dictate`, which only answers the
+  words and keeps nothing.
+- **WhatsApp's voice notes** go into the same `voice_commands`, fetched and
+  stored before they are read (§12).
+- **Keeping**: a nightly job deletes recordings past the business's keeping
+  time, after the notice for unsorted ones (§14).
 - **The speech service** behind `voice.Provider` as today; a second provider
-  can be added and chosen per language (§19), with the business's names as
-  a prompt where the service takes one.
-- **Changed words** (Change the words, §5) are read again by
-  `POST /v1/voice/read` with `text` in place of a recording: no new
-  transcription.
-- In `api/openapi/openapi.yaml`, with server tests for each kind of answer,
-  as every endpoint.
+  can be added and chosen per language (§23).
+- In `api/openapi/openapi.yaml`, with server tests for each state, the
+  order said, the same command sent twice, and a record undone.
 
-## 17. How we know it works
+**On the phone**: a small store of recordings waiting to send (§13), sent
+by the phone's background work and on opening the app; the voice list read
+from the server, with what is still on the phone at its top.
+
+## 21. How we know it works
 
 - **A corpus of recordings** (`evals/voice/`), as `evals/understanding`'s
-  messages: owners, teachers, riders and customers saying the things in §7,
+  messages: owners, teachers, riders and customers saying the things in §9,
   in English, Pidgin, Yoruba, Hausa and Igbo, in quiet and in noise, each
-  with what should be heard and done. Recorded with consent by native
+  with what should be heard and recorded. Recorded with consent by native
   speakers; kept only for testing.
 - **Scores**, per language and per action: words heard right; the action
-  right; every value right (amount, account, name, bank). A language is
-  *ready* (§11) when actions are right in at least 95% and money values in
-  99% of its corpus (the founder to set the bar, §19).
-- **In use**: how often what was heard is changed by hand, how often a
-  reading is cancelled, how long from speaking to the filled page; seen by
-  language, never with the words.
+  right; every value right (amount, name, product, account). Because records
+  are made at once, the score that matters most is **recorded wrong**: a
+  record made at once with a wrong value. The bar (§23) is set on that.
+- **A rush test**: twenty commands in two minutes, some with no network,
+  the app closed between; every one must end recorded or in To sort, in the
+  order said, none twice.
+- **In use**: how often a voice record is undone or changed, how many wait
+  to be sorted, how long from speaking to recorded; seen by language, never
+  with the words.
 
-## 18. Phases
+## 22. Phases
 
 Each phase is drawn for the founder's review first, as school results was.
 
 | Phase | What | Who |
 | --- | --- | --- |
-| **V1** | The loop on the phone and the web: the microphone on Today, Money and Orders; `POST /v1/voice/read`; what was heard and the filled page, for every action the engine reads today; Change the words; the first-time note; on by default; the MP4 length check; usage counted. | Owners |
-| **V2** | Questions answered on the screen (§8); several actions in one recording; numbers as spoken; the business's names as a prompt. | Owners |
-| **V3** | WhatsApp's voice notes end in a card with Confirm (§10), as the app's; the Taskiem chat's microphone shows the same card. | Owners |
+| **V1** | Speak and keep going on the phone and the web: the microphone on Today, Money and Orders; recordings saved on the phone first and sent later; `voice_commands`, stored and read in order; **recorded at once** for sales, stock, debts and payments, cash, and orders; held messages; ready to pay; not sorted yet; the voice list with Play, Change the words, Fill it in, Undo; recordings kept and deleted after the keeping time; the first-time note; the MP4 length check; usage counted. | Owners |
+| **V2** | Questions answered on the screen (§10); several things in one recording; numbers as spoken; the business's names as a prompt (if agreed). | Owners |
+| **V3** | WhatsApp's voice notes as voice commands (§12), with Undo in the reply. Staff in the app (D11). | Owners and staff |
 | **V4** | Schools: the school words (bursar), scores read down the register, the head's approve, the microphone on School. | School staff |
-| **V5** | Typing by voice in every long box (§9): report card comments first. | Everyone |
-| **V6** | Riders' and staff's words (§7.3), the microphone on a rider's order. | Staff and riders |
-| **V7** | Customers and parents by voice (§7.4): the customer door and family page answers. | Customers and parents |
-| **V8** | Each language out of beta once its corpus passes (§17). | Everyone |
+| **V5** | Typing by voice in every long box (§11): report card comments first. | Everyone |
+| **V6** | Riders' updates (§9.3), the microphone on a rider's order. | Riders |
+| **V7** | Customers and parents by voice (§9.4): the customer door and family page answers. | Customers and parents |
+| **V8** | Each language out of beta once its corpus passes (§21). | Everyone |
 
-## 19. Open questions
+## 23. Open questions
 
 For the founder's review.
 
-1. **On by default** (§15) for every business wherever there is a provider,
+1. **On by default** (§19) for every business wherever there is a provider,
    or still turned on by each business?
-2. **The daily cap and the plans** (§14): voice on every plan for actions;
-   typing by voice on every plan too, or on paid plans?
-3. **The bar for "ready"** (§17): 95% of actions right and 99% of money
-   values, per language?
-4. **The business's names sent as a prompt** to the speech service (§11):
+2. **The daily cap and the plans** (§18): voice commands on every plan;
+   typing by voice on every plan too, or on paid plans? 300 commands or 60
+   minutes a person a day?
+3. **The bar for "ready"** (§21): proposed, fewer than 1 in 200 records made
+   at once with a wrong value, and fewer than 1 in 1,000 with a wrong
+   amount, per language.
+4. **The business's names sent as a prompt** to the speech service (§15):
    they help it hear Nigerian names, but they are the business's customers'
    names leaving the server. On by default, off by default, or never?
 5. **A second speech provider** for Yoruba, Hausa and Igbo, if the first is
    weak in them (to be measured in V1): may we add one chosen per language?
 6. **Taskiem speaking back** (D2 says not now): read answers aloud in the app
    later, or not at all?
-7. **The floating microphone** on Today, Money, School and Orders (§6), or one
+7. **The floating microphone** on Today, Money, School and Orders (§8), or one
    microphone in the bottom bar's middle, reachable from every tab?
+8. **The keeping time** (D9): 90 days for every business, or a choice (30
+   days, 90 days, a year)?
+9. **A big figure waits** (§6): ten times the business's usual sale or debt,
+   or a set amount the owner chooses?
+10. **In beta languages** (§15): record at once only when the speech service
+    is sure of the words too, or the same as a ready language?
+11. **Price changes, bookings, tasks and orders to suppliers** said by voice
+    (§9.1): wait for a tap as now, or recorded at once too?
+12. **Customers' voice notes** to a business's own number (§9.4, §12): kept to
+    play back as commands are, or still not kept as today?
