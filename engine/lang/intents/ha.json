@@ -368,5 +368,9 @@
       "lambar walat dina",
       "ba ni lambar asusuna"
     ]
+  },
+  "you_pay": {
+    "pay_share": ["biya kasona ga", "biya kasona", "tura kasona ga", "tura kasona"],
+    "pay_order": ["biya oda", "biya odar", "biya kudin oda"]
   }
 }

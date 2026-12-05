@@ -9793,6 +9793,10 @@
       "text": "Enweghị ike ịkwụ ụgwọ n'obere akpa Taskiem ha ugbu a: ọ dịghị ego si n'obere akpa gị pụọ. Nwaa ọzọ.",
       "reviewed": false
     },
+    "you.pays.share_line": {
+      "text": "Akwụọla m {amount} site na wallet Taskiem m.",
+      "reviewed": false
+    },
     "you.pay.unknown": {
       "text": "Anyị enweghị ike ikwu ma {amount} eruola {to}. Taskiem na-elele ya na ụlọ akụ; a na-agụ ya n'oke nke taa ruo mgbe ahụ.",
       "reviewed": false

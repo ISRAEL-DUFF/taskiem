@@ -1792,3 +1792,8 @@ wallet_transfers_in.next_at
 wallet_transfers_in.done_at
 you_payment_ends.tenant_id
 you_payment_ends.told_at
+you_pays.tenant_id
+you_pays.target
+you_pays.state
+you_pays.settled_at
+you_pays.next_at

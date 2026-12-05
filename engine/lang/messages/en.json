@@ -11459,6 +11459,11 @@
       "reviewed": true,
       "context": "On You, why a payment to another Taskiem wallet failed: the transfer did not go, and no money left"
     },
+    "you.pays.share_line": {
+      "text": "Paid {amount} from my Taskiem wallet.",
+      "reviewed": true,
+      "context": "On You, the line said in a people chat or group, from the person, when a friend's share card was paid from their wallet: the amount"
+    },
     "you.pay.unknown": {
       "text": "We cannot yet say whether {amount} reached {to}. Taskiem is checking with the bank; it counts in today's limits until then.",
       "reviewed": true,

@@ -9795,6 +9795,10 @@
       "text": "A kò lè sanwó sí àpamọ́wọ́ Taskiem wọn báyìí: owó kankan kò jáde nínú àpamọ́wọ́ yín. Ẹ gbìyànjú lẹ́ẹ̀kan sí i.",
       "reviewed": false
     },
+    "you.pays.share_line": {
+      "text": "Mo ti san {amount} láti inú wallet Taskiem mi.",
+      "reviewed": false
+    },
     "you.pay.unknown": {
       "text": "A kò tíì lè sọ bóyá {amount} ti dé ọ̀dọ̀ {to}. Taskiem ń ṣàyẹ̀wò pẹ̀lú báńkì; a ń kà á mọ́ ààlà òní títí di ìgbà náà.",
       "reviewed": false

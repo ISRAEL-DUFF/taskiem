@@ -9794,6 +9794,10 @@
       "text": "Ba a iya biyan walat ɗin Taskiem ɗinsu yanzu ba: babu kuɗin da ya fita daga walat ɗinku. Sake gwadawa.",
       "reviewed": false
     },
+    "you.pays.share_line": {
+      "text": "Na biya {amount} daga walat ɗina na Taskiem.",
+      "reviewed": false
+    },
     "you.pay.unknown": {
       "text": "Ba za mu iya cewa ko {amount} ya isa ga {to} ba tukuna. Taskiem na dubawa da banki; ana ƙidaya shi a iyakar yau har sai lokacin.",
       "reviewed": false

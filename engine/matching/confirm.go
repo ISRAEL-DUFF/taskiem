@@ -96,6 +96,13 @@ func (m *Matcher) exactOrder(ctx context.Context, tenant uuid.UUID, e entry, ord
 	return m.Orders.Paid(ctx, tenant, c)
 }
 
+// MatchedTx marks an entry counted exactly by its own caller (an order or
+// invoice paid from a person's Taskiem wallet, api you_pays.go) as
+// matched, in tx: matching neither counts it again nor leaves it waiting.
+func MatchedTx(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID) error {
+	return matched(ctx, tx, tenant, entryID, time.Now())
+}
+
 // matched marks an entry decided: its open suggestions close.
 func matched(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID, now time.Time) error {
 	if _, err := tx.Exec(ctx, `UPDATE money_suggestions SET status = 'closed', decided_at = $3 WHERE tenant_id = $1 AND entry_id = $2 AND status = 'open'`,

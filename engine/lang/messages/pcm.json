@@ -10070,6 +10070,10 @@
       "text": "We no fit pay their Taskiem wallet now now: no money comot from your wallet. Try again.",
       "reviewed": false
     },
+    "you.pays.share_line": {
+      "text": "I don pay {amount} from my Taskiem wallet.",
+      "reviewed": false
+    },
     "you.pay.unknown": {
       "text": "We never fit talk whether {amount} don reach {to}. Taskiem dey check with the bank; e go count for today limit until then.",
       "reviewed": false

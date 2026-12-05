@@ -427,5 +427,9 @@
       "my wallet number",
       "where people go pay me"
     ]
+  },
+  "you_pay": {
+    "pay_share": ["pay my share give", "pay my share to", "pay my share", "pay my own share give", "pay my own share", "send my share give", "send my share"],
+    "pay_order": ["pay for order", "pay order", "pay my order"]
   }
 }

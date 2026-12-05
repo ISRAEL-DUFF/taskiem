@@ -370,5 +370,9 @@
       "nọmba apamọwọ mi",
       "fun mi ni nọmba akanti mi"
     ]
+  },
+  "you_pay": {
+    "pay_share": ["san ìpín mi fún", "san ìpín mi", "fi ìpín mi ránṣẹ́ sí", "fi ìpín mi ránṣẹ́"],
+    "pay_order": ["san owó order", "san order", "san owó ọ́dà"]
   }
 }
