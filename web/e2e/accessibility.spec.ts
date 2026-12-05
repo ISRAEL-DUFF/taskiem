@@ -438,6 +438,14 @@ const PERSON = {
   second_proof: { required: true, device_proved: false, ways: { passkey: false, email: true, password: true } },
 };
 
+/** What You's Settings reads of the person's money (personal-money.md
+ * phase 4): their PIN and their fingerprint's phones. */
+async function youSettingsStandIns(page: Page) {
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: false, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
+  await page.route("**/v1/me/fingerprint", (r) => r.fulfill(json({ devices: [], one_kobo: 50_000_000, day_kobo: 100_000_000, left_today_kobo: 100_000_000, proofs: [] })));
+}
+
 // The step before a business opens for someone new to the apps with no
 // way to sign in on a new phone (SignInWay.tsx, taskiem-for-everyone §5.4).
 for (const scheme of ["light", "dark"] as const)
@@ -498,6 +506,7 @@ for (const scheme of ["light", "dark"] as const)
 
       // Signed in, on You.
       await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+      await youSettingsStandIns(page);
       // No chats yet, and no orders from shops (stage 2).
       await page.route(/\/v1\/me\/chats(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0 })));
       await page.route(/\/v1\/me\/conversations(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
@@ -575,6 +584,7 @@ for (const scheme of ["light", "dark"] as const)
       }
       const chat = { id: "c1", business: "b1", name: "Mama's Kitchen", last: "Hello", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "unasked", ask_offers: true, hours: { open: true, line: "Open now" }, verified: { phone: true, business: true, payments: true, months: 14 }, lines: ["app", "whatsapp"] };
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
       await page.route("**/v1/me/chats/c1", (r) => r.fulfill(json(chat)));
       await page.route("**/v1/me/chats/c1/messages", (r) =>
@@ -646,6 +656,7 @@ for (const scheme of ["light", "dark"] as const)
       const b1 = "0192e2e0-0000-7000-8000-00000000b201";
       const order = { business_id: b1, business: "Mama's Kitchen", reference: "MK-1", kind: "order", state: "awaiting_payment", summary: "2 × Jollof rice", total_kobo: 900_000, due_kobo: 900_000, pay: true, made_at: now, chat_id: "c1" };
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await youSettingsStandIns(page);
       await page.route(/\/v1\/me\/saved(\?|$)/, (r) => r.fulfill(json({ saved: [{ id: "s1", owner: "mine", name: "mum", title: "Mum", kind: "bank_account", hint: "GTBank ••6789", details: { bank_name: "Guaranty Trust Bank", account_number: "••6789", note: "For her birthday" }, check: { state: "unchecked", account_name: null, via: null, at: null }, to_change: true, created_at: now, updated_at: now }], limit: 500 })));
       await page.route(/\/v1\/me\/saved-kinds(\?|$)/, (r) => r.fulfill(json({ kinds: [], starters: [], limit: 40, to_change: true })));
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
@@ -744,6 +755,7 @@ for (const scheme of ["light", "dark"] as const)
           }),
         ),
       );
+      await youSettingsStandIns(page);
       await page.route(/\/v1\/me\/saved(\?|$)/, (r) => r.fulfill(json({ saved: [], limit: 500 })));
       await page.route(/\/v1\/me\/saved-kinds(\?|$)/, (r) => r.fulfill(json({ kinds: [], starters: [], limit: 40, to_change: true })));
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
@@ -926,6 +938,7 @@ for (const scheme of ["light", "dark"] as const)
       const chat = { id: "c1", kind: "person", person_id: "p1", name: "Kemi (school)", gone: false, last: "See you", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, request: false, waiting: false, blocked: false, contact: true, phone: "+2348031234567", person: kemi };
       const req = { ...chat, id: "r1", person_id: "p2", name: "Tunde Bello", request: true, contact: false, phone: null, person: card("p2", { name: "Tunde Bello", in_contacts: false }) };
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
       await page.route(/\/v1\/me\/conversations(\?|$)/, (r) =>
         r.fulfill(
@@ -1108,6 +1121,7 @@ for (const scheme of ["light", "dark"] as const)
       const closedWords = "Taskiem's moderators closed this group. No one can send messages in it, and it will be deleted on Fri 18 Dec 2026 unless its admins appeal.";
       const closed = group({ id: "g2", name: "Market deals", role: "admin", can_post: false, can_edit: false, closed: { at: now, until: now, words: closedWords, can_appeal: true, action_id: "a1", reason: "Scams" } });
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
       await page.route("**/v1/me/push/key", (r) => r.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
       await page.route(/\/v1\/me\/conversations(\?|$)/, (r) =>
@@ -1384,6 +1398,7 @@ for (const scheme of ["light", "dark"] as const)
 
       // The person's side: the notice on You and Your standing with an appeal.
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
       await page.route(/\/v1\/me\/conversations(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
       // Seen once Your standing is opened, as the server keeps it.
