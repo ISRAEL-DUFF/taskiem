@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { post, type Business, type InvitationAccepted, type Lock } from "../api";
-import { useAuth } from "../auth";
+import { YouMoneyAuth, useAuth } from "../auth";
 import { brandFile } from "../brand";
 import { Icon } from "../icons";
 import { useWorkerGo } from "../lib/pushOpen";
@@ -25,12 +25,25 @@ import { DeleteAccountPage, YouNotificationsCard, YouPhoto, YouPrivacyLinks, You
 import { SavedAddresses, YouOrder, YouOrders } from "./YouOrders";
 import { SavedCard } from "./Saved";
 import { SignInWayCallout } from "./SignInWay";
+import { YourPin } from "./Account";
+import { FingerprintPhones } from "./PayFingerprint";
+import { TaskiemLiveProvider } from "./ChatLive";
+import { TaskiemPane } from "./TaskiemChat";
+import { YouPayLimitPage, YouWalletPage, YouWithdrawPage } from "./Wallet";
+import { MoneyTransaction, MoneyTransactions } from "./Transactions";
+import { PaymentPage, PaymentsPage } from "./Payments";
+import { Items, Item } from "../ui";
 
 // You (docs/spec/taskiem-for-everyone.md §7): a person's own side, where a
 // session with no business lands. Its tabs: Chats (chats with businesses,
 // Start something, invitations waiting), Orders (§13), Discover (§10) and
 // the person's own settings (with their saved addresses). A person in a
 // business switches to it from the top.
+//
+// Money on You (docs/spec/personal-money.md §7, phase 4): a Wallet tab, and
+// the business's own money pages (Transactions, Send, bills, the Taskiem
+// chat) on the person's own money: inside YouMoneyAuth the person is the
+// one owner of it, and their calls go to /v1/me/ (lib/youMoney.ts).
 
 /** The frame of the person's own side: the top bar, the tabs and the page. */
 export function YouApp() {
@@ -42,7 +55,7 @@ export function YouApp() {
   if (!me) return null;
   const inBusiness = (me.businesses?.length ?? 0) > 0;
   // A conversation fills the window, as the chat does (§9).
-  const inChat = /^\/you\/chats\/(?!new\b)[^/]+/.test(loc.pathname) || inPeopleChat(loc.pathname) || inGroup(loc.pathname);
+  const inChat = /^\/you\/chats\/(?!new\b)[^/]+/.test(loc.pathname) || inPeopleChat(loc.pathname) || inGroup(loc.pathname) || loc.pathname === "/you/taskiem";
   return (
     <PeopleLiveProvider on={!!me.user}>
     <div className={`you-shell${inChat ? " you-chat" : ""}`}>
@@ -55,6 +68,9 @@ export function YouApp() {
         <nav className="tabs you-tabs" aria-label="You">
           <NavLink to="/you" end>
             Chats
+          </NavLink>
+          <NavLink to="/you/wallet" data-testid="you-tab-wallet">
+            Wallet
           </NavLink>
           <NavLink to="/you/orders">Orders</NavLink>
           <NavLink to="/you/discover">Discover</NavLink>
@@ -90,6 +106,14 @@ export function YouApp() {
           <Route path="/you/settings/people" element={<PeoplePrivacyPage />} />
           <Route path="/you/settings/blocked" element={<BlockedPage />} />
           <Route path="/you/settings/payout" element={<PayoutPage />} />
+          <Route path="/you/settings/limit" element={<YouPayLimitPage />} />
+          <Route path="/you/wallet" element={<YouMoneyAuth><YouWalletPage /></YouMoneyAuth>} />
+          <Route path="/you/wallet/withdraw" element={<YouWithdrawPage />} />
+          <Route path="/you/wallet/transactions" element={<YouMoneyAuth><MoneyTransactions /></YouMoneyAuth>} />
+          <Route path="/you/wallet/transactions/:id" element={<YouMoneyAuth><MoneyTransaction /></YouMoneyAuth>} />
+          <Route path="/you/pay" element={<YouMoneyAuth><PaymentsPage /></YouMoneyAuth>} />
+          <Route path="/you/payments/:id" element={<YouMoneyAuth><YouPaymentRoute /></YouMoneyAuth>} />
+          <Route path="/you/taskiem" element={<YouMoneyAuth><YouTaskiem /></YouMoneyAuth>} />
           <Route path="/m/:code" element={<ChatLinkPage />} />
           <Route path="/p/:code" element={<PersonLinkPage />} />
           <Route path="/second-proof" element={<SecondProofPage />} />
@@ -98,6 +122,38 @@ export function YouApp() {
       </main>
     </div>
     </PeopleLiveProvider>
+  );
+}
+
+/** You's own Taskiem chat (personal-money.md §5): its history, menus and
+ * actions at /v1/me/, and its own live stream. */
+function YouTaskiem() {
+  const nav = useNavigate();
+  return (
+    <TaskiemLiveProvider url="/v1/me/taskiem-chat/stream">
+      <TaskiemPane you onBack={() => nav("/you")} />
+    </TaskiemLiveProvider>
+  );
+}
+
+/** A payment on You, made afresh for each payment. */
+function YouPaymentRoute() {
+  const { id = "" } = useParams();
+  return <PaymentPage key={id} />;
+}
+
+/** The Taskiem chat, pinned at the top of Chats on You. */
+function TaskiemRow() {
+  return (
+    <Items label="Taskiem">
+      <Item
+        to="/you/taskiem"
+        icon="chat"
+        title="Taskiem"
+        sub="Send money, buy airtime and bills, and ask about your wallet"
+        testid="you-taskiem-row"
+      />
+    </Items>
   );
 }
 
@@ -141,6 +197,24 @@ export function ChatOnYou() {
     <section className="card" data-testid="chat-on-you">
       <h1>A chat of your own</h1>
       <p>This chat is between you and a business, on your own side of Taskiem (You), not in this business.</p>
+      <button type="button" className="primary" disabled={sw.busy} onClick={() => sw.go("you")} data-testid="open-on-you">
+        Open it on You
+      </button>
+      <ErrorBox error={sw.error} />
+    </section>
+  );
+}
+
+/** A page of the person's own money (/you/wallet…, a tapped push for money
+ * in) opened in a business's session: the money is the person's own, on
+ * You, never the business's; the person moves there by their own tap. */
+export function MoneyOnYou() {
+  const loc = useLocation();
+  const sw = useSwitch(loc.pathname + loc.search);
+  return (
+    <section className="card" data-testid="money-on-you">
+      <h1>Your own money</h1>
+      <p>Your own wallet is on your own side of Taskiem (You), not in this business.</p>
       <button type="button" className="primary" disabled={sw.busy} onClick={() => sw.go("you")} data-testid="open-on-you">
         Open it on You
       </button>
@@ -205,6 +279,7 @@ function YouHome() {
         />
       )}
       <YouSignInWay />
+      <TaskiemRow />
       <PersonChatList />
       <YourBusinesses />
     </>
@@ -277,6 +352,9 @@ function YouSettings() {
           </div>
         </div>
       </section>
+      <YouWalletSettings />
+      <YourPin you />
+      <FingerprintPhones />
       <SavedAddresses />
       <SavedCard mine />
       <YouPeopleSettings />
@@ -291,6 +369,31 @@ function YouSettings() {
       </section>
       <YouPrivacyLinks />
     </>
+  );
+}
+
+/** Settings › Your wallet: where Withdraw sends money, and the person's
+ * own daily limit (personal-money.md §7). */
+function YouWalletSettings() {
+  const rows = [
+    { to: "/you/settings/payout", title: "Your bank account", sub: "Where Withdraw sends money, and the account on your 'Your share' cards.", testid: "you-wallet-bank" },
+    { to: "/you/settings/limit", title: "Daily limit", sub: "The most that may leave your wallet in a day.", testid: "you-wallet-limit" },
+  ];
+  return (
+    <section className="card" aria-labelledby="you-wallet-h" data-testid="you-wallet-settings">
+      <h2 id="you-wallet-h">Your wallet</h2>
+      {rows.map((r) => (
+        <div key={r.to} className="setting-line">
+          <div className="grow">
+            <strong>{r.title}</strong>
+            <div className="sub">{r.sub}</div>
+          </div>
+          <Link className="button" to={r.to} data-testid={r.testid}>
+            Open<span className="sr-only"> {r.title}</span>
+          </Link>
+        </div>
+      ))}
+    </section>
   );
 }
 

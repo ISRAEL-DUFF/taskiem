@@ -30,6 +30,7 @@ import { SmartPart } from "./SmartPay";
 import { BillSheet } from "./BillBuy";
 import { BillToken } from "./BillCard";
 import { billOutcome, billWhat, isBill } from "../lib/billbuy";
+import { pageLink, youMoneyOn } from "../lib/youMoney";
 
 function StatusPill({ status }: { status: string }) {
   const s = paymentStatus(status);
@@ -46,6 +47,9 @@ export function PaymentsPage() {
   const list = useLoad(() => get<{ payments: Payment[] }>(`/v1/payments${status ? `?status=${encodeURIComponent(status)}` : ""}`), [status]);
   useLiveRefresh(list.reload);
   const { me } = useAuth();
+  // On You (personal-money.md §7): the person's own wallet, with nothing
+  // of a business's (several at once, each role's limit).
+  const you = youMoneyOn();
   const owner = !!me?.roles.includes("owner");
   const [paying, setPaying] = useState<{ way: Way; from: DOMRect }>();
   const [buying, setBuying] = useState<DOMRect>();
@@ -62,21 +66,33 @@ export function PaymentsPage() {
       <button type="button" onClick={(e) => setBuying(e.currentTarget.getBoundingClientRect())} data-testid="pay-bills">
         Airtime, data and bills
       </button>
-      <Link className="button" to="/payments/several" data-testid="pay-several">
-        Pay several people
-      </Link>
+      {!you && (
+        <Link className="button" to="/payments/several" data-testid="pay-several">
+          Pay several people
+        </Link>
+      )}
     </>
   );
   return (
     <>
       <p className="crumbs">
-        <Link to="/money" aria-label="Back to Money">
-          Money
-        </Link>
+        {you ? (
+          <Link to="/you/wallet" aria-label="Back to Wallet">
+            Wallet
+          </Link>
+        ) : (
+          <Link to="/money" aria-label="Back to Money">
+            Money
+          </Link>
+        )}
       </p>
       <PageHeader
-        title="Pay people"
-        description="People paid from your business's own payments account. Each one is checked with the bank and confirmed with a passkey."
+        title={you ? "Send money" : "Pay people"}
+        description={
+          you
+            ? "Money sent from your Taskiem wallet: to someone you saved, or any account number the bank names. Each one is confirmed with your PIN or passkey."
+            : "People paid from your business's own payments account. Each one is checked with the bank and confirmed with a passkey."
+        }
         actions={buttons}
       />
       <div className="filters" role="search" aria-label="Filter payments">
@@ -103,7 +119,7 @@ export function PaymentsPage() {
           {payments.map((x) => (
             <Item
               key={x.id}
-              to={`/payments/${encodeURIComponent(x.id)}`}
+              to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}
               icon={isBill(x) ? (x.bill?.category === "electricity" ? "bolt" : x.bill?.category === "tv" ? "tv" : "phone") : "money"}
               tone={paymentStatus(x.status).tone}
               title={isBill(x) ? billWhat(x) : payeeName(x)}
@@ -115,8 +131,8 @@ export function PaymentsPage() {
           ))}
         </Items>
       )}
-      <BatchesCard />
-      {owner && <LimitsCard />}
+      {!you && <BatchesCard />}
+      {owner && !you && <LimitsCard />}
       {buying && <BillSheet rect={buying} onClose={() => setBuying(undefined)} onPaid={list.reload} />}
       {paying && (
         <PaySheet
@@ -261,11 +277,12 @@ export function PaymentPage() {
   const navigate = useNavigate();
   const st = x ? paymentStatus(x.status) : undefined;
   const bill = isBill(x);
+  const you = youMoneyOn();
   return (
     <>
       <p className="crumbs">
-        <Link to="/payments" aria-label="Back to Pay people">
-          Pay people
+        <Link to={pageLink("/payments")} aria-label={you ? "Back to Send money" : "Back to Pay people"}>
+          {you ? "Send money" : "Pay people"}
         </Link>
       </p>
       <PageHeader title={x ? (bill ? `Buy ${billWhat(x)}` : `Pay ${payeeName(x)}`) : "Payment"} />
@@ -312,12 +329,12 @@ export function PaymentPage() {
             {/* From a Smarto: which account, and Change while it is not
                 sent (a new payment, opened in its place). A purchase has
                 no Change. */}
-            <PayCheck x={x} part={bill ? undefined : <SmartPart x={x} onChanged={(p) => navigate(`/payments/${encodeURIComponent(p.id)}`, { replace: true })} />} />
+            <PayCheck x={x} part={bill ? undefined : <SmartPart x={x} onChanged={(p) => navigate(pageLink(`/payments/${encodeURIComponent(p.id)}`), { replace: true })} />} />
             {x.status === "prepared" && pay.view}
             {x.status === "prepared" && (
               <div className="toolbar">
                 <button type="button" className="primary" disabled={pay.busy || cancel.busy} onClick={() => void pay.confirm(pay.again)} data-testid="payment-confirm">
-                  {pay.busy ? "Confirming…" : bill ? payWords(x, pay.again) : `${payWords(x, pay.again)} with your passkey`}
+                  {pay.busy ? "Confirming…" : bill || you ? payWords(x, pay.again) : `${payWords(x, pay.again)} with your passkey`}
                 </button>
                 <button
                   type="button"
@@ -344,7 +361,7 @@ export function PaymentPage() {
                 {pay.view}
                 <div className="toolbar">
                   <button type="button" className="primary" disabled={pay.busy} onClick={() => void pay.confirm()} data-testid="payment-confirm-again">
-                    {pay.busy ? "Confirming…" : "Confirm again with your passkey"}
+                    {pay.busy ? "Confirming…" : you ? "Confirm again" : "Confirm again with your passkey"}
                   </button>
                 </div>
               </>
@@ -365,7 +382,7 @@ export function PaymentPage() {
                   onClick={() =>
                     void again.run(async () => {
                       const r = await post<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}/again`);
-                      navigate(`/payments/${encodeURIComponent(r.payment.id)}`);
+                      navigate(pageLink(`/payments/${encodeURIComponent(r.payment.id)}`));
                     }, false)
                   }
                   data-testid="payment-again"

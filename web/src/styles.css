@@ -3020,3 +3020,17 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .results-signature img { max-width: 160px; max-height: 56px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 12px; background: var(--qr-ground); }
 .results-code { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 14px; }
+
+/* The Wallet page (pages/Wallet.tsx; personal-money.md §7): a person's own and a business's. */
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.card-head h2 { margin: 0 0 8px; }
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.wallet-actions .button, .wallet-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.wallet-actions svg { width: 18px; height: 18px; }
+.hero-foot .wallet-name { grid-column: 1 / -1; }
+.statement-days { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.statement-days .field { flex: 1 1 140px; min-width: 0; }
+.refusal-acts { margin-top: 8px; }
+@media (max-width: 420px) {
+  .wallet-actions > * { flex: 1 1 calc(50% - 4px); justify-content: center; }
+}

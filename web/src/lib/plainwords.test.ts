@@ -111,6 +111,9 @@ const OWNER_FILES = [
   "pages/Areas.tsx",
   "pages/WayIn.tsx",
   "pages/You.tsx",
+  // Money on You (personal-money.md phase 4): the Wallet page, both kinds.
+  "pages/Wallet.tsx",
+  "lib/youMoney.ts",
   "pages/PersonChats.tsx",
   "pages/PersonTools.tsx",
   "pages/AppCards.tsx",

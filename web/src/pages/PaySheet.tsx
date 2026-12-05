@@ -10,6 +10,7 @@
 // command, and the payment's own page (/payments/<id>, the link the chat
 // sends) confirms with the same parts.
 
+import { apiHref, pageLink } from "../lib/youMoney";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
@@ -329,7 +330,7 @@ export function usePayConfirm(
           {ask.methods.length === 0
             ? "Paying needs a passkey: add one under Account first."
             : "This browser cannot use your passkey here."}{" "}
-          <Link to="/account">Go to Account</Link>
+          <Link to={pageLink("/account")}>Go to Account</Link>
         </div>
       )}
       <ErrorBox error={error} />
@@ -370,7 +371,7 @@ export function Sent({ x: first, where }: { x: Payment; where?: string }) {
         <p className="pay-foot-hint">The fee shows after paying.</p>
       )}
       {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
-      <Link to={`/payments/${encodeURIComponent(x.id)}`}>See the payment</Link>
+      <Link to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}>See the payment</Link>
     </div>
   );
 }
@@ -382,7 +383,7 @@ export function ReceiptActions({ x, where, pdfOnly }: { x: Pick<Payment, "id">; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [sent, setSent] = useState(false);
-  const pdf = `/v1/payments/${encodeURIComponent(x.id)}/receipt/pdf`;
+  const pdf = apiHref(`/v1/payments/${encodeURIComponent(x.id)}/receipt/pdf`);
   const share = async () => {
     setBusy(true);
     setError(undefined);

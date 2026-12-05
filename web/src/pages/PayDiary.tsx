@@ -5,6 +5,7 @@
 // batch's one line with how its rows stand; a receipt sent into the chat;
 // and the card a staff member sees when the business paid them.
 
+import { apiHref, pageLink } from "../lib/youMoney";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { get, post } from "../api";
@@ -78,7 +79,7 @@ export function PayDiaryState({
       const r = await post<{ payment: Payment }>(
         `/v1/payments/${encodeURIComponent(x.id)}/again`,
       );
-      navigate(`/payments/${encodeURIComponent(r.payment.id)}`);
+      navigate(pageLink(`/payments/${encodeURIComponent(r.payment.id)}`));
     } catch (e) {
       toast(
         e instanceof Error
@@ -150,7 +151,7 @@ export function PayChatCard({
       )}
       {kind === "receipt" && payment && (
         <a
-          href={`/v1/payments/${encodeURIComponent(payment)}/receipt/pdf`}
+          href={apiHref(`/v1/payments/${encodeURIComponent(payment)}/receipt/pdf`)}
           target="_blank"
           rel="noreferrer"
         >
@@ -239,7 +240,7 @@ export function PayReadyCard({
       {open && id ? (
         <Link
           className="button small primary"
-          to={`/payments/${encodeURIComponent(id)}`}
+          to={pageLink(`/payments/${encodeURIComponent(id)}`)}
           data-testid="pay-ready-go"
         >
           Check and pay
