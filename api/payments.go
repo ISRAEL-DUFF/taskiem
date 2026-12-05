@@ -261,6 +261,11 @@ type payRefused struct {
 	// options: what a purchase may be, to choose from (which_biller: the
 	// billers; which_product: the plans or bouquets).
 	options any
+	// say, with its values (sayKV): the refusal's message in the
+	// catalogue, for saying it in the person's language in a chat (msg is
+	// its English).
+	say   string
+	sayKV []string
 }
 
 func (e payRefused) Error() string { return e.msg }
@@ -747,14 +752,15 @@ func paidAgainTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) (b
 	// saved by its bank and last four digits (its number is sealed). An
 	// order, invoice or share card paid from a wallet on You is paid once
 	// by its own rule (you_pays.go), and another order of the same amount
-	// is no payment again: neither asks.
+	// is no payment again: it does not ask. Those payments still count as
+	// earlier ones for any other payment (the same amount to the same
+	// account is asked about as ever).
 	if x.Pays != nil {
 		return false, nil
 	}
 	var again bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM payments p WHERE p.tenant_id = $1 AND p.amount_kobo = $3 AND p.id <> $4
 		AND p.status IN ('sending', 'waiting_ok', 'paid', 'unknown') AND p.created_at > now() - interval '1 day'
-		AND NOT EXISTS (SELECT 1 FROM you_pays y WHERE y.payment_id = p.id)
 		AND CASE WHEN $2::uuid IS NOT NULL THEN p.saved_id = $2 ELSE p.saved_id IS NULL AND NOT p.personal AND p.bank_code = $5 AND p.last4 = $6 END)`,
 		tenant, x.SavedID, x.AmountKobo, x.ID, x.bankCode, strings.TrimPrefix(x.Account, "••")).Scan(&again)
 	return again, err
@@ -934,6 +940,14 @@ func (s *Server) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	method, ok := s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpConfirm, "payment:"+id.String(), "Payments", "paying", pinWhy)
 	if !ok {
 		return
+	}
+	if !revote {
+		// What an order, invoice or share card payment pays, read again
+		// once the passkey was checked (you_pays.go).
+		if err := s.youPaysFresh(r, id); err != nil {
+			s.payFail(w, r, err)
+			return
+		}
 	}
 	// Once claimed, the payment is sent (or given back) even if the person
 	// goes away meanwhile.

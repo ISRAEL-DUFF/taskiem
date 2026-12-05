@@ -114,6 +114,7 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out customerTransfer
+	key := ""
 	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"invoice": chi.URLParam(r, "invoice")}, func(tx pgx.Tx, c personChat) error {
 		x, err := s.customerInvoiceTx(r.Context(), tx, c, person, chi.URLParam(r, "invoice"))
 		if err != nil {
@@ -121,14 +122,16 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(r.Context(), tx, x)
 		out.Longer = s.transferLonger(r.Context(), c.Business, x.Connection)
-		out.PayFromWallet = invoiceWalletPayable(x)
+		if invoiceWalletPayable(x) {
+			key = youInvoiceKey(c.Business, x.ID, x.DueKobo)
+		}
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
-	out.PayFromWallet = out.PayFromWallet && s.youWalletReady(r.Context(), person)
+	out.PayFromWallet = s.youPaysOffer(r.Context(), person, []string{key})[0]
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -202,6 +205,7 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out customerTransfer
+	key := ""
 	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"invoice": x.ID.String()}, func(tx pgx.Tx, c personChat) error {
 		x, err := s.customerInvoiceTx(ctx, tx, c, person, x.ID.String())
 		if err != nil {
@@ -209,13 +213,15 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(ctx, tx, x)
 		out.Longer = s.transferLonger(ctx, c.Business, x.Connection)
-		out.PayFromWallet = invoiceWalletPayable(x)
+		if invoiceWalletPayable(x) {
+			key = youInvoiceKey(c.Business, x.ID, x.DueKobo)
+		}
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
-	out.PayFromWallet = out.PayFromWallet && s.youWalletReady(ctx, person)
+	out.PayFromWallet = s.youPaysOffer(ctx, person, []string{key})[0]
 	writeJSON(w, http.StatusOK, out)
 }

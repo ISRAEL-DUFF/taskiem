@@ -9810,6 +9810,162 @@
       "text": "Start something",
       "reviewed": false,
       "same": true
+    },
+    "you.pays.not_found": {
+      "text": "Babu wani abu irin wannan da za ku biya.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Ku biya abu ɗaya: oda, takardar kuɗi ko katin kaso.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "An rufe wannan odar.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "An riga an biya wannan: babu abin da ya rage a biya.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "An biya wannan daga walat na Taskiem: zai nuna an biya da zarar sun ƙidaya shi.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Ana kan biyan wannan daga walat na Taskiem, ko yana jiran banki ya duba shi. Ku jira ya ƙare kafin ku biya.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Ba su da walat na Taskiem ko lambar asusu da za a biya daga walat ɗinku. Ku biya a shafin biyansu maimakon haka.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Wannan katin kason ku ne: sauran ne za su biya shi.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "Wannan kason na wani ne a ƙungiyar.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Kowa yana biyan kason sa na wannan odar: ku biya daga kwandon a hirarku ko ƙungiyarku.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "Wannan odar tana jiran ku amince da sabon farashi. Ku tambaye su a hira.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Suna karɓar biyan wannan a wajen manhajar. Ku tambaye su yadda za ku biya.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "Za ku biya da zarar sun amince da odarku. Za su gaya muku a hira.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Ba a neman komai a wannan odar yanzu: za su faɗi lokacin da sauran zai cika.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "Wannan takardar kuɗi tana cikin {currency}: walat ɗinku tana biyan naira kawai. Ku biya a shafin takardar.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "An soke wannan takardar kuɗi: babu abin da za a biya.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Ku faɗi wane katin kaso za a biya: hirarsa ko ƙungiyarsa, da katin.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Katin kaso kaɗai ake biya ta wannan hanyar.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "Kun toshe su. Ku buɗe su don biyan kasonsu.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Ku amince da buƙatar saƙonsu kafin ku biya su.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Ba su da walat na Taskiem ko asusun banki da za a biya daga naku. Ku biya su daga manhajar bankinku da asusun da ke kan katin.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "Ba za a iya biyan su daga walat ɗinku yanzu ba. Ku biya su ta wata hanya.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "An canza asusun bankinsu kwanan nan: ku biya su ta wata hanya, ko ku sake gwadawa bayan {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "Yanzu {amount} ne: ku sake duba kafin ku biya.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "Wannan ba naku ba ne ku biya kuma: ba a aika komai ba.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "Lambar asusun wannan ta ƙare: ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "Yanzu {amount} ne, ba {was} ba: ba a aika komai ba. Ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Inda ake biyan sa ya canza tun lokacin da kuka duba: ba a aika komai ba. Ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "Babu katin kaso daga {name} da ke jiran ku biya.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "Babu katin kaso da ke jiran ku biya.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Ku faɗi wace oda: lambarta, kamar \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "Babu ɗaya daga cikin odarku da yake {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Fiye da oda ɗaya na ku ta ƙare da {reference}: ku faɗi cikakkiyar lambarta, kamar \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "Gwaje-gwaje sun yi yawa. Ku jira ɗan lokaci ku sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "Wannan kasuwancin ba ya karɓar saƙonni daga gare ku.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "Wannan kasuwancin ya kashe wannan a yanzu. Ku tambaye su a hira.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "An yi wannan odar da lambarku kafin ta kasance a asusunku, don haka ba za a iya biyan ta nan ba. Ku yi hira da kasuwancin a kanta.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Biyan da bai isa gare su ba kaɗai ake sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "Banki ya mayar da {amount} da na biya daga walat ɗina na Taskiem: ba a biya wannan kason ba tukuna.",
+      "reviewed": false
     }
   }
 }

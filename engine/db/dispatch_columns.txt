@@ -1797,3 +1797,8 @@ you_pays.target
 you_pays.state
 you_pays.settled_at
 you_pays.next_at
+you_pays.outcome
+you_pays.live_at
+you_pays.claim_checked_at
+you_pays.undone_at
+customer_conversations.subject_id

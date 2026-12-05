@@ -10087,6 +10087,162 @@
       "text": "Start something",
       "reviewed": false,
       "same": true
+    },
+    "you.pays.not_found": {
+      "text": "You no get anything like that to pay.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Pay one thing: order, invoice or share card.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "Dem don close this order.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "Dem don pay am already: nothing remain to pay.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "Person don pay am from Taskiem wallet: e go show as paid once dem count am.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Payment for this from Taskiem wallet dey go already, or e dey wait make bank check am. Wait make e finish before you pay.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Dem no get Taskiem wallet or account number wey you fit pay enter from your wallet. Pay for their pay page instead.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Na your own share card be this: the others go pay am.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "This share na for another person for the group.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Everybody dey pay their own share for this order: pay from the basket for your chat or group.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "This order dey wait make you agree new price. Ask them for the chat.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Dem dey collect payment for this outside the app. Ask them how to pay.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "You go pay once dem accept your order. Dem go tell you for the chat.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Dem no dey ask anything for this order now: dem go talk when the rest dey due.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "This invoice dey for {currency}: your wallet dey pay naira only. Pay for the invoice page.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "Dem don cancel this invoice: nothing dey due.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Talk which share card you wan pay: im chat or group, and the card.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Na only share card dem dey pay like this.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "You don block them. Unblock them make you fit pay their share.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Make you first accept their message request before you pay them.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Dem no get Taskiem wallet or bank account wey you fit pay enter from your own. Pay them from your bank app with the account wey dey the card.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "You no fit pay them from your wallet now. Pay them another way.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "Dem just change their bank account: pay them another way, or try again after {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "Na {amount} e be now: look am again before you pay.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "This no be your own to pay again: nothing go.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "The account number for this don expire: start again make you pay am.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "Na {amount} e be now, no be {was}: nothing go. Start again make you pay am.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Where dem dey pay am don change since you look am: nothing go. Start again make you pay am.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "No share card from {name} dey wait make you pay.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "No share card dey wait make you pay.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Talk which order: im number, like \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "None of your orders na {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Pass one of your orders end with {reference}: talk the whole number, like \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "You don try too many times. Wait small, then try again.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "This business no dey take message from you.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "This business don off this for now. Ask them for the chat.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "Dem make this order with your number before e enter your account, so you no fit pay am here. Chat with the business about am.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Na only payment wey no reach them dem dey try again.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "The {amount} wey I pay from my Taskiem wallet, bank don send am back: this share never pay yet.",
+      "reviewed": false
     }
   }
 }

@@ -11478,6 +11478,201 @@
       "text": "Start something",
       "reviewed": true,
       "context": "A button on You that opens Start something (the product's own name for it, kept as it is)"
+    },
+    "you.pays.not_found": {
+      "text": "Nothing like that is yours to pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: the order, invoice or share card asked for is not the person's"
+    },
+    "you.pays.one": {
+      "text": "Pay one thing: an order, an invoice or a share card.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: more than one thing was asked to be paid at once"
+    },
+    "you.pays.closed": {
+      "text": "This order is closed.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: it was cancelled, declined, expired or completed"
+    },
+    "you.pays.paid": {
+      "text": "This is paid already: nothing is due on it.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: nothing is left to pay on it"
+    },
+    "you.pays.paid_wallet": {
+      "text": "A payment of this from a Taskiem wallet went through: it shows as paid once they count it.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: someone already paid it from a Taskiem wallet and the business has not counted it yet"
+    },
+    "you.pays.busy": {
+      "text": "A payment of this from a Taskiem wallet is on its way, or waiting for the bank to check it. Wait for it to end before you pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: another payment of the same thing from a Taskiem wallet has not ended yet"
+    },
+    "you.pays.no_account": {
+      "text": "They have no Taskiem wallet or account number to pay into from your wallet. Pay on their pay page instead.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business has neither a Taskiem wallet nor an account number for it"
+    },
+    "you.pays.own_share": {
+      "text": "This is your own share card: the others pay it.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the person sent this card themselves"
+    },
+    "you.pays.other_share": {
+      "text": "This share is for someone else in the group.",
+      "reviewed": true,
+      "context": "On You, paying a group's share card from the wallet: the card names another member"
+    },
+    "you.pays.shares_order": {
+      "text": "Each pays their own share of this order: pay from the basket in your chat or group.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the order is paid in shares from a shared basket"
+    },
+    "you.pays.new_price": {
+      "text": "This order waits for you to confirm a new price. Ask them in the chat.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the business changed the price and waits for the person"
+    },
+    "you.pays.outside": {
+      "text": "They take payment for this outside the app. Ask them how to pay.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the business is paid for it outside the app"
+    },
+    "you.pays.after_accept": {
+      "text": "You pay once they accept your order. They will tell you in the chat.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: it is paid only once the business accepts it"
+    },
+    "you.pays.later": {
+      "text": "Nothing is asked on this order now: they will say when the rest is due.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: what it asked was paid, the rest is asked later"
+    },
+    "you.pays.other_currency": {
+      "text": "This invoice is in {currency}: your wallet pays naira only. Pay on the invoice's page.",
+      "reviewed": true,
+      "context": "On You, paying an invoice from the wallet: it is not in naira; currency is its code"
+    },
+    "you.pays.void": {
+      "text": "This invoice was cancelled: nothing is due on it.",
+      "reviewed": true,
+      "context": "On You, paying an invoice from the wallet: the business voided it"
+    },
+    "you.pays.which_share": {
+      "text": "Say which share card to pay: its chat or group, and the card.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: which card was not said"
+    },
+    "you.pays.not_a_share": {
+      "text": "Only a share card is paid this way.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: the message is not a share card"
+    },
+    "you.pays.you_blocked": {
+      "text": "You blocked them. Unblock them to pay their share.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the person blocked its sender"
+    },
+    "you.pays.not_accepted": {
+      "text": "Accept their message request before you pay them.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the chat is still a message request"
+    },
+    "you.pays.no_way": {
+      "text": "They have no Taskiem wallet or bank account to be paid into from yours. Pay them from your bank app with the account on the card.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the friend has neither a Taskiem wallet nor a bank account it can pay"
+    },
+    "you.pays.cannot_pay": {
+      "text": "They can't be paid from your wallet right now. Pay them another way.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the friend cannot be paid from it now (the reason is not said)"
+    },
+    "you.pays.bank_new": {
+      "text": "Their bank account was changed lately: pay them another way, or try again after {time}.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet by bank: the friend changed their bank account less than 24 hours ago; time is when it can be paid"
+    },
+    "you.pays.amount_changed": {
+      "text": "It is {amount} now: look again before you pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: what is due is not what the person saw; amount is what is due now"
+    },
+    "you.pays.gone": {
+      "text": "This is no longer yours to pay: nothing was sent.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the thing paid is no longer the person's; it was cancelled"
+    },
+    "you.pays.expired": {
+      "text": "The account number for this has expired: start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the business's one-time account number for it expired; it was cancelled"
+    },
+    "you.pays.changed_amount": {
+      "text": "It is {amount} now, not {was}: nothing was sent. Start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: what is due changed since it was prepared; amount is now, was is what was prepared; it was cancelled"
+    },
+    "you.pays.changed_where": {
+      "text": "Where it is paid changed since you looked: nothing was sent. Start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the account it goes to changed since it was prepared; it was cancelled"
+    },
+    "you.pays.no_share_from": {
+      "text": "No share card from {name} is waiting for you to pay.",
+      "reviewed": true,
+      "context": "On You, the person said pay my share to someone: no unpaid share card from them; name is as they said it"
+    },
+    "you.pays.no_share": {
+      "text": "No share card is waiting for you to pay.",
+      "reviewed": true,
+      "context": "On You, the person said pay my share: no unpaid share card sent to them"
+    },
+    "you.pays.which_order": {
+      "text": "Say which order: its number, like \"pay order 7KQ2\".",
+      "reviewed": true,
+      "context": "On You, the person said pay order without saying which"
+    },
+    "you.pays.no_order": {
+      "text": "None of your orders is {reference}.",
+      "reviewed": true,
+      "context": "On You, the person said pay order with a number that is none of theirs; reference is as they said it"
+    },
+    "you.pays.many_orders": {
+      "text": "More than one of your orders ends with {reference}: say its whole number, like \"pay order {example}\".",
+      "reviewed": true,
+      "context": "On You, the person said pay order with the end of a number that several of their orders have; example is one of them"
+    },
+    "you.pays.slow_down": {
+      "text": "Too many tries. Wait a moment and try again.",
+      "reviewed": true,
+      "context": "On You, paying an order or invoice from the wallet: too many looks at orders in a short time"
+    },
+    "you.pays.door_blocked": {
+      "text": "This business is not taking messages from you.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business blocked the person"
+    },
+    "you.pays.area_off": {
+      "text": "This business has turned this off for now. Ask them in the chat.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business turned orders off"
+    },
+    "you.pays.earlier": {
+      "text": "This order was made with your number before it was on your account, so it cannot be paid here. Chat with the business about it.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: an order on the person's phone from before it was on their account"
+    },
+    "you.pays.not_failed": {
+      "text": "Only a payment that did not reach them is tried again.",
+      "reviewed": true,
+      "context": "On You, Try again on a payment from the wallet that did not fail"
+    },
+    "you.pays.share_back": {
+      "text": "The {amount} I paid from my Taskiem wallet was sent back by the bank: this share is not paid yet.",
+      "reviewed": true,
+      "context": "On You, the line said in a people chat or group, from the person, when the bank sent back a share they paid from their wallet: the amount"
     }
   }
 }

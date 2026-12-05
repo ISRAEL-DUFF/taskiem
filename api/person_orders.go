@@ -241,9 +241,14 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []personOrder{}
 	}
-	ready := len(list) > 0 && s.youWalletReady(r.Context(), person)
-	for i := range list {
-		list[i].PayFromWallet = ready && list[i].Pay
+	keys := make([]string, len(list))
+	for i, o := range list {
+		if o.Pay {
+			keys[i] = youOrderKey(o.BusinessID, o.Reference, o.DueKobo)
+		}
+	}
+	for i, offer := range s.youPaysOffer(r.Context(), person, keys) {
+		list[i].PayFromWallet = offer
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": list, "next": next, "waiting_count": waiting})
 }
@@ -356,7 +361,7 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	out.PayFromWallet = out.Pay && s.youWalletReady(ctx, person)
+	out.PayFromWallet = s.youOrderOffer(ctx, person, business, ref, out.Pay, out.DueKobo)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -380,6 +385,7 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	var link string
 	var due int64
+	var row personOrder
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		// An earlier order on the number is not paid here (decision A):
 		// the door refuses it too (hint earlier).
@@ -387,6 +393,8 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 			return err
 		} else if len(list) == 1 && list[0].Earlier {
 			return errOrderEarlier
+		} else if len(list) == 1 {
+			row = list[0]
 		}
 		if err := s.enterOrderTx(ctx, tx, person, business, ref, "customer.pay"); err != nil {
 			return err
@@ -399,5 +407,6 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": s.youWalletReady(ctx, person)})
+	offer, busy := s.youOrderLinkOffer(ctx, person, business, ref, row.Pay, row.DueKobo)
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": offer, "wallet_paying": busy})
 }

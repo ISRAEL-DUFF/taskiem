@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -126,17 +128,55 @@ type youPaysTarget struct {
 	wallet    bool
 }
 
+// refusePays is a refusal of paying from the wallet, its words the
+// catalogue's ("you.pays.…"): English for the API (as every refusal of a
+// payment), and in the person's own language in their Taskiem chat on You
+// (youPaysChatWords).
+func refusePays(status int, code, id string, kv ...string) error {
+	return payRefused{status: status, code: code, msg: tr(lang.EN, id, kv...), say: id, sayKV: kv}
+}
+
 // The refusals of paying from the wallet, with their codes.
 var (
-	errPaysNotFound   = refusePay(http.StatusNotFound, "not_found", "Nothing like that is yours to pay.")
-	errPaysOne        = refusePay(http.StatusBadRequest, "pays", "Pay one thing: an order, an invoice or a share card.")
-	errPaysClosed     = refusePay(http.StatusConflict, "closed", "This order is closed.")
-	errPaysPaid       = refusePay(http.StatusConflict, "already_paid", "This is paid already: nothing is due on it.")
-	errPaysBusy       = refusePay(http.StatusConflict, "being_paid", "This is being paid from a Taskiem wallet already. Wait for it to finish.")
-	errPaysNoAccount  = refusePay(http.StatusConflict, "no_account", "They have no Taskiem wallet or account number to pay into from your wallet. Pay on their pay page instead.")
-	errPaysOwnShare   = refusePay(http.StatusConflict, "own_share", "This is your own share card: the others pay it.")
-	errPaysOtherShare = refusePay(http.StatusForbidden, "not_your_share", "This share is for someone else in the group.")
+	errPaysNotFound   = refusePays(http.StatusNotFound, "not_found", "you.pays.not_found")
+	errPaysOne        = refusePays(http.StatusBadRequest, "pays", "you.pays.one")
+	errPaysClosed     = refusePays(http.StatusConflict, "closed", "you.pays.closed")
+	errPaysPaid       = refusePays(http.StatusConflict, "already_paid", "you.pays.paid")
+	errPaysPaidWallet = refusePays(http.StatusConflict, "already_paid", "you.pays.paid_wallet")
+	errPaysBusy       = refusePays(http.StatusConflict, "being_paid", "you.pays.busy")
+	errPaysNoAccount  = refusePays(http.StatusConflict, "no_account", "you.pays.no_account")
+	errPaysOwnShare   = refusePays(http.StatusConflict, "own_share", "you.pays.own_share")
+	errPaysOtherShare = refusePays(http.StatusForbidden, "not_your_share", "you.pays.other_share")
+	errPaysNotShare   = refusePays(http.StatusConflict, "not_a_share", "you.pays.not_a_share")
+	errPaysNoWay      = refusePays(http.StatusConflict, "no_way", "you.pays.no_way")
+	errPaysCannot     = refusePays(http.StatusConflict, "cannot_pay", "you.pays.cannot_pay")
+	errPaysSlow       = refusePays(http.StatusTooManyRequests, "slow_down", "you.pays.slow_down")
 )
+
+// youPaysSay is a refusal of paying from the wallet as said in the
+// person's Taskiem chat on You, in their language: the catalogue's words
+// where it has them, else (the doors' own refusals) as given.
+func youPaysSay(l lang.Tag, pr payRefused) string {
+	if pr.say == "" {
+		return pr.msg
+	}
+	return tr(l, pr.say, pr.sayKV...)
+}
+
+// youOrderKey and youInvoiceKey are what is paid of an order or an
+// invoice, the same for every payer (you_pays.target): its business, its
+// reference, and what is left on it now (balance), so a payment of it
+// from a wallet holds that part only. Once its business counted that
+// payment, what is left changed, and the rest (a later step, an invoice's
+// more due) is another target; until then, a payment paid and not counted
+// yet still holds it (already_paid), whatever way it went.
+func youOrderKey(business uuid.UUID, ref string, left int64) string {
+	return "order:" + business.String() + ":" + ref + ":" + strconv.FormatInt(left, 10)
+}
+
+func youInvoiceKey(business, invoice uuid.UUID, due int64) string {
+	return "invoice:" + business.String() + ":" + invoice.String() + ":" + strconv.FormatInt(due, 10)
+}
 
 // youPaysErr reads the doors' refusals (the order and chat doors, people
 // chats) as a payment's.
@@ -149,11 +189,11 @@ func youPaysErr(err error) error {
 	case errors.Is(err, errDoorNone), errors.Is(err, pgx.ErrNoRows), errors.Is(err, storefront.ErrNoOrder), errors.Is(err, invoicing.ErrNotFound):
 		return errPaysNotFound
 	case errors.Is(err, errDoorBlocked):
-		return refusePay(http.StatusForbidden, "blocked", "This business is not taking messages from you.")
+		return refusePays(http.StatusForbidden, "blocked", "you.pays.door_blocked")
 	case errors.Is(err, errDoorOff):
-		return refusePay(http.StatusConflict, "area_off", "This business has turned this off for now. Ask them in the chat.")
+		return refusePays(http.StatusConflict, "area_off", "you.pays.area_off")
 	case errors.Is(err, errOrderEarlier):
-		return refusePay(http.StatusConflict, "earlier", "This order was made with your number before it was on your account, so it cannot be paid here. Chat with the business about it.")
+		return refusePays(http.StatusConflict, "earlier", "you.pays.earlier")
 	case errors.As(err, &se):
 		return refusePay(se.code, "refused", se.msg)
 	}
@@ -222,7 +262,12 @@ func (s *Server) youPaysOrderOf(ctx context.Context, person uuid.UUID, in youPay
 		return youPaysTarget{}, errDoorNone
 	}
 	business := in.BusinessID
-	t := youPaysTarget{kind: "order", key: "order:" + business.String() + ":" + ref, business: &business, reference: ref}
+	t := youPaysTarget{kind: "order", business: &business, reference: ref}
+	// Each look through the order's door is audited in the business's
+	// chain: as many as myOrderPay's.
+	if !s.youPaysLookAllowed(person) {
+		return t, errPaysSlow
+	}
 	var ord storefront.Order
 	name := ""
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
@@ -245,25 +290,9 @@ func (s *Server) youPaysOrderOf(ctx context.Context, person uuid.UUID, in youPay
 	if err != nil {
 		return t, err
 	}
-	// As its pay link (payLinkTx), each refusal with its code.
-	switch {
-	case ord.PaidInShares && slices.Contains(storefront.PayableStatuses, ord.Status):
-		return t, refusePay(http.StatusConflict, "not_payable", "Each pays their own share of this order: pay from the basket in your chat or group.")
-	case ord.Status == "price_changed":
-		return t, refusePay(http.StatusConflict, "not_payable", "This order waits for you to confirm a new price. Ask them in the chat.")
-	case !slices.Contains(storefront.PayableStatuses, ord.Status):
-		return t, errPaysClosed
-	case ord.BalanceKobo() <= 0:
-		return t, errPaysPaid
-	case ord.Payment == "none":
-		return t, refusePay(http.StatusConflict, "not_payable", "They take payment for this outside the app. Ask them how to pay.")
-	case !ord.PayableNow():
-		return t, refusePay(http.StatusConflict, "not_payable", "You pay once they accept your order. They will tell you in the chat.")
-	case ord.AskedKobo() <= 0 && ord.PaidAt != nil && ord.PayToKobo == nil:
-		// What it asked was paid; any rest is asked later, as a step.
-		return t, errPaysPaid
-	case ord.AskedKobo() <= 0:
-		return t, refusePay(http.StatusConflict, "not_payable", "Nothing is asked on this order now: they will say when the rest is due.")
+	t.key = youOrderKey(business, ref, ord.BalanceKobo())
+	if err := youOrderPayable(ord); err != nil {
+		return t, err
 	}
 	t.amount = ord.AskedKobo()
 	if name == "" {
@@ -280,6 +309,38 @@ func (s *Server) youPaysOrderOf(ctx context.Context, person uuid.UUID, in youPay
 	return t, s.youPaysCollect(ctx, &t, noWallet, func() (string, string, bool, error) {
 		return s.youOrderAccount(ctx, business, ord, issue)
 	})
+}
+
+// youOrderPayable refuses an order its customer cannot pay from a wallet
+// now, as its pay link would (payLinkTx), each refusal with its code.
+func youOrderPayable(ord storefront.Order) error {
+	switch {
+	case ord.PaidInShares && slices.Contains(storefront.PayableStatuses, ord.Status):
+		return refusePays(http.StatusConflict, "not_payable", "you.pays.shares_order")
+	case ord.Status == "price_changed":
+		return refusePays(http.StatusConflict, "not_payable", "you.pays.new_price")
+	case !slices.Contains(storefront.PayableStatuses, ord.Status):
+		return errPaysClosed
+	case ord.BalanceKobo() <= 0:
+		return errPaysPaid
+	case ord.Payment == "none":
+		return refusePays(http.StatusConflict, "not_payable", "you.pays.outside")
+	case !ord.PayableNow():
+		return refusePays(http.StatusConflict, "not_payable", "you.pays.after_accept")
+	case ord.AskedKobo() <= 0 && ord.PaidAt != nil && ord.PayToKobo == nil:
+		// What it asked was paid; any rest is asked later, as a step.
+		return errPaysPaid
+	case ord.AskedKobo() <= 0:
+		return refusePays(http.StatusConflict, "not_payable", "you.pays.later")
+	}
+	return nil
+}
+
+// youPaysLookAllowed takes one of the person's looks at an order or an
+// invoice through its door (each audited in the business's chain), from
+// the same allowance as the order's own pages (orderLookAllowed).
+func (s *Server) youPaysLookAllowed(person uuid.UUID) bool {
+	return s.limiter("person-order:"+person.String(), orderLooksEvery, orderLooksBurst).Allow()
 }
 
 // youOrderAccount is the one-time account number an order is paid into by
@@ -317,6 +378,9 @@ func (s *Server) youPaysInvoiceOf(ctx context.Context, person uuid.UUID, in youP
 	}
 	chat := in.ChatID
 	t := youPaysTarget{kind: "invoice", reference: in.InvoiceID.String(), chat: &chat}
+	if !s.youPaysLookAllowed(person) {
+		return t, errPaysSlow
+	}
 	var x invoicing.Invoice
 	var business uuid.UUID
 	name := ""
@@ -329,14 +393,14 @@ func (s *Server) youPaysInvoiceOf(ctx context.Context, person uuid.UUID, in youP
 	if err != nil {
 		return t, err
 	}
-	t.business, t.key = &business, "invoice:"+business.String()+":"+x.ID.String()
+	t.business, t.key = &business, youInvoiceKey(business, x.ID, x.DueKobo)
 	switch {
 	case x.Currency != "" && !strings.EqualFold(x.Currency, moneylog.Naira):
-		return t, refusePay(http.StatusConflict, "other_currency", "This invoice is in "+strings.ToUpper(x.Currency)+": your wallet pays naira only. Pay on the invoice's page.")
+		return t, refusePays(http.StatusConflict, "other_currency", "you.pays.other_currency", "currency", strings.ToUpper(x.Currency))
 	case x.Status == "paid" || x.DueKobo <= 0 && x.Status != "void":
 		return t, errPaysPaid
 	case !x.Payable():
-		return t, refusePay(http.StatusConflict, "closed", "This invoice was cancelled: nothing is due on it.")
+		return t, refusePays(http.StatusConflict, "closed", "you.pays.void")
 	}
 	t.amount = x.DueKobo
 	if name == "" {
@@ -413,7 +477,7 @@ func (s *Server) youPaysCollect(ctx context.Context, t *youPaysTarget, noWallet 
 // account the bank named.
 func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPaysShare, noWallet bool) (youPaysTarget, error) {
 	if (in.ChatID == nil) == (in.GroupID == nil) || in.MessageID == uuid.Nil {
-		return youPaysTarget{}, refusePay(http.StatusBadRequest, "share", "Say which share card to pay: its chat or group, and the card.")
+		return youPaysTarget{}, refusePays(http.StatusBadRequest, "share", "you.pays.which_share")
 	}
 	t := youPaysTarget{kind: "share", reference: in.MessageID.String(), chat: in.ChatID, group: in.GroupID}
 	var card *peopleCard
@@ -432,7 +496,7 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 				return err
 			}
 			if m.Card == nil || m.Card.Type != "split" || m.SenderID == nil || m.Deleted {
-				return refusePay(http.StatusConflict, "not_a_share", "Only a share card is paid this way.")
+				return errPaysNotShare
 			}
 			if m.Mine {
 				return errPaysOwnShare
@@ -442,7 +506,7 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 			}
 			card, friend = m.Card, *m.SenderID
 			t.key = "share:" + g.ID.String() + ":" + m.ID.String()
-			return nil
+			return youFriendOK(ctx, tx, friend)
 		}
 		c, err := peopleCopyTx(ctx, tx, person, in.ChatID.String(), false)
 		if err != nil {
@@ -453,7 +517,7 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 			return err
 		}
 		if row.cardType == nil || *row.cardType != "split" || row.Deleted {
-			return refusePay(http.StatusConflict, "not_a_share", "Only a share card is paid this way.")
+			return errPaysNotShare
 		}
 		if row.Mine {
 			return errPaysOwnShare
@@ -462,9 +526,12 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 		case c.Peer == nil:
 			return errDoorNone
 		case c.Blocked:
-			return refusePay(http.StatusConflict, "blocked", "You blocked them. Unblock them to pay their share.")
+			return refusePays(http.StatusConflict, "blocked", "you.pays.you_blocked")
 		case c.RequestAt != nil:
-			return refusePay(http.StatusConflict, "not_accepted", "Accept their message request before you pay them.")
+			return refusePays(http.StatusConflict, "not_accepted", "you.pays.not_accepted")
+		}
+		if err := youFriendOK(ctx, tx, *c.Peer); err != nil {
+			return err
 		}
 		key, err := s.keys().KeyTx(ctx, tx, person, false)
 		if err != nil {
@@ -479,7 +546,7 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 		return t, err
 	}
 	if card == nil || card.AmountKobo == nil || *card.AmountKobo < 100 {
-		return t, refusePay(http.StatusConflict, "not_a_share", "Only a share card is paid this way.")
+		return t, errPaysNotShare
 	}
 	if card.Paid {
 		return t, errPaysPaid
@@ -508,19 +575,44 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 			}
 		}
 	}
+	// By bank: only to an account the bank named as the friend's own (its
+	// name shares a word with theirs), and not in the 24 hours after it
+	// was changed (as their own withdrawals wait: time for them to see
+	// the push and act if someone else changed it).
 	var a *payoutAccount
+	var name string
 	if err := s.peopleTx(ctx, friend, func(tx pgx.Tx) error {
 		var err error
-		a, err = s.payoutAccountTx(ctx, tx, friend)
-		return err
+		if a, err = s.payoutAccountTx(ctx, tx, friend); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, friend).Scan(&name)
 	}); err != nil {
 		return t, err
 	}
-	if a == nil || !a.checked {
-		return t, refusePay(http.StatusConflict, "no_way", "They have no Taskiem wallet or bank account to be paid into from yours. Pay them from your bank app with the account on the card.")
+	switch {
+	case a == nil || !a.checked || !namesMeet(a.AccountName, name):
+		return t, errPaysNoWay
+	case a.withdrawFrom() != nil:
+		return t, refusePays(http.StatusConflict, "bank_account_new", "you.pays.bank_new", "time", a.withdrawFrom().In(lagosTZ).Format("2 Jan, 15:04"))
 	}
 	t.number, t.bank = a.AccountNumber, a.Bank
 	return t, nil
+}
+
+// youFriendOK refuses paying a friend's share from the wallet of the
+// person in scope (tx: theirs) when the friend's account is suspended or
+// deleted, they blocked the person, or their money space is held: in the
+// same words for each (cannot_pay), never saying which.
+func youFriendOK(ctx context.Context, tx pgx.Tx, friend uuid.UUID) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT taskiem_you_pays_friend_ok($1)`, friend).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return errPaysCannot
+	}
+	return nil
 }
 
 // youPaysBusyTx says whether a target is on its way (live) or paid from
@@ -542,7 +634,7 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 		return payment{}, err
 	}
 	if asked != 0 && asked != t.amount {
-		return payment{}, refusePay(http.StatusConflict, "amount_changed", fmt.Sprintf("It is %s now: look again before you pay.", invoicing.Naira(t.amount)))
+		return payment{}, refusePays(http.StatusConflict, "amount_changed", "you.pays.amount_changed", "amount", invoicing.Naira(t.amount))
 	}
 	var busy string
 	if err := s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
@@ -554,13 +646,14 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	}
 	switch busy {
 	case "paid":
-		return payment{}, errPaysPaid
+		return payment{}, errPaysPaidWallet
 	case "live":
 		return payment{}, errPaysBusy
 	}
 	pi := payIn{AccountNumber: t.number, BankName: t.bank, AmountKobo: t.amount, Purpose: "other", PurposeNote: t.note, From: from, Where: where}
 	x, err := s.preparePayment(ctx, p.TenantID, p.UserID, true, pi, p.Actor())
-	if err == nil && t.wallet && x.Route != "wallet" {
+	switch {
+	case err == nil && t.wallet && x.Route != "wallet":
 		// Their wallet is not one this wallet pays wallet to wallet (another
 		// mode): let it go, and pay as if they had none.
 		if e := s.youPaysDrop(ctx, p.TenantID, x.ID, "Their Taskiem wallet cannot be paid from yours: paid by bank instead."); e != nil {
@@ -569,6 +662,17 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 		if t, err = s.youPaysResolve(ctx, p.UserID, req, true, true); err != nil {
 			return payment{}, err
 		}
+		pi.AccountNumber, pi.BankName = t.number, t.bank
+		x, err = s.preparePayment(ctx, p.TenantID, p.UserID, true, pi, p.Actor())
+	case err != nil && t.wallet && youPaysTheirs(err):
+		// Their wallet's number could not be prepared (the bank did not
+		// name it, the bank failed): paid by bank as if they had none,
+		// where there is a way; else what their wallet's said.
+		bt, e := s.youPaysResolve(ctx, p.UserID, req, true, true)
+		if e != nil {
+			return payment{}, err
+		}
+		t = bt
 		pi.AccountNumber, pi.BankName = t.number, t.bank
 		x, err = s.preparePayment(ctx, p.TenantID, p.UserID, true, pi, p.Actor())
 	}
@@ -595,6 +699,22 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	return x, err
 }
 
+// youPaysTheirs says whether err, from preparing a payment to the other
+// side's Taskiem wallet, is about that account (its name check, the bank
+// asked), not about the payer (their wallet, its hold, its limits, the
+// amount): only then is it paid by bank instead.
+func youPaysTheirs(err error) bool {
+	var pr payRefused
+	if !errors.As(err, &pr) {
+		return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+	}
+	switch pr.code {
+	case "no_wallet", "wallet_closed", "on_hold", "no_provider", "tier_limit", "over_daily_limit", "short", "amount", "purpose", "note", "from", "key_reused":
+		return false
+	}
+	return true
+}
+
 // youPaysDrop cancels a prepared payment, with why.
 func (s *Server) youPaysDrop(ctx context.Context, tenant, id uuid.UUID, why string) error {
 	return s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
@@ -618,13 +738,22 @@ type youPaysRow struct {
 	payoutRef *string
 	amount    int64
 	tries     int
+	// outcome, once settled; undone: a share card it marked was unmarked
+	// once the bank sent the payment back.
+	outcome string
+	undone  bool
 }
 
-const youPaysRowCols = `y.payment_id, y.person_id, y.kind, y.business_id, y.reference, y.chat_id, y.group_id, y.to_wallet, y.state, y.settled_at IS NOT NULL, p.payout_ref, y.amount_kobo`
+const youPaysRowCols = `y.payment_id, y.person_id, y.kind, y.business_id, y.reference, y.chat_id, y.group_id, y.to_wallet, y.state, y.settled_at IS NOT NULL, p.payout_ref, y.amount_kobo,
+	COALESCE(y.outcome, ''), y.undone_at IS NOT NULL`
+
+func (y *youPaysRow) dest() []any {
+	return []any{&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount, &y.outcome, &y.undone}
+}
 
 func scanYouPays(row pgx.Row) (*youPaysRow, error) {
 	var y youPaysRow
-	err := row.Scan(&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount)
+	err := row.Scan(y.dest()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -653,63 +782,160 @@ func (y youPaysRow) req() youPaysReq {
 // or a share card is confirmed, that it still pays what is due where it
 // was prepared to go: else it is cancelled, with why, and refused (409
 // changed; already_paid, closed and the others as preparing says them). A
-// payment that pays nothing goes on as it was.
-func (s *Server) youPaysFresh(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		id, err := uuid.Parse(chi.URLParam(r, "id"))
-		if err != nil {
-			h(w, r)
-			return
-		}
-		p := principalFrom(ctx)
-		var y *youPaysRow
-		var x payment
-		var number string
-		if err := s.tx(r, func(tx pgx.Tx) error {
-			if y, err = youPaysOfTx(ctx, tx, id); err != nil || y == nil {
-				return err
-			}
-			if x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id)); err != nil {
-				return err
-			}
-			v, err := s.Store.PII.OpenTx(ctx, tx, p.TenantID, x.sealed)
-			number = fmt.Sprint(v)
+// payment that pays nothing goes on as it was. It runs once the person's
+// proof (the PIN, a passkey, the fingerprint) was checked: a confirm that
+// proves nothing never looks through an order's or invoice's door (each
+// look audited) nor cancels anything.
+func (s *Server) youPaysFresh(r *http.Request, id uuid.UUID) error {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	var y *youPaysRow
+	var x payment
+	var number string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if y, err = youPaysOfTx(ctx, tx, id); err != nil || y == nil {
 			return err
-		}); err != nil {
-			s.payFail(w, r, err)
-			return
 		}
-		if y == nil || x.Status != "prepared" {
-			h(w, r)
-			return
+		if x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id)); err != nil {
+			return err
 		}
-		t, err := s.youPaysResolve(ctx, p.UserID, y.req(), false, !y.toWallet)
-		var pr payRefused
-		switch {
-		case errors.As(err, &pr) && pr.code == "not_found":
-			// No longer theirs (left the group, the card deleted): let go.
-			err = refusePay(http.StatusConflict, "changed", "This is no longer yours to pay: nothing was sent.")
-		case errors.As(err, &pr) && pr.code == "no_account":
-			err = refusePay(http.StatusConflict, "changed", "The account number for this has expired: start again to pay it.")
-		case err != nil:
-		case t.amount != x.AmountKobo:
-			err = refusePay(http.StatusConflict, "changed", fmt.Sprintf("It is %s now, not %s: nothing was sent. Start again to pay it.", invoicing.Naira(t.amount), invoicing.Naira(x.AmountKobo)))
-		case t.number != number || t.wallet != y.toWallet:
-			err = refusePay(http.StatusConflict, "changed", "Where it is paid changed since you looked: nothing was sent. Start again to pay it.")
+		v, err := s.Store.PII.OpenTx(ctx, tx, p.TenantID, x.sealed)
+		number = fmt.Sprint(v)
+		return err
+	}); err != nil || y == nil || x.Status != "prepared" {
+		return err
+	}
+	t, err := s.youPaysResolve(ctx, p.UserID, y.req(), false, !y.toWallet)
+	var pr payRefused
+	switch {
+	case errors.As(err, &pr) && pr.code == "not_found":
+		// No longer theirs (left the group, the card deleted): let go.
+		err = refusePays(http.StatusConflict, "changed", "you.pays.gone")
+	case errors.As(err, &pr) && pr.code == "no_account":
+		err = refusePays(http.StatusConflict, "changed", "you.pays.expired")
+	case errors.As(err, &pr) && pr.code == "slow_down":
+		return err // nothing is known: the payment stays to be confirmed
+	case err != nil:
+	case t.amount != x.AmountKobo:
+		err = refusePays(http.StatusConflict, "changed", "you.pays.changed_amount", "amount", invoicing.Naira(t.amount), "was", invoicing.Naira(x.AmountKobo))
+	case t.number != number || t.wallet != y.toWallet:
+		err = errPaysMoved
+	default:
+		// The same number at another bank is another account.
+		same, e := s.youPaysSameBank(ctx, p.TenantID, x, t)
+		if e != nil {
+			return e
 		}
-		if err != nil {
-			if errors.As(err, &pr) {
-				if e := s.youPaysDrop(ctx, p.TenantID, id, pr.msg); e != nil {
-					s.fail(w, r, e)
-					return
+		if !same {
+			err = errPaysMoved
+		}
+	}
+	if err != nil && errors.As(err, &pr) {
+		if e := s.youPaysDrop(context.WithoutCancel(ctx), p.TenantID, id, pr.msg); e != nil {
+			return e
+		}
+	}
+	return err
+}
+
+// errPaysMoved: where a payment of an order, invoice or share goes changed
+// between preparing and confirming it.
+var errPaysMoved = refusePays(http.StatusConflict, "changed", "you.pays.changed_where")
+
+// youPaysSameBank says whether t's bank is the bank x was prepared to pay
+// (its code in the payments account's list of banks), as preparing it
+// read it.
+func (s *Server) youPaysSameBank(ctx context.Context, tenant uuid.UUID, x payment, t youPaysTarget) (bool, error) {
+	rl, err := s.payRail(ctx, tenant)
+	if err != nil || rl == nil {
+		return false, err
+	}
+	code, err := s.bankCodeFor(ctx, tenant, *rl, saved.BankAccount{BankName: t.bank, AccountNumber: t.number}, false)
+	var pr payRefused
+	if errors.As(err, &pr) {
+		return false, nil
+	}
+	return err == nil && code == x.bankCode, err
+}
+
+// youPaysStuckWhy is why a payment claimed and never sent was cancelled.
+const youPaysStuckWhy = "It was not sent: nothing left your wallet. Try again."
+
+// FreeStuckYouPays gives back the payments of an order, an invoice or a
+// share card claimed more than ten minutes ago whose run never started
+// (the server stopped between claiming one and starting its run, so
+// nothing was sent): each is cancelled, with why, which frees what it pays
+// for anyone (you_pays_one_live). One whose run started, and whose start
+// was not recorded, is given its run instead: it is then as any payment
+// waiting for its payer's OK (they confirm it again to give it). Answers
+// how many were cancelled.
+func (s *Server) FreeStuckYouPays(ctx context.Context) (int, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_you_pays_stuck(100)`)
+	if err != nil {
+		return 0, err
+	}
+	spaces, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, space := range spaces {
+		err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT y.payment_id, p.run_id, p.status FROM you_pays y JOIN payments p ON p.id = y.payment_id
+				WHERE y.tenant_id = $1 AND y.state = 'live' AND y.claim_checked_at IS NULL AND y.live_at < now() - interval '10 minutes'
+				ORDER BY y.live_at LIMIT 50 FOR UPDATE OF p`, space)
+			if err != nil {
+				return err
+			}
+			type stuck struct {
+				id     uuid.UUID
+				run    *uuid.UUID
+				status string
+			}
+			list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stuck, error) {
+				var x stuck
+				return x, r.Scan(&x.id, &x.run, &x.status)
+			})
+			if err != nil {
+				return err
+			}
+			for _, x := range list {
+				switch {
+				case x.run != nil || x.status == "unknown":
+					// Sent: its run reports how it ends.
+				default:
+					var run *uuid.UUID
+					if err := tx.QueryRow(ctx, `SELECT run_id FROM trigger_receipts WHERE tenant_id = $1 AND trigger_id = 'payments/pay' AND dedup_key = $2`,
+						space, "payment:"+x.id.String()).Scan(&run); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+						return err
+					}
+					if run != nil {
+						if _, err := tx.Exec(ctx, `UPDATE payments SET run_id = $2 WHERE id = $1 AND run_id IS NULL`, x.id, *run); err != nil {
+							return err
+						}
+						break
+					}
+					tag, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', reason = $2, needs_ok = '', finished_at = now()
+						WHERE id = $1 AND status IN ('sending', 'waiting_ok') AND run_id IS NULL`, x.id, youPaysStuckWhy)
+					if err != nil {
+						return err
+					}
+					n += int(tag.RowsAffected())
+				}
+				if _, err := tx.Exec(ctx, `UPDATE you_pays SET claim_checked_at = now() WHERE payment_id = $1`, x.id); err != nil {
+					return err
 				}
 			}
-			s.payFail(w, r, err)
-			return
+			return nil
+		})
+		if err != nil {
+			s.warn("you: giving back a payment claimed with no run", "space", space, "err", err)
+			errs = append(errs, err)
 		}
-		h(w, r)
 	}
+	return n, errors.Join(errs...)
 }
 
 // youPaysUnique reads err from claiming a payment (confirmCheckTx): the
@@ -753,8 +979,16 @@ func (s *Server) youPaysAgain(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if x.Status != "failed" && x.Status != "reversed" {
-			s.payFail(w, r, refusePay(http.StatusConflict, "not_failed", "Only a payment that did not reach them is tried again."))
+			s.payFail(w, r, refusePays(http.StatusConflict, "not_failed", "you.pays.not_failed"))
 			return
+		}
+		if y.kind == "share" && x.Status == "reversed" {
+			// A share card it marked paid is unmarked first (once), so it
+			// can be paid again.
+			if _, err := s.undoYouShare(ctx, p.TenantID, *y); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 		}
 		nx, err := s.youPaysPrepare(ctx, p, y.req(), 0, x.StartedFrom, deref(x.diaryWhere))
 		if err != nil {
@@ -795,10 +1029,7 @@ func (s *Server) SettleYouPays(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	spaces, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (uuid.UUID, error) {
-		var t, u uuid.UUID
-		return t, row.Scan(&t, &u)
-	})
+	spaces, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
 		return 0, err
 	}
@@ -817,15 +1048,15 @@ func (s *Server) settleYouPaysOf(ctx context.Context, space uuid.UUID) (int, err
 	var list []youPaysRow
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+youPaysRowCols+`, y.tries FROM you_pays y JOIN payments p ON p.id = y.payment_id
-			WHERE y.tenant_id = $1 AND y.state = 'paid' AND y.settled_at IS NULL AND y.next_at <= now() ORDER BY y.created_at LIMIT 20`, space)
+			WHERE y.tenant_id = $1 AND y.next_at <= now()
+			  AND (y.state = 'paid' AND y.settled_at IS NULL OR y.state = 'ended' AND y.outcome = 'marked' AND y.undone_at IS NULL)
+			ORDER BY y.created_at LIMIT 20`, space)
 		if err != nil {
 			return err
 		}
 		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (youPaysRow, error) {
 			var y youPaysRow
-			var tries int
-			err := row.Scan(&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount, &tries)
-			y.tries = tries
+			err := row.Scan(append(y.dest(), &y.tries)...)
 			return y, err
 		})
 		return err
@@ -835,6 +1066,26 @@ func (s *Server) settleYouPaysOf(ctx context.Context, space uuid.UUID) (int, err
 	n := 0
 	var errs []error
 	for _, y := range list {
+		if y.state == "ended" {
+			// A share card it marked paid, sent back by the bank since.
+			done, err := s.undoYouShare(ctx, space, y)
+			if err != nil {
+				s.warn("you: unmarking a share whose payment was sent back; tried again later", "payment", y.payment, "err", err)
+				errs = append(errs, err)
+				if e := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+					_, err := tx.Exec(ctx, `UPDATE you_pays SET tries = tries + 1, next_at = now() + $2::interval WHERE payment_id = $1`,
+						y.payment, min(youPaysEvery<<min(y.tries, 13), 24*time.Hour).String())
+					return err
+				}); e != nil {
+					errs = append(errs, e)
+				}
+				continue
+			}
+			if done {
+				n++
+			}
+			continue
+		}
 		outcome, err := s.settleYouPay(ctx, space, y)
 		if err == nil && outcome == "" {
 			err = errors.New("not settled yet")
@@ -1126,6 +1377,90 @@ func (s *Server) settleYouShare(ctx context.Context, space uuid.UUID, y youPaysR
 	return "marked", nil
 }
 
+// undoYouShare unmarks a share card a payment from a wallet marked paid,
+// once the bank sent that payment back (reversed): as the payer's Mark as
+// not paid does (both copies; a group's mark, only the payer's own), with
+// a line in the chat from the payer, in their words, as a reply to the
+// card; then the card can be paid again (Try again). Once: undone_at.
+// done says whether this call undid it.
+func (s *Server) undoYouShare(ctx context.Context, space uuid.UUID, y youPaysRow) (bool, error) {
+	if y.kind != "share" || y.outcome != "marked" || y.undone {
+		return false, nil
+	}
+	var st string
+	var undone bool
+	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT p.status, y.undone_at IS NOT NULL FROM you_pays y JOIN payments p ON p.id = y.payment_id WHERE y.payment_id = $1`, y.payment).Scan(&st, &undone)
+	}); err != nil || st != "reversed" || undone {
+		return false, err
+	}
+	msg, perr := uuid.Parse(y.reference)
+	unmarked := false
+	var err error
+	if perr == nil {
+		err = s.peopleTx(ctx, y.person, func(tx pgx.Tx) error {
+			unmarked = false
+			if y.group != nil {
+				g, err := groupTx(ctx, tx, y.person, y.group.String(), true)
+				if err != nil {
+					return err
+				}
+				tag, err := tx.Exec(ctx, `UPDATE group_messages SET paid_at = NULL, paid_by = NULL WHERE group_id = $1 AND id = $2 AND paid_by = $3 AND deleted_at IS NULL`,
+					g.ID, msg, y.person)
+				unmarked = err == nil && tag.RowsAffected() > 0
+				return err
+			}
+			c, err := peopleCopyTx(ctx, tx, y.person, idOf(y.chat).String(), true)
+			if err != nil {
+				return err
+			}
+			m, err := ownMessageTx(ctx, tx, y.person, c, msg.String())
+			if err != nil {
+				return err
+			}
+			var byMe bool
+			if err := tx.QueryRow(ctx, `SELECT paid_at IS NOT NULL AND COALESCE(paid_by_me, false) FROM people_messages WHERE person_id = $1 AND id = $2`,
+				y.person, m.ID).Scan(&byMe); err != nil {
+				return err
+			}
+			if m.cardType == nil || *m.cardType != "split" || m.Deleted || !byMe {
+				return nil
+			}
+			unmarked = true
+			return splitPaidTx(ctx, tx, y.person, c, m, false)
+		})
+	}
+	var se customerSendErr
+	if errors.Is(err, errDoorNone) || errors.Is(err, pgx.ErrNoRows) || errors.As(err, &se) {
+		// Gone, or no longer the payer's to unmark: nothing to undo.
+		unmarked, err = false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if unmarked {
+		l := s.chooseLang(ctx, space, webAddr(y.person), "").Tag
+		d := peopleDraft{kind: "text", body: tr(l, "you.pays.share_back", "amount", invoicing.Naira(y.amount)), replyTo: &msg, clientID: "pays-back-" + y.payment.String()}
+		if y.group != nil {
+			_, _, err = s.groupSend(ctx, y.person, y.group.String(), d, nil)
+		} else {
+			_, _, err = s.peopleSend(ctx, y.person, idOf(y.chat).String(), d)
+		}
+		if err != nil {
+			s.warn("you: the line for a share whose payment was sent back", "payment", y.payment, "err", err)
+		}
+	}
+	var tag pgconn.CommandTag
+	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+		var err error
+		tag, err = tx.Exec(ctx, `UPDATE you_pays SET undone_at = now() WHERE payment_id = $1 AND undone_at IS NULL`, y.payment)
+		return err
+	}); err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // youPaysChatWords read "pay my share", "pay my share to @tolu" and "pay
 // order 1234" in the person's Taskiem chat on You (lang.MatchYouPay, in
 // any of the word lists' languages): the share card or order meant is
@@ -1148,7 +1483,7 @@ func (s *Server) youPaysChatWords(ctx context.Context, c *chat, text string) (bo
 	if err != nil {
 		var pr payRefused
 		if errors.As(err, &pr) {
-			return true, c.say(ctx, s, pr.msg)
+			return true, c.say(ctx, s, youPaysSay(c.lang.Tag, pr))
 		}
 		return true, err
 	}
@@ -1157,7 +1492,7 @@ func (s *Server) youPaysChatWords(ctx context.Context, c *chat, text string) (bo
 	x, err := s.youPaysPrepare(ctx, &p, req, 0, "chat", "taskiem")
 	var pr payRefused
 	if errors.As(err, &pr) {
-		return true, c.say(ctx, s, c.t("wa.pay.not", "reason", pr.msg))
+		return true, c.say(ctx, s, c.t("wa.pay.not", "reason", youPaysSay(c.lang.Tag, pr)))
 	}
 	if err != nil {
 		return true, err
@@ -1191,7 +1526,8 @@ func (q youPaysReq) kind() string {
 // person sees them, or a word of it; an @ before it is let go), in a
 // people chat or a group.
 func (s *Server) youShareFor(ctx context.Context, person uuid.UUID, who string) (youPaysReq, error) {
-	who = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(who), "@")))
+	said := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(who), "@"))
+	who = lang.Fold(said)
 	type found struct {
 		chat, group *uuid.UUID
 		message     uuid.UUID
@@ -1206,6 +1542,7 @@ func (s *Server) youShareFor(ctx context.Context, person uuid.UUID, who string) 
 			JOIN people_chats c ON c.id = m.chat_id AND c.person_id = m.person_id
 			WHERE m.person_id = $1 AND m.card_type = 'split' AND NOT m.mine AND m.paid_at IS NULL AND m.deleted_at IS NULL
 			  AND c.request_at IS NULL AND c.peer_id IS NOT NULL AND m.created_at > now() - interval '60 days'
+			  AND NOT EXISTS (SELECT 1 FROM people_blocks b WHERE b.person_id = c.person_id AND b.blocked_id = c.peer_id)
 			ORDER BY m.created_at DESC LIMIT 30`, person)
 		if err != nil {
 			return err
@@ -1225,6 +1562,9 @@ func (s *Server) youShareFor(ctx context.Context, person uuid.UUID, who string) 
 			JOIN group_members gm ON gm.group_id = x.group_id AND gm.person_id = $1 AND gm.left_at IS NULL
 			WHERE x.card_type = 'split' AND x.sender_id IS NOT NULL AND x.sender_id <> $1 AND x.paid_at IS NULL AND x.deleted_at IS NULL
 			  AND x.created_at > now() - interval '60 days'
+			  -- A basket paid by one sends one card per member, each
+			  -- naming (mentioning) its member: only the person's own.
+			  AND (cardinality(x.mentions) = 0 OR $1 = ANY (x.mentions))
 			ORDER BY x.created_at DESC LIMIT 30`, person)
 		if err != nil {
 			return err
@@ -1258,18 +1598,47 @@ func (s *Server) youShareFor(ctx context.Context, person uuid.UUID, who string) 
 		if who != "" && !nameHas(f.name, who) {
 			continue
 		}
+		if f.group != nil {
+			// The card itself says whom it is for: the newest that is the
+			// person's own.
+			mine, err := s.youShareMine(ctx, person, *f.group, f.message)
+			if err != nil {
+				return youPaysReq{}, err
+			}
+			if !mine {
+				continue
+			}
+		}
 		return youPaysReq{Share: &youPaysShare{ChatID: f.chat, GroupID: f.group, MessageID: f.message}}, nil
 	}
 	if who != "" {
-		return youPaysReq{}, refusePay(http.StatusNotFound, "not_found", "No share card from "+who+" is waiting for you to pay.")
+		return youPaysReq{}, refusePays(http.StatusNotFound, "not_found", "you.pays.no_share_from", "name", said)
 	}
-	return youPaysReq{}, refusePay(http.StatusNotFound, "not_found", "No share card is waiting for you to pay.")
+	return youPaysReq{}, refusePays(http.StatusNotFound, "not_found", "you.pays.no_share")
 }
 
-// nameHas says whether a person's name has who: all of it, or one of its
-// words.
+// youShareMine says whether a group's share card is the person's to pay:
+// it names them, or no one.
+func (s *Server) youShareMine(ctx context.Context, person, group, message uuid.UUID) (bool, error) {
+	mine := false
+	err := s.peopleTx(ctx, person, func(tx pgx.Tx) error {
+		m, err := s.groupOneMessageTx(ctx, tx, person, group, message)
+		if err != nil {
+			return err
+		}
+		mine = m.Card != nil && (m.Card.ForID == nil || *m.Card.ForID == person)
+		return nil
+	})
+	if errors.Is(err, errDoorNone) || errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return mine, err
+}
+
+// nameHas says whether a person's name has who (folded: lang.Fold): all
+// of it, or one of its words; tone marks and case let go on both sides.
 func nameHas(name, who string) bool {
-	name = strings.ToLower(name)
+	name, who = lang.Fold(name), lang.Fold(who)
 	if name == who || strings.Contains(name, who) && len(who) >= 3 {
 		return true
 	}
@@ -1281,7 +1650,7 @@ func nameHas(name, who string) bool {
 func (s *Server) youOrderFor(ctx context.Context, person uuid.UUID, ref string) (youPaysReq, error) {
 	ref = strings.ToUpper(strings.Trim(strings.TrimSpace(ref), "#."))
 	if ref == "" {
-		return youPaysReq{}, refusePay(http.StatusBadRequest, "not_found", "Say which order: its number, like \"pay order 7KQ2\".")
+		return youPaysReq{}, refusePays(http.StatusBadRequest, "not_found", "you.pays.which_order")
 	}
 	var list []personOrder
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
@@ -1292,18 +1661,30 @@ func (s *Server) youOrderFor(ctx context.Context, person uuid.UUID, ref string) 
 	if err != nil {
 		return youPaysReq{}, err
 	}
+	// Its whole reference, else the one order whose reference ends with
+	// what was said; two or more: ask which, never pick one.
 	var pick *personOrder
+	var ends []personOrder
 	for i, o := range list {
 		r := strings.ToUpper(o.Reference)
-		if o.Earlier || r != ref && !strings.HasSuffix(r, ref) {
-			continue
-		}
-		if pick == nil || o.Pay && !pick.Pay {
-			pick = &list[i]
+		switch {
+		case o.Earlier:
+		case r == ref:
+			if pick == nil || o.Pay && !pick.Pay {
+				pick = &list[i]
+			}
+		case strings.HasSuffix(r, ref):
+			ends = append(ends, o)
 		}
 	}
-	if pick == nil {
-		return youPaysReq{}, refusePay(http.StatusNotFound, "not_found", "None of your orders is "+ref+".")
+	switch {
+	case pick != nil:
+	case len(ends) == 1:
+		pick = &ends[0]
+	case len(ends) > 1:
+		return youPaysReq{}, refusePays(http.StatusConflict, "which_order", "you.pays.many_orders", "reference", ref, "example", ends[0].Reference)
+	default:
+		return youPaysReq{}, refusePays(http.StatusNotFound, "not_found", "you.pays.no_order", "reference", ref)
 	}
 	return youPaysReq{Order: &youPaysOrder{BusinessID: pick.BusinessID, Reference: pick.Reference}}, nil
 }
@@ -1316,23 +1697,170 @@ func idOf(id *uuid.UUID) uuid.UUID {
 	return *id
 }
 
-// markSharesPayable sets pay_from_wallet on the share cards of n messages
-// (card(i): the card of the i-th, and whether the reader sent it) that
-// the reader's wallet can pay; their wallet is read once, only when there
-// is one.
-func (s *Server) markSharesPayable(ctx context.Context, person uuid.UUID, n int, card func(i int) (*peopleCard, bool)) {
-	ready := -1
-	for i := range n {
-		c, mine := card(i)
-		if !shareWalletPayable(c, mine, person) {
+// youPaysOffer says, for each key ("" for a thing not payable now),
+// whether Pay from my wallet is offered on it: the person's own wallet can
+// pay, and no payment of it from a Taskiem wallet (anyone's) is on its way
+// or paid and not yet counted by its business (taskiem_you_pays_busy), so
+// a stale card or list never offers what preparing would refuse, and what
+// is paid is not paid twice. Their wallet is read once, only when a key
+// is given.
+func (s *Server) youPaysOffer(ctx context.Context, person uuid.UUID, keys []string) []bool {
+	out := make([]bool, len(keys))
+	var ask []string
+	for _, k := range keys {
+		if k != "" {
+			ask = append(ask, k)
+		}
+	}
+	if len(ask) == 0 || !s.youWalletReady(ctx, person) {
+		return out
+	}
+	busy := map[string]bool{}
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT k FROM unnest($1::text[]) k WHERE taskiem_you_pays_busy(k) IS NOT NULL`, ask)
+		if err != nil {
+			return err
+		}
+		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, k := range list {
+			busy[k] = true
+		}
+		return err
+	}); err != nil {
+		s.warn("you: whether paying from the wallet is offered", "err", err)
+		return out
+	}
+	for i, k := range keys {
+		out[i] = k != "" && !busy[k]
+	}
+	return out
+}
+
+// youOrderOffer is youPaysOffer for one of the person's orders as Orders on
+// You lists it (pay: Pay; left: what is left on it).
+func (s *Server) youOrderOffer(ctx context.Context, person, business uuid.UUID, ref string, pay bool, left int64) bool {
+	if !pay {
+		return false
+	}
+	return s.youPaysOffer(ctx, person, []string{youOrderKey(business, ref, left)})[0]
+}
+
+// youOrderLinkOffer is, for an order's pay link (pay: something is due on
+// it; left: what is left on it), whether Pay from my wallet is offered,
+// and whether a payment of it from a Taskiem wallet is on its way or paid
+// and not yet counted (paying: the link's page says so, so it is not paid
+// twice).
+func (s *Server) youOrderLinkOffer(ctx context.Context, person, business uuid.UUID, ref string, pay bool, left int64) (offer, paying bool) {
+	if !pay {
+		return false, false
+	}
+	key := youOrderKey(business, ref, left)
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		state, err := youPaysBusyTx(ctx, tx, key)
+		paying = state != ""
+		return err
+	}); err != nil {
+		s.warn("you: whether an order is being paid from a wallet", "err", err)
+		return false, false
+	}
+	return !paying && s.youWalletReady(ctx, person), paying
+}
+
+// markCardsPayable sets pay_from_wallet on the order, pay link and invoice
+// cards of the person's chat with business (their side only) that their
+// wallet may pay now: a card is a copy kept as it was sent, so what it
+// says is read live instead. An order as Orders on You has it (Pay, what
+// is left on it: personOrdersTx, the person's own and unaudited); an
+// invoice as the business has it (taskiem_you_invoices_payable: sent to
+// them, payable in naira, something due); neither while a payment of it
+// from a Taskiem wallet is on its way or paid and not yet counted.
+func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUID, out []personMessage) {
+	var refs []string
+	var invoices []uuid.UUID
+	for _, m := range out {
+		c := m.Card
+		if c == nil || m.Mine {
 			continue
 		}
-		if ready < 0 {
-			ready = 0
-			if s.youWalletReady(ctx, person) {
-				ready = 1
+		switch c.Type {
+		case "order", "pay":
+			if c.Reference != "" && !slices.Contains(refs, c.Reference) {
+				refs = append(refs, c.Reference)
+			}
+		case "invoice":
+			if id, err := uuid.Parse(c.InvoiceID); err == nil && !slices.Contains(invoices, id) {
+				invoices = append(invoices, id)
 			}
 		}
-		c.PayFromWallet = ready == 1
+	}
+	if len(refs)+len(invoices) == 0 || business == uuid.Nil || !s.youWalletReady(ctx, person) {
+		return
+	}
+	keys := map[string]string{}
+	payable := map[string]bool{}
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		for _, ref := range refs {
+			list, err := s.personOrdersTx(ctx, tx, person, &business, &ref, nil, nil, 1)
+			if err != nil {
+				return err
+			}
+			if len(list) == 1 && list[0].Pay && !list[0].Earlier {
+				keys["order:"+ref] = youOrderKey(business, ref, list[0].DueKobo)
+			}
+		}
+		if len(invoices) == 0 {
+			return nil
+		}
+		rows, err := tx.Query(ctx, `SELECT id FROM taskiem_you_invoices_payable($1, $2)`, business, invoices)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		for _, id := range ids {
+			payable["invoice:"+id.String()] = true
+		}
+		return err
+	}); err != nil {
+		s.warn("you: whether cards are paid from the wallet", "err", err)
+		return
+	}
+	names := make([]string, 0, len(keys))
+	list := make([]string, 0, len(keys))
+	for name, key := range keys {
+		names, list = append(names, name), append(list, key)
+	}
+	for i, offer := range s.youPaysOffer(ctx, person, list) {
+		payable[names[i]] = offer
+	}
+	for i := range out {
+		c := out[i].Card
+		if c == nil || out[i].Mine {
+			continue
+		}
+		switch c.Type {
+		case "order", "pay":
+			c.PayFromWallet = payable["order:"+c.Reference]
+		case "invoice":
+			c.PayFromWallet = payable["invoice:"+c.InvoiceID]
+		}
+	}
+}
+
+// markSharesPayable sets pay_from_wallet on the share cards of n messages
+// (card(i): the card of the i-th, whether the reader sent it, and what it
+// pays, as you_pays keys it) that the reader's wallet can pay, and that no
+// payment from a Taskiem wallet is on its way for or paid (youPaysOffer).
+func (s *Server) markSharesPayable(ctx context.Context, person uuid.UUID, n int, card func(i int) (*peopleCard, bool, string)) {
+	keys := make([]string, n)
+	for i := range n {
+		if c, mine, key := card(i); shareWalletPayable(c, mine, person) {
+			keys[i] = key
+		}
+	}
+	for i, offer := range s.youPaysOffer(ctx, person, keys) {
+		if offer {
+			c, _, _ := card(i)
+			c.PayFromWallet = true
+		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/saved"
@@ -636,11 +637,11 @@ func personAuditTx(ctx context.Context, tx pgx.Tx, person uuid.UUID, action stri
 	return err
 }
 
-// nameWords are a name's words, folded: "ADE, TOLU" and "Tolu Ade" share
-// both.
+// nameWords are a name's words, folded (case and tone marks let go):
+// "ADE, TOLU" and "Tolu Adé" share both.
 func nameWords(name string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	for _, w := range strings.FieldsFunc(lang.Fold(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		if len([]rune(w)) >= 2 {
 			out[w] = true
 		}

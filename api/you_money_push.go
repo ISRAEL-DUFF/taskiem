@@ -47,6 +47,11 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 		if _, err := s.WriteWalletTransfersIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("payments: writing the wallets paid their lines", "err", err)
 		}
+		// A payment of an order, an invoice or a share card claimed and left
+		// with no run (the server stopped meanwhile): given back.
+		if _, err := s.FreeStuckYouPays(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("you: giving back payments claimed with no run", "err", err)
+		}
 		// What a wallet paid (an order, an invoice, a share card), settled.
 		if _, err := s.SettleYouPays(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: settling what wallets paid", "err", err)

@@ -9796,7 +9796,7 @@
       "reviewed": false
     },
     "you.pays.share_line": {
-      "text": "Mo ti san {amount} láti inú wallet Taskiem mi.",
+      "text": "Mo ti san {amount} láti inú àpamọ́wọ́ Taskiem mi.",
       "reviewed": false
     },
     "you.pay.unknown": {
@@ -9811,6 +9811,162 @@
       "text": "Start something",
       "reviewed": false,
       "same": true
+    },
+    "you.pays.not_found": {
+      "text": "Kò sí irú nǹkan bẹ́ẹ̀ tí ẹ ó sanwó fún.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Ẹ san nǹkan kan: order, ìwé owó tàbí káàdì ìpín.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "A ti pa order yìí dé.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "A ti san èyí tán: kò sí ohun tó kù láti san.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "A ti san èyí láti inú àpamọ́wọ́ Taskiem kan: yóò fi hàn pé a ti san án ní kété tí wọ́n bá kà á.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Ìsanwó èyí láti inú àpamọ́wọ́ Taskiem ń lọ lọ́wọ́, tàbí ó ń dúró kí báńkì yẹ̀ ẹ́ wò. Ẹ dúró kí ó parí kí ẹ tó sanwó.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Wọn kò ní àpamọ́wọ́ Taskiem tàbí nọ́ńbà àkáǹtì tí ẹ lè san sí láti inú àpamọ́wọ́ yín. Ẹ sanwó ní ojú-ìwé ìsanwó wọn dípò.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Káàdì ìpín tiyín ni èyí: àwọn yòókù ni yóò san án.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "Ìpín yìí jẹ́ ti ẹlòmíràn nínú ẹgbẹ́ náà.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Olúkúlùkù ń san ìpín tirẹ̀ nínú order yìí: ẹ sanwó láti inú agbọ̀n nínú ìjíròrò tàbí ẹgbẹ́ yín.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "Order yìí ń dúró kí ẹ fọwọ́ sí iye owó tuntun. Ẹ bi wọ́n nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Wọ́n ń gba owó èyí ní ìta app. Ẹ bi wọ́n bí ẹ ó ṣe sanwó.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "Ẹ ó sanwó ní kété tí wọ́n bá gba order yín. Wọn yóò sọ fún yín nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Kò sí ohun tí a ń béèrè lórí order yìí báyìí: wọn yóò sọ ìgbà tí èyí tó kù bá tó.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "Ìwé owó yìí wà ní {currency}: àpamọ́wọ́ yín ń san naira nìkan. Ẹ sanwó ní ojú-ìwé ìwé owó náà.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "A ti fagilé ìwé owó yìí: kò sí ohun tí a ó san.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Ẹ sọ káàdì ìpín tí ẹ fẹ́ san: ìjíròrò tàbí ẹgbẹ́ rẹ̀, àti káàdì náà.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Káàdì ìpín nìkan ni a ń san lọ́nà yìí.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "Ẹ ti dí wọn lọ́nà. Ẹ ṣí wọn sílẹ̀ láti san ìpín wọn.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Ẹ gba ìbéèrè ìfiránṣẹ́ wọn kí ẹ tó san owó fún wọn.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Wọn kò ní àpamọ́wọ́ Taskiem tàbí àkáǹtì báńkì tí ẹ lè san sí láti inú tiyín. Ẹ san owó fún wọn láti inú app báńkì yín pẹ̀lú àkáǹtì tó wà lórí káàdì náà.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "A kò lè san owó fún wọn láti inú àpamọ́wọ́ yín báyìí. Ẹ san owó fún wọn lọ́nà mìíràn.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "Wọ́n ṣẹ̀ṣẹ̀ yí àkáǹtì báńkì wọn padà: ẹ san owó fún wọn lọ́nà mìíràn, tàbí ẹ gbìyànjú lẹ́ẹ̀kan sí i lẹ́yìn {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "{amount} ni báyìí: ẹ wò ó lẹ́ẹ̀kan sí i kí ẹ tó sanwó.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "Èyí kì í ṣe tiyín láti san mọ́: a kò fi nǹkan kan ránṣẹ́.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "Nọ́ńbà àkáǹtì fún èyí ti parí: ẹ tún bẹ̀rẹ̀ láti san án.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "{amount} ni báyìí, kì í ṣe {was}: a kò fi nǹkan kan ránṣẹ́. Ẹ tún bẹ̀rẹ̀ láti san án.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Ibi tí a ti ń san án ti yípadà láti ìgbà tí ẹ wò ó: a kò fi nǹkan kan ránṣẹ́. Ẹ tún bẹ̀rẹ̀ láti san án.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "Kò sí káàdì ìpín láti ọ̀dọ̀ {name} tó ń dúró kí ẹ san án.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "Kò sí káàdì ìpín tó ń dúró kí ẹ san án.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Ẹ sọ order wo: nọ́ńbà rẹ̀, bíi \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "Kò sí ọ̀kan nínú àwọn order yín tó jẹ́ {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Ó ju order kan lọ nínú tiyín tó parí pẹ̀lú {reference}: ẹ sọ nọ́ńbà rẹ̀ lódindi, bíi \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "Ìgbìyànjú ti pọ̀ jù. Ẹ dúró díẹ̀ kí ẹ tún gbìyànjú.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "Iṣẹ́ òwò yìí kò gba ìfiránṣẹ́ láti ọ̀dọ̀ yín.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "Iṣẹ́ òwò yìí ti pa èyí fún báyìí. Ẹ bi wọ́n nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "A fi nọ́ńbà yín ṣe order yìí kí ó tó wà lórí àkáǹtì yín, nítorí náà a kò lè san án níbí. Ẹ bá iṣẹ́ òwò náà sọ̀rọ̀ nípa rẹ̀.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Ìsanwó tí kò dé ọ̀dọ̀ wọn nìkan ni a ń tún gbìyànjú.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "Báńkì dá {amount} tí mo san láti inú àpamọ́wọ́ Taskiem mi padà: a kò tíì san ìpín yìí.",
+      "reviewed": false
     }
   }
 }

@@ -118,7 +118,7 @@ func youPayFitsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) e
 func (s *Server) youPayRoutes(r chi.Router) {
 	// Every route but the list needs the wallet: before it, 409 no_wallet.
 	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYou(false, s.youWalletOpen(h)) }
-	confirm := func(h http.HandlerFunc) http.HandlerFunc { return y(s.youConfirmOnce(s.youPaysFresh(h))) }
+	confirm := func(h http.HandlerFunc) http.HandlerFunc { return y(s.youConfirmOnce(h)) }
 	r.Get("/me/payments", s.asYou(false, s.listPayments))
 	r.Get("/me/payments/banks", y(s.listPayBanks))
 	r.Get("/me/payments/balance", y(s.getPayBalance))
@@ -513,9 +513,13 @@ func (s *Server) walletTransfersInOf(ctx context.Context, payer uuid.UUID) (int,
 	}
 	var list []due
 	var name string
+	var account *string
 	hold := false
 	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, payer).Scan(&name); err != nil {
+		// The payer's name, and their wallet's own account number: the
+		// line's payer, what a refund back would be paid to.
+		if err := tx.QueryRow(ctx, `SELECT t.name, r.account_number FROM tenants t LEFT JOIN receive_money r ON r.tenant_id = t.id WHERE t.id = $1`,
+			payer).Scan(&name, &account); err != nil {
 			return err
 		}
 		var err error
@@ -543,7 +547,7 @@ func (s *Server) walletTransfersInOf(ctx context.Context, payer uuid.UUID) (int,
 			// recorded: its line waits a moment, to be counted as written.
 			continue
 		}
-		outcome, err := s.walletTransferIn(ctx, payer, name, d.id, d.to, d.amount, d.at)
+		outcome, err := s.walletTransferIn(ctx, payer, name, deref(account), d.id, d.to, d.amount, d.at)
 		if err != nil {
 			s.warn("payments: the wallet paid, its own line; tried again later", "payer", payer, "err", err)
 			wait := walletTransferEvery << min(d.tries, 13)
@@ -575,7 +579,7 @@ func (s *Server) walletTransfersInOf(ctx context.Context, payer uuid.UUID) (int,
 // walletTransferIn writes one transfer's line in the money log of the
 // wallet paid: "written" (or found there already), or "dropped" when no
 // tenant that is not deleted holds the wallet.
-func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, id, wallet string, amount int64, at time.Time) (string, error) {
+func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, account, id, wallet string, amount int64, at time.Time) (string, error) {
 	var to *uuid.UUID
 	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT taskiem_wallet_tenant($1)`, wallet).Scan(&to)
@@ -593,7 +597,7 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, id
 		}
 		return "dropped", nil
 	}
-	e := moneylog.WalletTransferIn(runtime.WalletTransferChannel, id, amount, name, &at)
+	e := moneylog.WalletTransferIn(runtime.WalletTransferChannel, id, amount, name, account, &at)
 	// An order or invoice paid from a wallet on You: counted with its line.
 	pays, err := s.youPaysOnLine(ctx, payer, id)
 	if err != nil {
