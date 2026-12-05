@@ -444,6 +444,8 @@ async function youSettingsStandIns(page: Page) {
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: false, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
   await page.route("**/v1/me/fingerprint", (r) => r.fulfill(json({ devices: [], one_kobo: 50_000_000, day_kobo: 100_000_000, left_today_kobo: 100_000_000, proofs: [] })));
+  // Your bank account's banks: none here, so the account is typed.
+  await page.route("**/v1/me/wallet/banks", (r) => r.fulfill(json({ banks: [] })));
 }
 
 // The step before a business opens for someone new to the apps with no

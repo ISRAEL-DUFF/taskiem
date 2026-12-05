@@ -132,7 +132,7 @@ function YouTaskiem() {
   return (
     <TaskiemLiveProvider url="/v1/me/taskiem-chat/stream">
       <h1 className="sr-only">Taskiem</h1>
-      <TaskiemPane you onBack={() => nav("/you")} />
+      <TaskiemPane you onBack={() => nav("/you")} onStart={() => nav("/you/start")} />
     </TaskiemLiveProvider>
   );
 }

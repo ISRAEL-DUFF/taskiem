@@ -4,7 +4,7 @@ import { parsePayrollCard } from "../lib/payrollrun";
 import { PayslipChatCard } from "./Payslip";
 import { parsePayslipCard } from "../lib/payslip";
 import { useSavedPicks } from "./SavedPicks";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
 import { useChatTools } from "../lib/useChatTools";
@@ -168,15 +168,17 @@ const startsRun = (
 export function TaskiemPane({
   onBack,
   you = false,
+  onStart,
 }: {
   onBack: () => void;
+  /** You's Start something, for the button a business's words are answered with. */
+  onStart?: () => void;
   /** You's own Taskiem chat (personal-money.md §5): the person's money,
    * bills and saved things, nothing of a business. Its addresses are the
    * /v1/me/ ones (lib/youMoney.ts). */
   you?: boolean;
 }) {
   const [messages, setMessages] = useState<TaskiemMessage[]>();
-  const navigate = useNavigate();
   const [error, setError] = useState<unknown>();
   // "@" a linked business, "#" an item of a supplier's price list.
   const convs = useLoad(
@@ -507,7 +509,7 @@ export function TaskiemPane({
   /** Shown at once with a clock, then what the server says. */
   const say = (body: { text?: string; reply?: string }) => {
     // Start something, offered for a business's words on You: its page.
-    if (you && body.reply === "you:start") return void navigate("/you/start");
+    if (you && body.reply === "you:start" && onStart) return onStart();
     const mine: TaskiemMessage | undefined = body.text
       ? {
           id: `local-${++localN.current}`,
