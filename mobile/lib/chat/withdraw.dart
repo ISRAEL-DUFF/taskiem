@@ -65,11 +65,21 @@ Future<bool> openWithdraw(BuildContext context, Auth auth, ReceiveMoney r, {int?
   return done == true;
 }
 
-/// Withdraw: to the saved account, how much (All of it), Continue.
+/// Where a withdrawal on You goes (personal-money.md §6: Your bank account
+/// only) and what the wallet's tier allows, in words.
+typedef YouWithdrawTo = ({String name, String bank, String number, String? limits});
+
+/// Withdraw on You (personal-money.md §7): the person's own bank account,
+/// Change opening Your bank account, Continue its own confirming page.
+typedef YouWithdraw = ({YouWithdrawTo to, Future<YouWithdrawTo?> Function(BuildContext context) change, Widget Function(YouWithdrawTo to, int amountKobo) confirm});
+
+/// Withdraw: to the saved account, how much (All of it), Continue. On You
+/// ([you]), to the person's own bank account, with no approval.
 class WithdrawPage extends StatefulWidget {
-  const WithdrawPage({super.key, required this.auth, required this.setting, this.available});
+  const WithdrawPage({super.key, required this.auth, this.setting, this.available, this.you}) : assert(setting != null || you != null);
   final Auth auth;
-  final ReceiveMoney setting;
+  final ReceiveMoney? setting;
+  final YouWithdraw? you;
 
   /// What the wallet holds, in kobo, when known.
   final int? available;
@@ -79,7 +89,8 @@ class WithdrawPage extends StatefulWidget {
 }
 
 class _WithdrawPageState extends State<WithdrawPage> {
-  late ReceiveMoney _r = widget.setting;
+  late ReceiveMoney? _r = widget.setting;
+  late YouWithdrawTo? _you = widget.you?.to;
   final _amount = TextEditingController();
 
   @override
@@ -106,12 +117,19 @@ class _WithdrawPageState extends State<WithdrawPage> {
   }
 
   Future<void> _change() async {
-    final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: _r));
+    final you = widget.you;
+    if (you != null) {
+      final to = await you.change(context);
+      if (to != null && mounted) setState(() => _you = to);
+      return;
+    }
+    final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: _r!));
     if (saved != null && mounted) setState(() => _r = saved);
   }
 
   Future<void> _continue() async {
-    final done = await openPay<bool>(context, (_) => WithdrawConfirmPage(auth: widget.auth, setting: _r, amountKobo: _kobo!));
+    final you = widget.you;
+    final done = await openPay<bool>(context, (_) => you != null ? you.confirm(_you!, _kobo!) : WithdrawConfirmPage(auth: widget.auth, setting: _r!, amountKobo: _kobo!));
     if (done == true && mounted) Navigator.of(context).pop(true);
   }
 
@@ -119,10 +137,12 @@ class _WithdrawPageState extends State<WithdrawPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final to = _r.withdrawTo!;
+    final you = _you;
+    final r = _r;
+    final to = you != null ? (accountName: you.name, bankName: you.bank as String?, accountNumber: you.number) : (accountName: r!.withdrawTo!.accountName, bankName: r.withdrawTo!.bankName, accountNumber: r.withdrawTo!.accountNumber);
     final problem = _problem;
     final a = widget.available;
-    final two = _r.twoApproversAboveKobo;
+    final two = r?.twoApproversAboveKobo ?? 0;
     return TkPageScreen(
       title: 'Withdraw',
       backLabel: 'Back to Wallet',
@@ -157,7 +177,8 @@ class _WithdrawPageState extends State<WithdrawPage> {
                     ),
                   ),
                 ),
-                if (_isOwner(widget.auth)) TkTextButton(label: 'Change', semantics: 'Change the withdrawal account', onTap: _change),
+                if (you != null) TkTextButton(label: 'Change', semantics: 'Change your bank account', onTap: _change)
+                else if (_isOwner(widget.auth)) TkTextButton(label: 'Change', semantics: 'Change the withdrawal account', onTap: _change),
               ],
             ),
           ),
@@ -181,7 +202,11 @@ class _WithdrawPageState extends State<WithdrawPage> {
         ),
         if (problem != null && problem.isNotEmpty) Text(problem, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
         Text(
-          two > 0 ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.' : 'An owner approves each withdrawal before it goes.',
+          you != null
+              ? ['It goes only to your own bank account. The bank’s fee comes on top.', ?you.limits].join(' ')
+              : two > 0
+              ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.'
+              : 'An owner approves each withdrawal before it goes.',
           style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
         ),
       ],

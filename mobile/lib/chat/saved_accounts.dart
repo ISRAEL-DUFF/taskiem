@@ -883,8 +883,12 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
 /// email and the director's BVN, sent once to the partner bank; Taskiem
 /// does not keep the BVN. Pops true when it is open.
 class OpenWalletSheet extends StatefulWidget {
-  const OpenWalletSheet({super.key, required this.auth});
+  const OpenWalletSheet({super.key, required this.auth, this.why = const {}});
   final Auth auth;
+
+  /// On You (`auth.you`, personal-money.md §6): the person's own wallet, with
+  /// their email and BVN, and why each is asked (GET /v1/me/wallet's `why`).
+  final Map<String, dynamic> why;
 
   @override
   State<OpenWalletSheet> createState() => _OpenWalletSheetState();
@@ -906,10 +910,15 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
   Future<void> _open() async {
     final email = _email.text.trim();
     final bvn = _bvn.text.replaceAll(RegExp(r'\D'), '');
-    if (!email.contains('@') || bvn.length != 11) return setState(() => _error = 'Give your business email and the director’s 11-digit BVN.');
+    final you = widget.auth.isYou;
+    if (!email.contains('@') || bvn.length != 11) return setState(() => _error = you ? 'Give your email and your 11-digit BVN.' : 'Give your business email and the director’s 11-digit BVN.');
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'business_email': email, 'bvn': bvn});
+      if (you) {
+        await widget.auth.api.openYouWallet(body: OpenYouWalletRequest(email: email, bvn: bvn));
+      } else {
+        await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'business_email': email, 'bvn': bvn});
+      }
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
@@ -919,28 +928,36 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
+    final you = widget.auth.isYou;
+    String? why(String k) => widget.why[k] is String ? widget.why[k] as String : null;
     return TkFormSheet(
-      title: 'Open a Taskiem wallet',
-      crumb: 'Saved',
+      title: you ? 'Open your wallet' : 'Open a Taskiem wallet',
+      crumb: you ? 'Wallet' : 'Saved',
       action: _busy ? 'Opening…' : 'Open my wallet',
       onAction: _busy ? null : _open,
       children: [
-        TkCallout(
-          leading: TkSquare('b-bank', color: look.lime),
-          title: 'An account number of your own',
-          sub: 'Customers pay into it, and the bank’s name for each account you save is checked through it.',
-          color: look.lime,
-          subLines: 3,
-        ),
+        if (!you)
+          TkCallout(
+            leading: TkSquare('b-bank', color: look.lime),
+            title: 'An account number of your own',
+            sub: 'Customers pay into it, and the bank’s name for each account you save is checked through it.',
+            color: look.lime,
+            subLines: 3,
+          ),
         TkFormGroup(
-          children: [
-            TkKitField(label: 'Your business email', child: TkTextBox(controller: _email, plain: true)),
-            TkKitField(
-              label: 'The director’s BVN',
-              hint: '11 digits, sent once to the partner bank to open the account. Taskiem does not keep it.',
-              child: TkTextBox(controller: _bvn, digits: 11),
-            ),
-          ],
+          children: you
+              ? [
+                  TkKitField(label: 'Your email', hint: why('email'), child: TkTextBox(key: const ValueKey('wallet-email'), controller: _email, plain: true)),
+                  TkKitField(label: 'Your BVN', hint: why('bvn') ?? '11 digits, sent once to the bank. Taskiem does not keep it.', child: TkTextBox(key: const ValueKey('wallet-bvn'), controller: _bvn, digits: 11)),
+                ]
+              : [
+                  TkKitField(label: 'Your business email', child: TkTextBox(controller: _email, plain: true)),
+                  TkKitField(
+                    label: 'The director’s BVN',
+                    hint: '11 digits, sent once to the partner bank to open the account. Taskiem does not keep it.',
+                    child: TkTextBox(controller: _bvn, digits: 11),
+                  ),
+                ],
         ),
         if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],

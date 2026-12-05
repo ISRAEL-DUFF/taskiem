@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart' show TkIcon;
@@ -455,6 +456,16 @@ class _BuyBillPageState extends State<BuyBillPage> {
     return null;
   }
 
+  /// On You a purchase is asked with its Idempotency-Key (personal-money.md
+  /// §5): a retry buys it once.
+  final _key = RequestKey();
+  Future<Payment> _post(CreateBillPurchaseRequest b) async {
+    if (!widget.auth.isYou) return (await widget.auth.api.createBillPurchase(body: b)).payment;
+    final p = (await widget.auth.api.youCreateBillPurchase(body: YouCreateBillPurchaseRequest.fromJson(b.toJson()), idempotencyKey: _key.of(b.toJson()))).payment;
+    _key.done();
+    return p;
+  }
+
   CreateBillPurchaseRequest _body() => CreateBillPurchaseRequest(
     category: _cat,
     billerId: _biller?.id,
@@ -474,7 +485,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
     try {
       for (var tries = 0; tries < 3; tries++) {
         try {
-          final p = (await widget.auth.api.createBillPurchase(body: _body())).payment;
+          final p = await _post(_body());
           if (mounted) setState(() => _payment = p);
           return;
         } on ApiError catch (e) {

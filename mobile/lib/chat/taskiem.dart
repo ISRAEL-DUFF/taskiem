@@ -414,6 +414,13 @@ class TaskiemData extends ChangeNotifier {
   /// Said: shown at once with a clock, then what the server says. A
   /// button's choice is its id, with its title as the words.
   Future<void> say({String? text, String? reply}) async {
+    // On You, a business's command is answered with a Start something
+    // button (personal-money.md, phase 2): it opens Start something here.
+    final start = onStartSomething;
+    if (reply == 'you:start' && start != null) {
+      start();
+      return;
+    }
     final words = text?.trim() ?? '';
     TaskiemLine? mine;
     if (words.isNotEmpty) {
@@ -451,8 +458,17 @@ class TaskiemData extends ChangeNotifier {
     if (reply == null && !_giveBack.isClosed) _giveBack.add(mine.m.text);
   }
 
+  /// On You: Start something opens (the chat's `you:start` button).
+  VoidCallback? onStartSomething;
+
   /// A voice note or a photo: read as one sent on WhatsApp.
   Future<void> sendFile(PickedFile f, String caption) async {
+    if (chats.auth.isYou) {
+      // Not read in the Taskiem chat on You yet (personal-money.md, phase 2).
+      error = 'Photos and voice notes are not read here yet. Write it instead.';
+      _changed();
+      return;
+    }
     busy = true;
     error = null;
     _changed();

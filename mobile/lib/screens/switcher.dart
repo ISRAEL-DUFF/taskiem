@@ -28,6 +28,11 @@ String lockWords(Object? lock) => switch (lock) {
       _ => '',
     };
 
+/// The businesses a person is shown: never their own money space (a
+/// tenant of kind `personal`, personal-money.md §4), which the server does
+/// not list either.
+List<BusinessEntry> businessesOnly(List<BusinessEntry>? all) => [for (final b in all ?? const <BusinessEntry>[]) if (b.kind != 'personal') b];
+
 /// The line under a business in the switcher.
 String businessLine(BusinessEntry b) {
   if (b.current == true) return b.kind == 'workflows' ? 'Workflows · open now' : 'Open now';
@@ -65,7 +70,7 @@ class SwitcherSheet extends StatefulWidget {
 }
 
 class _SwitcherSheetState extends State<SwitcherSheet> {
-  late List<BusinessEntry>? _list = widget.businesses ?? widget.auth.me?.businesses;
+  late List<BusinessEntry>? _list = (widget.businesses ?? widget.auth.me?.businesses) == null ? null : businessesOnly(widget.businesses ?? widget.auth.me?.businesses);
   bool _busy = false;
   String? _error;
 
@@ -85,7 +90,7 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
   Future<void> _load() async {
     try {
       final r = await widget.auth.api.listBusinesses();
-      if (mounted) setState(() => _list = r.businesses);
+      if (mounted) setState(() => _list = businessesOnly(r.businesses));
     } on Object {
       // What /v1/me said stands.
     }

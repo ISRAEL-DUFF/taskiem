@@ -20,6 +20,7 @@ import 'package:share_plus/share_plus.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
 import '../kit/icon.dart' show TkIcon;
@@ -491,6 +492,9 @@ class PaySheet extends StatefulWidget {
 }
 
 class _PaySheetState extends State<PaySheet> {
+  /// The payment's Idempotency-Key on You.
+  final _key = RequestKey();
+
   late final List<ChatField> _fields = widget.action.fields ?? const [];
   late final Map<String, TextEditingController> _boxes = {
     for (final f in _fields)
@@ -803,14 +807,24 @@ class _PaySheetState extends State<PaySheet> {
       where: widget.where,
       orderReference: widget.orderReference,
     );
+    // On You (personal-money.md §5) a payment is the person's own, asked
+    // with its Idempotency-Key: a retry makes it once.
+    Future<Payment> post(CreatePaymentRequest b) async {
+      if (!widget.auth.isYou) return (await widget.auth.api.createPayment(body: b)).payment;
+      final p = (await widget.auth.api.youCreatePayment(body: YouCreatePaymentRequest.fromJson(b.toJson()), idempotencyKey: _key.of(b.toJson()))).payment;
+      _key.done();
+      return p;
+    }
+
+    if (widget.auth.isYou) mine = true;
     Future<Payment> create() async {
       try {
-        return (await widget.auth.api.createPayment(body: body(mine: mine))).payment;
+        return await post(body(mine: mine));
       } on ApiError catch (e) {
         // An owner's own saved account is paid by its name too.
         if (mine || e.body['code'] != 'no_payee' || payee == null) rethrow;
         try {
-          final p = (await widget.auth.api.createPayment(body: body(mine: true))).payment;
+          final p = await post(body(mine: true));
           mine = true;
           return p;
         } on ApiError catch (own) {
@@ -1168,7 +1182,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     try {
       final r = await saveOrGroup(
         context,
-        SavedApi(_auth, false),
+        SavedApi(_auth, _auth.isYou),
         SavedObjectIn(kind: 'bank_account', name: name, title: paymentName(p), bankName: widget.saveBank ?? p.bankName, accountNumber: number),
       );
       // Grouped under a name taken: the toast said where it went.
@@ -1538,6 +1552,13 @@ class _PaymentSheetState extends State<PaymentSheet> {
         top,
         // A prepaid meter's token, to type into the meter: first.
         if (token.isNotEmpty) BillToken(token: token, units: p.bill!.units is String ? p.bill!.units as String : null),
+        // The receipt carries the token (bills-airtime.md, settled 5
+        // December 2026): said before it is shared.
+        if (token.isNotEmpty && paid)
+          Text(
+            'The receipt shows the token: anyone holding it can load it on meter ${p.account}.',
+            style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted),
+          ),
         details,
         ..._c.parts(context),
       ],
