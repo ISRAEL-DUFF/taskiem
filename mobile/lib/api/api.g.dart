@@ -2579,6 +2579,242 @@ class TaskiemApi {
     final j = await _t.send('POST', '/v1/receive-money/withdraw', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
     return Withdrawal.fromJson(j as Map<String, dynamic>);
   }
+
+  /// Your own Taskiem wallet (`GET /v1/me/wallet`)
+  Future<YouWallet> getYouWallet() async {
+    final j = await _t.send('GET', '/v1/me/wallet');
+    return YouWallet.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Open your own Taskiem wallet (`POST /v1/me/wallet`)
+  Future<YouWallet> openYouWallet({required OpenYouWalletRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/wallet', body: body.toJson());
+    return YouWallet.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The banks Your bank account can be at (`GET /v1/me/wallet/banks`)
+  Future<YouWalletBanksResponse> youWalletBanks() async {
+    final j = await _t.send('GET', '/v1/me/wallet/banks');
+    return YouWalletBanksResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A passkey challenge to confirm a step-up on You (`POST /v1/me/wallet/step-up/options`)
+  Future<Map<String, dynamic>> youStepUpOptions({required YouStepUpOptionsRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/wallet/step-up/options', body: body.toJson());
+    return j as Map<String, dynamic>;
+  }
+
+  /// Withdraw from your wallet to your bank account (`POST /v1/me/wallet/withdraw`)
+  Future<YouWithdrawal> youWithdraw({required YouWithdrawRequest body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/me/wallet/withdraw', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return YouWithdrawal.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A fingerprint challenge for one withdrawal (`POST /v1/me/wallet/withdraw/fingerprint`)
+  Future<YouWithdrawFingerprintResponse> youWithdrawFingerprint({required YouWithdrawFingerprintRequest body, required String idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/me/wallet/withdraw/fingerprint', body: body.toJson(), headers: {'Idempotency-Key': idempotencyKey});
+    return YouWithdrawFingerprintResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One withdrawal from your wallet, and how it stands (`GET /v1/me/wallet/withdrawals/{run}`)
+  Future<YouWithdrawalState> getYouWithdrawal({required String run}) async {
+    final j = await _t.send('GET', '/v1/me/wallet/withdrawals/${Uri.encodeComponent(run)}');
+    return YouWithdrawalState.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Your wallet's movements, newest first (`GET /v1/me/transactions`)
+  Future<YouTransactionsResponse> youTransactions({String? limit, String? direction, String? from, String? to, String? status, String? q, String? cursor, String? movements}) async {
+    final j = await _t.send('GET', '/v1/me/transactions', query: {'limit': ?limit, 'direction': ?direction, 'from': ?from, 'to': ?to, 'status': ?status, 'q': ?q, 'cursor': ?cursor, 'movements': ?movements});
+    return YouTransactionsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One movement of your wallet (`GET /v1/me/transactions/{id}`)
+  Future<YouTransactionResponse> youTransaction({required String id, String? reveal}) async {
+    final j = await _t.send('GET', '/v1/me/transactions/${Uri.encodeComponent(id)}', query: {'reveal': ?reveal});
+    return YouTransactionResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Your wallet's statement, PDF or CSV (`GET /v1/me/statement`)
+  Future<void> youStatement({String? format, String? from, String? to, String? month, String? direction, String? status, String? q}) async {
+    await _t.send('GET', '/v1/me/statement', query: {'format': ?format, 'from': ?from, 'to': ?to, 'month': ?month, 'direction': ?direction, 'status': ?status, 'q': ?q});
+  }
+
+  /// Your own daily limit (`GET /v1/me/pay-limit`)
+  Future<YouPayLimit> getYouPayLimit() async {
+    final j = await _t.send('GET', '/v1/me/pay-limit');
+    return YouPayLimit.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Set your own daily limit (`PUT /v1/me/pay-limit`)
+  Future<YouPayLimit> putYouPayLimit({required PutYouPayLimitRequest body}) async {
+    final j = await _t.send('PUT', '/v1/me/pay-limit', body: body.toJson());
+    return YouPayLimit.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Payments to people, the newest first (`GET /v1/me/payments`)
+  Future<YouListPaymentsResponse> youListPayments({String? status}) async {
+    final j = await _t.send('GET', '/v1/me/payments', query: {'status': ?status});
+    return YouListPaymentsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Prepare a payment (`POST /v1/me/payments`)
+  Future<YouCreatePaymentResponse> youCreatePayment({required YouCreatePaymentRequest body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/me/payments', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return YouCreatePaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One payment (`GET /v1/me/payments/{id}`)
+  Future<YouGetPaymentResponse> youGetPayment({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/payments/${Uri.encodeComponent(id)}');
+    return YouGetPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Send a prepared payment, with a passkey or the person's PIN (`POST /v1/me/payments/{id}/confirm`)
+  Future<YouConfirmPaymentResponse> youConfirmPayment({required YouConfirmPaymentRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/confirm', body: body.toJson());
+    return YouConfirmPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The words for this phone's fingerprint key to sign, to send a payment (`POST /v1/me/payments/{id}/fingerprint`)
+  Future<YouFingerprintChallengeResponse> youFingerprintChallenge({required YouFingerprintChallengeRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/fingerprint', body: body.toJson());
+    return YouFingerprintChallengeResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Send a prepared payment with the phone's fingerprint (`POST /v1/me/payments/{id}/fingerprint/confirm`)
+  Future<YouConfirmPaymentFingerprintResponse> youConfirmPaymentFingerprint({required YouConfirmPaymentFingerprintRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/fingerprint/confirm', body: body.toJson());
+    return YouConfirmPaymentFingerprintResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Let a payment not sent yet go (`POST /v1/me/payments/{id}/cancel`)
+  Future<YouCancelPaymentResponse> youCancelPayment({required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/cancel');
+    return YouCancelPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Try a payment again (`POST /v1/me/payments/{id}/again`)
+  Future<YouPayAgainResponse> youPayAgain({required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/again');
+    return YouPayAgainResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The accounts a payment to a Smarto could go to (`GET /v1/me/payments/{id}/choices`)
+  Future<YouPaymentChoicesResponse> youPaymentChoices({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/payments/${Uri.encodeComponent(id)}/choices');
+    return YouPaymentChoicesResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Pay another account of the Smarto instead (`POST /v1/me/payments/{id}/change`)
+  Future<YouChangePaymentPartResponse> youChangePaymentPart({required YouChangePaymentPartRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/change', body: body.toJson());
+    return YouChangePaymentPartResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A paid payment's receipt (`GET /v1/me/payments/{id}/receipt`)
+  Future<YouPaymentReceiptResponse> youPaymentReceipt({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/payments/${Uri.encodeComponent(id)}/receipt');
+    return YouPaymentReceiptResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A paid payment's receipt, as a PDF (`GET /v1/me/payments/{id}/receipt/pdf`)
+  Future<void> youPaymentReceiptPDF({required String id}) async {
+    await _t.send('GET', '/v1/me/payments/${Uri.encodeComponent(id)}/receipt/pdf');
+  }
+
+  /// Send a paid payment's receipt back into a chat (`POST /v1/me/payments/{id}/share`)
+  Future<YouSharePaymentReceiptResponse> youSharePaymentReceipt({required YouSharePaymentReceiptRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/share', body: body.toJson());
+    return YouSharePaymentReceiptResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The banks to pay an account number at, the likely ones first (`GET /v1/me/payments/banks`)
+  Future<YouPayBanksResponse> youPayBanks({String? account}) async {
+    final j = await _t.send('GET', '/v1/me/payments/banks', query: {'account': ?account});
+    return YouPayBanksResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// What people are paid from (`GET /v1/me/payments/balance`)
+  Future<YouPayBalanceResponse> youPayBalance() async {
+    final j = await _t.send('GET', '/v1/me/payments/balance');
+    return YouPayBalanceResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Check the likely banks for an account number (`POST /v1/me/payments/name-check`)
+  Future<YouPayNameCheckResponse> youPayNameCheck({required YouPayNameCheckRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/payments/name-check', body: body.toJson());
+    return YouPayNameCheckResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// What a message says to pay (`POST /v1/me/payments/read`)
+  Future<YouReadPaymentResponse> youReadPayment({required YouReadPaymentRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/payments/read', body: body.toJson());
+    return YouReadPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Who sells airtime, data, electricity or TV (`GET /v1/me/bills/billers`)
+  Future<YouBillBillersResponse> youBillBillers({String? category}) async {
+    final j = await _t.send('GET', '/v1/me/bills/billers', query: {'category': ?category});
+    return YouBillBillersResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A biller's data plans or bouquets (`GET /v1/me/bills/billers/{id}/products`)
+  Future<YouBillProductsResponse> youBillProducts({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/bills/billers/${Uri.encodeComponent(id)}/products');
+    return YouBillProductsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Check a phone, meter or smartcard with its biller (`POST /v1/me/bills/validate`)
+  Future<YouValidateBillResponse> youValidateBill({required YouValidateBillRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/bills/validate', body: body.toJson());
+    return YouValidateBillResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Prepare a purchase of airtime, data, electricity or TV (`POST /v1/me/bills/purchases`)
+  Future<YouCreateBillPurchaseResponse> youCreateBillPurchase({required YouCreateBillPurchaseRequest body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/me/bills/purchases', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return YouCreateBillPurchaseResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Your conversation with Taskiem (`GET /v1/me/taskiem-chat`)
+  Future<TaskiemChat> youTaskiemChat({String? before, String? after}) async {
+    final j = await _t.send('GET', '/v1/me/taskiem-chat', query: {'before': ?before, 'after': ?after});
+    return TaskiemChat.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say something to Taskiem on the web (`POST /v1/me/taskiem-chat`)
+  Future<TaskiemChat> youTaskiemSay({required YouTaskiemSayRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/taskiem-chat', body: body.toJson());
+    return TaskiemChat.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Close a menu in the Taskiem chat (`POST /v1/me/taskiem-chat/menus/{id}/close`)
+  Future<void> youCloseMenu({required YouCloseMenuRequest body, required String id}) async {
+    await _t.send('POST', '/v1/me/taskiem-chat/menus/${Uri.encodeComponent(id)}/close', body: body.toJson());
+  }
+
+  /// What the person can do from the Taskiem chat (`GET /v1/me/chat/actions`)
+  Future<YouChatActionsResponse> youChatActions() async {
+    final j = await _t.send('GET', '/v1/me/chat/actions');
+    return YouChatActionsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Do an action from a menu outside the Taskiem chat (`POST /v1/me/chat/actions/{id}/run`)
+  Future<YouRunChatActionResponse> youRunChatAction({required YouRunChatActionRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/chat/actions/${Uri.encodeComponent(id)}/run', body: body.toJson());
+    return YouRunChatActionResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The choices an action's form offers (`GET /v1/me/chat/actions/{id}/choices`)
+  Future<YouChatActionChoicesResponse> youChatActionChoices({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/chat/actions/${Uri.encodeComponent(id)}/choices');
+    return YouChatActionChoicesResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Stream the changes in your conversations (`GET /v1/me/taskiem-chat/stream`)
+  Future<void> youTaskiemStream({String? lastEventId}) async {
+    await _t.send('GET', '/v1/me/taskiem-chat/stream', headers: {'Last-Event-ID': ?lastEventId});
+  }
 }
 
 class AppConfig {
@@ -24973,5 +25209,1334 @@ class Withdrawal {
         'request_id': requestId,
         'run_id': runId,
         'workflow_id': workflowId,
+      };
+}
+
+class YouWallet {
+  const YouWallet({required this.asks, required this.available, this.finish, this.payLimitKobo, this.wallet, required this.why, this.withdrawTo});
+
+  /// What opening asks for (email, bvn); empty once open.
+  final List<String> asks;
+  /// Taskiem can open wallets here now.
+  final bool available;
+  /// The wallet is open but the bank has not given it its account number yet;
+  /// POST /v1/me/wallet, with no body, asks again (the email and BVN are not
+  /// asked again).
+  final bool? finish;
+  final Object? payLimitKobo;
+  final Object? wallet;
+  final Map<String, dynamic> why;
+  final Object? withdrawTo;
+
+  factory YouWallet.fromJson(Map<String, dynamic> j) => YouWallet(
+        asks: (j['asks'] as List).map((e) => e as String).toList(),
+        available: j['available'] as bool,
+        finish: j['finish'] == null ? null : j['finish'] as bool,
+        payLimitKobo: j['pay_limit_kobo'],
+        wallet: j['wallet'],
+        why: j['why'] as Map<String, dynamic>,
+        withdrawTo: j['withdraw_to'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'asks': asks.map((e) => e).toList(),
+        'available': available,
+        'finish': ?finish,
+        'pay_limit_kobo': ?payLimitKobo,
+        'wallet': ?wallet,
+        'why': why,
+        'withdraw_to': ?withdrawTo,
+      };
+}
+
+class OpenYouWalletRequest {
+  const OpenYouWalletRequest({this.bvn, this.email});
+
+  /// Eleven digits
+  final String? bvn;
+  final String? email;
+
+  factory OpenYouWalletRequest.fromJson(Map<String, dynamic> j) => OpenYouWalletRequest(
+        bvn: j['bvn'] == null ? null : j['bvn'] as String,
+        email: j['email'] == null ? null : j['email'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bvn': ?bvn,
+        'email': ?email,
+      };
+}
+
+class YouWalletBanksResponse {
+  const YouWalletBanksResponse({required this.banks});
+
+  final List<YouWalletBanksResponseBanksItem> banks;
+
+  factory YouWalletBanksResponse.fromJson(Map<String, dynamic> j) => YouWalletBanksResponse(
+        banks: (j['banks'] as List).map((e) => YouWalletBanksResponseBanksItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'banks': banks.map((e) => e.toJson()).toList(),
+      };
+}
+
+class YouWalletBanksResponseBanksItem {
+  const YouWalletBanksResponseBanksItem({this.code, this.name});
+
+  final String? code;
+  final String? name;
+
+  factory YouWalletBanksResponseBanksItem.fromJson(Map<String, dynamic> j) => YouWalletBanksResponseBanksItem(
+        code: j['code'] == null ? null : j['code'] as String,
+        name: j['name'] == null ? null : j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': ?code,
+        'name': ?name,
+      };
+}
+
+class YouStepUpOptionsRequest {
+  const YouStepUpOptionsRequest({this.operation, this.target});
+
+  final String? operation;
+  /// For money.pay, `payment:<id>`
+  final String? target;
+
+  factory YouStepUpOptionsRequest.fromJson(Map<String, dynamic> j) => YouStepUpOptionsRequest(
+        operation: j['operation'] == null ? null : j['operation'] as String,
+        target: j['target'] == null ? null : j['target'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'operation': ?operation,
+        'target': ?target,
+      };
+}
+
+class YouWithdrawRequest {
+  const YouWithdrawRequest({required this.amountKobo, this.fingerprint, this.passkey, this.pin, this.totp});
+
+  final int amountKobo;
+  /// The phone's signature of the challenge POST
+  /// /v1/me/wallet/withdraw/fingerprint gave for this withdrawal (the same
+  /// Idempotency-Key and amount), within the fingerprint's caps: ₦500,000 a
+  /// time and ₦1,000,000 a day, counted with its payments in every business
+  /// (403 `fingerprint_limit`). 403 `fingerprint_expired` for a challenge not
+  /// this withdrawal's (or used, or old), `fingerprint_wrong` for a signature
+  /// that does not check; 400 `fingerprint` for one missing a part.
+  final YouWithdrawRequestFingerprint? fingerprint;
+  /// A passkey assertion for a challenge asked for you.withdraw
+  final Map<String, dynamic>? passkey;
+  /// The person's PIN, typed in the app's own pad
+  final String? pin;
+  /// Refused on You (400 pin_or_passkey)
+  final String? totp;
+
+  factory YouWithdrawRequest.fromJson(Map<String, dynamic> j) => YouWithdrawRequest(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        fingerprint: j['fingerprint'] == null ? null : YouWithdrawRequestFingerprint.fromJson(j['fingerprint'] as Map<String, dynamic>),
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'fingerprint': ?fingerprint?.toJson(),
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'totp': ?totp,
+      };
+}
+
+/// The phone's signature of the challenge POST
+/// /v1/me/wallet/withdraw/fingerprint gave for this withdrawal (the same
+/// Idempotency-Key and amount), within the fingerprint's caps: ₦500,000 a
+/// time and ₦1,000,000 a day, counted with its payments in every business
+/// (403 `fingerprint_limit`). 403 `fingerprint_expired` for a challenge not
+/// this withdrawal's (or used, or old), `fingerprint_wrong` for a signature
+/// that does not check; 400 `fingerprint` for one missing a part.
+class YouWithdrawRequestFingerprint {
+  const YouWithdrawRequestFingerprint({required this.challenge, required this.keyId, required this.signature});
+
+  final String challenge;
+  final String keyId;
+  /// Base64 DER ECDSA (P-256, SHA-256) of the challenge, by the phone's key
+  final String signature;
+
+  factory YouWithdrawRequestFingerprint.fromJson(Map<String, dynamic> j) => YouWithdrawRequestFingerprint(
+        challenge: j['challenge'] as String,
+        keyId: j['key_id'] as String,
+        signature: j['signature'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'challenge': challenge,
+        'key_id': keyId,
+        'signature': signature,
+      };
+}
+
+class YouWithdrawal {
+  const YouWithdrawal({required this.amountKobo, required this.created, required this.requestId, required this.runId, required this.to});
+
+  final int amountKobo;
+  final bool created;
+  final String requestId;
+  final String runId;
+  final YouBankAccount to;
+
+  factory YouWithdrawal.fromJson(Map<String, dynamic> j) => YouWithdrawal(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        created: j['created'] as bool,
+        requestId: j['request_id'] as String,
+        runId: j['run_id'] as String,
+        to: YouBankAccount.fromJson(j['to'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'created': created,
+        'request_id': requestId,
+        'run_id': runId,
+        'to': to.toJson(),
+      };
+}
+
+/// Your bank account, where withdrawals go; checked when the bank named it.
+class YouBankAccount {
+  const YouBankAccount({required this.accountName, required this.accountNumber, required this.bank, required this.bankCode, required this.checked, this.withdrawFrom});
+
+  final String accountName;
+  final String accountNumber;
+  final String bank;
+  final String bankCode;
+  final bool checked;
+  /// Withdrawals reach this account from then (24 hours after it was changed);
+  /// absent once they can, and for the first account ever saved.
+  final DateTime? withdrawFrom;
+
+  factory YouBankAccount.fromJson(Map<String, dynamic> j) => YouBankAccount(
+        accountName: j['account_name'] as String,
+        accountNumber: j['account_number'] as String,
+        bank: j['bank'] as String,
+        bankCode: j['bank_code'] as String,
+        checked: j['checked'] as bool,
+        withdrawFrom: j['withdraw_from'] == null ? null : DateTime.parse(j['withdraw_from'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': accountName,
+        'account_number': accountNumber,
+        'bank': bank,
+        'bank_code': bankCode,
+        'checked': checked,
+        'withdraw_from': ?withdrawFrom?.toUtc().toIso8601String(),
+      };
+}
+
+class YouWithdrawFingerprintRequest {
+  const YouWithdrawFingerprintRequest({required this.amountKobo, required this.keyId});
+
+  final int amountKobo;
+  final String keyId;
+
+  factory YouWithdrawFingerprintRequest.fromJson(Map<String, dynamic> j) => YouWithdrawFingerprintRequest(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        keyId: j['key_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'key_id': keyId,
+      };
+}
+
+class YouWithdrawFingerprintResponse {
+  const YouWithdrawFingerprintResponse({required this.challenge, required this.expiresIn, required this.limitKobo});
+
+  final String challenge;
+  final int expiresIn;
+  /// What the fingerprint may still confirm in one withdrawal now
+  final int limitKobo;
+
+  factory YouWithdrawFingerprintResponse.fromJson(Map<String, dynamic> j) => YouWithdrawFingerprintResponse(
+        challenge: j['challenge'] as String,
+        expiresIn: (j['expires_in'] as num).toInt(),
+        limitKobo: (j['limit_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'challenge': challenge,
+        'expires_in': expiresIn,
+        'limit_kobo': limitKobo,
+      };
+}
+
+class YouWithdrawalState {
+  const YouWithdrawalState({required this.amountKobo, required this.at, required this.requestId, required this.runId, required this.state, required this.to, this.words});
+
+  final int amountKobo;
+  final DateTime at;
+  final String requestId;
+  final String runId;
+  /// sending: on its way; checking: Taskiem is checking with the bank; paid;
+  /// failed: nothing left the wallet (or the bank sent it back); unknown: it
+  /// may have reached the bank, and counts in the day's limits.
+  final String state;
+  final YouBankAccount to;
+  /// How it ended, in the person's words (as pushed).
+  final String? words;
+
+  factory YouWithdrawalState.fromJson(Map<String, dynamic> j) => YouWithdrawalState(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        at: DateTime.parse(j['at'] as String),
+        requestId: j['request_id'] as String,
+        runId: j['run_id'] as String,
+        state: j['state'] as String,
+        to: YouBankAccount.fromJson(j['to'] as Map<String, dynamic>),
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'at': at.toUtc().toIso8601String(),
+        'request_id': requestId,
+        'run_id': runId,
+        'state': state,
+        'to': to.toJson(),
+        'words': ?words,
+      };
+}
+
+class YouTransactionsResponse {
+  const YouTransactionsResponse({this.channels, required this.entries, this.next, this.totals});
+
+  final List<String>? channels;
+  final List<Map<String, dynamic>> entries;
+  final String? next;
+  final MoneyTotals? totals;
+
+  factory YouTransactionsResponse.fromJson(Map<String, dynamic> j) => YouTransactionsResponse(
+        channels: j['channels'] == null ? null : (j['channels'] as List).map((e) => e as String).toList(),
+        entries: (j['entries'] as List).map((e) => e as Map<String, dynamic>).toList(),
+        next: j['next'] == null ? null : j['next'] as String,
+        totals: j['totals'] == null ? null : MoneyTotals.fromJson(j['totals'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'channels': ?channels?.map((e) => e).toList(),
+        'entries': entries.map((e) => e).toList(),
+        'next': ?next,
+        'totals': ?totals?.toJson(),
+      };
+}
+
+class YouTransactionResponse {
+  const YouTransactionResponse({required this.entry, this.payer, this.payerAccount, required this.revealed});
+
+  final Map<String, dynamic> entry;
+  final String? payer;
+  final String? payerAccount;
+  final bool revealed;
+
+  factory YouTransactionResponse.fromJson(Map<String, dynamic> j) => YouTransactionResponse(
+        entry: j['entry'] as Map<String, dynamic>,
+        payer: j['payer'] == null ? null : j['payer'] as String,
+        payerAccount: j['payer_account'] == null ? null : j['payer_account'] as String,
+        revealed: j['revealed'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'entry': entry,
+        'payer': ?payer,
+        'payer_account': ?payerAccount,
+        'revealed': revealed,
+      };
+}
+
+class YouPayLimit {
+  const YouPayLimit({this.dailyLimitKobo, required this.spentTodayKobo});
+
+  final Object? dailyLimitKobo;
+  final int spentTodayKobo;
+
+  factory YouPayLimit.fromJson(Map<String, dynamic> j) => YouPayLimit(
+        dailyLimitKobo: j['daily_limit_kobo'],
+        spentTodayKobo: (j['spent_today_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'daily_limit_kobo': ?dailyLimitKobo,
+        'spent_today_kobo': spentTodayKobo,
+      };
+}
+
+class PutYouPayLimitRequest {
+  const PutYouPayLimitRequest({this.dailyLimitKobo, this.passkey, this.pin, this.totp});
+
+  final Object? dailyLimitKobo;
+  final Map<String, dynamic>? passkey;
+  final String? pin;
+  final String? totp;
+
+  factory PutYouPayLimitRequest.fromJson(Map<String, dynamic> j) => PutYouPayLimitRequest(
+        dailyLimitKobo: j['daily_limit_kobo'],
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'daily_limit_kobo': ?dailyLimitKobo,
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'totp': ?totp,
+      };
+}
+
+class YouListPaymentsResponse {
+  const YouListPaymentsResponse({required this.payments});
+
+  final List<Payment> payments;
+
+  factory YouListPaymentsResponse.fromJson(Map<String, dynamic> j) => YouListPaymentsResponse(
+        payments: (j['payments'] as List).map((e) => Payment.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payments': payments.map((e) => e.toJson()).toList(),
+      };
+}
+
+class YouCreatePaymentRequest {
+  const YouCreatePaymentRequest({this.accountNumber, required this.amountKobo, this.bankName, this.from, this.mine, this.note, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.staffId, this.tellPayee, this.where});
+
+  /// An account not saved (pay.account), with bank_name; its name is checked
+  /// with the bank as it is prepared. 409 `name_not_checked` when the bank did
+  /// not say it.
+  final String? accountNumber;
+  final int amountKobo;
+  final String? bankName;
+  final String? from;
+  final bool? mine;
+  final String? note;
+  /// An order whose refund this pays back to its customer (Pay it back; needs
+  /// storefront.manage): it is a refund, no more than the order owes (400
+  /// `over_owed`), one on its way or paid at a time (409 `refund_on_its_way`),
+  /// the order waiting for a refund (409 `not_owed`); once paid, the order is
+  /// refunded and its customer told.
+  final String? orderReference;
+  final String? payee;
+  /// What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to
+  /// take the account it means; its main account otherwise. 409 `which_account`
+  /// when several fit and none is said.
+  final String? payeeWords;
+  final String? purpose;
+  final String? purposeNote;
+  /// One of the business's riders, paid to the account kept for their payouts.
+  /// 409 `no_bank` when none is kept.
+  final String? riderId;
+  final String? savedId;
+  /// A receipt to send the person paid, for one not on Taskiem.
+  final bool? sendReceipt;
+  /// A staff member, paid to the saved account linked to them (payments outside
+  /// payroll). 409 `no_bank` when none is linked.
+  final String? staffId;
+  /// Tell the person paid in their chat once the bank confirms (a rider, a
+  /// staff member; not for wages, an owner's own account or refunds). On by
+  /// default.
+  final bool? tellPayee;
+  /// The chat it was paid from, for its diary line: `taskiem` (the person's own
+  /// Taskiem chat) or a linked business's link id. 400 `where` for a chat that
+  /// is not theirs.
+  final String? where;
+
+  factory YouCreatePaymentRequest.fromJson(Map<String, dynamic> j) => YouCreatePaymentRequest(
+        accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        from: j['from'] == null ? null : j['from'] as String,
+        mine: j['mine'] == null ? null : j['mine'] as bool,
+        note: j['note'] == null ? null : j['note'] as String,
+        orderReference: j['order_reference'] == null ? null : j['order_reference'] as String,
+        payee: j['payee'] == null ? null : j['payee'] as String,
+        payeeWords: j['payee_words'] == null ? null : j['payee_words'] as String,
+        purpose: j['purpose'] == null ? null : j['purpose'] as String,
+        purposeNote: j['purpose_note'] == null ? null : j['purpose_note'] as String,
+        riderId: j['rider_id'] == null ? null : j['rider_id'] as String,
+        savedId: j['saved_id'] == null ? null : j['saved_id'] as String,
+        sendReceipt: j['send_receipt'] == null ? null : j['send_receipt'] as bool,
+        staffId: j['staff_id'] == null ? null : j['staff_id'] as String,
+        tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
+        where: j['where'] == null ? null : j['where'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': ?accountNumber,
+        'amount_kobo': amountKobo,
+        'bank_name': ?bankName,
+        'from': ?from,
+        'mine': ?mine,
+        'note': ?note,
+        'order_reference': ?orderReference,
+        'payee': ?payee,
+        'payee_words': ?payeeWords,
+        'purpose': ?purpose,
+        'purpose_note': ?purposeNote,
+        'rider_id': ?riderId,
+        'saved_id': ?savedId,
+        'send_receipt': ?sendReceipt,
+        'staff_id': ?staffId,
+        'tell_payee': ?tellPayee,
+        'where': ?where,
+      };
+}
+
+class YouCreatePaymentResponse {
+  const YouCreatePaymentResponse({required this.payment});
+
+  final Payment payment;
+
+  factory YouCreatePaymentResponse.fromJson(Map<String, dynamic> j) => YouCreatePaymentResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class YouGetPaymentResponse {
+  const YouGetPaymentResponse({required this.payment});
+
+  final Payment payment;
+
+  factory YouGetPaymentResponse.fromJson(Map<String, dynamic> j) => YouGetPaymentResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class YouConfirmPaymentRequest {
+  const YouConfirmPaymentRequest({this.again, this.passkey, this.pin, this.sendReceipt, this.tellPayee, this.totp});
+
+  final bool? again;
+  final Map<String, dynamic>? passkey;
+  /// The person's six-digit PIN, typed in the app's own pad (never sent in a
+  /// message)
+  final String? pin;
+  /// The sheet's Send them a receipt, as it is confirmed
+  final bool? sendReceipt;
+  /// The sheet's Tell them in the chat, as it is confirmed
+  final bool? tellPayee;
+  final String? totp;
+
+  factory YouConfirmPaymentRequest.fromJson(Map<String, dynamic> j) => YouConfirmPaymentRequest(
+        again: j['again'] == null ? null : j['again'] as bool,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        sendReceipt: j['send_receipt'] == null ? null : j['send_receipt'] as bool,
+        tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
+        totp: j['totp'] == null ? null : j['totp'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'again': ?again,
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'send_receipt': ?sendReceipt,
+        'tell_payee': ?tellPayee,
+        'totp': ?totp,
+      };
+}
+
+class YouConfirmPaymentResponse {
+  const YouConfirmPaymentResponse({required this.already, required this.payment});
+
+  final bool already;
+  final Payment payment;
+
+  factory YouConfirmPaymentResponse.fromJson(Map<String, dynamic> j) => YouConfirmPaymentResponse(
+        already: j['already'] as bool,
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'already': already,
+        'payment': payment.toJson(),
+      };
+}
+
+class YouFingerprintChallengeRequest {
+  const YouFingerprintChallengeRequest({this.again, required this.keyId});
+
+  final bool? again;
+  final String keyId;
+
+  factory YouFingerprintChallengeRequest.fromJson(Map<String, dynamic> j) => YouFingerprintChallengeRequest(
+        again: j['again'] == null ? null : j['again'] as bool,
+        keyId: j['key_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'again': ?again,
+        'key_id': keyId,
+      };
+}
+
+class YouFingerprintChallengeResponse {
+  const YouFingerprintChallengeResponse({required this.challenge, required this.expiresIn, required this.limitKobo});
+
+  /// The words the phone signs, as they are (the payment, its amount and a
+  /// one-use nonce)
+  final String challenge;
+  final int expiresIn;
+  final int limitKobo;
+
+  factory YouFingerprintChallengeResponse.fromJson(Map<String, dynamic> j) => YouFingerprintChallengeResponse(
+        challenge: j['challenge'] as String,
+        expiresIn: (j['expires_in'] as num).toInt(),
+        limitKobo: (j['limit_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'challenge': challenge,
+        'expires_in': expiresIn,
+        'limit_kobo': limitKobo,
+      };
+}
+
+class YouConfirmPaymentFingerprintRequest {
+  const YouConfirmPaymentFingerprintRequest({this.again, required this.challenge, required this.keyId, this.sendReceipt, required this.signature, this.tellPayee});
+
+  final bool? again;
+  final String challenge;
+  final String keyId;
+  /// The sheet's Send them a receipt, as it is confirmed
+  final bool? sendReceipt;
+  /// Base64 DER ECDSA signature of the challenge
+  final String signature;
+  /// The sheet's Tell them in the chat, as it is confirmed
+  final bool? tellPayee;
+
+  factory YouConfirmPaymentFingerprintRequest.fromJson(Map<String, dynamic> j) => YouConfirmPaymentFingerprintRequest(
+        again: j['again'] == null ? null : j['again'] as bool,
+        challenge: j['challenge'] as String,
+        keyId: j['key_id'] as String,
+        sendReceipt: j['send_receipt'] == null ? null : j['send_receipt'] as bool,
+        signature: j['signature'] as String,
+        tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'again': ?again,
+        'challenge': challenge,
+        'key_id': keyId,
+        'send_receipt': ?sendReceipt,
+        'signature': signature,
+        'tell_payee': ?tellPayee,
+      };
+}
+
+class YouConfirmPaymentFingerprintResponse {
+  const YouConfirmPaymentFingerprintResponse({required this.already, required this.payment});
+
+  final bool already;
+  final Payment payment;
+
+  factory YouConfirmPaymentFingerprintResponse.fromJson(Map<String, dynamic> j) => YouConfirmPaymentFingerprintResponse(
+        already: j['already'] as bool,
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'already': already,
+        'payment': payment.toJson(),
+      };
+}
+
+class YouCancelPaymentResponse {
+  const YouCancelPaymentResponse({required this.payment});
+
+  final Payment payment;
+
+  factory YouCancelPaymentResponse.fromJson(Map<String, dynamic> j) => YouCancelPaymentResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class YouPayAgainResponse {
+  const YouPayAgainResponse({required this.payment});
+
+  final Payment payment;
+
+  factory YouPayAgainResponse.fromJson(Map<String, dynamic> j) => YouPayAgainResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class YouPaymentChoicesResponse {
+  const YouPaymentChoicesResponse({required this.choices, required this.smart});
+
+  final List<YouPaymentChoicesResponseChoicesItem> choices;
+  final Map<String, dynamic> smart;
+
+  factory YouPaymentChoicesResponse.fromJson(Map<String, dynamic> j) => YouPaymentChoicesResponse(
+        choices: (j['choices'] as List).map((e) => YouPaymentChoicesResponseChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        smart: j['smart'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'choices': choices.map((e) => e.toJson()).toList(),
+        'smart': smart,
+      };
+}
+
+class YouPaymentChoicesResponseChoicesItem {
+  const YouPaymentChoicesResponseChoicesItem({required this.part, required this.taken});
+
+  final SavedPart part;
+  final bool taken;
+
+  factory YouPaymentChoicesResponseChoicesItem.fromJson(Map<String, dynamic> j) => YouPaymentChoicesResponseChoicesItem(
+        part: SavedPart.fromJson(j['part'] as Map<String, dynamic>),
+        taken: j['taken'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'part': part.toJson(),
+        'taken': taken,
+      };
+}
+
+class YouChangePaymentPartRequest {
+  const YouChangePaymentPartRequest({required this.savedId});
+
+  final String savedId;
+
+  factory YouChangePaymentPartRequest.fromJson(Map<String, dynamic> j) => YouChangePaymentPartRequest(
+        savedId: j['saved_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'saved_id': savedId,
+      };
+}
+
+class YouChangePaymentPartResponse {
+  const YouChangePaymentPartResponse({this.cardText, required this.payment});
+
+  /// The chat card's words, written again for the account now taken, in the
+  /// language the person is spoken to in.
+  final String? cardText;
+  final Payment payment;
+
+  factory YouChangePaymentPartResponse.fromJson(Map<String, dynamic> j) => YouChangePaymentPartResponse(
+        cardText: j['card_text'] == null ? null : j['card_text'] as String,
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'card_text': ?cardText,
+        'payment': payment.toJson(),
+      };
+}
+
+class YouPaymentReceiptResponse {
+  const YouPaymentReceiptResponse({required this.receipt, required this.url});
+
+  final PayReceipt receipt;
+  final String url;
+
+  factory YouPaymentReceiptResponse.fromJson(Map<String, dynamic> j) => YouPaymentReceiptResponse(
+        receipt: PayReceipt.fromJson(j['receipt'] as Map<String, dynamic>),
+        url: j['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'receipt': receipt.toJson(),
+        'url': url,
+      };
+}
+
+class YouSharePaymentReceiptRequest {
+  const YouSharePaymentReceiptRequest({required this.where});
+
+  final String where;
+
+  factory YouSharePaymentReceiptRequest.fromJson(Map<String, dynamic> j) => YouSharePaymentReceiptRequest(
+        where: j['where'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'where': where,
+      };
+}
+
+class YouSharePaymentReceiptResponse {
+  const YouSharePaymentReceiptResponse({this.message, required this.shared});
+
+  final LinkMessage? message;
+  final String shared;
+
+  factory YouSharePaymentReceiptResponse.fromJson(Map<String, dynamic> j) => YouSharePaymentReceiptResponse(
+        message: j['message'] == null ? null : LinkMessage.fromJson(j['message'] as Map<String, dynamic>),
+        shared: j['shared'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'message': ?message?.toJson(),
+        'shared': shared,
+      };
+}
+
+class YouPayBanksResponse {
+  const YouPayBanksResponse({required this.banks, required this.from});
+
+  final List<YouPayBanksResponseBanksItem> banks;
+  /// The payments connection the list is from ("iswallet/taskiem"), to send
+  /// back as `code_from`; empty for the list by name alone.
+  final String from;
+
+  factory YouPayBanksResponse.fromJson(Map<String, dynamic> j) => YouPayBanksResponse(
+        banks: (j['banks'] as List).map((e) => YouPayBanksResponseBanksItem.fromJson(e as Map<String, dynamic>)).toList(),
+        from: j['from'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'banks': banks.map((e) => e.toJson()).toList(),
+        'from': from,
+      };
+}
+
+class YouPayBanksResponseBanksItem {
+  const YouPayBanksResponseBanksItem({required this.code, this.likely, required this.name});
+
+  /// The bank's code in this list; empty in the list by name alone.
+  final String code;
+  final bool? likely;
+  final String name;
+
+  factory YouPayBanksResponseBanksItem.fromJson(Map<String, dynamic> j) => YouPayBanksResponseBanksItem(
+        code: j['code'] as String,
+        likely: j['likely'] == null ? null : j['likely'] as bool,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'likely': ?likely,
+        'name': name,
+      };
+}
+
+class YouPayBalanceResponse {
+  const YouPayBalanceResponse({this.addMoney, this.availableKobo, required this.from, required this.quotesFee, required this.wallet});
+
+  /// For a Taskiem wallet, the wallet's own account number, to add money to it;
+  /// left out otherwise
+  final YouPayBalanceResponseAddMoney? addMoney;
+  final Object? availableKobo;
+  final String from;
+  final bool quotesFee;
+  final bool wallet;
+
+  factory YouPayBalanceResponse.fromJson(Map<String, dynamic> j) => YouPayBalanceResponse(
+        addMoney: j['add_money'] == null ? null : YouPayBalanceResponseAddMoney.fromJson(j['add_money'] as Map<String, dynamic>),
+        availableKobo: j['available_kobo'],
+        from: j['from'] as String,
+        quotesFee: j['quotes_fee'] as bool,
+        wallet: j['wallet'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'add_money': ?addMoney?.toJson(),
+        'available_kobo': ?availableKobo,
+        'from': from,
+        'quotes_fee': quotesFee,
+        'wallet': wallet,
+      };
+}
+
+/// For a Taskiem wallet, the wallet's own account number, to add money to it;
+/// left out otherwise
+class YouPayBalanceResponseAddMoney {
+  const YouPayBalanceResponseAddMoney({required this.accountName, required this.accountNumber, required this.bankName});
+
+  final String accountName;
+  final String accountNumber;
+  final String bankName;
+
+  factory YouPayBalanceResponseAddMoney.fromJson(Map<String, dynamic> j) => YouPayBalanceResponseAddMoney(
+        accountName: j['account_name'] as String,
+        accountNumber: j['account_number'] as String,
+        bankName: j['bank_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': accountName,
+        'account_number': accountNumber,
+        'bank_name': bankName,
+      };
+}
+
+class YouPayNameCheckRequest {
+  const YouPayNameCheckRequest({required this.accountNumber, this.bankCodes});
+
+  final String accountNumber;
+  final List<String>? bankCodes;
+
+  factory YouPayNameCheckRequest.fromJson(Map<String, dynamic> j) => YouPayNameCheckRequest(
+        accountNumber: j['account_number'] as String,
+        bankCodes: j['bank_codes'] == null ? null : (j['bank_codes'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': accountNumber,
+        'bank_codes': ?bankCodes?.map((e) => e).toList(),
+      };
+}
+
+class YouPayNameCheckResponse {
+  const YouPayNameCheckResponse({required this.account, required this.banks});
+
+  /// The number, masked
+  final String account;
+  final List<YouPayNameCheckResponseBanksItem> banks;
+
+  factory YouPayNameCheckResponse.fromJson(Map<String, dynamic> j) => YouPayNameCheckResponse(
+        account: j['account'] as String,
+        banks: (j['banks'] as List).map((e) => YouPayNameCheckResponseBanksItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account': account,
+        'banks': banks.map((e) => e.toJson()).toList(),
+      };
+}
+
+class YouPayNameCheckResponseBanksItem {
+  const YouPayNameCheckResponseBanksItem({this.accountName, required this.bankCode, required this.bankName, this.problem});
+
+  final String? accountName;
+  final String bankCode;
+  final String bankName;
+  final String? problem;
+
+  factory YouPayNameCheckResponseBanksItem.fromJson(Map<String, dynamic> j) => YouPayNameCheckResponseBanksItem(
+        accountName: j['account_name'] == null ? null : j['account_name'] as String,
+        bankCode: j['bank_code'] as String,
+        bankName: j['bank_name'] as String,
+        problem: j['problem'] == null ? null : j['problem'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': ?accountName,
+        'bank_code': bankCode,
+        'bank_name': bankName,
+        'problem': ?problem,
+      };
+}
+
+class YouReadPaymentRequest {
+  const YouReadPaymentRequest({this.from, required this.text});
+
+  /// photo: the text was read from a photo on the phone (letters read in place
+  /// of digits are put right first)
+  final String? from;
+  final String text;
+
+  factory YouReadPaymentRequest.fromJson(Map<String, dynamic> j) => YouReadPaymentRequest(
+        from: j['from'] == null ? null : j['from'] as String,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': ?from,
+        'text': text,
+      };
+}
+
+class YouReadPaymentResponse {
+  const YouReadPaymentResponse({this.accountNumber, this.amountKobo, this.bankCode, this.bankName, this.confidence, required this.found, this.likely, this.missing, this.name, this.paid, this.payFor, this.payee, this.purpose, this.readBy, this.unsure});
+
+  final String? accountNumber;
+  final int? amountKobo;
+  final String? bankCode;
+  final String? bankName;
+  /// How sure the reading is, 0 to 1
+  final double? confidence;
+  final bool found;
+  final List<YouReadPaymentResponseLikelyItem>? likely;
+  /// The needed values the message does not give (bank)
+  final List<String>? missing;
+  final String? name;
+  final YouReadPaymentResponsePaid? paid;
+  /// The Pay sheet's "What is it for?" choice the purpose names ("for stock" is
+  /// stock bought), when it names one
+  final String? payFor;
+  /// The business's saved account with this number, by its name (staff pay
+  /// saved accounts only)
+  final String? payee;
+  /// What the message says the payment is for ("rent")
+  final String? purpose;
+  /// rules, or rules+model when the model, asked about a message the rules were
+  /// unsure of (masked and redacted), filled something in that the rules then
+  /// checked
+  final String? readBy;
+  /// The values read with doubt (a misspelt bank as close to two); likely then
+  /// lists those banks first
+  final List<String>? unsure;
+
+  factory YouReadPaymentResponse.fromJson(Map<String, dynamic> j) => YouReadPaymentResponse(
+        accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
+        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        confidence: j['confidence'] == null ? null : (j['confidence'] as num).toDouble(),
+        found: j['found'] as bool,
+        likely: j['likely'] == null ? null : (j['likely'] as List).map((e) => YouReadPaymentResponseLikelyItem.fromJson(e as Map<String, dynamic>)).toList(),
+        missing: j['missing'] == null ? null : (j['missing'] as List).map((e) => e as String).toList(),
+        name: j['name'] == null ? null : j['name'] as String,
+        paid: j['paid'] == null ? null : YouReadPaymentResponsePaid.fromJson(j['paid'] as Map<String, dynamic>),
+        payFor: j['pay_for'] == null ? null : j['pay_for'] as String,
+        payee: j['payee'] == null ? null : j['payee'] as String,
+        purpose: j['purpose'] == null ? null : j['purpose'] as String,
+        readBy: j['read_by'] == null ? null : j['read_by'] as String,
+        unsure: j['unsure'] == null ? null : (j['unsure'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': ?accountNumber,
+        'amount_kobo': ?amountKobo,
+        'bank_code': ?bankCode,
+        'bank_name': ?bankName,
+        'confidence': ?confidence,
+        'found': found,
+        'likely': ?likely?.map((e) => e.toJson()).toList(),
+        'missing': ?missing?.map((e) => e).toList(),
+        'name': ?name,
+        'paid': ?paid?.toJson(),
+        'pay_for': ?payFor,
+        'payee': ?payee,
+        'purpose': ?purpose,
+        'read_by': ?readBy,
+        'unsure': ?unsure?.map((e) => e).toList(),
+      };
+}
+
+class YouReadPaymentResponseLikelyItem {
+  const YouReadPaymentResponseLikelyItem({this.code, this.likely, this.name});
+
+  final String? code;
+  final bool? likely;
+  final String? name;
+
+  factory YouReadPaymentResponseLikelyItem.fromJson(Map<String, dynamic> j) => YouReadPaymentResponseLikelyItem(
+        code: j['code'] == null ? null : j['code'] as String,
+        likely: j['likely'] == null ? null : j['likely'] as bool,
+        name: j['name'] == null ? null : j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': ?code,
+        'likely': ?likely,
+        'name': ?name,
+      };
+}
+
+class YouReadPaymentResponsePaid {
+  const YouReadPaymentResponsePaid({this.amountKobo, this.at, this.id, this.status});
+
+  final int? amountKobo;
+  final DateTime? at;
+  final String? id;
+  final String? status;
+
+  factory YouReadPaymentResponsePaid.fromJson(Map<String, dynamic> j) => YouReadPaymentResponsePaid(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        at: j['at'] == null ? null : DateTime.parse(j['at'] as String),
+        id: j['id'] == null ? null : j['id'] as String,
+        status: j['status'] == null ? null : j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'at': ?at?.toUtc().toIso8601String(),
+        'id': ?id,
+        'status': ?status,
+      };
+}
+
+class YouBillBillersResponse {
+  const YouBillBillersResponse({required this.billers});
+
+  final List<BillBiller> billers;
+
+  factory YouBillBillersResponse.fromJson(Map<String, dynamic> j) => YouBillBillersResponse(
+        billers: (j['billers'] as List).map((e) => BillBiller.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'billers': billers.map((e) => e.toJson()).toList(),
+      };
+}
+
+class YouBillProductsResponse {
+  const YouBillProductsResponse({required this.products});
+
+  final List<BillProduct> products;
+
+  factory YouBillProductsResponse.fromJson(Map<String, dynamic> j) => YouBillProductsResponse(
+        products: (j['products'] as List).map((e) => BillProduct.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'products': products.map((e) => e.toJson()).toList(),
+      };
+}
+
+class YouValidateBillRequest {
+  const YouValidateBillRequest({required this.billerId, required this.customer, this.meterType, this.productCode});
+
+  final String billerId;
+  /// The phone, meter or smartcard number
+  final String customer;
+  final String? meterType;
+  final String? productCode;
+
+  factory YouValidateBillRequest.fromJson(Map<String, dynamic> j) => YouValidateBillRequest(
+        billerId: j['biller_id'] as String,
+        customer: j['customer'] as String,
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
+        productCode: j['product_code'] == null ? null : j['product_code'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'biller_id': billerId,
+        'customer': customer,
+        'meter_type': ?meterType,
+        'product_code': ?productCode,
+      };
+}
+
+class YouValidateBillResponse {
+  const YouValidateBillResponse({this.address, this.currentProduct, this.customerName, this.meterType, this.minAmountKobo, this.outstandingKobo, required this.valid});
+
+  final String? address;
+  /// A smartcard's bouquet now
+  final String? currentProduct;
+  final String? customerName;
+  /// The meter's type, as the biller took it
+  final String? meterType;
+  final int? minAmountKobo;
+  /// A postpaid meter's debt
+  final int? outstandingKobo;
+  final bool valid;
+
+  factory YouValidateBillResponse.fromJson(Map<String, dynamic> j) => YouValidateBillResponse(
+        address: j['address'] == null ? null : j['address'] as String,
+        currentProduct: j['current_product'] == null ? null : j['current_product'] as String,
+        customerName: j['customer_name'] == null ? null : j['customer_name'] as String,
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
+        minAmountKobo: j['min_amount_kobo'] == null ? null : (j['min_amount_kobo'] as num).toInt(),
+        outstandingKobo: j['outstanding_kobo'] == null ? null : (j['outstanding_kobo'] as num).toInt(),
+        valid: j['valid'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'current_product': ?currentProduct,
+        'customer_name': ?customerName,
+        'meter_type': ?meterType,
+        'min_amount_kobo': ?minAmountKobo,
+        'outstanding_kobo': ?outstandingKobo,
+        'valid': valid,
+      };
+}
+
+class YouCreateBillPurchaseRequest {
+  const YouCreateBillPurchaseRequest({this.amountKobo, this.billerId, required this.category, this.customer, this.from, this.meterType, this.note, this.payee, this.payeeWords, this.productCode, this.productWords, this.provider, this.savedId, this.where});
+
+  /// For airtime and electricity; a plan or bouquet is at its price
+  final int? amountKobo;
+  final String? billerId;
+  final String category;
+  /// The phone, meter or smartcard number typed
+  final String? customer;
+  final String? from;
+  final String? meterType;
+  final String? note;
+  /// A saved thing by its name (@shop)
+  final String? payee;
+  /// What was said with a Smarto's name, to take the part it means
+  final String? payeeWords;
+  final String? productCode;
+  /// The plan or bouquet as said (1GB, compact), when product_code is not given
+  final String? productWords;
+  /// The biller as said (MTN, ikeja, DStv), when biller_id is not given
+  final String? provider;
+  /// A saved thing whose number it is
+  final String? savedId;
+  /// The chat it was bought from, for its diary line (as for a payment)
+  final String? where;
+
+  factory YouCreateBillPurchaseRequest.fromJson(Map<String, dynamic> j) => YouCreateBillPurchaseRequest(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        billerId: j['biller_id'] == null ? null : j['biller_id'] as String,
+        category: j['category'] as String,
+        customer: j['customer'] == null ? null : j['customer'] as String,
+        from: j['from'] == null ? null : j['from'] as String,
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        payee: j['payee'] == null ? null : j['payee'] as String,
+        payeeWords: j['payee_words'] == null ? null : j['payee_words'] as String,
+        productCode: j['product_code'] == null ? null : j['product_code'] as String,
+        productWords: j['product_words'] == null ? null : j['product_words'] as String,
+        provider: j['provider'] == null ? null : j['provider'] as String,
+        savedId: j['saved_id'] == null ? null : j['saved_id'] as String,
+        where: j['where'] == null ? null : j['where'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'biller_id': ?billerId,
+        'category': category,
+        'customer': ?customer,
+        'from': ?from,
+        'meter_type': ?meterType,
+        'note': ?note,
+        'payee': ?payee,
+        'payee_words': ?payeeWords,
+        'product_code': ?productCode,
+        'product_words': ?productWords,
+        'provider': ?provider,
+        'saved_id': ?savedId,
+        'where': ?where,
+      };
+}
+
+class YouCreateBillPurchaseResponse {
+  const YouCreateBillPurchaseResponse({required this.payment});
+
+  final Payment payment;
+
+  factory YouCreateBillPurchaseResponse.fromJson(Map<String, dynamic> j) => YouCreateBillPurchaseResponse(
+        payment: Payment.fromJson(j['payment'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment': payment.toJson(),
+      };
+}
+
+class YouTaskiemSayRequest {
+  const YouTaskiemSayRequest({this.reply, this.text});
+
+  final String? reply;
+  final String? text;
+
+  factory YouTaskiemSayRequest.fromJson(Map<String, dynamic> j) => YouTaskiemSayRequest(
+        reply: j['reply'] == null ? null : j['reply'] as String,
+        text: j['text'] == null ? null : j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'reply': ?reply,
+        'text': ?text,
+      };
+}
+
+class YouCloseMenuRequest {
+  const YouCloseMenuRequest({this.chose});
+
+  /// The id of the action whose row opened a tool or a page
+  final String? chose;
+
+  factory YouCloseMenuRequest.fromJson(Map<String, dynamic> j) => YouCloseMenuRequest(
+        chose: j['chose'] == null ? null : j['chose'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'chose': ?chose,
+      };
+}
+
+class YouChatActionsResponse {
+  const YouChatActionsResponse({required this.topics});
+
+  final List<ChatTopic> topics;
+
+  factory YouChatActionsResponse.fromJson(Map<String, dynamic> j) => YouChatActionsResponse(
+        topics: (j['topics'] as List).map((e) => ChatTopic.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'topics': topics.map((e) => e.toJson()).toList(),
+      };
+}
+
+class YouRunChatActionRequest {
+  const YouRunChatActionRequest({this.link, this.values});
+
+  /// The business's conversation it was pressed in
+  final String? link;
+  /// The action's values by key, as its form gives them
+  final Map<String, dynamic>? values;
+
+  factory YouRunChatActionRequest.fromJson(Map<String, dynamic> j) => YouRunChatActionRequest(
+        link: j['link'] == null ? null : j['link'] as String,
+        values: j['values'] == null ? null : j['values'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'link': ?link,
+        'values': ?values,
+      };
+}
+
+class YouRunChatActionResponse {
+  const YouRunChatActionResponse({required this.messages, this.note});
+
+  final List<TaskiemMessage> messages;
+  final LinkMessage? note;
+
+  factory YouRunChatActionResponse.fromJson(Map<String, dynamic> j) => YouRunChatActionResponse(
+        messages: (j['messages'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+        note: j['note'] == null ? null : LinkMessage.fromJson(j['note'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'messages': messages.map((e) => e.toJson()).toList(),
+        'note': ?note?.toJson(),
+      };
+}
+
+class YouChatActionChoicesResponse {
+  const YouChatActionChoicesResponse({required this.fields});
+
+  final Map<String, dynamic> fields;
+
+  factory YouChatActionChoicesResponse.fromJson(Map<String, dynamic> j) => YouChatActionChoicesResponse(
+        fields: j['fields'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fields': fields,
       };
 }
