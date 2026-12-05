@@ -134,6 +134,18 @@ class _YouHomeState extends State<YouHome> with Polling {
   /// Told each time Orders is shown again: it reads itself again.
   final _ordersShown = ValueNotifier<int>(0);
 
+  /// Told each time the Wallet tab is shown again, or a push opens it while
+  /// it is shown: its balance and movements are read again.
+  final _walletShown = ValueNotifier<int>(0);
+
+  /// A tab opened by a push or a link; the Wallet read again when it was
+  /// already the one shown (shown again, [HomeTabs.onShow] tells it).
+  void _showTab(int i) {
+    final tabs = _tabs.currentState;
+    if (i == youTabWallet && tabs?.open == i) _walletShown.value++;
+    tabs?.show(i);
+  }
+
   /// The tabs, for a link that opens one.
   final _tabs = GlobalKey<HomeTabsState>();
 
@@ -194,7 +206,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     final you = link == null ? null : youRouteOf(link);
     if (you == null) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
-    unawaited(openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: (i) => _tabs.currentState?.show(i), now: widget.now));
+    unawaited(openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now));
   }
 
   /// Enough of a chat to open it by its id (the rest is read as it opens).
@@ -243,6 +255,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     standingSeen.removeListener(_standingSeen);
     _chats.dispose();
     _ordersShown.dispose();
+    _walletShown.dispose();
     super.dispose();
   }
 
@@ -415,7 +428,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     final you = youRouteOf(page);
     if (you != null) {
       Navigator.of(context).popUntil((r) => r.isFirst);
-      await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: (i) => _tabs.currentState?.show(i), now: widget.now);
+      await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now);
       return;
     }
     final token = Uri.parse(page).queryParameters['token'];
@@ -498,12 +511,13 @@ class _YouHomeState extends State<YouHome> with Polling {
     offline: widget.auth.transport.offline,
     onShow: (i) {
       if (i == youTabOrders) _ordersShown.value++;
+      if (i == youTabWallet) _walletShown.value++;
     },
     tabs: [
       (label: 'Chats', icon: 'b-chat', build: _chatsTab),
       // The person's own wallet (personal-money.md §7), as a business's
       // Wallet tab.
-      (label: 'Wallet', icon: 'b-bank', build: (_) => YouWalletPage(auth: widget.auth, now: widget.now)),
+      (label: 'Wallet', icon: 'b-bank', build: (_) => YouWalletPage(auth: widget.auth, now: widget.now, shown: _walletShown)),
       (label: 'Orders', icon: 'b-box', build: (_) => YourOrdersTab(auth: widget.auth, onOpenChat: _openId, now: widget.now, shown: _ordersShown)),
       (label: 'Discover', icon: 'b-search', build: (_) => DiscoverTab(auth: widget.auth, onOpenChat: _openId)),
     ],

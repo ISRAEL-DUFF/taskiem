@@ -27,6 +27,7 @@ import '../app/links.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/prefs.dart' show Prefs;
 import '../app/session.dart' show uuid4;
+import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
@@ -1051,27 +1052,93 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     );
   }
 
+  /// What the chat's orders and invoices say now, by reference and by
+  /// invoice: their own lists (`GET …/orders`, an invoice's `…/transfer`),
+  /// not a card's words, frozen when it was sent. Read as "Pay from my
+  /// wallet" is pressed and after paying; a card whose order or invoice
+  /// says it is not payable from the wallet any more loses the button.
+  final _ordersNow = <String, DoorOrder>{};
+  final _invoicesNow = <String, CustomerTransfer>{};
+
+  // One press, one payment page: pressed again while it is read, nothing.
+  bool _walletBusy = false;
+
   /// Pay from my wallet on a card (personal-money.md §10.1): a pay link's
   /// order, an invoice with something due, an order waiting for its
   /// payment; only where the server offers it (`pay_from_wallet`, read
-  /// with the messages). The amount is the one the card shows.
+  /// with the messages) and its order or invoice, as last read, does too.
+  /// The amount is what is due now, read again as it is pressed.
   VoidCallback? _walletAction(CustomerCard c) {
     final business = d.chat?.business ?? '';
     if (c.payFromWallet != true) return null;
     final ref = c.reference ?? '';
+    final invoice = c.invoiceId ?? '';
+    final orderNow = _ordersNow[ref], invoiceNow = _invoicesNow[invoice];
     return switch (c.type) {
-      'pay' when ref.isNotEmpty && business.isNotEmpty => () => unawaited(_wallet(WalletPays.order(business: business, reference: ref, what: 'Order $ref from ${d.name}'), c.totalKobo)),
-      'invoice' when (c.invoiceId ?? '').isNotEmpty && (c.totalKobo ?? 0) > 0 && c.status != 'paid' => () => unawaited(_wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), c.totalKobo)),
-      'order' when c.status == 'awaiting_payment' && ref.isNotEmpty && business.isNotEmpty => () => unawaited(_wallet(WalletPays.order(business: business, reference: ref, what: 'Order $ref from ${d.name}'), null)),
+      'pay' || 'order' when ref.isNotEmpty && business.isNotEmpty && (c.type == 'pay' || c.status == 'awaiting_payment') && (orderNow == null || orderNow.payFromWallet == true) =>
+        () => unawaited(_payOrder(business, ref)),
+      'invoice' when invoice.isNotEmpty && (invoiceNow == null ? (c.totalKobo ?? 0) > 0 && c.status != 'paid' : invoiceNow.payFromWallet == true) =>
+        () => unawaited(_payInvoice(invoice, c.title)),
       _ => null,
     };
   }
 
+  /// An order from the chat's orders as it is now: paid from the wallet at
+  /// what it asks now (`due_kobo`), or said to be no longer payable.
+  Future<void> _payOrder(String business, String ref) => _walletOnce(() async {
+    final r = await d.auth.api.myChatOrders(id: d.id);
+    _ordersNow
+      ..clear()
+      ..addEntries(r.orders.map((o) => MapEntry(o.reference, o)));
+    final o = _ordersNow[ref];
+    if (o == null || o.payFromWallet != true || o.dueKobo <= 0) return _notNow();
+    await _wallet(WalletPays.order(business: business, reference: ref, what: 'Order $ref from ${d.name}'), o.dueKobo);
+  });
+
+  /// An invoice as its transfer says now: paid from the wallet at what is
+  /// due (part paid, what is left), or said to be no longer payable.
+  Future<void> _payInvoice(String invoice, String? title) => _walletOnce(() async {
+    final t = await d.auth.api.getMyInvoiceTransfer(id: d.id, invoice: invoice);
+    _invoicesNow[invoice] = t;
+    if (t.payFromWallet != true || t.dueKobo <= 0) return _notNow();
+    await _wallet(WalletPays.invoice(chat: d.id, invoice: invoice, what: title), t.dueKobo);
+  });
+
+  Future<void> _walletOnce(Future<void> Function() go) async {
+    if (_walletBusy) return;
+    _walletBusy = true;
+    try {
+      await go();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      _walletBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _notNow() {
+    if (!mounted) return;
+    showTkToast(context, 'Nothing to pay from your wallet on it now: it was paid, or is paid another way.');
+    unawaited(d.refresh());
+  }
+
   /// Paid from the wallet (or not): the chat read again, its cards as
-  /// they are now.
+  /// they are now, with its orders and the invoice's transfer.
   Future<void> _wallet(WalletPays what, int? amountKobo) async {
     await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
-    if (mounted) await d.refresh();
+    if (!mounted) return;
+    await Future.wait([
+      d.refresh(),
+      d.auth.api.myChatOrders(id: d.id).then((r) {
+        _ordersNow
+          ..clear()
+          ..addEntries(r.orders.map((o) => MapEntry(o.reference, o)));
+      }, onError: (Object _) {}),
+      if (what.invoice case final i?)
+        d.auth.api.getMyInvoiceTransfer(id: d.id, invoice: i.invoiceId).then<void>((t) => _invoicesNow[i.invoiceId] = t, onError: (Object _) {}),
+    ]);
+    if (mounted) setState(() {});
   }
 
   (String, VoidCallback)? _cardAction(CustomerCard c) => switch (c.type) {
@@ -1093,7 +1160,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         dueKobo: c.totalKobo,
         now: d.now,
         // Shown on the transfer where it says `pay_from_wallet`.
-        onWallet: (s) => unawaited(_wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), s.leftKobo > 0 ? s.leftKobo : c.totalKobo)),
+        onWallet: (s) => unawaited(_walletOnce(() => _wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), s.leftKobo > 0 ? s.leftKobo : c.totalKobo))),
       ),
     ),
     'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' ? 'Pay' : 'See the invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),

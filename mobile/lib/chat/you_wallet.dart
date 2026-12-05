@@ -28,6 +28,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../app/pay_key.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/balance.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
@@ -50,7 +51,7 @@ import 'pin_pad.dart';
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
 import 'wallet_page.dart' show accountWords, copyAccount, walletHidden, walletSend;
-import 'withdraw.dart' show WithdrawPage, YouWithdrawTo;
+import 'withdraw.dart' show WithdrawPage, YouWithdrawChanged, YouWithdrawTo;
 import 'words.dart' show naira;
 
 // --- what the wallet says ---
@@ -111,12 +112,25 @@ String youRefusalTitle(ApiError e) => switch (e.body['code']) {
   'fingerprint_limit' => 'Over what your fingerprint can send',
   'not_enough' || 'short' => 'Not enough in your wallet',
   'no_wallet' => 'Open your wallet first',
+  'no_number' => 'Your account number is not ready',
   'wallet_closed' => 'Your wallet is closed',
   'on_hold' => 'Your wallet is on hold',
   'key_reused' => 'Start again',
+  'no_bank_account' => 'Add your bank account first',
+  'bank_account_unchecked' => 'Check your bank account',
   'bank_account_new' => 'Your bank account is new',
-  'bank_account_unchecked' || 'no_bank_account' => 'Check your bank account',
+  'bank_account_changed' => 'Your bank account changed',
+  'not_your_name' => 'Not in your name',
+  'no_such_account' => 'The bank found no such account',
+  'pin_wrong' => 'Wrong PIN',
   'pin_locked' => 'Your PIN is locked',
+  'no_pin' => 'No PIN yet',
+  'passkey_wrong' => 'Passkey not accepted',
+  'fingerprint_wrong' => 'Fingerprint not accepted',
+  'fingerprint_expired' => 'Too slow: try again',
+  'slow_down' => 'Too many tries',
+  'provider' => 'The bank did not answer',
+  'not_on_you' => 'That is for a business',
   _ => 'Not sent',
 };
 
@@ -168,13 +182,17 @@ Future<T?> youProved<T>(BuildContext context, Auth auth, String operation, Strin
 // --- the tab ---
 
 class YouWalletPage extends StatefulWidget {
-  const YouWalletPage({super.key, required this.auth, this.now, this.tab = true, this.backLabel = 'Back'});
+  const YouWalletPage({super.key, required this.auth, this.now, this.tab = true, this.backLabel = 'Back', this.shown});
 
   /// The person (their money is `auth.you`).
   final Auth auth;
   final DateTime Function()? now;
   final bool tab;
   final String backLabel;
+
+  /// Told each time the tab is shown again (kept in the tabs' stack, it
+  /// would otherwise show what it read first): read again.
+  final Listenable? shown;
 
   @override
   State<YouWalletPage> createState() => _YouWalletPageState();
@@ -192,15 +210,26 @@ class _YouWalletPageState extends State<YouWalletPage> {
   @override
   void initState() {
     super.initState();
+    widget.shown?.addListener(_shownAgain);
     _load();
   }
+
+  @override
+  void dispose() {
+    widget.shown?.removeListener(_shownAgain);
+    super.dispose();
+  }
+
+  void _shownAgain() => unawaited(_load());
 
   Future<void> _load() async {
     try {
       final w = YouWalletView(await _money.api.getYouWallet());
       if (!mounted) return;
       setState(() => (_w = w, _error = null));
-      if (!w.open) return;
+      // On hold or closed, the server keeps its movements to itself (423,
+      // 409): not asked, so not shown as an error under the callout.
+      if (!w.open || w.status != 'active') return;
       final r = await _money.api.listMoneyEntries(movements: 'true', limit: '8');
       if (mounted) setState(() => _recent = r.entries);
     } on Object catch (e) {
@@ -266,7 +295,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
   }
 
   Future<void> _withdraw(YouWalletView w) async {
-    if (await openYouWithdraw(context, widget.auth, w)) await _load();
+    if (await openYouWithdraw(context, widget.auth, w, now: widget.now)) await _load();
   }
 
   Future<void> _send() async {
@@ -356,6 +385,8 @@ class _YouWalletPageState extends State<YouWalletPage> {
     final recent = _recent;
     final to = w.to;
     final held = w.status != 'active';
+    // Without its account number (to finish), nothing can leave it yet.
+    final off = held || w.finish || a == null;
     final limit = w.payLimit;
     return [
       ValueListenableBuilder<bool>(
@@ -375,9 +406,9 @@ class _YouWalletPageState extends State<YouWalletPage> {
             onShare: a == null ? null : () => shareWords(accountWords(a)),
             actions: [
               (icon: 'b-plus', label: 'Add money', semantics: 'Add money: your account number', onTap: held ? null : () => _addMoney(w)),
-              (icon: 'b-send', label: 'Send', semantics: 'Send money', onTap: held ? null : _send),
-              (icon: 'b-out', label: 'Withdraw', semantics: 'Withdraw to your bank account', onTap: held ? null : () => _withdraw(w)),
-              (icon: 'b-bolt', label: 'Bills', semantics: 'Airtime, data and bills', onTap: held ? null : _bills),
+              (icon: 'b-send', label: 'Send', semantics: 'Send money', onTap: off ? null : _send),
+              (icon: 'b-out', label: 'Withdraw', semantics: 'Withdraw to your bank account', onTap: off ? null : () => _withdraw(w)),
+              (icon: 'b-bolt', label: 'Bills', semantics: 'Airtime, data and bills', onTap: off ? null : _bills),
             ],
           );
         },
@@ -386,9 +417,10 @@ class _YouWalletPageState extends State<YouWalletPage> {
         TkCallout(
           leading: TkSquare('b-clock', color: look.teal),
           title: 'Your account number is on its way',
-          sub: 'The bank has not given it yet. Try again: nothing is asked again.',
+          sub: 'The bank has not given it yet. Finish asks again: nothing is asked of you again.',
           color: look.teal,
-          button: _busy ? 'Asking…' : 'Try again',
+          subLines: 3,
+          button: _busy ? 'Asking…' : 'Finish',
           onPressed: _busy ? null : _finish,
         ),
       if (held)
@@ -399,9 +431,9 @@ class _YouWalletPageState extends State<YouWalletPage> {
           color: look.orange,
           subLines: 3,
         ),
-      if (recent == null && _error == null) const TkLoading(rows: 3, label: 'Loading the transactions…'),
-      if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
-      if (recent != null)
+      if (!held && recent == null && _error == null) const TkLoading(rows: 3, label: 'Loading the transactions…'),
+      if (!held && _error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+      if (!held && recent != null)
         TkSection(
           title: 'Recent transactions',
           inset: 56,
@@ -429,7 +461,8 @@ class _YouWalletPageState extends State<YouWalletPage> {
             onTap: _limit,
           ),
           if (w.limits != null) TkListRow(title: 'Wallet limits', sub: w.limits!, icon: 'b-shield', chevron: false, subLines: 3),
-          TkListRow(
+          // On hold or closed the server gives no statement: not offered.
+          if (!held) TkListRow(
             title: 'Statement',
             sub: 'A PDF or CSV of your wallet, for any period',
             icon: 'b-download',
@@ -448,28 +481,40 @@ class _YouWalletPageState extends State<YouWalletPage> {
 /// none, or the bank did not name it), the business's Withdraw page with
 /// the person's account, then its own confirming page. True once a
 /// withdrawal was started.
-Future<bool> openYouWithdraw(BuildContext context, Auth auth, YouWalletView w) async {
-  YouWithdrawTo? toOf(YouBankAccount? b) => b == null || !b.checked ? null : (name: b.accountName, bank: b.bank, number: b.accountNumber, limits: w.limits);
-  Future<YouWithdrawTo?> change(BuildContext context) async {
+Future<bool> openYouWithdraw(BuildContext context, Auth auth, YouWalletView w, {DateTime Function()? now}) async {
+  YouWithdrawTo? toOf(YouBankAccount? b) =>
+      b == null || !b.checked ? null : (name: b.accountName, bank: b.bank, number: b.accountNumber, limits: w.limits, from: b.withdrawFrom);
+  Future<YouWithdrawChanged> change(BuildContext context) async {
     await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => PayoutAccountPage(auth: auth, backLabel: 'Back to Withdraw')));
     try {
-      return toOf(YouWalletView(await auth.you.api.getYouWallet()).to);
+      return (read: true, to: toOf(YouWalletView(await auth.you.api.getYouWallet()).to));
     } on Object {
-      return null;
+      return (read: false, to: null);
     }
   }
 
   var to = toOf(w.to);
   if (to == null) {
-    to = await change(context);
+    to = (await change(context)).to;
     if (to == null || !context.mounted) return false;
   }
+  // One key per withdrawal, kept here (not on the confirming page) and
+  // tied to the amount and the account: going back from Confirm and
+  // pressing again, or asking again after the network failed, sends the
+  // same key, so it is made once; a new one for another amount, or once
+  // one was made.
+  final key = RequestKey(prefix: 'wd');
   final done = await openPay<bool>(
     context,
     (_) => WithdrawPage(
       auth: auth.you,
       available: w.balance,
-      you: (to: to!, change: change, confirm: (to, kobo) => YouWithdrawConfirmPage(auth: auth, to: to, amountKobo: kobo)),
+      you: (
+        to: to!,
+        change: change,
+        confirm: (to, kobo) => YouWithdrawConfirmPage(auth: auth, to: to, amountKobo: kobo, requestKey: key),
+        now: now ?? DateTime.now,
+      ),
     ),
   );
   return done == true;
@@ -479,10 +524,15 @@ Future<bool> openYouWithdraw(BuildContext context, Auth auth, YouWalletView w) a
 /// the way the server takes (the fingerprint on this phone, the PIN, or a
 /// passkey), then follows it until it ends.
 class YouWithdrawConfirmPage extends StatefulWidget {
-  const YouWithdrawConfirmPage({super.key, required this.auth, required this.to, required this.amountKobo, this.every = const Duration(seconds: 3)});
+  const YouWithdrawConfirmPage({super.key, required this.auth, required this.to, required this.amountKobo, this.requestKey, this.every = const Duration(seconds: 3)});
   final Auth auth;
   final YouWithdrawTo to;
   final int amountKobo;
+
+  /// The withdrawal's key, held by the page before (Withdraw): the same
+  /// amount to the same account asked again takes the same key until one
+  /// was made. Its own when not given.
+  final RequestKey? requestKey;
 
   /// How often a withdrawal on its way is asked about.
   final Duration every;
@@ -492,11 +542,18 @@ class YouWithdrawConfirmPage extends StatefulWidget {
 }
 
 class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
-  // One key for this withdrawal: asked again (Try again), never twice.
-  final _key = 'wd-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+  // One key for this withdrawal (the page before's, when given): asked
+  // again (Try again, back and Withdraw again), never twice.
+  late final RequestKey _keys = widget.requestKey ?? RequestKey(prefix: 'wd');
+  String get _key => _keys.of({'amount_kobo': widget.amountKobo, 'to': widget.to.number});
   bool _busy = false;
   String? _error;
   String _errorTitle = 'Not sent';
+  // The network failed while it was asked: it may have reached Taskiem.
+  // Asked again with its key (no proof: only one made is answered) until
+  // Taskiem says.
+  bool _unknown = false;
+  Timer? _check;
   YouWithdrawalState? _state;
   YouWithdrawal? _started;
   Timer? _follow;
@@ -506,14 +563,25 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
   @override
   void dispose() {
     _follow?.cancel();
+    _check?.cancel();
     super.dispose();
   }
 
   Future<YouWithdrawal> _send({String? pin, Map<String, dynamic>? passkey, YouWithdrawRequestFingerprint? fingerprint}) =>
       _money.api.youWithdraw(body: YouWithdrawRequest(amountKobo: widget.amountKobo, pin: pin, passkey: passkey, fingerprint: fingerprint), idempotencyKey: _key);
 
+  /// Whether [e] leaves it unknown whether the withdrawal reached Taskiem:
+  /// no answer, or the server failed while it was asked.
+  static bool _mayHaveReached(Object e) => e is ApiError ? e.status == 0 || e.status >= 500 : e is! PasskeyCancelled;
+
   void _refused(Object e) {
-    if (e is ApiError) {
+    _check?.cancel();
+    _unknown = _mayHaveReached(e);
+    if (_unknown) {
+      _errorTitle = 'Not known yet';
+      _error = 'It may have reached Taskiem. Taskiem is asked again; it is never sent twice.';
+      _check = Timer.periodic(widget.every, (_) => unawaited(_ask()));
+    } else if (e is ApiError) {
       _errorTitle = youRefusalTitle(e);
       _error = e.message;
     } else {
@@ -522,23 +590,49 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
     }
   }
 
+  /// After the network failed: asked again with its key and no proof. One
+  /// made is answered as it stands (then followed); asked for a proof, it
+  /// did not reach Taskiem.
+  Future<void> _ask() async {
+    if (_busy || !_unknown) return;
+    try {
+      final got = await _send();
+      _check?.cancel();
+      if (mounted) _started_(got);
+    } on ApiError catch (e) {
+      if (_mayHaveReached(e)) return;
+      _check?.cancel();
+      if (!mounted) return;
+      setState(() {
+        _unknown = false;
+        if (e.status == 403 && e.body['code'] == 'step_up') {
+          _errorTitle = 'Not sent';
+          _error = 'It did not reach Taskiem: nothing left your wallet. Try again.';
+        } else {
+          _refused(e);
+        }
+      });
+    } on Object {
+      // Still no answer: asked again in a moment.
+    }
+  }
+
   /// Withdraw: asked with no proof first (a withdrawal asked again with
   /// its key is answered as it stands); then the way the server takes.
   Future<void> _withdraw() async {
-    setState(() => (_busy = true, _error = null));
+    _check?.cancel();
+    setState(() => (_busy = true, _error = null, _unknown = false));
     try {
       YouWithdrawal? got;
       try {
         got = await _send();
       } on ApiError catch (e) {
         if (e.status != 403 || e.body['code'] != 'step_up') rethrow;
-        got = await _prove(((e.body['methods'] as List?) ?? const []).whereType<String>().toSet(), e.body['fingerprint_limit_kobo']);
+        got = await _prove(((e.body['methods'] as List?) ?? const []).whereType<String>().toSet(), e.body['fingerprint_limit_kobo'], e.body['pin_limit_kobo']);
       }
       if (got != null && mounted) _started_(got);
     } on PasskeyCancelled {
       // Closed the phone's passkey sheet: nothing asked for.
-    } on FingerprintCancelled {
-      // Closed the fingerprint's sheet.
     } on Object catch (e) {
       if (mounted) setState(() => _refused(e));
     } finally {
@@ -546,21 +640,39 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
     }
   }
 
-  Future<YouWithdrawal?> _prove(Set<String> methods, Object? fpLimit) async {
+  Future<YouWithdrawal?> _prove(Set<String> methods, Object? fpLimit, Object? pinLimit) async {
     final fpKey = await payKeyHere(_money);
     final fpFits = fpKey != null && methods.contains('fingerprint') && (fpLimit is! num || widget.amountKobo <= fpLimit);
+    // Why the fingerprint did not do it, said on the PIN's sheet.
+    String? fpWhy;
     if (fpFits) {
       try {
         return await _send(fingerprint: await withdrawFingerprintProof(_money, widget.amountKobo, _key));
       } on ApiError catch (e) {
         if (e.body['code'] != 'fingerprint_limit' && e.body['code'] != 'no_fingerprint') rethrow;
         // The fingerprint cannot send this one: the PIN or a passkey.
+        fpWhy = e.message;
+      } on FingerprintCancelled {
+        // Closed the fingerprint's prompt: the PIN or a passkey instead,
+        // as a payment's confirm does.
+      } on FingerprintUnavailable catch (e) {
+        fpWhy = e.message;
+      } on FingerprintGone catch (e) {
+        fpWhy = e.message;
       }
     }
     if (!mounted) return null;
-    if (!methods.contains('pin')) {
-      if (!methods.contains('passkey')) throw ApiError(403, {'error': 'Set a PIN in Settings to withdraw from this phone.', 'code': 'no_pin'});
-      return _send(passkey: await passkeyProof(_money, 'you.withdraw', ''));
+    // Over what the PIN can confirm now: the passkey, or said first.
+    final overPin = pinLimit is num && widget.amountKobo > pinLimit;
+    if (!methods.contains('pin') || overPin) {
+      if (methods.contains('passkey')) return _send(passkey: await passkeyProof(_money, 'you.withdraw', ''));
+      if (overPin && methods.contains('pin')) {
+        throw ApiError(403, {
+          'error': 'Your PIN can confirm up to ${naira(pinLimit.toInt())} more today. Withdraw less, or add a passkey under Account to confirm more.',
+          'code': 'pin_limit',
+        });
+      }
+      throw ApiError(403, {'error': 'Set a PIN in Settings to withdraw from this phone.', 'code': 'no_pin'});
     }
     YouWithdrawal? got;
     Object? refused;
@@ -568,6 +680,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
       context,
       PinAsk(
         line: 'Withdraw ${naira(widget.amountKobo)} to ${widget.to.name}',
+        note: fpWhy,
         passkey: methods.contains('passkey'),
         submit: (digits) async {
           try {
@@ -601,7 +714,9 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
 
   // ignore: non_constant_identifier_names
   void _started_(YouWithdrawal w) {
-    setState(() => _started = w);
+    // Made: another withdrawal is a new key.
+    _keys.done();
+    setState(() => (_started = w, _unknown = false, _error = null));
     unawaited(_read());
     _follow = Timer.periodic(widget.every, (_) => unawaited(_read()));
   }
@@ -678,10 +793,15 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
         ],
       );
     }
-    return TkPageScreen(
+    // Not left while it is being asked: its answer would be lost, and the
+    // person could ask again (the key is the page before's, so it would be
+    // the same withdrawal, but its end would not be seen).
+    return PopScope(
+      canPop: !_busy,
+      child: TkPageScreen(
       title: 'Confirm',
       backLabel: 'Back',
-      foot: TkCta(label: _busy ? 'Withdrawing…' : (_error != null ? 'Try again' : 'Withdraw $amount'), onTap: _busy ? null : _withdraw),
+      foot: TkCta(label: _busy ? 'Withdrawing…' : (_unknown ? 'Ask again' : _error != null ? 'Try again' : 'Withdraw $amount'), onTap: _busy ? null : _withdraw),
       children: [
         Semantics(
           container: true,
@@ -714,9 +834,12 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
         if (_error != null)
           Semantics(
             liveRegion: true,
-            child: TkCallout(leading: TkSquare('b-alert', color: look.red), title: _errorTitle, sub: _error, color: look.red, subLines: 4),
+            child: _unknown
+                ? TkCallout(leading: TkSquare('b-clock', color: look.orange), title: _errorTitle, sub: _error, color: look.orange, subLines: 4)
+                : TkCallout(leading: TkSquare('b-alert', color: look.red), title: _errorTitle, sub: _error, color: look.red, subLines: 4),
           ),
       ],
+      ),
     );
   }
 }

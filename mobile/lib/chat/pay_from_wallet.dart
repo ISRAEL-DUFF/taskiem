@@ -68,6 +68,20 @@ class WalletPays {
   /// "Order MK-1042", "Invoice INV-0007", "Your share for the cake".
   final String what;
 
+  /// What is due on it now, read again (an order's or an invoice's own
+  /// page); null when it cannot be read, or for a share (its card's amount
+  /// does not change).
+  Future<int?> dueNow(Auth auth) async {
+    try {
+      final o = order, i = invoice;
+      if (o != null) return (await auth.api.myOrder(business: o.businessId, reference: o.reference)).dueKobo;
+      if (i != null) return (await auth.api.getMyInvoiceTransfer(id: i.chatId, invoice: i.invoiceId)).dueKobo;
+    } on Object {
+      // Not read: Back, as before.
+    }
+    return null;
+  }
+
   /// The request: what is paid, the amount the person saw (409
   /// `amount_changed` when it is not what is due now), from a card.
   YouCreatePaymentRequest body(int? amountKobo) => YouCreatePaymentRequest(order: order, invoice: invoice, share: share, amountKobo: amountKobo, from: 'card');
@@ -107,8 +121,21 @@ const _final = {
 /// [amountKobo] (what the person saw), then checked and paid on the
 /// payment's page. [auth] is the person's (its `you` pays). The payment
 /// once sent, else null; the caller reads what it pays again either way.
-Future<Payment?> payFromWallet(BuildContext context, Auth auth, WalletPays what, {int? amountKobo}) =>
-    openPay<Payment>(context, (_) => WalletPayPage(auth: auth.you, what: what, amountKobo: amountKobo));
+///
+/// One at a time: a second press while one is open (a double tap) opens
+/// nothing, so one press is one page and one key.
+Future<Payment?> payFromWallet(BuildContext context, Auth auth, WalletPays what, {int? amountKobo}) async {
+  if (walletPayOpen) return null;
+  walletPayOpen = true;
+  try {
+    return await openPay<Payment>(context, (_) => WalletPayPage(auth: auth.you, what: what, amountKobo: amountKobo));
+  } finally {
+    walletPayOpen = false;
+  }
+}
+
+/// Whether a "Pay from my wallet" page is open (or opening) now.
+bool walletPayOpen = false;
 
 /// Prepares a payment of [what], then is its payment's page (the Pay
 /// sheet's own confirm); refused, says why with Try again where it may go.
@@ -128,6 +155,11 @@ class _WalletPayPageState extends State<WalletPayPage> {
   // One key for this request: Try again sends the same one.
   final _key = RequestKey();
   Payment? _payment;
+  // The amount asked: the one the person saw, or the new one they chose
+  // to pay after it changed.
+  late int? _amount = widget.amountKobo;
+  // Refused amount_changed: what is due now, offered as "Pay ₦X".
+  int? _changedTo;
   bool _busy = true;
   String? _title;
   String? _error;
@@ -139,17 +171,38 @@ class _WalletPayPageState extends State<WalletPayPage> {
     unawaited(_prepare());
   }
 
+  @override
+  void dispose() {
+    // Closed (or taken away with the screens under it): another may open.
+    walletPayOpen = false;
+    super.dispose();
+  }
+
   Future<void> _prepare() async {
-    setState(() => (_busy = true, _error = null, _title = null));
-    final b = widget.what.body(widget.amountKobo).toJson();
+    setState(() => (_busy = true, _error = null, _title = null, _changedTo = null));
+    final b = widget.what.body(_amount).toJson();
     try {
       final p = (await widget.auth.api.youCreatePayment(body: YouCreatePaymentRequest.fromJson(b), idempotencyKey: _key.of(b))).payment;
       _key.done();
-      if (mounted) setState(() => _payment = p);
+      if (mounted) {
+        setState(() => _payment = p);
+      } else if (p.status == 'prepared') {
+        // The person went back while it was being got ready: let go, so
+        // nothing is left waiting (the payment's page does the same).
+        unawaited(widget.auth.api.cancelPayment(id: p.id).then((_) {}, onError: (Object _) {}));
+      }
     } on ApiError catch (e) {
       final code = e.body['code'];
+      // Changed since it was seen: what is due now, to offer paying it.
+      int? now;
+      if (code == 'amount_changed') {
+        final said = e.body['due_kobo'];
+        now = said is num ? said.toInt() : await widget.what.dueNow(widget.auth);
+        if (now != null && (now <= 0 || now == _amount)) now = null;
+      }
       if (!mounted) return;
       setState(() {
+        _changedTo = now;
         _title = youPaysTitle(code) ?? (youRefusalTitle(e) == 'Not sent' ? 'Not ready to pay' : youRefusalTitle(e));
         _error = e.message;
         _again = e.status >= 500 || !_final.contains(code);
@@ -167,12 +220,25 @@ class _WalletPayPageState extends State<WalletPayPage> {
     if (p != null) return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true);
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final amount = widget.amountKobo;
+    final amount = _amount;
+    final changedTo = _changedTo;
     return TkPageScreen(
       title: payFromWalletWords,
       backLabel: 'Back',
       foot: _error == null
           ? null
+          : changedTo != null
+          // The new amount, paid only once the person says so: prepared
+          // again at it (another request, so a new key).
+          ? TkCta(
+              label: _busy ? 'Getting it ready…' : 'Pay ${naira(changedTo)}',
+              onTap: _busy
+                  ? null
+                  : () {
+                      setState(() => _amount = changedTo);
+                      unawaited(_prepare());
+                    },
+            )
           : (_again ? TkCta(label: _busy ? 'Getting it ready…' : 'Try again', onTap: _busy ? null : _prepare) : TkCta(label: 'Back', onTap: () => Navigator.of(context).pop())),
       children: [
         Semantics(
@@ -194,7 +260,13 @@ class _WalletPayPageState extends State<WalletPayPage> {
         if (_error != null)
           Semantics(
             liveRegion: true,
-            child: TkCallout(leading: TkSquare('b-x', color: look.red), title: _title ?? 'Not ready to pay', sub: _error, subLines: 5, color: look.red),
+            child: TkCallout(
+              leading: TkSquare('b-x', color: look.red),
+              title: _title ?? 'Not ready to pay',
+              sub: changedTo != null ? 'It is ${naira(changedTo)} now, not ${amount == null ? 'what you saw' : naira(amount)}. Pay ${naira(changedTo)}, or go back.' : _error,
+              subLines: 5,
+              color: look.red,
+            ),
           ),
       ],
     );

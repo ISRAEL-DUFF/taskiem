@@ -9,6 +9,7 @@
 // request goes to /v1/me/: nothing of a business is asked. Pictured light
 // and dark.
 
+import 'dart:async' show Completer;
 import 'dart:io' show File;
 
 import 'package:flutter/widgets.dart';
@@ -17,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show BusinessEntry;
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/passkey.dart';
+import 'package:taskiem/app/pay_key.dart';
 import 'package:taskiem/app/route.dart' show YouPage, youRouteOf;
 import 'package:taskiem/app/you_money.dart';
 import 'package:taskiem/chat/bills.dart' show buyBills;
@@ -27,6 +29,7 @@ import 'package:taskiem/chat/taskiem.dart' show TaskiemScreen;
 import 'package:taskiem/chat/transactions_page.dart' show MoneyTransactionsPage, TxFilterSheet;
 import 'package:taskiem/chat/wallet_page.dart' show forgetWalletHidden, walletSend;
 import 'package:taskiem/chat/you_taskiem.dart';
+import 'package:taskiem/chat/withdraw.dart' show WithdrawPage;
 import 'package:taskiem/chat/you_wallet.dart';
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/main.dart';
@@ -300,25 +303,68 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('a wallet opened without its number: Try again finishes it, nothing asked again', (t) async {
+  testWidgets('a wallet opened without its number: nothing can leave it; Finish finishes it, nothing asked again', (t) async {
     phone(t);
     final api = money(w: wallet(number: false, finish: true));
     await openWallet(t, api);
     expect(find.text('Your account number is on its way'), findsOneWidget);
-    await press(t, find.text('Try again'));
+    // The server's words say Finish: so does the button.
+    expect(find.text('Try again'), findsNothing);
+    for (final a in ['Send', 'Withdraw', 'Bills']) {
+      await t.tap(find.text(a));
+      await settle(t);
+    }
+    expect(find.byType(WithdrawPage), findsNothing, reason: 'Withdraw is off until the number comes');
+    expect(api.sent('GET', '/v1/me/chat/actions'), isEmpty, reason: 'Send is off too');
+    await press(t, find.text('Finish'));
     expect(api.sent('POST', '/v1/me/wallet').single.body, isEmpty, reason: 'nothing asked again');
     expect(find.text('9900 000 123'), findsOneWidget);
     await drain(t);
   });
 
-  testWidgets('a wallet on hold: said, and nothing can be sent from it', (t) async {
+  testWidgets('a wallet on hold: said once, nothing can be sent from it, and its movements and statement not offered', (t) async {
     phone(t);
     final api = money(w: wallet(status: 'on_hold'));
+    // The server keeps them to itself while it is on hold.
+    api.routes['GET /v1/me/transactions'] = (_) => _err(423, 'on_hold', 'Your wallet is on hold.');
     await openWallet(t, api);
     expect(find.text('Your wallet is on hold'), findsOneWidget);
+    expect(find.text('Your wallet is on hold.'), findsNothing, reason: 'said once, not again as an error');
+    expect(api.sent('GET', '/v1/me/transactions'), isEmpty);
+    expect(find.text('Recent transactions'), findsNothing);
+    expect(find.text('Statement'), findsNothing);
+    expect(find.text('Your bank account'), findsOneWidget);
     await t.tap(find.text('Send'));
     await settle(t);
     expect(api.sent('GET', '/v1/me/chat/actions'), isEmpty);
+    await drain(t);
+  });
+
+  testWidgets('a wallet closed: said, and no movements or statement offered', (t) async {
+    phone(t);
+    final api = money(w: wallet(status: 'closed'));
+    await openWallet(t, api);
+    expect(find.text('Your wallet is closed'), findsOneWidget);
+    expect(api.sent('GET', '/v1/me/transactions'), isEmpty);
+    expect(find.text('Statement'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('the Wallet tab is read again each time it is shown: money that came in meanwhile shows', (t) async {
+    phone(t);
+    var w = wallet();
+    final api = money();
+    api.routes['GET /v1/me/wallet'] = (_) => w;
+    api.routes['GET /v1/me/storefront-orders'] = (_) => {'orders': <Object>[], 'waiting': false, 'waiting_count': 0};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: () => at, presence: false)));
+    await settle(t);
+    await press(t, find.text('Wallet').last);
+    expect(find.text('₦45,300'), findsOneWidget);
+    w = {...wallet(), 'wallet': {...(wallet()['wallet'] as Map<String, dynamic>), 'balance_kobo': 6530000}};
+    await press(t, find.text('Chats').last);
+    await press(t, find.text('Wallet').last);
+    expect(api.sent('GET', '/v1/me/wallet'), hasLength(2));
+    expect(find.text('₦65,300'), findsOneWidget);
     await drain(t);
   });
 
@@ -383,6 +429,198 @@ void main() {
     await press(t, find.text('Try again'));
     expect(keys, hasLength(2));
     expect(keys.toSet(), hasLength(1));
+    await drain(t);
+  });
+
+  testWidgets('withdraw: not left while it is asked; the network failed: Not known yet, asked again; back and Withdraw again, still one key', (t) async {
+    phone(t);
+    final api = money();
+    final keys = <String?>[];
+    var n = 0;
+    Completer<Object?>? hold;
+    api.routes['POST /v1/me/wallet/withdraw'] = (r) {
+      keys.add(r.headers['Idempotency-Key']);
+      n++;
+      final b = api.body(r);
+      if (n == 1) return (hold = Completer<Object?>()).future;
+      if (b['pin'] != null) throw http.ClientException('the network went');
+      if (n < 5) throw http.ClientException('still no network');
+      return answer({'run_id': 'r1', 'request_id': 'q1', 'created': false, 'amount_kobo': 1000000, 'to': _bank}, 200);
+    };
+    api.routes['GET /v1/me/wallet/withdrawals/r1'] = (_) => {'run_id': 'r1', 'request_id': 'q1', 'amount_kobo': 1000000, 'to': _bank, 'at': '2026-11-16T10:30:00Z', 'state': 'sending'};
+    await openWallet(t, api);
+    await press(t, find.text('Withdraw'));
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText)), '10000');
+    await settle(t);
+    await press(t, find.text('Continue'));
+    await press(t, find.text('Withdraw ₦10,000'));
+    // Asked, no answer yet: Back does nothing.
+    await Navigator.of(t.element(find.text('You are withdrawing'))).maybePop();
+    await settle(t);
+    expect(find.text('You are withdrawing'), findsOneWidget, reason: 'not left mid-request');
+    hold!.complete(_err(403, 'step_up', 'Confirm it with your PIN or passkey.', {'step_up': 'required', 'methods': ['pin', 'passkey'], 'pin_limit_kobo': 10000000}));
+    await settle(t);
+    await typePin(t, '1234');
+    await settle(t);
+    expect(find.text('Not known yet'), findsOneWidget);
+    expect(find.text('Not sent'), findsNothing, reason: 'it may have reached Taskiem');
+    await snap(t, 'you-withdraw-unknown');
+    // Followed: asked again with its key (no proof), still no answer.
+    await t.pump(const Duration(seconds: 3));
+    await settle(t);
+    expect(n, 3);
+    expect(find.text('Not known yet'), findsOneWidget);
+    // Back, and Withdraw again: the same withdrawal, the same key.
+    await Navigator.of(t.element(find.text('You are withdrawing'))).maybePop();
+    await settle(t);
+    await press(t, find.text('Continue'));
+    await press(t, find.text('Withdraw ₦10,000'));
+    expect(find.text('Not known yet'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    await settle(t);
+    expect(find.text('On its way'), findsOneWidget, reason: 'Taskiem had it: followed from there');
+    expect(keys, hasLength(5));
+    expect(keys.toSet(), hasLength(1), reason: 'one withdrawal, one key, whatever happened');
+    await drain(t);
+  });
+
+  testWidgets('withdraw: another amount is another withdrawal, with a new key', (t) async {
+    phone(t);
+    final api = money();
+    final keys = <String?>[];
+    api.routes['POST /v1/me/wallet/withdraw'] = (r) {
+      keys.add(r.headers['Idempotency-Key']);
+      return _err(409, 'tier_limit', 'Your wallet can send up to ₦50,000 a day: ₦20,000 is left today.');
+    };
+    await openWallet(t, api);
+    await press(t, find.text('Withdraw'));
+    final box = find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText));
+    await t.enterText(box, '30000');
+    await settle(t);
+    await press(t, find.text('Continue'));
+    await press(t, find.text('Withdraw ₦30,000'));
+    await Navigator.of(t.element(find.text('You are withdrawing'))).maybePop();
+    await settle(t);
+    await t.enterText(box, '20000');
+    await settle(t);
+    await press(t, find.text('Continue'));
+    await press(t, find.text('Withdraw ₦20,000'));
+    expect(keys, hasLength(2));
+    expect(keys.toSet(), hasLength(2));
+    expect(keys.every((k) => k!.startsWith('wd-')), isTrue);
+    await drain(t);
+  });
+
+  for (final (what, fails, note) in [
+    ('closed', const FingerprintCancelled() as Exception, null),
+    ('locked by the phone', const FingerprintUnavailable('Too many tries: the phone has locked its fingerprint for now.') as Exception, 'Too many tries: the phone has locked its fingerprint for now.'),
+  ]) {
+    testWidgets('withdraw with the fingerprint on: the fingerprint $what, the PIN sheet instead (passkey offered)', (t) async {
+      phone(t);
+      final was = payKeys;
+      payKeys = _Keys(fails);
+      addTearDown(() => payKeys = was);
+      final api = money();
+      final auth = api.auth();
+      await auth.store.keys.write('paykey:u1', 'k1');
+      api.routes['POST /v1/me/wallet/withdraw/fingerprint'] = (_) => {'challenge': 'ch1', 'expires_in': 60, 'limit_kobo': 2000000};
+      api.routes['POST /v1/me/wallet/withdraw'] = (r) {
+        final b = api.body(r);
+        if (b['pin'] == null) {
+          return _err(403, 'step_up', 'Confirm it.', {'step_up': 'required', 'methods': ['fingerprint', 'pin', 'passkey'], 'pin_limit_kobo': 10000000, 'fingerprint_limit_kobo': 2000000});
+        }
+        return answer({'run_id': 'r1', 'request_id': 'q1', 'created': true, 'amount_kobo': 1000000, 'to': _bank}, 201);
+      };
+      api.routes['GET /v1/me/wallet/withdrawals/r1'] = (_) => {'run_id': 'r1', 'request_id': 'q1', 'amount_kobo': 1000000, 'to': _bank, 'at': '2026-11-16T10:30:00Z', 'state': 'sending'};
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouWalletPage(auth: auth, now: () => at)));
+      await settle(t);
+      await press(t, find.text('Withdraw'));
+      await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText)), '10000');
+      await settle(t);
+      await press(t, find.text('Continue'));
+      await press(t, find.text('Withdraw ₦10,000'));
+      expect(find.byType(PinPadSheet), findsOneWidget, reason: 'the PIN, not "Try again" on the fingerprint');
+      expect(find.text('Use passkey instead'), findsOneWidget);
+      if (note != null) {
+        expect(find.text(note), findsOneWidget);
+        await snap(t, 'you-withdraw-fingerprint-locked');
+      }
+      await typePin(t, '1234');
+      await settle(t);
+      expect(find.text('On its way'), findsOneWidget);
+      await drain(t);
+    });
+  }
+
+  testWidgets('withdraw over what the PIN can confirm now: the passkey, not the PIN; with no passkey, said first', (t) async {
+    phone(t);
+    final was = passkeys;
+    passkeys = FakePasskeys();
+    addTearDown(() => passkeys = was);
+    final api = money();
+    var methods = ['pin', 'passkey'];
+    api.routes['POST /v1/me/wallet/step-up/options'] = (_) => {'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'}};
+    api.routes['POST /v1/me/wallet/withdraw'] = (r) {
+      final b = api.body(r);
+      if (b['passkey'] == null) return _err(403, 'step_up', 'Confirm it.', {'step_up': 'required', 'methods': methods, 'pin_limit_kobo': 500000});
+      return answer({'run_id': 'r1', 'request_id': 'q1', 'created': true, 'amount_kobo': 1000000, 'to': _bank}, 201);
+    };
+    api.routes['GET /v1/me/wallet/withdrawals/r1'] = (_) => {'run_id': 'r1', 'request_id': 'q1', 'amount_kobo': 1000000, 'to': _bank, 'at': '2026-11-16T10:30:00Z', 'state': 'sending'};
+    await openWallet(t, api);
+    await press(t, find.text('Withdraw'));
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText)), '10000');
+    await settle(t);
+    await press(t, find.text('Continue'));
+    methods = ['pin'];
+    await press(t, find.text('Withdraw ₦10,000'));
+    expect(find.byType(PinPadSheet), findsNothing);
+    expect(find.text('Over what your PIN can send'), findsOneWidget);
+    expect(find.textContaining('Your PIN can confirm up to ₦5,000 more today'), findsOneWidget);
+    methods = ['pin', 'passkey'];
+    await press(t, find.text('Try again'));
+    expect(find.byType(PinPadSheet), findsNothing, reason: 'over the PIN: straight to the passkey');
+    expect(api.sent('POST', '/v1/me/wallet/withdraw').map(api.body).last['passkey'], isA<Map<String, dynamic>>());
+    expect(find.text('On its way'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('withdraw to a bank account changed today: the wait said, Continue off until it passes', (t) async {
+    phone(t);
+    var clock = at;
+    final api = money(w: wallet(to: {..._bank, 'withdraw_from': at.add(const Duration(hours: 5)).toIso8601String()}));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouWalletPage(auth: api.auth(), now: () => clock)));
+    await settle(t);
+    await press(t, find.text('Withdraw'));
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText)), '10000');
+    await settle(t);
+    expect(find.text('Your bank account changed'), findsOneWidget);
+    await snap(t, 'you-withdraw-wait');
+    await t.tap(find.text('Continue'));
+    await settle(t);
+    expect(find.text('You are withdrawing'), findsNothing, reason: 'Continue is off while it waits');
+    clock = at.add(const Duration(hours: 5, minutes: 1));
+    await t.pump(const Duration(hours: 5, seconds: 2));
+    await settle(t);
+    expect(find.text('Your bank account changed'), findsNothing);
+    await press(t, find.text('Continue'));
+    expect(find.text('You are withdrawing'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('withdraw, Change: an account the bank has not named shows as none, not the old one', (t) async {
+    phone(t);
+    final api = money();
+    api.routes['GET /v1/me/payout-account'] = (_) => {'account': {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'Tolu Ade'}, 'checked': true, 'words': ''};
+    await openWallet(t, api);
+    await press(t, find.text('Withdraw'));
+    expect(find.text('Tolu Ade'), findsOneWidget);
+    // Changed meanwhile to one the bank did not name.
+    api.routes['GET /v1/me/wallet'] = (_) => wallet(to: {..._bank, 'account_number': '1112223334', 'checked': false});
+    await press(t, find.text('Change'));
+    await Navigator.of(t.element(find.byType(PayoutAccountPage))).maybePop();
+    await settle(t);
+    expect(find.text('Add your bank account first'), findsOneWidget);
+    expect(find.text('GTBank · ••6789'), findsNothing);
     await drain(t);
   });
 
@@ -668,6 +906,16 @@ void main() {
     expect(title('wallet_closed'), 'Your wallet is closed');
     expect(title('on_hold'), 'Your wallet is on hold');
     expect(title('key_reused'), 'Start again');
+    // Every refusal of the person's money, and paying from the wallet, has
+    // a title of its own (phase 5's table and bank_account_new).
+    for (final c in [
+      'no_number', 'no_bank_account', 'bank_account_unchecked', 'bank_account_new', 'bank_account_changed', 'not_your_name', 'no_such_account', //
+      'slow_down', 'provider', 'pin_wrong', 'pin_locked', 'no_pin', 'passkey_wrong', 'fingerprint_wrong', 'fingerprint_expired', 'short', 'not_on_you',
+    ]) {
+      expect(title(c), isNot('Not sent'), reason: c);
+    }
+    expect(title('no_bank_account'), 'Add your bank account first');
+    expect(title('bank_account_new'), 'Your bank account is new');
     // No technical words (docs/spec/no-technical-steps.md).
     for (final c in ['tier_limit', 'over_daily_limit', 'pin_limit', 'not_enough', 'no_wallet', 'wallet_closed', 'on_hold', 'key_reused', 'something_else']) {
       expect(title(c), isNot(matches(RegExp(r'tier|code|key|kobo|limit_|error|idempot', caseSensitive: false))), reason: c);
@@ -689,4 +937,19 @@ void main() {
       }
     }
   });
+}
+
+/// The phone's fingerprint, stood in: the key is there, signing fails as
+/// [fails] (closed, or the phone locked it).
+class _Keys implements PayKeyPlatform {
+  _Keys(this.fails);
+  final Exception fails;
+  @override
+  Future<bool> available() async => true;
+  @override
+  Future<String> create(String alias, {required String prompt}) async => 'PUB';
+  @override
+  Future<String> sign(String alias, String words, {required String prompt}) async => throw fails;
+  @override
+  Future<void> remove(String alias) async {}
 }

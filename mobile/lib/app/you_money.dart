@@ -15,6 +15,7 @@
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 
 import '../api/api.g.dart' show Me;
@@ -75,6 +76,11 @@ class YouTransport extends Transport {
   YouTransport(this.inner) : super(base: inner.base, client: _Never());
 
   final Transport inner;
+
+  /// The person's own transport's: every request goes through it, so it is
+  /// the one that knows when the phone is offline.
+  @override
+  ValueNotifier<bool> get offline => inner.offline;
 
   @override
   String? get token => inner.token;
@@ -182,6 +188,11 @@ class YouMoney extends Auth {
 /// failed) takes the same key, so it is made once; another request, or
 /// one after it was made, a new key.
 class RequestKey {
+  RequestKey({this.prefix = 'app'});
+
+  /// The key's first letters: `wd` for a withdrawal (its bank narration
+  /// reads "Withdrawal" and the key, so it is kept short).
+  final String prefix;
   String? _for;
   String _key = '';
   int _n = 0;
@@ -191,7 +202,7 @@ class RequestKey {
     final s = jsonEncode(body);
     if (s != _for) {
       _for = s;
-      _key = 'app-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${++_n}';
+      _key = '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${++_n}';
     }
     return _key;
   }

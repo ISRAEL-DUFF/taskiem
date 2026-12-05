@@ -11,8 +11,10 @@
 // words; the pay link and the share card's own buttons stay. Pictured
 // light and dark.
 
+import 'dart:async' show Completer;
 import 'dart:convert' show jsonEncode;
 
+import 'package:flutter/widgets.dart' show Navigator;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/transport.dart' show ApiError;
@@ -115,13 +117,39 @@ List<Map<String, dynamic>> businessCards({bool wallet = true, bool invoicePaid =
   },
 ];
 
-Api businessChat({List<Map<String, dynamic>> Function()? messages}) {
+Api businessChat({List<Map<String, dynamic>> Function()? messages, int Function()? orderDue, int Function()? invoiceDue}) {
   final api = Api();
   api.routes['GET /v1/me/chats/c1'] = (_) => chat(offers: 'no', ask: false);
   api.routes['GET /v1/me/chats/c1/messages'] = (_) => {'messages': (messages ?? businessCards)(), 'more': false};
   api.routes['POST /v1/me/chats/c1/read'] = (_) => answer({}, 204);
+  // The chat's orders and the invoice's transfer: what is due now, read as
+  // Pay from my wallet is pressed.
+  api.routes['GET /v1/me/chats/c1/orders'] = (_) => {'orders': [doorOrder(due: orderDue?.call() ?? 450000)]};
+  api.routes['GET /v1/me/chats/c1/invoices/inv1/transfer'] = (_) => invoiceTransfer(due: invoiceDue?.call() ?? 1250000);
   return api;
 }
+
+/// MK-1042 on the chat's orders, [due] asked now.
+Map<String, dynamic> doorOrder({int due = 450000}) => {
+  'reference': 'MK-1042',
+  'kind': 'order',
+  'status': due > 0 ? 'awaiting_payment' : 'paid',
+  'summary': 'Jollof rice',
+  'total_kobo': 450000,
+  'due_kobo': due,
+  'pay': due > 0,
+  'pay_from_wallet': due > 0,
+  'created_at': '2026-11-16T09:00:00Z',
+};
+
+/// INV-0007's transfer, [due] left to pay.
+Map<String, dynamic> invoiceTransfer({int due = 1250000}) => {
+  'invoice': 'INV-0007',
+  'reference': 'r1',
+  'state': due > 0 ? 'open' : 'paid',
+  'due_kobo': due,
+  'pay_from_wallet': due > 0,
+};
 
 Future<MyChatData> openBusiness(WidgetTester t, Api api, {TkMode mode = TkMode.light}) async {
   final d = MyChatData(api.auth(), 'c1', follow: false, now: () => at);
@@ -278,7 +306,9 @@ void main() {
     expect(find.text('Try again'), findsNothing, reason: 'the same request would be refused the same way');
     await looks(t, 'you-pay-wallet-refused');
     await press(t, find.text('Back').last);
-    expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), hasLength(2), reason: 'read again');
+    // Read as it was refused (what is due now: the same, so only Back),
+    // and again once closed.
+    expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), hasLength(3), reason: 'read again');
     expect(find.text('Pay ₦4,500'), findsOneWidget, reason: 'the pay link stays');
     await drain(t);
   });
@@ -306,7 +336,7 @@ void main() {
   testWidgets('a business chat: beside Pay on the invoice and the pay link, only where offered; the invoice paid by bank, then read again', (t) async {
     phone(t);
     var paid = false;
-    final api = businessChat(messages: () => businessCards(invoicePaid: paid));
+    final api = businessChat(messages: () => businessCards(invoicePaid: paid), invoiceDue: () => paid ? 0 : 1250000);
     const pays = {'kind': 'invoice', 'title': 'Invoice INV-0007 from Mama’s Kitchen', 'business_id': 'b1', 'reference': 'inv1', 'chat_id': 'c1'};
     api.routes['POST /v1/me/payments'] = (_) => answer({'payment': paysPayment('p2', pays, kobo: 1250000, wallet: false)}, 201);
     confirmByPin(api, 'p2', () {
@@ -600,6 +630,99 @@ void main() {
     await drain(t);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: WalletPayPage(auth: o.auth().you, what: WalletPays.order(business: 'b1', reference: 'MK-1042'), amountKobo: 450000)), drive: settle);
     expect(find.text('The amount changed'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('a part-paid invoice: Pay from my wallet pays what is left, as its transfer says now, not the card’s total', (t) async {
+    phone(t);
+    final api = businessChat(invoiceDue: () => 500000);
+    api.routes['POST /v1/me/payments'] = (_) => _err(409, 'being_paid', 'Another payment of it is on its way.');
+    await openBusiness(t, api);
+    await press(t, find.bySemanticsLabel('Pay ₦12,500 from my wallet'));
+    expect(api.sent('GET', '/v1/me/chats/c1/invoices/inv1/transfer'), isNotEmpty, reason: 'read as it is pressed');
+    expect(api.body(api.sent('POST', '/v1/me/payments').single), {
+      'invoice': {'chat_id': 'c1', 'invoice_id': 'inv1'},
+      'amount_kobo': 500000,
+      'from': 'card',
+    }, reason: 'what is left, never amount_changed for a part paid');
+    expect(find.text('₦5,000'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('cards paid meanwhile: pressing reads the order and the invoice, nothing is prepared, and their buttons go', (t) async {
+    phone(t);
+    final api = businessChat(orderDue: () => 0, invoiceDue: () => 0);
+    await openBusiness(t, api);
+    expect(find.text(_wallet), findsNWidgets(2), reason: 'the cards, as sent, still offer it');
+    await press(t, find.bySemanticsLabel('Pay ₦4,500 from my wallet'));
+    expect(find.textContaining('Nothing to pay from your wallet on it now'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Pay ₦12,500 from my wallet'));
+    expect(api.sent('POST', '/v1/me/payments'), isEmpty, reason: 'nothing prepared for what is paid');
+    expect(find.text(_wallet), findsNothing, reason: 'the order and invoice as they are now');
+    expect(find.text('Pay'), findsWidgets, reason: 'the pay link stays');
+    await drain(t);
+  });
+
+  testWidgets('the amount changed: the new amount said and offered as Pay ₦X, prepared again at it with a new key', (t) async {
+    phone(t);
+    final api = Api();
+    var due = 450000;
+    api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => {..._order(), 'due_kobo': due, 'total_kobo': due};
+    final keys = <String?>[];
+    const pays = {'kind': 'order', 'title': 'Order MK-1042 from Mama’s Kitchen', 'business_id': 'b1', 'reference': 'MK-1042'};
+    api.routes['POST /v1/me/payments'] = (r) {
+      keys.add(r.headers['Idempotency-Key']);
+      if (api.body(r)['amount_kobo'] != 500000) {
+        due = 500000;
+        return _err(409, 'amount_changed', 'It is ₦5,000 now: look again before you pay.');
+      }
+      return answer({'payment': paysPayment('p9', pays, kobo: 500000)}, 201);
+    };
+    await openOrder(t, api);
+    await press(t, find.text(_wallet));
+    expect(find.text('The amount changed'), findsOneWidget);
+    expect(find.text('It is ₦5,000 now, not ₦4,500. Pay ₦5,000, or go back.'), findsOneWidget);
+    await press(t, find.text('Pay ₦5,000'));
+    final sent = api.sent('POST', '/v1/me/payments');
+    expect(api.body(sent.last)['amount_kobo'], 500000);
+    expect(keys, hasLength(2));
+    expect(keys.toSet(), hasLength(2), reason: 'another amount is another request');
+    expect(find.text('Pay ₦5,000'), findsOneWidget, reason: 'the payment’s own confirm, at the new amount');
+    await drain(t);
+  });
+
+  testWidgets('a double tap on Pay from my wallet opens one page, with one key', (t) async {
+    phone(t);
+    final api = Api();
+    api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => _order();
+    api.routes['POST /v1/me/payments'] = (_) => _err(409, 'being_paid', 'Another payment of it is on its way.');
+    await openOrder(t, api);
+    await t.tap(find.text(_wallet));
+    await t.tap(find.text(_wallet), warnIfMissed: false);
+    await settle(t);
+    expect(find.byType(WalletPayPage), findsOneWidget);
+    expect(api.sent('POST', '/v1/me/payments'), hasLength(1));
+    await drain(t);
+  });
+
+  testWidgets('went back while it was being got ready: the payment made meanwhile is let go', (t) async {
+    phone(t);
+    final api = Api();
+    api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => _order();
+    const pays = {'kind': 'order', 'title': 'Order MK-1042 from Mama’s Kitchen', 'business_id': 'b1', 'reference': 'MK-1042'};
+    final held = Completer<Object?>();
+    api.routes['POST /v1/me/payments'] = (_) => held.future;
+    api.routes['POST /v1/me/payments/p8/cancel'] = (_) => {'payment': paysPayment('p8', pays, status: 'cancelled')};
+    await openOrder(t, api);
+    await press(t, find.text(_wallet));
+    expect(find.byType(WalletPayPage), findsOneWidget);
+    expect(find.text('You are paying'), findsOneWidget);
+    await Navigator.of(t.element(find.byType(WalletPayPage))).maybePop();
+    await settle(t);
+    expect(find.byType(WalletPayPage), findsNothing);
+    held.complete(answer({'payment': paysPayment('p8', pays)}, 201));
+    await settle(t);
+    expect(api.sent('POST', '/v1/me/payments/p8/cancel'), hasLength(1), reason: 'nothing left waiting');
     await drain(t);
   });
 
