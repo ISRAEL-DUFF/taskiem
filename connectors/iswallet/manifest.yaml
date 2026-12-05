@@ -581,6 +581,10 @@ triggers:
       : body.event_type == 'wallet.credit.reversed' && !string(body.data.virtual_account.reference).startsWith('tot_') ? (has(body.data.provider_reference) && body.data.provider_reference != '' ? string(body.data.provider_reference) : body.wallet_id)
       : string(body.data.virtual_account.reference)
     route: { key: =body.wallet_id, field: wallet_ids }
+  # Not mapped to the money log (events, below): Taskiem writes the line
+  # of money in for a transfer between its wallets itself, keyed
+  # transfer:<id> (engine/moneylog WalletTransferIn). A mapping added later
+  # must use that key, or the same money is in twice (TestNoTransferEventIsMoney).
   transfer_event:
     type: webhook
     registration: connection

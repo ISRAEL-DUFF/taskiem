@@ -107,3 +107,89 @@ func TestYouChatKept(t *testing.T) {
 		}
 	}
 }
+
+// Wallet to wallet, the wallet paid's line is durable: kept with the
+// transfer and written by the sweep when the server stopped before it
+// could; once, however often it runs; to a wallet on hold too; to a closed
+// money space's, no line, counted as dropped.
+func TestYouWalletToWalletLineKept(t *testing.T) {
+	ctx := context.Background()
+	w := newYouPayWorld(t)
+	tolu, toluID, toluSpace, _ := w.person(t, "+2348031119311")
+	_, _, olaSpace, _ := w.person(t, "+2348031119312")
+	_, _, kemiSpace, _ := w.person(t, "+2348031119313")
+	w.pin(t, toluID)
+	inLines := func(space uuid.UUID) int {
+		t.Helper()
+		return w.count(t, `SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND direction = 'in' AND kind = 'account_credit' AND reference LIKE 'transfer:%'`, space)
+	}
+	pay := func(space uuid.UUID, amount int) map[string]any {
+		t.Helper()
+		x := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": w.number(t, space), "bank_name": "Wema Bank", "amount_kobo": amount, "purpose": "other"})["payment"].(map[string]any)
+		if x["route"] != "wallet" {
+			t.Fatalf("not wallet to wallet: %v", x)
+		}
+		return w.paid(t, tolu, x["id"].(string))
+	}
+	admin := func(q string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Paid: the line, and the transfer kept as written.
+	if p := pay(olaSpace, 100_000); p["status"] != "paid" {
+		t.Fatalf("paid: %v", p)
+	}
+	if inLines(olaSpace) != 1 || w.count(t, `SELECT count(*) FROM wallet_transfers_in WHERE tenant_id = $1 AND outcome = 'written'`, toluSpace) != 1 {
+		t.Fatal("no line, or the transfer not marked written")
+	}
+	// The server stopped before the line: the sweep writes it, once.
+	admin(`DELETE FROM money_match_state WHERE entry_id IN (SELECT id FROM money_entries WHERE tenant_id = $1 AND reference LIKE 'transfer:%')`, olaSpace)
+	admin(`DELETE FROM money_entries WHERE tenant_id = $1 AND reference LIKE 'transfer:%'`, olaSpace)
+	admin(`UPDATE wallet_transfers_in SET done_at = NULL, outcome = NULL WHERE tenant_id = $1`, toluSpace)
+	for range 2 {
+		if _, err := w.srv.WriteWalletTransfersIn(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if inLines(olaSpace) != 1 {
+		t.Fatalf("after the sweep: %d lines", inLines(olaSpace))
+	}
+	// Marked done, not written: the sweep writes nothing new.
+	admin(`UPDATE wallet_transfers_in SET done_at = NULL, outcome = NULL WHERE tenant_id = $1`, toluSpace)
+	if _, err := w.srv.WriteWalletTransfersIn(ctx); err != nil || inLines(olaSpace) != 1 {
+		t.Fatalf("written twice: %d %v", inLines(olaSpace), err)
+	}
+
+	// A wallet put on hold once the payment was prepared still gets its
+	// line: the money reached it.
+	held := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": w.number(t, kemiSpace), "bank_name": "Wema Bank", "amount_kobo": 200_000, "purpose": "other"})["payment"].(map[string]any)
+	admin(`UPDATE tenants SET status = 'suspended' WHERE id = $1`, kemiSpace)
+	if p := w.paid(t, tolu, held["id"].(string)); p["status"] != "paid" || p["route"] != "wallet" {
+		t.Fatalf("paid a wallet on hold: %v", p)
+	}
+	if inLines(kemiSpace) != 1 {
+		t.Fatal("a wallet on hold has no line")
+	}
+
+	// A closed money space: no line, counted as dropped, the transfer done.
+	admin(`UPDATE tenants SET status = 'active' WHERE id = $1`, kemiSpace)
+	number := w.number(t, kemiSpace)
+	x := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": number, "bank_name": "Wema Bank", "amount_kobo": 300_000, "purpose": "other"})["payment"].(map[string]any)
+	admin(`UPDATE tenants SET status = 'deleted' WHERE id = $1`, kemiSpace)
+	before := w.count(t, `SELECT COALESCE(sum(hits), 0)::int FROM app_event_drops WHERE connector = 'iswallet' AND trigger_name = 'wallet_transfer_in'`)
+	if p := w.paid(t, tolu, x["id"].(string)); p["status"] != "paid" {
+		t.Fatalf("paid a closed wallet: %v", p)
+	}
+	if inLines(kemiSpace) != 1 {
+		t.Fatal("a closed money space got a line")
+	}
+	if after := w.count(t, `SELECT COALESCE(sum(hits), 0)::int FROM app_event_drops WHERE connector = 'iswallet' AND trigger_name = 'wallet_transfer_in'`); after != before+1 {
+		t.Fatalf("not counted as dropped: %d, %d", before, after)
+	}
+	if w.count(t, `SELECT count(*) FROM wallet_transfers_in WHERE tenant_id = $1 AND outcome = 'dropped'`, toluSpace) != 1 {
+		t.Fatal("the dropped transfer is not done")
+	}
+}

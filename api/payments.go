@@ -1851,8 +1851,12 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 		return chatPayResultTx(ctx, tx, tenant, id)
 	})
 	if err == nil && out["status"] == "paid" && route == "wallet" {
-		// Taskiem wallet to Taskiem wallet: the wallet paid has its own line.
-		o.s.walletPaidIn(ctx, tenant, id)
+		// Taskiem wallet to Taskiem wallet: the wallet paid has its own line
+		// now (kept when the transfer completed; the sweep writes what this
+		// cannot).
+		if _, e := o.s.walletTransfersInOf(ctx, tenant); e != nil {
+			o.s.warn("payments: the wallet paid, its own line", "payment", id, "err", e)
+		}
 	}
 	if err == nil && refunded != "" && o.s.Orders != nil {
 		// The customer told, as Mark refunded tells them.

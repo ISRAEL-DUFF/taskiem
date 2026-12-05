@@ -70,6 +70,9 @@ RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg
      AND confirmed_at > date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'
 $$;
 -- +goose StatementEnd
-DELETE FROM money_space_spends WHERE confirmed_with = 'fingerprint';
+-- A withdrawal confirmed with the fingerprint stays, as one confirmed with
+-- a passkey (the strongest way before 00990): it moved money, and the
+-- day's limits count it.
+UPDATE money_space_spends SET confirmed_with = 'passkey' WHERE confirmed_with = 'fingerprint';
 ALTER TABLE money_space_spends DROP CONSTRAINT money_space_spends_confirmed_with_check;
 ALTER TABLE money_space_spends ADD CONSTRAINT money_space_spends_confirmed_with_check CHECK (confirmed_with IN ('pin', 'passkey'));

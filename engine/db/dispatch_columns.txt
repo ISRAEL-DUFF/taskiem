@@ -1787,3 +1787,8 @@ money_space_spends.tenant_id
 money_space_spends.outcome
 money_in_told.tenant_id
 money_in_told.key
+wallet_transfers_in.tenant_id
+wallet_transfers_in.next_at
+wallet_transfers_in.done_at
+you_payment_ends.tenant_id
+you_payment_ends.told_at

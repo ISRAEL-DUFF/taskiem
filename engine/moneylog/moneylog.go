@@ -488,6 +488,24 @@ func FromPayout(channel string, input, output map[string]any) (Entry, bool) {
 	return e, true
 }
 
+// WalletTransferRef is the reference of the money in that a Taskiem
+// wallet paid wallet to wallet has in its holder's money log: its
+// transfer's id at iswallet, as transfer:<id>.
+func WalletTransferRef(transferID string) string { return "transfer:" + transferID }
+
+// WalletTransferIn is that line (written by the api's sweep of
+// wallet_transfers_in): money in, settled, from the payer by name, keyed
+// by WalletTransferRef. iswallet's own events for a transfer
+// (wallet.transfer.completed, and a wallet.credit.posted it may send for
+// one) are not mapped to entries (connectors/iswallet/manifest.yaml, held
+// by its test): a mapping added later must make its entry with this, so
+// the same transfer has the same key and is in the log once.
+func WalletTransferIn(channel, transferID string, amount int64, payer string, at *time.Time) Entry {
+	return Entry{Channel: channel, Direction: "in", Kind: "account_credit", AmountKobo: &amount, Status: "settled",
+		Reference: WalletTransferRef(transferID), Source: "step", PayerName: payer, OccurredAt: at,
+		Description: clip("From "+payer+", Taskiem wallet to Taskiem wallet", 300)}
+}
+
 var posStatus = map[string]string{"approved": "settled", "declined": "failed", "reversed": "reversed", "pending": "pending"}
 
 func str(m map[string]any, k string) string {

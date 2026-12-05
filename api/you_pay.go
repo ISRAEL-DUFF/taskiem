@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -16,7 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneylog"
-	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 // Paying on You (docs/spec/personal-money.md §5 Send and Bills, §6;
@@ -388,47 +389,142 @@ func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UU
 	return err
 }
 
-// walletPaidIn writes the money-log line of a Taskiem wallet paid wallet
-// to wallet by payment id of tenant's, in the money log of the tenant that
-// holds it (a business's or a person's money space): money in, from the
-// payer by name, once. The person paid is then told as for any money in
-// (TellMoneyIn). A failure is logged: the payer's side is recorded.
-func (s *Server) walletPaidIn(ctx context.Context, tenant, id uuid.UUID) {
-	var x payment
-	var payer string
-	var to *uuid.UUID
-	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-		var err error
-		if x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id)); err != nil {
+// Wallet to wallet, the wallet paid: each transfer that completed from a
+// Taskiem wallet to another (paying people, a list, a workflow of the
+// business's own: engine/runtime keepWalletTransfer) is kept in the
+// payer's wallet_transfers_in, in the transaction that recorded it, and
+// its line of money in is written here in the money log of the tenant
+// holding the wallet paid (a business, or a person's money space, on
+// hold too: the money reached it), once (moneylog.WalletTransferIn, keyed
+// transfer:<the transfer's id>), from the payer by name. The person paid
+// is then told as for any money in (TellMoneyIn). A wallet no tenant
+// holds any more (a closed money space) gets no line: the transfer is
+// logged as an error and counted in app_event_drops, as a deposit to it
+// is (phase 1). What cannot be written now is tried again, later and
+// later, by the sweep (WriteWalletTransfersIn, every 15 seconds).
+
+// walletTransferEvery is how long a transfer whose line could not be
+// written waits, doubled each time, up to a day.
+const walletTransferEvery = 15 * time.Second
+
+// WriteWalletTransfersIn writes the lines of the transfers due, every
+// payer's, and answers how many were written. One payer that cannot be
+// written now does not hold up the others.
+func (s *Server) WriteWalletTransfersIn(ctx context.Context) (int, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wallet_transfers_in_due(200)`)
+	if err != nil {
+		return 0, err
+	}
+	payers, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, payer := range payers {
+		k, err := s.walletTransfersInOf(ctx, payer)
+		n += k
+		errs = append(errs, err)
+	}
+	return n, errors.Join(errs...)
+}
+
+// walletTransfersInOf writes the lines of payer's transfers due.
+func (s *Server) walletTransfersInOf(ctx context.Context, payer uuid.UUID) (int, error) {
+	type due struct {
+		id, to string
+		amount int64
+		at     time.Time
+		tries  int
+	}
+	var list []due
+	var name string
+	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, payer).Scan(&name); err != nil {
 			return err
 		}
-		if x.Status != "paid" || x.Route != "wallet" || x.toWallet == nil {
-			return nil
-		}
-		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&payer); err != nil {
+		rows, err := tx.Query(ctx, `SELECT transfer_id, to_wallet, amount_kobo, occurred_at, tries FROM wallet_transfers_in
+			WHERE tenant_id = $1 AND done_at IS NULL AND next_at <= now() ORDER BY occurred_at LIMIT 50`, payer)
+		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT taskiem_wallet_tenant($1)`, *x.toWallet).Scan(&to)
-	}); err != nil {
-		s.warn("payments: the wallet paid, its own line", "payment", id, "err", err)
-		return
-	}
-	if to == nil {
-		return
-	}
-	ref := "transfer:" + id.String()
-	if x.payoutRef != nil && *x.payoutRef != "" {
-		ref = "transfer:" + *x.payoutRef
-	}
-	amount := x.AmountKobo
-	e := moneylog.Entry{Channel: "iswallet/" + secrets.PlatformName, Direction: "in", Kind: "account_credit", AmountKobo: &amount, Status: "settled",
-		Reference: ref, Source: "step", PayerName: payer, OccurredAt: x.FinishedAt, Description: "From " + payer + ", Taskiem wallet to Taskiem wallet"}
-	if err := s.tenantTx(ctx, *to, func(tx pgx.Tx) error {
-		_, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
+		list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
+			var d due
+			return d, r.Scan(&d.id, &d.to, &d.amount, &d.at, &d.tries)
+		})
 		return err
 	}); err != nil {
-		s.warn("payments: the wallet paid, its own line", "payment", id, "err", err)
+		return 0, err
 	}
+	n := 0
+	var errs []error
+	for _, d := range list {
+		outcome, err := s.walletTransferIn(ctx, payer, name, d.id, d.to, d.amount, d.at)
+		if err != nil {
+			s.warn("payments: the wallet paid, its own line; tried again later", "payer", payer, "err", err)
+			wait := walletTransferEvery << min(d.tries, 13)
+			if e := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `UPDATE wallet_transfers_in SET tries = tries + 1, next_at = now() + $3::interval WHERE tenant_id = $1 AND transfer_id = $2 AND done_at IS NULL`,
+					payer, d.id, min(wait, 24*time.Hour).String())
+				return err
+			}); e != nil {
+				err = errors.Join(err, e)
+			}
+			errs = append(errs, err)
+			continue
+		}
+		if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE wallet_transfers_in SET done_at = now(), outcome = $3 WHERE tenant_id = $1 AND transfer_id = $2 AND done_at IS NULL`, payer, d.id, outcome)
+			return err
+		}); err != nil {
+			// Written, not marked: written again next time is the same line.
+			errs = append(errs, err)
+			continue
+		}
+		if outcome == "written" {
+			n++
+		}
+	}
+	return n, errors.Join(errs...)
+}
+
+// walletTransferIn writes one transfer's line in the money log of the
+// wallet paid: "written" (or found there already), or "dropped" when no
+// tenant that is not deleted holds the wallet.
+func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, id, wallet string, amount int64, at time.Time) (string, error) {
+	var to *uuid.UUID
+	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT taskiem_wallet_tenant($1)`, wallet).Scan(&to)
+	}); err != nil {
+		return "", err
+	}
+	if to == nil {
+		// The money reached a wallet whose holder is gone (a person who
+		// deleted their account): nobody sees it in Taskiem. For operators.
+		if s.Logger != nil {
+			s.Logger.Error("payments: a transfer reached a Taskiem wallet no tenant holds; no line written", "payer", payer, "amount_kobo", amount)
+		}
+		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_app_event_dropped('iswallet', 'wallet_transfer_in')`); err != nil {
+			return "", err
+		}
+		return "dropped", nil
+	}
+	e := moneylog.WalletTransferIn(runtime.WalletTransferChannel, id, amount, name, &at)
+	err := s.tenantTx(ctx, *to, func(tx pgx.Tx) error {
+		// The same transfer heard another way (by its bare id, or as a
+		// credit's): one line already (moneylog.WalletTransferIn).
+		var heard bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries WHERE tenant_id = $1 AND channel = $2 AND direction = 'in'
+			AND (reference = $3 OR credit_id = $3))`, *to, e.Channel, id).Scan(&heard); err != nil || heard {
+			return err
+		}
+		_, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return "written", nil
 }
 
 // warn logs a warning where the server has a logger (the workers' payments

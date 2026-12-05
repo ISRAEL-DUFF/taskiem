@@ -1263,6 +1263,9 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 		if err := w.recordPayout(ctx, tx, p, *result); err != nil {
 			return err
 		}
+		if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
+			return err
+		}
 		if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
 			return err
 		}

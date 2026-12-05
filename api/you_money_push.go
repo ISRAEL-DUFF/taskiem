@@ -42,6 +42,10 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 	tick := time.NewTicker(moneyInEvery)
 	defer tick.Stop()
 	for {
+		// The lines of transfers between wallets first: their pushes follow.
+		if _, err := s.WriteWalletTransfersIn(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("payments: writing the wallets paid their lines", "err", err)
+		}
 		if _, err := s.TellMoneyIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling money in", "err", err)
 		}
