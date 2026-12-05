@@ -1655,3 +1655,103 @@ the line is in the chat and her wallet holds it.
   payments list; the server's `purpose_note` says the same for the
   receipt. Tests: `walletPay.test.ts`, `payments.test.ts`, and the
   accessibility run's shop sheet and share check.
+
+## Phase 3–5 review fixes (app and web) (5 December 2026)
+
+The review of PR 261's app and web, fixed on the same routes (the server's
+part is "Phase 5 review fixes (server)" above). Each with its test.
+
+### Withdraw
+
+- **One key per withdrawal, whatever happens.** App: the key is kept by
+  Withdraw (`openYouWithdraw`, a `RequestKey` with the prefix `wd`, keyed
+  by the amount and the account), not by Confirm, so going back from
+  Confirm and pressing Withdraw again sends the same key; a new one for
+  another amount, or once one was made. Confirm cannot be left while it is
+  asked (`PopScope(canPop: !busy)`). A network failure (or a 5xx) is "Not
+  known yet: it may have reached Taskiem", never "Not sent": it is asked
+  again every three seconds with its key and no proof (one made is
+  answered as it stands and followed; asked for a proof, it did not reach
+  Taskiem), and "Ask again" does the same now. Web: one key per amount in
+  this tab's `sessionStorage` (`withdrawKey`, read and written in
+  try/catch, with the page's own copy when storage is blocked), dropped
+  once Taskiem answered for it (`withdrawKeyDone`), so leaving
+  `/you/wallet/withdraw` mid-request and coming back is the same
+  withdrawal.
+- **The fingerprint falls to the PIN.** App: closed, locked or unavailable
+  on the phone (or gone), the PIN sheet opens with the passkey offered and
+  why under the pad (`PinAsk.note`, three lines when it needs them), as a
+  payment's confirm does.
+- **Over the PIN's limit** (`pin_limit_kobo` in `step_up`): straight to the
+  passkey; with no passkey, "Over what your PIN can send" first, with what
+  it can still confirm today.
+- **24 hours after a bank account change** (`withdraw_from`): app, a note
+  "Your bank account changed: withdrawals reach it from today, 15:30" and
+  Continue off until then (a timer draws it again); web, Withdraw turns on
+  when it passes (a timer, not the next render). App: Change that leaves an
+  account the bank has not named (or none) shows "Add your bank account
+  first", not the old one.
+
+### The wallet
+
+- App: the Wallet tab is read again each time it is shown, and when a push
+  or link opens it while it is shown (`YouHome._showTab`); a payment made
+  elsewhere shows once the tab is shown.
+- On hold or closed (app and web): no movements, See all or Statement (the
+  server refuses them: 423, 409) and no second message under the callout;
+  the web's closed notice no longer says its movements stay.
+- App: without its account number (to finish) Send, Withdraw and Bills are
+  off, as the web's; the button says **Finish**, as the server's words do.
+- App: the You transport's `offline` is the person's own transport's, so
+  screens on `auth.you` say when the phone is offline.
+- Refusal titles (app `youRefusalTitle`, web `refusalTitle`/`walletPayTitle`)
+  for every code of the person's money and of paying from the wallet,
+  `bank_account_new` included; `no_bank_account` is "Add your bank account
+  first".
+
+### Pay from my wallet
+
+- **Cards from what is due now.** App: a business chat's pay link and order
+  cards are decided and paid from the chat's orders (`pay_from_wallet`,
+  `due_kobo`), an invoice card from its transfer, read as the button is
+  pressed and after paying; a part-paid invoice pays what is left, and a
+  card paid meanwhile says so and loses the button (the server's flag, now
+  live, decides it first).
+- **amount_changed** (app and web): what is due now is read (the order's
+  page, the invoice's transfer; or the refusal's `due_kobo` if it ever
+  carries one) and offered as "Pay ₦X": prepared again at it, another
+  request with a new key, only once the person presses it.
+- **One press, one page** (app): a second press while a payment page is
+  open or opening opens nothing (`walletPayOpen`, cleared as the page
+  goes); a payment prepared after the person went back is cancelled (the
+  payment's page already cancels one left unpaid).
+- **A sheet is not closed mid-confirm** (web): while a confirm is on its
+  way, the sheet it is in (its own, or the Orders, Pay or shop sheet it sits
+  in) ignores ✕, Esc, the veil, a pull and Back (`useSheetHold` in
+  `kit.tsx`), so the answer is shown.
+- Web: `api.ts`'s automatic key on You is kept after a 429 or 5xx, as
+  `walletPay.ts` does; a new one after any other answer.
+
+### Tests
+
+App: `you_money_test.dart` (the number to finish with actions off and
+Finish; on hold and closed without movements or statement; the tab read
+again; back mid-withdraw and the network failing, one key; another amount a
+new key; the fingerprint closed and locked, the PIN instead; over the PIN,
+the passkey or said; the 24 hours' wait; Change to an unchecked account;
+every title), `you_pay_wallet_test.dart` (a part-paid invoice paying what is
+left; cards paid meanwhile; amount_changed with "Pay ₦5,000" on a new key;
+a double tap; going back while it is got ready). Web: `youMoney.test.ts`
+(the key kept after 429/5xx; the withdrawal's key per amount, across
+storage blocked; every title), `walletPay.test.ts` (what is due now, the
+new amount); `e2e/accessibility.spec.ts` (on hold and closed; leaving
+mid-withdraw and coming back on one key; amount_changed paid at the new
+amount on a new key; the sheet closed mid-confirm staying with its answer),
+at 360, 390 and 1280 px in both themes. Pictures looked at in light and
+dark; no golden changed.
+
+### Left
+
+- The app's business chat reads the orders and the invoice's transfer as
+  the button is pressed, not ahead of showing it: before a press, the card
+  follows the server's (live) `pay_from_wallet`.
