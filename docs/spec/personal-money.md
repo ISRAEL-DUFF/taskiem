@@ -755,3 +755,129 @@ down step, below).
   checked, a message read; an allowed action run; the languages and a
   wallet on hold. `TestYouConfirmAndLimits` now requires 404 for
   another person's cancel.
+
+## As built: phase 3 (5 December 2026)
+
+The app (`mobile/`): You's money, on the business's own screens. No server
+change was needed.
+
+### How the screens are shared: `auth.you`
+
+- `mobile/lib/app/you_money.dart`: `auth.you` is the signed-in person seen
+  as the one owner of their own money (`YouMoney`, an `Auth` over the same
+  session, store and sign-out; its `me` has the owner's money permissions
+  `money.pay`, `run.start`, `invoice.read`, `pii.reveal`, and no business
+  area on). Its transport (`YouTransport`) sends each business money call
+  to its `/v1/me/` address (`youRoutes`: `/v1/payments…`,
+  `/v1/bills/{billers,validate,purchases}`, `/v1/money/entries…` as
+  `/v1/me/transactions…`, `/v1/money/exports/log` as `/v1/me/statement`,
+  `/v1/taskiem-chat…`, the live stream as `/v1/me/taskiem-chat/stream`,
+  `/v1/chat/actions…`, `/v1/saved/{group,parts,ungroup,reveal}`), and a
+  step-up for `money.pay`, `you.withdraw`, `you.bank_account` or
+  `you.pay_limit` to `/v1/me/wallet/step-up/options`. Anything else of a
+  business is refused on the phone (403 `not_on_you`, "That is for a
+  business. Start something to have one."), so nothing of a business is
+  ever asked from You. A test holds every rewritten address to the
+  generated client's `/v1/me/` paths.
+- **Decided differently:** the brief said to parameterise the API base in
+  each screen. One rewriting transport was chosen instead: the business's
+  Pay sheet, payment card and its PIN → fingerprint → passkey chooser
+  (`PayConfirm`, `payByFingerprint`, `passkeyProof`), Transactions and its
+  detail and export, bills, the Taskiem chat, a payment's Change and the
+  Smarto sheet work on You unchanged, given `auth.you`; business behaviour
+  is untouched (`auth.isYou` is false there). `auth.isYou` decides the few
+  differences: the Transactions filters without the account and matched,
+  no matching on a movement, "With Taskiem" on a shared receipt, `mine` on
+  every payment, the person's own saved things for Change and Save as, a
+  photo or voice note in the Taskiem chat said to be not read yet.
+- `go run ./tools/mobilegen` with every `/v1/me/` money operation in
+  `mobile/api.txt` (wallet, banks, step-up, withdraw and its fingerprint,
+  withdrawals, transactions, statement, pay limit, payments, bills, the
+  Taskiem chat, its actions and stream).
+
+### Screens
+
+- **Tabs**: Chats, **Wallet**, Orders, Discover (`youTabWallet`); the
+  pushes of money (`/you/wallet`) open the Wallet tab, or the page over a
+  business. The **Taskiem chat** row is pinned at the top of Chats.
+- **Wallet** (`chat/you_wallet.dart` `YouWalletPage`, from GET
+  `/v1/me/wallet`): before a wallet, what it is for, the starting limits,
+  what opening asks with the server's `why` for each, Open my wallet (the
+  business's `OpenWalletSheet` given `auth.you`: "Your email", "Your BVN",
+  POST `/v1/me/wallet`, refusals in the server's words). A wallet whose
+  number did not come is finished with Try again (POST with no body). After:
+  the business's `TkBalanceCard` (the eye shared with a business's wallet on
+  this phone), the number with Copy and Share, Add money, Send, Withdraw,
+  Bills; on hold or closed a callout and no action; the latest eight
+  movements (`txRow`) with See all; Your bank account, Daily limit, the
+  wallet's limits in the server's words, Statement (the business's export
+  sheet, PDF or CSV and the period).
+- **Transactions**: the business's page and detail on `auth.you`.
+- **Withdraw**: the business's `WithdrawPage` given `you:` (the person's
+  account, Change opening Your bank account, the tier's words and "the
+  bank's fee comes on top" in place of the approvers); with no checked
+  account, Your bank account first. `YouWithdrawConfirmPage` asks with no
+  proof, then the way the server's `step_up` lists: the fingerprint on this
+  phone within `fingerprint_limit_kobo` (`withdrawFingerprintProof`, POST
+  `/v1/me/wallet/withdraw/fingerprint` with the same key), else the PIN
+  sheet (with the passkey from it), else a passkey; one Idempotency-Key for
+  the withdrawal, reused by Try again; then it is followed every three
+  seconds (GET `/v1/me/wallet/withdrawals/{run}`) until paid, failed or not
+  known, with the server's words. Refusals are titled by their code
+  (`youRefusalTitle`: tier_limit, over_daily_limit, pin_limit,
+  fingerprint_limit, not_enough, no_wallet, wallet_closed, on_hold,
+  key_reused, the bank account's) over the server's own words.
+- **Send**: Wallet › Send is the business's `walletSend` on `auth.you`
+  (the Pay sheet with the actions `/v1/me/chat/actions` lists: a saved
+  account, a Smarto's part with Change, any number after the bank's name
+  check), confirmed by `PayConfirm` (the step-up target `payment:<id>`).
+  A payment is asked with `youCreatePayment` and a `RequestKey`: the same
+  request again (a retry after the network failed) takes the same key; a
+  changed one, or one after it was made, a new key.
+- **Bills**: the business's `buyBills` on `auth.you`, `youCreateBillPurchase`
+  with its key. A paid prepaid meter's page says under the token that the
+  receipt shows it (for a business too).
+- **Taskiem chat** (`chat/you_taskiem.dart`): the business's
+  `TaskiemScreen` over a `ChatsData` and `ChatLive` on `auth.you`; its
+  history, sending, menus and their close, and its stream at `/v1/me/`; the
+  `you:start` button opens Start something.
+- **Smartos**: the Saved page on Mine already used `/v1/me/saved/group`,
+  `…/parts`, `…/ungroup`; tested on You.
+- **Settings**: "Your bank account" (was "for shares") in a new "Your
+  wallet" section, with Daily limit; PIN and Fingerprint say they send and
+  withdraw; Money coming in was already in Notifications. Your bank account
+  (`PayoutAccountPage`) chooses the bank from `/v1/me/wallet/banks` and
+  lets the bank name it (shown in the accent); where Taskiem has no banks it
+  is typed as before. A change asks the PIN or a passkey as the server's
+  `methods` say (`youProved`). Daily limit (`YouPayLimitPage`): the limit
+  and what left today, a new one, Take the limit away (sent as `null`
+  directly: the generated body drops nulls); raising asks the PIN or
+  passkey.
+- **Never a business**: `businessesOnly` leaves a `personal` tenant out of
+  the switcher and Your businesses, should one ever be listed.
+
+### Tests
+
+`mobile/test/you_money_test.dart` (23): the addresses and the refusal of a
+business's; the person's permissions; the route; the tabs and the pinned
+chat; before a wallet and opening (and refused); the wallet; See all and its
+filters; finishing the number; on hold; withdraw by PIN followed until
+paid, one key; refused by the tier with Try again on the same key; no bank
+account first; Your bank account by passkey; the daily limit; Send with a
+retry on one key and the PIN; airtime with its key; the Taskiem chat and
+Start something; Smartos on You; the refusal titles in plain words; large
+text and what can be pressed. Each checks that only `/v1/me/` was asked.
+Pictures: `you-wallet-before`, `you-wallet`, `you-withdraw-confirm`,
+`you-pay-limit`, `you-bank-account`, `you-taskiem` (new); `you`,
+`you-chats`, `you-settings`, `discover-tab` and `bill-token` drawn again.
+
+### Left
+
+- The app against the real server (T1): `test/server/` has no payments
+  scenario yet, and its server (`web/e2e/serve.sh`) was not run here; a You
+  money scenario is left for when that harness pays.
+- Files (photos, voice notes) in the Taskiem chat on You: not built on the
+  server; the app says so.
+- The new pages are checked for large text and pressing in their own test,
+  not in `sizes_test`/`targets_test`, whose screens are the web-matched
+  parity set.
