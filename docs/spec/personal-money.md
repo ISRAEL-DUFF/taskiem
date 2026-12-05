@@ -578,7 +578,9 @@ is made the first time the chat is used, with no wallet. Not built: files
   the understanding engine land there too. Its principal holds
   `money.pay` alone, so what is saved in words is the person's own
   (Mine), and nothing is read from or saved to a business.
-- It reads: cancel; a save offered; a forwarded account; the menus
+- It reads: cancel; a save offered; a forwarded account (only where a
+  chat app marks a forward, so never on the web or in the app today: see
+  Phase 2 review fixes); the menus
   (only `pay.person`, `pay.account`, `saved.add`, `saved.ask`,
   `saved.remind`, `saved.reminders` on You: `mayAct`); questions about
   saved things; a Smarto's pick and a saved thing's pick; the Smarto
@@ -646,3 +648,110 @@ key; from words; a pending purchase's event routed to the money space),
 account number; balance; the account number; business commands and Start
 something; Orders; Smarto words and a question, saved as Mine; the menus;
 the stream; nobody else's), `TestYouSmartoRoutes`.
+
+## Phase 2 review fixes (5 December 2026)
+
+A review of phase 2 found these; each is fixed with its test (migration
+`01000_personal_money_pay_review.sql`; `00990` is unchanged but for its
+down step, below).
+
+- **The Taskiem chat on You keeps its history.** `keepHistory` wrote only
+  for a member, and a money space has none, so the person's words, the
+  replies and the menus were lost on reload, never streamed, and a menu
+  could not be closed. The person whose money space it is counts now
+  (`money_spaces`). Test: `TestYouChatKept`.
+- **The wallet paid wallet to wallet has its line, durably.** Each
+  transfer from a Taskiem wallet to another is kept in the payer's
+  `wallet_transfers_in` in the transaction that recorded its step
+  (`engine/runtime` `keepWalletTransfer`: any workflow's `pay_wallet` on
+  Taskiem's own wallets, so paying people, a list or a business's own
+  workflow alike; payroll pays by bank today). A sweep (with
+  `TellMoneyIn`, every 15 seconds; and at once when the payment ends)
+  writes its line of money in the paid wallet's money log, keyed
+  `transfer:<the transfer's id>` (`moneylog.WalletTransferIn`), once, and
+  marks it done; what fails waits 15 seconds, doubled each time, up to a
+  day. A wallet on hold gets its line (the money reached it:
+  `taskiem_wallet_tenant` now answers any tenant not deleted). A closed
+  money space gets none: the transfer is logged at error level and
+  counted in `app_event_drops` (`iswallet`, `wallet_transfer_in`), as a
+  deposit to it is, and marked `dropped`. The money did arrive at
+  iswallet; an operator finds it there. Test:
+  `TestYouWalletToWalletLineKept`.
+- **No transfer counted twice.** iswallet's `wallet.transfer.completed`
+  (and any `wallet.credit.posted` it may send for a transfer) stay
+  unmapped to the money log; `TestNoTransferEventIsMoney` holds the
+  manifest to it, and the manifest says a mapping added later must make
+  its entry with `moneylog.WalletTransferIn` (the same key). The sweep
+  also writes nothing when the paid wallet's log has the transfer by its
+  bare id or as a credit's id.
+- **Decided: a business keeps its `account_credit` lines from wallet to
+  wallet.** It is real money in. Matching reads it as any credit (a
+  business paying an invoice from its wallet is matched); leaks flag it
+  only as any unmatched money in after a day, which it is (a business
+  never pays its own wallet: `taskiem_wallet_tenant` never answers the
+  payer); billing's snapshot counts it once, as a credit on the rail of
+  the business paid, beside the payer's payout (metering only: nothing
+  is charged per credit; if that ever changes, wallet to wallet is free
+  by §10 and its `transfer:` lines are told apart by their reference).
+- **No bank after a failed wallet payment on You.** Decided: a money
+  space's pay-person workflow (shape 4, `youNoBankAfter`) ends a wallet
+  to wallet payment whose transfer failed as failed ("Their Taskiem
+  wallet could not be paid just now: nothing left your wallet. Try
+  again."), instead of paying the account by bank: that would charge a
+  fee the person was not shown (wallet to wallet is quoted free) and
+  skip the tier's day (a wallet payment is not checked against it).
+  Chosen over checking again and telling the person, which would need a
+  second confirmation. Paying twice was never possible: the engine runs
+  a step's `on_error` only when the transfer is known not to have moved
+  (one that may have is parked for an operator, `needs_reconciliation`),
+  so a business's bank fallback stays as it was.
+- **A payment's end is told.** A payment or purchase on You that ends
+  paid, failed, not known yet, sent back or stopped is pushed (the
+  `money` choice of `/v1/me/notifications`) and said in the person's
+  Taskiem chat on You, once per end (a payment not known yet is told
+  again when it is): `you_payment_ends`, written by a trigger in the
+  transaction that changed the payment's status, read by
+  `TellYouPayments` (every 15 seconds). Test: `TestYouPaymentEndsTold`.
+- **In the person's language.** The chat answers "balance" and "my
+  account number" in Pidgin, Hausa, Igbo and Yoruba (the word lists'
+  `you` words, `lang.MatchYou`, kept apart from the business's
+  phrases), their orders in any language, and refuses only a business's
+  intents (`youBusinessIntents`: a sale, stock, invoices, cash in or
+  out, debts, the shop, tables, building, staff and the plan), with the
+  English business words no intent has (staff, riders, payroll). Test:
+  `TestYouChatLanguagesAndHold`.
+- **A wallet on hold or closed keeps the chat.** Decided: the chat needs
+  no wallet, so `/v1/me/taskiem-chat` and its menus are reached on a
+  money space on hold or closed; money asked for (paying, buying,
+  balance, account number) is answered "Your Taskiem wallet is on hold:
+  nothing can be paid or bought from it for now. Write to Taskiem's
+  support to know why." (or "… is closed …"), and paying is not offered
+  in the menus. Every other money route still refuses (423 `on_hold`,
+  409 `wallet_closed`).
+- **Forwarded accounts.** Corrected here rather than built: only a chat
+  app marks a message as forwarded (WhatsApp, Telegram, Slack), and
+  You's chat is on the web and in the app, so a forward never reaches
+  it. Account details typed with send words are read by send.
+- **Smaller fixes.** Start something with no link to give says where to
+  find it, with no dangling ": ". A request's key reads "@adeyemi" and
+  "adeyemi" (and an account number with spaces) as one request. `POST
+  /v1/me/wallet/withdraw/fingerprint` refuses before a wallet (409
+  `no_wallet`), as its API page said. The API's pages for paying on You
+  name `/v1/me/…` and the PIN, the fingerprint and a passkey, without
+  `no_provider`. The comment on a payment's diary line says what the
+  code does (`where` "" is the Taskiem chat). The fingerprint's day reads
+  withdrawals through its own policy (`fingerprint_day`); `00990`'s down
+  step keeps a fingerprint withdrawal as a passkey one rather than
+  deleting it. A business's prepare and confirm no longer ask the
+  database whether they are a money space (the principal says), and
+  `GET /v1/me/wallet` keeps the wallet's number only while it is not
+  kept, at most once an hour.
+- **Tests** (`api/you_review2_test.go`): the chat's history and stream
+  and another person's; the line kept, swept once, on hold and dropped;
+  ends told and pushes off; no bank after a failed wallet payment;
+  `INSUFFICIENT_FUNDS` in plain words; a payment and a withdrawal, and
+  two confirms, at once against the person's own limit; one key raced;
+  a payment's key for a bill (409 `key_reused`); the banks, a name
+  checked, a message read; an allowed action run; the languages and a
+  wallet on hold. `TestYouConfirmAndLimits` now requires 404 for
+  another person's cancel.
