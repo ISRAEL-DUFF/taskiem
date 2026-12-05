@@ -54,6 +54,9 @@ const (
 	// recorded, and wallet to wallet; 3: the check holds the route and the
 	// wallet; paying people H7).
 	payShape = 3
+	// youPayShape is a person's money space's (on You): as payShape, with
+	// no bank after a wallet to wallet payment that failed (youNoBankAfter).
+	youPayShape = 4
 )
 
 // paymentPurposes are what a payment may be for, as the money log keeps it.
@@ -1365,6 +1368,24 @@ func (s *Server) payRunStarted(r *http.Request, x payment, run uuid.UUID, needs 
 	return run, s.payerVote(r, run, p, method, "payment.confirm")
 }
 
+// youNoBankAfter makes a money space's pay_wallet step end failed when
+// the wallet paid could not be paid, instead of paying its account by bank
+// (docs/spec/personal-money.md, Phase 2 review fixes): the bank charges a
+// fee the person was not shown (a wallet to wallet payment is quoted
+// free), and is held to the tier's day, which a wallet to wallet payment
+// was not checked against. The engine reaches on_error only when the
+// transfer is known not to have moved (one that may have is parked for
+// an operator), so nothing is paid twice either way; the person is told
+// it failed (youPayFailedWordsTx) and may try again.
+func youNoBankAfter(step map[string]any) {
+	step["on_error"] = map[string]any{"steps": []any{map[string]any{
+		"id": "record_wallet_not_paid", "type": "connector", "name": "Record that their wallet was not paid",
+		"connector": "payments@1", "action": "finish",
+		"input": map[string]any{"payment_id": "=trigger.body.payment_id", "status": "failed",
+			"account_name": "=steps.check_name.output.account_name", "route": "wallet"},
+	}}}
+}
+
 // payWorkflowTx is the business's pay-person workflow on rl, made (or a
 // new version for another account) with its approval under the
 // taskiem_payments policy.
@@ -1385,7 +1406,11 @@ func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail) (u
 		}
 		want = secrets.PlatformName
 	}
-	if have != nil && conn == want && funding == wallet && shape == payShape {
+	wantShape := payShape
+	if p.you {
+		wantShape = youPayShape
+	}
+	if have != nil && conn == want && funding == wallet && shape == wantShape {
 		return *have, nil
 	}
 	tpl, ok := templates.Default().Get(payPersonTemplate)
@@ -1413,6 +1438,9 @@ func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail) (u
 		// (the Taskiem wallet): elsewhere every payment goes to the bank.
 		if !rl.Maps("pay_wallet") && (m["id"] == "pay_wallet" || m["id"] == "record_wallet") {
 			continue
+		}
+		if p.you && m["id"] == "pay_wallet" {
+			youNoBankAfter(m)
 		}
 		kept = append(kept, st)
 	}
@@ -1442,7 +1470,7 @@ func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail) (u
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO pay_settings (tenant_id, workflow_id, connection, funding_account, updated_by, shape) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (tenant_id) DO UPDATE SET workflow_id = $2, connection = $3, funding_account = $4, updated_by = $5, updated_at = now(), shape = $6`,
-		p.TenantID, wf, want, wallet, p.Actor(), payShape)
+		p.TenantID, wf, want, wallet, p.Actor(), wantShape)
 	return wf, err
 }
 

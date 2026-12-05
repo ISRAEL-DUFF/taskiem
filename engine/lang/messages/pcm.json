@@ -10054,6 +10054,18 @@
       "text": "Your Taskiem wallet account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnybody fit send you money enter am.",
       "reviewed": false
     },
+    "you.pay.wallet_not_paid": {
+      "text": "We no fit pay their Taskiem wallet now now: no money comot from your wallet. Try again.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "We never fit talk whether {amount} don reach {to}. Taskiem dey check with the bank; e go count for today limit until then.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Payment",
+      "reviewed": false
+    },
     "button.start_something": {
       "text": "Start something",
       "reviewed": false,

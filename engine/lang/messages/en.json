@@ -11439,6 +11439,21 @@
       "reviewed": true,
       "context": "On You, the person's own wallet account number, to share"
     },
+    "you.pay.wallet_not_paid": {
+      "text": "Their Taskiem wallet could not be paid just now: nothing left your wallet. Try again.",
+      "reviewed": true,
+      "context": "On You, why a payment to another Taskiem wallet failed: the transfer did not go, and no money left"
+    },
+    "you.pay.unknown": {
+      "text": "We cannot yet say whether {amount} reached {to}. Taskiem is checking with the bank; it counts in today's limits until then.",
+      "reviewed": true,
+      "context": "On You, a payment from the person's wallet whose end the bank has not said yet: amount, and who it was for"
+    },
+    "you.pay.push_title": {
+      "text": "Payment",
+      "reviewed": true,
+      "context": "The title of a push on You telling how a payment from the person's wallet ended"
+    },
     "button.start_something": {
       "text": "Start something",
       "reviewed": true,

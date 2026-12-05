@@ -14,6 +14,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
 
@@ -51,6 +52,9 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 		}
 		if _, err := s.TellWithdrawals(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling withdrawals", "err", err)
+		}
+		if _, err := s.TellYouPayments(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("you: telling payments' ends", "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -322,4 +326,114 @@ func withdrawOutcomeTx(ctx context.Context, tx pgx.Tx, run uuid.UUID, status str
 		return "failed", amount + " was stopped before it was sent. Nothing left your wallet.", nil
 	}
 	return "failed", amount + " could not be sent to " + dest + ". Nothing left your wallet: try again.", nil
+}
+
+// Payments on You, told (docs/spec/personal-money.md, Phase 2 review
+// fixes): a payment or a purchase from the person's wallet that ends (paid,
+// failed, not known yet, sent back by the bank) is pushed to their devices
+// (unless they turned money pushes off) and said in their Taskiem chat on
+// You, once for each end: you_payment_ends is written in the transaction
+// that ended it (a trigger, 01000), so an end is told even when the server
+// stops right after. A payment not known yet is told again when it is.
+
+// TellYouPayments tells each person whose payment on You ended, and
+// answers how many ends were told. A money space that cannot be told now
+// is logged and the others go on.
+func (s *Server) TellYouPayments(ctx context.Context) (int, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, user_id FROM taskiem_you_payment_ends_due(100)`)
+	if err != nil {
+		return 0, err
+	}
+	type due struct{ tenant, person uuid.UUID }
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
+		var d due
+		return d, row.Scan(&d.tenant, &d.person)
+	})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, d := range list {
+		k, err := s.tellYouPaymentsOf(ctx, d.tenant, d.person)
+		if err != nil {
+			s.Logger.Warn("you: telling a money space of a payment's end", "tenant", d.tenant, "err", err)
+		}
+		n += k
+		errs = append(errs, err)
+	}
+	return n, errors.Join(errs...)
+}
+
+// youPayEndWords say how a payment on You ended: as in a chat app, and,
+// for one not known yet, that Taskiem is checking. One stopped before it
+// was paid is said as failed, with why (there is nobody to decline it on
+// You).
+func youPayEndWords(l lang.Tag, x payment) string {
+	switch x.Status {
+	case "unknown":
+		return tr(l, "you.pay.unknown", "amount", invoicing.Naira(x.AmountKobo), "to", payeeWords(x))
+	case "rejected":
+		x.Status = "failed"
+	}
+	return payEndWords(l, x)
+}
+
+// tellYouPaymentsOf marks the money space's untold ends told and tells
+// each to the person: pushed (the push without a purchase's token) and
+// said in their Taskiem chat on You (with it).
+func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID) (int, error) {
+	l := s.chooseLang(ctx, tenant, webAddr(person), "").Tag
+	type told struct{ id, push, chat string }
+	var list []told
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT payment_id, status FROM you_payment_ends WHERE tenant_id = $1 AND told_at IS NULL
+			ORDER BY at LIMIT 20 FOR UPDATE SKIP LOCKED`, tenant)
+		if err != nil {
+			return err
+		}
+		type end struct {
+			id     uuid.UUID
+			status string
+		}
+		ends, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (end, error) {
+			var e end
+			return e, row.Scan(&e.id, &e.status)
+		})
+		if err != nil {
+			return err
+		}
+		for _, e := range ends {
+			if _, err := tx.Exec(ctx, `UPDATE you_payment_ends SET told_at = now() WHERE payment_id = $1 AND status = $2`, e.id, e.status); err != nil {
+				return err
+			}
+			x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, e.id))
+			if err != nil {
+				return err
+			}
+			if x.Status != e.status && e.status == "unknown" {
+				continue // known since: its own end is told
+			}
+			x.Status = e.status
+			push := youPayEndWords(l, x)
+			// A purchase's token, in the chat only (not on a lock screen).
+			if err := s.billOpenTx(ctx, tx, tenant, &x); err != nil {
+				return err
+			}
+			list = append(list, told{id: e.id.String(), push: push, chat: youPayEndWords(l, x)})
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, m := range list {
+		s.keepHistory(ctx, tenant, person, "web", false, "text", m.chat, nil)
+		sum := sha256.Sum256([]byte(m.id))
+		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: tr(l, "you.pay.push_title"), Body: m.push, Link: "/you/wallet",
+			Tag: "pay:" + hex.EncodeToString(sum[:8]), Kind: chatlinks.KindMoney}); err != nil {
+			s.Logger.Warn("you: pushing a payment's end", "err", err)
+		}
+	}
+	return len(list), nil
 }

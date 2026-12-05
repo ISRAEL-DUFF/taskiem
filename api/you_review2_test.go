@@ -3,6 +3,7 @@ package api_test
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -191,5 +192,104 @@ func TestYouWalletToWalletLineKept(t *testing.T) {
 	}
 	if w.count(t, `SELECT count(*) FROM wallet_transfers_in WHERE tenant_id = $1 AND outcome = 'dropped'`, toluSpace) != 1 {
 		t.Fatal("the dropped transfer is not done")
+	}
+}
+
+// pushesOn turns on pushes for a person on You and answers what they were
+// pushed, as "title: body".
+func pushesOn(t *testing.T, w *world, c *client, path string) func() []string {
+	t.Helper()
+	w.srv.Push = pushSender(t)
+	w.srv.Push.Validate = func(string) error { return nil }
+	svc := newPushService(t)
+	br := newPushBrowser(t)
+	c.must(200, "PUT", "/v1/me/push", map[string]any{"endpoint": svc.srv.URL + path, "keys": map[string]any{"p256dh": br.p256dh, "auth": br.au}})
+	return func() []string {
+		t.Helper()
+		pushSettle(t, w.srv)
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		var out []string
+		for _, b := range svc.bodies[path] {
+			p := br.decrypt(t, b)
+			out = append(out, p.Title+": "+p.Body)
+		}
+		return out
+	}
+}
+
+// A payment on You that ends is told: pushed and said in the person's
+// Taskiem chat on You, once for each end; with money pushes off, said in
+// the chat only. Wallet to wallet that fails is not paid by bank after it
+// on You: it ends failed, in plain words, with no bank fee. The wallet's
+// INSUFFICIENT_FUNDS is said in plain words.
+func TestYouPaymentEndsTold(t *testing.T) {
+	ctx := context.Background()
+	w := newYouPayWorld(t)
+	tolu, toluID, _, _ := w.person(t, "+2348031119321")
+	_, _, olaSpace, _ := w.person(t, "+2348031119322")
+	w.pin(t, toluID)
+	pushed := pushesOn(t, w.world, tolu, "/tolu")
+	tell := func(want int) {
+		t.Helper()
+		if n, err := w.srv.TellYouPayments(ctx); err != nil || n != want {
+			t.Fatalf("told: %d %v, want %d", n, err, want)
+		}
+	}
+	chatSays := func(words string) bool {
+		t.Helper()
+		for _, m := range youChatMessages(t, tolu) {
+			if m["inbound"] == false && strings.Contains(m["text"].(string), words) {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Wallet to wallet refused by iswallet: failed, no bank after it.
+	x := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": w.number(t, olaSpace), "bank_name": "Wema Bank", "amount_kobo": 100_000, "purpose": "other"})["payment"].(map[string]any)
+	if x["route"] != "wallet" {
+		t.Fatalf("not wallet to wallet: %v", x)
+	}
+	w.sv.RefuseNextPayout("WALLET_FROZEN")
+	got := w.paid(t, tolu, x["id"].(string))
+	if got["status"] != "failed" || got["route"] != "wallet" || got["fee_kobo"] != nil && got["fee_kobo"] != float64(0) ||
+		!strings.Contains(fmt.Sprint(got["reason"]), "Their Taskiem wallet could not be paid just now") {
+		t.Fatalf("wallet to wallet refused: %v", got)
+	}
+	if outs := w.sv.Outflows(); len(outs) != 0 {
+		t.Fatalf("paid by bank after it: %+v", outs)
+	}
+	tell(1)
+	tell(0)
+	if p := pushed(); len(p) != 1 || !strings.HasPrefix(p[0], "Payment: Not paid") || !strings.Contains(p[0], "₦1,000") {
+		t.Fatalf("pushed: %q", p)
+	}
+	if !chatSays("Not paid") {
+		t.Fatal("not said in the Taskiem chat on You")
+	}
+
+	// By bank, the wallet short at iswallet: in plain words.
+	acct := fitting(t, "058", "012345673")
+	w.sv.Names[acct] = "ADA OBI"
+	short := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": acct, "bank_name": "GTBank", "amount_kobo": 200_000, "purpose": "other"})["payment"].(map[string]any)
+	w.sv.RefuseNextPayout("INSUFFICIENT_FUNDS")
+	if got := w.paid(t, tolu, short["id"].(string)); got["status"] != "failed" || !strings.Contains(fmt.Sprint(got["reason"]), "Your wallet does not hold enough") {
+		t.Fatalf("short: %v", got)
+	}
+	tell(1)
+
+	// Paid, with money pushes off: said in the chat, not pushed.
+	tolu.must(200, "PUT", "/v1/me/notifications", map[string]any{"money": false})
+	ok := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": acct, "bank_name": "GTBank", "amount_kobo": 300_000, "purpose": "other"})["payment"].(map[string]any)
+	if got := w.paid(t, tolu, ok["id"].(string)); got["status"] != "paid" {
+		t.Fatalf("paid: %v", got)
+	}
+	tell(1)
+	if p := pushed(); len(p) != 2 {
+		t.Fatalf("pushed with money pushes off: %q", p)
+	}
+	if !chatSays("Paid ADA OBI ₦3,000") {
+		t.Fatalf("the paid end not in the chat: %v", youChatMessages(t, tolu))
 	}
 }

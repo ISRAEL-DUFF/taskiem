@@ -73,7 +73,7 @@ type PersonPush struct {
 	// Kind is what it tells, for the person's choice of pushes on You:
 	// KindMessages (someone at the business wrote), KindUpdates (its
 	// automatic words: an order's or a booking's news), KindOffers, or
-	// KindMoney (money into the person's own wallet); "" for what is
+	// KindMoney (money into the person's own wallet, a payment's end); "" for what is
 	// always told.
 	Kind string
 }
@@ -83,8 +83,8 @@ const (
 	KindMessages = "messages"
 	KindUpdates  = "updates"
 	KindOffers   = "offers"
-	// KindMoney: money that came into the person's own wallet on You
-	// (docs/spec/personal-money.md).
+	// KindMoney: money that came into the person's own wallet on You, and
+	// how a payment from it ended (docs/spec/personal-money.md).
 	KindMoney = "money"
 )
 

@@ -9777,6 +9777,18 @@
       "text": "Nọmba akaụntụ obere akpa ego Taskiem gị:\nNọmba akaụntụ: {account}\nỤlọ akụ: {bank}\nAha akaụntụ: {name}\nOnye ọ bụla nwere ike iziga gị ego n'ime ya.",
       "reviewed": false
     },
+    "you.pay.wallet_not_paid": {
+      "text": "Enweghị ike ịkwụ ụgwọ n'obere akpa Taskiem ha ugbu a: ọ dịghị ego si n'obere akpa gị pụọ. Nwaa ọzọ.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "Anyị enweghị ike ikwu ma {amount} eruola {to}. Taskiem na-elele ya na ụlọ akụ; a na-agụ ya n'oke nke taa ruo mgbe ahụ.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Ịkwụ ụgwọ",
+      "reviewed": false
+    },
     "button.start_something": {
       "text": "Start something",
       "reviewed": false,

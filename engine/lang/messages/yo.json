@@ -9779,6 +9779,18 @@
       "text": "Nọ́mbà àkáǹtì àpò owó Taskiem yín:\nNọ́mbà àkáǹtì: {account}\nBáńkì: {bank}\nOrúkọ àkáǹtì: {name}\nẸnikẹ́ni lè fi owó ránṣẹ́ sí yín sínú rẹ̀.",
       "reviewed": false
     },
+    "you.pay.wallet_not_paid": {
+      "text": "A kò lè sanwó sí àpamọ́wọ́ Taskiem wọn báyìí: owó kankan kò jáde nínú àpamọ́wọ́ yín. Ẹ gbìyànjú lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "A kò tíì lè sọ bóyá {amount} ti dé ọ̀dọ̀ {to}. Taskiem ń ṣàyẹ̀wò pẹ̀lú báńkì; a ń kà á mọ́ ààlà òní títí di ìgbà náà.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Ìsanwó",
+      "reviewed": false
+    },
     "button.start_something": {
       "text": "Start something",
       "reviewed": false,

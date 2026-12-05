@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
@@ -367,7 +369,19 @@ func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UU
 	if err != nil {
 		return err
 	}
+	rows, err = tx.Query(ctx, `SELECT DISTINCT step_id FROM run_events WHERE run_id = $1 AND type = 'StepFailed' AND step_id IN ('pay_wallet', 'pay_bank_after')`, run)
+	if err != nil {
+		return err
+	}
+	steps, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
 	words := ""
+	if slices.Contains(steps, "pay_wallet") && !slices.Contains(steps, "pay_bank_after") {
+		// Wallet to wallet that failed: no bank after it on You (youNoBankAfter).
+		words = tr(lang.EN, "you.pay.wallet_not_paid")
+	}
 	for _, raw := range payloads {
 		var p struct {
 			Error struct {
