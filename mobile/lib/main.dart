@@ -839,7 +839,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and
         // channels) is planned for later: docs/spec/mobile-app-updates.md.
-        (label: 'Today', icon: 'b-home', build: (context) => TodayTab(auth: _chats.auth, onSearch: () => _searchAll(context), onWallet: () => _tabs.currentState?.show(tabWallet))),
+        (label: 'Today', icon: 'b-home', build: (context) => TodayTab(auth: _chats.auth, onSearch: () => _searchAll(context), onWallet: () => _tabs.currentState?.show(tabWallet), onVoice: widget.auth.me?.gateOnly == true ? null : _voiceList)),
         // The Wallet in Money's old place (the founder, 1 December 2026):
         // the balance and recent transactions, and Money (the period's
         // money in and out, invoices, bills, fees) from its card's button.

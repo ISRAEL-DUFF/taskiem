@@ -1,25 +1,18 @@
 // The voice list (docs/spec/voice.md §7; drawing 3): every voice command,
 // newest first, with what became of it. To sort is the work after the
 // rush: not sorted yet, held, ready to pay, waiting for a tap, said twice.
-// Each row opens what it needs: Play, Change the words, Send, Don't send,
-// Pay, Nothing to do. Waiting to send is what is still on this phone.
+// Each row opens its own page (voice_command.dart) to play and sort it. Waiting to send is what is still on this phone.
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/widgets.dart';
-import 'package:just_audio/just_audio.dart';
-import 'package:path_provider/path_provider.dart';
 
-import '../chat/approve.dart' show TkTextBox;
-import '../chat/groups.dart' show pickAction;
 import '../chat/words.dart' show whenWords;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import 'voice_command.dart';
 import 'voice_queue.dart';
 
 enum VoiceTab { toSort, all, phone }
@@ -56,8 +49,6 @@ class _VoiceListPageState extends State<VoiceListPage> {
   late VoiceTab _tab = widget.tab;
   List<VoiceCommand>? _list;
   String? _error;
-  AudioPlayer? _player;
-  String? _playing;
 
   @override
   void initState() {
@@ -69,7 +60,6 @@ class _VoiceListPageState extends State<VoiceListPage> {
   @override
   void dispose() {
     widget.queue.removeListener(_queueChanged);
-    unawaited(_player?.dispose());
     super.dispose();
   }
 
@@ -92,73 +82,9 @@ class _VoiceListPageState extends State<VoiceListPage> {
     }
   }
 
-  Future<void> _post(VoiceCommand c, String what, [Map<String, dynamic>? body]) async {
-    try {
-      final res = await widget.queue.auth.transport.send('POST', '$voiceApi/${c.id}/$what', body: body ?? const {});
-      if (!mounted) return;
-      if (res is Map) {
-        final now = VoiceCommand(res.cast<String, dynamic>());
-        showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
-      }
-    } on Object catch (e) {
-      if (mounted) showTkToast(context, errorWords(e), error: true);
-    }
-    await _load();
-  }
-
-  Future<void> _play(VoiceCommand c) async {
-    try {
-      if (_playing == c.id && (_player?.playing ?? false)) {
-        await _player?.pause();
-        setState(() => _playing = null);
-        return;
-      }
-      final bytes = await widget.queue.auth.transport.bytes('$voiceApi/${c.id}/recording');
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/voice-${c.id}.m4a');
-      await file.writeAsBytes(bytes, flush: true);
-      final p = _player ??= AudioPlayer();
-      await p.setFilePath(file.path);
-      if (!mounted) return;
-      setState(() => _playing = c.id);
-      await p.play();
-      if (mounted) setState(() => _playing = null);
-    } on Object catch (e) {
-      if (mounted) showTkToast(context, errorWords(e), error: true);
-    }
-  }
-
   Future<void> _open(VoiceCommand c) async {
-    final actions = <(String, String, String, bool)>[
-      if (c.hasRecording) ('play', _playing == c.id ? 'Stop' : 'Play', 'b-play', false),
-      if (c.state == 'ready_to_pay' && c.j['made_id'] is String) ('pay', 'Pay', 'b-bank', false),
-      if (c.state == 'held' || c.state == 'waiting') ('send', c.state == 'held' ? 'Send' : 'Do it', 'b-check', false),
-      if (const {'unsorted', 'waiting', 'held', 'ready_to_pay'}.contains(c.state)) ('text', 'Change the words', 'b-note', false),
-      if (c.state == 'held') ('dont', "Don't send", 'b-x', false),
-      if (c.j['twice'] == true && c.j['twice_seen'] != true) ('seen', 'It was said twice: fine', 'b-check', false),
-      if (const {'unsorted', 'waiting', 'held', 'ready_to_pay', 'answered'}.contains(c.state)) ('nothing', 'Nothing to do', 'b-trash', true),
-    ];
-    if (actions.isEmpty) return;
-    final why = c.reason.isNotEmpty ? c.reason : (c.line.isNotEmpty ? c.line : null);
-    final pick = await pickAction(context, title: c.words.isNotEmpty ? '“${c.words}”' : 'Voice command', actions: actions, note: why);
-    if (!mounted || pick == null) return;
-    switch (pick) {
-      case 'play':
-        await _play(c);
-      case 'pay':
-        widget.onOpenPath?.call('/payments/${c.j['made_id']}');
-      case 'send':
-        await _post(c, 'send');
-      case 'dont':
-        await _post(c, 'dont-send');
-      case 'seen':
-        await _post(c, 'seen');
-      case 'nothing':
-        await _post(c, 'nothing');
-      case 'text':
-        final words = await showTkSheet<String>(context, (_) => _WordsSheet(words: c.words));
-        if (words != null && mounted) await _post(c, 'text', {'words': words});
-    }
+    await tkPush<void>(context, VoiceCommandPage(auth: widget.queue.auth, command: c, onOpenPath: widget.onOpenPath));
+    if (mounted) await _load();
   }
 
   @override
@@ -217,41 +143,4 @@ class _VoiceListPageState extends State<VoiceListPage> {
       ],
     );
   }
-}
-
-class _WordsSheet extends StatefulWidget {
-  const _WordsSheet({required this.words});
-  final String words;
-
-  @override
-  State<_WordsSheet> createState() => _WordsSheetState();
-}
-
-class _WordsSheetState extends State<_WordsSheet> {
-  late final _words = TextEditingController(text: widget.words);
-
-  @override
-  void initState() {
-    super.initState();
-    _words.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _words.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TkFormSheet(
-    title: 'Change the words',
-    crumb: 'Read again as you put them',
-    action: 'Read it',
-    onAction: _words.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_words.text.trim()),
-    second: 'Cancel',
-    onSecond: () => Navigator.of(context).pop(),
-    children: [
-      TkFormGroup(children: [TkKitField(label: 'What was said', child: TkTextBox(controller: _words, lines: 3, height: 92, size: 15))]),
-    ],
-  );
 }

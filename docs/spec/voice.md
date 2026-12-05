@@ -1,6 +1,6 @@
 # Voice: using Taskiem by speaking
 
-**Status: decided and drawn (5 December 2026); V1's first part built (§22.1).**
+**Status: decided and drawn (5 December 2026); V1 built on the server and the phone (§22.1); the web's part to come.**
 Decided with the founder on 5 December 2026: voice is to be one of the main
 ways people use Taskiem, not an extra. Every question is answered (§2, D1 to
 D24). Each phase is drawn for the founder's review before it is built.
@@ -697,6 +697,30 @@ Built (5 December 2026):
   (To sort, All, Waiting to send) with Play, Change the words, Send, Do
   it, Don't send, Pay, Nothing to do.
 
+Then (5 December 2026, the rest of the phone's V1):
+
+- **Today** (drawing 1): *N voice notes to sort* in Needs you, saying what
+  waits ("2 not understood · 1 message · 1 to pay"), opening To sort; *Sales
+  by voice* in Today, opening All. `GET /v1/voice/commands` gives
+  `to_sort_by` and `sales_by_voice_today` for them.
+- **One command, its own page** (drawings 8, 9; `voice_command.dart`): when
+  and who, the recording with Play, what was heard, why it waits, what
+  Taskiem did (or will make when sent), and the one thing to do: Change
+  the words, Do it, Send, Pay, or *It was said twice: fine*; Nothing to do,
+  Change first and Don't send in words; Delete the recording.
+- **A sale by voice** (drawing 10; `chat/sale_page.dart`): the chat tells
+  the reader which sale it made, so the command keeps it (`made_kind`
+  sale); the day's sales say which were by voice (`by_voice`), Stock's Sold
+  today marks them *by voice*, and a sale opens its own page: the total,
+  *by voice*, the recording with Play and its words, the items, Delete the
+  recording. Whoever can see the business's sales can play a sale's
+  recording (D10).
+- **Settings › Voice** (drawing 11; `voice_settings.dart`, from Settings ›
+  Businesses): Use your voice, **Record at once** (new: off, every record
+  waits for a tap), Keep recordings, A big figure waits (learnt, with the
+  figure it is now, or the owner's own amount), and the month's minutes,
+  voice notes and people.
+
 Not yet (the rest of V1):
 
 - **Undo** on a record made by voice: each record's own undo is to be
@@ -705,10 +729,12 @@ Not yet (the rest of V1):
 - **Held messages** are made when **Send** is tapped, not before: an
   invoice or a debt sent waits whole, record and message, rather than the
   record being made at once with only its message held.
-- The record's own *by voice* mark and its Play; the Today row ("4 to
-  sort"); Settings › Voice on the phone; the web's microphone; the evening
-  notice of what is left to sort; the warning seven days before an
-  unsorted recording is deleted.
+- *By voice* and Play on records other than sales (debts, money spent,
+  stock); **Fill it in** on a command not understood (the action's own page
+  with what was read); the month's allowance in Settings › Voice (the use
+  is shown, no limit beside it); the languages' states there; the web's
+  microphone; the evening notice of what is left to sort; the warning
+  seven days before an unsorted recording is deleted.
 - Recordings are scanned for malware when the server has a scanner; where
   it has none, they are stored as cleaned audio only (their tags taken
   out), as they are only ever played back inside the business.

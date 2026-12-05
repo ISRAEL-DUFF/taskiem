@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../voice/voice_settings.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/applinks.dart';
@@ -871,6 +872,14 @@ class YouSettingsScreen extends StatelessWidget {
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YouNotificationsPage(auth: auth, notify: notify)),
                 ),
+                if (auth.me?.gateOnly != true)
+                  TkListRow(
+                    title: 'Voice',
+                    sub: 'Talking to Taskiem, and its recordings',
+                    icon: 'b-mic',
+                    square: look.lime,
+                    onTap: () => tkPush<void>(context, VoiceSettingsPage(auth: auth)),
+                  ),
                 TkListRow(
                   title: 'Privacy',
                   icon: 'b-lock',

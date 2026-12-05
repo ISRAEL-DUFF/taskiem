@@ -1,0 +1,223 @@
+// Settings › Voice (docs/spec/voice.md §19; drawing 11): voice on or off
+// for the business, recording at once on or off, how long recordings are
+// kept, the big figure that waits for a tap (learnt, or the owner's own),
+// and the month's use. Those who manage the business change them; anyone
+// else sees them.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../app/auth.dart';
+import '../chat/approve.dart' show TkTextBox;
+import '../chat/groups.dart' show pickOneOf;
+import '../chat/stock_page.dart' show feeKobo;
+import '../chat/words.dart' show naira;
+import '../kit/forms.dart' show TkSwitch, errorWords;
+import '../kit/kit.dart';
+import '../kit/mobile.dart';
+import '../kit/modal.dart' show showTkToast;
+import '../kit/page.dart';
+import '../kit/sheet.dart' show TkKitField, showTkSheet;
+
+const voiceSettingsApi = '/v1/voice/settings';
+
+class VoiceSettingsPage extends StatefulWidget {
+  const VoiceSettingsPage({super.key, required this.auth});
+  final Auth auth;
+
+  @override
+  State<VoiceSettingsPage> createState() => _VoiceSettingsPageState();
+}
+
+class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
+  Map<String, dynamic>? _s;
+  String? _error;
+  bool _busy = false;
+
+  bool get _manages => widget.auth.can('member.manage');
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.auth.transport.send('GET', voiceSettingsApi);
+      if (mounted && res is Map) setState(() => (_s = res.cast<String, dynamic>(), _error = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = errorWords(e));
+    }
+  }
+
+  /// Saves the settings with [change] made; the page shows them as saved.
+  Future<void> _save(Map<String, dynamic> change) async {
+    final s = _s;
+    if (s == null || _busy) return;
+    final next = {'on': s['on'], 'at_once': s['at_once'], 'keep_days': s['keep_days'], 'big_figure_kobo': s['big_figure_kobo'], ...change};
+    setState(() => (_busy = true, _s = {...s, ...change}));
+    try {
+      await widget.auth.transport.send('PUT', voiceSettingsApi, body: next);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _s = s);
+        showTkToast(context, errorWords(e), error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _keep() async {
+    final pick = await pickOneOf(
+      context,
+      title: 'Keep recordings',
+      value: '${_s?['keep_days']}',
+      note: 'The words stay with the record as long as the record.',
+      choices: const [('30', '30 days', ''), ('90', '90 days', 'Most businesses'), ('365', 'A year', '')],
+    );
+    if (pick != null) await _save({'keep_days': int.parse(pick)});
+  }
+
+  Future<void> _bigFigure() async {
+    final learnt = _int(_s?['big_figure_learnt_kobo']);
+    final pick = await pickOneOf(
+      context,
+      title: 'A big figure waits',
+      value: _s?['big_figure_kobo'] == null ? 'learnt' : 'own',
+      note: 'An amount over it is not recorded at once: it waits for a tap.',
+      choices: [('learnt', 'Learnt', 'Ten times your usual sale · now ${naira(learnt)}'), ('own', 'Your own amount', _s?['big_figure_kobo'] == null ? '' : naira(_int(_s?['big_figure_kobo'])))],
+    );
+    if (!mounted || pick == null) return;
+    if (pick == 'learnt') return _save({'big_figure_kobo': null});
+    final kobo = await showTkSheet<int>(context, (_) => _AmountSheet(kobo: _s?['big_figure_kobo'] == null ? learnt : _int(_s?['big_figure_kobo'])));
+    if (kobo != null) await _save({'big_figure_kobo': kobo});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    final on = s?['on'] == true, atOnce = s?['at_once'] != false;
+    final keep = _int(s?['keep_days']);
+    final own = s?['big_figure_kobo'] == null ? null : _int(s?['big_figure_kobo']);
+    final month = (s?['month'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final minutes = (_int(month['seconds']) / 60).ceil();
+    final edit = _manages && !_busy;
+    return TkPageScreen(
+      title: 'Voice',
+      backLabel: 'Back to Settings',
+      description: 'Talking to Taskiem: what is said is recorded, kept and read for everyone in the business. ${_manages ? '' : 'Those who manage the business change these.'}',
+      onRefresh: _load,
+      children: [
+        if (_error != null) TkErrorBox(_error!),
+        if (s == null && _error == null) const TkSection(empty: 'Loading…', children: []),
+        if (s != null) ...[
+          TkSection(
+            title: 'Voice',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Use your voice',
+                sub: 'The microphone in the bar, for everyone in the business',
+                icon: 'b-mic',
+                chevron: false,
+                trailing: TkSwitch(label: 'Use your voice', on: on, onChanged: edit ? (v) => unawaited(_save({'on': v})) : null),
+              ),
+              TkListRow(
+                title: 'Record at once',
+                sub: 'Sales, stock, payments and orders without a tap. Paying always asks.',
+                icon: 'b-bolt',
+                chevron: false,
+                trailing: TkSwitch(label: 'Record at once', on: atOnce, onChanged: edit && on ? (v) => unawaited(_save({'at_once': v})) : null),
+              ),
+            ],
+          ),
+          TkSection(
+            title: 'Recordings',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Keep recordings',
+                sub: 'The words stay with the record',
+                icon: 'b-clock',
+                amount: keep == 365 ? 'A year' : '$keep days',
+                chevron: false,
+                onTap: edit ? _keep : null,
+              ),
+              TkListRow(
+                title: 'A big figure waits',
+                sub: own == null ? 'Ten times your usual sale · now ${naira(_int(s['big_figure_learnt_kobo']))}' : 'Your own amount',
+                icon: 'b-gauge',
+                amount: own == null ? 'Learnt' : naira(own),
+                chevron: false,
+                onTap: edit ? _bigFigure : null,
+              ),
+            ],
+          ),
+          TkSection(
+            title: 'This month',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Minutes used',
+                sub: [
+                  _int(month['commands']) == 1 ? '1 voice note' : '${_int(month['commands'])} voice notes',
+                  _int(month['people']) == 1 ? '1 person' : '${_int(month['people'])} people',
+                ].join(' · '),
+                icon: 'b-mic',
+                amount: '$minutes',
+                chevron: false,
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+
+class _AmountSheet extends StatefulWidget {
+  const _AmountSheet({required this.kobo});
+  final int kobo;
+
+  @override
+  State<_AmountSheet> createState() => _AmountSheetState();
+}
+
+class _AmountSheetState extends State<_AmountSheet> {
+  late final _amount = TextEditingController(text: widget.kobo > 0 ? '${widget.kobo ~/ 100}' : '');
+
+  @override
+  void initState() {
+    super.initState();
+    _amount.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  int? get _kobo {
+    final k = feeKobo(_amount.text);
+    return k == null || k <= 0 ? null : k;
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'A big figure waits',
+    crumb: 'Over it, a voice command waits for a tap',
+    action: 'Save',
+    onAction: _kobo == null ? null : () => Navigator.of(context).pop(_kobo),
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    children: [
+      TkFormGroup(children: [TkKitField(label: 'Amount', child: TkTextBox(controller: _amount, money: true))]),
+    ],
+  );
+}

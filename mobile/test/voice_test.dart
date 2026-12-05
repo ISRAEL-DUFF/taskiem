@@ -16,7 +16,10 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/chat/sale_page.dart';
+import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
+import 'package:taskiem/voice/voice_settings.dart';
 import 'package:taskiem/voice/voice_news.dart';
 import 'package:taskiem/voice/voice_queue.dart';
 
@@ -30,6 +33,15 @@ class _Server {
   final states = <String, String>{};
   final words = <String, String>{};
   final posts = <String>[];
+  final puts = <Map<String, dynamic>>[];
+  Map<String, dynamic> settings = {
+    'on': true,
+    'at_once': true,
+    'keep_days': 90,
+    'big_figure_kobo': null,
+    'big_figure_learnt_kobo': 2500000,
+    'month': {'seconds': 3470, 'commands': 612, 'people': 4},
+  };
 
   Map<String, dynamic> cmd(String id) => {
     'id': id,
@@ -70,6 +82,21 @@ class _Server {
                 if (u.queryParameters['tab'] != 'to_sort' || states[id] == 'unsorted') id,
             ];
       return _json({'commands': [for (final id in list) cmd(id)], 'to_sort': states.values.where((s) => s == 'unsorted').length});
+    }
+    if (u.path == '/v1/voice/settings') {
+      if (req.method == 'PUT') {
+        final body = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+        puts.add(body);
+        settings = {...settings, ...body};
+      }
+      return _json(settings);
+    }
+    if (req.method == 'GET' && u.queryParameters['made'] != null) {
+      return _json({'commands': [for (final id in sent) if (states[id] == 'sale') cmd(id)], 'to_sort': 0});
+    }
+    if (req.method == 'DELETE' && u.path.endsWith('/recording')) {
+      posts.add('${u.path.split('/')[4]} delete');
+      return http.Response('', 204);
     }
     if (req.method == 'POST' && u.path.startsWith('/v1/voice/commands/')) {
       final parts = u.path.split('/');
@@ -174,10 +201,14 @@ void main() {
     await t.tap(find.text('sold 2 rice'));
     await t.pumpAndSettle();
     expect(find.text('Change the words'), findsOneWidget);
+    expect(find.text('Not understood'), findsOneWidget, reason: 'its own page');
     await t.tap(find.text('Nothing to do'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(s.posts, ['${s.sent[1]} nothing']);
+    await t.tap(find.bySemanticsLabel('Back to voice commands'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
     await t.tap(find.text('All'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
@@ -207,5 +238,100 @@ void main() {
     await t.pump(const Duration(seconds: 6));
     await t.pumpWidget(const SizedBox());
     q.dispose();
+  });
+
+  testWidgets('one not understood, to sort: played, its words, why, Change the words', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final c = VoiceCommand({
+      ...s.cmd('11111111-1111-4111-8111-111111111111'),
+      'state': 'unsorted',
+      'words': 'sold three Indomie, uh, for',
+      'reason': 'No amount heard',
+      'seconds': 6,
+    });
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c, now: () => DateTime.utc(2026, 12, 5))));
+    await t.pumpAndSettle();
+    expect(find.text('Not understood'), findsOneWidget);
+    expect(find.text('“sold three Indomie, uh, for”'), findsOneWidget);
+    expect(find.text('No amount heard'), findsOneWidget);
+    expect(find.text('Change the words'), findsOneWidget);
+    expect(find.bySemanticsLabel('What was said, 0:06'), findsOneWidget);
+    await looks(t, 'voice-command');
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('a held message: Send it, or not; the recording deleted, its words kept', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '22222222-2222-4222-8222-222222222222';
+    final c = VoiceCommand({...s.cmd(id), 'state': 'held', 'words': 'invoice Kemi 18,500 for hair braiding', 'line': 'Invoice to Kemi Adeyemi, ₦18,500'});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c)));
+    await t.pumpAndSettle();
+    expect(find.text('Message to check'), findsOneWidget);
+    expect(find.text('Will be made when you send'), findsOneWidget);
+    expect(find.text("Don't send"), findsOneWidget);
+    await looks(t, 'voice-held');
+    await t.tap(find.text('Send'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['$id send']);
+    expect(find.text('Recorded'), findsOneWidget, reason: 'the page shows what it came to');
+    await t.tap(find.text('Delete the recording'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts.last, '$id delete');
+    expect(find.text('The recording is no longer kept.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('Settings › Voice: on, at once, keeping, the big figure, the month', (t) async {
+    final s = _Server();
+    final a = _auth(s);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceSettingsPage(auth: a)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Use your voice'), findsOneWidget);
+    expect(find.text('90 days'), findsOneWidget);
+    expect(find.text('Learnt'), findsOneWidget);
+    expect(find.textContaining('now ₦25,000'), findsOneWidget);
+    expect(find.text('58'), findsOneWidget, reason: '3,470 seconds: 58 minutes');
+    expect(find.text('612 voice notes · 4 people'), findsOneWidget);
+    await looks(t, 'voice-settings');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a sale by voice: by voice, what was said, its items', (t) async {
+    final s = _Server();
+    const id = '33333333-3333-4333-8333-333333333333';
+    s.sent.add(id);
+    s.states[id] = 'sale';
+    s.words[id] = 'sold two rice 5k';
+    final a = _auth(s);
+    final sale = {
+      'id': '44444444-4444-4444-8444-444444444444',
+      'reference': 'S-7QX4KD',
+      'lines': [
+        {'item': 'Rice', 'quantity': 2, 'unit': 'bag', 'price_kobo': 250000, 'line_kobo': 500000},
+      ],
+      'amount_kobo': 500000,
+      'paid_how': 'cash',
+      'status': 'recorded',
+      'sold_at': '2026-11-02T11:41:00Z',
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalePage(auth: a, sale: sale, voiceId: id)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('₦5,000'), findsNWidgets(2), reason: 'the total, and the line');
+    expect(find.textContaining('by voice'), findsOneWidget);
+    expect(find.text('“sold two rice 5k”'), findsOneWidget);
+    expect(find.text('What was said'), findsOneWidget);
+    await looks(t, 'voice-sale');
+    await t.pumpWidget(const SizedBox());
   });
 }
