@@ -95,4 +95,13 @@ const tkLookIcons = <String, String>{
   'b-group': 'M13 8a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0zM3 19a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6.5 6.5 0 0 1 3 5.5',
   'b-table': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18M9 10v10',
   'b-checkbox': 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 12l2.5 2.5L16 9.5',
+  // Voice (docs/spec/voice.md): the microphone, a recording's play, the
+  // voice notes to sort, no network, a big figure's gauge and a language.
+  'b-mic': 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
+  'b-play': 'M8 5.5v13l10.5-6.5z',
+  'b-inbox': 'M4 13h4l2 3h4l2-3h4M6.5 6h11L20 13v6H4v-6z',
+  'b-cloud-off': 'M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2A4.5 4.5 0 0 0 7 18zM3 3l18 18',
+  'b-gauge': 'M4 16a8 8 0 1 1 16 0M12 16l4-5',
+  'b-globe': 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
+  'b-trash': 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
 };

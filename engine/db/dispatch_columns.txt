@@ -1445,6 +1445,14 @@ users.password_hash
 users.sign_in_way_due
 users.status
 ussd_sessions.tenant_id
+voice_commands.audio_path
+voice_commands.audio_until
+voice_commands.claimed_at
+voice_commands.id
+voice_commands.received_at
+voice_commands.state
+voice_commands.tenant_id
+voice_commands.user_id
 voice_transcripts.expires_at
 voice_transcripts.id
 wallet_accounts.account_key

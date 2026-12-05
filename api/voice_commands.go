@@ -1,0 +1,1207 @@
+package api
+
+// Voice commands (docs/spec/voice.md, V1): the person speaks one command
+// after another and never waits. Each recording is stored first and
+// answered at once (202, "received"); then, in the background and per
+// person in the order said, it is put in words and read by the same chat
+// as the Taskiem conversation, in a conversation of its own
+// (voice:<command id>), so speech and typing never differ and nothing
+// the person's own chat waits for is touched. What it comes to is kept
+// on the command:
+//
+//   - recorded: a sale, stock, a debt or payment received, cash, money
+//     spent: made at once (D3), the chat's own Yes said for the person;
+//   - held: something that would message someone else (an invoice, a debt
+//     sent, an order to a rider): waits for Send (D12); V1 makes it only
+//     then, nothing is made before;
+//   - ready_to_pay: money out, filled in, waiting for the PIN;
+//   - waiting: other changes (a price, a booking, a task): wait for a tap
+//     (D23);
+//   - answered: a question, answered;
+//   - unsorted: not understood, a value missing or in doubt, a big
+//     figure (D21), nothing heard (D6).
+//
+// The recording is kept in the business's private storage for its keeping
+// time (D9, D20), then deleted; the words stay, sealed.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/voice"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
+)
+
+const (
+	voiceAddrPrefix = "voice:"
+	// voiceMaxBytes: a minute of the app's AAC at 48 kbit/s is under
+	// 400 KB; a browser's WebM or Ogg is smaller still.
+	voiceMaxBytes = 2 << 20
+	// D14: per person per day.
+	voiceDayCommands = 300
+	voiceDaySeconds  = 60 * 60
+	// D21: a big figure for a business that set none.
+	voiceBigFigureKobo = 100_000 * 100
+	// How many Yes the chat may be answered for one command: a sale's
+	// items, then its payment, then its total.
+	voiceYesMax = 3
+	// voiceSeeAll may see, sort and send everyone's commands (§7): those
+	// who may check the business's records.
+	voiceSeeAll = PermAuditRead + "|" + PermMemberManage
+)
+
+func voiceAddr(id uuid.UUID) string { return voiceAddrPrefix + id.String() }
+
+// The actions by what a voice command does with them (§6).
+var (
+	// Made at once: records of the business's own, messaging no one.
+	voiceAtOnce = map[string]bool{
+		"sales.sell": true, "stock.add": true, "stock.adjust": true, "stock.count": true,
+		"money.cash": true, "money.spent": true, "owe.add": true, "owe.paid": true, "buying.got": true,
+	}
+	// Held: they would message a customer, a rider, someone else (D12).
+	voiceHeld = map[string]bool{
+		"money.invoice": true, "owe.send": true, "riders.give": true, "orders.move": true, "orders.refund": true,
+		"saved.remind": true, "saved.share": true,
+	}
+	// Money out: filled in, then the PIN (D3).
+	voicePay = map[string]bool{"pay.person": true, "pay.account": true, "pay.payroll": true, "buying.pay": true}
+)
+
+// voiceChannel is a voice command's own conversation: what Taskiem says
+// is kept as the command's answer, not sent anywhere, and not in the
+// person's Taskiem chat. It is the web's in all else (menus as words).
+type voiceChannel struct {
+	webChannel
+	mu   sync.Mutex
+	said []string
+}
+
+var _ chatChannel = (*voiceChannel)(nil)
+
+func (v *voiceChannel) Send(_ context.Context, _ string, m whatsapp.Message) (string, error) {
+	text := strings.TrimSpace(m.Text)
+	if text == "" {
+		return "", whatsapp.ErrNothingToSend
+	}
+	v.mu.Lock()
+	v.said = append(v.said, text)
+	v.mu.Unlock()
+	return uuid.NewString(), nil
+}
+
+func (v *voiceChannel) take() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	out := v.said
+	v.said = nil
+	return out
+}
+
+// isVoice reports whether c is a voice command's own conversation.
+func isVoice(c *chat) bool {
+	_, ok := c.ch.(*voiceChannel)
+	return ok
+}
+
+// --- the API ---
+
+func (s *Server) voiceRoutes(r chi.Router) {
+	r.Post("/voice/commands", s.voiceAdd)
+	r.Get("/voice/commands", s.voiceList)
+	r.Get("/voice/commands/{id}/recording", s.voiceRecording)
+	r.Delete("/voice/commands/{id}/recording", s.voiceForgetRecording)
+	r.Post("/voice/commands/{id}/text", s.voiceChangeWords)
+	r.Post("/voice/commands/{id}/nothing", s.voiceNothing)
+	r.Post("/voice/commands/{id}/send", s.voiceSend)
+	r.Post("/voice/commands/{id}/dont-send", s.voiceDontSend)
+	r.Post("/voice/commands/{id}/seen", s.voiceSeen)
+	r.Get("/voice/settings", s.voiceSettingsGet)
+	r.With(s.need(PermMemberManage), s.tenantWide).Put("/voice/settings", s.voiceSettingsPut)
+}
+
+// VoiceCommand is a voice command as the app shows it.
+type VoiceCommand struct {
+	ID           uuid.UUID  `json:"id"`
+	SaidAt       time.Time  `json:"said_at"`
+	State        string     `json:"state"`
+	Words        string     `json:"words"`
+	Line         string     `json:"line"`
+	Reason       string     `json:"reason"`
+	Where        string     `json:"where"`
+	Action       string     `json:"action,omitempty"`
+	Seconds      int        `json:"seconds"`
+	By           voiceBy    `json:"by"`
+	CanUndo      bool       `json:"can_undo"`
+	HasRecording bool       `json:"has_recording"`
+	Twice        bool       `json:"twice"`
+	TwiceSeen    bool       `json:"twice_seen"`
+	MadeKind     string     `json:"made_kind,omitempty"`
+	MadeID       *uuid.UUID `json:"made_id,omitempty"`
+	SortedAt     *time.Time `json:"sorted_at,omitempty"`
+}
+
+type voiceBy struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// voiceToSort are the states that wait for someone (the To sort tab).
+var voiceToSort = []string{"held", "ready_to_pay", "unsorted", "waiting"}
+
+// voiceSettings are a business's voice settings (Settings › Voice).
+type voiceSettings struct {
+	On            bool   `json:"on"`
+	KeepDays      int    `json:"keep_days"`
+	BigFigureKobo *int64 `json:"big_figure_kobo"`
+}
+
+func voiceSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (voiceSettings, error) {
+	v := voiceSettings{On: true, KeepDays: 90}
+	err := tx.QueryRow(ctx, `SELECT voice_on, keep_days, big_figure_kobo FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
+		Scan(&v.On, &v.KeepDays, &v.BigFigureKobo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, nil
+	}
+	return v, err
+}
+
+// voiceAdd is POST /v1/voice/commands: one recording, as a multipart form
+// (file; id, a UUID the phone made; said_at; where; seconds). Stored
+// first and answered at once; read after. The same id again answers the
+// command as it is now, storing nothing twice.
+func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil {
+		s.fail(w, r, errForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, voiceMaxBytes+(64<<10))
+	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // the body is bounded by MaxBytesReader above
+		s.fail(w, r, fmt.Errorf("%w: send the recording as a multipart form with a file field", errBadRequest))
+		return
+	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	id, err := uuid.Parse(r.FormValue("id"))
+	if err != nil || id == uuid.Nil {
+		s.fail(w, r, fmt.Errorf("%w: id is the recording's own UUID", errBadRequest))
+		return
+	}
+	saidAt, err := time.Parse(time.RFC3339Nano, r.FormValue("said_at"))
+	now := time.Now()
+	if err != nil {
+		saidAt = now
+	}
+	// Said while offline is said when it was, within reason: never in
+	// the future, never more than a week back.
+	if saidAt.After(now) {
+		saidAt = now
+	}
+	if saidAt.Before(now.Add(-7 * 24 * time.Hour)) {
+		saidAt = now.Add(-7 * 24 * time.Hour)
+	}
+	where := strings.TrimSpace(r.FormValue("where"))
+	if utf8.RuneCountInString(where) > 40 {
+		where = string([]rune(where)[:40])
+	}
+	channel := "app"
+	if r.FormValue("channel") == "web" {
+		channel = "web"
+	}
+	// Already here: the same answer, nothing stored twice.
+	if got, err := s.voiceGet(r, id); err == nil {
+		writeJSON(w, http.StatusAccepted, got)
+		return
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		s.fail(w, r, err)
+		return
+	}
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: the form has no file", errBadRequest))
+		return
+	}
+	data, err := io.ReadAll(f)
+	_ = f.Close()
+	if err != nil || len(data) == 0 {
+		s.fail(w, r, fmt.Errorf("%w: the recording could not be read", errBadRequest))
+		return
+	}
+	mime := media.AudioType(data)
+	if mime == "" {
+		s.fail(w, r, fmt.Errorf("%w: send a recording (M4A, WebM, Ogg or MP3)", errBadRequest))
+		return
+	}
+	lim := voice.Limits{MaxBytes: voiceMaxBytes, MaxDuration: voice.DefaultMaxDuration}
+	if s.Voice != nil {
+		lim.MaxDuration = s.Voice.Limits.WithDefaults().MaxDuration
+	}
+	dur, err := voice.Check(voice.Audio{Data: data, MimeType: mime}, lim)
+	switch {
+	case errors.Is(err, voice.ErrTooLong):
+		s.fail(w, r, fmt.Errorf("%w: a voice command is %d seconds at most", errBadRequest, int(lim.MaxDuration/time.Second)))
+		return
+	case err != nil && !errors.Is(err, voice.ErrUnsupported):
+		s.fail(w, r, fmt.Errorf("%w: the recording could not be read", errBadRequest))
+		return
+	}
+	seconds, _ := strconv.Atoi(r.FormValue("seconds"))
+	if dur > 0 {
+		seconds = int((dur + time.Second - 1) / time.Second)
+	}
+	seconds = max(0, min(seconds, 600))
+	// D13, D14: on for the business, and within the day's allowance.
+	var set voiceSettings
+	var today, todaySeconds int
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if set, err = voiceSettingsTx(r.Context(), tx, p.TenantID); err != nil {
+			return err
+		}
+		return tx.QueryRow(r.Context(), `SELECT count(*), coalesce(sum(seconds), 0) FROM voice_commands
+			WHERE tenant_id = $1 AND user_id = $2 AND received_at >= date_trunc('day', now())`, p.TenantID, p.UserID).Scan(&today, &todaySeconds)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !set.On {
+		s.fail(w, r, fmt.Errorf("%w: voice commands are off for this business (Settings, Voice)", errConflict))
+		return
+	}
+	if today >= voiceDayCommands || todaySeconds+seconds > voiceDaySeconds {
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "that is today's voice allowance: " +
+			strconv.Itoa(voiceDayCommands) + " commands or an hour of speech; type it, or say it tomorrow", "code": "voice_daily_limit"})
+		return
+	}
+	// The recording in the business's own private storage (§14), cleaned
+	// of its tags; held here in memory too, for the reading.
+	var path, ctype *string
+	if s.Media != nil {
+		if err := s.Media.ScanChatFile(r.Context(), data); err != nil && !errors.Is(err, media.ErrNoScanner) {
+			s.fail(w, r, fmt.Errorf("%w: the recording did not pass the check", errBadRequest))
+			return
+		}
+		stored, err := s.Media.PutChatFile(r.Context(), p.TenantID, data)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		path, ctype = &stored.Path, &stored.Type
+	}
+	s.voiceAudio.Store(id, voiceHeldAudio{data: data, mime: mime})
+	err = s.tx(r, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, seconds, bytes, audio_path, audio_type, audio_until)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $11) END)
+			ON CONFLICT (id) DO NOTHING`,
+			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), path, ctype, set.KeepDays)
+		return err
+	})
+	if err != nil {
+		s.voiceAudio.Delete(id)
+		s.fail(w, r, err)
+		return
+	}
+	got, err := s.voiceGet(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tenant, user := p.TenantID, p.UserID
+	s.background(r.Context(), "voice commands", func(ctx context.Context) { s.voiceDrain(ctx, tenant, user) })
+	writeJSON(w, http.StatusAccepted, got)
+}
+
+// voiceHeldAudio is a recording held in memory from its sending until it
+// is read: storage is only read for one sent before a restart.
+type voiceHeldAudio struct {
+	data []byte
+	mime string
+}
+
+const voiceCols = `v.id, v.said_at, v.state, v.words, v.line, v.reason, v.said_where, coalesce(v.action, ''), v.seconds,
+	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at`
+
+// scanVoice reads a command's row; its words are opened after
+// (openVoice), once the rows are closed.
+func scanVoice(row pgx.Row) (VoiceCommand, map[string]any, error) {
+	var v VoiceCommand
+	var words map[string]any
+	err := row.Scan(&v.ID, &v.SaidAt, &v.State, &words, &v.Line, &v.Reason, &v.Where, &v.Action, &v.Seconds,
+		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt)
+	return v, words, err
+}
+
+// openVoice opens a command's sealed words.
+func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *VoiceCommand, words map[string]any) error {
+	if words == nil {
+		return nil
+	}
+	w, err := s.Store.PII.OpenTx(ctx, tx, tenant, words)
+	switch {
+	case errors.Is(err, pii.ErrErased):
+		v.Words = pii.Erased
+	case err != nil:
+		return err
+	default:
+		v.Words, _ = w.(string)
+	}
+	return nil
+}
+
+// voiceVisible limits a query to what p may see: their own commands, or
+// everyone's for those who may check the business's records.
+func voiceVisible(p *Principal) (string, []any) {
+	if p.Can(voiceSeeAll) {
+		return `v.tenant_id = $1`, []any{p.TenantID}
+	}
+	return `v.tenant_id = $1 AND v.user_id = $2`, []any{p.TenantID, p.UserID}
+}
+
+func (s *Server) voiceGet(r *http.Request, id uuid.UUID) (VoiceCommand, error) {
+	p := principalFrom(r.Context())
+	var out VoiceCommand
+	err := s.tx(r, func(tx pgx.Tx) error {
+		where, args := voiceVisible(p)
+		args = append(args, id)
+		v, words, err := scanVoice(tx.QueryRow(r.Context(), `SELECT `+voiceCols+` FROM voice_commands v
+			LEFT JOIN users u ON u.id = v.user_id WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args)), args...))
+		if err != nil {
+			return err
+		}
+		out = v
+		return s.openVoice(r.Context(), tx, p.TenantID, &out, words)
+	})
+	return out, err
+}
+
+// voiceList is GET /v1/voice/commands: ?ids= the ones the phone follows;
+// ?tab=to_sort or all (the default), newest first, ?before= for more;
+// with how many wait to be sorted.
+func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	var ids []uuid.UUID
+	for _, x := range strings.Split(q.Get("ids"), ",") {
+		if x = strings.TrimSpace(x); x == "" {
+			continue
+		}
+		id, err := uuid.Parse(x)
+		if err != nil {
+			s.fail(w, r, fmt.Errorf("%w: ids are the commands' UUIDs", errBadRequest))
+			return
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) > 100 {
+		s.fail(w, r, fmt.Errorf("%w: 100 ids at most", errBadRequest))
+		return
+	}
+	out := struct {
+		Commands []VoiceCommand `json:"commands"`
+		ToSort   int            `json:"to_sort"`
+	}{Commands: []VoiceCommand{}}
+	err := s.tx(r, func(tx pgx.Tx) error {
+		where, args := voiceVisible(p)
+		n := func() string { return "$" + strconv.Itoa(len(args)) }
+		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM voice_commands v WHERE `+where+
+			` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen)`, args...).Scan(&out.ToSort); err != nil {
+			return err
+		}
+		switch {
+		case len(ids) > 0:
+			args = append(args, ids)
+			where += ` AND v.id = ANY (` + n() + `)`
+		case q.Get("tab") == "to_sort":
+			args = append(args, voiceToSort)
+			where += ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
+		}
+		if b, err := time.Parse(time.RFC3339Nano, q.Get("before")); err == nil {
+			args = append(args, b)
+			where += ` AND v.said_at < ` + n()
+		}
+		if who, err := uuid.Parse(q.Get("by")); err == nil {
+			args = append(args, who)
+			where += ` AND v.user_id = ` + n()
+		}
+		args = append(args, limit)
+		rows, err := tx.Query(r.Context(), `SELECT `+voiceCols+` FROM voice_commands v LEFT JOIN users u ON u.id = v.user_id
+			WHERE `+where+` ORDER BY v.said_at DESC, v.id DESC LIMIT `+n(), args...)
+		if err != nil {
+			return err
+		}
+		type row struct {
+			v     VoiceCommand
+			words map[string]any
+		}
+		got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+			v, words, err := scanVoice(r)
+			return row{v, words}, err
+		})
+		if err != nil {
+			return err
+		}
+		for _, x := range got {
+			if err := s.openVoice(r.Context(), tx, p.TenantID, &x.v, x.words); err != nil {
+				return err
+			}
+			out.Commands = append(out.Commands, x.v)
+		}
+		return nil
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// voiceRecording is GET /v1/voice/commands/{id}/recording: the recording,
+// to play (§14), for whoever may see the command.
+func (s *Server) voiceRecording(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var path *string
+	err = s.tx(r, func(tx pgx.Tx) error {
+		where, args := voiceVisible(p)
+		args = append(args, id)
+		return tx.QueryRow(r.Context(), `SELECT v.audio_path FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args)), args...).Scan(&path)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if path == nil || s.Media == nil {
+		s.fail(w, r, fmt.Errorf("%w: the recording is no longer kept", errGone))
+		return
+	}
+	data, ctype, err := s.Media.GetFile(r.Context(), p.TenantID, *path)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data)
+}
+
+// voiceForgetRecording is DELETE …/recording: the speaker or the owner
+// deletes a recording; the command and its words stay (§14).
+func (s *Server) voiceForgetRecording(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var path *string
+	err = s.tx(r, func(tx pgx.Tx) error {
+		args := []any{p.TenantID, id}
+		who := ``
+		if !p.Can(PermMemberManage) {
+			who = ` AND user_id = $3`
+			args = append(args, p.UserID)
+		}
+		if err := tx.QueryRow(r.Context(), `SELECT audio_path FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who+` FOR UPDATE`, args...).Scan(&path); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_path = NULL, audio_until = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, p.TenantID, id); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "voice.recording.delete", id.String(), nil)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.voiceAudio.Delete(id)
+	if path != nil && s.Media != nil {
+		if err := s.Media.Delete(r.Context(), p.TenantID, media.PrivateBucket, []string{*path}); err != nil {
+			s.Logger.Warn("voice: deleting a recording", "err", err)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// voiceSortable loads a command p may sort, in one of states, for update.
+func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states ...string) (voiceJob, error) {
+	p := principalFrom(r.Context())
+	where, args := voiceVisible(p)
+	args = append(args, id)
+	var j voiceJob
+	var words map[string]any
+	var state string
+	err := tx.QueryRow(r.Context(), `SELECT v.id, v.tenant_id, v.user_id, v.state, v.words, v.said_at FROM voice_commands v WHERE `+where+
+		` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`, args...).Scan(&j.id, &j.tenant, &j.user, &state, &words, &j.saidAt)
+	if err != nil {
+		return j, err
+	}
+	if !slices.Contains(states, state) {
+		return j, fmt.Errorf("%w: it is %s, not waiting for this", errConflict, strings.ReplaceAll(state, "_", " "))
+	}
+	if words != nil {
+		w, err := s.Store.PII.OpenTx(r.Context(), tx, j.tenant, words)
+		if err != nil {
+			return j, err
+		}
+		j.words, _ = w.(string)
+	}
+	return j, nil
+}
+
+// voiceChangeWords is POST …/text {words}: the words put right by hand
+// and read again, at no new transcription (§7).
+func (s *Server) voiceChangeWords(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Words string `json:"words"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	in.Words = strings.TrimSpace(in.Words)
+	if in.Words == "" || utf8.RuneCountInString(in.Words) > voiceMaxTranscript {
+		s.fail(w, r, fmt.Errorf("%w: words are 1 to %d characters", errBadRequest, voiceMaxTranscript))
+		return
+	}
+	s.voiceSortAndRead(w, r, in.Words, false, "unsorted", "waiting", "held", "ready_to_pay")
+}
+
+// voiceSend is POST …/send: a held or waiting command made as said, the
+// chat's Yes said for the person who taps (§7).
+func (s *Server) voiceSend(w http.ResponseWriter, r *http.Request) {
+	s.voiceSortAndRead(w, r, "", true, "held", "waiting")
+}
+
+func (s *Server) voiceSortAndRead(w http.ResponseWriter, r *http.Request, words string, yes bool, states ...string) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var j voiceJob
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if j, err = s.voiceSortable(r, tx, id, states...); err != nil {
+			return err
+		}
+		_, err = tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'heard', claimed_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`, p.TenantID, id)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if words != "" {
+		j.words = words
+	}
+	if j.words == "" {
+		s.fail(w, r, fmt.Errorf("%w: nothing was heard to read", errConflict))
+		return
+	}
+	// Read as the person who sorts it: their rights decide what is made.
+	j.user, j.by, j.yes = p.UserID, p.UserID, yes
+	j.changed = words != ""
+	s.voiceReadWords(r.Context(), j)
+	got, err := s.voiceGet(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// voiceMark sets a command's end by hand: nothing to do, don't send.
+func (s *Server) voiceMark(w http.ResponseWriter, r *http.Request, to string, states ...string) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	err = s.tx(r, func(tx pgx.Tx) error {
+		if _, err := s.voiceSortable(r, tx, id, states...); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = $3, sorted_by = $4, sorted_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			p.TenantID, id, to, p.UserID)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	got, err := s.voiceGet(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// voiceNothing is POST …/nothing: nothing to do; kept in All.
+func (s *Server) voiceNothing(w http.ResponseWriter, r *http.Request) {
+	s.voiceMark(w, r, "nothing", "unsorted", "waiting", "held", "ready_to_pay", "answered")
+}
+
+// voiceDontSend is POST …/dont-send: a held one let go.
+func (s *Server) voiceDontSend(w http.ResponseWriter, r *http.Request) {
+	s.voiceMark(w, r, "dont_send", "held")
+}
+
+// voiceSeen is POST …/seen: "said twice?" looked at.
+func (s *Server) voiceSeen(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	err = s.tx(r, func(tx pgx.Tx) error {
+		where, args := voiceVisible(p)
+		args = append(args, id)
+		tag, err := tx.Exec(r.Context(), `UPDATE voice_commands v SET twice_seen = true, updated_at = now() WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args)), args...)
+		if err == nil && tag.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	got, err := s.voiceGet(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+func (s *Server) voiceSettingsGet(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var out voiceSettings
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		out, err = voiceSettingsTx(r.Context(), tx, p.TenantID)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// voiceSettingsPut is PUT /v1/voice/settings: on or off, how long
+// recordings are kept (30, 90 or 365 days), and the big figure (null:
+// learnt, D21).
+func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in voiceSettings
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.KeepDays != 30 && in.KeepDays != 90 && in.KeepDays != 365 {
+		s.fail(w, r, fmt.Errorf("%w: recordings are kept 30, 90 or 365 days", errBadRequest))
+		return
+	}
+	if in.BigFigureKobo != nil && *in.BigFigureKobo <= 0 {
+		s.fail(w, r, fmt.Errorf("%w: the big figure is more than nothing", errBadRequest))
+		return
+	}
+	err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, keep_days, big_figure_kobo) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, keep_days = EXCLUDED.keep_days,
+			  big_figure_kobo = EXCLUDED.big_figure_kobo, updated_at = now()`, p.TenantID, in.On, in.KeepDays, in.BigFigureKobo); err != nil {
+			return err
+		}
+		// Recordings still kept follow the new keeping time.
+		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_until = received_at + make_interval(days => $2)
+			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
+}
+
+// --- reading, in the background ---
+
+// voiceJob is a command being read.
+type voiceJob struct {
+	id, tenant, user uuid.UUID
+	saidAt           time.Time
+	audioPath        *string
+	audioType        string
+	words            string
+	// by is who sorted it by hand (uuid.Nil when read as sent); yes, that
+	// Send was tapped: every Yes the chat asks is said; changed, that the
+	// words were put right by hand.
+	by      uuid.UUID
+	yes     bool
+	changed bool
+}
+
+// voiceDrain reads a person's commands in the order said, one at a time,
+// until none is left; another reader already at it (here or on another
+// server) is left to it.
+func (s *Server) voiceDrain(ctx context.Context, tenant, user uuid.UUID) {
+	for range 100 {
+		if ctx.Err() != nil {
+			return
+		}
+		j, ok, err := s.voiceClaim(ctx, tenant, user)
+		if err != nil {
+			s.Logger.Warn("voice: taking the next command", "err", err)
+			return
+		}
+		if !ok {
+			return
+		}
+		s.voiceRead(ctx, j)
+	}
+}
+
+// voiceClaim takes the person's oldest command not read yet, when none of
+// theirs is being read: one at a time, in the order said. One taken and
+// never finished (a restart) is not read again, which could record it
+// twice: it waits to be sorted.
+func (s *Server) voiceClaim(ctx context.Context, tenant, user uuid.UUID) (voiceJob, bool, error) {
+	var j voiceJob
+	found := false
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('voice:' || $1::text || ':' || $2::text, 0))`, tenant, user); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted', reason = 'Not finished reading: check whether it was recorded', updated_at = now()
+			WHERE tenant_id = $1 AND user_id = $2 AND state = 'heard' AND claimed_at <= now() - interval '3 minutes'`, tenant, user); err != nil {
+			return err
+		}
+		var busy bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND state = 'heard')`, tenant, user).Scan(&busy); err != nil || busy {
+			return err
+		}
+		var typ *string
+		var words map[string]any
+		err := tx.QueryRow(ctx, `UPDATE voice_commands SET state = 'heard', claimed_at = now(), updated_at = now()
+			WHERE id = (SELECT id FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND state = 'received' ORDER BY said_at, id LIMIT 1)
+			RETURNING id, said_at, audio_path, audio_type, words`, tenant, user).Scan(&j.id, &j.saidAt, &j.audioPath, &typ, &words)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if typ != nil {
+			j.audioType = *typ
+		}
+		if words != nil {
+			w, err := s.Store.PII.OpenTx(ctx, tx, tenant, words)
+			if err != nil {
+				return err
+			}
+			j.words, _ = w.(string)
+		}
+		j.tenant, j.user, found = tenant, user, true
+		return nil
+	})
+	return j, found, err
+}
+
+// voiceEnd is what a command came to.
+type voiceEnd struct {
+	state, line, reason, action, madeKind string
+	madeID                                *uuid.UUID
+	words                                 string
+	lang                                  lang.Tag
+}
+
+func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
+	e.line, e.reason = voiceLine(e.line), voiceLine(e.reason)
+	err := db.InTenantTx(context.WithoutCancel(ctx), s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
+		var sealed any
+		if e.words != "" {
+			env, err := s.Store.PII.SealTx(ctx, tx, j.tenant, "other", e.words)
+			if err != nil {
+				return err
+			}
+			sealed = env
+		}
+		var sortedBy any
+		if j.by != uuid.Nil {
+			sortedBy = j.by
+		}
+		_, err := tx.Exec(ctx, `UPDATE voice_commands SET state = $3, line = $4, reason = $5, action = nullif($6, ''), made_kind = nullif($7, ''), made_id = $8,
+			words = coalesce($9, words), language = coalesce(nullif($10, ''), language), sorted_by = coalesce($11, sorted_by),
+			sorted_at = CASE WHEN $11::uuid IS NULL THEN sorted_at ELSE now() END, claimed_at = NULL, updated_at = now(),
+			twice = $3 = 'recorded' AND EXISTS (SELECT 1 FROM voice_commands o WHERE o.tenant_id = $1 AND o.user_id = voice_commands.user_id AND o.id <> $2
+			  AND o.state = 'recorded' AND o.line = $4 AND o.said_at BETWEEN voice_commands.said_at - interval '1 minute' AND voice_commands.said_at)
+			WHERE tenant_id = $1 AND id = $2`,
+			j.tenant, j.id, e.state, e.line, e.reason, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy)
+		if err != nil {
+			return err
+		}
+		// The command's own conversation is done with: a Send reads the
+		// words again.
+		_, err = tx.Exec(ctx, `DELETE FROM chat_sessions WHERE tenant_id = $1 AND number = $2`, j.tenant, voiceAddr(j.id))
+		return err
+	})
+	if err != nil {
+		s.Logger.Error("voice: keeping what a command came to", "err", err)
+	}
+}
+
+// voiceRead puts a command in words and reads it.
+func (s *Server) voiceRead(ctx context.Context, j voiceJob) {
+	if j.words == "" {
+		words, reason := s.voiceHear(ctx, j)
+		if words == "" {
+			s.voiceFinish(ctx, j, voiceEnd{state: "unsorted", reason: reason})
+			return
+		}
+		j.words = words
+	}
+	s.voiceReadWords(ctx, j)
+}
+
+// voiceHear transcribes a command's recording: its words, or why none.
+func (s *Server) voiceHear(ctx context.Context, j voiceJob) (string, string) {
+	defer s.voiceAudio.Delete(j.id)
+	if s.Voice == nil || s.Voice.Provider == nil {
+		return "", "Voice isn't set up here yet: play it and fill it in"
+	}
+	var data []byte
+	var mime string
+	if a, ok := s.voiceAudio.Load(j.id); ok {
+		data, mime = a.(voiceHeldAudio).data, a.(voiceHeldAudio).mime
+	} else if j.audioPath != nil && s.Media != nil {
+		var err error
+		if data, _, err = s.Media.GetFile(ctx, j.tenant, *j.audioPath); err != nil {
+			s.Logger.Warn("voice: reading a recording", "err", err)
+			return "", "The recording could not be read"
+		}
+		mime = media.AudioType(data)
+	}
+	if len(data) == 0 {
+		return "", "The recording was lost before it was read"
+	}
+	audio := voice.Audio{Data: data, MimeType: mime}
+	// The person's language in their Taskiem chat, as a hint.
+	if info, ok := lang.Lookup(s.chooseLang(ctx, j.tenant, webAddr(j.user), "").Tag); ok {
+		audio.Language = info.Speech
+	}
+	tctx, cancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
+	got, err := s.Voice.Provider.Transcribe(tctx, audio)
+	cancel()
+	switch {
+	case errors.Is(err, voice.ErrEmpty) || err == nil && strings.TrimSpace(got.Text) == "":
+		return "", "Nothing was heard"
+	case err != nil:
+		s.Logger.Warn("voice: transcribing a command", "provider", s.Voice.Provider.Name(), "err", err)
+		return "", "Not put in words: the speech service did not answer"
+	}
+	text := strings.TrimSpace(got.Text)
+	if utf8.RuneCountInString(text) > voiceMaxTranscript {
+		text = string([]rune(text)[:voiceMaxTranscript])
+	}
+	return text, ""
+}
+
+// voicePaymentLink finds the payment a chat's answer links to.
+var voicePaymentLink = regexp.MustCompile(`/payments/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`)
+
+// voiceReadWords reads a command's words as the Taskiem chat reads typed
+// ones, and keeps what it came to.
+func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
+	s.chatHooks()
+	// The words kept are the ones read (put right by hand, or heard).
+	end := voiceEnd{words: j.words}
+	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
+	addr := voiceAddr(j.id)
+	say := func(text string) (*chat, error) {
+		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text}}
+		return c, s.converse(ctx, c, j.user)
+	}
+	// What the words say, as the engine reads them, before anything is
+	// done: it decides whether a Yes may be said for the person.
+	kind, action, amount := s.voiceKind(ctx, j, ch, addr)
+	end.action = action
+	c, err := say(j.words)
+	end.lang = c.lang.Tag
+	if err != nil {
+		s.Logger.Warn("voice: reading a command", "err", err)
+		end.state, end.reason = "unsorted", "Could not be read just now: try Change the words"
+		s.voiceFinish(ctx, j, end)
+		return
+	}
+	said := ch.take()
+	last := func() string {
+		if len(said) == 0 {
+			return ""
+		}
+		return said[len(said)-1]
+	}
+	notUnderstood := func() bool {
+		nu := strings.TrimSpace(tr(c.lang.Tag, "wa.not_understood"))
+		return slices.ContainsFunc(said, func(x string) bool { return nu != "" && strings.Contains(x, nu) })
+	}
+	// A big figure is not sure (D21): it waits for a tap.
+	if kind == "at_once" && !j.yes && amount > 0 {
+		if big := s.voiceBigFigure(ctx, j.tenant); amount > big {
+			kind = "waiting"
+			end.reason = "A big amount: check it was heard right"
+		}
+	}
+	switch {
+	case c.state == stateConfirming && (kind == "at_once" || kind == "pay" || j.yes):
+		// Yes, for the person: at once, or because Send was tapped.
+		for range voiceYesMax {
+			if c, err = say("yes"); err != nil {
+				break
+			}
+			said = append(said, ch.take()...)
+			if c.state != stateConfirming {
+				break
+			}
+		}
+		switch {
+		case err != nil:
+			s.Logger.Warn("voice: saying yes", "err", err)
+			end.state, end.reason = "unsorted", "Not finished: check whether it was recorded"
+		case c.state != stateIdle:
+			end.state, end.reason = "unsorted", last()
+		case kind == "pay":
+			end.state, end.line = "answered", last()
+			if m := voicePaymentLink.FindStringSubmatch(strings.Join(said, "\n")); m != nil {
+				id := uuid.MustParse(m[1])
+				end.state, end.madeKind, end.madeID = "ready_to_pay", "payment", &id
+			}
+		case j.yes && kind == "held":
+			end.state, end.line = "sent", last()
+		default:
+			end.state, end.line = "recorded", last()
+		}
+	case c.state == stateConfirming && kind == "held":
+		end.state, end.line, end.reason = "held", last(), "Not sent yet: Send, or Don't send"
+	case c.state == stateConfirming:
+		end.state, end.line = "waiting", last()
+		if end.reason == "" {
+			end.reason = "Waiting for your tap"
+		}
+	case c.state != stateIdle:
+		// Taskiem asked for more: a value missing or in doubt.
+		end.state, end.reason = "unsorted", last()
+	case notUnderstood() || len(said) == 0:
+		end.state, end.reason = "unsorted", "Not understood"
+	case kind == "pay":
+		end.state, end.line = "answered", last()
+		if m := voicePaymentLink.FindStringSubmatch(strings.Join(said, "\n")); m != nil {
+			id := uuid.MustParse(m[1])
+			end.state, end.madeKind, end.madeID = "ready_to_pay", "payment", &id
+		}
+	case kind == "at_once" || kind == "held" && j.yes:
+		end.state, end.line = "recorded", last()
+	default:
+		end.state, end.line = "answered", last()
+	}
+	s.voiceFinish(ctx, j, end)
+}
+
+// voiceKind reads what the words say before anything is done: at_once,
+// held, pay, waiting (a change that waits for a tap), read, or "" (no
+// action read); the action, and its amount in kobo when it has one.
+func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr string) (string, string, int64) {
+	p, err := s.principalOf(ctx, j.tenant, j.user)
+	if err != nil {
+		return "", "", 0
+	}
+	tenants, err := s.tenantsOf(ctx, j.user)
+	if err != nil {
+		return "", "", 0
+	}
+	i := slices.IndexFunc(tenants, func(t tenantRef) bool { return t.ID == j.tenant })
+	if i < 0 {
+		return "", "", 0
+	}
+	c := &chat{ch: ch, addr: addr, p: p, tenant: tenants[i], tenants: tenants, in: whatsapp.Inbound{Type: "text", Text: j.words}}
+	c.lang = s.chooseLang(ctx, j.tenant, addr, j.words)
+	actions := s.chatActionsFor(ctx, c)
+	plain := understanding.Read(j.words, understanding.Options{})
+	said := engineSaid(plain, actions)
+	if len(said) == 0 {
+		return "", "", 0
+	}
+	er := engineRead(j.words, actions, understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(said))})
+	a, ok := chatActionByID(er.Action)
+	if !ok {
+		return "", "", 0
+	}
+	var amount int64
+	for _, f := range a.Fields {
+		if f.Kind == "money" && er.Values[f.Key] != "" {
+			if k, ok := parseKobo(er.Values[f.Key]); ok {
+				amount = max(amount, k)
+			}
+		}
+	}
+	switch {
+	case a.Does == doesShow:
+		return "read", a.ID, amount
+	case voiceAtOnce[a.ID] && len(er.Unsure) == 0 && !er.forwarded:
+		// A value missing is asked by the chat, which leaves it to sort;
+		// one read in doubt is not said Yes to.
+		return "at_once", a.ID, amount
+	case voiceAtOnce[a.ID]:
+		return "unsure", a.ID, amount
+	case voiceHeld[a.ID]:
+		return "held", a.ID, amount
+	case voicePay[a.ID]:
+		return "pay", a.ID, amount
+	}
+	return "waiting", a.ID, amount
+}
+
+// voiceBigFigure is the amount over which a voice record waits for a tap
+// (D21): the owner's, or ten times the business's usual sale over the
+// last 90 days once it has 30, else ₦100,000.
+func (s *Server) voiceBigFigure(ctx context.Context, tenant uuid.UUID) int64 {
+	big := int64(voiceBigFigureKobo)
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		set, err := voiceSettingsTx(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		if set.BigFigureKobo != nil {
+			big = *set.BigFigureKobo
+			return nil
+		}
+		var n int
+		var median *float64
+		err = tx.QueryRow(ctx, `SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_kobo) FROM (
+			SELECT amount_kobo FROM stock_sales WHERE tenant_id = $1 AND created_at > now() - interval '90 days' AND amount_kobo > 0
+			ORDER BY created_at DESC LIMIT 1000) x`, tenant).Scan(&n, &median)
+		if err != nil {
+			// No sales to learn from: the fixed figure.
+			return nil //nolint:nilerr // learning the usual is best effort
+		}
+		if n >= 30 && median != nil && *median > 0 {
+			big = int64(*median * 10)
+		}
+		return nil
+	})
+	if err != nil {
+		s.Logger.Warn("voice: reading the big figure", "err", err)
+	}
+	return big
+}
+
+// voiceLine is a chat answer as one quiet line: its first lines, without
+// the chat's marks, 200 characters at most.
+func voiceLine(text string) string {
+	text = strings.NewReplacer("*", "", "_", "", "~", "", "```", "").Replace(strings.TrimSpace(text))
+	lines := strings.Split(text, "\n")
+	var kept []string
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l != "" {
+			kept = append(kept, l)
+		}
+		if len(kept) == 2 {
+			break
+		}
+	}
+	text = strings.Join(kept, " · ")
+	if utf8.RuneCountInString(text) > 200 {
+		text = string([]rune(text)[:199]) + "…"
+	}
+	return text
+}
+
+// --- sweeps ---
+
+// voiceSweep reads commands left unread (a restart, a busy server) and
+// deletes recordings past their keeping time (§14), across businesses.
+func (s *Server) voiceSweep(ctx context.Context) error {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, user_id FROM taskiem_voice_unread()`)
+	if err != nil {
+		return err
+	}
+	type who struct{ tenant, user uuid.UUID }
+	people, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (who, error) {
+		var w who
+		return w, r.Scan(&w.tenant, &w.user)
+	})
+	if err != nil {
+		return err
+	}
+	for _, w := range people {
+		s.background(ctx, "voice commands", func(ctx context.Context) { s.voiceDrain(ctx, w.tenant, w.user) })
+	}
+	rows, err = s.Store.Pool.Query(ctx, `SELECT tenant_id, id, audio_path FROM taskiem_voice_recordings_due()`)
+	if err != nil {
+		return err
+	}
+	type due struct {
+		tenant, id uuid.UUID
+		path       string
+	}
+	dues, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
+		var d due
+		return d, r.Scan(&d.tenant, &d.id, &d.path)
+	})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, d := range dues {
+		if s.Media != nil {
+			if err := s.Media.Delete(ctx, d.tenant, media.PrivateBucket, []string{d.path}); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{d.tenant}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE voice_commands SET audio_path = NULL, audio_until = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, d.tenant, d.id)
+			return err
+		})
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}

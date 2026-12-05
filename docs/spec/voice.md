@@ -1,10 +1,9 @@
 # Voice: using Taskiem by speaking
 
-**Status: decided and drawn (5 December 2026); V1 being built.** Decided with
-the founder on 5 December 2026: voice is to be one of the main ways people
-use Taskiem, not an extra. Every question is answered (§2, D1 to D24).
-Nothing here is built beyond what §4 says is there today; each phase is
-drawn for the founder's review before it is built.
+**Status: decided and drawn (5 December 2026); V1's first part built (§22.1).**
+Decided with the founder on 5 December 2026: voice is to be one of the main
+ways people use Taskiem, not an extra. Every question is answered (§2, D1 to
+D24). Each phase is drawn for the founder's review before it is built.
 
 Builds on: [decision 0029](../decisions/0029-languages-and-voice-notes.md)
 (languages and voice notes, a beta), [architecture §11.6](architecture.md)
@@ -667,6 +666,52 @@ Each phase is drawn for the founder's review first, as school results was.
 | **V7** | Customers and parents by voice (§9.4): the customer door and family page answers; customers' voice notes kept to play back (D24). | Customers and parents |
 | **V8** | Each language out of beta once its corpus passes (§21); a second speech service where it hears a language better (D17). | Everyone |
 | Later | *Read answers aloud*, a setting, off by default (D18). | Everyone |
+
+### 22.1 V1 as built so far
+
+Built (5 December 2026):
+
+- **The server** (`api/voice_commands.go`, migration 00914):
+  `POST /v1/voice/commands` stores the recording first (the business's
+  private storage) and answers `202` at once; the same id twice stores
+  once; the day's allowance (D14) and Voice off (D13) answer 429 and 409.
+  Each person's commands are read one at a time in the order said, by the
+  Taskiem chat itself in a conversation of their own (`voice:<id>`), so the
+  person's own chat is never touched. Sales, stock, cash, money spent,
+  debts and payments received are **recorded at once** (the chat's own Yes
+  said for the person); a value missing or in doubt, words not understood
+  and nothing heard are **not sorted yet** with why; money out is **ready
+  to pay** (the payment filled in, the PIN on Pay); price changes,
+  bookings, tasks and supplier orders **wait for a tap**; a big figure
+  (D21: the owner's, or ten times the usual sale once there are 30, else
+  ₦100,000) waits too. The same record twice within a minute is marked
+  "said twice?". The words are sealed; recordings are played back to
+  whoever may see the command, deleted by the speaker or the owner, and by
+  the sweep after the keeping time (30, 90 or 365 days). The M4A length
+  check is in `voice.Check`. Settings: `GET/PUT /v1/voice/settings`.
+- **The phone**: the microphone in the middle of the bar (D19), the
+  first-time note, listening with its wave, Done and Cancel, stopping on
+  two seconds of quiet; every recording kept on the phone before it is
+  sent, sent oldest first, kept through no network; the quiet lines of
+  what each came to (three at most, five seconds each); the voice list
+  (To sort, All, Waiting to send) with Play, Change the words, Send, Do
+  it, Don't send, Pay, Nothing to do.
+
+Not yet (the rest of V1):
+
+- **Undo** on a record made by voice: each record's own undo is to be
+  wired to the command (a sale voided, a debt removed); until then a wrong
+  record is changed as any record is.
+- **Held messages** are made when **Send** is tapped, not before: an
+  invoice or a debt sent waits whole, record and message, rather than the
+  record being made at once with only its message held.
+- The record's own *by voice* mark and its Play; the Today row ("4 to
+  sort"); Settings › Voice on the phone; the web's microphone; the evening
+  notice of what is left to sort; the warning seven days before an
+  unsorted recording is deleted.
+- Recordings are scanned for malware when the server has a scanner; where
+  it has none, they are stored as cleaned audio only (their tags taken
+  out), as they are only ever played back inside the business.
 
 ## 23. The V1 drawings
 
