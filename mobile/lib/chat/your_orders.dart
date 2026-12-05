@@ -29,6 +29,7 @@ import '../theme/theme.dart';
 import 'book_sheet.dart' show lagosTime, whenLabel;
 import 'door.dart';
 import 'my_chat.dart';
+import 'pay_from_wallet.dart' show WalletPays, payFromWallet, payFromWalletWords;
 import 'people_cards.dart' show shareWithPeople;
 import 'words.dart';
 
@@ -114,6 +115,7 @@ PersonOrder rowOf(PersonOrderDetail d) => PersonOrder(
   kind: d.kind,
   madeAt: d.madeAt,
   pay: d.pay,
+  payFromWallet: d.payFromWallet,
   photo: d.photo,
   reference: d.reference,
   state: d.state,
@@ -403,6 +405,13 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
     if (await payMyOrder(context, widget.auth, business: widget.business, reference: widget.reference)) _paying = true;
   }
 
+  /// Pay from my wallet (personal-money.md §10.1): what it asks now, then
+  /// the order read again (paid, or as it stands).
+  Future<void> _payFromWallet(PersonOrder o) async {
+    await payFromWallet(context, widget.auth, WalletPays.order(business: widget.business, reference: widget.reference, what: '${orderWord(o.kind, o.bookingType)} ${o.reference} from ${o.business}'), amountKobo: o.dueKobo);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -494,6 +503,10 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                   alignment: WrapAlignment.center,
                   spacing: 12,
                   children: [
+                    // Beside the pay link: from the person's own wallet,
+                    // where the server says it can.
+                    if (o.pay && !earlier && o.payFromWallet == true)
+                      TkTextButton(label: payFromWalletWords, semantics: 'Pay ${naira(o.dueKobo)} from my wallet', onTap: () => _payFromWallet(o)),
                     if (o.pay && !earlier)
                       TkTextButton(
                         label: 'Chat about this',

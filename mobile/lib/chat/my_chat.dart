@@ -47,6 +47,7 @@ import 'edits.dart';
 import 'discover.dart' show DiscoverProfileScreen;
 import 'door.dart';
 import 'link_preview.dart' show ComposerPreview;
+import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show payMyInvoice;
 import 'made_tools.dart' show MadeRun;
 import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
@@ -1050,6 +1051,29 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     );
   }
 
+  /// Pay from my wallet on a card (personal-money.md §10.1): a pay link's
+  /// order, an invoice with something due, an order waiting for its
+  /// payment; only where the server offers it (`pay_from_wallet`, read
+  /// with the messages). The amount is the one the card shows.
+  VoidCallback? _walletAction(CustomerCard c) {
+    final business = d.chat?.business ?? '';
+    if (c.payFromWallet != true) return null;
+    final ref = c.reference ?? '';
+    return switch (c.type) {
+      'pay' when ref.isNotEmpty && business.isNotEmpty => () => unawaited(_wallet(WalletPays.order(business: business, reference: ref, what: 'Order $ref from ${d.name}'), c.totalKobo)),
+      'invoice' when (c.invoiceId ?? '').isNotEmpty && (c.totalKobo ?? 0) > 0 && c.status != 'paid' => () => unawaited(_wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), c.totalKobo)),
+      'order' when c.status == 'awaiting_payment' && ref.isNotEmpty && business.isNotEmpty => () => unawaited(_wallet(WalletPays.order(business: business, reference: ref, what: 'Order $ref from ${d.name}'), null)),
+      _ => null,
+    };
+  }
+
+  /// Paid from the wallet (or not): the chat read again, its cards as
+  /// they are now.
+  Future<void> _wallet(WalletPays what, int? amountKobo) async {
+    await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
+    if (mounted) await d.refresh();
+  }
+
   (String, VoidCallback)? _cardAction(CustomerCard c) => switch (c.type) {
     'pay' when (c.url ?? '').isNotEmpty => ('Pay', () => _openUrl(c.url!, 'The pay page didn’t open. Try again.')),
     // Paying it by transfer, in the chat (the payments flow, part 1,
@@ -1068,6 +1092,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         url: c.url,
         dueKobo: c.totalKobo,
         now: d.now,
+        // Shown on the transfer where it says `pay_from_wallet`.
+        onWallet: (s) => unawaited(_wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), s.leftKobo > 0 ? s.leftKobo : c.totalKobo)),
       ),
     ),
     'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' ? 'Pay' : 'See the invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
@@ -1195,6 +1221,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             warn: !m.mine && m.warnTransfer == true,
                             cardAction: act?.$1,
                             onCard: act?.$2,
+                            onWallet: m.card == null || m.mine ? null : _walletAction(m.card!),
                             under: m.offer == true && c?.offers == 'yes'
                                 ? Padding(padding: const EdgeInsets.only(top: 2), child: TkLink(label: 'Stop offers from $name', bold: true, onTap: _stopOffers))
                                 : null,

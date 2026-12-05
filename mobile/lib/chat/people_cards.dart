@@ -56,7 +56,7 @@ String accountLine(PayoutAccount a) => [a.bank, a.accountNumber, a.accountName].
 /// a delivery's progress, a share's amount and who to pay; and its
 /// buttons (Open, Mark as paid).
 class PeopleCardView extends StatelessWidget {
-  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.busy = false});
+  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.onWallet, this.busy = false});
   final PeopleCard card;
   final bool mine;
 
@@ -65,12 +65,17 @@ class PeopleCardView extends StatelessWidget {
 
   /// A share marked paid (true) or not yet (false).
   final ValueChanged<bool>? onPaid;
+
+  /// Pay from my wallet (personal-money.md §10.1): a share sent to the
+  /// reader, not paid, that their wallet can pay.
+  final VoidCallback? onWallet;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final c = card;
+    final wallet = c.type == 'split' && !mine && c.paid != true ? onWallet : null;
     final split = c.type == 'split';
     final kicker = [peopleCardKind(c), if (!split && (c.business ?? '').isNotEmpty && c.type != 'business') c.business!].join(' · ');
     final paid = c.paid == true;
@@ -109,7 +114,11 @@ class PeopleCardView extends StatelessWidget {
             ],
             const SizedBox(height: 4),
             Text(
-              mine ? 'They pay you by their bank app. Taskiem moves no money.' : 'Pay by your bank app. Taskiem moves no money and does not check payments.',
+              mine
+                  ? 'They pay you by their bank app or their Taskiem wallet.'
+                  : wallet != null
+                  ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
+                  : 'Pay by your bank app. Taskiem does not check bank app payments.',
               style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
             ),
           ] else ...[
@@ -123,8 +132,12 @@ class PeopleCardView extends StatelessWidget {
               CardProgress(steps: deliverySteps, step: deliveryStep(d)),
             ],
           ],
-          if (split && onPaid != null) ...[
+          if (wallet != null) ...[
             const SizedBox(height: 10),
+            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(c.amountKobo ?? 0)} from my wallet', primary: true, busy: busy, onTap: wallet),
+          ],
+          if (split && onPaid != null) ...[
+            SizedBox(height: wallet != null ? 8 : 10),
             Row(
               children: [
                 if (!mine && to != null) ...[
@@ -139,7 +152,7 @@ class PeopleCardView extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
-                Expanded(child: CardButton(label: paid ? 'Not paid yet' : 'Mark as paid', primary: !paid, busy: busy, onTap: () => onPaid!(!paid))),
+                Expanded(child: CardButton(label: paid ? 'Not paid yet' : 'Mark as paid', primary: !paid && wallet == null, busy: busy, onTap: () => onPaid!(!paid))),
               ],
             ),
           ],

@@ -1231,3 +1231,92 @@ one thing). `TestOrdersOnYou` now lists `pay_from_wallet`.
 - An order paid by its pay link while a wallet payment of it is on its way
   is paid twice (the second is left in the business's To match to send
   back), as two pay links paid at once would be.
+
+## As built: phase 5 (app) (5 December 2026)
+
+"Pay from my wallet" in the phone app (`mobile/`), on the server's
+`pay_from_wallet` and `POST /v1/me/payments` with what is paid. No server
+change; the generated client already had `pays`, `pay_from_wallet` and the
+`order`/`invoice`/`share` request fields.
+
+### Where the button is
+
+| Where | What it pays | Amount sent |
+| --- | --- | --- |
+| The person's order page (`YourOrderPage`), from `GET /v1/me/orders/{business}/{reference}` (the row's flag kept by `rowOf`) | Green words "Pay from my wallet" beside the pay link's `Pay ₦…` button and Chat about this | `due_kobo` |
+| A business chat's **pay link** card (`DoorCard`, `GET /v1/me/chats/{id}/messages`) | "Pay from my wallet" beside Pay: the order (`business_id` from the chat, the card's reference) | the card's "₦… due" |
+| A business chat's **invoice** card, something due | beside Pay: `{invoice: {chat_id, invoice_id}}` | the card's "₦… due" |
+| A business chat's **order** card waiting for its payment (`awaiting_payment`) | over its View order foot | none (the order's own ask) |
+| An invoice's **transfer** (Pay › by transfer, `CustomerTransfer.pay_from_wallet`) | under the account number while something is due (open, part paid, expired, no number) | `due_kobo` |
+| The chat's orders (`GET /v1/me/chats/{id}/orders`, Pay on a row) | where the row says `pay_from_wallet`, Pay asks "Pay from my wallet" or "Pay on the pay page" (a row has no room for two buttons) | `due_kobo` |
+| A **share card** sent to the person in a people chat or a group (`PeopleCardView`) | "Pay from my wallet" (the card's filled button) over Copy number and Mark as paid | the card's amount |
+
+Shown only when the server says so; the pay link, the transfer, Copy number
+and Mark as paid always stay. The share card's words say the wallet when it
+is offered ("Pay from your Taskiem wallet, or by your bank app and mark it
+paid."), and no longer that Taskiem moves no money.
+
+**Live updates:** the live connection's copies carry no `pay_from_wallet`, so
+a people chat or group keeps what its last read of the messages said, by
+message (`WalletKnown`, `chat/pay_from_wallet.dart`); a share card heard
+live that no read has said of yet reads the messages again. The business
+chat polls its messages, which carry the flag.
+
+**Decided:** the pay-link responses' own `pay_from_wallet` is not used:
+every place that opens a pay link already shows the wallet beside it from
+its list or detail.
+
+### The flow
+
+`payFromWallet(context, auth, WalletPays…, amountKobo:)` opens
+`WalletPayPage` (a page of its own, as every payment): "You are paying ₦…,
+Order MK-1042 from Mama's Kitchen, From your Taskiem wallet", prepares the
+payment (`youCreatePayment`, `from: card`, the amount the person saw, one
+`RequestKey`: Try again is the same request with the same key), then is
+the prepared payment's `PaymentSheet` (the Pay sheet's own confirm:
+fingerprint, PIN sheet, passkey for `payment:<id>`; Cancel; the receipt;
+Try again). Its details say **For** the server's `pays.title` in place of
+the label, and the "After paying" ticks are left out (Taskiem tells the
+business or marks the share). Wallet to wallet shows "Taskiem wallet ·
+arrives at once, no fee", by bank the fee: otherwise the same. Once the
+page closes, paid or not, what it paid is read again: the order page, the
+chat's messages (the invoice paid, the share card marked paid with the
+line the server posts), the chat's orders.
+
+### Refusals
+
+As it is prepared: titled by code (`youPaysTitle`: already_paid "Paid
+already", being_paid "Being paid now", closed "No longer open", not_payable
+"Not paid from a wallet", other_currency, amount_changed "The amount
+changed", no_account/no_way "Not payable from your wallet", own_share,
+not_a_share, not_accepted "Accept the chat first", blocked, not_your_share,
+not_found, earlier, area_off; the wallet's own and the limits by
+`youRefusalTitle`), over the server's words. Final ones (the same request
+would be refused again) give Back; the network, a limit, `being_paid`,
+Try again with the same key. As it is confirmed (`PayConfirm`): a payment
+that `pays` something refused `changed`, `already_paid` or `closed` is
+titled the same ("It changed: nothing was sent") and read again (the
+server cancelled it).
+
+### Tests
+
+`mobile/test/you_pay_wallet_test.dart` (15): the titles and request bodies;
+the order page with and without the flag; the order paid wallet to wallet
+with the PIN and read again as paid (only `/v1/me/` asked); refused as
+prepared (network, then `being_paid`, Try again on one key, then
+`amount_changed` with Back, the pay link kept); refused `changed` as
+confirmed; the business chat's invoice paid by bank and its pay link
+refused `no_account` (Pay kept); no flag, no button; the invoice's
+transfer; the chat's orders' choice; a share card paid with its line in the
+chat (not on one I sent); a share refused `no_way` (Copy number and Mark as
+paid kept); a group's share by `group_id`, kept over a live update; a share
+card heard live read again; large text and what can be pressed. Pictures
+(light and dark, looked at): `you-order-wallet`, `you-chat-wallet-cards`,
+`you-share-wallet`, `you-pay-wallet-confirm`, `you-pay-wallet-refused`.
+
+### Left
+
+- The rows of the Orders tab carry the flag but show no button: the order's
+  page does.
+- `pay_from_wallet` on the live connection (server): the app reads again
+  in its place.

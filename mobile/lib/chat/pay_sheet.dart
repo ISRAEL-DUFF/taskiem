@@ -1336,7 +1336,9 @@ class _PaymentSheetState extends State<PaymentSheet> {
       if (!prepared && p.route == 'wallet') ('How', 'Taskiem wallet'),
       if (fee != null) ('Fee', naira(fee)),
       if (note.isNotEmpty) ('Narration', note),
-      if (p.purpose != 'other' || note.isEmpty) ('Label', labelWords(purposeWords(p))),
+      // What a payment from the wallet pays (an order, an invoice, a
+      // share): said in its place of a label.
+      if (p.pays != null) ('For', p.pays!.title) else if (p.purpose != 'other' || note.isEmpty) ('Label', labelWords(purposeWords(p))),
       if (!prepared) ('Status', status.words),
       if ((p.needsOk ?? '').isNotEmpty) ('Why it waits', needsOkWords(p.needsOk!)),
       if (reason.isNotEmpty) ('Why', reason),
@@ -1439,7 +1441,9 @@ class _PaymentSheetState extends State<PaymentSheet> {
             ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
             // A purchase tells no one and is saved as nothing: its receipt
             // is shared once it is paid.
-            if (!bill)
+            // What a payment from the wallet pays is told by Taskiem
+            // itself (the order counted, the share marked with its line).
+            if (!bill && p.pays == null)
             TkFormGroup(
               title: 'After paying',
               children: [
