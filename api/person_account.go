@@ -123,8 +123,10 @@ func (s *Server) deleteBlockers(w http.ResponseWriter, r *http.Request, person u
 	return true
 }
 
-// walletBlocks answers 409 {wallet_money: true} and reports true while
-// the person's own Taskiem wallet holds money, or cannot say what it holds
+// walletBlocks answers 409 {wallet_money: true, code} and reports true
+// while the person's own Taskiem wallet holds money (what can be spent,
+// or its whole ledger with what is still pending), while a withdrawal of
+// theirs has not ended, or while the wallet cannot say what it holds
 // (docs/spec/personal-money.md §4: the balance is withdrawn first; the
 // money log is kept as the law asks).
 func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uuid.UUID) bool {
@@ -137,9 +139,13 @@ func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uui
 	if space == uuid.Nil {
 		return false
 	}
-	var open bool
+	var open, sending bool
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1)`, space).Scan(&open)
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1),
+			EXISTS (SELECT 1 FROM money_space_spends s LEFT JOIN runs r ON r.id = s.run_id WHERE s.tenant_id = $1
+			         AND (s.run_id IS NULL AND s.at > now() - make_interval(secs => $2)
+			              OR s.run_id IS NOT NULL AND r.status IN ('queued', 'running', 'waiting', 'needs_reconciliation')))`,
+			space, youStaleSpend.Seconds()).Scan(&open, &sending)
 	}); err != nil {
 		s.fail(w, r, err)
 		return true
@@ -147,15 +153,31 @@ func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uui
 	if !open {
 		return false
 	}
-	switch n, ok := s.receiveBalance(ctx, space); {
-	case !ok:
-		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "error": "We could not see what your Taskiem wallet holds just now. Try again in a minute."})
-		return true
-	case n > 0:
-		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "error": "Your Taskiem wallet holds money. Withdraw it to your bank first, then delete your account."})
+	blocked := func(code, words string) bool {
+		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "code": code, "error": words})
 		return true
 	}
+	if sending {
+		return blocked("wallet_sending", "A withdrawal from your Taskiem wallet has not finished yet. Wait for it to end, then delete your account.")
+	}
+	switch available, total, ok := s.receiveBalances(ctx, space); {
+	case !ok:
+		return blocked("wallet_unknown", "We could not see what your Taskiem wallet holds just now. Try again in a minute.")
+	case available > 0 || total > 0:
+		return blocked("wallet_money", "Your Taskiem wallet holds money (some may still be on its way in). Withdraw it to your bank first, then delete your account.")
+	}
 	return false
+}
+
+// moneySpaceOfTx is the person's money space in tx; uuid.Nil without
+// one.
+func moneySpaceOfTx(ctx context.Context, tx pgx.Tx, person uuid.UUID) (uuid.UUID, error) {
+	var space uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT tenant_id FROM money_spaces WHERE user_id = $1`, person).Scan(&space)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil
+	}
+	return space, err
 }
 
 // deleteAccountStart is POST /v1/me/delete/start ({via?}): a code to the
@@ -384,10 +406,44 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 		if err != nil {
 			return err
 		}
-		// The businesses the person chatted with, and the platform's chain,
-		// in scope for the rest of the transaction.
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_scope', $1, true)`, db.Scope(append(businesses, ops.PlatformChain)...)); err != nil {
+		// Their money space, if they have one (personal-money.md §4).
+		space, err := moneySpaceOfTx(ctx, tx, person)
+		if err != nil {
 			return err
+		}
+		// The businesses the person chatted with, their money space and the
+		// platform's chain, in scope for the rest of the transaction.
+		scope := append(businesses, ops.PlatformChain)
+		if space != uuid.Nil {
+			scope = append(scope, space)
+		}
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_scope', $1, true)`, db.Scope(scope...)); err != nil {
+			return err
+		}
+		if space != uuid.Nil {
+			// Closed: its tenant marked deleted, so /v1/me money routes
+			// refuse it, nothing is told of it and no run starts; and no
+			// longer named after them. Its money log stays, as the law
+			// asks. A deposit to its wallet from now on is not routed to it
+			// (taskiem_platform_route_event skips a deleted tenant): the
+			// router drops it, logs it at error level and counts it in
+			// app_event_drops, as for a wallet no one holds, for operators.
+			var wallet bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1)`, space).Scan(&wallet); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE tenants SET status = 'deleted', name = $2 WHERE id = $1 AND kind = 'personal'`, space, closedMoneySpaceName); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'person', $2, 'you.wallet.close', $3, jsonb_build_object('how', $4::text, 'wallet', $5::boolean))`,
+				space, person.String(), space.String(), how, wallet); err != nil {
+				return err
+			}
+			if wallet && how == "closed_by_moderators" {
+				// Moderators close an account without the person emptying
+				// their wallet first: its money needs an operator.
+				s.Logger.Error("you: a person's account was closed with a Taskiem wallet that may hold money", "tenant", space)
+			}
 		}
 		for _, b := range businesses {
 			threads, err := tx.Query(ctx, `SELECT id FROM customer_conversations WHERE tenant_id = $1 AND line = 'app' AND person_id = $2`, b, person)
@@ -468,6 +524,7 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 			`DELETE FROM people_chats WHERE person_id = $1`,
 			`DELETE FROM people_blocks WHERE person_id = $1`,
 			`DELETE FROM person_payout_accounts WHERE person_id = $1`,
+			`DELETE FROM person_bank_changes WHERE person_id = $1`,
 			`DELETE FROM person_keys WHERE person_id = $1`,
 			`DELETE FROM person_files WHERE person_id = $1`,
 			`DELETE FROM person_messages WHERE person_id = $1`,
@@ -644,12 +701,16 @@ type notifySettings struct {
 	// Groups: a message in one of their groups (an invite to a group is a
 	// request: Requests).
 	Groups bool `json:"groups"`
+	// Money: money came into their own Taskiem wallet on You ("₦20,000
+	// came in from Chidi Okeke"). How a withdrawal of theirs ended, and a
+	// change to their bank account, are always told.
+	Money bool `json:"money"`
 }
 
 func notifyTx(ctx context.Context, tx pgx.Tx, person uuid.UUID) (notifySettings, error) {
-	n := notifySettings{Messages: true, Updates: true, Offers: true, People: true, Requests: true, Groups: true}
-	err := tx.QueryRow(ctx, `SELECT messages, updates, offers, people, requests, groups FROM person_notify WHERE person_id = $1`, person).
-		Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups)
+	n := notifySettings{Messages: true, Updates: true, Offers: true, People: true, Requests: true, Groups: true, Money: true}
+	err := tx.QueryRow(ctx, `SELECT messages, updates, offers, people, requests, groups, money FROM person_notify WHERE person_id = $1`, person).
+		Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups, &n.Money)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -672,6 +733,8 @@ func (s *Server) personNotifyOn(ctx context.Context, person uuid.UUID, kind stri
 		return n.Updates, err
 	case chatlinks.KindOffers:
 		return n.Offers, err
+	case chatlinks.KindMoney:
+		return n.Money, err
 	}
 	return true, err
 }
@@ -698,7 +761,7 @@ func (s *Server) myNotifications(w http.ResponseWriter, r *http.Request) {
 }
 
 // putMyNotifications is PUT /v1/me/notifications ({messages?, updates?,
-// offers?}): the kinds given change. A kind turned off is neither pushed
+// offers?, people?, requests?, groups?, money?}): the kinds given change. A kind turned off is neither pushed
 // nor sent by SMS.
 func (s *Server) putMyNotifications(w http.ResponseWriter, r *http.Request) {
 	person, err := personOf(r)
@@ -713,6 +776,7 @@ func (s *Server) putMyNotifications(w http.ResponseWriter, r *http.Request) {
 		People   *bool `json:"people"`
 		Requests *bool `json:"requests"`
 		Groups   *bool `json:"groups"`
+		Money    *bool `json:"money"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -720,13 +784,13 @@ func (s *Server) putMyNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	var n notifySettings
 	err = db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `INSERT INTO person_notify (person_id, messages, updates, offers, people, requests, groups)
-			VALUES ($1, COALESCE($2, true), COALESCE($3, true), COALESCE($4, true), COALESCE($5, true), COALESCE($6, true), COALESCE($7, true))
+		return tx.QueryRow(r.Context(), `INSERT INTO person_notify (person_id, messages, updates, offers, people, requests, groups, money)
+			VALUES ($1, COALESCE($2, true), COALESCE($3, true), COALESCE($4, true), COALESCE($5, true), COALESCE($6, true), COALESCE($7, true), COALESCE($8, true))
 			ON CONFLICT (person_id) DO UPDATE SET messages = COALESCE($2, person_notify.messages), updates = COALESCE($3, person_notify.updates),
 			  offers = COALESCE($4, person_notify.offers), people = COALESCE($5, person_notify.people), requests = COALESCE($6, person_notify.requests),
-			  groups = COALESCE($7, person_notify.groups), updated_at = now()
-			RETURNING messages, updates, offers, people, requests, groups`, person, req.Messages, req.Updates, req.Offers, req.People, req.Requests, req.Groups).
-			Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups)
+			  groups = COALESCE($7, person_notify.groups), money = COALESCE($8, person_notify.money), updated_at = now()
+			RETURNING messages, updates, offers, people, requests, groups, money`, person, req.Messages, req.Updates, req.Offers, req.People, req.Requests, req.Groups, req.Money).
+			Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups, &n.Money)
 	})
 	if err != nil {
 		s.fail(w, r, err)

@@ -33456,7 +33456,7 @@ paths:
       tags:
       - People
       summary: Save your bank account for being paid back
-      description: 'Kept on your side, sealed under your key; used by share cards that name no other account, and by withdrawals from your wallet once checked. With bank_code the bank finds the account''s name, kept instead of the one typed (`checked: true`); where Taskiem cannot ask banks it is kept as typed, unchecked. 400 for a missing bank or name, an account number that is not 10 digits, or `no_such_account` (the bank found none); 502 `provider` when the bank did not answer.'
+      description: 'Kept on your side, sealed under your key; used by share cards that name no other account, and by withdrawals from your wallet once checked. With bank_code the bank''s name is the one in the list of banks and the bank finds the account''s name, kept instead of the ones typed (`checked: true`); where Taskiem cannot ask banks it is kept as typed, unchecked. The first account the bank names is saved as is; once one was, a change needs `pin` or `passkey` (asked for you.bank_account; 403 `step_up` otherwise, `pin_wrong`, `pin_locked`, `no_pin`, `passkey_wrong`), is audited and pushed, and withdrawals reach the new account 24 hours later (`withdraw_from`). With a wallet, an account the bank names in another name is refused (409 `not_your_name`). 400 for a missing bank or name, an account number that is not 10 digits, `no_such_bank` (not in the list), or `no_such_account` (only when the bank says there is none); 429 `slow_down` (too many lookups: 20 a minute, 30 a day); 502 `provider` for any other failure.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33467,7 +33467,34 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PayoutAccount'
+              type: object
+              additionalProperties: false
+              required: [bank, account_number, account_name]
+              description: PayoutAccount, and the proof a change needs.
+              properties:
+                bank:
+                  type: string
+                  maxLength: 80
+                  description: Typed; with bank_code the list of banks names it (may be left empty).
+                bank_code:
+                  type: string
+                  description: The bank's code, from GET /v1/me/wallet/banks.
+                account_number:
+                  type: string
+                  description: Ten digits (spaces and dashes are taken out).
+                account_name:
+                  type: string
+                  maxLength: 120
+                pin:
+                  type: string
+                  description: The person's PIN, to change an account the bank named
+                totp:
+                  type: string
+                  description: Refused (400 pin_or_passkey)
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for you.bank_account
       responses:
         '200':
           description: The account
@@ -33482,12 +33509,25 @@ paths:
       tags:
       - People
       summary: Remove your saved bank account
-      description: Share cards already sent keep the account they carry.
+      description: 'Share cards already sent keep the account they carry. Once an account the bank named was saved, removing it needs `pin` or `passkey` (for you.bank_account; 403 `step_up` otherwise), is audited and pushed, and counts as a change: the next account waits 24 hours for withdrawals.'
       security:
       - sessionCookie: []
         csrfHeader: []
       - sessionToken: []
       - apiKey: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pin: {type: string}
+                totp: {type: string}
+                passkey:
+                  type: object
+                  additionalProperties: true
       responses:
         '204':
           description: Done
@@ -33518,20 +33558,19 @@ paths:
       tags:
       - Account
       summary: Open your own Taskiem wallet
-      description: 'Opens the person''s wallet with iswallet under Taskiem''s own client (owner type client_end_user, owner_ref person:<id>), in their names; the email and BVN are sent once and kept nowhere in Taskiem. Then its permanent account number, in the person''s name. 201 with the wallet. Refusals (`code`): 400 `email`, `bvn`, `not_opened` (the bank refused); 409 `phone_needed` (no verified phone), `wallet_open` (open already), `not_available` (Taskiem cannot open wallets here); 401 second_proof_required on a new device; 502 `provider` (asking again is safe). Asked again while the bank has not issued the number, it asks for the number again (200).'
+      description: 'Opens the person''s wallet with iswallet under Taskiem''s own client (owner type client_end_user, owner_ref person:<id>), in their names; the email and BVN are sent once and kept nowhere in Taskiem. Then its permanent account number, in the person''s name. 201 with the wallet. A wallet opened but still without its number (`finish` on GET) is finished by asking again with no body (200): the email and BVN are not asked again. Refusals (`code`): 400 `email`, `bvn`, `not_opened` (the bank refused, in plain words); 409 `phone_needed` (no verified phone), `name_needed` (no name on the account), `wallet_open` (open already), `not_available` (Taskiem cannot open wallets here), `wallet_closed`; 423 `on_hold`; 429 `slow_down` (tries that reach the bank: 5 an hour, 10 a day); 401 second_proof_required on a new device; 502 `provider` (asking again is safe).'
       security:
       - sessionCookie: []
         csrfHeader: []
       - sessionToken: []
       - apiKey: []
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
               additionalProperties: false
-              required: [email, bvn]
               properties:
                 email:
                   type: string
@@ -33547,7 +33586,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/YouWallet'
         '200':
-          description: Its account number asked for again
+          description: Finished, its account number asked for again
           content:
             application/json:
               schema:
@@ -33590,13 +33629,24 @@ paths:
       operationId: youStepUpOptions
       tags:
       - Account
-      summary: A passkey challenge to confirm a withdrawal on You
-      description: For the operation you.withdraw, bound to the person. 409 `no_passkey` without one.
+      summary: A passkey challenge to confirm a step-up on You
+      description: 'For `operation` you.withdraw (the default), you.bank_account (a change to Your bank account) or you.pay_limit (a higher daily limit), bound to the person. 400 `operation`; 409 `no_passkey` without one; 429 `slow_down`.'
       security:
       - sessionCookie: []
         csrfHeader: []
       - sessionToken: []
       - apiKey: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                operation:
+                  type: string
+                  enum: [you.withdraw, you.bank_account, you.pay_limit]
       responses:
         '200':
           description: The challenge
@@ -33613,7 +33663,7 @@ paths:
       tags:
       - Account
       summary: Withdraw from your wallet to your bank account
-      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it). Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with neither, 403 step_up required with `methods` and `pin_limit_kobo`. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s: asking again with it answers the same one (200). Refusals (`code`): 400 `amount`, `pin_or_passkey`; 403 `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`; 409 `no_wallet`, `no_number`, `no_bank_account`, `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own); 401 second_proof_required on a new device.'
+      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it), and not within 24 hours of a change to it. Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with neither, 403 `step_up` with `methods` and `pin_limit_kobo`. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s and is looked up first: asking again with it answers the withdrawal it made (200), with its own amount and bank account, without the limits or the PIN again; another amount with it is refused (409 `key_reused`). How it ends is pushed to the person once, and GET /v1/me/wallet/withdrawals/{run} follows it. Refusals (`code`): 400 `amount`, `pin_or_passkey`, `key_too_long`; 403 `step_up`, `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`, `passkey_wrong`; 409 `no_wallet`, `no_number`, `no_bank_account`, `bank_account_unchecked` (saved, but not named by the bank), `bank_account_new` (changed less than 24 hours ago), `bank_account_changed` (it changed while this was asked), `not_enough` (the balance; the bank''s fee comes on top), `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own), `key_reused`, `wallet_closed`; 423 `on_hold`; 401 second_proof_required on a new device.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33660,6 +33710,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/YouWithdrawal'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/wallet/withdrawals/{run}:
+    get:
+      operationId: getYouWithdrawal
+      tags:
+      - Account
+      summary: One withdrawal from your wallet, and how it stands
+      description: 'By its run_id (from POST /v1/me/wallet/withdraw): its amount, the bank account, and its state, with the words the person is pushed once it ended. 404 `not_found` for none of the person''s.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: run
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The withdrawal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouWithdrawalState'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/transactions:
@@ -33781,7 +33858,8 @@ paths:
       tags:
       - Account
       summary: Your wallet's statement, PDF or CSV
-      description: As GET /v1/money/exports/log (format=pdf a statement, else a CSV), of the person's own money, in their name. Audited. 409 `no_wallet` before the wallet is opened.
+      description: 'As GET /v1/money/exports/log (format=pdf a statement, else a CSV), of the person''s own money, in their name, headed with the wallet''s account number (in full: it is their own), bank and name: in the PDF under the name; in the CSV as its first rows (Statement of, Account number, Bank, Period), a blank row, then the table. Audited. 409 `no_wallet` before the wallet is opened.'
+
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -33840,7 +33918,7 @@ paths:
       tags:
       - Account
       summary: Your own daily limit
-      description: 'The most a day out of the person''s wallet they set themselves (`daily_limit_kobo`, null for none), and what left it today (Lagos''s day; withdrawals that failed are not counted).'
+      description: 'The most a day out of the person''s wallet they set themselves (`daily_limit_kobo`, null for none), and what left it today (Lagos''s day; a withdrawal is counted unless it is known to have moved nothing: one whose outcome is unknown counts).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -33859,7 +33937,7 @@ paths:
       tags:
       - Account
       summary: Set your own daily limit
-      description: 'At least ₦1; null for none. It holds for withdrawals now, and for payments and bills from the wallet too. 409 `no_wallet` before the wallet is opened; 401 second_proof_required on a new device. Audited.'
+      description: 'At least ₦1; null for none. It holds for withdrawals now, and for payments and bills from the wallet too. Lowering it needs nothing more; raising it, or taking it away, needs `pin` or `passkey` (asked for you.pay_limit; 403 `step_up` otherwise, `pin_wrong`, `pin_locked`, `no_pin`, `passkey_wrong`). 409 `no_wallet` before the wallet is opened, `changed` when it changed meanwhile; 401 second_proof_required on a new device. Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33877,6 +33955,11 @@ paths:
                 daily_limit_kobo:
                   type: [integer, 'null']
                   format: int64
+                pin: {type: string}
+                totp: {type: string}
+                passkey:
+                  type: object
+                  additionalProperties: true
       responses:
         '200':
           description: The limit
@@ -35188,6 +35271,8 @@ paths:
                 requests:
                   type: boolean
                 groups:
+                  type: boolean
+                money:
                   type: boolean
       responses:
         '200':
@@ -59519,6 +59604,10 @@ components:
               opened_at:
                 type: string
                 format: date-time
+              status:
+                type: string
+                enum: [active, on_hold, closed]
+                description: on_hold while Taskiem's operators hold it; closed once its person deleted their account.
         asks:
           type: array
           description: What opening asks for (email, bvn); empty once open.
@@ -59534,6 +59623,9 @@ components:
           - $ref: '#/components/schemas/YouBankAccount'
         pay_limit_kobo:
           type: [integer, 'null']
+        finish:
+          type: boolean
+          description: The wallet is open but the bank has not given it its account number yet; POST /v1/me/wallet, with no body, asks again (the email and BVN are not asked again).
     YouBankAccount:
       type: object
       additionalProperties: false
@@ -59545,6 +59637,32 @@ components:
         account_number: {type: string}
         account_name: {type: string}
         checked: {type: boolean}
+        withdraw_from:
+          type: string
+          format: date-time
+          description: Withdrawals reach this account from then (24 hours after it was changed); absent once they can, and for the first account ever saved.
+    YouWithdrawalState:
+      type: object
+      additionalProperties: false
+      required: [run_id, request_id, amount_kobo, to, at, state]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        request_id: {type: string}
+        amount_kobo: {type: integer}
+        to:
+          $ref: '#/components/schemas/YouBankAccount'
+        at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [sending, checking, paid, failed, unknown]
+          description: 'sending: on its way; checking: Taskiem is checking with the bank; paid; failed: nothing left the wallet (or the bank sent it back); unknown: it may have reached the bank, and counts in the day''s limits.'
+        words:
+          type: string
+          description: How it ended, in the person's words (as pushed).
     YouWithdrawal:
       type: object
       additionalProperties: false
@@ -59580,6 +59698,10 @@ components:
           description: The bank named the account (it was saved with a bank_code); only such an account takes withdrawals.
         words:
           type: string
+        withdraw_from:
+          type: [string, 'null']
+          format: date-time
+          description: On saving, when withdrawals reach this account (24 hours after a change; null at once).
     PersonStanding:
       type: object
       additionalProperties: false
@@ -60502,9 +60624,12 @@ components:
     YouNotifications:
       type: object
       additionalProperties: false
-      required: [messages, updates, offers, people, requests, groups]
+      required: [messages, updates, offers, people, requests, groups, money]
       description: Which pushes the person's own devices get.
       properties:
+        money:
+          type: boolean
+          description: Money came into their own Taskiem wallet ("Money in"). How a withdrawal ended and a change to their bank account are always told.
         groups:
           type: boolean
           description: A message in one of their groups (push kind group; an invite to a group is a request, kind group_invite).

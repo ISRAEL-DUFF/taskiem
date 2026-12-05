@@ -50,7 +50,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	// Money on You: the person's wallet, its money log and statement, their
 	// daily limit (you_wallet.go), and paying by fingerprint's phones
 	// (fingerprint_me.go). Each runs in the person's own money space.
-	`(GET|POST) /v1/me/wallet|GET /v1/me/wallet/banks|POST /v1/me/wallet/(step-up/options|withdraw)|GET /v1/me/transactions(/[^/]+)?|GET /v1/me/statement|(GET|PUT) /v1/me/pay-limit|` +
+	`(GET|POST) /v1/me/wallet|GET /v1/me/wallet/banks|POST /v1/me/wallet/(step-up/options|withdraw)|GET /v1/me/wallet/withdrawals/[^/]+|GET /v1/me/transactions(/[^/]+)?|GET /v1/me/statement|(GET|PUT) /v1/me/pay-limit|` +
 	`(GET|POST) /v1/me/fingerprint|POST /v1/me/fingerprint/code|DELETE /v1/me/fingerprint/[^/]+|` +
 
 	`GET /v1/me/storefront-orders|POST /v1/me/storefront-orders/confirm)$`)

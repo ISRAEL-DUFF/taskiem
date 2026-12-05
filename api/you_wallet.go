@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/connectors/iswallet"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
@@ -91,6 +92,7 @@ func (s *Server) youMoneyRoutes(r chi.Router) {
 	r.Get("/me/wallet/banks", s.youWalletBanks)
 	r.Post("/me/wallet/step-up/options", s.youStepUpOptions)
 	r.Post("/me/wallet/withdraw", s.asYou(false, s.youWithdraw))
+	r.Get("/me/wallet/withdrawals/{run}", s.asYou(false, s.getYouWithdrawal))
 	r.Get("/me/transactions", s.asYou(false, s.youTransactions))
 	r.Get("/me/transactions/{id}", s.asYou(false, s.getMoneyEntry))
 	r.Get("/me/statement", s.asYou(false, s.youStatement))
@@ -112,6 +114,9 @@ type youWalletView struct {
 	WithdrawTo *youBankAccount `json:"withdraw_to"`
 	// PayLimitKobo is the person's own daily limit, null for none.
 	PayLimitKobo *int64 `json:"pay_limit_kobo"`
+	// Finish: the wallet is open but the bank has not given it its account
+	// number yet; POST /v1/me/wallet (with no body) asks for it again.
+	Finish bool `json:"finish"`
 }
 
 // youWallet is an open wallet.
@@ -129,6 +134,8 @@ type youWallet struct {
 	Tier           string      `json:"tier"`
 	Limits         *tierLimits `json:"limits"`
 	OpenedAt       time.Time   `json:"opened_at"`
+	// Status: active, on_hold (Taskiem's operators hold it) or closed.
+	Status string `json:"status"`
 }
 
 // youBankAccount is "Your bank account" as the wallet shows it.
@@ -138,7 +145,27 @@ type youBankAccount struct {
 	AccountNumber string `json:"account_number"`
 	AccountName   string `json:"account_name"`
 	Checked       bool   `json:"checked"`
+	// WithdrawFrom: withdrawals reach this account from then, 24 hours
+	// after it was changed (absent once they can, and for the first
+	// account ever saved).
+	WithdrawFrom *time.Time `json:"withdraw_from,omitempty"`
 }
+
+// youBankView is "Your bank account" as the wallet shows it.
+func youBankView(a *payoutAccount) *youBankAccount {
+	if a == nil {
+		return nil
+	}
+	out := &youBankAccount{Bank: a.Bank, BankCode: a.BankCode, AccountNumber: a.AccountNumber, AccountName: a.AccountName, Checked: a.checked}
+	if from := a.withdrawFrom(); from != nil {
+		out.WithdrawFrom = from
+	}
+	return out
+}
+
+// errNotYou is a refusal on You to a caller who is not a person signed
+// in to their own account (a key, an agent, an end user, a run).
+var errNotYou = refusePay(http.StatusForbidden, "not_you", "This is for a person signed in to their own account.")
 
 var youWalletWhy = map[string]string{
 	"email": "Your wallet is opened in your name with your email: the bank writes to you there.",
@@ -148,7 +175,7 @@ var youWalletWhy = map[string]string{
 func (s *Server) getYouWallet(w http.ResponseWriter, r *http.Request) {
 	p, ok := youPerson(r)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "this is for a person signed in to their own account")
+		s.payFail(w, r, errNotYou)
 		return
 	}
 	out, err := s.youWalletOf(r.Context(), p.UserID)
@@ -171,9 +198,7 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 	}); err != nil {
 		return out, err
 	}
-	if bank != nil {
-		out.WithdrawTo = &youBankAccount{Bank: bank.Bank, BankCode: bank.BankCode, AccountNumber: bank.AccountNumber, AccountName: bank.AccountName, Checked: bank.checked}
-	}
+	out.WithdrawTo = youBankView(bank)
 	space, err := s.moneySpaceOf(ctx, person)
 	if err != nil || space == uuid.Nil {
 		return out, err
@@ -182,8 +207,10 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 	var m *receiveMoney
 	var tier *string
 	var opened time.Time
+	var status string
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT pay_limit_kobo FROM money_spaces WHERE tenant_id = $1`, space).Scan(&out.PayLimitKobo); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT m.pay_limit_kobo, t.status FROM money_spaces m JOIN tenants t ON t.id = m.tenant_id WHERE m.tenant_id = $1`, space).
+			Scan(&out.PayLimitKobo, &status); err != nil {
 			return err
 		}
 		var err error
@@ -195,8 +222,13 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 		return out, err
 	}
 	out.Asks = []string{}
-	wl := &youWallet{AccountNumber: m.AccountNumber, BankName: deref(m.BankName), AccountName: deref(m.AccountName), AccountProblem: deref(m.AccountProblem),
-		Tier: deref(tier), OpenedAt: opened}
+	wl := &youWallet{AccountNumber: m.AccountNumber, BankName: deref(m.BankName), AccountName: deref(m.AccountName),
+		Tier: deref(tier), OpenedAt: opened, Status: youSpaceStatus(status)}
+	if m.AccountNumber == nil {
+		// iswallet's own words stay out of it: they are not the person's.
+		out.Finish = true
+		wl.AccountProblem = "The bank has not given your wallet its account number yet. Press Finish to ask again."
+	}
 	if l, ok := walletTiers[wl.Tier]; ok {
 		wl.Limits = &l
 	}
@@ -245,8 +277,9 @@ func (s *Server) platformCall(ctx context.Context, person uuid.UUID, action, pur
 }
 
 // bankNameOf is the name a bank gives an account (a name enquiry):
-// errNoBanks where Taskiem cannot ask, a 400 refusal for no such account,
-// a 502 one when the bank does not answer.
+// errNoBanks where Taskiem cannot ask, a 400 refusal only when the bank
+// says there is no such account, a 502 one for any other failure (the
+// bank or iswallet did not answer, or refused for its own reasons).
 func (s *Server) bankNameOf(ctx context.Context, bankCode, number string) (string, error) {
 	person := uuid.Nil
 	if p := principalFrom(ctx); p != nil {
@@ -257,7 +290,7 @@ func (s *Server) bankNameOf(ctx context.Context, bankCode, number string) (strin
 	switch {
 	case errors.Is(err, errNoBanks), errors.As(err, &pr):
 		return "", err
-	case err != nil && effects.Classify(err) == effects.KindFatal:
+	case err != nil && noSuchAccount(err):
 		return "", refusePay(http.StatusBadRequest, "no_such_account", "The bank found no such account: check the bank and the number.")
 	case err != nil:
 		return "", refusePay(http.StatusBadGateway, "provider", "The bank did not answer just now. Try again in a minute.")
@@ -269,12 +302,44 @@ func (s *Server) bankNameOf(ctx context.Context, bankCode, number string) (strin
 	return name, nil
 }
 
+// noSuchAccount is a name enquiry the bank answered with "no such
+// account" (iswallet's 404 ACCOUNT_NOT_FOUND, or INVALID_ACCOUNT).
+func noSuchAccount(err error) bool {
+	code := iswallet.ErrorCode(err)
+	return errors.Is(err, connector.ErrNotFound) || code == "ACCOUNT_NOT_FOUND" || code == "INVALID_ACCOUNT" || code == "INVALID_ACCOUNT_NUMBER"
+}
+
+// bankFromList is the name of the bank with code in iswallet's list of
+// banks (GET /v1/me/wallet/banks): the name "Your bank account" shows is
+// the list's, never the one typed. errNoBanks where Taskiem cannot ask;
+// 400 no_such_bank for a code not in the list.
+func (s *Server) bankFromList(ctx context.Context, person uuid.UUID, code string) (string, error) {
+	out, err := s.platformCall(ctx, person, "list_banks", "you.banks", map[string]any{})
+	var pr payRefused
+	switch {
+	case errors.Is(err, errNoBanks), errors.As(err, &pr):
+		return "", err
+	case err != nil:
+		return "", refusePay(http.StatusBadGateway, "provider", "The list of banks did not come just now. Try again in a minute.")
+	}
+	banks, _ := out["banks"].([]any)
+	for _, b := range banks {
+		m, _ := b.(map[string]any)
+		if c, _ := m["code"].(string); c != "" && strings.EqualFold(c, code) {
+			if name, _ := m["name"].(string); strings.TrimSpace(name) != "" {
+				return strings.TrimSpace(name), nil
+			}
+		}
+	}
+	return "", refusePay(http.StatusBadRequest, "no_such_bank", "Choose your bank from the list of banks.")
+}
+
 // youWalletBanks is GET /v1/me/wallet/banks: the banks "Your bank
 // account" can be at, for its bank_code.
 func (s *Server) youWalletBanks(w http.ResponseWriter, r *http.Request) {
 	p, ok := youPerson(r)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "this is for a person signed in to their own account")
+		s.payFail(w, r, errNotYou)
 		return
 	}
 	out, err := s.platformCall(r.Context(), p.UserID, "list_banks", "you.banks", map[string]any{})
@@ -302,34 +367,36 @@ type youOpenReq struct {
 	BVN   string `json:"bvn"`
 }
 
+// Opening tries that reach iswallet, per person: 5 an hour and 10 a day
+// (each server's own count; a refusal before iswallet is not counted).
+const (
+	youOpenPerHour = 5
+	youOpenPerDay  = 10
+)
+
 // openYouWallet is POST /v1/me/wallet {email, bvn}: the person's wallet,
 // opened once, in their money space (made now if need be), with its own
-// account number. 400 for an email or BVN that cannot be; 409
-// phone_needed (no verified phone), wallet_open (it is open already),
-// not_available (Taskiem cannot open wallets here); 401
-// second_proof_required on a new device. Asked again while iswallet has
-// not issued the number, it asks for the number again (200).
+// account number. 400 for an email or BVN that cannot be, not_opened
+// (the bank refused, in plain words); 409 phone_needed (no verified
+// phone), name_needed (no name on the account), wallet_open (it is open
+// already), not_available (Taskiem cannot open wallets here); 429
+// slow_down after too many tries; 401 second_proof_required on a new
+// device. A wallet opened but still without its account number (finish
+// on GET) is finished by asking again, with or without a body: the email
+// and BVN are not asked again (200).
 func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p, ok := youPerson(r)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "this is for a person signed in to their own account")
+		s.payFail(w, r, errNotYou)
 		return
 	}
 	var req youOpenReq
-	if err := decodeBody(r, &req); err != nil {
+	if err := decodeOptional(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	req.Email, req.BVN = strings.TrimSpace(req.Email), strings.TrimSpace(req.BVN)
-	switch {
-	case len(req.Email) < 3 || len(req.Email) > 254 || !strings.Contains(req.Email, "@") || strings.ContainsAny(req.Email, " \t\r\n"):
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "email", "Give your email, like ada@example.com."))
-		return
-	case len(req.BVN) != 11 || strings.Trim(req.BVN, "0123456789") != "":
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "bvn", "A BVN is 11 digits: dial *565*0# to see yours."))
-		return
-	}
 	if phone, _ := s.phoneOf(ctx, p.UserID).(string); phone == "" {
 		s.payFail(w, r, refusePay(http.StatusConflict, "phone_needed", "Add your phone number first: a wallet needs a phone that is yours."))
 		return
@@ -359,27 +426,65 @@ func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	space, err := s.moneySpace(ctx, p.UserID, true)
+	if strings.TrimSpace(name) == "" {
+		s.payFail(w, r, refusePay(http.StatusConflict, "name_needed", "Add your name first (Account, Your name): your wallet is opened in it."))
+		return
+	}
+	// What is there already: a wallet still without its number is
+	// finished, without the email and BVN.
+	space, err := s.moneySpaceOf(ctx, p.UserID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.keepMoneySpaceName(ctx, p.UserID, space)
-	r = r.WithContext(context.WithValue(ctx, ctxKey{}, youPrincipal(p, space)))
-	ctx = r.Context()
 	var have *receiveMoney
-	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
-		var err error
-		have, err = loadReceiveMoney(ctx, tx, space)
-		return err
-	}); err != nil {
-		s.fail(w, r, err)
-		return
+	if space != uuid.Nil {
+		var status string
+		if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT status FROM tenants WHERE id = $1`, space).Scan(&status); err != nil {
+				return err
+			}
+			var err error
+			have, err = loadReceiveMoney(ctx, tx, space)
+			return err
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := youSpaceOpen(status); err != nil {
+			s.payFail(w, r, err)
+			return
+		}
 	}
 	if have != nil && have.AccountNumber != nil {
 		s.payFail(w, r, refusePay(http.StatusConflict, "wallet_open", "Your Taskiem wallet is open already."))
 		return
 	}
+	if have == nil {
+		switch {
+		case len(req.Email) < 3 || len(req.Email) > 254 || !strings.Contains(req.Email, "@") || strings.ContainsAny(req.Email, " \t\r\n"):
+			s.payFail(w, r, refusePay(http.StatusBadRequest, "email", "Give your email, like ada@example.com."))
+			return
+		case len(req.BVN) != 11 || strings.Trim(req.BVN, "0123456789") != "":
+			s.payFail(w, r, refusePay(http.StatusBadRequest, "bvn", "A BVN is 11 digits: dial *565*0# to see yours."))
+			return
+		}
+	}
+	// Every try from here reaches iswallet: a few an hour and a day.
+	if !s.limiter("you-open-hour:"+p.UserID.String(), time.Hour/youOpenPerHour, youOpenPerHour).Allow() ||
+		!s.limiter("you-open-day:"+p.UserID.String(), 24*time.Hour/youOpenPerDay, youOpenPerDay).Allow() {
+		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "slow_down", "Too many tries to open your wallet: try again in an hour, or tomorrow."))
+		return
+	}
+	if space == uuid.Nil {
+		if space, err = s.moneySpace(ctx, p.UserID, true); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.keepMoneySpaceName(ctx, p.UserID, space)
+	r = r.WithContext(context.WithValue(ctx, ctxKey{}, youPrincipal(p, space)))
+	ctx = r.Context()
 	if have == nil {
 		if err := s.makeYouWallet(r, c, mode, name, req); err != nil {
 			s.payFail(w, r, err)
@@ -389,6 +494,9 @@ func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 	// Its own number, in the person's name: asked for now, and again on a
 	// later press if iswallet could not issue it.
 	if err := s.issueAccountNumber(ctx, space, c, moneySpaceName(name), false); err != nil {
+		if errors.Is(err, errUpstream) {
+			err = refusePay(http.StatusBadGateway, "provider", "The bank did not answer with your account number just now; asking again is safe.")
+		}
 		s.payFail(w, r, err)
 		return
 	}
@@ -402,6 +510,23 @@ func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusOK
 	}
 	writeJSON(w, status, out)
+}
+
+// openRefusedWords say in plain words why iswallet did not open a wallet,
+// for the refusals people can act on; iswallet's own text is never shown.
+func openRefusedWords(err error) string {
+	code := strings.ToUpper(iswallet.ErrorCode(err))
+	switch {
+	case strings.Contains(code, "BVN") && (strings.Contains(code, "MISMATCH") || strings.Contains(code, "NAME")):
+		return "The bank did not open your wallet: the name on your BVN is not the name on your Taskiem account. Use your own BVN, or change your name under Account to the one on your BVN."
+	case strings.Contains(code, "BVN"):
+		return "The bank did not open your wallet: it could not check that BVN. Look at it again (dial *565*0# to see yours)."
+	case strings.Contains(code, "EMAIL"):
+		return "The bank did not open your wallet: it did not take that email. Check it and try again."
+	case strings.Contains(code, "PHONE"):
+		return "The bank did not open your wallet: it did not take your phone number. Check it under Account and try again."
+	}
+	return "The bank did not open your wallet. Check your email and BVN and try again; if it happens again, write to Taskiem's support."
 }
 
 // personNames splits a person's name into iswallet's first and last
@@ -449,7 +574,9 @@ func (s *Server) makeYouWallet(r *http.Request, c *connector.Connector, mode, na
 	out, err := s.runAction(ctx, p.TenantID, c, withMode(creds, mode), "create_wallet", "you.create_wallet", in, key)
 	if err != nil {
 		if effects.Classify(err) == effects.KindFatal {
-			return refusePay(http.StatusBadRequest, "not_opened", "The bank did not open your wallet: "+plainConnectorError(err))
+			// Only the code: iswallet's text may repeat what it was sent.
+			s.Logger.Warn("you: iswallet did not open a wallet", "code", iswallet.ErrorCode(err))
+			return refusePay(http.StatusBadRequest, "not_opened", openRefusedWords(err))
 		}
 		return refusePay(http.StatusBadGateway, "provider", "The bank did not answer whether it opened your wallet; asking again is safe.")
 	}
@@ -491,23 +618,46 @@ func (s *Server) makeYouWallet(r *http.Request, c *connector.Connector, mode, na
 
 // --- withdrawing ---
 
-// youScope binds a withdrawal's passkey to the person.
-func youScope(person uuid.UUID) string { return stepUpScope(youWithdrawOp, "person:"+person.String()) }
+// The step-ups a person gives on You, each its own passkey challenge:
+// a withdrawal, a change to "Your bank account", a higher daily limit.
+const (
+	youBankOp     = "you.bank_account"
+	youPayLimitOp = "you.pay_limit"
+)
 
-// youStepUpOptions is POST /v1/me/wallet/step-up/options: a passkey
-// challenge for a withdrawal on You (operation you.withdraw). 409
-// no_passkey without one.
+// youScope binds a passkey asked for op on You to the person.
+func youScope(person uuid.UUID, op string) string { return stepUpScope(op, "person:"+person.String()) }
+
+// youStepUpOptions is POST /v1/me/wallet/step-up/options {operation?}: a
+// passkey challenge for a step-up on You: you.withdraw (the default),
+// you.bank_account or you.pay_limit. 409 no_passkey without one.
 func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 	p, ok := youPerson(r)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "this is for a person signed in to their own account")
+		s.payFail(w, r, errNotYou)
+		return
+	}
+	var in struct {
+		Operation string `json:"operation"`
+	}
+	if err := decodeOptional(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	op := in.Operation
+	switch op {
+	case "":
+		op = youWithdrawOp
+	case youWithdrawOp, youBankOp, youPayLimitOp:
+	default:
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "operation", "The operation is you.withdraw, you.bank_account or you.pay_limit."))
 		return
 	}
 	if !s.passkeysOn(w) {
 		return
 	}
 	if !s.limiter("challenge:"+limitIP(r), time.Second, 30).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many requests")
+		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "slow_down", "Too many tries just now: try again in a moment."))
 		return
 	}
 	var ids [][]byte
@@ -519,7 +669,7 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusConflict, "no_passkey", "You have no passkey: confirm with your PIN, or add a passkey under Account."))
 		return
 	}
-	ch, err := s.issueChallenge(r.Context(), "step_up", &p.UserID, youScope(p.UserID))
+	ch, err := s.issueChallenge(r.Context(), "step_up", &p.UserID, youScope(p.UserID, op))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -532,13 +682,23 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		"challenge": b64.EncodeToString(ch), "rpId": s.WebAuthn.RPID, "allowCredentials": allow, "userVerification": "required", "timeout": 60000}})
 }
 
+// youStaleSpend is how long a spend whose run never started holds the
+// day's limits: a request between writing it and starting its run, or a
+// crash there. A start the engine refused deletes it at once.
+const youStaleSpend = 10 * time.Minute
+
 // youSpentTodayTx is what left the money space by the person's hand
-// today (Lagos's day): withdrawals whose runs did not fail.
+// today (Lagos's day): every withdrawal not known to have moved nothing.
+// One whose run failed after its payment may have reached the bank
+// (outcome unknown) still counts, as a payment whose outcome is unknown
+// does; only outcome failed (TellWithdrawals read that nothing left) is
+// not counted. taskiem_pin_paid_today counts the same way (00980).
 func youSpentTodayTx(ctx context.Context, tx pgx.Tx) (int64, error) {
 	var n int64
-	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(s.amount_kobo), 0)::bigint FROM money_space_spends s LEFT JOIN runs r ON r.id = s.run_id
+	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(s.amount_kobo), 0)::bigint FROM money_space_spends s
 		WHERE s.at > date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'
-		  AND (r.status IS NULL OR r.status NOT IN ('failed', 'cancelled'))`).Scan(&n)
+		  AND s.outcome IS DISTINCT FROM 'failed'
+		  AND (s.run_id IS NOT NULL OR s.at > now() - make_interval(secs => $1))`, youStaleSpend.Seconds()).Scan(&n)
 	return n, err
 }
 
@@ -574,21 +734,32 @@ func youPinFits(amount, pinToday int64) (int64, error) {
 	return left, nil
 }
 
-// youWithdrawProof holds a withdrawal to the person's PIN (within its
-// caps) or a passkey asked for you.withdraw. With neither it answers 403
-// step_up required with the ways the person has and the PIN's limit now.
-// It returns how it was confirmed, or false once it answered.
-func (s *Server) youWithdrawProof(w http.ResponseWriter, r *http.Request, req withdrawReq) (string, bool) {
+// youProofIn is how a person confirms a step-up on You: their PIN, or a
+// passkey asked for the operation.
+type youProofIn struct {
+	PIN     string          `json:"pin,omitempty"`
+	TOTP    string          `json:"totp,omitempty"`
+	Passkey *credentialJSON `json:"passkey,omitempty"`
+}
+
+// youProof holds a step-up on You (op) to the person's PIN or a passkey
+// asked for op. For a withdrawal (amount above 0) the PIN holds within
+// its caps; for a change (amount 0) it has no cap. With neither it
+// answers 403 step_up required with the ways the person has and, for a
+// withdrawal, the PIN's limit now. audit records a wrong PIN (and its
+// lock) where the step-up's own changes are recorded. It returns how it
+// was confirmed, or false once it answered.
+func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amount int64, in youProofIn, audit func(action string, detail map[string]any) error) (string, bool) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
-	if req.TOTP != "" {
+	if in.TOTP != "" {
 		s.payFail(w, r, refusePay(http.StatusBadRequest, "pin_or_passkey", "Confirm with your PIN or your passkey."))
 		return "", false
 	}
-	if req.Passkey != nil {
-		if _, err := s.verifyPasskey(ctx, *req.Passkey, "step_up", &p.UserID, youScope(p.UserID)); err != nil {
+	if in.Passkey != nil {
+		if _, err := s.verifyPasskey(ctx, *in.Passkey, "step_up", &p.UserID, youScope(p.UserID, op)); err != nil {
 			if passkeyRefused(err) {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "that passkey response is not valid for this; try again", "step_up": "passkey"})
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "That passkey did not confirm this: try again.", "code": "passkey_wrong", "step_up": "passkey"})
 				return "", false
 			}
 			s.fail(w, r, err)
@@ -597,16 +768,20 @@ func (s *Server) youWithdrawProof(w http.ResponseWriter, r *http.Request, req wi
 		return "passkey", true
 	}
 	var pinToday int64
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pin_paid_today($1)`, p.UserID).Scan(&pinToday); err != nil {
-		s.fail(w, r, err)
-		return "", false
-	}
-	if req.PIN != "" {
-		if _, err := youPinFits(req.AmountKobo, pinToday); err != nil {
-			s.payFail(w, r, err)
+	if amount > 0 {
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pin_paid_today($1)`, p.UserID).Scan(&pinToday); err != nil {
+			s.fail(w, r, err)
 			return "", false
 		}
-		t, err := s.tryPin(ctx, p.UserID, req.PIN)
+	}
+	if in.PIN != "" {
+		if amount > 0 {
+			if _, err := youPinFits(amount, pinToday); err != nil {
+				s.payFail(w, r, err)
+				return "", false
+			}
+		}
+		t, err := s.tryPin(ctx, p.UserID, in.PIN)
 		switch {
 		case err != nil:
 			s.fail(w, r, err)
@@ -618,12 +793,11 @@ func (s *Server) youWithdrawProof(w http.ResponseWriter, r *http.Request, req wi
 			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead."))
 			return "", false
 		case !t.Right:
-			if err := s.tx(r, func(tx pgx.Tx) error {
-				if err := auditTx(r, tx, "you.withdraw.pin_fail", "you", map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
-					return err
-				}
-				return auditTx(r, tx, "you.withdraw.pin_locked", "you", map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
-			}); err != nil {
+			err := audit(op+".pin_fail", map[string]any{"failures": t.Failures, "via": p.AuthMethod})
+			if err == nil && t.NowLocked {
+				err = audit(op+".pin_locked", map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
+			}
+			if err != nil {
 				s.fail(w, r, err)
 				return "", false
 			}
@@ -648,20 +822,26 @@ func (s *Server) youWithdrawProof(w http.ResponseWriter, r *http.Request, req wi
 	if passkey {
 		methods = append(methods, "passkey")
 	}
-	msg := "confirm the withdrawal with your PIN or passkey"
+	what := map[string]string{youWithdrawOp: "the withdrawal", youBankOp: "the change to your bank account", youPayLimitOp: "the higher daily limit"}[op]
+	msg := "Confirm " + what + " with your PIN or passkey."
 	if len(methods) == 0 {
-		msg = "set a PIN, or add a passkey under Account, first: withdrawing needs one"
+		msg = "Set a PIN, or add a passkey under Account, first: " + what + " needs one."
 	}
-	left, _ := youPinFits(0, pinToday)
-	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": youWithdrawOp, "target": "you",
-		"pin_limit_kobo": max(left, 0)})
+	out := map[string]any{"error": msg, "code": "step_up", "step_up": "required", "methods": methods, "operation": op, "target": "you"}
+	if amount > 0 {
+		left, _ := youPinFits(0, pinToday)
+		out["pin_limit_kobo"] = max(left, 0)
+	}
+	writeJSON(w, http.StatusForbidden, out)
 	return "", false
 }
 
 // youWithdrawDefinition is the withdraw-to-bank template made for a
 // person: as a business's (withdrawDefinition), with no approval step, the
 // PIN or passkey being the person's own OK and there being no one else,
-// and no message to owners (the person reads it on Transactions).
+// and no message to owners: the person is pushed how it ended by
+// TellWithdrawals (you_money_push.go), which reads the run however it
+// ended, and reads it on Transactions.
 func youWithdrawDefinition(tpl *templates.Template, wallet string, to withdrawTo) ([]byte, error) {
 	raw, err := withdrawDefinition(tpl, wallet, to)
 	if err != nil {
@@ -702,6 +882,28 @@ func youWithdrawDefinition(tpl *templates.Template, wallet string, to withdrawTo
 	return canonical(out)
 }
 
+// withdrawPays reports whether a withdrawal workflow's definition pays
+// to: its withdraw step's bank and account are the ones written into it.
+func withdrawPays(def []byte, to withdrawTo) bool {
+	var d struct {
+		Steps []struct {
+			ID    string         `json:"id"`
+			Input map[string]any `json:"input"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal(def, &d); err != nil {
+		return false
+	}
+	for _, st := range d.Steps {
+		if st.ID == "withdraw" {
+			code, _ := st.Input["bank_code"].(string)
+			number, _ := st.Input["account_number"].(string)
+			return code == to.BankCode && number == to.AccountNumber
+		}
+	}
+	return false
+}
+
 // youWithdrawWorkflow keeps the money space's withdrawal workflow made for
 // the person's bank account: made the first time, a new version when the
 // account changed. It answers the workflow.
@@ -717,8 +919,14 @@ func (s *Server) youWithdrawWorkflow(r *http.Request, m *receiveMoney, to withdr
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		var have *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT withdraw_workflow_id FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, principalFrom(ctx).TenantID).Scan(&have); err != nil {
+		var code, number, name *string
+		if err := tx.QueryRow(ctx, `SELECT withdraw_workflow_id, payout_bank_code, payout_account_number, payout_account_name FROM receive_money WHERE tenant_id = $1 FOR UPDATE`,
+			principalFrom(ctx).TenantID).Scan(&have, &code, &number, &name); err != nil {
 			return err
+		}
+		if have != nil && deref(code) == to.BankCode && deref(number) == to.AccountNumber && deref(name) == to.AccountName {
+			wf = *have // made meanwhile by another request
+			return nil
 		}
 		doc, err := youWithdrawDefinition(tpl, m.WalletID, to)
 		if err != nil {
@@ -734,16 +942,54 @@ func (s *Server) youWithdrawWorkflow(r *http.Request, m *receiveMoney, to withdr
 	return wf, err
 }
 
+// youSpend is a withdrawal as it was asked and checked: the truth of it,
+// whatever a later request with its key says.
+type youSpend struct {
+	Key     string
+	Amount  int64
+	With    string
+	Run     *uuid.UUID
+	Version *int
+	At      time.Time
+	To      youBankAccount
+	Outcome *string
+	Words   *string
+}
+
+const youSpendCols = `key, amount_kobo, confirmed_with, run_id, version, at, COALESCE(to_bank_code, ''), COALESCE(to_bank_name, ''), COALESCE(to_account_number, ''),
+	COALESCE(to_account_name, ''), outcome, outcome_words`
+
+func scanYouSpend(row pgx.Row) (*youSpend, error) {
+	var x youSpend
+	err := row.Scan(&x.Key, &x.Amount, &x.With, &x.Run, &x.Version, &x.At, &x.To.BankCode, &x.To.Bank, &x.To.AccountNumber, &x.To.AccountName, &x.Outcome, &x.Words)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	x.To.Checked = true
+	return &x, err
+}
+
+// youWithdrawReq is POST /v1/me/wallet/withdraw's body.
+type youWithdrawReq struct {
+	AmountKobo int64 `json:"amount_kobo"`
+	youProofIn
+}
+
 // youWithdraw is POST /v1/me/wallet/withdraw {amount_kobo, pin? |
 // passkey?}: a withdrawal to the person's own bank account (Your bank
-// account, named by the bank), once per Idempotency-Key. 409 no_wallet,
-// no_number, no_bank_account (none, or not named by the bank),
-// tier_limit, over_daily_limit; 403 step_up, pin_wrong, pin_locked,
-// no_pin, pin_limit; 401 second_proof_required on a new device.
+// account, named by the bank), once per Idempotency-Key. The key is
+// looked up first: asked again with it, the answer is the withdrawal it
+// made (200), with its own amount and bank account, without the limits
+// or the PIN again; another amount with it is refused (409 key_reused).
+// 409 no_wallet, no_number, no_bank_account, bank_account_unchecked,
+// bank_account_new (changed less than 24 hours ago), not_enough,
+// tier_limit, over_daily_limit, bank_account_changed (it changed while
+// this was asked); 403 step_up, pin_wrong, pin_locked, no_pin, pin_limit,
+// passkey_wrong; 401 second_proof_required on a new device.
 func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
-	var req withdrawReq
+	var req youWithdrawReq
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
@@ -754,15 +1000,17 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 	}
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if len(key) > 80 {
-		s.fail(w, r, fmt.Errorf("%w: Idempotency-Key is longer than 80 characters", errBadRequest))
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "key_too_long", "The withdrawal's key (Idempotency-Key) is longer than 80 characters."))
 		return
 	}
 	if key == "" {
 		key = uuid.Must(uuid.NewV7()).String()
 	}
+	spend := "withdraw:" + key
 	var m *receiveMoney
 	var tier *string
 	var own *int64
+	var have *youSpend
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if m, err = loadReceiveMoney(ctx, tx, p.TenantID); err != nil || m == nil {
@@ -771,7 +1019,11 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT tier FROM receive_money WHERE tenant_id = $1`, p.TenantID).Scan(&tier); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT pay_limit_kobo FROM money_spaces WHERE tenant_id = $1`, p.TenantID).Scan(&own)
+		if err := tx.QueryRow(ctx, `SELECT pay_limit_kobo FROM money_spaces WHERE tenant_id = $1`, p.TenantID).Scan(&own); err != nil {
+			return err
+		}
+		have, err = scanYouSpend(tx.QueryRow(ctx, `SELECT `+youSpendCols+` FROM money_space_spends WHERE tenant_id = $1 AND key = $2`, p.TenantID, spend))
+		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -781,10 +1033,14 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.AccountNumber == nil {
-		s.payFail(w, r, refusePay(http.StatusConflict, "no_number", "Your wallet has no account number yet: open it again from Wallet."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "no_number", "Your wallet has no account number yet: open Wallet and press Finish."))
 		return
 	}
 	if s.refuseUnproved(w, r) {
+		return
+	}
+	// Asked again with its key: the withdrawal it made, as it was made.
+	if have != nil && s.youWithdrawAgain(w, r, m, have, req.AmountKobo, key) {
 		return
 	}
 	var bank *payoutAccount
@@ -796,11 +1052,19 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if bank == nil || !bank.checked {
+	switch {
+	case bank == nil:
 		s.payFail(w, r, refusePay(http.StatusConflict, "no_bank_account", "Add your bank account first (Settings, Your bank account): the bank checks the name on it, and withdrawals go only there."))
 		return
+	case !bank.checked:
+		s.payFail(w, r, refusePay(http.StatusConflict, "bank_account_unchecked", "Check your bank account: choose your bank again in Settings, Your bank account, so the bank can say whose it is."))
+		return
+	case bank.withdrawFrom() != nil:
+		s.payFail(w, r, refusePay(http.StatusConflict, "bank_account_new", "Your bank account was changed less than 24 hours ago: withdrawals reach it from "+
+			bank.withdrawFrom().In(lagosTZ).Format("2 Jan, 15:04")+". This keeps your money safe if someone else changed it."))
+		return
 	}
-	// The limits, before any PIN is typed.
+	// The limits and the balance, before any PIN is typed.
 	var today int64
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
@@ -814,7 +1078,14 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	with, ok := s.youWithdrawProof(w, r, req)
+	// iswallet's fee is not known before paying: it comes on top.
+	if n, ok := s.receiveBalance(ctx, p.TenantID); ok && n < req.AmountKobo {
+		s.payFail(w, r, refusePay(http.StatusConflict, "not_enough", shortWords(n, req.AmountKobo, nil)+" The bank's fee comes on top."))
+		return
+	}
+	with, ok := s.youProof(w, r, youWithdrawOp, req.AmountKobo, req.youProofIn, func(action string, detail map[string]any) error {
+		return s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, action, "you", detail) })
+	})
 	if !ok {
 		return
 	}
@@ -827,21 +1098,25 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	var version int
-	var run *uuid.UUID
-	spend := "withdraw:" + key
+	var made *youSpend
 	err = s.tx(r, func(tx pgx.Tx) error {
 		// One person's PIN spends one at a time, here and in every business
 		// (the lock payByPin takes), and the day's limits under it.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "pin-pay:"+p.UserID.String()); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `SELECT run_id FROM money_space_spends WHERE tenant_id = $1 AND key = $2`, p.TenantID, spend).Scan(&run)
-		if err == nil {
-			return nil // asked again with its key: the same withdrawal
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
+		// The same key at the same time: the first one's.
+		var err error
+		if have, err = scanYouSpend(tx.QueryRow(ctx, `SELECT `+youSpendCols+` FROM money_space_spends WHERE tenant_id = $1 AND key = $2`, p.TenantID, spend)); err != nil || have != nil {
+			if have != nil && have.Run == nil && time.Since(have.At) > youStaleSpend {
+				// Left by a crash before its run: never started, so asked
+				// afresh below.
+				_, err = tx.Exec(ctx, `DELETE FROM money_space_spends WHERE tenant_id = $1 AND key = $2 AND run_id IS NULL`, p.TenantID, spend)
+				have = nil
+			}
+			if err != nil || have != nil {
+				return err
+			}
 		}
 		today, err := youSpentTodayTx(ctx, tx)
 		if err != nil {
@@ -859,55 +1134,190 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if version, err = deployedVersion(ctx, tx, wf, "prod"); err != nil {
+		// The version that runs pays the account this request read and
+		// showed: the workflow's account is read under its row's lock (a
+		// change takes the same lock), and the version in prod is checked
+		// to pay it.
+		var wfNow *uuid.UUID
+		var code, number *string
+		if err := tx.QueryRow(ctx, `SELECT withdraw_workflow_id, payout_bank_code, payout_account_number FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).
+			Scan(&wfNow, &code, &number); err != nil {
+			return err
+		}
+		changed := refusePay(http.StatusConflict, "bank_account_changed", "Your bank account changed just now: check it under Settings, Your bank account, and withdraw again.")
+		if wfNow == nil || *wfNow != wf || deref(code) != to.BankCode || deref(number) != to.AccountNumber {
+			return changed
+		}
+		version, err := deployedVersion(ctx, tx, wf, "prod")
+		if err != nil {
 			return err
 		}
 		if version == 0 {
 			return refusePay(http.StatusConflict, "not_ready", "Withdrawals are not ready yet: try again in a minute.")
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO money_space_spends (tenant_id, key, user_id, kind, amount_kobo, confirmed_with) VALUES ($1, $2, $3, 'withdraw', $4, $5)`,
-			p.TenantID, spend, p.UserID, req.AmountKobo, with)
+		var def []byte
+		if err := tx.QueryRow(ctx, `SELECT definition FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, version).Scan(&def); err != nil {
+			return err
+		}
+		if !withdrawPays(def, to) {
+			return changed
+		}
+		made, err = scanYouSpend(tx.QueryRow(ctx, `INSERT INTO money_space_spends (tenant_id, key, user_id, kind, amount_kobo, confirmed_with, version,
+			to_bank_code, to_bank_name, to_account_number, to_account_name)
+			VALUES ($1, $2, $3, 'withdraw', $4, $5, $6, $7, NULLIF($8, ''), $9, $10) RETURNING `+youSpendCols,
+			p.TenantID, spend, p.UserID, req.AmountKobo, with, version, to.BankCode, to.BankName, to.AccountNumber, to.AccountName))
 		return err
 	})
 	if err != nil {
 		s.payFail(w, r, err)
 		return
 	}
-	if version == 0 { // asked again: its version is the one in prod now
-		if err := s.tx(r, func(tx pgx.Tx) error {
-			var err error
-			version, err = deployedVersion(ctx, tx, wf, "prod")
-			return err
-		}); err != nil {
-			s.fail(w, r, err)
-			return
+	if have != nil {
+		// Another request with this key wrote it first.
+		if !s.youWithdrawAgain(w, r, m, have, req.AmountKobo, key) {
+			s.payFail(w, r, refusePay(http.StatusConflict, "try_again", "That withdrawal is being asked for just now: try again in a minute."))
 		}
+		return
 	}
-	input := map[string]any{"amount_naira": float64(req.AmountKobo) / 100, "request_id": key}
+	s.youStartWithdraw(w, r, wf, made, key, true)
+}
+
+// youWithdrawAgain answers a withdrawal asked again with its key, from
+// what it was (sp), and reports true once it answered: 409 key_reused for
+// another amount; 200 with its run; its run started now if the first
+// request did not get as far (within youStaleSpend). False for a spend
+// left by a crash that never started: the caller asks afresh.
+func (s *Server) youWithdrawAgain(w http.ResponseWriter, r *http.Request, m *receiveMoney, sp *youSpend, amount int64, key string) bool {
+	if sp.Amount != amount {
+		s.payFail(w, r, refusePay(http.StatusConflict, "key_reused", "That withdrawal was for "+invoicing.Naira(sp.Amount)+
+			", not "+invoicing.Naira(amount)+": for another amount, start a new withdrawal."))
+		return true
+	}
+	if sp.Run != nil {
+		writeJSON(w, http.StatusOK, youWithdrawOut(sp, key, false))
+		return true
+	}
+	if time.Since(sp.At) > youStaleSpend || m.WithdrawWorkflow == nil || sp.Version == nil {
+		return false
+	}
+	s.youStartWithdraw(w, r.WithContext(context.WithoutCancel(r.Context())), *m.WithdrawWorkflow, sp, key, false)
+	return true
+}
+
+// youStartWithdraw starts sp's run, with its own amount and version, once
+// per key, records it on the spend, audits and answers. A start the
+// engine refuses deletes the spend, so it never holds the day's limits:
+// asking again with the key asks afresh.
+func (s *Server) youStartWithdraw(w http.ResponseWriter, r *http.Request, wf uuid.UUID, sp *youSpend, key string, first bool) {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	input := map[string]any{"amount_naira": float64(sp.Amount) / 100, "request_id": key}
 	ref, created, err := s.Store.StartRun(ctx, runtime.StartRequest{
-		TenantID: p.TenantID, WorkflowID: wf, Version: version, Environment: "prod",
+		TenantID: p.TenantID, WorkflowID: wf, Version: *sp.Version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
-		StartedBy: p.Actor(), TriggerID: "you/withdraw", DedupKey: "withdraw:" + key,
+		StartedBy: p.Actor(), TriggerID: "you/withdraw", DedupKey: sp.Key,
 	})
 	if err != nil {
+		if e := s.tx(r, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM money_space_spends WHERE tenant_id = $1 AND key = $2 AND run_id IS NULL`, p.TenantID, sp.Key)
+			return err
+		}); e != nil {
+			s.Logger.Error("you: a withdrawal that did not start still holds the day's limits for a while", "tenant", p.TenantID, "err", e)
+		}
 		s.fail(w, r, err)
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE money_space_spends SET run_id = $3 WHERE tenant_id = $1 AND key = $2 AND run_id IS NULL`, p.TenantID, spend, ref.ID); err != nil {
+		// Written again if a refused start of the same key removed it
+		// meanwhile: a run that started is always counted.
+		if _, err := tx.Exec(ctx, `INSERT INTO money_space_spends (tenant_id, key, user_id, kind, amount_kobo, confirmed_with, version, at,
+				to_bank_code, to_bank_name, to_account_number, to_account_name, run_id)
+			VALUES ($1, $2, $3, 'withdraw', $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11, $12)
+			ON CONFLICT (tenant_id, key) DO UPDATE SET run_id = EXCLUDED.run_id WHERE money_space_spends.run_id IS NULL`,
+			p.TenantID, sp.Key, p.UserID, sp.Amount, sp.With, *sp.Version, sp.At, sp.To.BankCode, sp.To.Bank, sp.To.AccountNumber, sp.To.AccountName, ref.ID); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "you.withdraw", ref.ID.String(), map[string]any{"amount_kobo": req.AmountKobo, "created": created, "confirmed_with": with})
+		return auditTx(r, tx, "you.withdraw", ref.ID.String(), map[string]any{"amount_kobo": sp.Amount, "created": created, "confirmed_with": sp.With})
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	status := http.StatusCreated
-	if !created || run != nil {
-		status = http.StatusOK
+	sp.Run = &ref.ID
+	status := http.StatusOK
+	if created && first {
+		status = http.StatusCreated
 	}
-	writeJSON(w, status, map[string]any{"run_id": ref.ID, "request_id": key, "created": status == http.StatusCreated, "amount_kobo": req.AmountKobo,
-		"to": youBankAccount{Bank: bank.Bank, BankCode: bank.BankCode, AccountNumber: bank.AccountNumber, AccountName: bank.AccountName, Checked: true}})
+	writeJSON(w, status, youWithdrawOut(sp, key, status == http.StatusCreated))
+}
+
+// youWithdrawOut is a withdrawal's answer: always its own amount and the
+// bank account it was checked against.
+func youWithdrawOut(sp *youSpend, key string, created bool) map[string]any {
+	return map[string]any{"run_id": sp.Run, "request_id": key, "created": created, "amount_kobo": sp.Amount, "to": sp.To}
+}
+
+// youWithdrawalView is GET /v1/me/wallet/withdrawals/{run}: one
+// withdrawal and how it stands.
+type youWithdrawalView struct {
+	RunID      uuid.UUID      `json:"run_id"`
+	RequestID  string         `json:"request_id"`
+	AmountKobo int64          `json:"amount_kobo"`
+	To         youBankAccount `json:"to"`
+	At         time.Time      `json:"at"`
+	// State: sending (on its way), checking (Taskiem is checking with
+	// the bank), paid, failed (nothing left the wallet) or unknown (it
+	// may have reached the bank: counted in the day's limits).
+	State string `json:"state"`
+	// Words say it in the person's words, once it ended.
+	Words string `json:"words,omitempty"`
+}
+
+// getYouWithdrawal is GET /v1/me/wallet/withdrawals/{run}: a withdrawal
+// of the person's, for the app to follow it. 404 for another's or none.
+func (s *Server) getYouWithdrawal(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	run, err := uuid.Parse(chi.URLParam(r, "run"))
+	if err != nil {
+		s.payFail(w, r, refusePay(http.StatusNotFound, "not_found", "No such withdrawal."))
+		return
+	}
+	var out youWithdrawalView
+	err = s.tx(r, func(tx pgx.Tx) error {
+		sp, err := scanYouSpend(tx.QueryRow(ctx, `SELECT `+youSpendCols+` FROM money_space_spends WHERE tenant_id = $1 AND run_id = $2`, p.TenantID, run))
+		if err != nil {
+			return err
+		}
+		if sp == nil {
+			return refusePay(http.StatusNotFound, "not_found", "No such withdrawal.")
+		}
+		out = youWithdrawalView{RunID: run, RequestID: strings.TrimPrefix(sp.Key, "withdraw:"), AmountKobo: sp.Amount, To: sp.To, At: sp.At, State: "sending"}
+		if sp.Outcome != nil {
+			out.State, out.Words = *sp.Outcome, deref(sp.Words)
+			return nil
+		}
+		var status *string
+		if err := tx.QueryRow(ctx, `SELECT (SELECT status FROM runs WHERE id = $1)`, run).Scan(&status); err != nil {
+			return err
+		}
+		switch deref(status) {
+		case "needs_reconciliation":
+			out.State = "checking"
+		case "completed", "failed", "cancelled", "":
+			// Ended, not told yet: as it will be told.
+			o, words, err := withdrawOutcomeTx(ctx, tx, run, deref(status), sp)
+			if err != nil {
+				return err
+			}
+			out.State, out.Words = o, words
+		}
+		return nil
+	})
+	if err != nil {
+		s.payFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- the money log on You ---
@@ -933,12 +1343,34 @@ func (s *Server) youTransactions(w http.ResponseWriter, r *http.Request) {
 
 // youStatement is GET /v1/me/statement?format=pdf|csv&from&to: the money
 // space's statement, in the person's name, as /v1/money/exports/log.
+// It is headed with the wallet's own account number, bank and name, in
+// full: it is the person's own statement, and the number is on their
+// Wallet page (a landlord asks for them).
 func (s *Server) youStatement(w http.ResponseWriter, r *http.Request) {
 	r = youMoneyQuery(r)
 	if rc := chi.RouteContext(r.Context()); rc != nil {
 		rc.URLParams.Add("kind", "log")
 	}
-	s.moneyExport(w, r)
+	var m *receiveMoney
+	var name string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if m, err = loadReceiveMoney(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+			return err
+		}
+		return tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, principalFrom(r.Context()).TenantID).Scan(&name)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var acct *statementAccount
+	if m != nil && m.AccountNumber != nil {
+		acct = &statementAccount{Name: deref(m.AccountName), Number: *m.AccountNumber, Bank: deref(m.BankName)}
+		if acct.Name == "" {
+			acct.Name = name
+		}
+	}
+	s.moneyExportOf(w, r, acct)
 }
 
 // --- the person's own daily limit ---
@@ -946,7 +1378,7 @@ func (s *Server) youStatement(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getYouPayLimit(w http.ResponseWriter, r *http.Request) {
 	p, ok := youPerson(r)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "this is for a person signed in to their own account")
+		s.payFail(w, r, errNotYou)
 		return
 	}
 	out := map[string]any{"daily_limit_kobo": nil, "spent_today_kobo": 0}
@@ -972,12 +1404,17 @@ func (s *Server) getYouPayLimit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// putYouPayLimit is PUT /v1/me/pay-limit {daily_limit_kobo}: the person's
-// own most a day out of their wallet (null: none of their own). 409
-// no_wallet before the wallet is opened.
+// putYouPayLimit is PUT /v1/me/pay-limit {daily_limit_kobo, pin? |
+// passkey?}: the person's own most a day out of their wallet (null: none
+// of their own). Lowering it (or setting one where there was none) needs
+// nothing more; raising it or taking it away needs the PIN or a passkey
+// asked for you.pay_limit (403 step_up otherwise), as someone holding the
+// phone could otherwise lift the person's own guard. 409 no_wallet before
+// the wallet is opened.
 func (s *Server) putYouPayLimit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		DailyLimitKobo *int64 `json:"daily_limit_kobo"`
+		youProofIn
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -991,8 +1428,34 @@ func (s *Server) putYouPayLimit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	var was *int64
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT pay_limit_kobo FROM money_spaces WHERE tenant_id = $1`, p.TenantID).Scan(&was)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	raised := was != nil && (in.DailyLimitKobo == nil || *in.DailyLimitKobo > *was)
+	with := ""
+	if raised {
+		var ok bool
+		if with, ok = s.youProof(w, r, youPayLimitOp, 0, in.youProofIn, func(action string, detail map[string]any) error {
+			return s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, action, "you", detail) })
+		}); !ok {
+			return
+		}
+	}
 	var today int64
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		// Compared with what it is now, under the row's lock: a raise
+		// confirmed for one limit is never applied over another.
+		var now *int64
+		if err := tx.QueryRow(r.Context(), `SELECT pay_limit_kobo FROM money_spaces WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).Scan(&now); err != nil {
+			return err
+		}
+		if (now == nil) != (was == nil) || now != nil && *now != *was {
+			return refusePay(http.StatusConflict, "changed", "Your daily limit changed just now: look at it again.")
+		}
 		if _, err := tx.Exec(r.Context(), `UPDATE money_spaces SET pay_limit_kobo = $2, updated_at = now() WHERE tenant_id = $1`, p.TenantID, in.DailyLimitKobo); err != nil {
 			return err
 		}
@@ -1000,9 +1463,13 @@ func (s *Server) putYouPayLimit(w http.ResponseWriter, r *http.Request) {
 		if today, err = youSpentTodayTx(r.Context(), tx); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "you.pay_limit", "you", map[string]any{"daily_limit_kobo": in.DailyLimitKobo})
+		detail := map[string]any{"daily_limit_kobo": in.DailyLimitKobo, "was": was}
+		if with != "" {
+			detail["confirmed_with"] = with
+		}
+		return auditTx(r, tx, "you.pay_limit", "you", detail)
 	}); err != nil {
-		s.fail(w, r, err)
+		s.payFail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"daily_limit_kobo": in.DailyLimitKobo, "spent_today_kobo": today})

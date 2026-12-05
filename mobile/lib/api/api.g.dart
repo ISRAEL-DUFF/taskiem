@@ -1182,14 +1182,14 @@ class TaskiemApi {
   }
 
   /// Save your bank account for being paid back (`PUT /v1/me/payout-account`)
-  Future<PayoutAccountAnswer> putPayoutAccount({required PayoutAccount body}) async {
+  Future<PayoutAccountAnswer> putPayoutAccount({required PutPayoutAccountRequest body}) async {
     final j = await _t.send('PUT', '/v1/me/payout-account', body: body.toJson());
     return PayoutAccountAnswer.fromJson(j as Map<String, dynamic>);
   }
 
   /// Remove your saved bank account (`DELETE /v1/me/payout-account`)
-  Future<void> deletePayoutAccount() async {
-    await _t.send('DELETE', '/v1/me/payout-account');
+  Future<void> deletePayoutAccount({required DeletePayoutAccountRequest body}) async {
+    await _t.send('DELETE', '/v1/me/payout-account', body: body.toJson());
   }
 
   /// Your standing with Taskiem's moderators (`GET /v1/me/standing`)
@@ -11361,13 +11361,16 @@ class DeleteAccountResponse {
 
 /// Which pushes the person's own devices get.
 class YouNotifications {
-  const YouNotifications({required this.groups, required this.messages, required this.offers, required this.people, required this.requests, required this.updates});
+  const YouNotifications({required this.groups, required this.messages, required this.money, required this.offers, required this.people, required this.requests, required this.updates});
 
   /// A message in one of their groups (push kind group; an invite to a group is
   /// a request, kind group_invite).
   final bool groups;
   /// Someone at a business wrote to them.
   final bool messages;
+  /// Money came into their own Taskiem wallet ("Money in"). How a withdrawal
+  /// ended and a change to their bank account are always told.
+  final bool money;
   /// Offers from businesses they said yes to.
   final bool offers;
   /// A person wrote to them (push kind person).
@@ -11380,6 +11383,7 @@ class YouNotifications {
   factory YouNotifications.fromJson(Map<String, dynamic> j) => YouNotifications(
         groups: j['groups'] as bool,
         messages: j['messages'] as bool,
+        money: j['money'] as bool,
         offers: j['offers'] as bool,
         people: j['people'] as bool,
         requests: j['requests'] as bool,
@@ -11389,6 +11393,7 @@ class YouNotifications {
   Map<String, dynamic> toJson() => {
         'groups': groups,
         'messages': messages,
+        'money': money,
         'offers': offers,
         'people': people,
         'requests': requests,
@@ -11397,10 +11402,11 @@ class YouNotifications {
 }
 
 class PutMyNotificationsRequest {
-  const PutMyNotificationsRequest({this.groups, this.messages, this.offers, this.people, this.requests, this.updates});
+  const PutMyNotificationsRequest({this.groups, this.messages, this.money, this.offers, this.people, this.requests, this.updates});
 
   final bool? groups;
   final bool? messages;
+  final bool? money;
   final bool? offers;
   final bool? people;
   final bool? requests;
@@ -11409,6 +11415,7 @@ class PutMyNotificationsRequest {
   factory PutMyNotificationsRequest.fromJson(Map<String, dynamic> j) => PutMyNotificationsRequest(
         groups: j['groups'] == null ? null : j['groups'] as bool,
         messages: j['messages'] == null ? null : j['messages'] as bool,
+        money: j['money'] == null ? null : j['money'] as bool,
         offers: j['offers'] == null ? null : j['offers'] as bool,
         people: j['people'] == null ? null : j['people'] as bool,
         requests: j['requests'] == null ? null : j['requests'] as bool,
@@ -11418,6 +11425,7 @@ class PutMyNotificationsRequest {
   Map<String, dynamic> toJson() => {
         'groups': ?groups,
         'messages': ?messages,
+        'money': ?money,
         'offers': ?offers,
         'people': ?people,
         'requests': ?requests,
@@ -13019,24 +13027,88 @@ class StarredPeopleResponse {
 }
 
 class PayoutAccountAnswer {
-  const PayoutAccountAnswer({this.account, required this.checked, required this.words});
+  const PayoutAccountAnswer({this.account, required this.checked, this.withdrawFrom, required this.words});
 
   final Object? account;
   /// The bank named the account (it was saved with a bank_code); only such an
   /// account takes withdrawals.
   final bool checked;
+  /// On saving, when withdrawals reach this account (24 hours after a change;
+  /// null at once).
+  final Object? withdrawFrom;
   final String words;
 
   factory PayoutAccountAnswer.fromJson(Map<String, dynamic> j) => PayoutAccountAnswer(
         account: j['account'],
         checked: j['checked'] as bool,
+        withdrawFrom: j['withdraw_from'],
         words: j['words'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'account': ?account,
         'checked': checked,
+        'withdraw_from': ?withdrawFrom,
         'words': words,
+      };
+}
+
+/// PayoutAccount, and the proof a change needs.
+class PutPayoutAccountRequest {
+  const PutPayoutAccountRequest({required this.accountName, required this.accountNumber, required this.bank, this.bankCode, this.passkey, this.pin, this.totp});
+
+  final String accountName;
+  /// Ten digits (spaces and dashes are taken out).
+  final String accountNumber;
+  /// Typed; with bank_code the list of banks names it (may be left empty).
+  final String bank;
+  /// The bank's code, from GET /v1/me/wallet/banks.
+  final String? bankCode;
+  /// A passkey assertion for a challenge asked for you.bank_account
+  final Map<String, dynamic>? passkey;
+  /// The person's PIN, to change an account the bank named
+  final String? pin;
+  /// Refused (400 pin_or_passkey)
+  final String? totp;
+
+  factory PutPayoutAccountRequest.fromJson(Map<String, dynamic> j) => PutPayoutAccountRequest(
+        accountName: j['account_name'] as String,
+        accountNumber: j['account_number'] as String,
+        bank: j['bank'] as String,
+        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': accountName,
+        'account_number': accountNumber,
+        'bank': bank,
+        'bank_code': ?bankCode,
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'totp': ?totp,
+      };
+}
+
+class DeletePayoutAccountRequest {
+  const DeletePayoutAccountRequest({this.passkey, this.pin, this.totp});
+
+  final Map<String, dynamic>? passkey;
+  final String? pin;
+  final String? totp;
+
+  factory DeletePayoutAccountRequest.fromJson(Map<String, dynamic> j) => DeletePayoutAccountRequest(
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'totp': ?totp,
       };
 }
 

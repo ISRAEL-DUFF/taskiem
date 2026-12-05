@@ -143,7 +143,7 @@ func (s *Server) asYou(create bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := youPerson(r)
 		if !ok {
-			writeErr(w, http.StatusForbidden, "this is for a person signed in to their own account")
+			s.payFail(w, r, errNotYou)
 			return
 		}
 		space, err := s.moneySpace(r.Context(), p.UserID, create)
@@ -155,10 +155,51 @@ func (s *Server) asYou(create bool, h http.HandlerFunc) http.HandlerFunc {
 			s.payFail(w, r, errNoWallet)
 			return
 		}
+		// A closed money space (its person deleted their account) or one
+		// Taskiem's operators hold does nothing more.
+		var status string
+		if err := s.tenantTx(r.Context(), space, func(tx pgx.Tx) error {
+			return tx.QueryRow(r.Context(), `SELECT status FROM tenants WHERE id = $1`, space).Scan(&status)
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := youSpaceOpen(status); err != nil {
+			s.payFail(w, r, err)
+			return
+		}
 		s.keepMoneySpaceName(r.Context(), p.UserID, space)
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, youPrincipal(p, space))))
 	}
 }
+
+// youSpaceStatus is a money space's tenant status in the person's words:
+// active, on_hold (an operator suspended it) or closed.
+func youSpaceStatus(status string) string {
+	switch status {
+	case "active":
+		return "active"
+	case "suspended":
+		return "on_hold"
+	}
+	return "closed"
+}
+
+// youSpaceOpen refuses a money space that is not active: 423 on_hold
+// while Taskiem's operators hold it, 409 wallet_closed once closed.
+func youSpaceOpen(status string) error {
+	switch youSpaceStatus(status) {
+	case "on_hold":
+		return refusePay(http.StatusLocked, "on_hold", "Your Taskiem wallet is on hold. Write to Taskiem's support to know why.")
+	case "closed":
+		return refusePay(http.StatusConflict, "wallet_closed", "Your Taskiem wallet is closed.")
+	}
+	return nil
+}
+
+// closedMoneySpaceName is a closed money space's name: the person's is
+// cleared with their account, the money log is kept.
+const closedMoneySpaceName = "Closed personal wallet"
 
 // keepMoneySpaceName names the money space after its person as they are
 // named now. A failure is logged: the name is only what a receipt says.
@@ -171,7 +212,7 @@ func (s *Server) keepMoneySpaceName(ctx context.Context, person, space uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, person).Scan(&name); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE tenants SET name = $2 WHERE id = $1 AND kind = 'personal' AND name <> $2`, space, moneySpaceName(name))
+		_, err := tx.Exec(ctx, `UPDATE tenants SET name = $2 WHERE id = $1 AND kind = 'personal' AND status <> 'deleted' AND name <> $2`, space, moneySpaceName(name))
 		return err
 	}); err != nil {
 		s.Logger.Warn("you: naming the money space", "err", err)

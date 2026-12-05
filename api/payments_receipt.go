@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/pdf"
+	"github.com/israel-duff/taskiem/engine/pii"
 )
 
 // A receipt to share (docs/spec/chat-pay-people.md, "After": "a receipt to
@@ -168,14 +169,37 @@ func (s *Server) paidReceiptTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 	}
 	rc := receiptOf(business, x)
 	if x.Bill != nil && x.Bill.Category == "electricity" && x.Bill.HasToken && s.Store.PII != nil {
-		if err := s.billOpenTx(ctx, tx, tenant, &x); err != nil {
+		// The token alone: the meter's address is not on a receipt, and a
+		// token erased (with the person it was sealed under) is left off.
+		t, err := s.billTokenTx(ctx, tx, tenant, x.ID)
+		if err != nil {
 			return receiptView{}, x, err
 		}
-		if t := deref(x.Bill.Token); t != "" {
+		if t != "" {
 			rc.Token, rc.Units, rc.Meter = t, deref(x.Bill.Units), x.Account
 		}
 	}
 	return rc, x, nil
+}
+
+// billTokenTx is a paid purchase's prepared meter token, opened; "" when
+// it has none or it was erased.
+func (s *Server) billTokenTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (string, error) {
+	var env map[string]any
+	if err := tx.QueryRow(ctx, `SELECT token_sealed FROM payment_bills WHERE payment_id = $1`, id).Scan(&env); err != nil || env == nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		}
+		return "", err
+	}
+	v, err := s.Store.PII.OpenTx(ctx, tx, tenant, env)
+	if errors.Is(err, pii.ErrErased) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprint(v), nil
 }
 
 // getPaymentReceipt is GET /v1/payments/{id}/receipt: the receipt, and

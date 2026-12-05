@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,8 +21,18 @@ import (
 // no digest or Today card, so money that lands in their wallet is pushed
 // to their devices on You: "₦20,000 came in from Chidi Okeke". Once per
 // deposit (money_in_told), whichever way the money log heard it (the
-// webhook, or the look-back when one was lost), and only deposits of the
-// last three days.
+// webhook, or the look-back when one was lost), and only deposits the
+// money log recorded as settled in the last three days: its entries are
+// written once per status, so a deposit that settles late is recorded,
+// and told, when it settles. The person may turn these off under
+// /v1/me/notifications (money). A deposit is marked told when its push is
+// queued; a person with no device for pushes is told nothing more (no
+// SMS): Transactions shows it.
+//
+// Withdrawals, told: how each withdrawal on You ended, pushed once
+// (TellWithdrawals), from its run however it ended: "₦5,000 sent to
+// GTBank ••6789", or why nothing left the wallet. Always pushed: a
+// withdrawal is the person's own act, and its failure theirs to know.
 
 // moneyInEvery is how often the money spaces are looked at.
 const moneyInEvery = 15 * time.Second
@@ -32,6 +44,9 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 	for {
 		if _, err := s.TellMoneyIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling money in", "err", err)
+		}
+		if _, err := s.TellWithdrawals(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("you: telling withdrawals", "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -59,7 +74,12 @@ func (s *Server) TellMoneyIn(ctx context.Context) (int, error) {
 	n := 0
 	var errs []error
 	for _, d := range list {
+		// One money space that cannot be told now does not hold up the
+		// others: it is logged, and looked at again next time.
 		k, err := s.tellMoneyInOf(ctx, d.tenant, d.person)
+		if err != nil {
+			s.Logger.Warn("you: telling a money space of money in", "tenant", d.tenant, "err", err)
+		}
 		n += k
 		errs = append(errs, err)
 	}
@@ -118,9 +138,10 @@ func (s *Server) tellMoneyInOf(ctx context.Context, tenant, person uuid.UUID) (i
 			sum := sha256.Sum256([]byte(e.key))
 			m := moneyInPush{amount: e.amount, tag: "money-in:" + hex.EncodeToString(sum[:8])}
 			if e.payer != nil && s.Store.PII != nil {
+				// Who paid, when it can be read: told without it otherwise.
 				v, err := s.Store.PII.OpenTx(ctx, tx, tenant, e.payer)
 				if err != nil && !errors.Is(err, pii.ErrErased) {
-					return err
+					s.Logger.Warn("you: reading who paid in", "tenant", tenant, "err", err)
 				}
 				if o, ok := v.(map[string]any); ok {
 					m.payer, _ = o["name"].(string)
@@ -134,9 +155,167 @@ func (s *Server) tellMoneyInOf(ctx context.Context, tenant, person uuid.UUID) (i
 		return 0, err
 	}
 	for _, m := range told {
-		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: "Money in", Body: moneyInWords(m), Link: "/you/wallet", Tag: m.tag}); err != nil {
+		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: "Money in", Body: moneyInWords(m), Link: "/you/wallet", Tag: m.tag,
+			Kind: chatlinks.KindMoney}); err != nil {
 			s.Logger.Warn("you: pushing money in", "err", err)
 		}
 	}
 	return len(told), nil
+}
+
+// TellWithdrawals pushes each person whose withdrawal ended and who was
+// not told how, once a withdrawal, and answers how many were told. A
+// money space that cannot be told now is logged and the others go on.
+func (s *Server) TellWithdrawals(ctx context.Context) (int, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, user_id FROM taskiem_withdrawals_due(100)`)
+	if err != nil {
+		return 0, err
+	}
+	type due struct{ tenant, person uuid.UUID }
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
+		var d due
+		return d, row.Scan(&d.tenant, &d.person)
+	})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, d := range list {
+		k, err := s.tellWithdrawalsOf(ctx, d.tenant, d.person)
+		if err != nil {
+			s.Logger.Warn("you: telling a money space of a withdrawal", "tenant", d.tenant, "err", err)
+		}
+		n += k
+		errs = append(errs, err)
+	}
+	return n, errors.Join(errs...)
+}
+
+// tellWithdrawalsOf writes how each ended withdrawal of the money space
+// went (its outcome, which the day's limits read) and pushes it to the
+// person, once.
+func (s *Server) tellWithdrawalsOf(ctx context.Context, tenant, person uuid.UUID) (int, error) {
+	type push struct{ tag, words string }
+	var told []push
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT s.key, COALESCE(r.status, '') FROM money_space_spends s LEFT JOIN runs r ON r.id = s.run_id
+			WHERE s.tenant_id = $1 AND s.outcome IS NULL AND s.run_id IS NOT NULL AND (r.id IS NULL OR r.status IN ('completed', 'failed', 'cancelled'))
+			ORDER BY s.at LIMIT 20 FOR UPDATE OF s SKIP LOCKED`, tenant)
+		if err != nil {
+			return err
+		}
+		type ended struct{ key, status string }
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ended, error) {
+			var e ended
+			return e, row.Scan(&e.key, &e.status)
+		})
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			sp, err := scanYouSpend(tx.QueryRow(ctx, `SELECT `+youSpendCols+` FROM money_space_spends WHERE tenant_id = $1 AND key = $2`, tenant, e.key))
+			if err != nil || sp == nil || sp.Run == nil {
+				return err
+			}
+			outcome, words, err := withdrawOutcomeTx(ctx, tx, *sp.Run, e.status, sp)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE money_space_spends SET outcome = $3, outcome_words = $4, told_at = now() WHERE tenant_id = $1 AND key = $2 AND outcome IS NULL`,
+				tenant, e.key, outcome, words); err != nil {
+				return err
+			}
+			sum := sha256.Sum256([]byte(e.key))
+			told = append(told, push{tag: "withdraw:" + hex.EncodeToString(sum[:8]), words: words})
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, m := range told {
+		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: "Withdrawal", Body: m.words, Link: "/you/wallet", Tag: m.tag}); err != nil {
+			s.Logger.Warn("you: pushing a withdrawal", "err", err)
+		}
+	}
+	return len(told), nil
+}
+
+// withdrawOutcomeTx reads how a withdrawal's run ended (status: its run's,
+// "" when the run is gone) from its steps: paid (the bank confirmed),
+// failed (nothing left the wallet, or the bank sent it back) or unknown
+// (the payment may have reached the bank and nothing says how it ended:
+// the engine parks such a payment, so this is a run that ended after its
+// payment was accepted, such as a confirmation that never came). With
+// the words the person is told.
+func withdrawOutcomeTx(ctx context.Context, tx pgx.Tx, run uuid.UUID, status string, sp *youSpend) (string, string, error) {
+	rows, err := tx.Query(ctx, `SELECT step_id, type, payload FROM run_events WHERE run_id = $1 AND step_id IN ('check_name', 'withdraw', 'settle')
+		AND type IN ('StepCompleted', 'StepFailed') ORDER BY seq`, run)
+	if err != nil {
+		return "", "", err
+	}
+	type ev struct {
+		step, typ string
+		payload   []byte
+	}
+	evs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ev, error) {
+		var e ev
+		return e, row.Scan(&e.step, &e.typ, &e.payload)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	var paid, settle, failure string
+	var withdrawn, maybe, nameFailed bool
+	for _, e := range evs {
+		var p struct {
+			Output map[string]any `json:"output"`
+			Error  struct {
+				Message      string `json:"message"`
+				MaybeApplied bool   `json:"maybe_applied"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(e.payload, &p)
+		switch {
+		case e.typ == "StepCompleted" && e.step == "withdraw":
+			withdrawn = true
+			paid, _ = p.Output["status"].(string)
+		case e.typ == "StepCompleted" && e.step == "settle":
+			settle, _ = p.Output["status"].(string)
+		case e.typ == "StepFailed" && e.step == "withdraw":
+			failure = p.Error.Message
+			maybe = maybe || p.Error.MaybeApplied
+		case e.typ == "StepFailed" && e.step == "check_name":
+			nameFailed = true
+		}
+	}
+	amount := invoicing.Naira(sp.Amount)
+	dest := sp.To.Bank
+	if dest == "" {
+		dest = "your bank"
+	}
+	if n := sp.To.AccountNumber; len(n) >= 4 {
+		dest += " ••" + n[len(n)-4:]
+	}
+	unknown := "We cannot yet say whether " + amount + " reached " + dest + ". Taskiem is checking with the bank; it counts in today's limits until then."
+	switch {
+	case settle == "settled" || settle == "" && paid == "settled":
+		return "paid", amount + " sent to " + dest + ".", nil
+	case settle == "failed" || settle == "reversed" || paid == "failed":
+		return "failed", amount + " did not reach " + dest + ": the bank did not take it, and the money is back in your wallet.", nil
+	case withdrawn || maybe:
+		return "unknown", unknown, nil
+	case status == "" && len(evs) == 0:
+		return "unknown", unknown, nil
+	case strings.Contains(failure, "LIMIT_EXCEEDED"):
+		return "failed", amount + " was not sent: your wallet's limit for today is reached. Nothing left your wallet.", nil
+	case strings.Contains(failure, "INSUFFICIENT_FUNDS"):
+		return "failed", amount + " was not sent: your wallet does not hold " + amount + " and the bank's fee on top. Nothing left your wallet: add money and try again.", nil
+	case nameFailed:
+		return "failed", amount + " was not sent: the bank could not find your bank account just now. Nothing left your wallet: try again later.", nil
+	case status == "cancelled":
+		return "failed", amount + " was stopped before it was sent. Nothing left your wallet.", nil
+	}
+	return "failed", amount + " could not be sent to " + dest + ". Nothing left your wallet: try again.", nil
 }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/csv"
 	"fmt"
 	"net/http"
 	"strings"
@@ -97,6 +98,37 @@ func (s *Server) moneySummary(w http.ResponseWriter, r *http.Request) {
 // the Transactions page's filters (direction, channel, status, matched,
 // q), and ?format=pdf makes it a statement (money_statement.go).
 func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
+	s.moneyExportOf(w, r, nil)
+}
+
+// statementAccount is the account a statement is of, printed at its top:
+// a person's own wallet on You (a landlord asks for the number, the bank
+// and the name). A business's statement has none.
+type statementAccount struct {
+	Name, Number, Bank string
+}
+
+// lines are the account in words: "Account 8800000001, Wema Bank", and
+// the name on it.
+func (a *statementAccount) lines() []string {
+	if a == nil || a.Number == "" {
+		return nil
+	}
+	l := "Account " + a.Number
+	if a.Bank != "" {
+		l += ", " + a.Bank
+	}
+	out := []string{l}
+	if a.Name != "" {
+		out = append(out, "In the name of "+a.Name)
+	}
+	return out
+}
+
+// moneyExportOf is moneyExport, with the account the statement is of
+// printed at its top (the PDF's header; the CSV's first rows, then a
+// blank row, then the table) when acct is given.
+func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *statementAccount) {
 	kind := chi.URLParam(r, "kind")
 	switch kind {
 	case "log", "invoices", "journal":
@@ -143,10 +175,18 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			if out, err = renderMoneyStatement(business, from, to, f, totals, rows, time.Now()); err != nil {
+			if out, err = renderMoneyStatement(business, acct.lines(), from, to, f, totals, rows, time.Now()); err != nil {
 				return err
 			}
 		case kind == "log":
+			if acct != nil && acct.Number != "" {
+				cw := csv.NewWriter(&buf)
+				_ = cw.WriteAll([][]string{{"Statement of", acct.Name}, {"Account number", acct.Number}, {"Bank", acct.Bank},
+					{"Period", from.In(lagosTZ).Format("2006-01-02") + " to " + to.AddDate(0, 0, -1).In(lagosTZ).Format("2006-01-02")}, {}})
+				if err = cw.Error(); err != nil {
+					return err
+				}
+			}
 			err = moneyreport.ExportLogOf(r.Context(), tx, p.TenantID, from, to, f, &buf)
 		case kind == "journal":
 			err = moneyreport.ExportJournal(r.Context(), tx, p.TenantID, from, to, &buf)

@@ -394,6 +394,7 @@ func TestYouWithdraw(t *testing.T) {
 	}
 	tolu.must(201, "POST", "/v1/me/wallet", map[string]any{"email": "tolu@ade.test", "bvn": "22212345678"})
 	space, _, _ := w.space(t, toluID)
+	w.f.available, w.f.total = 100_000_000, 100_000_000
 	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 100_000}); st != 409 || e["code"] != "no_bank_account" {
 		t.Fatalf("no bank account: %d %v", st, e)
 	}
@@ -402,8 +403,12 @@ func TestYouWithdraw(t *testing.T) {
 	if typed["checked"] != false {
 		t.Fatalf("typed: %v", typed)
 	}
-	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 100_000}); st != 409 || e["code"] != "no_bank_account" {
+	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 100_000}); st != 409 || e["code"] != "bank_account_unchecked" ||
+		!strings.Contains(fmt.Sprint(e["error"]), "choose your bank again") {
 		t.Fatalf("an unchecked account: %d %v", st, e)
+	}
+	if to := tolu.must(200, "GET", "/v1/me/wallet", nil)["withdraw_to"].(map[string]any); to["checked"] != false {
+		t.Fatalf("the unchecked account on the wallet: %v", to)
 	}
 	if b := tolu.must(200, "GET", "/v1/me/wallet/banks", nil); len(b["banks"].([]any)) != 1 {
 		t.Fatalf("banks: %v", b)
@@ -411,8 +416,9 @@ func TestYouWithdraw(t *testing.T) {
 	if st, e := tolu.do("PUT", "/v1/me/payout-account", map[string]any{"bank": "GTBank", "bank_code": "058", "account_number": "0000000000", "account_name": ""}); st != 400 || e["code"] != "no_such_account" {
 		t.Fatalf("no such account: %d %v", st, e)
 	}
+	w.f.names["0123456789"] = "ADE TOLU"
 	acct := tolu.must(200, "PUT", "/v1/me/payout-account", map[string]any{"bank": "GTBank", "bank_code": "058", "account_number": "0123456789", "account_name": "Someone Else"})
-	if a := acct["account"].(map[string]any); acct["checked"] != true || a["account_name"] != "ADA OBI STORES" || a["bank_code"] != "058" {
+	if a := acct["account"].(map[string]any); acct["checked"] != true || a["account_name"] != "ADE TOLU" || a["bank_code"] != "058" {
 		t.Fatalf("checked: %v", acct)
 	}
 	if got := tolu.must(200, "GET", "/v1/me/payout-account", nil); got["checked"] != true {
@@ -449,12 +455,16 @@ func TestYouWithdraw(t *testing.T) {
 	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 1_500_000, "pin": "4829"}); st != 409 || e["code"] != "over_daily_limit" {
 		t.Fatalf("over the daily limit: %d %v", st, e)
 	}
-	tolu.must(200, "PUT", "/v1/me/pay-limit", map[string]any{"daily_limit_kobo": nil})
+	// Taking it away is raising it: the PIN first.
+	if st, e := tolu.do("PUT", "/v1/me/pay-limit", map[string]any{"daily_limit_kobo": nil}); st != 403 || e["code"] != "step_up" || e["operation"] != "you.pay_limit" {
+		t.Fatalf("a limit taken away with no proof: %d %v", st, e)
+	}
+	tolu.must(200, "PUT", "/v1/me/pay-limit", map[string]any{"daily_limit_kobo": nil, "pin": "4829"})
 
 	// Withdrawn, once per key.
 	run := tolu.must(201, "POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 1_500_000, "pin": "4829"}, "Idempotency-Key", "wd-1")
 	same := tolu.must(200, "POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 1_500_000, "pin": "4829"}, "Idempotency-Key", "wd-1")
-	if run["run_id"] != same["run_id"] || run["to"].(map[string]any)["account_name"] != "ADA OBI STORES" || run["amount_kobo"] != float64(1_500_000) {
+	if run["run_id"] != same["run_id"] || run["to"].(map[string]any)["account_name"] != "ADE TOLU" || run["amount_kobo"] != float64(1_500_000) {
 		t.Fatalf("withdrawn: %v %v", run, same)
 	}
 	var def, input string
@@ -491,7 +501,8 @@ func TestYouWithdraw(t *testing.T) {
 	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 6_000_000, "pin": "4829"}); st != 409 || e["code"] != "tier_limit" {
 		t.Fatalf("over the tier: %d %v", st, e)
 	}
-	if n := auditCount(t, w.world, space.String(), "you.withdraw"); n != 2 {
+	// Asked again with its key it started nothing more.
+	if n := auditCount(t, w.world, space.String(), "you.withdraw"); n != 1 {
 		t.Fatalf("withdrawals audited: %d", n)
 	}
 }
@@ -518,6 +529,7 @@ func TestYouPinFingerprintAndPasskey(t *testing.T) {
 	}
 	key := addPasskey(t, owner, "Phone")
 	owner.must(201, "POST", "/v1/me/wallet", map[string]any{"email": "ada@foods.test", "bvn": "22212345678"})
+	w.f.names["0123456789"], w.f.available, w.f.total = "OWNER ADA", 30_000_000, 30_000_000
 	owner.must(200, "PUT", "/v1/me/payout-account", map[string]any{"bank": "GTBank", "bank_code": "058", "account_number": "0123456789", "account_name": ""})
 	if st, e := owner.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 25_000_000}); st != 403 || fmt.Sprint(e["methods"]) != "[passkey]" {
 		t.Fatalf("the ways: %d %v", st, e)
