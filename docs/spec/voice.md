@@ -1,6 +1,6 @@
 # Voice: using Taskiem by speaking
 
-**Status: decided and drawn (5 December 2026); V1 built on the server and the phone (§22.1); the web's part to come.**
+**Status: decided and drawn (5 December 2026); V1 built on the server, the phone and the web (§22.1).**
 Decided with the founder on 5 December 2026: voice is to be one of the main
 ways people use Taskiem, not an extra. Every question is answered (§2, D1 to
 D24). Each phase is drawn for the founder's review before it is built.
@@ -721,6 +721,32 @@ Then (5 December 2026, the rest of the phone's V1):
   figure it is now, or the owner's own amount), and the month's minutes,
   voice notes and people.
 
+Then (5 December 2026, the web's V1; `web/src/voice.tsx`,
+`web/src/pages/Voice.tsx`, `web/src/lib/voice.ts`):
+
+- **The microphone** (§8): *Say it* in the side bar's foot, beside the
+  voice list with what waits to be sorted, and in the top bar on a phone's
+  width; only in a business with voice on, and where the browser can
+  record. Hold it and speak, let go to send; or press it, speak and press
+  Done (Esc or Cancel throws it away). The browser asks for the
+  microphone the first time.
+- **Sent in order** (`lib/voiceQueue.ts`): each recording is kept in the
+  page until Taskiem has it, sent oldest first with the same id each try,
+  tried again after 2, 5, 15 and 30 seconds when the line drops, given up
+  only on a refusal (too long, not sound), when the line says why. Closing
+  the tab with one still unsent asks first. Then each is asked after
+  until it has been read, and a quiet line at the foot of the page says
+  what it came to (the record made, or why it waits) with *See it* or
+  *Sort it*.
+- **The pages**: *Voice commands* (`/voice`: To sort and All, what waits in
+  words), one command (`/voice/:id`: when and who, the recording to play,
+  what was heard, why it waits, what Taskiem did, and the one thing to do:
+  Change the words, Do it, Send, Pay, *It was said twice: fine*; Nothing to
+  do, Change first and Don't send in words; Delete the recording), and
+  *Settings › Voice* (`/settings/voice`, from Secrets & settings), as the
+  phone's. Stock's *Sold today* marks a sale *by voice* with *What was
+  said*, opening its command.
+
 Not yet (the rest of V1):
 
 - **Undo** on a record made by voice: each record's own undo is to be
@@ -732,9 +758,10 @@ Not yet (the rest of V1):
 - *By voice* and Play on records other than sales (debts, money spent,
   stock); **Fill it in** on a command not understood (the action's own page
   with what was read); the month's allowance in Settings › Voice (the use
-  is shown, no limit beside it); the languages' states there; the web's
-  microphone; the evening notice of what is left to sort; the warning
-  seven days before an unsorted recording is deleted.
+  is shown, no limit beside it); the languages' states there; the
+  microphone in the web's long boxes (§8); the evening notice of what is
+  left to sort; the warning seven days before an unsorted recording is
+  deleted.
 - Recordings are scanned for malware when the server has a scanner; where
   it has none, they are stored as cleaned audio only (their tags taken
   out), as they are only ever played back inside the business.

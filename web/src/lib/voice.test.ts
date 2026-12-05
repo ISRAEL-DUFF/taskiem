@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { toSort, voiceClock, voiceMadePath, voiceMinutes, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, type VoiceCommand } from "./voice";
+import { VoiceQueue, refusedForGood } from "./voiceQueue";
+
+const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
+  id: "c1",
+  said_at: "2026-12-05T10:00:00Z",
+  state: "recorded",
+  words: "sold two bread cash",
+  line: "Sale recorded: 2 Bread, ₦1,000 cash",
+  reason: "",
+  where: "web /home",
+  seconds: 4,
+  by: { id: "u1", name: "Ada" },
+  has_recording: true,
+  twice: false,
+  twice_seen: false,
+  ...over,
+});
+
+describe("voice words", () => {
+  it("names what became of a command", () => {
+    expect(voiceStateWords(cmd())).toBe("Recorded");
+    expect(voiceStateWords(cmd({ state: "held" }))).toBe("Held: not sent yet");
+    expect(voiceStateWords(cmd({ state: "heard" }))).toBe("Being read");
+  });
+  it("titles a command by what it waits for", () => {
+    expect(voiceTitle(cmd({ state: "unsorted", reason: "Nothing was heard" }))).toBe("Nothing heard");
+    expect(voiceTitle(cmd({ state: "unsorted", reason: "No item called Brd" }))).toBe("Not understood");
+    expect(voiceTitle(cmd({ state: "held" }))).toBe("Message to check");
+    expect(voiceTitle(cmd({ twice: true }))).toBe("Said twice?");
+    expect(voiceTitle(cmd({ twice: true, twice_seen: true }))).toBe("Recorded");
+  });
+  it("says what waits to be sorted", () => {
+    expect(voiceSortWords({ unsorted: 2, held: 1, ready_to_pay: 1 })).toBe("2 not understood · 1 message · 1 to pay");
+    expect(voiceSortWords({ held: 3, waiting: 1, twice: 1 })).toBe("3 messages · 1 waiting for a tap · 1 said twice?");
+    expect(voiceSortWords(undefined)).toBe("");
+  });
+  it("knows what is to sort", () => {
+    expect(toSort(cmd())).toBe(false);
+    expect(toSort(cmd({ state: "waiting" }))).toBe(true);
+    expect(toSort(cmd({ twice: true }))).toBe(true);
+  });
+  it("tells a read command in a quiet line", () => {
+    expect(voiceNotice(cmd())).toEqual({ text: "Sale recorded: 2 Bread, ₦1,000 cash", kind: "success", linkText: "See it" });
+    expect(voiceNotice(cmd({ state: "unsorted", reason: "No item called Brd", words: "sold brd" }))).toEqual({
+      text: "No item called Brd: “sold brd”",
+      kind: "info",
+      linkText: "Sort it",
+    });
+  });
+  it("shows lengths, minutes and where a record is", () => {
+    expect(voiceClock(7)).toBe("0:07");
+    expect(voiceClock(62)).toBe("1:02");
+    expect(voiceMinutes(61)).toBe(2);
+    expect(voiceMadePath(cmd({ made_kind: "sale", made_id: "s1" }))).toBe("/storefront/stock");
+    expect(voiceMadePath(cmd({ state: "ready_to_pay", made_kind: "payment", made_id: "p1" }))).toBe("/payments/p1");
+    expect(voiceMadePath(cmd())).toBeNull();
+  });
+});
+
+describe("voice queue", () => {
+  const deps = () => {
+    const sent: string[] = [];
+    const read: VoiceCommand[] = [];
+    const refused: string[] = [];
+    let fail: unknown[] = [];
+    let n = 0;
+    const states = new Map<string, string>();
+    const q = new VoiceQueue({
+      send: async (form) => {
+        const f = fail.shift();
+        if (f) throw f;
+        sent.push(String(form.get("id")));
+        expect(form.get("where")).toBe("web /stock");
+        expect(form.get("file")).toBeInstanceOf(Blob);
+      },
+      read: async (ids) => ids.map((id) => cmd({ id, state: states.get(id) ?? "heard" })),
+      onRead: (c) => read.push(c),
+      onRefused: (job) => refused.push(job.id),
+      newId: () => `v${++n}`,
+      now: () => new Date("2026-12-05T10:00:00Z"),
+      wait: async () => {
+        // Read once a wait has passed.
+        for (const id of sent) states.set(id, "recorded");
+      },
+    });
+    return { q, sent, read, refused, setFail: (f: unknown[]) => (fail = f) };
+  };
+
+  it("sends in the order said, then tells each once read", async () => {
+    const d = deps();
+    d.q.add(new Blob(["a"]), "web /stock", 3);
+    d.q.add(new Blob(["b"]), "web /stock", 4);
+    await d.q.pump();
+    await d.q.follow();
+    expect(d.sent).toEqual(["v1", "v2"]);
+    expect(d.read.map((c) => c.id).sort()).toEqual(["v1", "v2"]);
+    expect(d.q.waiting.length).toBe(0);
+    expect(d.q.reading).toBe(0);
+  });
+
+  it("tries again when the line drops, and gives up on a refusal", async () => {
+    const d = deps();
+    d.setFail([new TypeError("Failed to fetch"), Object.assign(new Error("Too long"), { status: 413 })]);
+    d.q.add(new Blob(["a"]), "web /stock", 3);
+    d.q.add(new Blob(["b"]), "web /stock", 4);
+    await d.q.pump();
+    expect(d.refused).toEqual(["v1"]);
+    expect(d.sent).toEqual(["v2"]);
+  });
+
+  it("knows which refusals are for good", () => {
+    expect(refusedForGood({ status: 413 })).toBe(true);
+    expect(refusedForGood({ status: 429 })).toBe(false);
+    expect(refusedForGood({ status: 502 })).toBe(false);
+    expect(refusedForGood(new TypeError("Failed to fetch"))).toBe(false);
+  });
+});
