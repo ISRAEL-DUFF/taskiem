@@ -223,8 +223,10 @@ func (s *Server) getPaymentReceipt(w http.ResponseWriter, r *http.Request) {
 	}
 	// An owner's own payment has no link to send: it is theirs alone, and
 	// the link would answer nothing (the public receipt never reads one).
+	// On You every payment is the person's own, sent from their own
+	// money: it has its link (the person paid is sent it).
 	url := ""
-	if !x.Personal {
+	if !x.Personal || p.you {
 		url = s.receiptURL(p.TenantID, id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"receipt": rc, "url": url})
@@ -263,8 +265,13 @@ func (s *Server) publicPayReceipt(w http.ResponseWriter, r *http.Request) {
 	}
 	var rc receiptView
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		var err error
-		rc, _, err = s.paidReceiptTx(r.Context(), tx, tenant, id, false)
+		// A person's own payment from their money space has a link (to the
+		// person they paid); an owner's own from a business never does.
+		space, err := isMoneySpaceTx(r.Context(), tx, tenant)
+		if err != nil {
+			return err
+		}
+		rc, _, err = s.paidReceiptTx(r.Context(), tx, tenant, id, space)
 		return err
 	})
 	var pr payRefused

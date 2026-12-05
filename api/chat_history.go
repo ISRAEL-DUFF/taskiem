@@ -706,7 +706,13 @@ func (s *Server) taskiemRun(ctx context.Context, p *Principal, msg whatsapp.Inbo
 	ctx = context.WithValue(ctx, webLiveKey{}, live)
 	s.settleMenus(ctx, p, msg)
 	c := &chat{ch: &webChannel{s: s, tenant: p.TenantID}, addr: webAddr(p.UserID), in: msg, upload: upload}
-	err := s.converse(ctx, c, p.UserID)
+	var err error
+	if p.you {
+		// The Taskiem chat on You, in the person's money space (you_chat.go).
+		err = s.converseYou(ctx, c, p)
+	} else {
+		err = s.converse(ctx, c, p.UserID)
+	}
 	clear(upload) // the file is not kept
 	if err != nil {
 		return nil, err

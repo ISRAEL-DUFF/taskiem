@@ -1,0 +1,443 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/secrets"
+)
+
+// Paying on You (docs/spec/personal-money.md §5 Send and Bills, §6;
+// phase 2): the business's payment and purchase handlers mounted under
+// /v1/me/, each run as the owner of the person's money space (asYou), so
+// /v1/me/payments is always the person's own money, from their own
+// session or a business one, and a business's /v1/payments stays the
+// business's.
+//
+//   - One owner, no approvals: any account number may be paid after the
+//     bank names it; the person's own saved things (Mine) and Smartos are
+//     the payees; no owner's OK, no staff limits (confirmCheckTx asks
+//     none of an owner).
+//   - What holds: the wallet's tier (TIER_1: ₦50,000 a payment and a
+//     day), the PIN's caps (₦100,000 a payment and ₦200,000 a day across
+//     You and every business), the fingerprint's (₦500,000), and the
+//     person's own daily limit, counting withdrawals, payments and bills
+//     together (youSpentTodayTx), checked as it is prepared and again as
+//     it is confirmed, under the money space's payments lock, which a
+//     withdrawal takes too.
+//   - A payment or a purchase may carry its request's key
+//     (Idempotency-Key): asked again with it, the payment it made is the
+//     answer (200); asked with another request, 409 key_reused. A confirm
+//     asked again of a payment the person already confirmed answers it as
+//     it stands (200), with nothing sent again.
+//   - Confirming needs a proved device (refuseUnproved), as every money
+//     move on You does.
+//   - A rider, a staff member or an order's refund are a business's: 400
+//     payee on You. Nobody is told in a chat of theirs (there is no staff
+//     or rider); Send them a receipt and Share are the person's.
+
+// isMoneySpace says whether tenant is a person's money space.
+func (s *Server) isMoneySpace(ctx context.Context, tenant uuid.UUID) (bool, error) {
+	var yes bool
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		var err error
+		yes, err = isMoneySpaceTx(ctx, tx, tenant)
+		return err
+	})
+	return yes, err
+}
+
+// isMoneySpaceTx says whether tenant (in the transaction's scope) is a
+// person's money space.
+func isMoneySpaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
+	var yes bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1 AND kind = 'personal')`, tenant).Scan(&yes)
+	return yes, err
+}
+
+// youPayFitsTx refuses, in a person's money space, a payment or purchase
+// over the wallet's tier or the person's own daily limit, given what left
+// today; nil in a business. x is not counted in today's (it is not
+// confirmed yet).
+func youPayFitsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) error {
+	var own *int64
+	var tier *string
+	err := tx.QueryRow(ctx, `SELECT m.pay_limit_kobo, r.tier FROM money_spaces m LEFT JOIN receive_money r ON r.tenant_id = m.tenant_id WHERE m.tenant_id = $1`, tenant).
+		Scan(&own, &tier)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	today, err := youSpentTodayTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return youLimitsFit(x.AmountKobo, today, deref(tier), own, x.Route == "wallet")
+}
+
+func (s *Server) youPayRoutes(r chi.Router) {
+	// Every route but the list needs the wallet: before it, 409 no_wallet.
+	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYou(false, s.youWalletOpen(h)) }
+	confirm := func(h http.HandlerFunc) http.HandlerFunc { return y(s.youConfirmOnce(h)) }
+	r.Get("/me/payments", s.asYou(false, s.listPayments))
+	r.Get("/me/payments/banks", y(s.listPayBanks))
+	r.Get("/me/payments/balance", y(s.getPayBalance))
+	r.Post("/me/payments/name-check", y(s.payNameCheck))
+	r.Post("/me/payments/read", y(s.readPayment))
+	r.Post("/me/payments", y(s.createYouPayment))
+	r.Get("/me/payments/{id}", y(s.getPayment))
+	r.Post("/me/payments/{id}/confirm", confirm(s.confirmPayment))
+	r.Post("/me/payments/{id}/fingerprint", confirm(s.fingerprintChallenge))
+	r.Post("/me/payments/{id}/fingerprint/confirm", confirm(s.confirmPaymentFingerprint))
+	r.Post("/me/payments/{id}/cancel", y(s.cancelPayment))
+	r.Post("/me/payments/{id}/again", y(s.payAgain))
+	r.Get("/me/payments/{id}/choices", y(s.paymentChoices))
+	r.Post("/me/payments/{id}/change", y(s.changePaymentPart))
+	r.Get("/me/payments/{id}/receipt", y(s.getPaymentReceipt))
+	r.Get("/me/payments/{id}/receipt/pdf", y(s.getPaymentReceiptPDF))
+	r.Post("/me/payments/{id}/share", y(s.sharePaymentReceipt))
+	r.Get("/me/bills/billers", y(s.listBillBillers))
+	r.Get("/me/bills/billers/{id}/products", y(s.listBillProducts))
+	r.Post("/me/bills/validate", y(s.validateBillCustomer))
+	r.Post("/me/bills/purchases", y(s.createYouBill))
+}
+
+// youWalletOpen refuses a route on You that pays before the person's
+// wallet is open (409 no_wallet): their money space may be there for the
+// Taskiem chat or Smartos alone.
+func (s *Server) youWalletOpen(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var open bool
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1 AND wallet_id IS NOT NULL)`, principalFrom(r.Context()).TenantID).Scan(&open)
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !open {
+			s.payFail(w, r, errNoWallet)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// youConfirmOnce holds a confirm on You to a proved device, and answers a
+// confirm asked again of a payment the person already confirmed (and
+// whose run has their OK) with the payment as it stands (200), nothing
+// sent again.
+func (s *Server) youConfirmOnce(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.refuseUnproved(w, r) {
+			return
+		}
+		id, err := uuid.Parse(chi.URLParam(r, "id"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		p := principalFrom(r.Context())
+		var x payment
+		done := false
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			var err error
+			if x, err = scanPayment(tx.QueryRow(r.Context(), `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id)); err != nil {
+				return err
+			}
+			if x.Status == "prepared" || x.ConfirmedBy == nil || *x.ConfirmedBy != p.Actor() {
+				return nil
+			}
+			awaits, err := awaitsPayerTx(r.Context(), tx, x, p)
+			done = !awaits
+			return err
+		}); err != nil {
+			s.payFail(w, r, err)
+			return
+		}
+		if done {
+			writeJSON(w, http.StatusOK, map[string]any{"payment": x, "already": true})
+			return
+		}
+		h(w, r)
+	}
+}
+
+// youRequestSum is what a request asked, as its key keeps it: the body's
+// fields, in order.
+func youRequestSum(v any) string {
+	raw, _ := json.Marshal(v)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// youRequestKey is the request's Idempotency-Key, "" without one; false
+// once it answered a key too long.
+func (s *Server) youRequestKey(w http.ResponseWriter, r *http.Request) (string, bool) {
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(key) > 80 {
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "key_too_long", "The payment's key (Idempotency-Key) is longer than 80 characters."))
+		return "", false
+	}
+	return key, true
+}
+
+// keyedPaymentTx is the payment a request's key made, if any.
+func keyedPaymentTx(ctx context.Context, tx pgx.Tx, key string) (*payment, string, error) {
+	var id uuid.UUID
+	var sum string
+	err := tx.QueryRow(ctx, `SELECT id, request_sum FROM payments WHERE request_key = $1`, key).Scan(&id, &sum)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id))
+	return &x, sum, err
+}
+
+// youKeyedAnswer answers a request whose key made payment x: 200 with it
+// when the request is the same, else 409 key_reused saying what it was.
+func (s *Server) youKeyedAnswer(w http.ResponseWriter, r *http.Request, x *payment, sum, asked string) {
+	if sum != asked {
+		s.payFail(w, r, refusePay(http.StatusConflict, "key_reused", fmt.Sprintf("That key was used for %s to %s: for another payment, start a new one.",
+			invoicing.Naira(x.AmountKobo), payeeWords(*x))))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"payment": x})
+}
+
+// youPrepareOnce prepares a payment or purchase on You once per key: the
+// key looked up first (asked again: the payment it made, or key_reused);
+// a payment prepared meanwhile under the same key by another request
+// wins, and this one's is let go.
+func (s *Server) youPrepareOnce(w http.ResponseWriter, r *http.Request, key, sum string, prepare func() (payment, error), audit map[string]any) {
+	ctx := r.Context()
+	if key != "" {
+		var have *payment
+		var was string
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			var err error
+			have, was, err = keyedPaymentTx(ctx, tx, key)
+			return err
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if have != nil {
+			s.youKeyedAnswer(w, r, have, was, sum)
+			return
+		}
+	}
+	x, err := prepare()
+	if err != nil {
+		s.payFail(w, r, err)
+		return
+	}
+	var won *payment
+	var wonSum string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if key != "" {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "pay-request:"+principalFrom(ctx).TenantID.String()+":"+key); err != nil {
+				return err
+			}
+			var err error
+			if won, wonSum, err = keyedPaymentTx(ctx, tx, key); err != nil {
+				return err
+			}
+			if won != nil {
+				_, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', reason = 'Asked for twice: the first is kept.', finished_at = now() WHERE id = $1 AND status = 'prepared'`, x.ID)
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE payments SET request_key = $2, request_sum = $3 WHERE id = $1`, x.ID, key, sum); err != nil {
+				return err
+			}
+		}
+		audit["amount_kobo"], audit["purpose"] = x.AmountKobo, x.Purpose
+		return auditTx(r, tx, "payment.prepare", x.ID.String(), audit)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if won != nil {
+		s.youKeyedAnswer(w, r, won, wonSum, sum)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"payment": x})
+}
+
+// youPayBody is POST /v1/me/payments's body: a payment as the business's
+// (payIn), to a saved thing of the person's (saved_id or payee, Mine) or
+// an account number and bank; never a rider, a staff member or an order.
+type youPayBody struct {
+	payIn
+	RiderID        *uuid.UUID `json:"rider_id"`
+	StaffID        *uuid.UUID `json:"staff_id"`
+	OrderReference string     `json:"order_reference"`
+}
+
+// createYouPayment is POST /v1/me/payments: a payment prepared from the
+// person's wallet, once per Idempotency-Key. Its diary line goes to their
+// Taskiem chat on You unless where says none ("").
+func (s *Server) createYouPayment(w http.ResponseWriter, r *http.Request) {
+	var in youPayBody
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.RiderID != nil || in.StaffID != nil || in.OrderReference != "" {
+		s.payFail(w, r, errYouPayee)
+		return
+	}
+	key, ok := s.youRequestKey(w, r)
+	if !ok {
+		return
+	}
+	p := principalFrom(r.Context())
+	pi := in.payIn
+	pi.Mine = pi.Mine || pi.AccountNumber == ""
+	s.youPrepareOnce(w, r, key, youRequestSum(pi), func() (payment, error) {
+		return s.preparePayment(r.Context(), p.TenantID, p.UserID, true, pi, p.Actor())
+	}, map[string]any{"payee": pi.Payee, "personal": pi.Mine, "via": "you"})
+}
+
+// errYouPayee: a business's payee asked for on You.
+var errYouPayee = refusePay(http.StatusBadRequest, "payee", "On You, pay one of your saved things or an account number.")
+
+// createYouBill is POST /v1/me/bills/purchases: a purchase prepared from
+// the person's wallet, once per Idempotency-Key; @names are their own
+// saved things.
+func (s *Server) createYouBill(w http.ResponseWriter, r *http.Request) {
+	var in billIn
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	key, ok := s.youRequestKey(w, r)
+	if !ok {
+		return
+	}
+	p := principalFrom(r.Context())
+	s.youPrepareOnce(w, r, key, youRequestSum(in), func() (payment, error) {
+		return s.prepareBill(r.Context(), p.TenantID, p.UserID, in, p.Actor())
+	}, map[string]any{"kind": "bill", "category": in.Category, "via": "you"})
+}
+
+// youPayFailedWordsTx, in a person's money space, writes why payment id
+// failed in their words when its run's payment step said (iswallet's
+// LIMIT_EXCEEDED: the wallet's limit for today; INSUFFICIENT_FUNDS); a
+// business's payments are left as they were.
+func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UUID) error {
+	if space, err := isMoneySpaceTx(ctx, tx, tenant); err != nil || !space {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT payload FROM run_events WHERE run_id = $1 AND type = 'StepFailed'
+		AND step_id IN ('pay', 'pay_wallet', 'pay_bank_after', 'pay_bill') ORDER BY seq`, run)
+	if err != nil {
+		return err
+	}
+	payloads, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return err
+	}
+	words := ""
+	for _, raw := range payloads {
+		var p struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		switch {
+		case strings.Contains(p.Error.Message, "LIMIT_EXCEEDED"):
+			words = "Your wallet's limit for today is reached: nothing left your wallet."
+		case strings.Contains(p.Error.Message, "INSUFFICIENT_FUNDS"):
+			words = "Your wallet does not hold enough for it and the bank's fee: nothing left your wallet."
+		}
+	}
+	if words == "" {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE payments SET reason = $2 WHERE id = $1 AND reason IS NULL`, id, words)
+	return err
+}
+
+// walletPaidIn writes the money-log line of a Taskiem wallet paid wallet
+// to wallet by payment id of tenant's, in the money log of the tenant that
+// holds it (a business's or a person's money space): money in, from the
+// payer by name, once. The person paid is then told as for any money in
+// (TellMoneyIn). A failure is logged: the payer's side is recorded.
+func (s *Server) walletPaidIn(ctx context.Context, tenant, id uuid.UUID) {
+	var x payment
+	var payer string
+	var to *uuid.UUID
+	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		var err error
+		if x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id)); err != nil {
+			return err
+		}
+		if x.Status != "paid" || x.Route != "wallet" || x.toWallet == nil {
+			return nil
+		}
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&payer); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT taskiem_wallet_tenant($1)`, *x.toWallet).Scan(&to)
+	}); err != nil {
+		s.Logger.Warn("payments: the wallet paid, its own line", "payment", id, "err", err)
+		return
+	}
+	if to == nil {
+		return
+	}
+	ref := "transfer:" + id.String()
+	if x.payoutRef != nil && *x.payoutRef != "" {
+		ref = "transfer:" + *x.payoutRef
+	}
+	amount := x.AmountKobo
+	e := moneylog.Entry{Channel: "iswallet/" + secrets.PlatformName, Direction: "in", Kind: "account_credit", AmountKobo: &amount, Status: "settled",
+		Reference: ref, Source: "step", PayerName: payer, OccurredAt: x.FinishedAt, Description: "From " + payer + ", Taskiem wallet to Taskiem wallet"}
+	if err := s.tenantTx(ctx, *to, func(tx pgx.Tx) error {
+		_, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
+		return err
+	}); err != nil {
+		s.Logger.Warn("payments: the wallet paid, its own line", "payment", id, "err", err)
+	}
+}
+
+// youPaymentOf reports whether payment id is one of the person's money
+// space's; 404 (answered) when it is not, or they have none.
+func (s *Server) youPaymentOf(w http.ResponseWriter, r *http.Request, person, id uuid.UUID) bool {
+	space, err := s.moneySpaceOf(r.Context(), person)
+	if err != nil {
+		s.fail(w, r, err)
+		return false
+	}
+	found := false
+	if space != uuid.Nil {
+		if err := s.tenantTx(r.Context(), space, func(tx pgx.Tx) error {
+			return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM payments WHERE id = $1 AND tenant_id = $2)`, id, space).Scan(&found)
+		}); err != nil {
+			s.fail(w, r, err)
+			return false
+		}
+	}
+	if !found {
+		writeErr(w, http.StatusNotFound, "not found")
+	}
+	return found
+}

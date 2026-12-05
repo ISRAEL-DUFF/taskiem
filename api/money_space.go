@@ -129,7 +129,7 @@ func youPrincipal(p *Principal, space uuid.UUID) *Principal {
 		perms[x] = true
 	}
 	return &Principal{TenantID: space, UserID: p.UserID, Roles: []string{"owner"}, Permissions: perms, AuthMethod: p.AuthMethod,
-		SignedInAt: p.SignedInAt, Device: p.Device, viaCookie: p.viaCookie}
+		SignedInAt: p.SignedInAt, Device: p.Device, viaCookie: p.viaCookie, you: true}
 }
 
 // errNoWallet is a route on You that needs the person's wallet, before it

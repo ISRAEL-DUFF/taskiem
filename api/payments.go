@@ -533,11 +533,26 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 	default:
 		return payment{}, refusePay(http.StatusBadRequest, "from", "That is not where a payment starts.")
 	}
+	// A person's money space pays their own saved things (Mine) and
+	// account numbers, never a business's rider, staff or order.
+	space, err := s.isMoneySpace(ctx, tenant)
+	if err != nil {
+		return payment{}, err
+	}
+	if space {
+		if in.RiderID != nil || in.StaffID != nil || in.OrderReference != "" {
+			return payment{}, errYouPayee
+		}
+		in.Mine = in.Mine || in.AccountNumber == ""
+	}
 	rl, err := s.payRail(ctx, tenant)
 	if err != nil {
 		return payment{}, err
 	}
 	if rl == nil {
+		if space {
+			return payment{}, errNoWallet
+		}
 		return payment{}, refusePay(http.StatusConflict, "no_provider", "Connect a payments account first: people are paid from it.")
 	}
 	payee, err := s.payeeOf(ctx, tenant, person, owner, in)
@@ -667,6 +682,10 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 				// only when the last payment went through the same one.
 				changed = fmt.Sprint(was) != payee.bank.AccountNumber || lastProvider == rl.Channel() && lastCode != code
 			}
+		}
+		// On You, over the wallet's tier or the person's own day: said now.
+		if err := youPayFitsTx(ctx, tx, tenant, payment{AmountKobo: in.AmountKobo, Route: route}); err != nil {
+			return err
 		}
 		sealed, err := s.Store.PII.SealTx(ctx, tx, tenant, "account_number", payee.bank.AccountNumber)
 		if err != nil {
@@ -1208,6 +1227,15 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 			needs = append(needs, "first")
 		}
 	}
+	// A person's own money space (money_space.go): one owner, no OK to
+	// ask; its wallet's tier and the person's own daily limit hold, with
+	// what left by withdrawals and bills today (under the lock above when
+	// claimed; a withdrawal takes it too).
+	if owner {
+		if err := youPayFitsTx(ctx, tx, p.TenantID, x); err != nil {
+			return x, "", err
+		}
+	}
 	need := strings.Join(needs, ",")
 	if claim {
 		x.Status = "sending"
@@ -1739,7 +1767,10 @@ func (o *payOps) Check(ctx context.Context, tenant, run, id uuid.UUID, in paycon
 				ok = ok || d.User == *x.ConfirmedBy && d.Behalf == nil
 			case d.Behalf == nil && d.User != *x.ConfirmedBy:
 				var owner bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id::text = $2 AND role = 'owner')`, tenant, d.User).Scan(&owner); err != nil {
+				// An owner of the business, or the person whose money space it
+				// is (money_space.go: it has no memberships).
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id::text = $2 AND role = 'owner')
+					OR EXISTS (SELECT 1 FROM money_spaces WHERE tenant_id = $1 AND user_id::text = $2)`, tenant, d.User).Scan(&owner); err != nil {
 					return err
 				}
 				ok = ok || owner
@@ -1789,6 +1820,13 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 			return err
 		}
 		out = map[string]any{"payment_id": id.String(), "status": now}
+		// On You, why one failed in the person's words (the wallet's limit
+		// for today, its balance), from how its run's payment failed.
+		if now == "failed" && reason == "" {
+			if err := youPayFailedWordsTx(ctx, tx, tenant, id, run); err != nil {
+				return err
+			}
+		}
 		// The fee as its own line of the money log (bank charges), and the
 		// person paid told in their chat (Settled 4, 6).
 		if err := o.s.afterPaymentTx(ctx, tx, tenant, id); err != nil {
@@ -1812,6 +1850,10 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 		// Told in the chat it was prepared from, with its end (once).
 		return chatPayResultTx(ctx, tx, tenant, id)
 	})
+	if err == nil && out["status"] == "paid" && route == "wallet" {
+		// Taskiem wallet to Taskiem wallet: the wallet paid has its own line.
+		o.s.walletPaidIn(ctx, tenant, id)
+	}
 	if err == nil && refunded != "" && o.s.Orders != nil {
 		// The customer told, as Mark refunded tells them.
 		if e := o.s.Orders.TellRefunded(ctx, tenant, refunded, refundKobo); e != nil && o.s.Logger != nil {

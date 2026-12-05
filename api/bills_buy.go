@@ -404,6 +404,12 @@ func (s *Server) billPayeeOf(ctx context.Context, tenant, person uuid.UUID, in b
 		return billPayee{number: number, title: title, smart: in.smart}, nil
 	}
 	o := savedOwner{tenant: tenant, by: person}
+	if space, err := s.isMoneySpace(ctx, tenant); err != nil {
+		return billPayee{}, err
+	} else if space {
+		// On You, the person's own saved things (Mine).
+		o = savedOwner{person: person, by: person}
+	}
 	var out billPayee
 	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
 		where, who := ownerWhere(o)
@@ -708,6 +714,10 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 	}
 	var x payment
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		// On You, over the wallet's tier or the person's own day: said now.
+		if err := youPayFitsTx(ctx, tx, tenant, payment{AmountKobo: amount, Route: "bank"}); err != nil {
+			return err
+		}
 		sealed, err := s.Store.PII.SealTx(ctx, tx, tenant, "account_number", who.number)
 		if err != nil {
 			return err

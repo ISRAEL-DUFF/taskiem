@@ -9752,6 +9752,35 @@
     "wa.bill.prepared_to": {
       "text": "Ọ dịla njikere ịzụta {what} maka {biller} {number}.",
       "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Nke ahụ bụ maka azụmahịa. Pịa Start something ka ị nwee otu.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: {link}",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Ihe ị zụrụ dị n'okpuru Orders, na You: nke ọ bụla na-ekwu ebe ọ ruru.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Buru ụzọ mepee obere akpa ego Taskiem gị: Wallet, na You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Nọmba akaụntụ obere akpa ego gị adịbeghị njikere: mepee Wallet, na You, pịa Finish.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Nọmba akaụntụ obere akpa ego Taskiem gị:\nNọmba akaụntụ: {account}\nỤlọ akụ: {bank}\nAha akaụntụ: {name}\nOnye ọ bụla nwere ike iziga gị ego n'ime ya.",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
     }
   }
 }

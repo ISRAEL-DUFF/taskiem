@@ -9754,6 +9754,35 @@
     "wa.bill.prepared_to": {
       "text": "Ó ti ṣetán láti ra {what} fún {biller} {number}.",
       "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Ti iṣẹ́ òwò ni ìyẹn. Ẹ tẹ Start something láti ní ọ̀kan.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: {link}",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Àwọn ọjà tí ẹ béèrè wà lábẹ́ Orders, ní You: ọ̀kọ̀ọ̀kan sọ ibi tó dé.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Ẹ kọ́kọ́ ṣí àpò owó Taskiem yín: Wallet, ní You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Nọ́mbà àkáǹtì àpò owó yín kò tíì ṣetán: ẹ ṣí Wallet, ní You, kí ẹ tẹ Finish.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Nọ́mbà àkáǹtì àpò owó Taskiem yín:\nNọ́mbà àkáǹtì: {account}\nBáńkì: {bank}\nOrúkọ àkáǹtì: {name}\nẸnikẹ́ni lè fi owó ránṣẹ́ sí yín sínú rẹ̀.",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
     }
   }
 }

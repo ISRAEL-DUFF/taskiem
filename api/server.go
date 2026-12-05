@@ -575,6 +575,10 @@ func (s *Server) Handler() http.Handler {
 			// Money on You: the person's own wallet, its money log, statement
 			// and daily limit, in their money space (you_wallet.go).
 			s.youMoneyRoutes(r)
+			// Paying and bills on You, and You's own Taskiem chat
+			// (you_pay.go, you_chat.go).
+			s.youPayRoutes(r)
+			s.youChatRoutes(r)
 			r.Delete("/me/whatsapp/pin", s.removeWhatsAppPin)
 			r.Get("/me/telegram", s.getTelegram)
 			r.Post("/me/telegram", s.startTelegramLink)

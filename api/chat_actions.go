@@ -612,6 +612,10 @@ func chatTopicNamed(word string) (chatTopic, bool) {
 
 // mayAct reports whether the person may use an action here.
 func (s *Server) mayAct(c *chat, on areas.State, a chatAction) bool {
+	if c.p != nil && c.p.you {
+		// On You, paying and the person's own saved things only.
+		return slices.Contains(youActions, a.ID) && (a.may == nil || a.may(s, c, on))
+	}
 	return c.p != nil && (a.may == nil || a.may(s, c, on))
 }
 

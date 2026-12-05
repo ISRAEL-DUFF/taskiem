@@ -9753,6 +9753,35 @@
     "wa.bill.prepared_to": {
       "text": "A shirye don sayen {what} ga {biller} {number}.",
       "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Wannan na kasuwanci ne. Ku danna Start something don ku samu ɗaya.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: {link}",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Ku fara buɗe walat ɗin ku na Taskiem: Wallet, a You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Lambar asusun walat ɗin ku ba ta shirya ba tukuna: ku buɗe Wallet, a You, ku danna Finish.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Lambar asusun walat ɗin ku na Taskiem:\nLambar asusu: {account}\nBanki: {bank}\nSunan asusu: {name}\nKowa zai iya aiko muku da kuɗi a ciki.",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
     }
   }
 }

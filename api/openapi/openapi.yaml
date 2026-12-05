@@ -33630,7 +33630,7 @@ paths:
       tags:
       - Account
       summary: A passkey challenge to confirm a step-up on You
-      description: 'For `operation` you.withdraw (the default), you.bank_account (a change to Your bank account) or you.pay_limit (a higher daily limit), bound to the person. 400 `operation`; 409 `no_passkey` without one; 429 `slow_down`.'
+      description: 'For `operation` you.withdraw (the default), you.bank_account (a change to Your bank account) or you.pay_limit (a higher daily limit), bound to the person; or money.pay with `target` payment:<id>, a payment or purchase from the person''s wallet (POST /v1/me/payments/{id}/confirm takes the passkey). 400 `operation`, `target`; 404 for a payment not the person''s; 409 `no_passkey` without one; 429 `slow_down`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33646,7 +33646,10 @@ paths:
               properties:
                 operation:
                   type: string
-                  enum: [you.withdraw, you.bank_account, you.pay_limit]
+                  enum: [you.withdraw, you.bank_account, you.pay_limit, money.pay]
+                target:
+                  type: string
+                  description: For money.pay, payment:<id>
       responses:
         '200':
           description: The challenge
@@ -33663,7 +33666,7 @@ paths:
       tags:
       - Account
       summary: Withdraw from your wallet to your bank account
-      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it), and not within 24 hours of a change to it. Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with neither, 403 `step_up` with `methods` and `pin_limit_kobo`. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s and is looked up first: asking again with it answers the withdrawal it made (200), with its own amount and bank account, without the limits or the PIN again; another amount with it is refused (409 `key_reused`). How it ends is pushed to the person once, and GET /v1/me/wallet/withdrawals/{run} follows it. Refusals (`code`): 400 `amount`, `pin_or_passkey`, `key_too_long`; 403 `step_up`, `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`, `passkey_wrong`; 409 `no_wallet`, `no_number`, `no_bank_account`, `bank_account_unchecked` (saved, but not named by the bank), `bank_account_new` (changed less than 24 hours ago), `bank_account_changed` (it changed while this was asked), `not_enough` (the balance; the bank''s fee comes on top), `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own), `key_reused`, `wallet_closed`; 423 `on_hold`; 401 second_proof_required on a new device.'
+      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it), and not within 24 hours of a change to it. Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day), the fingerprint (₦500,000 a time; `fingerprint`, from a challenge asked first) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with none, 403 `step_up` with `methods` (`pin`, `passkey`, `fingerprint` for a person with a phone that has it on), `pin_limit_kobo` and `fingerprint_limit_kobo`. The day''s limits count withdrawals, payments and bills from the wallet together. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s and is looked up first: asking again with it answers the withdrawal it made (200), with its own amount and bank account, without the limits or the PIN again; another amount with it is refused (409 `key_reused`). How it ends is pushed to the person once, and GET /v1/me/wallet/withdrawals/{run} follows it. Refusals (`code`): 400 `amount`, `pin_or_passkey`, `key_too_long`, `fingerprint`; 403 `step_up`, `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`, `passkey_wrong`, `fingerprint_limit`, `fingerprint_expired`, `fingerprint_wrong`; 409 `no_wallet`, `no_number`, `no_bank_account`, `bank_account_unchecked` (saved, but not named by the bank), `bank_account_new` (changed less than 24 hours ago), `bank_account_changed` (it changed while this was asked), `not_enough` (the balance; the bank''s fee comes on top), `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own), `key_reused`, `wallet_closed`; 423 `on_hold`; 401 second_proof_required on a new device.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33697,6 +33700,20 @@ paths:
                   type: object
                   additionalProperties: true
                   description: A passkey assertion for a challenge asked for you.withdraw
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  description: 'The phone''s signature of the challenge POST /v1/me/wallet/withdraw/fingerprint gave for this withdrawal (the same Idempotency-Key and amount), within the fingerprint''s caps: ₦500,000 a time and ₦1,000,000 a day, counted with its payments in every business (403 `fingerprint_limit`). 403 `fingerprint_expired` for a challenge not this withdrawal''s (or used, or old), `fingerprint_wrong` for a signature that does not check; 400 `fingerprint` for one missing a part.'
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
+                      description: Base64 DER ECDSA (P-256, SHA-256) of the challenge, by the phone's key
       responses:
         '201':
           description: The withdrawal, started
@@ -33710,6 +33727,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/YouWithdrawal'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/wallet/withdraw/fingerprint:
+    post:
+      operationId: youWithdrawFingerprint
+      tags:
+      - Account
+      summary: A fingerprint challenge for one withdrawal
+      description: 'With the withdrawal''s own Idempotency-Key (needed: 400 `key_needed`), when the fingerprint may confirm that amount (₦500,000 a time, ₦1,000,000 a day across You and every business: 403 `fingerprint_limit`): the words for that phone''s key to sign, good once for two minutes, for that withdrawal and amount only; then POST /v1/me/wallet/withdraw with the same key and `fingerprint`. 403 `no_fingerprint` for a key that is not the person''s; 400 `amount`, `key_too_long`; 409 `no_wallet`; 401 second_proof_required on a new device.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo, key_id]
+              properties:
+                amount_kobo:
+                  type: integer
+                  format: int64
+                key_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The words to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                  expires_in:
+                    type: integer
+                  limit_kobo:
+                    type: integer
+                    format: int64
+                    description: What the fingerprint may still confirm in one withdrawal now
         default:
           $ref: '#/components/responses/Error'
   /v1/me/wallet/withdrawals/{run}:
@@ -33967,6 +34038,1275 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/YouPayLimit'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments:
+    get:
+      operationId: youListPayments
+      tags:
+      - Payments
+      summary: Payments to people, the newest first
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Before the wallet, an empty list. Each payment prepared, sent or ended (P1, docs/spec/chat-pay-people.md), the account masked; `status` narrows them.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payments]
+                properties:
+                  payments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: youCreatePayment
+      tags:
+      - Payments
+      summary: Prepare a payment
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. To one of the person''s own saved things (`saved_id`, `payee`: Mine, whatever `mine` says) or an account number and bank (its name checked by the bank); a Smarto''s part as said, or its main one. `rider_id`, `staff_id` and `order_reference` are a business''s: 400 `payee`. With an Idempotency-Key the payment it made is the answer to the same request again (200); another request with it is refused (409 `key_reused`). Over the wallet''s tier (TIER_1: ₦50,000 a payment and, by bank, a day) 409 `tier_limit`; over the person''s own daily limit (withdrawals, payments and bills together) 409 `over_daily_limit`. Its diary line goes to the person''s Taskiem chat on You. A payment to one of the business''s saved bank accounts (`saved_id`, or `payee` by its name), or for an owner their own (`mine`), with what it is for. Nothing is sent: it is confirmed with a passkey. It says a first payment to the account, an account changed since it was last paid, and the same payment again in the last day (`again`). 409 `no_provider` with no payments account; `bank_unknown` when the account pays to no bank of that name.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                saved_id:
+                  type: string
+                  format: uuid
+                payee:
+                  type: string
+                payee_words:
+                  type: string
+                  description: What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to take the account it means; its main account otherwise. 409 `which_account` when several fit and none is said.
+                staff_id:
+                  type: string
+                  format: uuid
+                  description: A staff member, paid to the saved account linked to them (payments outside payroll). 409 `no_bank` when none is linked.
+                rider_id:
+                  type: string
+                  format: uuid
+                  description: One of the business's riders, paid to the account kept for their payouts. 409 `no_bank` when none is kept.
+                account_number:
+                  type: string
+                  description: An account not saved (pay.account), with bank_name; its name is checked with the bank as it is prepared. 409 `name_not_checked` when the bank did not say it.
+                bank_name:
+                  type: string
+                mine:
+                  type: boolean
+                amount_kobo:
+                  type: integer
+                  minimum: 100
+                purpose:
+                  type: string
+                  enum: [bill, wages, delivery, refund, stock, other]
+                purpose_note:
+                  type: string
+                  maxLength: 80
+                note:
+                  type: string
+                  maxLength: 100
+                from:
+                  type: string
+                  enum: [tools, chat, message, card, workflow]
+                tell_payee:
+                  type: boolean
+                  description: 'Tell the person paid in their chat once the bank confirms (a rider, a staff member; not for wages, an owner''s own account or refunds). On by default.'
+                send_receipt:
+                  type: boolean
+                  description: A receipt to send the person paid, for one not on Taskiem.
+                order_reference:
+                  type: string
+                  description: 'An order whose refund this pays back to its customer (Pay it back; needs storefront.manage): it is a refund, no more than the order owes (400 `over_owed`), one on its way or paid at a time (409 `refund_on_its_way`), the order waiting for a refund (409 `not_owed`); once paid, the order is refunded and its customer told.'
+                where:
+                  type: string
+                  description: 'The chat it was paid from, for its diary line: `taskiem` (the person''s own Taskiem chat) or a linked business''s link id. 400 `where` for a chat that is not theirs.'
+      responses:
+        '201':
+          description: Prepared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        '200':
+          description: The same request again, what its key made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}:
+    get:
+      operationId: youGetPayment
+      tags:
+      - Payments
+      summary: One payment
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. '
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/confirm:
+    post:
+      operationId: youConfirmPayment
+      tags:
+      - Payments
+      summary: Send a prepared payment, with a passkey or the person's PIN
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. No owner''s OK is ever asked: the person is the owner of their money. The PIN''s caps are shared with every business of the person''s; the wallet''s tier and the person''s own daily limit are checked again under the money space''s lock (409 `tier_limit`, `over_daily_limit`). Asked again of a payment the person already confirmed: 200 with it as it stands (`already`), nothing sent again. 401 second_proof_required on a device not proved. A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'': five wrong in 15 minutes lock it for 15 minutes) and `pin_locked`. With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment; when it cannot, `pin_why` says why (`no_pin`, `pin_locked`, `pin_limit`, `pin_passkey_only`) with `pin_words`, its words, so the app can say why the passkey is asked for. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                passkey:
+                  type: object
+                totp:
+                  type: string
+                pin:
+                  type: string
+                  description: The person's six-digit PIN, typed in the app's own pad (never sent in a message)
+                again:
+                  type: boolean
+                tell_payee:
+                  type: boolean
+                  description: The sheet's Tell them in the chat, as it is confirmed
+                send_receipt:
+                  type: boolean
+                  description: The sheet's Send them a receipt, as it is confirmed
+      responses:
+        '200':
+          description: Confirmed already by the person, as it stands; nothing sent again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment, already]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+                  already:
+                    type: boolean
+        '202':
+          description: Sent, or waiting for the owner's OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/fingerprint:
+    post:
+      operationId: youFingerprintChallenge
+      tags:
+      - Payments
+      summary: The words for this phone's fingerprint key to sign, to send a payment
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. 401 second_proof_required on a device not proved. Paying with the fingerprint (docs/spec/fingerprint-key.md): when the fingerprint may confirm this payment, a challenge bound to it and to `key_id` (one of the person''s keys, GET /v1/me/fingerprint), good once for two minutes, with `limit_kobo` (what the fingerprint may still pay in one payment now). The fingerprint pays at most ₦500,000 a payment and ₦1,000,000 a day across the person''s fingerprint-confirmed payments in every business (Lagos''s day), the role''s own limits too; never a payment to a changed account, one that would wait for the owner''s OK, or a batch. Refusals (403, with `code`): `fingerprint_limit`, `fingerprint_passkey_only`, `no_fingerprint` (the key is not the person''s: removed, or replaced); otherwise as POST /v1/payments/{id}/confirm refuses it (409 `pay_again` without `again`, `not_prepared`).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id: {type: string, format: uuid}
+                again: {type: boolean}
+      responses:
+        '200':
+          description: The words to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                    description: The words the phone signs, as they are (the payment, its amount and a one-use nonce)
+                  expires_in: {type: integer}
+                  limit_kobo: {type: integer, format: int64}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/fingerprint/confirm:
+    post:
+      operationId: youConfirmPaymentFingerprint
+      tags:
+      - Payments
+      summary: Send a prepared payment with the phone's fingerprint
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Within the fingerprint''s caps (₦500,000 a payment), and the wallet''s tier and the person''s own daily limit (409 `tier_limit`, `over_daily_limit`). Asked again of a payment the person already confirmed: 200 with it as it stands (`already`). 401 second_proof_required on a device not proved. The challenge from POST /v1/payments/{id}/fingerprint, signed by the key on the phone after its fingerprint or face check (ECDSA P-256 over SHA-256, DER, base64). It sends the payment as POST /v1/payments/{id}/confirm does, the payer''s own OK with step-up `fingerprint`. Refusals (403, with `code`): `fingerprint_limit` and `fingerprint_passkey_only` (checked again), `fingerprint_expired` (the challenge is not this payment''s and this key''s, was used, or is old), `fingerprint_wrong` (the signature does not check; audited); otherwise as POST /v1/payments/{id}/confirm refuses it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id, challenge, signature]
+              properties:
+                key_id: {type: string, format: uuid}
+                challenge: {type: string}
+                signature:
+                  type: string
+                  description: Base64 DER ECDSA signature of the challenge
+                again: {type: boolean}
+                tell_payee:
+                  type: boolean
+                  description: The sheet's Tell them in the chat, as it is confirmed
+                send_receipt:
+                  type: boolean
+                  description: The sheet's Send them a receipt, as it is confirmed
+      responses:
+        '200':
+          description: Confirmed already by the person, as it stands; nothing sent again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment, already]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+                  already:
+                    type: boolean
+        '202':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/cancel:
+    post:
+      operationId: youCancelPayment
+      tags:
+      - Payments
+      summary: Let a payment not sent yet go
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Who may see the payment (an owner''s own only to owners) cancels it if they prepared it; an owner cancels any. 403 `not_yours` for staff cancelling another''s; 404 for one they may not see; 409 `not_prepared` once sent.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/again:
+    post:
+      operationId: youPayAgain
+      tags:
+      - Payments
+      summary: Try a payment again
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. A payment that failed, or that the bank sent back, prepared again as it was asked for (the same payee, amount and what for; its diary line in the same chat), checked as any payment is. Nothing is sent: it is confirmed as any payment is. 409 `not_failed` for one that did not fail.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Prepared again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/choices:
+    get:
+      operationId: youPaymentChoices
+      tags:
+      - Payments
+      summary: The accounts a payment to a Smarto could go to
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The accounts of the Smarto its account was taken from, masked; `taken` the one it goes to now. 409 `not_smart` for a payment not taken from one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Its Smarto's accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [smart, choices]
+                properties:
+                  smart:
+                    type: object
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [part, taken]
+                      properties:
+                        part:
+                          $ref: '#/components/schemas/SavedPart'
+                        taken:
+                          type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/change:
+    post:
+      operationId: youChangePaymentPart
+      tags:
+      - Payments
+      summary: Pay another account of the Smarto instead
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. A payment not sent yet goes to another account of its Smarto: prepared again (the bank''s name, the warnings, the fee), the first let go and its chat card moved to the new one. 400 `not_a_part` for an account not its Smarto''s; 409 `not_prepared` once confirmed.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [saved_id]
+              properties:
+                saved_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The payment, prepared to the account chosen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+                  card_text:
+                    type: string
+                    description: 'The chat card''s words, written again for the account now taken, in the language the person is spoken to in.'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/receipt:
+    get:
+      operationId: youPaymentReceipt
+      tags:
+      - Payments
+      summary: A paid payment's receipt
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. In the person''s name (Sent with Taskiem by <their name>); every payment from the wallet has its link, for the person paid. Who paid whom, how much, what for, when, the bank and the account''s last four digits; never who approved, the balance or the fee. `url` is a signed link to its PDF, to send the person paid (empty without a public address). 409 `not_paid` for a payment the bank did not receive.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [receipt, url]
+                properties:
+                  receipt:
+                    $ref: '#/components/schemas/PayReceipt'
+                  url: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/receipt/pdf:
+    get:
+      operationId: youPaymentReceiptPDF
+      tags:
+      - Payments
+      summary: A paid payment's receipt, as a PDF
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. '
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/share:
+    post:
+      operationId: youSharePaymentReceipt
+      tags:
+      - Payments
+      summary: Send a paid payment's receipt back into a chat
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. `where` `taskiem`: a receipt card in the person''s own Taskiem chat; a link id: a message from them, with the receipt''s link, in their conversation with that business (the person who sent the account details sees it was paid; needs chat.trade).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [where]
+              properties:
+                where: {type: string}
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shared]
+                properties:
+                  shared:
+                    type: string
+                    enum: [taskiem, link]
+                  message:
+                    $ref: '#/components/schemas/LinkMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/banks:
+    get:
+      operationId: youPayBanks
+      tags:
+      - Payments
+      summary: The banks to pay an account number at, the likely ones first
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The list `/v1/banks` gives, for those who may pay (money.pay) but not manage saved things. The business''s payments connection''s own list, each bank with its code (`from`: the connection); without a connection, or when it does not answer, the banks by name alone (`from: ""`), found by name in a connection''s list when the account is checked.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: account
+        in: query
+        required: false
+        schema:
+          type: string
+        description: An account number; the banks it can be at (its check digit fits their code) come first, marked likely
+      responses:
+        '200':
+          description: The banks
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [banks, from]
+                properties:
+                  banks:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [code, name]
+                      properties:
+                        code:
+                          type: string
+                          description: The bank's code in this list; empty in the list by name alone.
+                        name:
+                          type: string
+                        likely:
+                          type: boolean
+                  from:
+                    type: string
+                    description: The payments connection the list is from ("iswallet/taskiem"), to send back as `code_from`; empty for the list by name alone.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/balance:
+    get:
+      operationId: youPayBalance
+      tags:
+      - Payments
+      summary: What people are paid from
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The person''s Taskiem wallet: its balance and its own account number. The payments account people are paid from (`from`, as the owner knows it: "your Taskiem wallet", "Paystack"; empty with none), its balance when it says one, whether the fee is known before paying (`quotes_fee`; else "The fee shows after paying"), and for a Taskiem wallet the wallet''s own account number to add money to (paying people H7, Settled 2).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The balance
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [from, available_kobo, wallet, quotes_fee]
+                properties:
+                  from: {type: string}
+                  available_kobo: {type: [integer, 'null']}
+                  wallet: {type: boolean}
+                  quotes_fee: {type: boolean}
+                  add_money:
+                    type: object
+                    description: For a Taskiem wallet, the wallet's own account number, to add money to it; left out otherwise
+                    additionalProperties: false
+                    required: [bank_name, account_number, account_name]
+                    properties:
+                      bank_name: {type: string}
+                      account_number: {type: string}
+                      account_name: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/name-check:
+    post:
+      operationId: youPayNameCheck
+      tags:
+      - Payments
+      summary: Check the likely banks for an account number
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. For owners (staff pay saved accounts; 403 `saved_only`), a few at a time (429 `too_many`), each check recorded. The bank''s name for the account at up to three banks at once: those named (bank_codes), or the likely ones (its check digit fits their code, the business''s most-paid first). Each answers its name, or that it has no such account, or that it could not say just now. Nothing is chosen or paid: the person picks. 409 `no_provider`; 400 `no_banks` when none fits.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account_number]
+              properties:
+                account_number:
+                  type: string
+                bank_codes:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Each bank's answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account, banks]
+                properties:
+                  account:
+                    type: string
+                    description: The number, masked
+                  banks:
+                    type: array
+                    items:
+                      type: object
+                      required: [bank_name, bank_code]
+                      properties:
+                        bank_name: {type: string}
+                        bank_code: {type: string}
+                        account_name: {type: string}
+                        problem: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/payments/read:
+    post:
+      operationId: youReadPayment
+      tags:
+      - Payments
+      summary: What a message says to pay
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Paying from a message (phase 2), read by the understanding engine (docs/spec/understanding.md): the account number, the bank (by the payments account''s list, with its code; misspelt banks too), the amount (naira, k or m: "45k", "₦45,000", "1.2m"), the name a message gives (by a label, a line of its own, or what is left of the line) and what it is for, with how sure the reading is; with no bank, the banks the number can be at (likely); and the business''s last payment to that account, so a chip already paid says so. Nothing is prepared.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                from:
+                  type: string
+                  enum: [photo]
+                  description: 'photo: the text was read from a photo on the phone (letters read in place of digits are put right first)'
+      responses:
+        '200':
+          description: What it says; found false when it holds no account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [found]
+                properties:
+                  found: {type: boolean}
+                  account_number: {type: string}
+                  bank_name: {type: string}
+                  bank_code: {type: string}
+                  amount_kobo: {type: integer}
+                  name: {type: string}
+                  purpose:
+                    type: string
+                    description: What the message says the payment is for ("rent")
+                  pay_for:
+                    type: string
+                    enum: [a bill, wages, a delivery, a refund, stock bought]
+                    description: The Pay sheet's "What is it for?" choice the purpose names ("for stock" is stock bought), when it names one
+                  confidence:
+                    type: number
+                    description: How sure the reading is, 0 to 1
+                  missing:
+                    type: array
+                    items: {type: string}
+                    description: The needed values the message does not give (bank)
+                  unsure:
+                    type: array
+                    items: {type: string}
+                    description: The values read with doubt (a misspelt bank as close to two); likely then lists those banks first
+                  read_by:
+                    type: string
+                    enum: [rules, rules+model]
+                    description: 'rules, or rules+model when the model, asked about a message the rules were unsure of (masked and redacted), filled something in that the rules then checked'
+                  payee:
+                    type: string
+                    description: The business's saved account with this number, by its name (staff pay saved accounts only)
+                  likely:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        likely: {type: boolean}
+                  paid:
+                    type: object
+                    properties:
+                      id: {type: string, format: uuid}
+                      amount_kobo: {type: integer}
+                      status: {type: string}
+                      at: {type: string, format: date-time}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/bills/billers:
+    get:
+      operationId: youBillBillers
+      tags:
+      - Payments
+      summary: Who sells airtime, data, electricity or TV
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: category
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [airtime, data, electricity, tv]
+      responses:
+        '200':
+          description: The billers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [billers]
+                properties:
+                  billers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillBiller'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/bills/billers/{id}/products:
+    get:
+      operationId: youBillProducts
+      tags:
+      - Payments
+      summary: A biller's data plans or bouquets
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. What a biller that sells by product sells, each at its price: a network''s data plans, a TV provider''s bouquets. 409 `no_provider`; 502 `provider_unavailable`.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The products
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [products]
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillProduct'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/bills/validate:
+    post:
+      operationId: youValidateBill
+      tags:
+      - Payments
+      summary: Check a phone, meter or smartcard with its biller
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The name (and a meter''s address) the biller has on a customer, before buying; a meter whose type is not said is tried prepaid, then postpaid, and the type found is said. An unknown number answers `valid` false. 400 `customer` without a biller and a number; 409 `no_provider`; 502 `provider_unavailable`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [biller_id, customer]
+              properties:
+                biller_id:
+                  type: string
+                customer:
+                  type: string
+                  description: The phone, meter or smartcard number
+                meter_type:
+                  type: string
+                  enum: [prepaid, postpaid]
+                product_code:
+                  type: string
+      responses:
+        '200':
+          description: What the biller has on the customer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [valid]
+                properties:
+                  valid:
+                    type: boolean
+                  customer_name:
+                    type: string
+                  address:
+                    type: string
+                  current_product:
+                    type: string
+                    description: A smartcard's bouquet now
+                  min_amount_kobo:
+                    type: integer
+                  outstanding_kobo:
+                    type: integer
+                    description: A postpaid meter's debt
+                  meter_type:
+                    type: string
+                    enum: [prepaid, postpaid]
+                    description: The meter's type, as the biller took it
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/bills/purchases:
+    post:
+      operationId: youCreateBillPurchase
+      tags:
+      - Payments
+      summary: Prepare a purchase of airtime, data, electricity or TV
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from; 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [category]
+              properties:
+                category:
+                  type: string
+                  enum: [airtime, data, electricity, tv]
+                biller_id:
+                  type: string
+                provider:
+                  type: string
+                  description: The biller as said (MTN, ikeja, DStv), when biller_id is not given
+                product_code:
+                  type: string
+                product_words:
+                  type: string
+                  description: The plan or bouquet as said (1GB, compact), when product_code is not given
+                customer:
+                  type: string
+                  description: The phone, meter or smartcard number typed
+                saved_id:
+                  type: string
+                  format: uuid
+                  description: A saved thing whose number it is
+                payee:
+                  type: string
+                  description: A saved thing by its name (@shop)
+                payee_words:
+                  type: string
+                  description: What was said with a Smarto's name, to take the part it means
+                amount_kobo:
+                  type: integer
+                  minimum: 0
+                  description: For airtime and electricity; a plan or bouquet is at its price
+                meter_type:
+                  type: string
+                  enum: [prepaid, postpaid]
+                note:
+                  type: string
+                  maxLength: 100
+                from:
+                  type: string
+                  enum: [tools, chat, card]
+                where:
+                  type: string
+                  description: The chat it was bought from, for its diary line (as for a payment)
+      responses:
+        '201':
+          description: The purchase, prepared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        '200':
+          description: The same request again, what its key made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/taskiem-chat:
+    get:
+      operationId: youTaskiemChat
+      tags:
+      - Links
+      summary: Your conversation with Taskiem
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The person''s own Taskiem chat on You, kept in their money space (made the first time, no wallet needed): their payments'' diary lines and cards, their saved things, help. The person''s own conversation with Taskiem in this business, on every channel (WhatsApp, Telegram, Slack and the web), oldest first: the newest page, before (older) or after (newer, to follow it). Kept for TASKIEM_CHAT_HISTORY_DAYS (90 by default), sealed; buttons by their titles only; links without their queries; a message that is only a code is never kept. Empty for an API key.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: before
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: after
+        in: query
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: The messages, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: youTaskiemSay
+      tags:
+      - Links
+      summary: Say something to Taskiem on the web
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Money words (send, transfer, balance, my account number, airtime, data, electricity, TV), the person''s own saved things and Smartos (group, add, remove, main, label, ungroup), questions about them and reminders. A business''s command (a sale, stock, invoices, staff, its orders, payroll) is answered "That is for a business. Start something to have one." with a Start something button (`you:start`). Read as a message typed on WhatsApp (the same words: status, orders, cash in, invoice, building by chat): text, or reply (a button''s id from an answer, with its title as text). The answer is what Taskiem said, its buttons pressable by their ids. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  maxLength: 4000
+                reply:
+                  type: string
+                  maxLength: 2048
+      responses:
+        '200':
+          description: What was said, and Taskiem's answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/taskiem-chat/menus/{id}/close:
+    post:
+      operationId: youCloseMenu
+      tags:
+      - Links
+      summary: Close a menu in the Taskiem chat
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. A menu''s close button (docs/spec/chat-menus.md): it folds to a line saying it was closed with nothing done; with chose, a row that opened a tool or a page in the app, so it folds to the row chosen. A menu that already ended (a row chosen, or the person said something else) stays as it ended. How a menu ended is in its text as done (chose, closed or passed) and chose (the action''s id). A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                chose:
+                  type: string
+                  description: The id of the action whose row opened a tool or a page
+      responses:
+        '204':
+          description: Closed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chat/actions:
+    get:
+      operationId: youChatActions
+      tags:
+      - Account
+      summary: What the person can do from the Taskiem chat
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. On You only paying and the person''s own saved things. The person''s own catalogue (docs/spec/chat-menus.md): the topics they can use, in order, each with its actions they may use here: what each shows or does, how it opens (an answer, a form, questions in the chat, or a page) and the typed command it stands for. The menus in the Taskiem chat are drawn from it.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [topics]
+                properties:
+                  topics:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChatTopic'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chat/actions/{id}/run:
+    post:
+      operationId: youRunChatAction
+      tags:
+      - Account
+      summary: Do an action from a menu outside the Taskiem chat
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. On You only paying and the person''s own saved things. A row of a menu pressed outside the Taskiem chat (docs/spec/menus-everywhere.md §3): the grid panel of a business''s conversation, Today. It is read in the Taskiem chat as the row pressed there would be (with values, as its form saved), and kept in that chat''s history; the answer is what Taskiem said. An action that takes values needs them (400): its questions are only asked in the Taskiem chat. With link, what Taskiem said is also kept in that business''s conversation as a note only this side sees (kind taskiem). A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                values:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: The action's values by key, as its form gives them
+                link:
+                  type: string
+                  format: uuid
+                  description: The business's conversation it was pressed in
+      responses:
+        '200':
+          description: What Taskiem said
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+                  note:
+                    $ref: '#/components/schemas/LinkMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chat/actions/{id}/choices:
+    get:
+      operationId: youChatActionChoices
+      tags:
+      - Account
+      summary: The choices an action's form offers
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. For each of the action''s fields that takes one of the business''s own records (its riders and their areas, its stock items, its open orders and coming bookings), the five most likely, as the chat''s questions offer them.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The choices, by field
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [fields]
+                properties:
+                  fields:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/taskiem-chat/stream:
+    get:
+      operationId: youTaskiemStream
+      tags:
+      - Links
+      summary: Stream the changes in your conversations
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Only taskiem events: the person''s Taskiem chat on You. Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open (429 with Retry-After past that), and a client that cannot should poll the messages API as before. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: Last-Event-ID
+        in: header
+        schema:
+          type: string
+        description: Resume after this event
+      responses:
+        '200':
+          description: Server-sent events
+          content:
+            text/event-stream:
+              schema:
+                type: string
         default:
           $ref: '#/components/responses/Error'
   /v1/me/storefront-orders:

@@ -49,6 +49,11 @@ func chatPayResultTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) error
 	if from != "chat" || perr != nil || !slices.Contains(payEnded, status) {
 		return nil //nolint:nilerr // prepared by no person: nobody to tell
 	}
+	// On You the chat it was prepared from is the person's Taskiem chat
+	// there, whose diary line shows how it ended: no chat app is told.
+	if space, err := isMoneySpaceTx(ctx, tx, tenant); err != nil || space {
+		return err
+	}
 	it := whatsapp.OutboxItem{Tenant: tenant, Kind: outboxPayment, User: user, Payment: &id}
 	key := "payment:" + id.String()
 	if batch != nil {

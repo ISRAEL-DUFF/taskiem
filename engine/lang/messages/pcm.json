@@ -10029,6 +10029,35 @@
     "wa.bill.prepared_to": {
       "text": "E don ready to buy {what} for {biller} {number}.",
       "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Na for business be dat one. Start something to get one.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something go make business for you, with im own chat: {link}",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Your orders dey under Orders, for You: each one dey talk where e reach.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Open your Taskiem wallet first: Wallet, for You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Your wallet account number never ready: open Wallet, for You, press Finish.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Your Taskiem wallet account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnybody fit send you money enter am.",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
     }
   }
 }

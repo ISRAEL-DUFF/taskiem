@@ -857,6 +857,10 @@ func normalizeCommand(s string) string {
 }
 
 func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
+	if c.p != nil && c.p.you {
+		// The Taskiem chat on You reads only what You has (you_chat.go).
+		return s.waYouCommand(ctx, c)
+	}
 	text := c.in.Text
 	if c.in.Reply != "" {
 		text = c.in.Reply

@@ -11408,6 +11408,41 @@
       "text": "Ready to buy {what} for {biller} {number}.",
       "reviewed": true,
       "context": "A purchase prepared for a number typed: what (₦500 MTN airtime), the biller and the number masked"
+    },
+    "you.chat.business": {
+      "text": "That is for a business. Start something to have one.",
+      "reviewed": true,
+      "context": "On the person's own side (You), they asked for something only a business does, such as recording a sale"
+    },
+    "you.chat.start": {
+      "text": "Start something makes you a business of your own, with its own chat: {link}",
+      "reviewed": true,
+      "context": "The person pressed Start something on You; the link opens it"
+    },
+    "you.chat.orders": {
+      "text": "Your orders are under Orders, on You: each one says where it is.",
+      "reviewed": true,
+      "context": "On You, the person asked where their order is"
+    },
+    "you.chat.no_wallet": {
+      "text": "Open your Taskiem wallet first: Wallet, on You.",
+      "reviewed": true,
+      "context": "On You, the person asked for their balance or to pay before opening their wallet"
+    },
+    "you.chat.no_number": {
+      "text": "Your wallet's account number is not ready yet: open Wallet, on You, and press Finish.",
+      "reviewed": true,
+      "context": "On You, the person's wallet has no account number yet"
+    },
+    "you.chat.account": {
+      "text": "Your Taskiem wallet's account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can send you money into it.",
+      "reviewed": true,
+      "context": "On You, the person's own wallet account number, to share"
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": true,
+      "context": "A button on You that opens Start something (the product's own name for it, kept as it is)"
     }
   }
 }

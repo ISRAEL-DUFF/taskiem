@@ -144,6 +144,9 @@ type Principal struct {
 	Invitee                   bool
 	inviteeEmail, inviteeName string
 	viaCookie                 bool
+	// you marks the person acting as the owner of their own money space,
+	// on You (money_space.go asYou): never a business, whatever it reaches.
+	you bool
 	// Agent is set when a field agent acts in a business through a session
 	// (agents.go): TenantID is the business, UserID the agent's user, who
 	// is not a member; the permissions are agentPermissions.

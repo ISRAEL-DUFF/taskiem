@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -92,6 +93,7 @@ func (s *Server) youMoneyRoutes(r chi.Router) {
 	r.Get("/me/wallet/banks", s.youWalletBanks)
 	r.Post("/me/wallet/step-up/options", s.youStepUpOptions)
 	r.Post("/me/wallet/withdraw", s.asYou(false, s.youWithdraw))
+	r.Post("/me/wallet/withdraw/fingerprint", s.asYou(false, s.youWithdrawChallenge))
 	r.Get("/me/wallet/withdrawals/{run}", s.asYou(false, s.getYouWithdrawal))
 	r.Get("/me/transactions", s.asYou(false, s.youTransactions))
 	r.Get("/me/transactions/{id}", s.asYou(false, s.getMoneyEntry))
@@ -228,6 +230,10 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 		// iswallet's own words stay out of it: they are not the person's.
 		out.Finish = true
 		wl.AccountProblem = "The bank has not given your wallet its account number yet. Press Finish to ask again."
+	} else {
+		// A wallet opened before people's wallets were paid wallet to
+		// wallet: its number kept for that now (and only that).
+		s.keepWalletAccount(ctx, space)
 	}
 	if l, ok := walletTiers[wl.Tier]; ok {
 		wl.Limits = &l
@@ -493,7 +499,7 @@ func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its own number, in the person's name: asked for now, and again on a
 	// later press if iswallet could not issue it.
-	if err := s.issueAccountNumber(ctx, space, c, moneySpaceName(name), false); err != nil {
+	if err := s.issueAccountNumber(ctx, space, c, moneySpaceName(name)); err != nil {
 		if errors.Is(err, errUpstream) {
 			err = refusePay(http.StatusBadGateway, "provider", "The bank did not answer with your account number just now; asking again is safe.")
 		}
@@ -639,19 +645,37 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Operation string `json:"operation"`
+		Target    string `json:"target"`
 	}
 	if err := decodeOptional(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	op := in.Operation
+	scope := ""
 	switch op {
 	case "":
 		op = youWithdrawOp
 	case youWithdrawOp, youBankOp, youPayLimitOp:
+	case payOpConfirm:
+		// A payment or purchase from the wallet (you_pay.go), confirmed as
+		// any payment is: its own challenge, for that payment only, of the
+		// person's own money space.
+		id, err := uuid.Parse(strings.TrimPrefix(in.Target, "payment:"))
+		if err != nil || !strings.HasPrefix(in.Target, "payment:") {
+			s.payFail(w, r, refusePay(http.StatusBadRequest, "target", "Name the payment: payment:<id>."))
+			return
+		}
+		if !s.youPaymentOf(w, r, p.UserID, id) {
+			return
+		}
+		scope = stepUpScope(payOpConfirm, "payment:"+id.String())
 	default:
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "operation", "The operation is you.withdraw, you.bank_account or you.pay_limit."))
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "operation", "The operation is you.withdraw, you.bank_account, you.pay_limit or money.pay."))
 		return
+	}
+	if scope == "" {
+		scope = youScope(p.UserID, op)
 	}
 	if !s.passkeysOn(w) {
 		return
@@ -669,7 +693,7 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusConflict, "no_passkey", "You have no passkey: confirm with your PIN, or add a passkey under Account."))
 		return
 	}
-	ch, err := s.issueChallenge(r.Context(), "step_up", &p.UserID, youScope(p.UserID, op))
+	ch, err := s.issueChallenge(r.Context(), "step_up", &p.UserID, scope)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -687,35 +711,55 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 // crash there. A start the engine refused deletes it at once.
 const youStaleSpend = 10 * time.Minute
 
-// youSpentTodayTx is what left the money space by the person's hand
-// today (Lagos's day): every withdrawal not known to have moved nothing.
-// One whose run failed after its payment may have reached the bank
-// (outcome unknown) still counts, as a payment whose outcome is unknown
-// does; only outcome failed (TellWithdrawals read that nothing left) is
-// not counted. taskiem_pin_paid_today counts the same way (00980).
-func youSpentTodayTx(ctx context.Context, tx pgx.Tx) (int64, error) {
-	var n int64
-	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(s.amount_kobo), 0)::bigint FROM money_space_spends s
-		WHERE s.at > date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'
-		  AND s.outcome IS DISTINCT FROM 'failed'
-		  AND (s.run_id IS NOT NULL OR s.at > now() - make_interval(secs => $1))`, youStaleSpend.Seconds()).Scan(&n)
-	return n, err
+// youSpent is what left the money space by the person's hand today
+// (Lagos's day): withdrawals, payments and bills together.
+type youSpent struct {
+	// All is everything, for the person's own daily limit.
+	All int64
+	// Bank leaves out what went wallet to wallet: iswallet's daily limit
+	// is for bank payouts and bills (a transfer between wallets is held
+	// to the limit a payment only; docs/integrations/iswallet.md).
+	Bank int64
+}
+
+// youSpentTodayTx is what left the money space (the transaction's scope)
+// by the person's hand today. A withdrawal counts unless it is known to
+// have moved nothing (outcome failed): one whose run failed after its
+// payment may have reached the bank (outcome unknown) still counts; a
+// spend whose run never started counts for youStaleSpend only. A payment
+// or a purchase counts once confirmed, while it is sending, waiting, paid
+// or not known; failed, refused, cancelled or sent back, not.
+// taskiem_pin_paid_today counts the same way (00980).
+func youSpentTodayTx(ctx context.Context, tx pgx.Tx) (youSpent, error) {
+	var withdrawn, paid, wallet int64
+	err := tx.QueryRow(ctx, `WITH day AS (SELECT date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos' AS since)
+		SELECT
+		  COALESCE((SELECT sum(s.amount_kobo) FROM money_space_spends s, day
+		    WHERE s.at > day.since AND s.outcome IS DISTINCT FROM 'failed'
+		      AND (s.run_id IS NOT NULL OR s.at > now() - make_interval(secs => $1))), 0)::bigint,
+		  COALESCE((SELECT sum(p.amount_kobo) FROM payments p, day
+		    WHERE p.status IN ('sending', 'waiting_ok', 'paid', 'unknown') AND p.confirmed_at > day.since), 0)::bigint,
+		  COALESCE((SELECT sum(p.amount_kobo) FROM payments p, day
+		    WHERE p.status IN ('sending', 'waiting_ok', 'paid', 'unknown') AND p.route = 'wallet' AND p.confirmed_at > day.since), 0)::bigint`,
+		youStaleSpend.Seconds()).Scan(&withdrawn, &paid, &wallet)
+	return youSpent{All: withdrawn + paid, Bank: withdrawn + paid - wallet}, err
 }
 
 // youLimitsFit refuses an amount over the wallet's tier or the person's
-// own daily limit, given what left today.
-func youLimitsFit(amount, today int64, tier string, own *int64) error {
+// own daily limit, given what left today. A payment wallet to wallet is
+// held to the tier's limit a payment only, not its day.
+func youLimitsFit(amount int64, today youSpent, tier string, own *int64, wallet bool) error {
 	if l, ok := walletTiers[tier]; ok {
 		if amount > l.PaymentKobo {
 			return refusePay(http.StatusConflict, "tier_limit", "Your wallet moves at most "+invoicing.Naira(l.PaymentKobo)+" at a time for now.")
 		}
-		if today+amount > l.DayKobo {
-			return refusePay(http.StatusConflict, "tier_limit", fmt.Sprintf("Your wallet moves at most %s a day for now (%s left today).", invoicing.Naira(l.DayKobo), invoicing.Naira(max(l.DayKobo-today, 0))))
+		if !wallet && today.Bank+amount > l.DayKobo {
+			return refusePay(http.StatusConflict, "tier_limit", fmt.Sprintf("Your wallet moves at most %s a day for now (%s left today).", invoicing.Naira(l.DayKobo), invoicing.Naira(max(l.DayKobo-today.Bank, 0))))
 		}
 	}
-	if own != nil && today+amount > *own {
+	if own != nil && today.All+amount > *own {
 		return refusePay(http.StatusConflict, "over_daily_limit", fmt.Sprintf("Over your own limit of %s a day (%s left today). Change it under Settings, Daily limit.",
-			invoicing.Naira(*own), invoicing.Naira(max(*own-today, 0))))
+			invoicing.Naira(*own), invoicing.Naira(max(*own-today.All, 0))))
 	}
 	return nil
 }
@@ -740,6 +784,136 @@ type youProofIn struct {
 	PIN     string          `json:"pin,omitempty"`
 	TOTP    string          `json:"totp,omitempty"`
 	Passkey *credentialJSON `json:"passkey,omitempty"`
+	// Fingerprint: the phone's signature of a challenge asked for this
+	// withdrawal (POST /v1/me/wallet/withdraw/fingerprint), within the
+	// fingerprint's caps; for a withdrawal only.
+	Fingerprint *youFingerprintIn `json:"fingerprint,omitempty"`
+
+	// target is what a fingerprint's challenge is bound to: the
+	// withdrawal's key (youWithdrawTarget).
+	target uuid.UUID
+}
+
+// youFingerprintIn is a fingerprint's confirmation of a withdrawal.
+type youFingerprintIn struct {
+	KeyID     uuid.UUID `json:"key_id"`
+	Challenge string    `json:"challenge"`
+	Signature string    `json:"signature"`
+}
+
+// youWithdrawTarget is what a withdrawal's fingerprint challenge is bound
+// to: its money space and its key, as one id.
+func youWithdrawTarget(space uuid.UUID, spend string) uuid.UUID {
+	return uuid.NewSHA1(space, []byte(spend))
+}
+
+// youFingerprintFits refuses a withdrawal the fingerprint may not confirm:
+// ₦500,000 a time and ₦1,000,000 a day, counting what the fingerprint
+// paid in every business; it answers how much it may still confirm.
+func youFingerprintFits(amount, fpToday int64) (int64, error) {
+	left := min(int64(fpPayOneKobo), fpPayDayKobo-fpToday)
+	if amount > fpPayOneKobo {
+		return left, refusePay(http.StatusForbidden, "fingerprint_limit", "Over your fingerprint's limit of "+invoicing.Naira(fpPayOneKobo)+" a time: use your passkey for this one.")
+	}
+	if amount > left {
+		return left, refusePay(http.StatusForbidden, "fingerprint_limit", "Over your fingerprint's limit of "+invoicing.Naira(fpPayDayKobo)+" a day ("+
+			invoicing.Naira(max(left, 0))+" left today): use your passkey for this one.")
+	}
+	return left, nil
+}
+
+// youWithdrawChallenge is POST /v1/me/wallet/withdraw/fingerprint
+// {amount_kobo, key_id}, with the withdrawal's Idempotency-Key (needed:
+// the challenge is bound to it): when the fingerprint may confirm that
+// amount, the words for that phone's key to sign, good once for two
+// minutes. 400 key_needed, amount; 403 fingerprint_limit, no_fingerprint.
+// The withdrawal is then POST /v1/me/wallet/withdraw with the same key
+// and {amount_kobo, fingerprint: {key_id, challenge, signature}}.
+func (s *Server) youWithdrawChallenge(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	var in struct {
+		AmountKobo int64     `json:"amount_kobo"`
+		KeyID      uuid.UUID `json:"key_id"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.AmountKobo < 100 || in.AmountKobo > maxWithdrawKobo {
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "amount", "Withdraw at least ₦1."))
+		return
+	}
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	switch {
+	case key == "":
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "key_needed", "Send the withdrawal's key (Idempotency-Key): the fingerprint confirms that one withdrawal."))
+		return
+	case len(key) > 80:
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "key_too_long", "The withdrawal's key (Idempotency-Key) is longer than 80 characters."))
+		return
+	}
+	if s.refuseUnproved(w, r) {
+		return
+	}
+	var fpToday int64
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_fingerprint_paid_today($1)`, p.UserID).Scan(&fpToday); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	left, err := youFingerprintFits(in.AmountKobo, fpToday)
+	if err != nil {
+		s.payFail(w, r, err)
+		return
+	}
+	nonce := make([]byte, 32)
+	if _, err := rand.Read(nonce); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	target := youWithdrawTarget(p.TenantID, "withdraw:"+key)
+	words := youFingerprintWords(target, in.AmountKobo, nonce)
+	hash := sha256.Sum256([]byte(words))
+	var ok bool
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_challenge($1, $2, $3, $4, $5::interval)`, p.UserID, in.KeyID, target, hash[:], fpChallengeTTL.String()).Scan(&ok); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !ok {
+		s.payFail(w, r, errNoFingerprint)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"challenge": words, "expires_in": int(fpChallengeTTL.Seconds()), "limit_kobo": left})
+}
+
+// youFingerprintWords are the words a phone signs for one withdrawal:
+// what it is (its target and amount) and a one-use nonce, as a payment's.
+func youFingerprintWords(target uuid.UUID, amount int64, nonce []byte) string {
+	return fpChallengePrefix + "\n" + target.String() + "\n" + strconv.FormatInt(amount, 10) + "\n" + base64.RawURLEncoding.EncodeToString(nonce)
+}
+
+// youFingerprintProof takes a withdrawal's challenge once and checks the
+// phone's signature of it: fingerprint_expired for a challenge that is
+// not this withdrawal's and this key's (its amount too), or was used or
+// is old; fingerprint_wrong for a signature that does not check.
+func (s *Server) youFingerprintProof(ctx context.Context, p *Principal, in youProofIn, amount int64) error {
+	f := in.Fingerprint
+	if f.KeyID == uuid.Nil || f.Challenge == "" || f.Signature == "" {
+		return refusePay(http.StatusBadRequest, "fingerprint", "key_id, challenge and signature are needed.")
+	}
+	hash := sha256.Sum256([]byte(f.Challenge))
+	var der []byte
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_take($1, $2, $3, $4)`, p.UserID, f.KeyID, in.target, hash[:]).Scan(&der); err != nil {
+		return err
+	}
+	if der == nil || !strings.HasPrefix(f.Challenge, fpChallengePrefix+"\n"+in.target.String()+"\n"+strconv.FormatInt(amount, 10)+"\n") {
+		return refusePay(http.StatusForbidden, "fingerprint_expired", "That fingerprint check was for another moment: try again.")
+	}
+	if !fingerprintSigned(der, f.Challenge, f.Signature) {
+		return refusePay(http.StatusForbidden, "fingerprint_wrong", "Your phone's fingerprint check did not match: try again, or use your passkey or PIN.")
+	}
+	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_pay_key_used($1, $2)`, p.UserID, f.KeyID)
+	return err
 }
 
 // youProof holds a step-up on You (op) to the person's PIN or a passkey
@@ -752,9 +926,32 @@ type youProofIn struct {
 func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amount int64, in youProofIn, audit func(action string, detail map[string]any) error) (string, bool) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
-	if in.TOTP != "" {
+	if in.TOTP != "" || in.Fingerprint != nil && amount <= 0 {
 		s.payFail(w, r, refusePay(http.StatusBadRequest, "pin_or_passkey", "Confirm with your PIN or your passkey."))
 		return "", false
+	}
+	if in.Fingerprint != nil {
+		var fpToday int64
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_fingerprint_paid_today($1)`, p.UserID).Scan(&fpToday); err != nil {
+			s.fail(w, r, err)
+			return "", false
+		}
+		if _, err := youFingerprintFits(amount, fpToday); err != nil {
+			s.payFail(w, r, err)
+			return "", false
+		}
+		if err := s.youFingerprintProof(ctx, p, in, amount); err != nil {
+			var pr payRefused
+			if errors.As(err, &pr) && pr.code == "fingerprint_wrong" {
+				if e := audit(op+".fingerprint_fail", map[string]any{"key": in.Fingerprint.KeyID, "via": p.AuthMethod}); e != nil {
+					s.fail(w, r, e)
+					return "", false
+				}
+			}
+			s.payFail(w, r, err)
+			return "", false
+		}
+		return payStepUpFingerprint, true
 	}
 	if in.Passkey != nil {
 		if _, err := s.verifyPasskey(ctx, *in.Passkey, "step_up", &p.UserID, youScope(p.UserID, op)); err != nil {
@@ -822,6 +1019,20 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 	if passkey {
 		methods = append(methods, "passkey")
 	}
+	var fpLeft int64
+	if amount > 0 {
+		// The fingerprint, on a phone that has it on, within its caps.
+		var keys int
+		var fpToday int64
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM taskiem_pay_keys($1)), taskiem_fingerprint_paid_today($1)`, p.UserID).Scan(&keys, &fpToday); err != nil {
+			s.fail(w, r, err)
+			return "", false
+		}
+		fpLeft, _ = youFingerprintFits(0, fpToday)
+		if keys > 0 {
+			methods = append(methods, payStepUpFingerprint)
+		}
+	}
 	what := map[string]string{youWithdrawOp: "the withdrawal", youBankOp: "the change to your bank account", youPayLimitOp: "the higher daily limit"}[op]
 	msg := "Confirm " + what + " with your PIN or passkey."
 	if len(methods) == 0 {
@@ -831,6 +1042,7 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 	if amount > 0 {
 		left, _ := youPinFits(0, pinToday)
 		out["pin_limit_kobo"] = max(left, 0)
+		out["fingerprint_limit_kobo"] = max(fpLeft, 0)
 	}
 	writeJSON(w, http.StatusForbidden, out)
 	return "", false
@@ -1065,7 +1277,7 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The limits and the balance, before any PIN is typed.
-	var today int64
+	var today youSpent
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		today, err = youSpentTodayTx(ctx, tx)
@@ -1074,7 +1286,7 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := youLimitsFit(req.AmountKobo, today, deref(tier), own); err != nil {
+	if err := youLimitsFit(req.AmountKobo, today, deref(tier), own, false); err != nil {
 		s.payFail(w, r, err)
 		return
 	}
@@ -1083,6 +1295,7 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusConflict, "not_enough", shortWords(n, req.AmountKobo, nil)+" The bank's fee comes on top."))
 		return
 	}
+	req.target = youWithdrawTarget(p.TenantID, spend)
 	with, ok := s.youProof(w, r, youWithdrawOp, req.AmountKobo, req.youProofIn, func(action string, detail map[string]any) error {
 		return s.tx(r, func(tx pgx.Tx) error { return auditTx(r, tx, action, "you", detail) })
 	})
@@ -1102,8 +1315,13 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 	err = s.tx(r, func(tx pgx.Tx) error {
 		// One person's PIN spends one at a time, here and in every business
 		// (the lock payByPin takes), and the day's limits under it.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "pin-pay:"+p.UserID.String()); err != nil {
-			return err
+		// So do the fingerprint's, and the money space's payments, whose
+		// confirms count in the same day (confirmCheckTx): in the order the
+		// payments take them (pin-pay or fingerprint-pay, then payments).
+		for _, l := range []string{"pin-pay:" + p.UserID.String(), "fingerprint-pay:" + p.UserID.String(), "payments:" + p.TenantID.String()} {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, l); err != nil {
+				return err
+			}
 		}
 		// The same key at the same time: the first one's.
 		var err error
@@ -1122,15 +1340,24 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := youLimitsFit(req.AmountKobo, today, deref(tier), own); err != nil {
+		if err := youLimitsFit(req.AmountKobo, today, deref(tier), own, false); err != nil {
 			return err
 		}
-		if with == payStepUpPIN {
+		switch with {
+		case payStepUpPIN:
 			var pinToday int64
 			if err := tx.QueryRow(ctx, `SELECT taskiem_pin_paid_today($1)`, p.UserID).Scan(&pinToday); err != nil {
 				return err
 			}
 			if _, err := youPinFits(req.AmountKobo, pinToday); err != nil {
+				return err
+			}
+		case payStepUpFingerprint:
+			var fpToday int64
+			if err := tx.QueryRow(ctx, `SELECT taskiem_fingerprint_paid_today($1)`, p.UserID).Scan(&fpToday); err != nil {
+				return err
+			}
+			if _, err := youFingerprintFits(req.AmountKobo, fpToday); err != nil {
 				return err
 			}
 		}
@@ -1394,7 +1621,7 @@ func (s *Server) getYouPayLimit(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			today, err := youSpentTodayTx(r.Context(), tx)
-			out["daily_limit_kobo"], out["spent_today_kobo"] = own, today
+			out["daily_limit_kobo"], out["spent_today_kobo"] = own, today.All
 			return err
 		}); err != nil {
 			s.fail(w, r, err)
@@ -1445,7 +1672,7 @@ func (s *Server) putYouPayLimit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var today int64
+	var today youSpent
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		// Compared with what it is now, under the row's lock: a raise
 		// confirmed for one limit is never applied over another.
@@ -1472,5 +1699,5 @@ func (s *Server) putYouPayLimit(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"daily_limit_kobo": in.DailyLimitKobo, "spent_today_kobo": today})
+	writeJSON(w, http.StatusOK, map[string]any{"daily_limit_kobo": in.DailyLimitKobo, "spent_today_kobo": today.All})
 }
