@@ -224,3 +224,120 @@ side once 2 is in.
 Settled at the same time, for bills ([bills-airtime.md](bills-airtime.md#settled-with-the-founder-5-december-2026)):
 staff buy within their limits only, the word is "token", and the token is on
 the receipt.
+
+## As built: phase 1 (5 December 2026)
+
+Server only, and the two bills changes settled the same day.
+
+### The money space
+
+- Migration `00970_personal_money.sql`: `tenants.kind` takes `personal`;
+  `money_spaces` (one per person: `user_id` → `tenant_id`, both unique,
+  and the person's own `pay_limit_kobo`); `money_space_spends` (what left
+  by the person's hand, for the daily limit and the PIN's day);
+  `money_in_told` (each deposit pushed, once); `receive_money` takes owner
+  type `client_end_user` and keeps the wallet's `tier`.
+- `api/money_space.go`: `moneySpace(ctx, person, create)` makes it lazily:
+  the tenant (no plan, no trial), its workspace and dev and prod
+  environments (for the withdrawal workflow), Money on and every other area
+  off, named after the person (and renamed with them on every request on
+  You, so receipts and statements say their name now). `asYou` runs a
+  handler as the owner of the person's money space: the same person,
+  sign-in, device and way in, from their own session or a business one;
+  never a key, an agent, an end user or a run.
+- **Decided differently: no membership.** §4 says one owner; the brief said
+  an owner membership. A membership row would put the money space in
+  every list of a person's memberships: the switcher, sign-in (a password
+  sign-in into one tenant), WhatsApp and Telegram routing, Slack,
+  deleting the account, the sole approver, about 18 SQL functions and 120
+  queries. Without one, `money_spaces` says whose it is, nothing that
+  lists memberships ever sees it, and no session can be moved into it
+  (`taskiem_auth_session_move` needs a membership): switching to it is
+  refused by construction. The price, for phase 2: handlers that ask
+  `memberships` about the caller (payments' owner check,
+  `payments_after.go`) must ask the principal instead.
+- Never a business: `taskiem_link_findable` already needs `kind =
+  'business'`; `taskiem_billing_tenants` leaves it out (no trial, no
+  snapshots); `taskiem_ops_tenants` answers `kind`, so operators see it as
+  personal; `followKindTx` never changes a personal kind.
+- A deposit reaches it by its wallet, as a business's does: the wallet's
+  connection is `iswallet/taskiem` with the wallet as its account
+  (`taskiem_platform_route_event` needed no change).
+- Deleting the account is refused (409 `wallet_money`) while the wallet
+  holds money or cannot say what it holds; the money log stays. Closing
+  the wallet at iswallet is not built (iswallet has no call for it yet).
+
+### Routes (`api/you_wallet.go`), all on the personal allow-list
+
+| Route | What |
+| --- | --- |
+| `GET /v1/me/wallet` | `{available, wallet, asks, why, withdraw_to, pay_limit_kobo}`; `wallet` null before opening (`asks: [email, bvn]`), else `{balance_kobo, balance_problem?, account_number, bank_name, account_name, account_problem?, tier, limits, opened_at}` |
+| `POST /v1/me/wallet` `{email, bvn}` | 201 the same view. 400 `email`, `bvn`, `not_opened`; 409 `phone_needed`, `wallet_open`, `not_available`; 401 second proof on a new device; 502 `provider` |
+| `GET /v1/me/wallet/banks` | `{banks: [{code, name}]}`, with Taskiem's own client, before a wallet too |
+| `POST /v1/me/wallet/step-up/options` | a passkey challenge for `you.withdraw` |
+| `POST /v1/me/wallet/withdraw` `{amount_kobo, pin? \| passkey?}` | 201 `{run_id, request_id, created, amount_kobo, to}`; 200 the same with its Idempotency-Key. 403 `step_up` (`methods`, `pin_limit_kobo`), `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`; 409 `no_wallet`, `no_number`, `no_bank_account`, `tier_limit`, `over_daily_limit` |
+| `GET /v1/me/transactions`, `/{id}` | as `/v1/money/entries?movements=true` and `/{id}`; `channel` and `matched` are dropped |
+| `GET /v1/me/statement?format=pdf\|csv&from&to` | as `/v1/money/exports/log`, in the person's name |
+| `GET/PUT /v1/me/pay-limit` `{daily_limit_kobo}` | `{daily_limit_kobo, spent_today_kobo}`; PUT 409 `no_wallet` before a wallet |
+
+Every refusal is `{error, code}` in plain words. `/v1/me/fingerprint…` is on
+the personal allow-list (`fingerprint_me.go` needed no change).
+
+### Rules as built
+
+- **Opening**: a verified phone and, on a new device, a second proof first;
+  the wallet's names are the person's (first word, the rest); the email
+  and BVN go to iswallet once and are in no table and no audit entry; the
+  account number is issued in the person's name. A person's wallet does
+  not join `wallet_accounts` yet (phase 2).
+- **Your bank account**: `PUT /v1/me/payout-account` takes `bank_code`; the
+  bank then names the account and that name is kept (`checked: true`).
+  Without a code it is kept as typed, unchecked, for share cards only.
+  Withdrawals need it checked. Checking it against the BVN's name is not
+  built: iswallet has no call for it.
+- **Withdraw**: the withdraw-to-bank template made for the person with no
+  approval step and no messages to owners (`youWithdrawDefinition`), a
+  new version when the account changes. Confirmed with the PIN (₦100,000 a
+  time, ₦200,000 a day, counted with PIN payments in every business:
+  `taskiem_pin_paid_today` now adds PIN withdrawals on You) or a passkey
+  (no cap). The fingerprint does not confirm a withdrawal yet: its routes
+  are allowed on You, and confirming with it comes with Send in phase 2.
+- **Limits**: TIER_1 is ₦50,000 a time and a day (`walletTiers`); other
+  tiers are shown without limits until iswallet says theirs. The person's
+  own daily limit counts withdrawals whose runs did not fail; payments and
+  bills from the wallet will count in it too (`money_space_spends`).
+- **Money in**: `TellMoneyIn` (every 15 seconds, in `RunInvoices`) pushes
+  "₦20,000 came in from Chidi Okeke" (or "… came in to your wallet") to
+  the person's devices on You, once a deposit, for settled money in of
+  the last three days, found by `taskiem_money_in_due`.
+- **Receipts**: a receipt is in its tenant's name; a money space's is the
+  person's ("Sent with Taskiem by Tolu Ade"). Wired, and tested with a
+  payment written into a money space, before Send exists.
+
+### Bills (bills-airtime.md, Settled)
+
+- The web's bill card says Token (`BillToken`, "Token copied."); the chat
+  says "Token: …"; the app already did. `plainwords.test.ts` and
+  `engine/lang` allow "token" for that alone (Appendix C of
+  no-technical-steps.md).
+- A paid purchase of prepaid electricity has its `token`, `units` and
+  `meter` on its receipt, and on the PDF and its public link the token in
+  groups of four with "Anyone holding this receipt can load this token on
+  meter ••5678."
+
+### Tests
+
+`api/you_wallet_test.go`: opening (what it asks, the checks, client_end_user
+and person:<id> with the person's names, the number, a second open
+refused, the BVN and email kept nowhere, no phone, not available); the
+money space never a business (switcher, `/v1/me`, switching, findable,
+billing, operators, another person, a key, every business route on You);
+money in (routed by the wallet, transactions with who paid masked and
+revealed, pushed once, deletion refused, the statement in the person's
+name); withdrawing (no bank account, unchecked, the bank's name, the ways,
+a wrong PIN, the PIN's caps, the daily limit, once per key, no approval in
+its workflow, the PIN's day shared with a business, the tier); the PIN,
+fingerprint and a passkey from a business session.
+`api/you_receipt_internal_test.go`: a money space's receipt in the
+person's name, renamed with them. `TestBuyElectricity`: the token on the
+receipt and its PDF.
