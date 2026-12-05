@@ -30,7 +30,7 @@ const mtn: BillBiller = {
   fixed_price: false,
 };
 
-describe("a meter's code", () => {
+describe("a meter's token", () => {
   it("is shown in groups of four", () => {
     expect(tokenGroups("12345678901234567890")).toBe("1234 5678 9012 3456 7890");
     expect(tokenGroups("1234-5678-9012-3456-7890")).toBe("1234 5678 9012 3456 7890");

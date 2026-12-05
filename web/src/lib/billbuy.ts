@@ -62,7 +62,7 @@ export interface PaymentBill {
   has_token: boolean;
   /** A meter's address: on the payment read alone. */
   address?: string;
-  /** A prepaid meter's code, once paid: on the payment read alone. */
+  /** A prepaid meter's token, once paid: on the payment read alone. */
   token?: string;
 }
 
@@ -154,7 +154,7 @@ export function billWhat(x: Pick<Payment, "amount_kobo" | "bank_name"> & { bill?
   }
 }
 
-/** A prepaid meter's code in groups of four, as it is typed into the
+/** A prepaid meter's token in groups of four, as it is typed into the
  * meter: "1234 5678 9012 3456 7890". */
 export function tokenGroups(code: string): string {
   const d = code.replace(/\D/g, "");

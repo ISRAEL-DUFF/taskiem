@@ -6,7 +6,7 @@
 // anything is prepared) and the amount where it is not fixed; then the
 // purchase prepared (POST /v1/bills/purchases), shown with the name the
 // biller found large, and confirmed as any payment is (usePayConfirm).
-// Once paid, a prepaid meter's code is shown large, in groups, with Copy.
+// Once paid, a prepaid meter's token is shown large, in groups, with Copy.
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { get, post } from "../api";

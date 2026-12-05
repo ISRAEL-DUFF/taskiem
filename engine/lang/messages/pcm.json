@@ -10010,7 +10010,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Meter code: {token} ({units}).",
+      "text": "Token: {token} ({units}).",
       "reviewed": false,
       "same": true
     },

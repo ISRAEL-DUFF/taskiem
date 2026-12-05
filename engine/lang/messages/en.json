@@ -11385,7 +11385,7 @@
       "context": "A purchase prepared from the chat was paid"
     },
     "wa.bill.result.token": {
-      "text": "Meter code: {token} ({units}).",
+      "text": "Token: {token} ({units}).",
       "reviewed": true,
       "context": "A prepaid meter's token and the units it buys, after a light bill was paid"
     },

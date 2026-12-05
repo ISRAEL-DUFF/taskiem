@@ -256,11 +256,19 @@ export function shownText(file: string, src: string): string[] {
   return out;
 }
 
+/** The one exception to "token": a prepaid meter's token, as people and
+ * discos say it (bills-airtime.md, Settled with the founder, 5 December
+ * 2026; no-technical-steps.md Appendix C): on the bill's card only, in
+ * these exact words only. */
+const ELECTRICITY_TOKEN: Record<string, string[]> = {
+  "pages/BillCard.tsx": ["Token", "Token: type it into the meter"],
+};
+
 describe("an owner never sees technical words", () => {
   for (const f of OWNER_FILES) {
     it(f, () => {
       const src = readFileSync(resolve(__dirname, "..", f), "utf8");
-      const bad = shownText(f, src).filter((t) => GLOSSARY.some((g) => g.test(t)));
+      const bad = shownText(f, src).filter((t) => GLOSSARY.some((g) => g.test(t)) && !ELECTRICITY_TOKEN[f]?.includes(t));
       expect(bad).toEqual([]);
     });
   }

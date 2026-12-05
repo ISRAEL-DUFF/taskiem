@@ -28,7 +28,7 @@ import { PayCheck, PaySheet, payWords, ReceiptActions, usePayConfirm } from "./P
 import { BatchesCard } from "./PayBatch";
 import { SmartPart } from "./SmartPay";
 import { BillSheet } from "./BillBuy";
-import { MeterCode } from "./BillCard";
+import { BillToken } from "./BillCard";
 import { billOutcome, billWhat, isBill } from "../lib/billbuy";
 
 function StatusPill({ status }: { status: string }) {
@@ -305,8 +305,8 @@ export function PaymentPage() {
               )}
             </dl>
           </section>
-          {/* A prepaid meter's code, once paid: first, large. */}
-          {bill && x.bill && <MeterCode bill={x.bill} />}
+          {/* A prepaid meter's token, once paid: first, large. */}
+          {bill && x.bill && <BillToken bill={x.bill} />}
           <section className="card" aria-labelledby="pay-to-h">
             <h2 id="pay-to-h">{bill ? "Who it is for" : "Who is paid"}</h2>
             {/* From a Smarto: which account, and Change while it is not

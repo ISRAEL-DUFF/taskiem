@@ -35,7 +35,7 @@ import { toast } from "../toast";
 import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
-import { BillCheck, MeterCode } from "./BillCard";
+import { BillCheck, BillToken } from "./BillCard";
 import { billOutcome, isBill } from "../lib/billbuy";
 import {
   accountDigits,
@@ -365,7 +365,7 @@ export function Sent({ x: first, where }: { x: Payment; where?: string }) {
         {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received by the bank") : st.label}
       </span>
       <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
-      {bill && x.bill && <MeterCode bill={x.bill} />}
+      {bill && x.bill && <BillToken bill={x.bill} />}
       {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
         <p className="pay-foot-hint">The fee shows after paying.</p>
       )}

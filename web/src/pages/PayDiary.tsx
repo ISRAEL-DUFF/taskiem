@@ -13,7 +13,7 @@ import { progressWords, type PaymentBatch } from "../lib/batches";
 import { diaryState, type Payment } from "../lib/payments";
 import { toast } from "../toast";
 import { SmartPart } from "./SmartPay";
-import { MeterCode } from "./BillCard";
+import { BillToken } from "./BillCard";
 import { billDiaryWords, billWhat, customerWords, isBill, nameLabel } from "../lib/billbuy";
 
 /** How a payment (or a batch) a diary line names stands now, after its
@@ -189,7 +189,7 @@ export function PayReadyCard({
   // Changed to another account: the words the server wrote again for it,
   // in the person's own language (the chat's history keeps them).
   const [changed, setChanged] = useState<string>();
-  // Read while it is to pay, and once paid (a purchase's meter code).
+  // Read while it is to pay, and once paid (a purchase's token).
   const wanted = !!payment && (!status || status === "prepared" || status === "paid");
   useEffect(() => {
     if (!wanted || !payment) return;
@@ -207,7 +207,7 @@ export function PayReadyCard({
   const open = !st || st === "prepared";
   const words = changed ?? text;
   // A purchase: what is bought, the name its biller found large, the
-  // number masked and a meter's address; once paid, the meter's code.
+  // number masked and a meter's address; once paid, the meter's token.
   const bill = isBill(x) ? x?.bill : undefined;
   return (
     <div className="pay-chat-card" data-testid="pay-ready-card">
@@ -224,7 +224,7 @@ export function PayReadyCard({
             {bill.address ? ` · ${bill.address}` : ""}
           </span>
           {x.fee_quote_kobo != null && open && <span className="pay-chat-card-sub">Fee {naira(x.fee_quote_kobo)}</span>}
-          {st === "paid" && <MeterCode bill={bill} />}
+          {st === "paid" && <BillToken bill={bill} />}
         </>
       ) : (
         <strong>{words}</strong>

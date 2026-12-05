@@ -377,10 +377,17 @@ func TestMessagesUseNoTechnicalWords(t *testing.T) {
 		regexp.MustCompile(`(?i)\bpayloads?\b`), regexp.MustCompile(`(?i)\bAPI keys?\b`), regexp.MustCompile(`secret_key|trigger\.body|=steps|/steps/`),
 		regexp.MustCompile(`(?i)\bstep id\b`), regexp.MustCompile(`\bnull\b|\bundefined\b`), regexp.MustCompile(`\b(status|HTTP) [1-5]\d\d\b`)}
 	placeholder := regexp.MustCompile(`\{[a-z_]+\}`)
+	// The one exception: a prepaid meter's token, as people and discos say
+	// it (bills-airtime.md, Settled with the founder; Appendix C), in the
+	// message that gives it only.
+	electricityToken := map[string]bool{"wa.bill.result.token": true}
 	f := lang.Default().File(lang.EN)
 	for id, e := range f.Messages {
 		text := placeholder.ReplaceAllString(e.Text, "")
 		for _, g := range glossary {
+			if g.String() == `(?i)\btokens?\b` && electricityToken[id] {
+				continue
+			}
 			if g.MatchString(text) {
 				t.Errorf("%s says %q: %q", id, g.FindString(text), e.Text)
 			}

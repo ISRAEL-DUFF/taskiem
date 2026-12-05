@@ -1,7 +1,7 @@
 // A purchase of airtime, data, electricity or TV as it is shown to who
 // confirms it (docs/spec/bills-airtime.md §6): what is bought, the name the
 // biller found large, the number masked, a meter's address, the fee; and,
-// once paid, a prepaid meter's code large, in groups, with Copy.
+// once paid, a prepaid meter's token large, in groups, with Copy.
 
 import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
@@ -77,20 +77,21 @@ export function BillCheck({ x }: { x: Payment }) {
   );
 }
 
-/** A prepaid meter's code once paid: large, in groups of four as it is
- * typed into the meter, with Copy and the units it buys. */
-export function MeterCode({ bill }: { bill: Pick<PaymentBill, "token" | "units"> }) {
+/** A prepaid meter's token once paid ("token", as people and discos say
+ * it: bills-airtime.md, Settled): large, in groups of four as it is typed
+ * into the meter, with Copy and the units it buys. */
+export function BillToken({ bill }: { bill: Pick<PaymentBill, "token" | "units"> }) {
   if (!bill.token) return null;
   const grouped = tokenGroups(bill.token);
   const copy = () => {
     void navigator.clipboard?.writeText(bill.token?.replace(/\D/g, "") ?? "").then(
-      () => toast("Meter code copied.", "success"),
+      () => toast("Token copied.", "success"),
       () => toast("It could not be copied: type it from here.", "error"),
     );
   };
   return (
-    <section className="bill-code" aria-label="Meter code" data-testid="bill-token">
-      <span className="bill-code-label">Meter code: type it into the meter</span>
+    <section className="bill-code" aria-label="Token" data-testid="bill-token">
+      <span className="bill-code-label">Token: type it into the meter</span>
       <strong className="bill-code-digits" data-testid="bill-token-digits">
         {grouped}
       </strong>

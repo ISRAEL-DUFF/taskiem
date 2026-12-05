@@ -2635,7 +2635,7 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .pay-chat-card-label { font-size: 12px; color: var(--muted); text-transform: none; }
 .pay-chat-card strong { font-size: 16px; overflow-wrap: anywhere; }
 /* Buying bills (docs/spec/bills-airtime.md): the name a biller found large,
-   as a bank's is; a prepaid meter's code large, in groups, to type in. */
+   as a bank's is; a prepaid meter's token large, in groups, to type in. */
 .pay-chat-card strong.pay-chat-card-name { font-size: 20px; line-height: 1.25; }
 .pay-chat-card-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .pay-check-facts .bill-what { grid-column: 1 / -1; }

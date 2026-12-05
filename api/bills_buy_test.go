@@ -262,6 +262,28 @@ func TestBuyElectricity(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT token_sealed::text FROM payment_bills WHERE payment_id = $1`, id).Scan(&kept); err != nil || strings.Contains(kept, token) || !strings.Contains(kept, "$pii") {
 		t.Fatalf("kept: %s %v", kept, err)
 	}
+	// On the receipt, and its PDF, with what holding it means: light is
+	// often bought for someone else (bills-airtime.md, Settled).
+	rc := owner.must(200, "GET", "/v1/payments/"+id+"/receipt", nil)
+	if r := rc["receipt"].(map[string]any); r["token"] != token || r["meter"] != "••5678" || r["units"] != b["units"] {
+		t.Fatalf("the receipt: %v", rc)
+	}
+	st, _, raw := owner.getRaw(t, "/v1/payments/"+id+"/receipt/pdf")
+	grouped := ""
+	for i, c := range strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, token) {
+		if i > 0 && i%4 == 0 {
+			grouped += " "
+		}
+		grouped += string(c)
+	}
+	if st != 200 || !pdfDraws(t, raw, grouped) || !pdfDraws(t, raw, "Anyone holding this receipt") || !pdfDraws(t, raw, "Sent with Taskiem by Bayo Stores.") {
+		t.Fatalf("the receipt's PDF: %d, token %q", st, grouped)
+	}
 	// Not in the list of payments, only on the payment itself.
 	if list := stringOf(owner.must(200, "GET", "/v1/payments", nil)); strings.Contains(list, token) {
 		t.Errorf("the token in the list")
@@ -322,7 +344,7 @@ func TestBuyElectricity(t *testing.T) {
 	}
 
 	// On WhatsApp: the words and the link to confirm; once bought, the one
-	// who asked is told there, with the meter's code.
+	// who asked is told there, with the token.
 	on := "+2348031110009"
 	w.bind(t, w.member(t, owner, "shop@bills.test", "payer"), on)
 	said := w.waWorld.say(t, on, "buy 5k ikeja electricity for meter "+iswallettest.KnownMeter)
@@ -336,7 +358,7 @@ func TestBuyElectricity(t *testing.T) {
 	w.buy(t, owner, w.key, wa)
 	before := len(w.graph.Sent(on))
 	w.tick(t)
-	if told := w.graph.Sent(on)[before:]; len(told) != 1 || !strings.Contains(told[0].Text, "Bought ₦5,000 Ikeja Electric prepaid electricity") || !strings.Contains(told[0].Text, "Meter code: ") {
+	if told := w.graph.Sent(on)[before:]; len(told) != 1 || !strings.Contains(told[0].Text, "Bought ₦5,000 Ikeja Electric prepaid electricity") || !strings.Contains(told[0].Text, "Token: ") {
 		t.Fatalf("told on WhatsApp: %+v", told)
 	}
 }
