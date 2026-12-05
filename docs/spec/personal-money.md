@@ -102,7 +102,7 @@ and for the same person in a business session.
 
 | Area | Routes (the business handler they run) |
 | --- | --- |
-| Wallet | `GET /v1/me/wallet` (none yet: what opening asks; or balance, account number, bank, name, tier and its limits); `POST /v1/me/wallet` `{email, bvn}`; `GET /v1/me/wallet/banks`; `POST /v1/me/wallet/withdraw` `{amount_kobo, saved_id?}` |
+| Wallet | `GET /v1/me/wallet` (none yet: what opening asks; or balance, account number, bank, name, tier and its limits); `POST /v1/me/wallet` `{email, bvn}`; `GET /v1/me/wallet/banks`; `POST /v1/me/wallet/withdraw` `{amount_kobo, pin? \| passkey?}` (to the person's one bank account, Your bank account; no `saved_id`); `GET /v1/me/wallet/withdrawals/{run}` |
 | Transactions | `GET /v1/me/transactions` (as `/v1/money/entries?movements=true`, its filters and totals), `GET /v1/me/transactions/{id}`, `GET /v1/me/statement?format=pdf\|csv&from&to` |
 | Send | `GET/POST /v1/me/payments`, `GET /v1/me/payments/{id}`, `…/confirm`, `…/fingerprint`, `…/fingerprint/confirm`, `…/cancel`, `…/again`, `…/choices`, `…/change`, `…/receipt`, `…/receipt/pdf`, `…/share`; `GET /v1/me/payments/banks`, `POST /v1/me/payments/name-check`, `POST /v1/me/payments/read`, `GET /v1/me/payments/balance` |
 | Bills | `GET /v1/me/bills/billers`, `…/billers/{id}/products`, `POST /v1/me/bills/validate`, `POST /v1/me/bills/purchases` |
@@ -258,8 +258,9 @@ Server only, and the two bills changes settled the same day.
   `payments_after.go`) must ask the principal instead.
 - Never a business: `taskiem_link_findable` already needs `kind =
   'business'`; `taskiem_billing_tenants` leaves it out (no trial, no
-  snapshots); `taskiem_ops_tenants` answers `kind`, so operators see it as
-  personal; `followKindTx` never changes a personal kind.
+  snapshots); `taskiem_ops_tenants` answers `kind`, but as
+  built in phase 1 the operators' console did not show it (fixed in
+  review, below); `followKindTx` never changes a personal kind.
 - A deposit reaches it by its wallet, as a business's does: the wallet's
   connection is `iswallet/taskiem` with the wallet as its account
   (`taskiem_platform_route_event` needed no change).
@@ -272,7 +273,7 @@ Server only, and the two bills changes settled the same day.
 | Route | What |
 | --- | --- |
 | `GET /v1/me/wallet` | `{available, wallet, asks, why, withdraw_to, pay_limit_kobo}`; `wallet` null before opening (`asks: [email, bvn]`), else `{balance_kobo, balance_problem?, account_number, bank_name, account_name, account_problem?, tier, limits, opened_at}` |
-| `POST /v1/me/wallet` `{email, bvn}` | 201 the same view. 400 `email`, `bvn`, `not_opened`; 409 `phone_needed`, `wallet_open`, `not_available`; 401 second proof on a new device; 502 `provider` |
+| `POST /v1/me/wallet` `{email, bvn}` | 201 the same view. 400 `email`, `bvn`, `not_opened`; 409 `phone_needed`, `wallet_open`, `not_available`; 401 second proof on a new device; 502 `provider` (review: `finish`, `name_needed`, 429 `slow_down`, below) |
 | `GET /v1/me/wallet/banks` | `{banks: [{code, name}]}`, with Taskiem's own client, before a wallet too |
 | `POST /v1/me/wallet/step-up/options` | a passkey challenge for `you.withdraw` |
 | `POST /v1/me/wallet/withdraw` `{amount_kobo, pin? \| passkey?}` | 201 `{run_id, request_id, created, amount_kobo, to}`; 200 the same with its Idempotency-Key. 403 `step_up` (`methods`, `pin_limit_kobo`), `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`; 409 `no_wallet`, `no_number`, `no_bank_account`, `tier_limit`, `over_daily_limit` |
@@ -280,8 +281,11 @@ Server only, and the two bills changes settled the same day.
 | `GET /v1/me/statement?format=pdf\|csv&from&to` | as `/v1/money/exports/log`, in the person's name |
 | `GET/PUT /v1/me/pay-limit` `{daily_limit_kobo}` | `{daily_limit_kobo, spent_today_kobo}`; PUT 409 `no_wallet` before a wallet |
 
-Every refusal is `{error, code}` in plain words. `/v1/me/fingerprint…` is on
-the personal allow-list (`fingerprint_me.go` needed no change).
+As built in phase 1 most refusals were `{error, code}` in plain words,
+but not all: the 403 for a caller who is not a person, the step-up's
+429, a bad passkey's 403 and a too-long Idempotency-Key's 400 had no
+`code` (fixed in review, below). `/v1/me/fingerprint…` is on the
+personal allow-list (`fingerprint_me.go` needed no change).
 
 ### Rules as built
 
@@ -341,3 +345,124 @@ fingerprint and a passkey from a business session.
 `api/you_receipt_internal_test.go`: a money space's receipt in the
 person's name, renamed with them. `TestBuyElectricity`: the token on the
 receipt and its PDF.
+
+### Review fixes (5 December 2026)
+
+A review of phase 1 found these; each is fixed, with its test (migration
+`00980_personal_money_review.sql`; `00970` is unchanged).
+
+- **A withdrawal's key is its truth.** `money_space_spends` now keeps
+  the version and the bank account each withdrawal was checked against
+  and shown with. The key is looked up first: asked again with it, the
+  answer is the withdrawal it made (200), its own amount and bank
+  account, with no limits or PIN asked again; another amount with it is
+  refused (409 `key_reused`, "That withdrawal was for ₦10,000 … start a
+  new withdrawal"). Two requests with one key at once make one
+  withdrawal, of the first one's amount: the run always starts with the
+  stored amount and version. A spend whose run the engine refused to
+  start is deleted at once (asking again with the key asks afresh); one
+  left by a crash between the spend and its run holds the day's limits
+  for ten minutes only, then is asked afresh too. Chosen over keeping
+  it counted: a withdrawal that never started moved nothing, and a
+  retry within the ten minutes still starts the same run.
+- **The run pays the account the request read.** Under the money
+  space's `receive_money` row lock (which making a new account's version
+  also takes) the request checks that the withdrawal workflow is made
+  for the account it read and that the version in prod pays it (its
+  `withdraw` step's bank and number); otherwise 409
+  `bank_account_changed`. The account stays written into the workflow,
+  so nobody starting it another way can send the money elsewhere.
+- **Your bank account is guarded.** The first account the bank names is
+  saved with the session's proof only (nothing is at stake yet). Once
+  one was (`person_bank_changes`, kept past removing it), changing or
+  removing it needs the PIN or a passkey (`you.bank_account`, from
+  `POST /v1/me/wallet/step-up/options {operation}`), is audited in the
+  platform's chain (`you.bank_account.change`, `.remove`) and pushed
+  ("Your bank account changed to GTBank ••3334 …", always told), and no
+  withdrawal reaches the new account for 24 hours (409
+  `bank_account_new`; `withdraw_from` on the account) unless it was the
+  first ever. The bank's name is the one in the list of banks for the
+  code, never the typed one. With a wallet, an account the bank names in
+  a name that shares no word with the wallet's or the person's (any
+  order, any case) is refused: "This account is in another name:
+  withdrawals go only to an account in your name." (409 `not_your_name`).
+  Only "no such account" from the bank is `no_such_account`; any other
+  failure is 502 `provider`. Name lookups are 20 a minute and 30 a day a
+  person (each server's own count).
+- **Withdrawals are told how they ended.** `TellWithdrawals` (with
+  `TellMoneyIn`, every 15 seconds) reads each ended run's steps and
+  writes the spend's outcome once: paid ("₦5,000 sent to GTBank
+  ••6789."), failed, in plain words (iswallet's `LIMIT_EXCEEDED`: "your
+  wallet's limit for today is reached"; `INSUFFICIENT_FUNDS`: "your
+  wallet does not hold ₦X and the bank's fee on top"; the bank account
+  not found; stopped), or unknown (its payment was accepted and nothing
+  says how it ended). It is pushed once. Reading the run however it
+  ended was chosen over tell steps in the workflow: a run that fails
+  before its tell step tells nothing. `GET
+  /v1/me/wallet/withdrawals/{run}` follows one: `state` sending,
+  checking (parked for an operator), paid, failed or unknown. Before the
+  PIN, a withdrawal over the balance is refused (409 `not_enough`, "…
+  The bank's fee comes on top": iswallet quotes no fee ahead). A paid
+  withdrawal is on Transactions (the payout's entry).
+- **Failed and unknown in the limits.** The engine never fails a payment
+  that may have reached the bank: it parks it (`needs_reconciliation`).
+  A run can still end failed after its payment was accepted (the bank's
+  confirmation never came). So the day's limits and the PIN's day
+  (`youSpentTodayTx`, `taskiem_pin_paid_today`) now count every
+  withdrawal unless its outcome is `failed` (known to have moved
+  nothing), as payments count `unknown`.
+- **Deleting the account.** Refused (409, `code` `wallet_money`,
+  `wallet_sending`, `wallet_unknown`) while the wallet holds money (what
+  can be spent, or its whole ledger with what is pending), while a
+  withdrawal has not ended, or while the balance cannot be read. In the
+  deletion's transaction the money space's tenant is marked `deleted`
+  and renamed "Closed personal wallet": `/v1/me` money routes refuse it
+  (409 `wallet_closed`; an operator's hold is 423 `on_hold`), nothing is
+  told of it, no run starts, and a deposit after is not routed to it
+  (`taskiem_platform_route_event` skips a deleted tenant): it is logged
+  at error level and counted in `app_event_drops`, as for a wallet no
+  one holds. Its money log stays. Moderators closing an account with a
+  wallet log an error for operators. Closing the wallet at iswallet is
+  still not built.
+- **Opening.** A wallet opened without its number is finished by `POST
+  /v1/me/wallet` with no body (200): the email and BVN are not asked
+  again; GET says `finish: true` (with `asks: []` and `account_number:
+  null`), and iswallet's own words are not shown. Tries that reach
+  iswallet are 5 an hour and 10 a day a person (429 `slow_down`).
+  iswallet's refusals are said in plain words by code (the name on the
+  BVN, a BVN it could not check, the email, the phone) and its text is
+  never passed on. With no name on the account: 409 `name_needed`, "Add
+  your name first". A name change renames the money space; the wallet's
+  account name at iswallet is not changed (there is no call for it).
+- **Unchecked accounts.** A saved account the bank did not name is 409
+  `bank_account_unchecked` ("Check your bank account: choose your bank
+  again …"), not `no_bank_account`; the wallet shows it `checked: false`.
+- **The daily limit.** Raising it, or taking it away, needs the PIN or a
+  passkey (`you.pay_limit`); lowering it needs nothing.
+- **Money in.** A kind the person can turn off (`money` under
+  `/v1/me/notifications`, on by default). A deposit is marked told when
+  its push is queued; with no device, nothing more (no SMS):
+  Transactions shows it. A payer's name that cannot be read is left out
+  of the push, and one money space that cannot be told does not hold up
+  the others. The three days are counted from when the money log
+  recorded the deposit settled; its entries are written once per status,
+  so a deposit that settles late is told when it settles.
+- **Receipts** open only the token: an erased meter address no longer
+  breaks a receipt, and an erased token is left off.
+- **Statement.** On You it is headed with the wallet's account number in
+  full, its bank and its name (the PDF under the name; the CSV's first
+  rows, a blank row, then the table).
+- **Operators** see each tenant's kind ("Personal wallet") in the
+  console's list and page, which says suspending a person's wallet holds
+  their money.
+- **Codes** on every refusal of these routes: `not_you`, `slow_down`,
+  `passkey_wrong`, `key_too_long`, `step_up`.
+- **Bills**: Hausa, Igbo and Yoruba say "Token" for a prepaid meter's
+  token, as English and Pidgin do.
+
+Tests: `api/you_review_test.go` (the key at once and again, stale spends;
+outcomes told, followed, counted; the bank account guarded; the daily
+limit; opening finished and limited; deletion closing the wallet; money
+in turned off, and told whatever); `TestReceiptOpensTheTokenOnly`;
+`TestElectricityTokenIsATokenInEveryLanguage`; web
+`src/ops/Pages.test.ts`.
