@@ -9736,7 +9736,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Kóòdù mítà: {token} ({units}).",
+      "text": "Token rẹ: {token} ({units}).",
       "reviewed": false
     },
     "wa.bill.result.failed": {

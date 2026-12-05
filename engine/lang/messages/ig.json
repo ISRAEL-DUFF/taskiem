@@ -9734,7 +9734,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Koodu mita: {token} ({units}).",
+      "text": "Token gị: {token} ({units}).",
       "reviewed": false
     },
     "wa.bill.result.failed": {

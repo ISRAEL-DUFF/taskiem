@@ -9735,7 +9735,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Lambar mita: {token} ({units}).",
+      "text": "Token ɗinka: {token} ({units}).",
       "reviewed": false
     },
     "wa.bill.result.failed": {

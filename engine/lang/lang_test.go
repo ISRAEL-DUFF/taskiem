@@ -460,3 +460,20 @@ func TestEnglishLeftInATranslationIsCaught(t *testing.T) {
 		t.Errorf("english left: %v", got)
 	}
 }
+
+// A prepaid meter's token is called a token in every language, as people
+// and discos say it (bills-airtime.md, Settled with the founder): never a
+// "meter code".
+func TestElectricityTokenIsATokenInEveryLanguage(t *testing.T) {
+	for _, tag := range []lang.Tag{lang.EN, lang.PCM, lang.HA, lang.IG, lang.YO} {
+		e, ok := lang.Default().File(tag).Messages["wa.bill.result.token"]
+		if !ok {
+			t.Errorf("%s has no wa.bill.result.token", tag)
+			continue
+		}
+		if !strings.Contains(e.Text, "Token") || !strings.Contains(e.Text, "{token}") || !strings.Contains(e.Text, "{units}") ||
+			strings.Contains(strings.ToLower(e.Text), "mita") || strings.Contains(strings.ToLower(e.Text), "mítà") {
+			t.Errorf("%s says the token as %q", tag, e.Text)
+		}
+	}
+}
