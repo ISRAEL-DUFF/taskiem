@@ -191,6 +191,8 @@ Taskiem never holds money (business payments go through the business's own provi
 
 Proposed: A for splitting, C for ordering together. B is its own plan, later, if people ask for it.
 
+**Since money on You, phase 5** ([personal-money.md §10](personal-money.md#10-settled-with-the-founder-5-december-2026)): B came as each person's own Taskiem wallet. A share card can be paid from it ("Pay from my wallet"), wallet to wallet, or to the friend's checked bank account; A stays for everyone else.
+
 ## 12. Calls (stage 5c)
 
 Voice, then video, one-to-one, then group, over WebRTC through Taskiem's relays (TURN). WebRTC encrypts calls between the devices in any case; calls are not recorded or kept. Calls need their own infrastructure and cost, a push channel that wakes the phone (VoIP push on iPhone) and app-store review of calling. Planned last; its own short spec when stages 5a and 5b are in use.
@@ -247,7 +249,7 @@ All settled by the founder on 17 November 2026; decision [0069](../decisions/006
 | 5 | Showing numbers | Hidden from people chatted with unless the person chooses to show it |
 | 6 | The Chats list | One list with businesses and people, each marked |
 | 7 | Group size at first | 256 |
-| 8 | Money between people | Share cards (Taskiem moves no money), and paying the business for your share when ordering together |
+| 8 | Money between people | Share cards (Taskiem moves no money), and paying the business for your share when ordering together. **Changed by money on You, phase 5** ([personal-money.md §10.1](personal-money.md#10-settled-with-the-founder-5-december-2026), "As built: phase 5 (server)"): a share card can be paid **from the payer's own Taskiem wallet**, wallet to wallet to a friend with one, else to the friend's own "Your bank account" the bank named; the card is then marked paid. Share cards, Mark as paid and paying from a bank app stay for people without a wallet |
 | 9 | Lawful requests | The process in §8.5, agreed with a lawyer, with the privacy notice, before 5a |
 | 12 | Retention of people chats | Kept until the people delete them or their account |
 | 13 | What Taskiem does with people chats | No human reads them except for a report or a lawful request, each logged; never used to train models or for advertising; in the privacy notice |

@@ -409,7 +409,7 @@ func (s *Server) youPaysCollect(ctx context.Context, t *youPaysTarget, noWallet 
 // account the bank named.
 func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPaysShare, noWallet bool) (youPaysTarget, error) {
 	if (in.ChatID == nil) == (in.GroupID == nil) || in.MessageID == uuid.Nil {
-		return youPaysTarget{}, refusePay(http.StatusBadRequest, "share", "Say the share card: its chat_id or group_id, and its message_id.")
+		return youPaysTarget{}, refusePay(http.StatusBadRequest, "share", "Say which share card to pay: its chat or group, and the card.")
 	}
 	t := youPaysTarget{kind: "share", reference: in.MessageID.String(), chat: in.ChatID, group: in.GroupID}
 	var card *peopleCard
@@ -1048,12 +1048,12 @@ func (s *Server) youPaysHold(ctx context.Context, tx pgx.Tx, payer uuid.UUID) (b
 // message. A card gone (deleted, the payer no longer in the group) is not
 // marked: the payment stands, with its receipt.
 func (s *Server) settleYouShare(ctx context.Context, space uuid.UUID, y youPaysRow) (string, error) {
-	msg, err := uuid.Parse(y.reference)
-	if err != nil {
-		return "not_marked", nil
+	msg, perr := uuid.Parse(y.reference)
+	if perr != nil {
+		return "not_marked", nil //nolint:nilerr // a reference that is no card's: nothing to mark
 	}
 	marked := false
-	err = s.peopleTx(ctx, y.person, func(tx pgx.Tx) error {
+	err := s.peopleTx(ctx, y.person, func(tx pgx.Tx) error {
 		marked = false
 		if y.group != nil {
 			g, err := groupTx(ctx, tx, y.person, y.group.String(), true)
@@ -1085,7 +1085,10 @@ func (s *Server) settleYouShare(ctx context.Context, space uuid.UUID, y youPaysR
 		marked = true
 		return splitPaidTx(ctx, tx, y.person, c, m, true)
 	})
-	if errors.Is(err, errDoorNone) || errors.Is(err, pgx.ErrNoRows) {
+	var se customerSendErr
+	if errors.Is(err, errDoorNone) || errors.Is(err, pgx.ErrNoRows) || errors.As(err, &se) {
+		// Gone, or no longer the payer's to mark (left the group, held
+		// by Taskiem's moderators): the payment stands, with its receipt.
 		return "not_marked", nil
 	}
 	if err != nil {
