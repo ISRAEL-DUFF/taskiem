@@ -64171,6 +64171,9 @@ components:
         max_pages:
           type: integer
           description: Pages a business makes, drafts counted (10 by default; 0 no limit).
+        voice_minutes_monthly:
+          type: integer
+          description: Minutes of voice commands a business may have read a month (300 by default; 0 no limit). Over it, a recording is kept to sort by hand, never refused.
       additionalProperties: false
     Usage:
       type: object
