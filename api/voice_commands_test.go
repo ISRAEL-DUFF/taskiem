@@ -56,8 +56,9 @@ func (c *client) voiceEnded(t *testing.T, id uuid.UUID) map[string]any {
 // deleted after its keeping time.
 func TestVoiceCommands(t *testing.T) {
 	ctx := context.Background()
-	w := newWAWorld(t)
+	w := newWATablesWorld(t)
 	w.srv.Media = newProjectStorage(t).service()
+	withStock(w.world)
 	owner := w.tenant(t, "Ada's Kitchen", "ada@voice.test")
 
 	// Each recording says what the test makes it say.
@@ -186,6 +187,36 @@ func TestVoiceCommands(t *testing.T) {
 	}
 	owner.must(200, "POST", "/v1/voice/commands/"+rush[2].String()+"/seen", nil)
 
+	// A sale by voice: its record knows its command, and Today counts it.
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Bread", "quantity": 40, "unit": "piece", "price_kobo": 150000}, "Idempotency-Key", "bread")
+	sale := uuid.New()
+	owner.voiceSay(t, sale, recording(30, "sold 2 bread 3000 cash"), time.Now())
+	sv := owner.voiceEnded(t, sale)
+	if sv["state"] != "recorded" || sv["made_kind"] != "sale" || sv["made_id"] == nil {
+		t.Fatalf("sale by voice: %v", sv)
+	}
+	byRecord := owner.must(200, "GET", "/v1/voice/commands?made="+sv["made_id"].(string), nil)
+	if got := byRecord["commands"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != sale.String() {
+		t.Fatalf("the sale's command: %v", byRecord)
+	}
+	if byRecord["sales_by_voice_today"].(float64) != 1 || owner.must(200, "GET", "/v1/stock/sales", nil)["by_voice"].(map[string]any)[sv["made_id"].(string)] != sale.String() {
+		t.Errorf("sales by voice today: %v", byRecord["sales_by_voice_today"])
+	}
+
+	// Record at once off: a sale waits for a tap; To sort says what waits.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "at_once": false, "keep_days": 90})
+	tap := uuid.New()
+	owner.voiceSay(t, tap, recording(31, "spent 2k on fuel"), time.Now())
+	if v := owner.voiceEnded(t, tap); v["state"] != "waiting" || !strings.Contains(v["reason"].(string), "at once is off") {
+		t.Fatalf("at once off: %v", v)
+	}
+	if by := owner.must(200, "GET", "/v1/voice/commands?tab=to_sort", nil)["to_sort_by"].(map[string]any); by["waiting"].(float64) != 1 || by["twice"] != nil {
+		t.Errorf("to sort by: %v", by)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+tap.String()+"/nothing", nil)
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90})
+
 	// Each person sees their own; another business nothing.
 	viewer := addMember(t, w.world, owner, "vee", "viewer")
 	if got := viewer.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any); len(got) != 0 {
@@ -198,7 +229,8 @@ func TestVoiceCommands(t *testing.T) {
 	}
 
 	// Settings: kept 30 days; off refuses new ones.
-	if s := owner.must(200, "GET", "/v1/voice/settings", nil); s["on"] != true || s["keep_days"].(float64) != 90 {
+	if s := owner.must(200, "GET", "/v1/voice/settings", nil); s["on"] != true || s["at_once"] != true || s["keep_days"].(float64) != 90 ||
+		s["big_figure_learnt_kobo"].(float64) != 10_000_000 || s["month"].(map[string]any)["commands"].(float64) != 9 || s["month"].(map[string]any)["people"].(float64) != 1 {
 		t.Fatalf("settings: %v", s)
 	}
 	owner.must(400, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 45})

@@ -170,15 +170,31 @@ var voiceToSort = []string{"held", "ready_to_pay", "unsorted", "waiting"}
 
 // voiceSettings are a business's voice settings (Settings › Voice).
 type voiceSettings struct {
-	On            bool   `json:"on"`
+	On bool `json:"on"`
+	// AtOnce: records are made at once (§19); off, every one waits for a tap.
+	AtOnce        bool   `json:"at_once"`
 	KeepDays      int    `json:"keep_days"`
 	BigFigureKobo *int64 `json:"big_figure_kobo"`
 }
 
+// voiceSettingsOut is the settings as Settings › Voice shows them: with
+// the big figure learnt and the month's use.
+type voiceSettingsOut struct {
+	voiceSettings
+	LearntKobo int64      `json:"big_figure_learnt_kobo"`
+	Month      voiceMonth `json:"month"`
+}
+
+type voiceMonth struct {
+	Seconds  int `json:"seconds"`
+	Commands int `json:"commands"`
+	People   int `json:"people"`
+}
+
 func voiceSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (voiceSettings, error) {
-	v := voiceSettings{On: true, KeepDays: 90}
-	err := tx.QueryRow(ctx, `SELECT voice_on, keep_days, big_figure_kobo FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
-		Scan(&v.On, &v.KeepDays, &v.BigFigureKobo)
+	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90}
+	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
+		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, nil
 	}
@@ -378,6 +394,16 @@ func voiceVisible(p *Principal) (string, []any) {
 	return `v.tenant_id = $1 AND v.user_id = $2`, []any{p.TenantID, p.UserID}
 }
 
+// voiceHearing limits a query to the commands p may play (D10): those
+// voiceVisible lets them see, and the ones that made a record they can
+// see (a sale, for whoever can see the business's sales).
+func voiceHearing(p *Principal) (string, []any) {
+	if p.Can(voiceSeeAll) || !p.Can(PermTableRead) {
+		return voiceVisible(p)
+	}
+	return `v.tenant_id = $1 AND (v.user_id = $2 OR v.made_kind = 'sale')`, []any{p.TenantID, p.UserID}
+}
+
 func (s *Server) voiceGet(r *http.Request, id uuid.UUID) (VoiceCommand, error) {
 	p := principalFrom(r.Context())
 	var out VoiceCommand
@@ -421,18 +447,55 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: 100 ids at most", errBadRequest))
 		return
 	}
+	var made *uuid.UUID
+	if x := q.Get("made"); x != "" {
+		id, err := uuid.Parse(x)
+		if err != nil {
+			s.fail(w, r, fmt.Errorf("%w: made is a record's UUID", errBadRequest))
+			return
+		}
+		made = &id
+	}
 	out := struct {
 		Commands []VoiceCommand `json:"commands"`
 		ToSort   int            `json:"to_sort"`
-	}{Commands: []VoiceCommand{}}
+		// ToSortBy: how many of each wait (Today's row says which).
+		ToSortBy map[string]int `json:"to_sort_by"`
+		// SalesToday: the sales recorded by voice today (Today's Sales row).
+		SalesToday int `json:"sales_by_voice_today"`
+	}{Commands: []VoiceCommand{}, ToSortBy: map[string]int{}}
 	err := s.tx(r, func(tx pgx.Tx) error {
 		where, args := voiceVisible(p)
+		if made != nil {
+			where, args = voiceHearing(p)
+		}
 		n := func() string { return "$" + strconv.Itoa(len(args)) }
+		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
+			FROM voice_commands v WHERE `+where+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var k string
+			var c int
+			if err := rows.Scan(&k, &c); err != nil {
+				rows.Close()
+				return err
+			}
+			out.ToSortBy[k] = c
+			out.ToSort += c
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM voice_commands v WHERE `+where+
-			` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen)`, args...).Scan(&out.ToSort); err != nil {
+			` AND v.made_kind = 'sale' AND v.said_at >= date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'`, args...).Scan(&out.SalesToday); err != nil {
 			return err
 		}
 		switch {
+		case made != nil:
+			args = append(args, *made)
+			where += ` AND v.made_id = ` + n()
 		case len(ids) > 0:
 			args = append(args, ids)
 			where += ` AND v.id = ANY (` + n() + `)`
@@ -449,7 +512,7 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 			where += ` AND v.user_id = ` + n()
 		}
 		args = append(args, limit)
-		rows, err := tx.Query(r.Context(), `SELECT `+voiceCols+` FROM voice_commands v LEFT JOIN users u ON u.id = v.user_id
+		rows, err = tx.Query(r.Context(), `SELECT `+voiceCols+` FROM voice_commands v LEFT JOIN users u ON u.id = v.user_id
 			WHERE `+where+` ORDER BY v.said_at DESC, v.id DESC LIMIT `+n(), args...)
 		if err != nil {
 			return err
@@ -491,7 +554,7 @@ func (s *Server) voiceRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	var path *string
 	err = s.tx(r, func(tx pgx.Tx) error {
-		where, args := voiceVisible(p)
+		where, args := voiceHearing(p)
 		args = append(args, id)
 		return tx.QueryRow(r.Context(), `SELECT v.audio_path FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args)), args...).Scan(&path)
 	})
@@ -710,11 +773,15 @@ func (s *Server) voiceSeen(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) voiceSettingsGet(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	var out voiceSettings
+	var out voiceSettingsOut
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		out, err = voiceSettingsTx(r.Context(), tx, p.TenantID)
-		return err
+		if out.voiceSettings, err = voiceSettingsTx(r.Context(), tx, p.TenantID); err != nil {
+			return err
+		}
+		out.LearntKobo = voiceLearnt(r.Context(), tx, p.TenantID)
+		return tx.QueryRow(r.Context(), `SELECT coalesce(sum(seconds), 0), count(*), count(DISTINCT user_id) FROM voice_commands
+			WHERE tenant_id = $1 AND received_at >= date_trunc('month', now())`, p.TenantID).Scan(&out.Month.Seconds, &out.Month.Commands, &out.Month.People)
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -728,11 +795,17 @@ func (s *Server) voiceSettingsGet(w http.ResponseWriter, r *http.Request) {
 // learnt, D21).
 func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	var in voiceSettings
-	if err := decodeBody(r, &in); err != nil {
+	var body struct {
+		On            bool   `json:"on"`
+		AtOnce        *bool  `json:"at_once"`
+		KeepDays      int    `json:"keep_days"`
+		BigFigureKobo *int64 `json:"big_figure_kobo"`
+	}
+	if err := decodeBody(r, &body); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	in := voiceSettings{On: body.On, AtOnce: body.AtOnce == nil || *body.AtOnce, KeepDays: body.KeepDays, BigFigureKobo: body.BigFigureKobo}
 	if in.KeepDays != 30 && in.KeepDays != 90 && in.KeepDays != 365 {
 		s.fail(w, r, fmt.Errorf("%w: recordings are kept 30, 90 or 365 days", errBadRequest))
 		return
@@ -742,9 +815,9 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, keep_days, big_figure_kobo) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, keep_days = EXCLUDED.keep_days,
-			  big_figure_kobo = EXCLUDED.big_figure_kobo, updated_at = now()`, p.TenantID, in.On, in.KeepDays, in.BigFigureKobo); err != nil {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, at_once = EXCLUDED.at_once, keep_days = EXCLUDED.keep_days,
+			  big_figure_kobo = EXCLUDED.big_figure_kobo, updated_at = now()`, p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo); err != nil {
 			return err
 		}
 		// Recordings still kept follow the new keeping time.
@@ -752,7 +825,7 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil})
+		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil})
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -954,8 +1027,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	end := voiceEnd{words: j.words}
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
+	var madeKind string
+	var madeID *uuid.UUID
 	say := func(text string) (*chat, error) {
 		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text}}
+		c.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 		return c, s.converse(ctx, c, j.user)
 	}
 	// What the words say, as the engine reads them, before anything is
@@ -982,8 +1058,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		return slices.ContainsFunc(said, func(x string) bool { return nu != "" && strings.Contains(x, nu) })
 	}
 	// A big figure is not sure (D21): it waits for a tap.
-	if kind == "at_once" && !j.yes && amount > 0 {
-		if big := s.voiceBigFigure(ctx, j.tenant); amount > big {
+	if kind == "at_once" && !j.yes {
+		big, atOnce := s.voiceBigFigure(ctx, j.tenant)
+		switch {
+		case !atOnce:
+			// Record at once is off (§19): every record waits for a tap.
+			kind = "waiting"
+			end.reason = "Record at once is off: tap to record it"
+		case amount > big:
 			kind = "waiting"
 			end.reason = "A big amount: check it was heard right"
 		}
@@ -1039,6 +1121,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.state, end.line = "recorded", last()
 	default:
 		end.state, end.line = "answered", last()
+	}
+	if madeID != nil && end.madeID == nil && (end.state == "recorded" || end.state == "sent") {
+		end.madeKind, end.madeID = madeKind, madeID
 	}
 	s.voiceFinish(ctx, j, end)
 }
@@ -1100,35 +1185,39 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 // voiceBigFigure is the amount over which a voice record waits for a tap
 // (D21): the owner's, or ten times the business's usual sale over the
 // last 90 days once it has 30, else ₦100,000.
-func (s *Server) voiceBigFigure(ctx context.Context, tenant uuid.UUID) int64 {
-	big := int64(voiceBigFigureKobo)
+func (s *Server) voiceBigFigure(ctx context.Context, tenant uuid.UUID) (int64, bool) {
+	big, atOnce := int64(voiceBigFigureKobo), true
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		set, err := voiceSettingsTx(ctx, tx, tenant)
 		if err != nil {
 			return err
 		}
+		atOnce = set.AtOnce
 		if set.BigFigureKobo != nil {
 			big = *set.BigFigureKobo
 			return nil
 		}
-		var n int
-		var median *float64
-		err = tx.QueryRow(ctx, `SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_kobo) FROM (
-			SELECT amount_kobo FROM stock_sales WHERE tenant_id = $1 AND created_at > now() - interval '90 days' AND amount_kobo > 0
-			ORDER BY created_at DESC LIMIT 1000) x`, tenant).Scan(&n, &median)
-		if err != nil {
-			// No sales to learn from: the fixed figure.
-			return nil //nolint:nilerr // learning the usual is best effort
-		}
-		if n >= 30 && median != nil && *median > 0 {
-			big = int64(*median * 10)
-		}
+		big = voiceLearnt(ctx, tx, tenant)
 		return nil
 	})
 	if err != nil {
 		s.Logger.Warn("voice: reading the big figure", "err", err)
 	}
-	return big
+	return big, atOnce
+}
+
+// voiceLearnt is the big figure learnt from the business's sales (D21):
+// ten times the usual sale once there are 30 in 90 days, else ₦100,000.
+func voiceLearnt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) int64 {
+	var n int
+	var median *float64
+	err := tx.QueryRow(ctx, `SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_kobo) FROM (
+		SELECT amount_kobo FROM stock_sales WHERE tenant_id = $1 AND created_at > now() - interval '90 days' AND amount_kobo > 0
+		ORDER BY created_at DESC LIMIT 1000) x`, tenant).Scan(&n, &median)
+	if err == nil && n >= 30 && median != nil && *median > 0 {
+		return int64(*median * 10)
+	}
+	return voiceBigFigureKobo
 }
 
 // voiceLine is a chat answer as one quiet line: its first lines, without

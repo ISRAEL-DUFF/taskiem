@@ -1405,6 +1405,9 @@ func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 		}
 		return s.stockChatFail(ctx, c, err)
 	}
+	if c.made != nil {
+		c.made("sale", x.ID)
+	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "stock.sale", x.Reference, map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow})
 	}); err != nil {

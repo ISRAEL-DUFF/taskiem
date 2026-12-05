@@ -54,6 +54,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON voice_commands TO taskiem_app;
 CREATE TABLE tenant_voice_settings (
   tenant_id        uuid PRIMARY KEY REFERENCES tenants(id),
   voice_on         boolean NOT NULL DEFAULT true,
+  at_once          boolean NOT NULL DEFAULT true,  -- off: every record waits for a tap (§19)
   keep_days        int NOT NULL DEFAULT 90 CHECK (keep_days IN (30, 90, 365)),
   big_figure_kobo  bigint CHECK (big_figure_kobo IS NULL OR big_figure_kobo > 0),
   updated_at       timestamptz NOT NULL DEFAULT now()

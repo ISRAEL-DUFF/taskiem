@@ -13277,6 +13277,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: made
+        in: query
+        description: The command that made this record (a sale), for whoever can see the record.
+        schema:
+          type: string
+          format: uuid
       - name: limit
         in: query
         schema:
@@ -13297,6 +13303,13 @@ paths:
                     items:
                       $ref: '#/components/schemas/VoiceCommand'
                   to_sort:
+                    type: integer
+                  to_sort_by:
+                    type: object
+                    description: How many wait, by what they wait for (held, ready_to_pay, unsorted, waiting, twice).
+                    additionalProperties:
+                      type: integer
+                  sales_by_voice_today:
                     type: integer
         default:
           $ref: '#/components/responses/Error'
@@ -56017,6 +56030,12 @@ components:
       type: object
       required: [day, total_kobo, by_how, count, waiting, top, unsold, sales]
       properties:
+        by_voice:
+          type: object
+          description: The sales recorded by voice, by sale id, each its voice command's id.
+          additionalProperties:
+            type: string
+            format: uuid
         day:
           type: string
           format: date
@@ -57405,9 +57424,26 @@ components:
         keep_days:
           type: integer
           enum: [30, 90, 365]
+        at_once:
+          type: boolean
+          description: Records are made at once; off, every one waits for a tap. True when left out.
         big_figure_kobo:
           type: [integer, 'null']
           format: int64
+        big_figure_learnt_kobo:
+          type: integer
+          format: int64
+          readOnly: true
+        month:
+          type: object
+          readOnly: true
+          properties:
+            seconds:
+              type: integer
+            commands:
+              type: integer
+            people:
+              type: integer
     TaskiemMessage:
       type: object
       additionalProperties: false

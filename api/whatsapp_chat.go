@@ -216,6 +216,9 @@ type chat struct {
 	// upload is a file sent on the web (a voice note or a photo), held in
 	// memory while the message is read: fetchMedia answers it.
 	upload []byte
+	// made is told of the record a confirmed action made (a sale), for a
+	// voice command to know its record (voice_commands.go); nil elsewhere.
+	made func(kind string, id uuid.UUID)
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).
