@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, postOnce } from "../api";
 import { refusalTitle } from "./youMoney";
-import { keepWalletPay, orderWalletPays, showWalletPay, walletPayBody, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayRetry, walletPayTitle, WALLET_PAY_WORDS } from "./walletPay";
+import { keepWalletPay, orderWalletPays, showWalletPay, walletPayBody, walletPayDuePath, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, walletPayTitle, WALLET_PAY_WORDS } from "./walletPay";
 import { threadWithLive } from "./peoplelive";
 import { groupThreadWithLive, type GroupMessage } from "./groups";
 import type { PeopleMessage } from "./people";
@@ -50,12 +50,24 @@ describe("Pay from my wallet (personal-money.md phase 5)", () => {
   });
 
   it("titles every refusal in plain words", () => {
-    const codes = ["already_paid", "being_paid", "closed", "not_payable", "amount_changed", "changed", "no_account", "no_way", "own_share", "not_a_share", "not_accepted", "blocked", "not_your_share", "not_found"];
+    const codes = ["already_paid", "being_paid", "closed", "not_payable", "amount_changed", "changed", "no_account", "no_way", "own_share", "not_a_share", "not_accepted", "blocked", "not_your_share", "not_found", "earlier", "area_off", "other_currency"];
     for (const c of codes) expect(walletPayTitle(c), c).toBeTruthy();
     // The wallet's own, and the limits, as every payment on You.
     for (const c of ["no_wallet", "wallet_closed", "on_hold", "tier_limit", "over_daily_limit", "pin_limit", "not_enough"]) expect(refusalTitle(c), c).toBeTruthy();
     expect(walletPayTitle("anything else")).toBeUndefined();
     expect(walletPayTitle(undefined)).toBeUndefined();
+  });
+
+  it("after amount_changed, offers what is due now: read from the order or the invoice's transfer", () => {
+    expect(walletPayDuePath({ order: { business_id: "b 1", reference: "MK-1" } })).toBe("/v1/me/orders/b%201/MK-1");
+    expect(walletPayDuePath({ invoice: { chat_id: "c1", invoice_id: "inv1" } })).toBe("/v1/me/chats/c1/invoices/inv1/transfer");
+    expect(walletPayDuePath({ share: { chat_id: "c1", message_id: "m1" } })).toBeUndefined();
+    const changed = new ApiError(409, "It is ₦5,000 now.", [], { code: "amount_changed" });
+    expect(walletPayNewAmount(changed, 500000, 450000)).toBe(500000);
+    expect(walletPayNewAmount(new ApiError(409, "x", [], { code: "amount_changed", due_kobo: 600000 }), 500000, 450000)).toBe(600000);
+    expect(walletPayNewAmount(changed, 450000, 450000)).toBeUndefined();
+    expect(walletPayNewAmount(changed, 0, 450000)).toBeUndefined();
+    expect(walletPayNewAmount(new ApiError(409, "x", [], { code: "closed" }), 500000, 450000)).toBeUndefined();
   });
 
   it("keeps the last known offer when a share comes again live", () => {

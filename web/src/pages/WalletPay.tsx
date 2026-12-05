@@ -14,10 +14,11 @@
 // chat's orders) it opens in place, so one sheet never opens over another.
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { post, postOnce } from "../api";
-import { Sheet } from "../kit";
+import { ApiError, get, post, postOnce } from "../api";
+import { naira } from "../lib/invoices";
+import { Sheet, useSheetHold } from "../kit";
 import type { Payment } from "../lib/payments";
-import { WALLET_PAY_WORDS, walletPayBody, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayRetry, type WalletPays } from "../lib/walletPay";
+import { WALLET_PAY_WORDS, walletPayBody, walletPayDuePath, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, type WalletPays } from "../lib/walletPay";
 import { PayCheck, PayRefusal, payWords, Sent, usePayConfirm } from "./PaySheet";
 
 /** A payment prepared from the wallet, and what to read again after it. */
@@ -50,6 +51,14 @@ function LookAgain({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** Holds the sheet it is in open while [busy]: a confirm on its way is
+ * never cut off by closing the sheet (its own, or the one it sits in), so
+ * its answer is shown. */
+function HoldWhile({ busy }: { busy: boolean }) {
+  useSheetHold(busy);
+  return null;
+}
+
 /** The prepared payment checked and confirmed, then where it went. */
 function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?: boolean; onClose: () => void }) {
   const [prepared, setPrepared] = useState<Payment | undefined>(held.payment);
@@ -77,6 +86,7 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
   const title = prepared ? "Check and pay" : "Paid from your wallet";
   const body = (
     <>
+      <HoldWhile busy={pay.busy} />
       {x.pays && (
         <p className="wallet-pay-what" data-testid="wallet-pay-what">
           <span className="tk-kicker">From your wallet</span>
@@ -158,20 +168,35 @@ export function WalletPay({
   const [key, setKey] = useState(walletPayKey);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<unknown>();
+  // Refused amount_changed: what is due now, offered as "Pay ₦X".
+  const [newAmount, setNewAmount] = useState<number>();
+  // The amount asked: the one shown, or the new one the person chose.
+  const [asked, setAsked] = useState(amountKobo);
   // Held here only in place, or with no frame to hold it.
   const [held, setHeld] = useState<Held>();
 
-  const prepare = async () => {
+  const prepare = async (amount = asked) => {
     if (preparing) return;
     setPreparing(true);
     setError(undefined);
+    setNewAmount(undefined);
+    setAsked(amount);
     try {
-      const r = await postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amountKobo));
+      const r = await postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amount));
       setKey(walletPayKeyAfter(key));
       const h: Held = { payment: r.payment, onPaid, onChanged };
       if (host && !inline) host(h);
       else setHeld(h);
     } catch (e) {
+      // Another amount now: read what is due, to offer paying that.
+      let read: number | undefined;
+      const path = walletPayDuePath(pays);
+      if (e instanceof ApiError && e.body.code === "amount_changed" && path)
+        read = await get<{ due_kobo?: number }>(path).then(
+          (x) => x.due_kobo,
+          () => undefined,
+        );
+      setNewAmount(walletPayNewAmount(e, read, amount));
       setError(e);
       setKey(walletPayKeyAfter(key, e));
     } finally {
@@ -182,7 +207,7 @@ export function WalletPay({
   return (
     <>
       {!held && (
-        <button type="button" className={className} disabled={preparing} onClick={() => void prepare()} data-testid="wallet-pay">
+        <button type="button" className={className} disabled={preparing} onClick={() => void prepare(amountKobo)} data-testid="wallet-pay">
           {preparing ? "One moment…" : WALLET_PAY_WORDS}
           {what && <span className="sr-only"> for {what}</span>}
         </button>
@@ -192,8 +217,15 @@ export function WalletPay({
           <PayRefusal
             error={error}
             action={
-              walletPayRetry(error) ? (
-                <button type="button" className="tk-btn soft" disabled={preparing} onClick={() => void prepare()} data-testid="wallet-pay-again">
+              newAmount !== undefined ? (
+                // Paid at the new amount only once the person says so: a
+                // new request, so a new key.
+                <button type="button" className="tk-btn soft" disabled={preparing} onClick={() => void prepare(newAmount)} data-testid="wallet-pay-new-amount">
+                  Pay {naira(newAmount)}
+                  {what && <span className="sr-only"> for {what}</span>}
+                </button>
+              ) : walletPayRetry(error) ? (
+                <button type="button" className="tk-btn soft" disabled={preparing} onClick={() => void prepare(asked)} data-testid="wallet-pay-again">
                   Try again
                 </button>
               ) : walletPayLookAgain(error) && onChanged ? (

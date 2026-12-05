@@ -3,6 +3,7 @@ import { api, ApiError, getBlob, postOnce } from "../api";
 import {
   apiHref,
   limitCheck,
+  mayHaveReached,
   openProblem,
   pageLink,
   refusalTitle,
@@ -13,6 +14,8 @@ import {
   tierWords,
   walletState,
   withdrawCheck,
+  withdrawKey,
+  withdrawKeyDone,
   withdrawalState,
   youPath,
   type YouWalletView,
@@ -138,6 +141,59 @@ describe("the switch, in the API's own requests", () => {
     expect(asked[4]?.key).toBe("mine");
   });
 
+  it("keeps the key after a 429 or a 5xx (it may have been made), a new one after any other answer", async () => {
+    setYouMoney(true);
+    const asked: string[] = [];
+    let status = 503;
+    vi.stubGlobal("window", { dispatchEvent: () => true, location: { pathname: "/" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        asked.push((init.headers as Record<string, string>)["Idempotency-Key"] ?? "");
+        return new Response(JSON.stringify(status < 300 ? { payment: { id: "p1" } } : { error: "x", code: "x" }), { status });
+      }),
+    );
+    const body = { payee: "@ada", amount_kobo: 700000 };
+    await expect(api("POST", "/v1/payments", body)).rejects.toBeInstanceOf(ApiError);
+    status = 429;
+    await expect(api("POST", "/v1/payments", body)).rejects.toBeInstanceOf(ApiError);
+    status = 409;
+    await expect(api("POST", "/v1/payments", body)).rejects.toBeInstanceOf(ApiError);
+    status = 201;
+    await api("POST", "/v1/payments", body);
+    expect(asked[1]).toBe(asked[0]);
+    expect(asked[2]).toBe(asked[0]);
+    expect(asked[3]).not.toBe(asked[0]);
+  });
+
+  it("a withdrawal's key: one per amount, kept until Taskiem answered for it, and across leaving the page", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", { sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
+    const a = withdrawKey(1000000);
+    expect(a).toMatch(/^wd-/);
+    expect(withdrawKey(1000000)).toBe(a);
+    expect(withdrawKey(2000000)).not.toBe(a);
+    expect(JSON.parse(store.get("taskiem.withdraw-keys") ?? "{}")["1000000"]).toBe(a);
+    withdrawKeyDone(1000000);
+    expect(withdrawKey(1000000)).not.toBe(a);
+    // No storage at all (a private window): still one key while the page is open.
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: () => {
+          throw new Error("blocked");
+        },
+        setItem: () => {
+          throw new Error("blocked");
+        },
+      },
+    });
+    const b = withdrawKey(300000);
+    expect(withdrawKey(300000)).toBe(b);
+    expect(mayHaveReached(new ApiError(0, "offline"))).toBe(true);
+    expect(mayHaveReached(new ApiError(502, "x"))).toBe(true);
+    expect(mayHaveReached(new ApiError(409, "x"))).toBe(false);
+  });
+
   it("a business's payment is asked with no key of the web's", async () => {
     const asked = serve(201, { payment: { id: "p1" } });
     await api("POST", "/v1/payments", { payee: "@mum" });
@@ -197,6 +253,13 @@ describe("the wallet's words", () => {
 
   it("titles each refusal in plain words", () => {
     for (const c of ["tier_limit", "over_daily_limit", "pin_limit", "fingerprint_limit", "not_enough", "no_wallet", "wallet_closed", "on_hold", "key_reused"]) expect(refusalTitle(c), c).toBeTruthy();
+    // Every code of the person's money, and bank_account_new.
+    for (const c of [
+      "short", "no_number", "no_bank_account", "bank_account_unchecked", "bank_account_new", "bank_account_changed", "not_your_name", "no_such_account",
+      "pin_wrong", "pin_locked", "no_pin", "passkey_wrong", "fingerprint_wrong", "fingerprint_expired", "slow_down", "provider", "not_on_you",
+    ])
+      expect(refusalTitle(c), c).toBeTruthy();
+    expect(refusalTitle("no_bank_account")).toBe("Add your bank account first");
     expect(refusalTitle("whatever")).toBeUndefined();
   });
 });

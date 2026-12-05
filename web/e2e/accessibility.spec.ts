@@ -2299,7 +2299,18 @@ for (const scheme of ["light", "dark"] as const)
       await page.reload();
       await expect(page.getByTestId("wallet-on-hold")).toBeVisible();
       await expect(page.getByTestId("wallet-actions")).toHaveCount(0);
+      // The server keeps its movements and statement to itself then: not offered.
+      await expect(page.getByTestId("wallet-move")).toHaveCount(0);
+      await expect(page.getByTestId("wallet-statement")).toHaveCount(0);
+      await expect(page.getByTestId("wallet-settings")).toBeVisible();
       await check("a wallet on hold", "04-wallet-on-hold");
+      view = { ...view, wallet: { ...wallet, status: "closed" } };
+      await page.reload();
+      await expect(page.getByTestId("wallet-closed")).toBeVisible();
+      await expect(page.getByTestId("wallet-closed")).not.toContainText("statement stay here");
+      await expect(page.getByTestId("wallet-move")).toHaveCount(0);
+      await expect(page.getByTestId("wallet-statement")).toHaveCount(0);
+      await check("a wallet closed", "04b-wallet-closed");
       view = { ...view, wallet };
 
       // Withdraw: the PIN, then followed until sent.
@@ -2337,7 +2348,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.unroute("**/v1/me/wallet/withdraw");
       await page.route("**/v1/me/wallet/withdraw", (r) => {
         keys.push(r.request().headers()["idempotency-key"] ?? "");
-        if (keys.length === 1) return r.fulfill(json({ error: "The bank did not answer: try again.", code: "provider" }, 502));
+        if (keys.length <= 2) return r.fulfill(json({ error: "The bank did not answer: try again.", code: "provider" }, 502));
         return r.fulfill(json({ run_id: "r1", request_id: "q1", created: true, amount_kobo: 500_000, to }, 201));
       });
       await page.getByTestId("withdraw-amount").fill("5000");
@@ -2345,9 +2356,15 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("refusal")).toContainText("The bank did not answer");
       await check("a withdrawal to try again", "08b-withdraw-again");
       await page.getByTestId("withdraw-again").click();
+      await expect(page.getByTestId("withdraw-again")).toBeEnabled();
+      // Left mid-way and come back: the same amount is the same withdrawal.
+      await page.goto("/you/wallet");
+      await page.goto("/you/wallet/withdraw");
+      await page.getByTestId("withdraw-amount").fill("5000");
+      await page.getByTestId("withdraw-go").click();
       await expect(page.getByTestId("withdraw-state")).toHaveText("Sent", { timeout: 10_000 });
-      expect(keys).toHaveLength(2);
-      expect(keys[1]).toBe(keys[0]);
+      expect(keys).toHaveLength(3);
+      expect(new Set(keys).size, "one withdrawal, one key").toBe(1);
 
       await page.goto("/you/settings/payout");
       await expect(page.getByTestId("payout-saved")).toContainText("ADA OBI");
@@ -2446,7 +2463,11 @@ for (const scheme of ["light", "dark"] as const)
           }),
         ),
       );
-      await page.route("**/v1/me/orders/b1/MA-7KQ3", (r) => r.fulfill(json({ ...order("MA-7KQ3"), lines: [{ name: "Jollof rice", quantity: 2, price_kobo: 225_000, line_kobo: 450_000 }], paid_kobo: 0 })));
+      // Read first at ₦4,500; then (refused amount_changed) ₦5,000 is due.
+      let reads7KQ3 = 0;
+      await page.route("**/v1/me/orders/b1/MA-7KQ3", (r) =>
+        r.fulfill(json({ ...order("MA-7KQ3", reads7KQ3++ > 0 ? { due_kobo: 500_000 } : {}), lines: [{ name: "Jollof rice", quantity: 2, price_kobo: 225_000, line_kobo: 450_000 }], paid_kobo: 0 })),
+      );
       await page.route("**/v1/me/orders/b1/MA-7KQ3/pay", (r) => r.fulfill(json({ reference: "MA-7KQ3", url: "https://pay.example.test/o/MA-7KQ3", due_kobo: 450_000, pay_from_wallet: true })));
       const pays = (kind: string, title: string, reference: string, extra: Record<string, unknown> = {}) => ({ kind, title, reference, settled: false, ...extra });
       const prepared = (id: string, amount: number, p: Record<string, unknown>, payee: string) => ({
@@ -2489,7 +2510,8 @@ for (const scheme of ["light", "dark"] as const)
         asked.push(body);
         if ("order" in body) {
           const o = body.order as { reference: string };
-          if (o.reference === "MA-7KQ3") return r.fulfill(json({ error: "It is ₦5,000 now: look again before you pay.", code: "amount_changed" }, 409));
+          if (o.reference === "MA-7KQ3" && body.amount_kobo !== 500_000) return r.fulfill(json({ error: "It is ₦5,000 now: look again before you pay.", code: "amount_changed" }, 409));
+          if (o.reference === "MA-7KQ3") return r.fulfill(json({ payment: prepared("pw4", 500_000, pays("order", "Order MA-7KQ3 from Mama's Kitchen", "MA-7KQ3", { business_id: "b1" }), "Mama's Kitchen") }, 201));
           if (fail502) {
             fail502 = false;
             return r.fulfill(json({ error: "Taskiem could not finish that just now: try again.", code: "provider" }, 502));
@@ -2500,14 +2522,18 @@ for (const scheme of ["light", "dark"] as const)
         return r.fulfill(json({ payment: prepared("pw3", 300_000, pays("share", "Your share: the cake", "m7", { chat_id: "p-c1" }), "Kemi Adeyemi") }, 201));
       });
       let sharePaid = false;
-      await page.route(/\/v1\/me\/payments\/(pw\d)\/confirm$/, (r) => {
+      await page.route(/\/v1\/me\/payments\/(pw\d)\/confirm$/, async (r) => {
         const id = /payments\/(pw\d)\//.exec(r.request().url())?.[1] ?? "";
         const body = r.request().postDataJSON() as { pin?: string };
         if (id === "pw2") return r.fulfill(json({ error: "It is ₦1,500 now, not ₦1,000: nothing was sent. Start again to pay it.", code: "changed" }, 409));
         if (!body.pin) return r.fulfill(json({ error: "Confirm with your PIN.", code: "step_up", step_up: "required", methods: ["pin"], operation: "money.pay", target: `payment:${id}`, pin_limit_kobo: 10_000_000 }, 403));
         const base = id === "pw1" ? prepared("pw1", 450_000, pays("order", "Order MA-7KQ2 from Mama's Kitchen", "MA-7KQ2", { business_id: "b1" }), "Mama's Kitchen") : prepared("pw3", 300_000, pays("share", "Your share: the cake", "m7", { chat_id: "p-c1" }), "Kemi Adeyemi");
         if (id === "pw1") paidOrder = true;
-        else sharePaid = true;
+        else {
+          // Answered slowly: the sheet is closed meanwhile and must stay.
+          await new Promise((done) => setTimeout(done, 1_500));
+          sharePaid = true;
+        }
         return r.fulfill(json({ payment: { ...base, status: "paid", confirmed_at: now, finished_at: now, fee_kobo: 0, pays: { ...base.pays, settled: true } } }));
       });
       await page.route(/\/v1\/me\/payments\/pw\d\/cancel$/, (r) => r.fulfill(json({ payment: { id: "x", status: "cancelled" } })));
@@ -2550,9 +2576,16 @@ for (const scheme of ["light", "dark"] as const)
       await page.getByTestId("wallet-pay").click();
       await expect(page.getByTestId("refusal")).toContainText("The amount changed");
       await expect(page.getByTestId("refusal")).toContainText("look again before you pay");
-      await expect(page.getByTestId("wallet-pay-look")).toBeVisible();
+      await expect(page.getByTestId("wallet-pay-new-amount")).toContainText("Pay ₦5,000");
       await expect(page.getByTestId("order-pay")).toBeVisible();
       await check("an order whose amount changed", "w06-amount-changed");
+      // Paid at the new amount once the person says so: another request, a new key.
+      await page.getByTestId("wallet-pay-new-amount").click();
+      await expect(page.getByTestId("wallet-pay-sheet")).toBeVisible();
+      expect(asked.at(-1)).toEqual({ order: { business_id: "b1", reference: "MA-7KQ3" }, amount_kobo: 500_000, from: "card" });
+      expect(keys.at(-1)).not.toBe(keys.at(-2));
+      await page.getByTestId("wallet-pay-cancel").click();
+      await expect(page.getByTestId("wallet-pay-sheet")).toHaveCount(0);
       await page.getByTestId("order-pay").click();
       await expect(page.getByTestId("order-pay-open")).toBeVisible();
       await expect(page.getByTestId("wallet-pay")).toBeVisible();
@@ -2670,6 +2703,10 @@ for (const scheme of ["light", "dark"] as const)
       await page.getByTestId("pay-confirm").click();
       await page.getByTestId("pay-pin").fill("4826");
       await page.getByTestId("pay-pin-confirm").click();
+      // Closed while it is confirmed: nothing happens, the answer is shown.
+      await page.keyboard.press("Escape");
+      if (width < 1200) await page.locator(".tk-veil").last().dispatchEvent("mousedown");
+      await expect(page.getByTestId("wallet-pay-sheet")).toBeVisible();
       await expect(page.getByTestId("pay-sent")).toBeVisible();
       await page.getByTestId("wallet-pay-done").click();
       await expect(page.getByTestId("wallet-pay")).toHaveCount(0);

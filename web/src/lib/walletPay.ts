@@ -49,6 +49,24 @@ export const walletPayKey = () => `wp-${Date.now().toString(36)}${Math.random().
  * payment prepared, or refused). */
 export const walletPayKeyAfter = (key: string, error?: unknown): string => (error !== undefined && walletPayRetry(error) ? key : walletPayKey());
 
+/** Where what is due on it now is read (its `due_kobo`): an order's own
+ * page, an invoice's transfer; none for a share (its card's amount does
+ * not change). */
+export function walletPayDuePath(pays: WalletPays): string | undefined {
+  if ("order" in pays) return `/v1/me/orders/${encodeURIComponent(pays.order.business_id)}/${encodeURIComponent(pays.order.reference)}`;
+  if ("invoice" in pays) return `/v1/me/chats/${encodeURIComponent(pays.invoice.chat_id)}/invoices/${encodeURIComponent(pays.invoice.invoice_id)}/transfer`;
+  return undefined;
+}
+
+/** After amount_changed: what is due now, to offer as "Pay ₦X" — the
+ * refusal's own figure when it carries one, else the one read; none when
+ * it is nothing, or what was asked already. */
+export function walletPayNewAmount(e: unknown, read: number | undefined, asked: number | undefined): number | undefined {
+  if (!(e instanceof ApiError) || e.body.code !== "amount_changed") return undefined;
+  const said = typeof e.body.due_kobo === "number" ? e.body.due_kobo : read;
+  return said !== undefined && said > 0 && said !== asked ? said : undefined;
+}
+
 /** Not known to have reached Taskiem, too many at once, or Taskiem could
  * not finish it: asked again with the same key. */
 export const walletPayRetry = (e: unknown): boolean => e instanceof ApiError && (e.status === 0 || e.status === 429 || e.status >= 500);

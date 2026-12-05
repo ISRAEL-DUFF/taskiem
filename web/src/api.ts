@@ -214,7 +214,9 @@ async function request<T>(
     throw new ApiError(0, OFFLINE);
   }
   noteServerDate(res.headers?.get?.("Date"));
-  if (keyed) requestDone(path);
+  // Answered: the next request is a new one. Not after a 429 or a 5xx: it
+  // may have been made, so asking again keeps its key (as walletPay.ts).
+  if (keyed && res.status !== 429 && res.status < 500) requestDone(path);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: Record<string, unknown>;

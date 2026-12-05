@@ -236,6 +236,56 @@ export function withdrawCheck(typed: string, balance?: number | null): { kobo?: 
   return { kobo };
 }
 
+// --- a withdrawal's key ---
+
+const WD_KEYS = "taskiem.withdraw-keys";
+
+const readKeys = (): Record<string, string> => {
+  try {
+    const raw = window.sessionStorage.getItem(WD_KEYS);
+    const v: unknown = raw ? JSON.parse(raw) : {};
+    return v && typeof v === "object" ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeKeys = (k: Record<string, string>) => {
+  try {
+    window.sessionStorage.setItem(WD_KEYS, JSON.stringify(k));
+  } catch {
+    // Not kept (a private window): the page's own copy still holds it.
+  }
+};
+
+const mem = new Map<string, string>();
+
+/** The key of a withdrawal of [kobo]: the same until Taskiem gave a
+ * definite answer for it (made, or refused), kept across leaving the page
+ * and coming back in this tab, so a withdrawal asked again after the
+ * network failed, or after going away mid-request, is the same one. */
+export function withdrawKey(kobo: number): string {
+  const k = readKeys()[String(kobo)] ?? mem.get(String(kobo)) ?? `wd-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  mem.set(String(kobo), k);
+  writeKeys({ ...readKeys(), [String(kobo)]: k });
+  return k;
+}
+
+/** Taskiem answered for the withdrawal of [kobo]: the next is a new one. */
+export function withdrawKeyDone(kobo: number) {
+  mem.delete(String(kobo));
+  writeKeys(Object.fromEntries(Object.entries(readKeys()).filter(([k]) => k !== String(kobo))));
+}
+
+/** Whether [e] leaves it unknown whether a request reached Taskiem (no
+ * answer, too many at once, or Taskiem could not finish): asked again with
+ * the same key. */
+export const mayHaveReached = (e: unknown): boolean => {
+  // An ApiError (not imported here: api.ts imports this file).
+  const status = e instanceof Error ? (e as unknown as { status?: unknown }).status : undefined;
+  return typeof status === "number" && (status === 0 || status === 429 || status >= 500);
+};
+
 // --- refusals in plain words ---
 
 const TITLES: Record<string, string> = {
@@ -244,6 +294,7 @@ const TITLES: Record<string, string> = {
   pin_limit: "Over your PIN's limit",
   fingerprint_limit: "Over your fingerprint's limit",
   not_enough: "Not enough in your wallet",
+  short: "Not enough in your wallet",
   no_wallet: "Open your wallet first",
   wallet_closed: "Your wallet is closed",
   on_hold: "Your wallet is on hold",
@@ -253,11 +304,14 @@ const TITLES: Record<string, string> = {
   bank_account_new: "Your bank account is new",
   bank_account_changed: "Your bank account changed",
   not_your_name: "Not in your name",
+  no_such_account: "The bank found no such account",
   no_number: "Your account number is not ready",
   pin_wrong: "Wrong PIN",
   pin_locked: "Your PIN is locked",
   no_pin: "No PIN yet",
   passkey_wrong: "Passkey not accepted",
+  fingerprint_wrong: "Fingerprint not accepted",
+  fingerprint_expired: "Too slow: try again",
   slow_down: "Too many tries",
   not_on_you: "That is for a business",
   provider: "The bank did not answer",

@@ -29,6 +29,7 @@ import {
   apiHref,
   bankLine,
   limitCheck,
+  mayHaveReached,
   openProblem,
   pageLink,
   refusalTitle,
@@ -37,6 +38,8 @@ import {
   tierWords,
   walletState,
   withdrawCheck,
+  withdrawKey,
+  withdrawKeyDone,
   withdrawalState,
   type YouWalletView,
   type YouWithdrawal,
@@ -441,14 +444,15 @@ export function YouWalletPage() {
           )}
           {state === "closed" && (
             <div className="notice" role="status" data-testid="wallet-closed">
-              Your wallet is closed. Its movements and statement stay here.
+              Your wallet is closed: nothing can be sent, withdrawn or bought from it. Write to Taskiem's support about the money in it.
             </div>
           )}
           {state === "open" && (
             <WalletActions send="/you/pay" withdraw="/you/wallet/withdraw" onBills={setBills} onAdd={() => setAdding(!adding)} adding={adding} />
           )}
           {state === "open" && adding && wallet.account_number && <AddMoney number={wallet.account_number} bank={wallet.bank_name} name={wallet.account_name} />}
-          <RecentMovements seeAll="/you/wallet/transactions" />
+          {/* On hold or closed, the server keeps its movements and statement to itself (423, 409): not offered. */}
+          {state === "open" && <RecentMovements seeAll="/you/wallet/transactions" />}
           <section className="card" aria-labelledby="wallet-settings-h" data-testid="wallet-settings">
             <h2 id="wallet-settings-h">Your wallet</h2>
             <div className="setting-line">
@@ -483,7 +487,7 @@ export function YouWalletPage() {
               </Link>
             </div>
           </section>
-          <StatementCard />
+          {state === "open" && <StatementCard />}
         </>
       )}
       {bills && <BillSheet rect={bills} onClose={() => setBills(undefined)} onPaid={w.reload} />}
@@ -575,15 +579,11 @@ function FinishWallet({ onDone }: { onDone: () => void }) {
 
 // --- You: /you/wallet/withdraw ---
 
-const newKey = () => `wd-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-
 /** /you/wallet/withdraw: to Your bank account, confirmed with the PIN or a
  * passkey, then followed until it is sent, not sent, or not known. */
 export function YouWithdrawPage() {
   const w = useLoad(loadWallet, []);
   const [amount, setAmount] = useState("");
-  // One key per withdrawal: Try again sends the same one, so it is made once.
-  const [key, setKey] = useState(newKey);
   const [out, setOut] = useState<YouWithdrawal>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -591,7 +591,14 @@ export function YouWithdrawPage() {
   const v = w.data;
   const to = v?.withdraw_to;
   const check = withdrawCheck(amount, v?.wallet?.balance_kobo);
+  // Drawn again when the 24 hours after a change pass, so Withdraw turns on.
+  const [, tick] = useState(0);
   const waitUntil = to?.withdraw_from && Date.parse(to.withdraw_from) > Date.now() ? to.withdraw_from : undefined;
+  useEffect(() => {
+    if (!waitUntil) return;
+    const t = window.setTimeout(() => tick((n) => n + 1), Math.min(Date.parse(waitUntil) - Date.now() + 1000, 2 ** 31 - 1));
+    return () => window.clearTimeout(t);
+  }, [waitUntil]);
   // Followed every three seconds until it ends.
   useEffect(() => {
     if (!out || !stillGoing(out.state)) return;
@@ -604,13 +611,20 @@ export function YouWithdrawPage() {
     return () => window.clearTimeout(t);
   }, [out]);
   const send = async () => {
-    if (!check.kobo) return;
+    const kobo = check.kobo;
+    if (!kobo) return;
     setBusy(true);
     setError(undefined);
+    // One key per withdrawal of this amount, kept (in this tab) until
+    // Taskiem answers for it: Try again, or leaving mid-request and coming
+    // back, sends the same one, so it is made once.
+    const key = withdrawKey(kobo);
     try {
-      const r = await proof.request("Withdraw", (p) => postOnce<YouWithdrawal>("/v1/me/wallet/withdraw", key, { amount_kobo: check.kobo, ...p }));
+      const r = await proof.request("Withdraw", (p) => postOnce<YouWithdrawal>("/v1/me/wallet/withdraw", key, { amount_kobo: kobo, ...p }));
+      withdrawKeyDone(kobo);
       setOut({ ...r, state: r.state ?? "sending" });
     } catch (e) {
+      if (!mayHaveReached(e)) withdrawKeyDone(kobo);
       setError(e);
     } finally {
       setBusy(false);
@@ -677,9 +691,8 @@ export function YouWithdrawPage() {
                 inputMode="decimal"
                 autoComplete="off"
                 onChange={(e) => {
-                  // Another amount is another withdrawal: a new key.
+                  // Another amount is another withdrawal, with its own key.
                   setAmount(e.target.value);
-                  setKey(newKey());
                   setError(undefined);
                 }}
                 data-testid="withdraw-amount"
@@ -690,7 +703,7 @@ export function YouWithdrawPage() {
               action={
                 // Not known to have reached Taskiem, or Taskiem could not
                 // finish it: asked again with the same key, made once.
-                error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500) ? (
+                mayHaveReached(error) ? (
                   <button type="button" disabled={busy} onClick={() => void send()} data-testid="withdraw-again">
                     Try again
                   </button>
@@ -743,7 +756,6 @@ export function YouWithdrawPage() {
             onClick={() => {
               setOut(undefined);
               setAmount("");
-              setKey(newKey());
               w.reload();
             }}
             data-testid="withdraw-new"
