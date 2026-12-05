@@ -570,6 +570,7 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	if err != nil {
 		return payment{}, err
 	}
+	prepared := x.ID
 	err = s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO you_pays (payment_id, tenant_id, person_id, kind, target, business_id, reference, chat_id, group_id, friend_id, to_wallet, title, amount_kobo)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
@@ -580,6 +581,12 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 		x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, x.ID))
 		return err
 	})
+	if err != nil {
+		// Never left to be confirmed as a payment that pays nothing.
+		if e := s.youPaysDrop(context.WithoutCancel(ctx), p.TenantID, prepared, "It could not be prepared: try again."); e != nil {
+			err = errors.Join(err, e)
+		}
+	}
 	return x, err
 }
 

@@ -1181,7 +1181,7 @@ the person sees it), "pay order MA-7KQ2" (or its last characters), "pay my
 order …": the share card (the newest one sent to the person, not paid, in
 a chat or group, in the last 60 days) or the order is found and its payment
 prepared as the payment card with Check and pay (`pay_ready`), refused in
-the same plain words. Read before the send words (`lang.MatchYouPay`, the
+the same plain words. Read before the saved things' and the send words, so "@ada" here is the friend (`lang.MatchYouPay`, the
 word lists' `you_pay`, with drafts in Pidgin, Hausa, Igbo and Yoruba); on
 hold or closed, answered with how the wallet stands.
 

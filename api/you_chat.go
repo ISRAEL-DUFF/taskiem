@@ -283,13 +283,20 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	// Paying an order or a share card from the wallet: before a saved
+	// thing's name ("pay my share to @ada" is a friend, not a saved thing).
+	if c.p.youHeld == "" {
+		if done, err := s.youPaysChatWords(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
 	// The person's saved things and Smartos.
 	handlers := []func(context.Context, *chat, string) (bool, error){
 		s.waSmartWords, s.waSavedName, s.waSaveWords, s.waSavedReminders,
 	}
 	if c.p.youHeld == "" {
 		// Paying and buying, from the wallet.
-		handlers = append(handlers, s.youPaysChatWords, s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand)
+		handlers = append(handlers, s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand)
 	}
 	for _, h := range handlers {
 		if done, err := h(ctx, c, text); done || err != nil {

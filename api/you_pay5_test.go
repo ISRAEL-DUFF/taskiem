@@ -535,7 +535,7 @@ func TestYouPayShare(t *testing.T) {
 
 	// The Taskiem chat on You: "pay my share to Ada" with a new card.
 	ada2 := share(ada, chats[adaID][0], "Drinks")
-	reply, pid, _ := youSays(t, tolu, "pay my share to ada")
+	reply, pid, _ := youSays(t, tolu, "pay my share to @ada")
 	if pid == "" {
 		t.Fatalf("no payment card: %q", reply)
 	}
