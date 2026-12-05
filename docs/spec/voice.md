@@ -1,6 +1,6 @@
 # Voice: using Taskiem by speaking
 
-**Status: decided (5 December 2026); next, the drawings.** Decided with
+**Status: decided and drawn (5 December 2026); V1 being built.** Decided with
 the founder on 5 December 2026: voice is to be one of the main ways people
 use Taskiem, not an extra. Every question is answered (§2, D1 to D24).
 Nothing here is built beyond what §4 says is there today; each phase is
@@ -38,7 +38,8 @@ reads every message), [the chat's flows](chat-five-more-flows.md)
 20. [How the server does it](#20-how-the-server-does-it)
 21. [How we know it works](#21-how-we-know-it-works)
 22. [Phases](#22-phases)
-23. [Answered questions](#23-answered-questions)
+23. [The V1 drawings](#23-the-v1-drawings)
+24. [Answered questions](#24-answered-questions)
 
 ## 1. Summary
 
@@ -667,7 +668,54 @@ Each phase is drawn for the founder's review first, as school results was.
 | **V8** | Each language out of beta once its corpus passes (§21); a second speech service where it hears a language better (D17). | Everyone |
 | Later | *Read answers aloud*, a setting, off by default (D18). | Everyone |
 
-## 23. Answered questions
+## 23. The V1 drawings
+
+Drawn on 5 December 2026 and agreed by the founder the same day: eleven
+phone screens in the app's calm look, light and dark
+([`voice/`](voice/): `v1-1`, `v1-2`, `v1-3`; drawn by `voice/mock.py`).
+
+![Talking: Today, listening, results, first time](voice/v1-1-light.png)
+
+1. **Today with the microphone** in the middle of the bottom bar (Chats,
+   Today, the microphone, Wallet, Orders or School); *N voice notes to
+   sort* in Needs you, with what waits; the money panel says how many sales
+   were by voice.
+2. **Listening**: a sheet with the sound's line, the seconds, Cancel and
+   Done (the tick); it stops by itself after two seconds of silence; *2
+   being read* says the last ones are still being read, never waited for.
+3. **Results arrive as quiet lines** over the page, above the bar: *Sale
+   recorded… Undo*, *Ada's payment… Undo*, *Not sorted yet… Sort*, and *1
+   being read* under them.
+4. **The first time**: what voice does, that everything can be undone and
+   paying asks for the PIN, the keeping time, and the speech service; Start
+   talking or Not now.
+
+![The voice list: to sort, all, waiting to send](voice/v1-2-light.png)
+
+5. **To sort**: not understood (the reason in orange), messages to check
+   (Send all), to pay, said twice; the values read in the accent; Play on
+   each.
+6. **All**: every voice note and what became of it (recorded, answered,
+   undone, waiting for a tap, nothing to do).
+7. **Waiting to send**: no network, the notes safe on the phone, and *Try
+   sending now*.
+
+![Sorting one, a held message, a sale by voice, Settings › Voice](voice/v1-3-light.png)
+
+8. **One not understood**: the player, what was heard, why (*No amount
+   heard*), what Taskiem read, **Fill it in**, Change the words, Nothing to
+   do.
+9. **A held message**: what was made, the exact message the customer would
+   get, **Send**, Change first, Don't send.
+10. **A sale by voice**: the total, the recording with Play and its words,
+    *Kept until…*, the items, Undo this sale, Delete the recording.
+11. **Settings › Voice**: voice on, record at once, the keeping time, the
+    big figure, the month's minutes, each language's state.
+
+Not drawn: a payment from To pay opens the existing Pay page filled in, then
+the PIN. In screens 2 to 4 the Today behind the sheet is cut down.
+
+## 24. Answered questions
 
 The twelve questions this spec left open were answered by the founder on
 5 December 2026, one at a time; they are D13 to D24 in §2. None is open.

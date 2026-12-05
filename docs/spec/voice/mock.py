@@ -1,0 +1,239 @@
+# The V1 voice drawings (docs/spec/voice.md §23), as HTML in the app's calm look.
+# python3 mock.py OUT.html light|dark 1|2|3, then: node shot.js DIR (Playwright).
+import sys, random, os
+OUT, MODE, PART = sys.argv[1], sys.argv[2], sys.argv[3]
+FONTS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../mobile/assets/fonts'))
+D = MODE == 'dark'
+T = dict(bg='#0b0d0c' if D else '#ffffff', text='#e9edef' if D else '#111b21', muted='#8696a0' if D else '#667781',
+    line='#1f2622' if D else '#e9edef', soft='#1f2622' if D else '#f0f2f5', chipOn='#1d3a2d' if D else '#d8fdd2',
+    chipOnText='#c8f169' if D else '#0d3b2e', green='#b6f23a' if D else '#1a7f52', greenSoft='#1d3a2d' if D else '#e3f6ea',
+    icon='#aebac1' if D else '#54656f', red='#f15c6d' if D else '#c8323c', amber='#ffb27a' if D else '#b4510e',
+    amberSoft='#3a2a1d' if D else '#fff1e3', pine='#0d3b2e', lime='#c8f169',
+    btn='#c8f169' if D else '#0d3b2e', btnText='#0d3b2e' if D else '#ffffff', panel='#141816' if D else '#f7f8fa',
+    bar='#111513' if D else '#ffffff', toast='#e9edef' if D else '#1f2c33', toastText='#111b21' if D else '#ffffff',
+    toastAccent='#1a7f52' if D else '#c8f169', scrim='rgba(0,0,0,.55)' if D else 'rgba(11,20,26,.35)', sheet='#141816' if D else '#ffffff')
+I = {
+ 'back':'<path d="M15 5l-7 7 7 7"/>','more':'<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
+ 'mic':'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+ 'chat':'<path d="M4 18.5V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7.5z"/>','home':'<path d="M4 11l8-6.5 8 6.5M6 9.5V20h12V9.5"/>',
+ 'bank':'<path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>','box':'<path d="M4 7.5l8-4 8 4v9l-8 4-8-4zM4 7.5l8 4 8-4M12 11.5v9"/>',
+ 'play':'<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>','undo':'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+ 'cloud':'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/><path d="M3 3l18 18"/>',
+ 'sort':'<path d="M4 13h4l2 3h4l2-3h4M4 13l2.5-7h11L20 13v6H4z"/>','edit':'<path d="M4 20h4l11-11-4-4L4 16z"/>',
+ 'doc':'<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>','send':'<path d="M4 12l16-8-6 16-3-6z"/>','clock':'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+ 'tick':'<path d="M5 12l5 5 9-10"/>','cart':'<path d="M3 4h2l2.4 11h10.2L20 8H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+ 'cash':'<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2"/>','user':'<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+ 'q':'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.2v.1"/>','trash':'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+ 'lock':'<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>','globe':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+ 'stock':'<path d="M4 7.5l8-4 8 4v9l-8 4-8-4z"/>','x':'<path d="M6 6l12 12M18 6L6 18"/>','search':'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
+ 'bolt':'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>','gauge':'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>',
+}
+def ic(n,c=None,s=22,sw=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c or T["icon"]}" color="{c or T["icon"]}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round" style="flex:none">{I[n]}</svg>'
+def phone(x, h=844, bar=None, over=''):
+    b = tabbar(bar) if bar else ''
+    return (f'<div style="position:relative;width:390px;height:{h}px;overflow:hidden;background:{T["bg"]};color:{T["text"]};font-family:Inter;flex:none;border-radius:6px;box-shadow:0 0 0 1px {T["line"]}">'
+            f'<div style="height:{h - (78 if bar else 0)}px;overflow:hidden">{x}</div>{b}{over}</div>')
+def tabbar(on):
+    tabs=[('chat','Chats'),('home','Today'),None,('bank','Wallet'),('box','Orders')]
+    out=''
+    for t in tabs:
+        if t is None:
+            out+=(f'<div style="flex:1;display:flex;justify-content:center"><div style="width:58px;height:58px;margin-top:-16px;border-radius:50%;background:{T["btn"]};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.18)">{ic("mic",T["btnText"],26,2)}</div></div>')
+            continue
+        n,l=t; o=l==on; ink=T['text'] if o else T['icon']
+        out+=(f'<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:10px">'
+              f'<div style="width:60px;height:30px;border-radius:999px;background:{T["chipOn"] if o else "transparent"};display:flex;align-items:center;justify-content:center">{ic(n,T["chipOnText"] if o else ink,23,1.9)}</div>'
+              f'<div style="font:{600 if o else 500} 12.5px Inter;color:{ink}">{l}</div></div>')
+    return f'<div style="position:absolute;left:0;right:0;bottom:0;height:78px;background:{T["bar"]};border-top:1px solid {T["line"]};display:flex">{out}</div>'
+def head(title, right='', back=True, sub=None):
+    b = f'<span style="width:40px;height:40px;display:flex;align-items:center;justify-content:center">{ic("back",T["text"],22,2)}</span>' if back else '<span style="width:10px"></span>'
+    s = f'<div style="padding:2px 16px 8px;font:14px Inter;color:{T["muted"]}">{sub}</div>' if sub else ''
+    return f'<div style="padding:44px 8px 6px 6px;display:flex;align-items:center;gap:4px">{b}<div style="flex:1"><div style="font:600 {20 if back else 22}px Inter">{title}</div></div>{right}</div>{s}'
+def hb(n): return f'<span style="width:40px;height:40px;display:flex;align-items:center;justify-content:center">{ic(n,T["icon"],22,2)}</span>'
+def label(t,r=''): return f'<div style="padding:20px 16px 6px;display:flex;justify-content:space-between;font:500 13.5px Inter;color:{T["muted"]}"><span>{t}</span><span style="color:{T["green"]};font-weight:600">{r}</span></div>'
+def row(icon,title,sub=None,right='',rc=None,last=False,sub2=None):
+    h=62 if sub else 52
+    subs=(f'<div style="font:14px Inter;color:{T["muted"]};margin-top:2px">{sub}</div>' if sub else '')+(f'<div style="font:14px Inter;color:{T["muted"]};margin-top:1px">{sub2}</div>' if sub2 else '')
+    return (f'<div style="display:flex;align-items:center;gap:22px;padding:0 16px 0 20px;min-height:{h}px"><span style="flex:none;display:flex">{ic(icon,None,23,1.8)}</span>'
+            f'<div style="flex:1;min-width:0;min-height:{h}px;padding:8px 0;box-sizing:border-box;display:flex;align-items:center;border-bottom:{"0" if last else "1px solid "+T["line"]}"><div style="flex:1;min-width:0">'
+            f'<div style="font:16.5px Inter">{title}</div>{subs}'
+            f'</div><div style="font:500 15px Inter;color:{rc or T["text"]};flex:none;margin-left:10px;text-align:right">{right}</div></div></div>')
+def chips(items, on=0):
+    return (f'<div style="display:flex;gap:8px;padding:10px 16px 4px;white-space:nowrap">'+''.join(
+        f'<span style="padding:7px 14px;border-radius:999px;font:500 14px Inter;background:{T["chipOn"] if i==on else T["soft"]};color:{T["chipOnText"] if i==on else T["icon"]}">{c}</span>' for i,c in enumerate(items))+'</div>')
+def wave(n=34, seed=3, played=0, h=22, col=None):
+    random.seed(seed); out=''
+    for i in range(n):
+        v=random.choice([.25,.4,.55,.7,.9,1,.6,.35])
+        c = (col or T['green']) if i < played else T['muted']
+        out+=f'<span style="width:3px;border-radius:2px;height:{int(4+v*(h-4))}px;background:{c};opacity:{1 if i<played else .55}"></span>'
+    return f'<div style="display:flex;align-items:center;gap:2px;height:{h}px;flex:1">{out}</div>'
+def player(secs='0:06', played=0, seed=3, pad='0 16px'):
+    return (f'<div style="margin:{pad};display:flex;align-items:center;gap:12px;background:{T["soft"]};border-radius:999px;padding:6px 14px 6px 6px">'
+            f'<div style="width:36px;height:36px;border-radius:50%;background:{T["btn"]};display:flex;align-items:center;justify-content:center">{ic("play",T["btnText"],16,0)}</div>'
+            f'{wave(48,seed,played)}<span style="font:500 13px Inter;color:{T["muted"]}">{secs}</span></div>')
+def mark(t): return f'<span style="color:{T["green"]};font-weight:600">{t}</span>'
+def heard(words): return f'<div style="font:16.5px/1.45 Inter">“{words}”</div>'
+def textbtn(t, danger=False): return f'<span style="font:600 15px Inter;color:{T["red"] if danger else T["green"]}">{t}</span>'
+def cta(t): return f'<div style="margin:18px 16px 0;height:50px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 16px Inter;display:flex;align-items:center;justify-content:center">{t}</div>'
+def callout(icon,title,sub,col=None):
+    return (f'<div style="margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:{T["panel"]};display:flex;gap:12px">{ic(icon,col or T["icon"],20,2)}'
+            f'<div><div style="font:500 15px Inter">{title}</div><div style="font:14px Inter;color:{T["muted"]};margin-top:2px">{sub}</div></div></div>')
+def toast(lines):
+    out=''
+    for t,a in lines:
+        out+=(f'<div style="margin:6px 12px 0;padding:11px 14px;border-radius:12px;background:{T["toast"]};color:{T["toastText"]};font:14.5px Inter;display:flex;align-items:center;gap:10px;box-shadow:0 2px 10px rgba(0,0,0,.2)">'
+              f'<span style="flex:1">{t}</span><span style="font-weight:600;color:{T["toastAccent"]}">{a}</span></div>')
+    return out
+def counter(t, icon='mic'):
+    return f'<div style="display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:{T["soft"]};font:500 13.5px Inter;color:{T["icon"]}">{ic(icon,T["icon"],15,2)}{t}</div>'
+
+# ---------- screens ----------
+def today():
+    top=(f'<div style="padding:44px 16px 4px;display:flex;align-items:center"><div style="flex:1"><div style="font:600 22px Inter">Good afternoon, Ada</div>'
+         f'<div style="font:14px Inter;color:{T["muted"]};margin-top:2px">Thursday 12 March · Ada’s Kitchen</div></div>'
+         f'<div style="width:40px;height:40px;border-radius:50%;background:{"#2d2a4a" if D else "#e9e3fb"};color:{"#c9b8ff" if D else "#5b3fc4"};font:600 15px Inter;display:flex;align-items:center;justify-content:center">AO</div></div>')
+    pine=(f'<div style="margin:12px 16px 0;border-radius:22px;background:{T["pine"]};padding:16px 18px;color:#fff">'
+          f'<div style="font:600 13.5px Inter;color:{T["lime"]}">Money in today</div><div style="font:700 30px Inter;margin-top:4px">₦45,000</div>'
+          f'<div style="font:13px Inter;color:rgba(255,255,255,.72);margin-top:2px">14 sales · 9 by voice</div></div>')
+    return phone(top+pine
+        + label('Needs you')
+        + row('sort','5 voice notes to sort','2 not understood · 3 to check', f'<span style="display:inline-block;min-width:22px;padding:2px 7px;border-radius:999px;background:{T["amberSoft"]};color:{T["amber"]};font:600 13px Inter">5</span>')
+        + row('box','Order from Tunde','#AK-2 · ₦3,000 · 11:00',last=True)
+        + label('Today')
+        + row('cart','Sales','14 today · 9 by voice','₦45,000')
+        + row('stock','Stock','2 running low',last=True),
+        bar='Today')
+def listening():
+    page=phone(head('Today',back=False)+label('Today')+row('cart','Sales','14 today','₦45,000')+row('stock','Stock','2 running low',last=True), bar='Today',
+        over=(f'<div style="position:absolute;inset:0;background:{T["scrim"]}"></div>'
+              f'<div style="position:absolute;left:0;right:0;bottom:0;background:{T["sheet"]};border-radius:22px 22px 0 0;padding:14px 20px 26px">'
+              f'<div style="width:36px;height:4px;border-radius:2px;background:{T["line"]};margin:0 auto 16px"></div>'
+              f'<div style="display:flex;align-items:center;justify-content:space-between"><div style="font:600 18px Inter">Listening…</div>{counter("2 being read","clock")}</div>'
+              f'<div style="font:14px Inter;color:{T["muted"]};margin-top:4px">Say a sale, stock, a payment or a question</div>'
+              f'<div style="margin:26px 0 8px;display:flex;align-items:center;gap:14px">{wave(62,9,62,40,T["green"])}<span style="font:500 15px Inter;color:{T["muted"]}">0:04</span></div>'
+              f'<div style="display:flex;align-items:center;justify-content:space-between;margin-top:26px">'
+              f'<span style="font:600 16px Inter;color:{T["icon"]}">Cancel</span>'
+              f'<div style="width:72px;height:72px;border-radius:50%;background:{T["btn"]};display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 10px {T["greenSoft"]}">{ic("tick",T["btnText"],30,2.4)}</div>'
+              f'<span style="font:600 16px Inter;color:{T["green"]}">Done</span></div>'
+              f'<div style="text-align:center;font:13px Inter;color:{T["muted"]};margin-top:16px">Stops by itself when you stop talking</div></div>'))
+    return page
+def results():
+    body=today_body()
+    over=(f'<div style="position:absolute;left:0;right:0;bottom:100px">'
+          + toast([('Sale recorded: 2 × rice, ₦5,000','Undo'),('Ada’s payment of ₦5,000 cash recorded','Undo'),('Not sorted yet: “sold … Indomie”','Sort')])
+          + f'<div style="display:flex;justify-content:center;margin-top:10px">{counter("1 being read","clock")}</div></div>')
+    return phone(body, bar='Today', over=over)
+def today_body():
+    return (head('Today',back=False)+label('Needs you')+row('sort','3 voice notes to sort','1 not understood · 1 message · 1 to pay','3')
+            +label('Today')+row('cart','Sales','16 today · 11 by voice','₦50,000')+row('stock','Stock','2 running low',last=True))
+def vrow(icon, words, line, state, sc=None, last=False, play=True):
+    p = f'<div style="width:34px;height:34px;border-radius:50%;background:{T["soft"]};display:flex;align-items:center;justify-content:center;flex:none">{ic("play",T["icon"],14,0)}</div>' if play else ''
+    return (f'<div style="display:flex;gap:14px;padding:0 16px;align-items:center">'
+            f'<div style="flex:1;min-width:0;padding:12px 0;border-bottom:{"0" if last else "1px solid "+T["line"]};display:flex;gap:12px;align-items:center">'
+            f'<div style="flex:1;min-width:0"><div style="font:16px/1.4 Inter">{words}</div>'
+            f'<div style="font:13.5px Inter;color:{T["muted"]};margin-top:3px">{line} · <span style="color:{sc or T["muted"]};font-weight:{600 if sc else 400}">{state}</span></div></div>{p}</div></div>')
+def tosort():
+    return phone(head('Voice notes', hb('search')+hb('more'))+chips(['To sort · 5','All','Waiting to send'],0)
+        + label('Not understood')
+        + vrow('', f'“sold three … Indomie, uh, for …”', '12:52 · Ada', 'No amount heard', T['amber'])
+        + vrow('', f'“Bisi took two carton on credit”', '12:47 · Tunde', 'No customer called Bisi', T['amber'], last=True)
+        + label('Messages to check','Send all')
+        + vrow('', f'“invoice {mark("Kemi")} {mark("18,500")} for hair braiding”', '12:30 · Ada', 'Invoice made, not sent', T['amber'], last=True)
+        + label('To pay')
+        + vrow('', f'“send {mark("45k")} to {mark("0123456789 GTB")} {mark("Chidi Okeke")} for cement”', '11:58 · Ada', 'Ready to pay', T['green'], last=True)
+        + label('Said twice?')
+        + vrow('', f'“sold {mark("3 Indomie")} {mark("1,500")}”', '12:41 and 12:41 · Ada', '2 sales recorded', None, last=True),
+        bar=None)
+def allv():
+    return phone(head('Voice notes', hb('search')+hb('more'))+chips(['To sort · 5','All','Waiting to send'],1)
+        + label('Today','14')
+        + vrow('', f'“sold {mark("2 rice")} {mark("5k")}”', '12:58 · Ada', 'Sale recorded')
+        + vrow('', f'“{mark("Ada")} paid {mark("5,000")} cash”', '12:57 · Ada', 'Payment recorded')
+        + vrow('', f'“{mark("20 cartons")} of {mark("Peak milk")} came in”', '12:20 · Tunde', 'Stock recorded')
+        + vrow('', f'“how much came in today?”', '12:10 · Ada', 'Answered: ₦38,000')
+        + vrow('', f'“sold {mark("1 jollof")} {mark("2,500")}”', '11:40 · Ada', 'Undone')
+        + vrow('', f'“{mark("change jollof rice price")} to {mark("2,800")}”', '11:31 · Ada', 'Waiting for a tap', T['amber'])
+        + vrow('', f'“okay, okay, I go call you back”', '11:02 · Ada', 'Nothing to do', last=True), bar=None)
+def waiting():
+    return phone(head('Voice notes', hb('more'))+chips(['To sort · 5','All','Waiting to send · 3'],2)
+        + callout('cloud','No network','3 voice notes are safe on this phone. They are sent by themselves when the network is back, and recorded at the time you said them.', T['amber'])
+        + label('On this phone')
+        + vrow('', 'Said at 13:05 · 0:05', 'Ada', 'Waiting to send', T['amber'])
+        + vrow('', 'Said at 13:04 · 0:07', 'Ada', 'Waiting to send', T['amber'])
+        + vrow('', 'Said at 13:02 · 0:04', 'Ada', 'Waiting to send', T['amber'], last=True)
+        + f'<div style="padding:14px 16px 0;font:14px Inter;color:{T["muted"]}">Today’s figures show +3 waiting until they are read.</div>'
+        + f'<div style="padding:16px 16px 0">{textbtn("Try sending now")}</div>', bar=None)
+def sortone():
+    return phone(head('Not understood', hb('more'), sub='12:52 · Ada · 0:06')
+        + player('0:06', 11, 5, '8px 16px 0')
+        + label('What was heard')
+        + f'<div style="padding:0 16px">{heard("sold three … Indomie, uh, for …")}</div>'
+        + callout('q','No amount heard','A sale needs what it was sold for. Listen, then change the words or fill it in.', T['amber'])
+        + label('What Taskiem read')
+        + row('cart','Sale','3 × Indomie (carton) · amount missing',last=True)
+        + cta('Fill it in')
+        + f'<div style="display:flex;justify-content:center;gap:28px;padding:18px 16px 0">{textbtn("Change the words")}{textbtn("Nothing to do")}</div>'
+        + f'<div style="padding:22px 16px 0;font:13.5px Inter;color:{T["muted"]};text-align:center">Filling it in opens the sale with what was read.</div>', bar=None)
+def held():
+    msg=(f'<div style="margin:0 16px;padding:12px 14px;border-radius:14px;background:{T["panel"]};font:15px/1.45 Inter">'
+         f'Hello Kemi, here is your invoice from Ada’s Kitchen: <b>₦18,500</b> for hair braiding, due 19 March. Pay to Wema Bank 9900 000 001.</div>')
+    return phone(head('Message to check', hb('more'), sub='12:30 · Ada · by voice')
+        + player('0:04', 0, 8, '8px 16px 0')
+        + f'<div style="padding:12px 16px 0">{heard("invoice "+mark("Kemi")+" "+mark("18,500")+" for hair braiding")}</div>'
+        + label('Made')
+        + row('doc','Invoice INV-0142','Kemi Adeyemi · due 19 March','₦18,500',last=True)
+        + label('Will be sent to Kemi on WhatsApp') + msg
+        + cta('Send')
+        + f'<div style="display:flex;justify-content:center;gap:28px;padding:18px 16px 0">{textbtn("Change first")}{textbtn("Don’t send",True)}</div>'
+        + f'<div style="padding:20px 16px 0;font:13.5px Inter;color:{T["muted"]};text-align:center">Nothing reaches Kemi until you send it. Don’t send keeps the invoice.</div>', bar=None)
+def sale():
+    return phone(head('Sale', hb('more'), sub='Today 12:41 · by voice')
+        + f'<div style="padding:10px 16px 0"><div style="font:500 13.5px Inter;color:{T["muted"]}">Total</div><div style="font:700 28px Inter;margin-top:2px">₦5,000</div>'
+        + f'<div style="font:14px Inter;color:{T["muted"]};margin-top:2px">Cash · recorded by Ada</div></div>'
+        + label('What was said')
+        + player('0:05', 14, 2, '0 16px')
+        + f'<div style="padding:10px 16px 0">{heard("sold "+mark("two rice")+" "+mark("5k"))}</div>'
+        + f'<div style="padding:6px 16px 0;font:13.5px Inter;color:{T["muted"]}">Kept until 10 June · the words stay with the sale</div>'
+        + label('Items')
+        + row('cart','Rice (bag)','2 × ₦2,500','₦5,000',last=True)
+        + label('')
+        + row('undo','Undo this sale','Puts the 2 bags of rice back in stock')
+        + row('trash','Delete the recording','The sale and its words stay',last=True), bar=None)
+def settings():
+    tog=lambda on: f'<span style="width:44px;height:26px;border-radius:999px;background:{T["green"] if on else T["soft"]};display:inline-flex;align-items:center;padding:3px;box-sizing:border-box;justify-content:{"flex-end" if on else "flex-start"}"><span style="width:20px;height:20px;border-radius:50%;background:{"#0b0d0c" if (on and D) else "#fff"}"></span></span>'
+    return phone(head('Voice', hb('more'))
+        + label('Voice')
+        + row('mic','Use your voice','The microphone in the bar, for everyone in the business',tog(True))
+        + row('bolt','Record at once','Sales, stock, payments and orders without a tap. Paying always asks.',tog(True),last=True)
+        + label('Recordings')
+        + row('clock','Keep recordings','The words stay with the record','90 days')
+        + row('gauge','A big figure waits','Ten times your usual · now ₦25,000 for a sale','Learnt',last=True)
+        + label('This month')
+        + row('mic','Minutes used','612 voice notes · 4 people','58 of 600',last=True)
+        + label('Languages')
+        + row('globe','English, Pidgin','Ready')
+        + row('globe','Yoruba, Hausa, Igbo','Beta: more waits to be sorted',last=True), bar=None)
+def firsttime():
+    sheet=(f'<div style="position:absolute;inset:0;background:{T["scrim"]}"></div>'
+           f'<div style="position:absolute;left:0;right:0;bottom:0;background:{T["sheet"]};border-radius:22px 22px 0 0;padding:14px 20px 26px">'
+           f'<div style="width:36px;height:4px;border-radius:2px;background:{T["line"]};margin:0 auto 18px"></div>'
+           f'<div style="width:52px;height:52px;border-radius:50%;background:{T["greenSoft"]};display:flex;align-items:center;justify-content:center">{ic("mic",T["green"],26,2)}</div>'
+           f'<div style="font:600 20px Inter;margin-top:14px">Talk to Taskiem</div>'
+           f'<div style="font:15px/1.5 Inter;color:{T["muted"]};margin-top:6px">Say a sale, stock, a payment or a question, and keep going. Taskiem records what it understands and keeps the rest for you to sort.</div>'
+           + ''.join(f'<div style="display:flex;gap:12px;margin-top:14px">{ic(i,T["icon"],20,2)}<div style="font:14.5px/1.45 Inter">{t}</div></div>' for i,t in [
+               ('undo','Everything can be undone. Paying always asks for your PIN.'),
+               ('clock','Your recording is kept 90 days so you can play it back; you can delete it.'),
+               ('lock','It is sent to a speech service to be put in words, and not used to train it.')])
+           + f'<div style="margin-top:22px;height:50px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 16px Inter;display:flex;align-items:center;justify-content:center">Start talking</div>'
+           f'<div style="text-align:center;margin-top:14px">{textbtn("Not now")}</div></div>')
+    return phone(today_body(), bar='Today', over=sheet)
+
+def cap(t, x): return f'<div style="display:flex;flex-direction:column;gap:10px"><div style="font:600 15px Inter;color:{T["text"]}">{t}</div>{x}</div>'
+parts = {
+ '1': [('1 · Today: the microphone in the bar', today()), ('2 · Listening (2 still being read)', listening()), ('3 · Results arrive as quiet lines', results()), ('4 · First time', firsttime())],
+ '2': [('5 · Voice notes: To sort', tosort()), ('6 · Voice notes: All', allv()), ('7 · Waiting to send (no network)', waiting())],
+ '3': [('8 · Sorting one not understood', sortone()), ('9 · A held message', held()), ('10 · A sale by voice, with Play', sale()), ('11 · Settings › Voice', settings())],
+}
+css = f'<style>@font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin.ttf); }} @font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin-ext.ttf); unicode-range: U+0100-024F, U+20A6; }} body {{ margin:0; padding:24px; display:flex; gap:28px; background:{"#050606" if D else "#eceff1"}; align-items:flex-start; width:max-content }}</style>'
+open(OUT,'w').write(f'<html><head><meta charset="utf-8">{css}</head><body>'+''.join(cap(t,x) for t,x in parts[PART])+'</body></html>')
