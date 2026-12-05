@@ -1783,5 +1783,7 @@ money_space_spends.amount_kobo
 money_space_spends.confirmed_with
 money_space_spends.run_id
 money_space_spends.at
+money_space_spends.tenant_id
+money_space_spends.outcome
 money_in_told.tenant_id
 money_in_told.key
