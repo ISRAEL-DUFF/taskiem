@@ -9761,6 +9761,10 @@
       "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: {link}",
       "reviewed": false
     },
+    "you.chat.start_no_link": {
+      "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: chọta Start something na menu Taskiem.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Ihe ị zụrụ dị n'okpuru Orders, na You: nke ọ bụla na-ekwu ebe ọ ruru.",
       "reviewed": false
@@ -9771,6 +9775,14 @@
     },
     "you.chat.no_number": {
       "text": "Nọmba akaụntụ obere akpa ego gị adịbeghị njikere: mepee Wallet, na You, pịa Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "E jidere obere akpa Taskiem gị: enweghị ike ịkwụ ụgwọ ma ọ bụ ịzụta ihe site na ya ugbu a. Dee ndị nkwado Taskiem ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "Emechiela obere akpa Taskiem gị: enweghị ike ịkwụ ụgwọ ma ọ bụ ịzụta ihe site na ya.",
       "reviewed": false
     },
     "you.chat.account": {

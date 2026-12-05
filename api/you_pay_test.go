@@ -438,7 +438,7 @@ func TestYouConfirmAndLimits(t *testing.T) {
 	if st, _ := tolu.do("GET", "/v1/me/payments/"+mine, nil); st != 404 {
 		t.Fatalf("another's payment: %d", st)
 	}
-	if st, _ := tolu.do("POST", "/v1/me/payments/"+mine+"/cancel", nil); st != 404 && st != 409 {
+	if st, _ := tolu.do("POST", "/v1/me/payments/"+mine+"/cancel", nil); st != 404 {
 		t.Fatalf("another's payment cancelled: %d", st)
 	}
 	if st, _ := biz.do("GET", "/v1/payments/"+mine, nil); st != 404 {

@@ -62,6 +62,26 @@ func (s *Server) isMoneySpace(ctx context.Context, tenant uuid.UUID) (bool, erro
 	return yes, err
 }
 
+// knownSpace says, without asking the database, whether tenant is a
+// person's money space when the request's principal acts in it (asYou
+// marks one; a business's principal never acts in a money space, which
+// has no memberships); known is false without such a principal (a
+// workflow's, a worker's).
+func knownSpace(ctx context.Context, tenant uuid.UUID) (space, known bool) {
+	if p := principalFrom(ctx); p != nil && p.TenantID == tenant {
+		return p.you, true
+	}
+	return false, false
+}
+
+// inMoneySpace is isMoneySpace, from the principal when it knows.
+func (s *Server) inMoneySpace(ctx context.Context, tenant uuid.UUID) (bool, error) {
+	if space, known := knownSpace(ctx, tenant); known {
+		return space, nil
+	}
+	return s.isMoneySpace(ctx, tenant)
+}
+
 // isMoneySpaceTx says whether tenant (in the transaction's scope) is a
 // person's money space.
 func isMoneySpaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
@@ -75,6 +95,9 @@ func isMoneySpaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, err
 // today; nil in a business. x is not counted in today's (it is not
 // confirmed yet).
 func youPayFitsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) error {
+	if space, known := knownSpace(ctx, tenant); known && !space {
+		return nil // a business's: nothing to ask
+	}
 	var own *int64
 	var tier *string
 	err := tx.QueryRow(ctx, `SELECT m.pay_limit_kobo, r.tier FROM money_spaces m LEFT JOIN receive_money r ON r.tenant_id = m.tenant_id WHERE m.tenant_id = $1`, tenant).
@@ -191,8 +214,14 @@ func (s *Server) youConfirmOnce(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// youSumPayee is a payee's name as a request's sum reads it: "@Adeyemi"
+// and "adeyemi" are one saved thing.
+func youSumPayee(name string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "@"))
+}
+
 // youRequestSum is what a request asked, as its key keeps it: the body's
-// fields, in order.
+// fields, in order (the payee's name as youSumPayee reads it).
 func youRequestSum(v any) string {
 	raw, _ := json.Marshal(v)
 	sum := sha256.Sum256(raw)
@@ -306,8 +335,10 @@ type youPayBody struct {
 }
 
 // createYouPayment is POST /v1/me/payments: a payment prepared from the
-// person's wallet, once per Idempotency-Key. Its diary line goes to their
-// Taskiem chat on You unless where says none ("").
+// person's wallet, once per Idempotency-Key. Its diary line always goes
+// to their Taskiem chat on You (where "" or "taskiem", as diaryWhere reads
+// it for any person; a money space has no business's conversation, so a
+// link id is refused, 400 where).
 func (s *Server) createYouPayment(w http.ResponseWriter, r *http.Request) {
 	var in youPayBody
 	if err := decodeBody(r, &in); err != nil {
@@ -325,7 +356,9 @@ func (s *Server) createYouPayment(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	pi := in.payIn
 	pi.Mine = pi.Mine || pi.AccountNumber == ""
-	s.youPrepareOnce(w, r, key, youRequestSum(pi), func() (payment, error) {
+	sum := pi
+	sum.Payee, sum.AccountNumber = youSumPayee(pi.Payee), strings.Join(strings.Fields(pi.AccountNumber), "")
+	s.youPrepareOnce(w, r, key, youRequestSum(sum), func() (payment, error) {
 		return s.preparePayment(r.Context(), p.TenantID, p.UserID, true, pi, p.Actor())
 	}, map[string]any{"payee": pi.Payee, "personal": pi.Mine, "via": "you"})
 }
@@ -347,7 +380,9 @@ func (s *Server) createYouBill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	s.youPrepareOnce(w, r, key, youRequestSum(in), func() (payment, error) {
+	sum := in
+	sum.Payee, sum.Customer = youSumPayee(in.Payee), strings.Join(strings.Fields(in.Customer), "")
+	s.youPrepareOnce(w, r, key, youRequestSum(sum), func() (payment, error) {
 		return s.prepareBill(r.Context(), p.TenantID, p.UserID, in, p.Actor())
 	}, map[string]any{"kind": "bill", "category": in.Category, "via": "you"})
 }

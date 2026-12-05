@@ -140,6 +140,13 @@ var errNoWallet = refusePay(http.StatusConflict, "no_wallet", "Open your Taskiem
 // (409 no_wallet otherwise; with create, it is made). The money space's
 // name follows the person's.
 func (s *Server) asYou(create bool, h http.HandlerFunc) http.HandlerFunc {
+	return s.asYouHeld(create, false, h)
+}
+
+// asYouHeld is asYou; with held, a money space on hold or closed is
+// reached too (the Taskiem chat on You, which needs no wallet: its money
+// is answered with how the wallet stands, youHeld).
+func (s *Server) asYouHeld(create, held bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := youPerson(r)
 		if !ok {
@@ -164,12 +171,16 @@ func (s *Server) asYou(create bool, h http.HandlerFunc) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
-		if err := youSpaceOpen(status); err != nil {
+		if err := youSpaceOpen(status); err != nil && !held {
 			s.payFail(w, r, err)
 			return
 		}
 		s.keepMoneySpaceName(r.Context(), p.UserID, space)
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, youPrincipal(p, space))))
+		you := youPrincipal(p, space)
+		if status != "active" {
+			you.youHeld = youSpaceStatus(status)
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, you)))
 	}
 }
 

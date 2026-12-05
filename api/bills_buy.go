@@ -404,7 +404,7 @@ func (s *Server) billPayeeOf(ctx context.Context, tenant, person uuid.UUID, in b
 		return billPayee{number: number, title: title, smart: in.smart}, nil
 	}
 	o := savedOwner{tenant: tenant, by: person}
-	if space, err := s.isMoneySpace(ctx, tenant); err != nil {
+	if space, err := s.inMoneySpace(ctx, tenant); err != nil {
 		return billPayee{}, err
 	} else if space {
 		// On You, the person's own saved things (Mine).

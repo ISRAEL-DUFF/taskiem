@@ -93,7 +93,7 @@ func (s *Server) youMoneyRoutes(r chi.Router) {
 	r.Get("/me/wallet/banks", s.youWalletBanks)
 	r.Post("/me/wallet/step-up/options", s.youStepUpOptions)
 	r.Post("/me/wallet/withdraw", s.asYou(false, s.youWithdraw))
-	r.Post("/me/wallet/withdraw/fingerprint", s.asYou(false, s.youWithdrawChallenge))
+	r.Post("/me/wallet/withdraw/fingerprint", s.asYou(false, s.youWalletOpen(s.youWithdrawChallenge)))
 	r.Get("/me/wallet/withdrawals/{run}", s.asYou(false, s.getYouWithdrawal))
 	r.Get("/me/transactions", s.asYou(false, s.youTransactions))
 	r.Get("/me/transactions/{id}", s.asYou(false, s.getMoneyEntry))
@@ -210,9 +210,12 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 	var tier *string
 	var opened time.Time
 	var status string
+	var kept bool
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT m.pay_limit_kobo, t.status FROM money_spaces m JOIN tenants t ON t.id = m.tenant_id WHERE m.tenant_id = $1`, space).
-			Scan(&out.PayLimitKobo, &status); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT m.pay_limit_kobo, t.status,
+			EXISTS (SELECT 1 FROM wallet_accounts w JOIN receive_money r ON r.tenant_id = w.tenant_id AND r.wallet_id = w.wallet_id WHERE w.tenant_id = m.tenant_id)
+			FROM money_spaces m JOIN tenants t ON t.id = m.tenant_id WHERE m.tenant_id = $1`, space).
+			Scan(&out.PayLimitKobo, &status, &kept); err != nil {
 			return err
 		}
 		var err error
@@ -230,10 +233,14 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 		// iswallet's own words stay out of it: they are not the person's.
 		out.Finish = true
 		wl.AccountProblem = "The bank has not given your wallet its account number yet. Press Finish to ask again."
-	} else {
+	} else if !kept {
 		// A wallet opened before people's wallets were paid wallet to
-		// wallet: its number kept for that now (and only that).
-		s.keepWalletAccount(ctx, space)
+		// wallet: its number kept for that now (and only that), tried at
+		// most once an hour (it may ask iswallet for its banks).
+		if at, ok := s.walletKeptTried.Load(space); !ok || time.Since(at.(time.Time)) > time.Hour {
+			s.walletKeptTried.Store(space, time.Now())
+			s.keepWalletAccount(ctx, space)
+		}
 	}
 	if l, ok := walletTiers[wl.Tier]; ok {
 		wl.Limits = &l

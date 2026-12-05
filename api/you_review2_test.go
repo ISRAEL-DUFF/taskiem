@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/lang"
 )
 
 // The phase 2 review of money on You (docs/spec/personal-money.md, "Phase
@@ -291,5 +295,226 @@ func TestYouPaymentEndsTold(t *testing.T) {
 	}
 	if !chatSays("Paid ADA OBI ₦3,000") {
 		t.Fatalf("the paid end not in the chat: %v", youChatMessages(t, tolu))
+	}
+}
+
+// at runs each request at once and answers their statuses and bodies.
+func at(reqs ...func() (int, map[string]any)) ([]int, []map[string]any) {
+	sts, bodies := make([]int, len(reqs)), make([]map[string]any, len(reqs))
+	var wg sync.WaitGroup
+	for i, r := range reqs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sts[i], bodies[i] = r()
+		}()
+	}
+	wg.Wait()
+	return sts, bodies
+}
+
+// Limits and keys under races: a payment and a withdrawal confirmed at
+// once against the person's own limit, two payments confirmed at once,
+// the same key raced; a key used for a payment then for a bill.
+func TestYouRaces(t *testing.T) {
+	w := newYouPayWorld(t)
+	tolu, toluID, space, _ := w.person(t, "+2348031119331")
+	w.pin(t, toluID)
+	acct := fitting(t, "058", "012345674")
+	w.sv.Names[acct] = "TOLU ADE"
+	tolu.must(200, "PUT", "/v1/me/payout-account", map[string]any{"bank": "", "bank_code": "058", "account_number": acct, "account_name": ""})
+	tolu.must(200, "PUT", "/v1/me/pay-limit", map[string]any{"daily_limit_kobo": 1_000_000})
+	payee := fitting(t, "058", "012345675")
+	w.sv.Names[payee] = "ADA OBI"
+	prepare := func(amount int, key string) string {
+		t.Helper()
+		return tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": payee, "bank_name": "GTBank", "amount_kobo": amount, "purpose": "other"},
+			"Idempotency-Key", key)["payment"].(map[string]any)["id"].(string)
+	}
+
+	// A payment and a withdrawal at once: one fits the ₦10,000 left.
+	pay := prepare(800_000, "race-1")
+	sts, bodies := at(
+		func() (int, map[string]any) {
+			return tolu.do("POST", "/v1/me/payments/"+pay+"/confirm", map[string]any{"pin": fpPin})
+		},
+		func() (int, map[string]any) {
+			return tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 800_000, "pin": fpPin}, "Idempotency-Key", "w-race-1")
+		})
+	ok := 0
+	for i, st := range sts {
+		switch {
+		case st == 202 || st == 201:
+			ok++
+		case st == 409 && bodies[i]["code"] == "over_daily_limit":
+		default:
+			t.Fatalf("payment and withdrawal at once: %v %v", sts, bodies)
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("both fit the limit: %v %v", sts, bodies)
+	}
+	w.env.Drain(t)
+
+	// Two payments confirmed at once, by another person with ₦10,000.
+	kemi, kemiID, _, _ := w.person(t, "+2348031119332")
+	w.pin(t, kemiID)
+	kemi.must(200, "PUT", "/v1/me/pay-limit", map[string]any{"daily_limit_kobo": 1_000_000})
+	ids := make([]string, 2)
+	for i, amount := range []int{600_000, 500_000} {
+		ids[i] = kemi.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": payee, "bank_name": "GTBank", "amount_kobo": amount, "purpose": "other"})["payment"].(map[string]any)["id"].(string)
+	}
+	sts, bodies = at(
+		func() (int, map[string]any) {
+			return kemi.do("POST", "/v1/me/payments/"+ids[0]+"/confirm", map[string]any{"pin": fpPin})
+		},
+		func() (int, map[string]any) {
+			return kemi.do("POST", "/v1/me/payments/"+ids[1]+"/confirm", map[string]any{"pin": fpPin})
+		})
+	oneFits := sts[0] == 202 && sts[1] == 409 && bodies[1]["code"] == "over_daily_limit" || sts[1] == 202 && sts[0] == 409 && bodies[0]["code"] == "over_daily_limit"
+	if !oneFits {
+		t.Fatalf("two confirms at once: %v %v", sts, bodies)
+	}
+	w.env.Drain(t)
+
+	// The same key raced: one payment, the same for both.
+	body := map[string]any{"account_number": payee, "bank_name": "GTBank", "amount_kobo": 10_000, "purpose": "other"}
+	req := func() (int, map[string]any) {
+		return tolu.do("POST", "/v1/me/payments", body, "Idempotency-Key", "race-key")
+	}
+	sts, bodies = at(req, req, req)
+	first := ""
+	for i, st := range sts {
+		if st != 201 && st != 200 {
+			t.Fatalf("the key raced: %v %v", sts, bodies)
+		}
+		id := bodies[i]["payment"].(map[string]any)["id"].(string)
+		if first == "" {
+			first = id
+		}
+		if id != first {
+			t.Fatalf("two payments for one key: %v", bodies)
+		}
+	}
+	if n := w.count(t, `SELECT count(*) FROM payments WHERE tenant_id = $1 AND request_key = 'race-key'`, space); n != 1 {
+		t.Fatalf("payments for the key: %d", n)
+	}
+
+	// A key a payment used, asked for a bill: refused.
+	if st, e := tolu.do("POST", "/v1/me/bills/purchases", map[string]any{"category": "airtime", "provider": "MTN", "customer": "08031234567", "amount_kobo": 50_000},
+		"Idempotency-Key", "race-key"); st != 409 || e["code"] != "key_reused" {
+		t.Fatalf("a payment's key for a bill: %d %v", st, e)
+	}
+	// "@name" and "name" are one request.
+	tolu.must(201, "POST", "/v1/me/saved", map[string]any{"name": "adeyemi", "title": "Adeyemi", "bank_name": "GTBank", "account_number": payee})
+	one := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"payee": "@adeyemi", "amount_kobo": 10_000}, "Idempotency-Key", "named")["payment"].(map[string]any)
+	if again := tolu.must(200, "POST", "/v1/me/payments", map[string]any{"payee": "Adeyemi", "amount_kobo": 10_000}, "Idempotency-Key", "named")["payment"].(map[string]any); again["id"] != one["id"] {
+		t.Fatalf("the same payee another way: %v", again)
+	}
+}
+
+// The routes on You the review found untested: the banks, a name checked,
+// a message read; an allowed action run; the fingerprint's challenge for a
+// withdrawal before a wallet.
+func TestYouPayHelpers(t *testing.T) {
+	w := newYouPayWorld(t)
+	tolu, _, _, _ := w.person(t, "+2348031119341")
+	acct := fitting(t, "058", "012345676")
+	w.sv.Names[acct] = "BAYO RICE MILLS"
+	if banks := tolu.must(200, "GET", "/v1/me/payments/banks", nil)["banks"].([]any); len(banks) == 0 {
+		t.Fatal("no banks")
+	}
+	checked := tolu.must(200, "POST", "/v1/me/payments/name-check", map[string]any{"account_number": acct, "bank_codes": []string{"058"}})["banks"].([]any)
+	if len(checked) != 1 || checked[0].(map[string]any)["account_name"] != "BAYO RICE MILLS" {
+		t.Fatalf("the name checked: %v", checked)
+	}
+	if got := tolu.must(200, "POST", "/v1/me/payments/read", map[string]any{"text": "Pls send 45k to " + acct + " GTBank"}); got["account_number"] != acct || got["amount_kobo"] != float64(4_500_000) {
+		t.Fatalf("read: %v", got)
+	}
+	// An action of You's, run.
+	out := tolu.must(200, "POST", "/v1/me/chat/actions/saved.reminders/run", map[string]any{})
+	if said := out["messages"].([]any); len(said) < 2 || said[0].(map[string]any)["inbound"] != true {
+		t.Fatalf("saved.reminders: %v", said)
+	}
+	// The fingerprint's challenge needs the wallet (the money space made by
+	// the chat alone has none).
+	kemi, _ := phoneIn(t, w.world, w.sms, "+2348031119342", appDevice(uuid.NewString()))
+	youSays(t, kemi, "help")
+	if st, e := kemi.do("POST", "/v1/me/wallet/withdraw/fingerprint", map[string]any{"amount_kobo": 10_000, "key_id": uuid.NewString()}, "Idempotency-Key", "fp-1"); st != 409 || e["code"] != "no_wallet" {
+		t.Fatalf("the fingerprint before a wallet: %d %v", st, e)
+	}
+}
+
+// The Taskiem chat on You in the person's language: their money words
+// answered in Pidgin, Hausa, Igbo and Yoruba, their orders theirs, and only
+// a business's command refused. Start something with no link to give; a
+// wallet on hold keeps the chat, its money answered with how it stands.
+func TestYouChatLanguagesAndHold(t *testing.T) {
+	w := newYouPayWorld(t)
+	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN, lang.PCM, lang.HA, lang.IG, lang.YO}}
+	tolu, _, space, _ := w.person(t, "+2348031119351")
+	number := w.number(t, space)
+	isBusiness := func(buttons []any) bool {
+		for _, b := range buttons {
+			if b.(map[string]any)["id"] == "you:start" {
+				return true
+			}
+		}
+		return false
+	}
+	for _, c := range []struct{ lang, balance, account, business, orders string }{
+		{"pidgin", "wetin remain for my wallet", "wetin be my account number", "i don sell 3 bags rice 45000", "my orders"},
+		{"hausa", "kudina", "lambar asusuna", "na sayar da buhu 3 na shinkafa 45000", "odar dina"},
+		{"igbo", "ego m", "nọmba akaụntụ m", "erere m akpa osikapa 3 45000", "iwu m"},
+		{"yoruba", "owo mi", "nọmba akanti mi", "mo ta apo iresi 3 45000", "àwọn àṣẹ mi"},
+	} {
+		youSays(t, tolu, "language "+c.lang)
+		if got, _, b := youSays(t, tolu, c.balance); isBusiness(b) || !strings.Contains(got, "₦") {
+			t.Fatalf("%s balance %q: %q %v", c.lang, c.balance, got, b)
+		}
+		if got, _, b := youSays(t, tolu, c.account); isBusiness(b) || !strings.Contains(got, number) {
+			t.Fatalf("%s account number %q: %q %v", c.lang, c.account, got, b)
+		}
+		if got, _, b := youSays(t, tolu, c.business); !isBusiness(b) {
+			t.Fatalf("%s business %q: %q %v", c.lang, c.business, got, b)
+		}
+		if c.orders != "" {
+			if got, _, b := youSays(t, tolu, c.orders); isBusiness(b) || got == "" {
+				t.Fatalf("%s orders %q: %q %v", c.lang, c.orders, got, b)
+			}
+		}
+	}
+	// (Another person from here: the chat takes 20 messages at once.)
+	ola, _, olaSpace, _ := w.person(t, "+2348031119352")
+
+	// Start something with no link to give: no dangling link.
+	url := w.srv.PublicURL
+	w.srv.PublicURL = ""
+	start := stringOf(ola.must(200, "POST", "/v1/me/taskiem-chat", map[string]any{"reply": "you:start", "text": "Start something"})["messages"])
+	w.srv.PublicURL = url
+	if !strings.Contains(start, "Start something makes you a business") || strings.Contains(start, ": ]") || strings.Contains(start, ":  ") {
+		t.Fatalf("Start something without a link: %s", start)
+	}
+
+	// On hold: the chat stays, money answered with how the wallet stands.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE tenants SET status = 'suspended' WHERE id = $1`, olaSpace); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := youSays(t, ola, "balance"); !strings.Contains(got, "Your Taskiem wallet is on hold") {
+		t.Fatalf("balance on hold: %q", got)
+	}
+	if got, id, _ := youSays(t, ola, "send 5k to 0123456789 gtbank"); id != "" || !strings.Contains(got, "on hold") {
+		t.Fatalf("paying on hold: %q %q", got, id)
+	}
+	if len(youChatMessages(t, tolu)) == 0 {
+		t.Fatal("no history on hold")
+	}
+	for _, tp := range ola.must(200, "GET", "/v1/me/chat/actions", nil)["topics"].([]any) {
+		if tp.(map[string]any)["id"] == "pay" {
+			t.Fatal("paying offered on hold")
+		}
+	}
+	if st, e := ola.do("GET", "/v1/me/payments", nil); st != 423 || e["code"] != "on_hold" {
+		t.Fatalf("payments on hold: %d %v", st, e)
 	}
 }

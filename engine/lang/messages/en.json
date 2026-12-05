@@ -11419,6 +11419,11 @@
       "reviewed": true,
       "context": "The person pressed Start something on You; the link opens it"
     },
+    "you.chat.start_no_link": {
+      "text": "Start something makes you a business of your own, with its own chat: find Start something in Taskiem's menu.",
+      "reviewed": true,
+      "context": "The person pressed Start something on You, where no link can be given: where to find it"
+    },
     "you.chat.orders": {
       "text": "Your orders are under Orders, on You: each one says where it is.",
       "reviewed": true,
@@ -11433,6 +11438,16 @@
       "text": "Your wallet's account number is not ready yet: open Wallet, on You, and press Finish.",
       "reviewed": true,
       "context": "On You, the person's wallet has no account number yet"
+    },
+    "you.chat.on_hold": {
+      "text": "Your Taskiem wallet is on hold: nothing can be paid or bought from it for now. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "On You, the person asked to pay, buy or see their wallet while Taskiem's operators hold it"
+    },
+    "you.chat.closed": {
+      "text": "Your Taskiem wallet is closed: nothing can be paid or bought from it.",
+      "reviewed": true,
+      "context": "On You, the person asked to pay, buy or see their wallet after it was closed"
     },
     "you.chat.account": {
       "text": "Your Taskiem wallet's account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can send you money into it.",

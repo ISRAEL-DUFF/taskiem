@@ -9763,6 +9763,10 @@
       "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: {link}",
       "reviewed": false
     },
+    "you.chat.start_no_link": {
+      "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: ẹ wá Start something nínú àkójọ Taskiem.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Àwọn ọjà tí ẹ béèrè wà lábẹ́ Orders, ní You: ọ̀kọ̀ọ̀kan sọ ibi tó dé.",
       "reviewed": false
@@ -9773,6 +9777,14 @@
     },
     "you.chat.no_number": {
       "text": "Nọ́mbà àkáǹtì àpò owó yín kò tíì ṣetán: ẹ ṣí Wallet, ní You, kí ẹ tẹ Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "A ti dá àpamọ́wọ́ Taskiem yín dúró: ẹ kò lè sanwó tàbí ra nǹkan láti inú rẹ̀ báyìí. Ẹ kọ̀wé sí ìrànlọ́wọ́ Taskiem láti mọ ìdí.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "A ti pa àpamọ́wọ́ Taskiem yín dé: ẹ kò lè sanwó tàbí ra nǹkan láti inú rẹ̀.",
       "reviewed": false
     },
     "you.chat.account": {

@@ -407,5 +407,25 @@
       "login",
       "my plan"
     ]
+  },
+  "you": {
+    "balance": [
+      "my balance",
+      "wetin remain for my wallet",
+      "how much remain for my wallet",
+      "how much dey my wallet",
+      "how much i get",
+      "how much i get for wallet",
+      "check my balance",
+      "wetin be my balance"
+    ],
+    "account_number": [
+      "my account number",
+      "give me my account number",
+      "wetin be my account number",
+      "my wallet account number",
+      "my wallet number",
+      "where people go pay me"
+    ]
   }
 }

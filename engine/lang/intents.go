@@ -138,7 +138,23 @@ type Words struct {
 	// with a space in it, anywhere in the message. The api's catalogue
 	// holds the topics; its test holds these to it.
 	Topics map[string][]string `json:"topics,omitempty"`
+	// You are the whole messages a person sends on You about their own
+	// wallet (docs/spec/personal-money.md), by what they ask: kept apart
+	// from Phrases, so a business's chat reads them as before.
+	You map[YouIntent][]string `json:"you,omitempty"`
 }
+
+// YouIntent is what a person asks about their own wallet on You.
+type YouIntent string
+
+// What a person asks about their own wallet on You.
+const (
+	YouBalance       YouIntent = "balance"
+	YouAccountNumber YouIntent = "account_number"
+)
+
+// YouIntents are every YouIntent.
+var YouIntents = []YouIntent{YouBalance, YouAccountNumber}
 
 // prefixIntents take what follows them; the others are whole messages.
 var prefixIntents = []Intent{IntentSwitch, IntentRun, IntentBuild, IntentLanguage, IntentAdd, IntentFind, IntentPublish, IntentCloseShop, IntentReady, IntentDelivered,
@@ -189,6 +205,13 @@ func LoadWords() (map[Tag]*Words, error) {
 					return
 				}
 				w.Prefixes[i] = foldAll(ps)
+			}
+			for i, ps := range w.You {
+				if !slices.Contains(YouIntents, i) {
+					wordsErr = fmt.Errorf("lang: intents/%s: unknown You intent %q", e.Name(), i)
+					return
+				}
+				w.You[i] = foldAll(ps)
 			}
 			for a, ps := range w.Treat {
 				if !slices.Contains(TreatAnswers, a) {
@@ -320,6 +343,42 @@ func matchOne(ws map[Tag]*Words, f, text string, tags []Tag) (Match, bool) {
 		}
 	}
 	return Match{}, false
+}
+
+// MatchYou matches a whole message against the You lists of the given
+// languages, in order (the person's language first, then English), with or
+// without a polite word in front: what a person asks of their own wallet,
+// in any language they wrote it in.
+func MatchYou(text string, tags []Tag) (YouIntent, bool) {
+	ws := mustWords()
+	f := Fold(text)
+	if f == "" {
+		return "", false
+	}
+	forms := []string{f}
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			for _, fl := range w.Fillers {
+				if rest, ok := strings.CutPrefix(f, fl+" "); ok {
+					forms = append(forms, rest)
+				}
+			}
+		}
+	}
+	for _, t := range tags {
+		w := ws[t]
+		if w == nil {
+			continue
+		}
+		for _, i := range YouIntents {
+			for _, x := range forms {
+				if slices.Contains(w.You[i], x) {
+					return i, true
+				}
+			}
+		}
+	}
+	return "", false
 }
 
 // after drops the first n words of s.

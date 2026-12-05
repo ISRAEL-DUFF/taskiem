@@ -66,5 +66,9 @@
     "saved": ["save", "saved", "remember"],
     "school": ["student", "school", "fees", "parent", "pupil", "term", "clearance"],
     "account": ["language", "password", "login", "sign in", "subscription", "my plan"]
+  },
+  "you": {
+    "balance": ["balance", "my balance", "wallet balance", "my wallet", "how much do i have", "what is my balance", "check my balance", "how much is in my wallet"],
+    "account_number": ["my account number", "account number", "my account", "my bank account", "pay me", "my number for payments", "my wallet account number", "my wallet number"]
   }
 }

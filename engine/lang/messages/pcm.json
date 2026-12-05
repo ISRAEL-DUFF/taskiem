@@ -10038,6 +10038,10 @@
       "text": "Start something go make business for you, with im own chat: {link}",
       "reviewed": false
     },
+    "you.chat.start_no_link": {
+      "text": "Start something go make business for you, with im own chat: find Start something for Taskiem menu.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Your orders dey under Orders, for You: each one dey talk where e reach.",
       "reviewed": false
@@ -10048,6 +10052,14 @@
     },
     "you.chat.no_number": {
       "text": "Your wallet account number never ready: open Wallet, for You, press Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "Dem don hold your Taskiem wallet: you no fit pay or buy anything from am for now. Write to Taskiem support make you know why.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "Your Taskiem wallet don close: you no fit pay or buy anything from am.",
       "reviewed": false
     },
     "you.chat.account": {
@@ -10064,7 +10076,8 @@
     },
     "you.pay.push_title": {
       "text": "Payment",
-      "reviewed": false
+      "reviewed": false,
+      "same": true
     },
     "button.start_something": {
       "text": "Start something",

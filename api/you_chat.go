@@ -41,7 +41,9 @@ import (
 const youStartButton = "you:start"
 
 func (s *Server) youChatRoutes(r chi.Router) {
-	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYou(true, h) }
+	// The chat needs no wallet: reached on a money space on hold or closed
+	// too, its money answered with how the wallet stands.
+	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYouHeld(true, true, h) }
 	r.Get("/me/taskiem-chat", y(s.taskiemHistory))
 	r.Post("/me/taskiem-chat", y(s.taskiemSay))
 	r.Get("/me/taskiem-chat/stream", y(s.chatStream))
@@ -111,20 +113,22 @@ var youBusinessWords = regexp.MustCompile(`^(record (a )?sales?|sold|sell|stock|
 	`cash (in|out)|expenses?|spent|how did (we|i) do|clock (in|out)|handover|hand over|my tasks|approvals?|open (my )?shop|close (my )?shop|my shop|storefront|` +
 	`who owes( me)?|add \S+ .* as \S+|count|received|deliver order|order \S+ (ready|delivered)|new table|tables)\b`)
 
+// youPayWords start a payment or a purchase in English, for a wallet on
+// hold or closed (the word lists' own are read by the pay commands).
+var youPayWords = regexp.MustCompile(`^(send|pay|transfer|buy|airtime|data|recharge|electricity|light|tv|dstv|gotv|startimes)\b`)
+
 // youOrderWords ask where the person's own order is.
 var youOrderWords = regexp.MustCompile(`\b(my orders?|where is my order|where's my order|track (my )?order|order status)\b`)
 
-// youMoneyWords answers "balance" and "my account number" on You: the
-// wallet's, or how to open it.
-func (s *Server) youMoneyWords(ctx context.Context, c *chat, cmd string) (bool, error) {
-	var balance bool
-	switch cmd {
-	case "my account number", "account number", "my account", "my bank account", "pay me", "my number for payments", "my wallet account number":
-	case "balance", "my balance", "wallet balance", "my wallet", "how much do i have":
-		balance = true
-	default:
+// youMoneyWords answers "balance" and "my account number" on You, in any
+// language the person writes (lang.MatchYou: the word lists' You words):
+// the wallet's, or how to open it.
+func (s *Server) youMoneyWords(ctx context.Context, c *chat, text string) (bool, error) {
+	ask, ok := lang.MatchYou(text, c.lang.Match())
+	if !ok {
 		return false, nil
 	}
+	balance := ask == lang.YouBalance
 	var m *receiveMoney
 	if err := s.tenantTx(ctx, c.tenant.ID, func(tx pgx.Tx) error {
 		var err error
@@ -149,12 +153,22 @@ func (s *Server) youMoneyWords(ctx context.Context, c *chat, cmd string) (bool, 
 	return true, c.say(ctx, s, c.t("wa.receive.balance", "amount", invoicing.Naira(available)))
 }
 
-// youIsBusiness says whether a message is a business's command.
+// youBusinessIntents are the word lists' commands only a business has:
+// on You, in any language, they are answered "That is for a business".
+// The others are the person's own (help, the language, their orders, a
+// question) or nothing of a business's (status).
+var youBusinessIntents = []lang.Intent{lang.IntentApprovals, lang.IntentSwitch, lang.IntentRun, lang.IntentBuild, lang.IntentTables, lang.IntentAdd,
+	lang.IntentFind, lang.IntentNewTable, lang.IntentPublish, lang.IntentMakePage, lang.IntentMyPage, lang.IntentOpenShop, lang.IntentCloseShop, lang.IntentQR,
+	lang.IntentReady, lang.IntentDelivered, lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff, lang.IntentInvoice,
+	lang.IntentExpense, lang.IntentCashIn, lang.IntentCashOut, lang.IntentSold, lang.IntentReceived, lang.IntentCount, lang.IntentStock,
+	lang.IntentTakeOff, lang.IntentChangeRow, lang.IntentDeleteRow, lang.IntentOwes, lang.IntentPaid, lang.IntentConnect, lang.IntentInvite,
+	lang.IntentPlan, lang.IntentSignup}
+
+// youIsBusiness says whether a message is a business's command: by its
+// intent, in the person's language, or by a business's English words that
+// no intent has (staff, riders, payroll).
 func youIsBusiness(cmd string, m lang.Match, matched bool) bool {
-	if matched && !slices.Contains([]lang.Intent{lang.IntentNone, lang.IntentHelp, lang.IntentCancel, lang.IntentYes, lang.IntentNo, lang.IntentLanguage}, m.Intent) {
-		return true
-	}
-	return youBusinessWords.MatchString(cmd)
+	return matched && slices.Contains(youBusinessIntents, m.Intent) || youBusinessWords.MatchString(cmd)
 }
 
 // waYouCommand reads a message in the person's Taskiem chat on You. Only
@@ -168,11 +182,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	}
 	cmd := normalizeCommand(text)
 	if c.in.Reply == youStartButton {
-		link := ""
-		if s.PublicURL != "" {
-			link = strings.TrimRight(s.PublicURL, "/") + "/start-something"
+		if s.PublicURL == "" {
+			return c.say(ctx, s, c.t("you.chat.start_no_link"))
 		}
-		return c.say(ctx, s, c.t("you.chat.start", "link", link))
+		return c.say(ctx, s, c.t("you.chat.start", "link", strings.TrimRight(s.PublicURL, "/")+"/start-something"))
 	}
 	// A part of a Smarto offered as its main one: its buttons.
 	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
@@ -223,7 +236,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	// A forwarded message with account details: the name checked and
-	// "how much, and for what?".
+	// "how much, and for what?". Only a chat app marks a forward
+	// (WhatsApp, Telegram, Slack); You's chat is on the web and in the app,
+	// where nothing is forwarded, so this answers nothing there today. Kept
+	// for when You's chat reaches a chat app.
 	if done, err := s.waPayForward(ctx, c); done || err != nil {
 		return err
 	}
@@ -268,19 +284,28 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	// The person's saved things and Smartos.
-	for _, h := range []func(context.Context, *chat, string) (bool, error){
+	handlers := []func(context.Context, *chat, string) (bool, error){
 		s.waSmartWords, s.waSavedName, s.waSaveWords, s.waSavedReminders,
+	}
+	if c.p.youHeld == "" {
 		// Paying and buying, from the wallet.
-		s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand,
-	} {
+		handlers = append(handlers, s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand)
+	}
+	for _, h := range handlers {
 		if done, err := h(ctx, c, text); done || err != nil {
 			return err
 		}
 	}
-	if done, err := s.youMoneyWords(ctx, c, cmd); done || err != nil {
+	if c.p.youHeld != "" {
+		// On hold or closed: money asked for is answered with how the
+		// wallet stands; nothing is paid or bought.
+		if _, asked := lang.MatchYou(text, c.lang.Match()); asked || youPayWords.MatchString(cmd) {
+			return c.say(ctx, s, c.t("you.chat."+c.p.youHeld))
+		}
+	} else if done, err := s.youMoneyWords(ctx, c, text); done || err != nil {
 		return err
 	}
-	if youOrderWords.MatchString(cmd) {
+	if youOrderWords.MatchString(cmd) || matched && m.Intent == lang.IntentOrders {
 		return c.say(ctx, s, c.t("you.chat.orders"))
 	}
 	if youIsBusiness(cmd, m, matched) {

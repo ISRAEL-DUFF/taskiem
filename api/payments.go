@@ -238,8 +238,9 @@ type payIn struct {
 	TellPayee   *bool `json:"tell_payee"`
 	SendReceipt bool  `json:"send_receipt"`
 	// Where is the chat it was paid from, for its diary line: "taskiem"
-	// (the person's Taskiem conversation) or a linked business's link id;
-	// none for a payment from Tools with no chat.
+	// (the person's Taskiem conversation; "" too, a payment from Tools) or
+	// a linked business's link id; none only for a workflow's or an API
+	// key's payment (diaryWhere).
 	Where string `json:"where"`
 	// OrderReference: an order whose refund this pays back to the
 	// customer (Pay it back): for a refund, no more than is owed, one at a
@@ -538,7 +539,7 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 	}
 	// A person's money space pays their own saved things (Mine) and
 	// account numbers, never a business's rider, staff or order.
-	space, err := s.isMoneySpace(ctx, tenant)
+	space, err := s.inMoneySpace(ctx, tenant)
 	if err != nil {
 		return payment{}, err
 	}

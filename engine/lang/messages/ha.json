@@ -9762,6 +9762,10 @@
       "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: {link}",
       "reviewed": false
     },
+    "you.chat.start_no_link": {
+      "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: nemi Start something a menu na Taskiem.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
       "reviewed": false
@@ -9772,6 +9776,14 @@
     },
     "you.chat.no_number": {
       "text": "Lambar asusun walat ɗin ku ba ta shirya ba tukuna: ku buɗe Wallet, a You, ku danna Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "An dakatar da walat ɗinku na Taskiem: ba za a iya biya ko saya komai daga gare shi ba yanzu. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "An rufe walat ɗinku na Taskiem: ba za a iya biya ko saya komai daga gare shi ba.",
       "reviewed": false
     },
     "you.chat.account": {

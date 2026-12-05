@@ -160,6 +160,10 @@ type Server struct {
 	// oldColumnsChecked are the businesses whose workflows were checked
 	// for the catalogue's old stock columns since start (stock_oldcolumns.go).
 	oldColumnsChecked sync.Map
+	// walletKeptTried are the money spaces whose wallet number was last
+	// tried for wallet to wallet (you_wallet.go), and when: a number the
+	// banks' list cannot place is not asked of it on every read.
+	walletKeptTried sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache
