@@ -198,8 +198,9 @@ func cutRunes(s string, n int) string {
 }
 
 // keepHistory writes a message of the Taskiem conversation in tenant,
-// when user is a member there, sealed; it reports the row's id (uuid.Nil
-// when nothing was kept). A failure is logged, never returned: the
+// when user is a member there or the person whose money space it is (a
+// money space has no memberships: money_space.go), sealed; it reports the
+// row's id (uuid.Nil when nothing was kept). A failure is logged, never returned: the
 // message was said either way.
 func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channel string, inbound bool, kind, text string, buttons []string) uuid.UUID {
 	// A payroll or payslip card is Taskiem's own (ids and a period), not words
@@ -215,7 +216,8 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	kept := false
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var member bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)`, tenant, user).Scan(&member); err != nil || !member {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)
+			OR EXISTS (SELECT 1 FROM money_spaces WHERE tenant_id = $1 AND user_id = $2)`, tenant, user).Scan(&member); err != nil || !member {
 			return err
 		}
 		env, err := s.sealMemberText(ctx, tx, tenant, user, text)
