@@ -5847,7 +5847,9 @@ class PeopleCard {
   /// or no one), that their own Taskiem wallet can pay (opened, not on hold or
   /// closed): offer "Pay from my wallet", POST /v1/me/payments {share: {chat_id
   /// | group_id, message_id}}. Whether the sender has a wallet is not said.
-  /// Absent otherwise.
+  /// Absent otherwise. Never while a payment of it from a Taskiem wallet
+  /// (anyone's) is on its way or paid and not yet counted (phase 5 review
+  /// fixes); on a card, read from what it is now, not from the card as sent.
   final bool? payFromWallet;
   final PayoutAccount? payTo;
   final int? priceKobo;
@@ -6246,7 +6248,10 @@ class CustomerCard {
   /// On the person's side only, as messages are read: an order, pay link or
   /// invoice card the person's own Taskiem wallet can pay (opened, not on hold
   /// or closed): offer "Pay from my wallet" where the card offers Pay, POST
-  /// /v1/me/payments {order} or {invoice}. Never on the business's side.
+  /// /v1/me/payments {order} or {invoice}. Never on the business's side. Never
+  /// while a payment of it from a Taskiem wallet (anyone's) is on its way or
+  /// paid and not yet counted (phase 5 review fixes); on a card, read from what
+  /// it is now, not from the card as sent.
   final bool? payFromWallet;
   final String? reference;
   final SavedCard? saved;
@@ -7787,7 +7792,10 @@ class DoorOrder {
   /// or closed; its limits are checked as it is prepared and confirmed, not
   /// here): offer "Pay from my wallet", POST /v1/me/payments {order:
   /// {business_id, reference}} (docs/spec/personal-money.md, As built: phase
-  /// 5). Whether the business has a wallet is not said.
+  /// 5). Whether the business has a wallet is not said. Never while a payment
+  /// of it from a Taskiem wallet (anyone's) is on its way or paid and not yet
+  /// counted (phase 5 review fixes); on a card, read from what it is now, not
+  /// from the card as sent.
   final bool? payFromWallet;
   final String reference;
   final String? serviceName;
@@ -7962,21 +7970,29 @@ class LinkBooking {
 }
 
 class PayMyChatOrderResponse {
-  const PayMyChatOrderResponse({required this.dueKobo, this.payFromWallet, required this.reference, required this.url});
+  const PayMyChatOrderResponse({required this.dueKobo, this.payFromWallet, required this.reference, required this.url, this.walletPaying});
 
   final int dueKobo;
-  /// The person's own Taskiem wallet can pay it (opened, not on hold or
-  /// closed): offer "Pay from my wallet" beside the pay link, POST
-  /// /v1/me/payments {order: {business_id, reference}}.
+  /// The person's own Taskiem wallet can pay it (opened, not on hold or closed)
+  /// and no payment of it from a Taskiem wallet is on its way or paid and not
+  /// yet counted by the business (phase 5 review fixes): offer "Pay from my
+  /// wallet" beside the pay link, POST /v1/me/payments {order: {business_id,
+  /// reference}}.
   final bool? payFromWallet;
   final String reference;
   final String url;
+  /// A payment of what the link asks from a Taskiem wallet is on its way, or
+  /// was paid and the business has not counted it yet: say "A payment from a
+  /// wallet is on its way" with the link, so it is not paid twice (phase 5
+  /// review fixes).
+  final bool? walletPaying;
 
   factory PayMyChatOrderResponse.fromJson(Map<String, dynamic> j) => PayMyChatOrderResponse(
         dueKobo: (j['due_kobo'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
         reference: j['reference'] as String,
         url: j['url'] as String,
+        walletPaying: j['wallet_paying'] == null ? null : j['wallet_paying'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -7984,6 +8000,7 @@ class PayMyChatOrderResponse {
         'pay_from_wallet': ?payFromWallet,
         'reference': reference,
         'url': url,
+        'wallet_paying': ?walletPaying,
       };
 }
 
@@ -11245,7 +11262,10 @@ class PersonOrder {
   /// or closed; its limits are checked as it is prepared and confirmed, not
   /// here): offer "Pay from my wallet", POST /v1/me/payments {order:
   /// {business_id, reference}} (docs/spec/personal-money.md, As built: phase
-  /// 5). Whether the business has a wallet is not said.
+  /// 5). Whether the business has a wallet is not said. Never while a payment
+  /// of it from a Taskiem wallet (anyone's) is on its way or paid and not yet
+  /// counted (phase 5 review fixes); on a card, read from what it is now, not
+  /// from the card as sent.
   final bool? payFromWallet;
   final OrderPhoto? photo;
   final String reference;
@@ -11335,7 +11355,10 @@ class PersonOrderDetail {
   /// or closed; its limits are checked as it is prepared and confirmed, not
   /// here): offer "Pay from my wallet", POST /v1/me/payments {order:
   /// {business_id, reference}} (docs/spec/personal-money.md, As built: phase
-  /// 5). Whether the business has a wallet is not said.
+  /// 5). Whether the business has a wallet is not said. Never while a payment
+  /// of it from a Taskiem wallet (anyone's) is on its way or paid and not yet
+  /// counted (phase 5 review fixes); on a card, read from what it is now, not
+  /// from the card as sent.
   final bool? payFromWallet;
   final OrderPhoto? photo;
   final String reference;
@@ -11445,21 +11468,29 @@ class PersonOrderDetailLinesItem {
 }
 
 class PayMyOrderResponse {
-  const PayMyOrderResponse({required this.dueKobo, this.payFromWallet, required this.reference, required this.url});
+  const PayMyOrderResponse({required this.dueKobo, this.payFromWallet, required this.reference, required this.url, this.walletPaying});
 
   final int dueKobo;
-  /// The person's own Taskiem wallet can pay it (opened, not on hold or
-  /// closed): offer "Pay from my wallet" beside the pay link, POST
-  /// /v1/me/payments {order: {business_id, reference}}.
+  /// The person's own Taskiem wallet can pay it (opened, not on hold or closed)
+  /// and no payment of it from a Taskiem wallet is on its way or paid and not
+  /// yet counted by the business (phase 5 review fixes): offer "Pay from my
+  /// wallet" beside the pay link, POST /v1/me/payments {order: {business_id,
+  /// reference}}.
   final bool? payFromWallet;
   final String reference;
   final String url;
+  /// A payment of what the link asks from a Taskiem wallet is on its way, or
+  /// was paid and the business has not counted it yet: say "A payment from a
+  /// wallet is on its way" with the link, so it is not paid twice (phase 5
+  /// review fixes).
+  final bool? walletPaying;
 
   factory PayMyOrderResponse.fromJson(Map<String, dynamic> j) => PayMyOrderResponse(
         dueKobo: (j['due_kobo'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
         reference: j['reference'] as String,
         url: j['url'] as String,
+        walletPaying: j['wallet_paying'] == null ? null : j['wallet_paying'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -11467,6 +11498,7 @@ class PayMyOrderResponse {
         'pay_from_wallet': ?payFromWallet,
         'reference': reference,
         'url': url,
+        'wallet_paying': ?walletPaying,
       };
 }
 
@@ -19409,7 +19441,9 @@ class CustomerTransfer {
   /// Something is due on it in naira, and the person's own Taskiem wallet can
   /// pay it (opened, not on hold or closed; its limits are checked as it is
   /// prepared): offer "Pay from my wallet", POST /v1/me/payments {invoice:
-  /// {chat_id, invoice_id}}.
+  /// {chat_id, invoice_id}}. Never while a payment of it from a Taskiem wallet
+  /// (anyone's) is on its way or paid and not yet counted (phase 5 review
+  /// fixes); on a card, read from what it is now, not from the card as sent.
   final bool? payFromWallet;
   final String reference;
   final String state;
@@ -25732,8 +25766,11 @@ class YouCreatePaymentRequest {
   final String? from;
   /// Pay an invoice the business sent the person (as GET
   /// /v1/me/chats/{id}/invoices/{invoice}/transfer shows it): what is due. 404
-  /// `not_found`; 409 `already_paid`, `closed` (void), `other_currency` (not
-  /// naira).
+  /// `not_found` (a chat not theirs, an invoice not sent to them); 409
+  /// `already_paid`, `closed` (void), `other_currency` (not naira); the chat
+  /// door's own refusals as `refused` (with its status); 429 `slow_down` (as an
+  /// order). Once the business counted a payment of it from a wallet, more due
+  /// on it can be paid the same way.
   final YouCreatePaymentRequestInvoice? invoice;
   final bool? mine;
   final String? note;
@@ -25742,7 +25779,12 @@ class YouCreatePaymentRequest {
   /// `closed` (cancelled, declined, expired, completed or refunded),
   /// `not_payable` (paid in shares, waiting for a new price, paid outside the
   /// app, paid once accepted, nothing asked now), `earlier`; 403 `blocked`; 409
-  /// `area_off`.
+  /// `area_off`; the order door's own refusals as `refused` (with its status);
+  /// 429 `slow_down` past the person's looks at orders (each look through the
+  /// door is audited, as the order's pay link's). What is paid is the part it
+  /// asks now: once the business counted a payment of it from a wallet, a later
+  /// step (the rest after a deposit) can be paid the same way; until then
+  /// `already_paid` (409 `being_paid` while it is on its way).
   final YouCreatePaymentRequestOrder? order;
   /// An order whose refund this pays back to its customer (Pay it back; needs
   /// storefront.manage): it is a refund, no more than the order owes (400
@@ -25769,9 +25811,16 @@ class YouCreatePaymentRequest {
   /// the account typed on the card); the friend's account number is never shown
   /// beyond its last four digits. 400 `share`; 404 `not_found`; 409
   /// `own_share`, `not_a_share`, `already_paid`, `not_accepted` (a message
-  /// request), `blocked`, `no_way` (the friend has neither: pay them from a
-  /// bank app with the card's account); 403 `not_your_share` (a group's share
-  /// naming someone else).
+  /// request), `blocked`, `no_way` (the friend has neither a Taskiem wallet nor
+  /// a bank account the bank named as theirs, its name sharing a word with the
+  /// friend's: pay them from a bank app with the card's account),
+  /// `bank_account_new` (by bank, to a bank account the friend changed less
+  /// than 24 hours ago: its words say from when), `cannot_pay` (the friend
+  /// cannot be paid from a wallet now: their account suspended or deleted, they
+  /// blocked the person, or their money space is held; which is never said);
+  /// 403 `not_your_share` (a group's share naming someone else). A share paid
+  /// and then sent back by the bank is unmarked, with a line in the chat, and
+  /// can be paid again (Try again).
   final YouCreatePaymentRequestShare? share;
   /// A staff member, paid to the saved account linked to them (payments outside
   /// payroll). 409 `no_bank` when none is linked.
@@ -25834,8 +25883,11 @@ class YouCreatePaymentRequest {
 
 /// Pay an invoice the business sent the person (as GET
 /// /v1/me/chats/{id}/invoices/{invoice}/transfer shows it): what is due. 404
-/// `not_found`; 409 `already_paid`, `closed` (void), `other_currency` (not
-/// naira).
+/// `not_found` (a chat not theirs, an invoice not sent to them); 409
+/// `already_paid`, `closed` (void), `other_currency` (not naira); the chat
+/// door's own refusals as `refused` (with its status); 429 `slow_down` (as an
+/// order). Once the business counted a payment of it from a wallet, more due on
+/// it can be paid the same way.
 class YouCreatePaymentRequestInvoice {
   const YouCreatePaymentRequestInvoice({required this.chatId, required this.invoiceId});
 
@@ -25859,7 +25911,12 @@ class YouCreatePaymentRequestInvoice {
 /// `closed` (cancelled, declined, expired, completed or refunded),
 /// `not_payable` (paid in shares, waiting for a new price, paid outside the
 /// app, paid once accepted, nothing asked now), `earlier`; 403 `blocked`; 409
-/// `area_off`.
+/// `area_off`; the order door's own refusals as `refused` (with its status);
+/// 429 `slow_down` past the person's looks at orders (each look through the
+/// door is audited, as the order's pay link's). What is paid is the part it
+/// asks now: once the business counted a payment of it from a wallet, a later
+/// step (the rest after a deposit) can be paid the same way; until then
+/// `already_paid` (409 `being_paid` while it is on its way).
 class YouCreatePaymentRequestOrder {
   const YouCreatePaymentRequestOrder({required this.businessId, required this.reference});
 
@@ -25883,9 +25940,15 @@ class YouCreatePaymentRequestOrder {
 /// typed on the card); the friend's account number is never shown beyond its
 /// last four digits. 400 `share`; 404 `not_found`; 409 `own_share`,
 /// `not_a_share`, `already_paid`, `not_accepted` (a message request),
-/// `blocked`, `no_way` (the friend has neither: pay them from a bank app with
-/// the card's account); 403 `not_your_share` (a group's share naming someone
-/// else).
+/// `blocked`, `no_way` (the friend has neither a Taskiem wallet nor a bank
+/// account the bank named as theirs, its name sharing a word with the friend's:
+/// pay them from a bank app with the card's account), `bank_account_new` (by
+/// bank, to a bank account the friend changed less than 24 hours ago: its words
+/// say from when), `cannot_pay` (the friend cannot be paid from a wallet now:
+/// their account suspended or deleted, they blocked the person, or their money
+/// space is held; which is never said); 403 `not_your_share` (a group's share
+/// naming someone else). A share paid and then sent back by the bank is
+/// unmarked, with a line in the chat, and can be paid again (Try again).
 class YouCreatePaymentRequestShare {
   const YouCreatePaymentRequestShare({this.chatId, this.groupId, required this.messageId});
 
