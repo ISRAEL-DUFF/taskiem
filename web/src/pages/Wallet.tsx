@@ -17,7 +17,7 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { passkeysSupported, assert } from "../passkeys";
 import { toast } from "../toast";
-import { ErrorBox, Field, Item, Items, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { PIN_DIGITS } from "../lib/pin";
 import { periodFor, periodProblem, periodWords, type Period } from "../lib/money";
@@ -53,7 +53,7 @@ export function Refusal({ error, action }: { error: unknown; action?: ReactNode 
   if (!title) return <ErrorBox error={error} />;
   return (
     <div className="error" role="alert" data-testid="refusal">
-      <strong className="block">{title}</strong> {(error as ApiError).message}
+      <strong className="refusal-title">{title}</strong> {(error as ApiError).message}
       {action && <div className="toolbar refusal-acts">{action}</div>}
     </div>
   );
@@ -395,7 +395,7 @@ function WalletActions({ send, withdraw, onBills, onAdd, adding }: { send: strin
         <Icon name="send" /> Send
       </Link>
       <Link className="button" to={withdraw} data-testid="wallet-withdraw">
-        <Icon name="down" /> Withdraw
+        <Icon name="money" /> Withdraw
       </Link>
       <button type="button" onClick={(e) => onBills(e.currentTarget.getBoundingClientRect())} data-testid="wallet-bills">
         <Icon name="phone" /> Airtime and bills
@@ -504,7 +504,7 @@ function OpenWallet({ v, onOpened }: { v: YouWalletView; onOpened: () => void })
         A bank account number of your own: add money from any bank, send it to anyone, buy airtime, data, electricity and TV, and withdraw to your bank. Sending to
         another Taskiem wallet is free and at once.
       </p>
-      <p className="hint">A new wallet holds up to ₦50,000 a payment and ₦50,000 a day to start with.</p>
+      <p className="hint">A new wallet moves up to ₦50,000 a payment and ₦50,000 a day to start with.</p>
       {!v.available ? (
         <p className="notice" role="status" data-testid="wallet-unavailable">
           Taskiem wallets are not available here yet.
@@ -648,7 +648,11 @@ export function YouWithdrawPage() {
         <section className="card" aria-labelledby="withdraw-h" data-testid="you-withdraw">
           <h2 id="withdraw-h">To your bank account</h2>
           <Items label="Your bank account">
-            <Item to="/you/settings/payout" icon="money" title={to.account_name} sub={`${to.bank} · ${spaced(to.account_number)}`} side="Change" testid="withdraw-to" />
+            <Row icon="money" title={to.account_name} sub={<span className="sub">{`${to.bank} · ${spaced(to.account_number)}`}</span>} testid="withdraw-to">
+              <Link className="button small" to="/you/settings/payout">
+                Change<span className="sr-only"> your bank account</span>
+              </Link>
+            </Row>
           </Items>
           {waitUntil && (
             <p className="pay-warn warn" role="status" data-testid="withdraw-new-account">
@@ -684,7 +688,9 @@ export function YouWithdrawPage() {
             <Refusal
               error={error}
               action={
-                error instanceof ApiError && error.status !== 403 ? (
+                // Not known to have reached Taskiem, or Taskiem could not
+                // finish it: asked again with the same key, made once.
+                error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500) ? (
                   <button type="button" disabled={busy} onClick={() => void send()} data-testid="withdraw-again">
                     Try again
                   </button>

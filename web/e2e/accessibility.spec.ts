@@ -74,6 +74,7 @@ const PAGES = [
   "/money/leaks",
   "/money/statements",
   "/money/entries",
+  "/money/wallet",
   "/money/transactions",
   "/money/transactions?period=all&direction=out",
   "/money/fees",
@@ -2170,4 +2171,201 @@ for (const scheme of ["light", "dark"] as const)
       vs = await axe(page);
       expect(vs, describe("an approved class with a card preview", vs)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+
+// Money on You (docs/spec/personal-money.md §7, phase 4): the Wallet page in
+// each state, withdrawing, Your bank account, the daily limit,
+// Transactions, Send money, a payment and the Taskiem chat, as a person
+// signed in to their own side sees them; the server's answers stood in for
+// (you-money.spec.ts goes through them for real). Set YOU_MONEY_SHOTS to a
+// folder to keep screenshots of each.
+const youShots = process.env.YOU_MONEY_SHOTS;
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [360, 390, 1280])
+    test(`money on You passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: width > 800 ? 900 : 800 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const found: string[] = [];
+      const asked: string[] = [];
+      const check = async (where: string, shot: string) => {
+        await page.waitForTimeout(150);
+        const vs = await axe(page);
+        if (vs.length > 0) found.push(describe(where, vs));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+        if (youShots) await page.screenshot({ path: `${youShots}/${shot}-${width}-${scheme}.png`, fullPage: true });
+      };
+      const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+      const now = new Date().toISOString();
+      const to = { bank: "GTBank", bank_code: "058", account_number: "0123456789", account_name: "ADA OBI", checked: true };
+      const wallet = {
+        balance_kobo: 4_250_000,
+        account_number: "8800000001",
+        bank_name: "Wema Bank",
+        account_name: "Ada Obi",
+        tier: "TIER_1",
+        limits: { payment_kobo: 5_000_000, day_kobo: 5_000_000, words: "Up to ₦50,000 a payment and ₦50,000 a day." },
+        opened_at: now,
+        status: "active",
+      };
+      let view: Record<string, unknown> = {
+        available: true,
+        wallet: null,
+        asks: ["email", "bvn"],
+        why: { email: "Your wallet is opened in your name with your email: the bank writes to you there.", bvn: "Every Nigerian bank account needs a BVN. It goes to the bank once to open your wallet; Taskiem does not keep it." },
+        withdraw_to: null,
+        pay_limit_kobo: null,
+      };
+      const move = (id: string, direction: "in" | "out", amount: number, what: string, status = "settled") => ({ id, movement: id, kind: direction === "in" ? "account_credit" : "payout", direction, amount_kobo: amount, status, when: now, description: what, to_match: false });
+      const moves = [move("e1", "in", 5_000_000, "From Chidi Okeke"), move("e2", "out", 500_000, "To GTBank ••6789"), move("e3", "out", 50_000, "₦500 MTN airtime", "pending")];
+      // Anything not stood in for: refused, as a business's thing on You is.
+      await page.route(/\/v1\//, (r) => r.fulfill(json({ error: "not here" }, 404)));
+      page.on("request", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.startsWith("/v1/")) asked.push(u.pathname);
+      });
+      await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
+      await page.route(/\/v1\/me\/(chats|conversations|people|groups)(\?|$)/, (r) => r.fulfill(json({ chats: [], groups: [], unread: 0, requests: 0 })));
+      await page.route("**/v1/me/storefront-orders?*", (r) => r.fulfill(json({ orders: [], waiting: false, waiting_count: 0 })));
+      await page.route("**/v1/me/notifications", (r) => r.fulfill(json({ messages: true, updates: true, offers: true, people: true, requests: true, groups: true, money: true })));
+      await page.route("**/v1/me/addresses", (r) => r.fulfill(json({ addresses: [] })));
+      await page.route(/\/v1\/me\/saved(\?|$)/, (r) => r.fulfill(json({ saved: [], limit: 500 })));
+      await page.route(/\/v1\/me\/saved-kinds(\?|$)/, (r) => r.fulfill(json({ kinds: [], starters: [], limit: 40, to_change: true })));
+      await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+      await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: true, set_at: now, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
+      await page.route("**/v1/me/fingerprint", (r) => r.fulfill(json({ devices: [], one_kobo: 50_000_000, day_kobo: 100_000_000, left_today_kobo: 100_000_000, proofs: [] })));
+      await page.route("**/v1/me/wallet", (r) => r.fulfill(json(view)));
+      await page.route("**/v1/me/wallet/banks", (r) => r.fulfill(json({ banks: [{ code: "058", name: "GTBank" }, { code: "044", name: "Access Bank" }] })));
+      await page.route(/\/v1\/me\/transactions\?/, (r) =>
+        r.fulfill(json({ entries: moves, totals: { count: 3, in_settled_kobo: 5_000_000, in_pending_kobo: 0, out_settled_kobo: 500_000, out_pending_kobo: 50_000, fees_kobo: 1_000, other_currencies: 0 } })),
+      );
+      await page.route("**/v1/me/transactions/e1", (r) =>
+        r.fulfill(json({ entry: { ...moves[0], recorded_at: now, source: "event", history: [{ status: "settled", kind: "account_credit", amount_kobo: 5_000_000, at: now, source: "event" }], counts: [] }, payer: "Chidi Okeke", revealed: true })),
+      );
+      await page.route("**/v1/me/pay-limit", (r) => r.fulfill(json({ daily_limit_kobo: 2_000_000, spent_today_kobo: 550_000 })));
+      await page.route("**/v1/me/payout-account", (r) => r.fulfill(json({ account: { bank: "GTBank", bank_code: "058", account_number: "0123456789", account_name: "ADA OBI" }, checked: true, words: "" })));
+      const payment = { id: "p1", status: "paid", payee: "Mum", account: "••6789", account_name: "ADA OBI SNR", bank_name: "GTBank", amount_kobo: 2_000_000, purpose: "family", created_at: now, confirmed_at: now, finished_at: now, fee_kobo: 0, route: "wallet", mine: true, personal: true };
+      await page.route(/\/v1\/me\/payments(\?|$)/, (r) => r.fulfill(json({ payments: [payment] })));
+      await page.route("**/v1/me/payments/p1", (r) => r.fulfill(json({ payment })));
+      await page.route("**/v1/me/taskiem-chat", (r) =>
+        r.fulfill(
+          json({
+            messages: [
+              { id: "t1", channel: "web", inbound: true, kind: "text", text: "balance", created_at: now },
+              { id: "t2", channel: "web", inbound: false, kind: "text", text: "Your Taskiem wallet holds *₦42,500*.", created_at: now },
+              { id: "t3", channel: "web", inbound: true, kind: "text", text: "record a sale of 2 bags", created_at: now },
+              { id: "t4", channel: "web", inbound: false, kind: "text", text: "That is for a business. Start something to have one.", created_at: now, buttons: [{ id: "you:start", title: "Start something" }] },
+            ],
+          }),
+        ),
+      );
+
+      // Before a wallet.
+      await page.goto("/you/wallet");
+      await expect(page.getByTestId("wallet-open")).toBeVisible();
+      await check("the wallet before it is opened", "01-wallet-before");
+      // Opened, its number not come yet.
+      view = { ...view, wallet: { ...wallet, account_number: null, account_problem: "Not issued yet" }, finish: true, asks: [] };
+      await page.reload();
+      await expect(page.getByTestId("wallet-finish")).toBeVisible();
+      await check("the wallet to finish", "02-wallet-finish");
+      // Open.
+      view = { ...view, wallet, finish: false, withdraw_to: to, pay_limit_kobo: 2_000_000 };
+      await page.reload();
+      await expect(page.getByTestId("wallet-balance")).toHaveText("₦42,500");
+      await expect(page.getByTestId("wallet-move")).toHaveCount(3);
+      await page.getByTestId("wallet-add").click();
+      await expect(page.getByTestId("add-money")).toContainText("880 000 0001");
+      await check("the wallet", "03-wallet");
+      // On hold.
+      view = { ...view, wallet: { ...wallet, status: "on_hold" } };
+      await page.reload();
+      await expect(page.getByTestId("wallet-on-hold")).toBeVisible();
+      await expect(page.getByTestId("wallet-actions")).toHaveCount(0);
+      await check("a wallet on hold", "04-wallet-on-hold");
+      view = { ...view, wallet };
+
+      // Withdraw: the PIN, then followed until sent.
+      let tries = 0;
+      await page.route("**/v1/me/wallet/withdraw", (r) => {
+        const body = r.request().postDataJSON() as { pin?: string };
+        if (!body.pin) return r.fulfill(json({ error: "Confirm the withdrawal with your PIN or passkey.", code: "step_up", step_up: "required", methods: ["pin"], operation: "you.withdraw", target: "you", pin_limit_kobo: 10_000_000 }, 403));
+        tries++;
+        return r.fulfill(json({ run_id: "r1", request_id: "q1", created: true, amount_kobo: 500_000, to }, 201));
+      });
+      await page.route("**/v1/me/wallet/withdrawals/r1", (r) => r.fulfill(json({ run_id: "r1", amount_kobo: 500_000, to, at: now, state: "paid", words: "₦5,000 sent to GTBank ••6789." })));
+      await page.goto("/you/wallet/withdraw");
+      await page.getByTestId("withdraw-amount").fill("5000");
+      await check("withdraw", "05-withdraw");
+      await page.getByTestId("withdraw-go").click();
+      await expect(page.getByTestId("proof-pin")).toBeVisible();
+      await check("withdraw: the PIN", "06-withdraw-pin");
+      await page.getByTestId("proof-pin").fill("4826");
+      await page.getByTestId("proof-pin-go").click();
+      await expect(page.getByTestId("withdraw-state")).toHaveText("Sent", { timeout: 10_000 });
+      expect(tries).toBe(1);
+      await check("a withdrawal sent", "07-withdraw-sent");
+
+      // A refusal in plain words, with Try again.
+      await page.unroute("**/v1/me/wallet/withdraw");
+      await page.route("**/v1/me/wallet/withdraw", (r) => r.fulfill(json({ error: "Your wallet moves at most ₦50,000 a day for now (₦0 left today).", code: "tier_limit" }, 409)));
+      await page.getByTestId("withdraw-new").click();
+      await page.getByTestId("withdraw-amount").fill("5000");
+      await page.getByTestId("withdraw-go").click();
+      await expect(page.getByTestId("refusal")).toContainText("Over your wallet's limit");
+      await expect(page.getByTestId("withdraw-again")).toHaveCount(0);
+      await check("a withdrawal refused", "08-withdraw-refused");
+      // The bank did not answer: Try again asks with the same key.
+      const keys: string[] = [];
+      await page.unroute("**/v1/me/wallet/withdraw");
+      await page.route("**/v1/me/wallet/withdraw", (r) => {
+        keys.push(r.request().headers()["idempotency-key"] ?? "");
+        if (keys.length === 1) return r.fulfill(json({ error: "The bank did not answer: try again.", code: "provider" }, 502));
+        return r.fulfill(json({ run_id: "r1", request_id: "q1", created: true, amount_kobo: 500_000, to }, 201));
+      });
+      await page.getByTestId("withdraw-amount").fill("5000");
+      await page.getByTestId("withdraw-go").click();
+      await expect(page.getByTestId("refusal")).toContainText("The bank did not answer");
+      await check("a withdrawal to try again", "08b-withdraw-again");
+      await page.getByTestId("withdraw-again").click();
+      await expect(page.getByTestId("withdraw-state")).toHaveText("Sent", { timeout: 10_000 });
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+
+      await page.goto("/you/settings/payout");
+      await expect(page.getByTestId("payout-saved")).toContainText("ADA OBI");
+      await check("your bank account", "09-bank-account");
+      await page.goto("/you/settings/limit");
+      await expect(page.getByTestId("pay-limit-now")).toContainText("₦20,000");
+      await check("the daily limit", "10-daily-limit");
+      await page.goto("/you/settings");
+      await expect(page.getByTestId("you-wallet-settings")).toBeVisible();
+      await check("settings with the wallet", "11-settings");
+      await page.goto("/you/wallet/transactions?period=all");
+      await expect(page.getByTestId("tx-row")).toHaveCount(3);
+      await expect(page.getByRole("combobox", { name: "Where" })).toHaveCount(0);
+      await check("transactions on You", "12-transactions");
+      await page.getByTestId("tx-row").first().click();
+      await expect(page.getByTestId("tx-hero")).toContainText("₦50,000");
+      await check("a movement on You", "13-transaction");
+      await page.goto("/you/pay");
+      await expect(page.getByTestId("payment")).toContainText("ADA OBI SNR");
+      await expect(page.getByTestId("pay-several")).toHaveCount(0);
+      await check("send money", "14-send");
+      await page.goto("/you/payments/p1");
+      await expect(page.getByTestId("payment-status")).toBeVisible();
+      await check("a payment on You", "15-payment");
+      await page.goto("/you");
+      await expect(page.getByTestId("you-taskiem-row")).toBeVisible();
+      await check("chats with Taskiem pinned", "16-chats");
+      await page.getByTestId("you-taskiem-row").click();
+      await expect(page.getByTestId("taskiem-pane")).toContainText("₦42,500");
+      await check("the Taskiem chat on You", "17-taskiem");
+      await page.getByRole("button", { name: "Start something", exact: true }).click();
+      await expect(page).toHaveURL(/\/you\/start$/);
+
+      // Nothing of a business's was asked: only the person's own addresses.
+      const business = asked.filter((p) => !p.startsWith("/v1/me") && !/^\/v1\/(people|discover|link-preview|auth)/.test(p));
+      expect(business, business.join(", ")).toEqual([]);
+      expect(found, found.join("\n\n")).toEqual([]);
     });

@@ -69,7 +69,7 @@ export function YouApp() {
           <NavLink to="/you" end>
             Chats
           </NavLink>
-          <NavLink to="/you/wallet" data-testid="you-tab-wallet">
+          <NavLink to="/you/wallet" className={({ isActive }) => (isActive || /^\/you\/(pay|payments)(\/|$)/.test(loc.pathname) ? "active" : "")} data-testid="you-tab-wallet">
             Wallet
           </NavLink>
           <NavLink to="/you/orders">Orders</NavLink>
@@ -131,6 +131,7 @@ function YouTaskiem() {
   const nav = useNavigate();
   return (
     <TaskiemLiveProvider url="/v1/me/taskiem-chat/stream">
+      <h1 className="sr-only">Taskiem</h1>
       <TaskiemPane you onBack={() => nav("/you")} />
     </TaskiemLiveProvider>
   );

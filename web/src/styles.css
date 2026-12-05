@@ -3034,3 +3034,9 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 @media (max-width: 420px) {
   .wallet-actions > * { flex: 1 1 calc(50% - 4px); justify-content: center; }
 }
+/* You's five tabs (Chats, Wallet, Orders, Discover, Settings) fit a 360 px phone. */
+@media (max-width: 420px) {
+  .you-tabs { display: flex; width: 100%; flex-wrap: nowrap; }
+  .you-tabs a { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
+}
+.refusal-title { display: block; }

@@ -254,7 +254,7 @@ export function TaskiemPane({
     rules: TASKIEM_FILES,
     tools: chatTools,
     // Your tools (made tools M1): whether or not the built-in tools are on.
-    madeTools: true,
+    madeTools: !you,
     // The tools panel's menu: as a row of the chat's own menus.
     onAction: (reply, text) => say({ reply, text }),
     // With chat tools, "@" tags things and businesses in groups, and finds
