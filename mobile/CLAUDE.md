@@ -24,12 +24,17 @@ from the web-matched chat is built in it:
   **nothing a page shows left out** ("Simple pages");
 - large figures: a summary row short only when it does not fit
   (`amountKobo:` + `summary: true`), a record always whole
-  (`amountKobo:`), never a money figure cut with "…" ("Large figures").
+  (`amountKobo:`), never a money figure cut with "…" ("Large figures");
+- **few words** ("Words"): a label 1–3 words, a row's line one line of
+  about 6, a note a short title and one line; no paragraph on a screen:
+  About this page for two short sentences, **Learn more** (`TkLearnMore`)
+  for anything longer; the words people know from WhatsApp and a bank app.
 
 A screen that works but looks like the old app (a paragraph under the
 title, full-width grey buttons, cards of long wrapped lines, coloured
 squares, capitals over a figure, a big bold title) is **not done**.
-`test/calm_test.dart` fails on the commonest slips.
+`test/calm_test.dart` fails on the commonest slips, and
+`test/words_limits_test.dart` on more words over the limits than before.
 
 To build or change a screen, use the `mobile-screen` skill
 (`.claude/skills/mobile-screen/`): it has the steps and the scripts to
@@ -88,6 +93,7 @@ render and compare.
 | A menu of actions | `pickAction` |
 | Holding messages in a chat (WhatsApp's selection) | `MessageSelection(actsOf:, onDelete:, onForward:)` with `HeldActs` per message, the head in `SelectionHead`, the thread in `SelectionScope` and `ThreadView(selection:)` (`chat/menu.dart`); tests use `heldActions` and `chooseHeld` (`test/support.dart`) |
 | "Are you sure?" | `askSure(danger: true)` |
+| A longer explanation (how it works, what is kept, the law) | Its own page: `TkPageScreen(learnMore: TkLearnMore(title:, paragraphs:))` (under ⋮ and at the end of About), `TkLearnMoreLink(about)` under a form or row, `TkCallout(button: 'Learn more', onPressed: () => openLearnMore(context, about))` under a note (`kit/page.dart`) |
 | Text that is several lines of facts | `TkLines` |
 
 Icons are the mockup's own: `'b-…'` names in `lib/theme/look_icons.dart`.
@@ -112,6 +118,11 @@ theme has.
 - A paragraph under the title: the description goes under the head's ⋮ as
   About this page (`TkPageScreen(description:)`), with the page's other quiet
   actions (`menu:`).
+- A paragraph anywhere on a screen, a label that is a sentence, a row's
+  line that wraps or is cut, a note longer than a title and a line: cut
+  the words, or move them to Learn more (`TkLearnMore`). Words the
+  cleanup has renamed ([renames](../docs/spec/mobile-cleanup-renames.md))
+  in their old form.
 - Underlined links: `TkLink(bold: true)`.
 - `TkLoadMore`'s auto-loading where the tests tap "Show more" themselves:
   a `TkSmallButton` the person taps.
@@ -155,6 +166,8 @@ theme has.
   drawing the founder gave), and the screens around it.
 - Large text (`test/sizes_test.dart`) cuts nothing off, and what can be
   pressed is labelled and 48 px (`test/targets_test.dart`).
+- Its words keep to "Words" in `docs/spec/mobile-app-look.md`, and
+  `test/words_limits_test.dart`'s counts are no higher (lower them when you cut).
 - `flutter analyze` is clean and `flutter test` passes, including the
   screenshot tests (`test/looks_test.dart`). If you changed how a screen
   looks **on purpose**, update its pictures
@@ -171,4 +184,5 @@ flutter analyze
 flutter test                              # everything (about 12 minutes)
 flutter test test/looks_test.dart         # the screenshot tests
 SNAP_DIR=/some/dir flutter test test/you_settings_test.dart   # pictures from snap() calls
+flutter test test/words_limits_test.dart --dart-define=WORDS_CSV=/some/dir/words.csv   # every word a screen shows, with those over the limits
 ```

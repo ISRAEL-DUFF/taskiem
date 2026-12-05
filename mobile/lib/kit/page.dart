@@ -13,7 +13,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'mobile.dart' show TkEnter, TkHeadButton;
+import 'mobile.dart' show TkEnter, TkHeadButton, TkRoute;
 import 'modal.dart' show showTkModal;
 
 /// A page as a screen, in the app's own look (mobile.dart): the head
@@ -35,7 +35,13 @@ class TkPageScreen extends StatelessWidget {
     this.menu = const [],
     this.foot,
     this.onBack,
+    this.learnMore,
   });
+
+  /// The page's longer explanation, its own page (Learn more, under ⋮ and
+  /// at the end of About this page): what a screen does not say in words
+  /// (docs/spec/mobile-app-look.md, "Words").
+  final TkLearnMore? learnMore;
 
   /// The page's quieter actions, under ⋮ with About this page (calm, as
   /// WhatsApp's head): words and what each does.
@@ -118,7 +124,7 @@ class TkPageScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (description != null || menu.isNotEmpty)
+                  if (description != null || learnMore != null || menu.isNotEmpty)
                     Builder(
                       builder: (context) => TkHeadButton(
                         icon: 'b-more',
@@ -133,9 +139,21 @@ class TkPageScreen extends StatelessWidget {
                                 () => showTkModal<void>(
                                   context,
                                   title: title,
-                                  builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+                                  builder: (context) => Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+                                      if (learnMore != null) ...[
+                                        const SizedBox(height: 10),
+                                        TkLearnMoreLink(learnMore!),
+                                      ],
+                                    ],
+                                  ),
                                 ),
-                              ),
+                              )
+                            else if (learnMore != null)
+                              ('Learn more', () => openLearnMore(context, learnMore!)),
                           ]));
                         },
                       ),
@@ -158,6 +176,62 @@ class TkPageScreen extends StatelessWidget {
       )
     );
   }
+}
+
+/// A longer explanation, kept off the screen it explains (the words'
+/// rules, docs/spec/mobile-app-look.md, "Words"): how something works, what
+/// is kept and why, the law. Its own page, opened by Learn more.
+class TkLearnMore {
+  const TkLearnMore({required this.title, required this.paragraphs});
+
+  /// The page's title: what it explains, a few words (How contacts are matched).
+  final String title;
+
+  /// Short paragraphs, each a few sentences.
+  final List<String> paragraphs;
+}
+
+/// Opens [about] as its own page.
+Future<void> openLearnMore(BuildContext context, TkLearnMore about) =>
+    Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => TkLearnMorePage(about)));
+
+/// The page Learn more opens: the title, and its paragraphs as plain words.
+class TkLearnMorePage extends StatelessWidget {
+  const TkLearnMorePage(this.about, {super.key});
+  final TkLearnMore about;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TkPageScreen(
+      title: about.title,
+      children: [
+        for (final p in about.paragraphs)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(p, style: tkText(size: 15.5, lineHeight: 1.5, color: t.text)),
+          ),
+      ],
+    );
+  }
+}
+
+/// "Learn more" in bold green words, opening [about]: under a note
+/// (`TkCallout(button:)`), a row or a form, in place of the paragraph that
+/// was there.
+class TkLearnMoreLink extends StatelessWidget {
+  const TkLearnMoreLink(this.about, {super.key, this.label = 'Learn more'});
+  final TkLearnMore about;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '$label: ${about.title}',
+        excludeSemantics: true,
+        link: true,
+        onTap: () => openLearnMore(context, about),
+        child: TkLink(label: label, bold: true, onTap: () => openLearnMore(context, about)),
+      );
 }
 
 /// A part of a page: its title over a rounded panel holding what it holds.

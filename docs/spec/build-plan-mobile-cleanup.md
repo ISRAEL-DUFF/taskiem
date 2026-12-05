@@ -10,7 +10,8 @@ Measured on `main` (`8f31d953`), in `mobile/lib` (generated files left out):
 
 | What | Count |
 | --- | --- |
-| Strings of 9 words or more, 60+ characters, in screens | **894** (the most are in invoices 36, invoice match 27, Money 25, storefront orders 19, customer 19, settings more 19, bookings 18, trade orders 18) |
+| Strings of 9 words or more, 60+ characters, in screens (a first count, by a plain search) | **894** (the most are in invoices 36, invoice match 27, Money 25, storefront orders 19, customer 19, settings more 19, bookings 18, trade orders 18) |
+| Over the rules' limits (§2), counted by W0's guard, `mobile/test/words_limits_test.dart`: of 8,431 strings and 38,577 words the screens show | **572** in 110 files: 65 over 25 words, 26 notes' lines over 12, 18 notes' titles over 6, 66 rows' lines over 6, 397 labels over 3 words (§7) |
 | Strings over 200 characters (whole paragraphs on a screen) | 12+ (the wallet's description 356, contacts privacy 337 and 288, Slack 260, results held 248, invoice match 234…) |
 | `TkCallout` (a note box, usually a title and a paragraph) | 208 |
 | `TkLines` (several lines of facts) | 39 |
@@ -70,7 +71,7 @@ Not words, but found in the same review (§6):
 | Show who paid | Payer details |
 | A usual Thursday, last 4 weeks | Usual Thursday |
 
-W0 builds the full list from the inventory (§4, W0). This table is a start, not the whole list.
+The whole list, 86 renames grouped by area, is [mobile-cleanup-renames.md](mobile-cleanup-renames.md) (W0).
 
 ## 4. Phases
 
@@ -83,17 +84,17 @@ Each phase is one pull request. It is done only when every task in it is done, a
 
 Tests that find words are changed in the same PR, to the new words, never loosened to `textContaining` to dodge a change.
 
-### W0: the rules, the list and a guard (no screen changes)
+### W0: the rules, the list and a guard (no screen changes) — built 5 December 2026, the renames with the founder
 
-| Task |
-| --- |
-| A script (`tools/` or the skill's `scripts/`) that lists every string a screen shows: file, line, words, characters, and the widget it is in (title, sub, callout, description, button). Output: a CSV in the scratchpad, and a summary in this doc |
-| From that list, the full glossary (§3) and a list of every string over the limits in §2, grouped by screen |
-| Founder looks over the full rename list (the rules and the starting glossary are approved, D1) |
-| Add the rules to `docs/spec/mobile-app-look.md` ("Words"), the table and "Do not use" in `mobile/CLAUDE.md`, and a step in the `mobile-screen` skill |
-| A guard, `test/words_test.dart`, in the way `calm_test` counts typed colours: the number of strings over the limits **may only go down**. Start at today's count (894). A new screen cannot add any |
-| Kit: `TkHelpLink` / `TkPageScreen(learnMore:)`, opening a help page or sheet for the long explanations moved off screens |
-| Kit: `TkListRow`'s sub on one line, and the money always whole (it already is for `amountKobo:`, so check `TkMoneyRow` and Today's "Needs you" rows) |
+| Task | Done |
+| --- | --- |
+| List every string a screen shows: file, line, the call and argument it is in (a row's `sub:`, a note's `title:`…), its words, and the limit it is over | `mobile/test/words_limits_test.dart`, with `--dart-define=WORDS_CSV=<file>`: it reads the screens' code (not words made at run time) |
+| From that list, the whole rename list (§3), and the strings over the limits grouped by screen | [mobile-cleanup-renames.md](mobile-cleanup-renames.md) (86 renames, how many app and web files hold each); §7 here |
+| The founder looks over the rename list (the rules and the start of the list are approved, D1) | **Waiting** |
+| The rules in `docs/spec/mobile-app-look.md` ("Words"), in `mobile/CLAUDE.md` (the look's list, the kit's table, "Do not use", "When a screen is done") and in the `mobile-screen` skill | Done |
+| The guard: the strings over each limit **may only go down**, as `calm_test` counts typed colours | `words_limits_test`, at today's counts (65, 26, 18, 66, 397); a Learn more page's paragraphs are not counted |
+| Kit: Learn more for the long explanations moved off screens | `TkLearnMore`, `openLearnMore`, `TkLearnMoreLink`, `TkPageScreen(learnMore:)` (under ⋮, and at the end of About this page) in `lib/kit/page.dart`; `test/learn_more_test.dart`, drawn light and dark |
+| Kit: a row's line on one line | **Moved to the end of W4**: made the default now, it would cut the 66 rows' lines still over the limit. Once they are short, `TkListRow`'s `subLines` becomes 1 |
 
 ### W1: the glossary, everywhere at once
 
@@ -113,11 +114,13 @@ For each screen: cut paragraphs to the rules, move explanations to About / Learn
 
 ### W3: business screens
 
-Invoices (36), invoice match (27), storefront orders, customer, bookings, trade orders, purchases, stock, riders, basket, things, price lists, chat link page, team, payroll and payroll run, sizes forms. The same cuts as W2, file by file, highest count first, until `words_test`'s count is the number agreed in W0.
+Invoices (36), invoice match (27), storefront orders, customer, bookings, trade orders, purchases, stock, riders, basket, things, price lists, chat link page, team, payroll and payroll run, sizes forms. The same cuts as W2, file by file, highest count first, until every file of W3 in §7 is at none over the limits, or each that is left has its reason written beside it.
 
 ### W4: settings and the school
 
 Settings more (19, the Slack 260 and AI 213 paragraphs), You › account, privacy, fingerprint, PIN settings, saved accounts, group info; the school's results pages, results check (248), results setup and sheets (208), school setup. Help text moves to Learn more pages.
+
+Last: `TkListRow`'s line is one line by default (`subLines: 1`, moved here from W0), and every picture in `test/looks/` is looked at again.
 
 ### P: the screens that fall short of OPay and WhatsApp (after W2, beside W3)
 
@@ -146,14 +149,132 @@ Settings more (19, the Slack 260 and AI 213 paragraphs), You › account, privac
 
 ## 6. Order and size
 
-1. **W0** (small, about a day): the rules, the inventory, the guard, the founder's approvals.
+1. **W0**: built 5 December, apart from the founder looking over the renames.
 2. **W1** (one PR, mostly tests): the glossary.
 3. **W2 + P1, P2, P3, P4, P6** (the screens people see most).
 4. **P5, P7, P9.**
 5. **W3**, then **W4**, with **P8**.
 
 Done when:
-- `words_test`'s count is at the target agreed in W0;
+- `words_limits_test`'s counts are at none, or each string left over a limit has its reason written in §7;
 - no screen has a paragraph;
 - every P task is done;
 - the pictures in `test/looks/` show it, light and dark.
+
+## 7. The strings over the limits, by file (5 December 2026)
+
+From `words_limits_test` (`--dart-define=WORDS_CSV=…` gives each string). The phase is where the file is cleaned: W2 the screens seen most, W3 business screens, W4 settings and the school. A file moves between phases if it fits better with the screens beside it.
+
+| File | Phase | Total | Long | Note line | Note title | Row line | Label |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `school/results_check.dart` | W4 | 22 | 2 |  |  | 6 | 14 |
+| `chat/storefront_orders_page.dart` | W3 | 19 | 1 | 1 |  | 3 | 14 |
+| `chat/saved_accounts.dart` | W4 | 18 |  | 3 | 3 | 2 | 10 |
+| `chat/invoices_page.dart` | W3 | 17 | 6 |  |  | 1 | 10 |
+| `chat/payroll_run.dart` | W3 | 17 |  | 3 | 1 | 1 | 12 |
+| `school/results_pages.dart` | W4 | 15 | 2 |  |  | 7 | 6 |
+| `school/school_setup.dart` | W4 | 15 | 1 |  |  | 3 | 11 |
+| `screens/signed_in.dart` | W4 | 14 |  |  |  | 5 | 9 |
+| `chat/payroll_team.dart` | W3 | 13 |  | 1 |  | 1 | 11 |
+| `school/results_setup.dart` | W4 | 13 | 2 |  |  | 3 | 8 |
+| `screens/you.dart` | W2 | 13 |  | 1 |  | 2 | 10 |
+| `chat/basket.dart` | W3 | 11 | 1 |  |  | 1 | 9 |
+| `chat/invoice_match.dart` | W3 | 11 | 7 |  |  |  | 4 |
+| `chat/purchases_page.dart` | W3 | 11 | 2 | 1 |  |  | 8 |
+| `chat/riders_page.dart` | W3 | 11 | 3 |  |  | 1 | 7 |
+| `chat/things_page.dart` | W2 | 11 | 1 | 1 | 1 | 1 | 7 |
+| `screens/you_fingerprint.dart` | W2 | 11 | 1 | 2 |  | 1 | 7 |
+| `chat/group_info.dart` | W2 | 9 | 1 |  | 1 | 2 | 5 |
+| `chat/money_page.dart` | W2 | 9 | 1 |  | 1 | 1 | 6 |
+| `chat/pay_many.dart` | W2 | 9 |  | 2 | 1 |  | 6 |
+| `chat/pay_sheet.dart` | W2 | 8 |  |  | 1 |  | 7 |
+| `chat/trade_orders_page.dart` | W3 | 8 |  |  |  |  | 8 |
+| `screens/you_pin.dart` | W2 | 8 | 1 | 1 |  |  | 6 |
+| `chat/chat_link_page.dart` | W3 | 7 |  |  |  | 1 | 6 |
+| `chat/money_sheets.dart` | W3 | 7 |  |  |  |  | 7 |
+| `chat/payments_page.dart` | W3 | 7 | 1 |  |  | 1 | 5 |
+| `chat/payroll_page.dart` | W3 | 7 | 2 | 1 | 1 | 2 | 1 |
+| `chat/payroll_settings.dart` | W4 | 7 |  | 2 |  |  | 5 |
+| `chat/stock_page.dart` | W3 | 7 | 1 |  | 1 | 1 | 4 |
+| `chat/team_pages.dart` | W3 | 7 |  |  |  | 1 | 6 |
+| `school/results_sheets.dart` | W4 | 7 | 2 | 1 | 1 | 2 | 1 |
+| `screens/settings_more.dart` | W4 | 7 | 5 |  |  | 1 | 1 |
+| `chat/bills_page.dart` | W3 | 6 |  |  |  |  | 6 |
+| `chat/bookings_page.dart` | W3 | 6 | 1 |  |  |  | 5 |
+| `chat/order_sheet.dart` | W3 | 6 |  |  |  |  | 6 |
+| `chat/people_contacts.dart` | W2 | 6 | 3 | 1 |  |  | 2 |
+| `chat/people_find.dart` | W2 | 6 |  | 1 |  | 3 | 2 |
+| `school/students_page.dart` | W4 | 6 |  |  |  | 1 | 5 |
+| `chat/discover_settings.dart` | W4 | 5 |  |  |  |  | 5 |
+| `chat/price_lists_page.dart` | W3 | 5 | 1 |  |  |  | 4 |
+| `chat/saved_import.dart` | W4 | 5 | 1 |  | 1 |  | 3 |
+| `chat/stock_items.dart` | W3 | 5 |  |  |  | 1 | 4 |
+| `screens/second_proof.dart` | W2 | 5 | 1 | 1 |  |  | 3 |
+| `screens/you_account.dart` | W2 | 5 |  |  |  |  | 5 |
+| `chat/group_new.dart` | W2 | 4 | 1 |  | 1 |  | 2 |
+| `chat/groups.dart` | W2 | 4 | 1 |  |  |  | 3 |
+| `chat/payslip.dart` | W3 | 4 |  | 1 | 1 |  | 2 |
+| `chat/people_cards.dart` | W2 | 4 |  |  |  |  | 4 |
+| `chat/people_chat.dart` | W2 | 4 |  |  |  | 2 | 2 |
+| `chat/people_standing.dart` | W2 | 4 |  |  |  | 1 | 3 |
+| `chat/treat_line.dart` | W3 | 4 |  |  |  |  | 4 |
+| `chat/wallet_page.dart` | W2 | 4 | 1 |  | 1 | 1 | 1 |
+| `chat/your_orders.dart` | W2 | 4 | 1 |  |  |  | 3 |
+| `screens/forgot_password.dart` | W3 | 4 | 1 |  |  |  | 3 |
+| `chat/explore.dart` | W3 | 3 | 1 |  |  |  | 2 |
+| `chat/give_task.dart` | W3 | 3 |  |  |  |  | 3 |
+| `chat/made_tools.dart` | W3 | 3 | 1 |  |  | 1 | 1 |
+| `chat/my_chat_tools.dart` | W2 | 3 |  |  |  |  | 3 |
+| `chat/saved_files.dart` | W4 | 3 |  |  |  |  | 3 |
+| `chat/saved_kinds.dart` | W4 | 3 |  |  | 1 |  | 2 |
+| `chat/scan_start.dart` | W3 | 3 |  | 1 |  | 1 | 1 |
+| `chat/tool_sheet.dart` | W3 | 3 |  |  |  |  | 3 |
+| `chat/transactions_page.dart` | W2 | 3 | 1 |  |  |  | 2 |
+| `chat/withdraw.dart` | W2 | 3 |  |  |  |  | 3 |
+| `school/school_chasing.dart` | W4 | 3 |  |  |  |  | 3 |
+| `school/school_money.dart` | W4 | 3 |  | 1 |  |  | 2 |
+| `school/school_tab.dart` | W4 | 3 |  |  |  |  | 3 |
+| `screens/sign_in_way.dart` | W2 | 3 |  |  |  | 2 | 1 |
+| `chat/addresses.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/approve.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/book_sheet.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/code_scanner.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/customer_orders.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/deal.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/labels_page.dart` | W4 | 2 | 1 |  | 1 |  |  |
+| `chat/my_chat.dart` | W2 | 2 |  |  |  |  | 2 |
+| `chat/pages_page.dart` | W3 | 2 |  |  |  | 1 | 1 |
+| `chat/pay_confirm.dart` | W2 | 2 |  |  |  |  | 2 |
+| `chat/pay_transfer.dart` | W2 | 2 |  |  |  |  | 2 |
+| `chat/payroll_schedules.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/people.dart` | W2 | 2 | 1 |  |  |  | 1 |
+| `chat/people_place.dart` | W2 | 2 |  |  |  |  | 2 |
+| `chat/people_scan.dart` | W2 | 2 |  |  |  |  | 2 |
+| `chat/people_settings.dart` | W2 | 2 |  |  |  | 1 | 1 |
+| `chat/product_form.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/profile_screen.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/sell_sheet.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/service_form.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/shop.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/sizes_forms.dart` | W3 | 2 |  |  |  |  | 2 |
+| `chat/spending.dart` | W2 | 2 | 1 |  |  |  | 1 |
+| `chat/supplier_items.dart` | W3 | 2 | 1 |  |  |  | 1 |
+| `screens/sign_in.dart` | W2 | 2 |  |  |  |  | 2 |
+| `screens/start_something.dart` | W3 | 2 |  |  |  |  | 2 |
+| `app/store.dart` | W3 | 1 | 1 |  |  |  |  |
+| `chat/conversation.dart` | W2 | 1 |  |  |  |  | 1 |
+| `chat/discover.dart` | W3 | 1 |  |  |  |  | 1 |
+| `chat/group_media.dart` | W2 | 1 |  |  |  |  | 1 |
+| `chat/links_screen.dart` | W3 | 1 |  |  |  |  | 1 |
+| `chat/my_chat_their_tools.dart` | W2 | 1 |  |  |  |  | 1 |
+| `chat/orders_tab.dart` | W3 | 1 |  |  |  |  | 1 |
+| `chat/pay_save.dart` | W2 | 1 |  |  |  |  | 1 |
+| `chat/people_search.dart` | W2 | 1 |  |  |  | 1 |  |
+| `chat/recipes.dart` | W3 | 1 | 1 |  |  |  |  |
+| `chat/save_after.dart` | W3 | 1 |  |  |  |  | 1 |
+| `chat/saved_runs.dart` | W4 | 1 |  |  |  |  | 1 |
+| `chat/signature_pad.dart` | W3 | 1 |  |  |  |  | 1 |
+| `chat/statement_page.dart` | W3 | 1 |  |  |  |  | 1 |
+| `school/school_clearance.dart` | W4 | 1 | 1 |  |  |  |  |
+| `screens/app_sign_up.dart` | W3 | 1 |  |  |  |  | 1 |
+| **All** | | **572** | 65 | 26 | 18 | 66 | 397 |

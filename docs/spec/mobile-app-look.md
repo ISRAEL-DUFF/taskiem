@@ -134,6 +134,42 @@ and agreed, calm still:
   the rest), then Go to, In this period, Spending, By channel, Settings.
   Nothing it showed before is gone.
 
+### Words (5 December 2026)
+
+The founder found the app full of text: screens explained themselves in
+paragraphs, labels were sentences, and rows carried lines that were cut
+off. Agreed on 5 December ([the cleanup plan](build-plan-mobile-cleanup.md),
+D1): the app says little, in the words people already use in WhatsApp
+and in a bank app.
+
+1. **A label is a name, not a sentence:** 1–3 words (a page's or a
+   section's title, a row's title, a button, a field). *Assets*, not
+   *Things we have*.
+2. **A row's line is one line of about 6 words**, never cut with "…".
+3. **No paragraph on a screen.** A page's explanation is About this page
+   (`TkPageScreen(description:)`, under ⋮), two short sentences at most.
+   Anything longer (how something works, what is kept and why, the law)
+   is its own page, opened by **Learn more**: `TkPageScreen(learnMore:
+   TkLearnMore(...))` puts it under ⋮ and at the end of About;
+   `TkLearnMoreLink` puts the link under a form or a row; under a note,
+   `TkCallout(button: 'Learn more', onPressed: () => openLearnMore(...))`.
+4. **A note** (`TkCallout`) is a title of up to 6 words and at most one
+   line of up to 12.
+5. **A button says what it does:** *Pay ₦45,000*, *Withdraw*, *Share
+   receipt*, with nothing under it.
+6. **An empty list is one line and one button:** *No chats yet*, *New chat*.
+7. **An error says what to do:** *Wrong PIN. 2 tries left.*
+8. **One word for one thing everywhere**, the web included
+   ([the renames](mobile-cleanup-renames.md)).
+9. **Money in a Nigerian bank's words:** Balance, Available, Send,
+   Withdraw, Add money, Fee, Reference, Successful, Pending, Failed,
+   Reversed.
+
+`test/words_limits_test.dart` reads the screens' files and counts the words over
+these limits (over 25 words anywhere, a note's line over 12, a note's
+title over 6, a row's line over 6, a label over 3). Each count may only go
+down; a Learn more page's paragraphs are not counted.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
