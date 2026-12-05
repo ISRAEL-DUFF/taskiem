@@ -177,6 +177,13 @@ export function Settings() {
           Open saved accounts
         </Link>
       </div>
+      <div className="card" data-testid="settings-voice">
+        <h2 style={{ marginTop: 0 }}>Voice</h2>
+        <p className="hint">Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept.</p>
+        <Link className="button" to="/settings/voice">
+          Open voice
+        </Link>
+      </div>
       {can("member.manage") && <AdvancedSwitch />}
       {can("member.manage") && <ChatToolsSwitch />}
       <AIPhotoReadingSwitch />

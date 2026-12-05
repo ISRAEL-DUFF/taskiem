@@ -109,6 +109,18 @@ func Check(a Audio, l Limits) (time.Duration, error) {
 	if len(a.Data) == 0 {
 		return 0, ErrEmpty
 	}
+	if Extension(a.MimeType) == "m4a" {
+		// The app's own recordings (docs/spec/voice.md §20): the length
+		// is in the file's header; one without it is not taken.
+		d, ok := MP4Duration(a.Data)
+		if !ok {
+			return 0, ErrUnsupported
+		}
+		if d > l.MaxDuration {
+			return d, ErrTooLong
+		}
+		return d, nil
+	}
 	if Extension(a.MimeType) == "ogg" {
 		d, ok := OggDuration(a.Data)
 		if !ok {
@@ -120,6 +132,78 @@ func Check(a Audio, l Limits) (time.Duration, error) {
 		return d, nil
 	}
 	return 0, nil
+}
+
+// MP4Duration reads an MP4/M4A file's length from its movie header
+// (ISO/IEC 14496-12: moov › mvhd) and each track's media header (moov ›
+// trak › mdia › mdhd): the longest of them, so a file whose movie header
+// claims a second over a track of minutes is held to the track's length.
+func MP4Duration(data []byte) (time.Duration, bool) {
+	var longest time.Duration
+	found := false
+	var walk func(b []byte, depth int)
+	walk = func(b []byte, depth int) {
+		for len(b) >= 8 && depth < 6 {
+			size := uint64(binary.BigEndian.Uint32(b[:4]))
+			typ := string(b[4:8])
+			head := uint64(8)
+			if size == 1 {
+				if len(b) < 16 {
+					return
+				}
+				size, head = binary.BigEndian.Uint64(b[8:16]), 16
+			} else if size == 0 {
+				size = uint64(len(b))
+			}
+			if size < head || size > uint64(len(b)) {
+				return
+			}
+			body := b[head:size]
+			switch typ {
+			case "moov", "trak", "mdia":
+				walk(body, depth+1)
+			case "mvhd", "mdhd":
+				if d, ok := mp4HeaderDuration(body); ok {
+					found = true
+					longest = max(longest, d)
+				}
+			}
+			b = b[size:]
+		}
+	}
+	walk(data, 0)
+	return longest, found
+}
+
+// mp4HeaderDuration is an mvhd or mdhd box's duration over its timescale.
+func mp4HeaderDuration(b []byte) (time.Duration, bool) {
+	if len(b) < 4 {
+		return 0, false
+	}
+	var scale uint32
+	var dur uint64
+	switch b[0] {
+	case 0:
+		if len(b) < 20 {
+			return 0, false
+		}
+		scale, dur = binary.BigEndian.Uint32(b[12:16]), uint64(binary.BigEndian.Uint32(b[16:20]))
+	case 1:
+		if len(b) < 32 {
+			return 0, false
+		}
+		scale, dur = binary.BigEndian.Uint32(b[20:24]), binary.BigEndian.Uint64(b[24:32])
+	default:
+		return 0, false
+	}
+	if scale == 0 || dur == 0xffffffff || dur == ^uint64(0) {
+		return 0, false
+	}
+	secs := dur / uint64(scale)
+	if secs > uint64(24*time.Hour/time.Second) {
+		return 24 * time.Hour, true
+	}
+	return time.Duration(secs)*time.Second + time.Duration(dur%uint64(scale))*time.Second/time.Duration(scale), true
 }
 
 // OggDuration reads an Ogg stream's length from its last page's granule

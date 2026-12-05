@@ -25,6 +25,10 @@ import 'app/sound.dart' show chime;
 import 'app/store.dart' show LocalStore;
 import 'api/api.g.dart';
 import 'chat/bills_page.dart' show openBill;
+import 'voice/voice_list.dart';
+import 'voice/voice_mic.dart' show VoiceMicButton;
+import 'voice/voice_news.dart';
+import 'voice/voice_queue.dart';
 import 'chat/invoices_page.dart' show openInvoice;
 import 'chat/money_page.dart' show MoneyPage;
 import 'chat/wallet_page.dart' show WalletPage;
@@ -444,6 +448,10 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   // The chat as it happens, followed while the app is in front.
   late final ChatLive _live = ChatLive(widget.auth.transport);
   late final ChatsData _chats = ChatsData(widget.auth, live: _live, prefs: widget.prefs);
+
+  /// Voice commands said on this phone (docs/spec/voice.md): kept, sent,
+  /// and followed until read.
+  late final VoiceQueue _voice = VoiceQueue(widget.auth);
   final _tabs = GlobalKey<HomeTabsState>();
 
   @override
@@ -800,10 +808,11 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // may still hold them this frame) are gone.
     _chats.follow(false);
     _live.stop();
-    final chats = _chats, live = _live;
+    final chats = _chats, live = _live, voice = _voice;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       chats.dispose();
       live.dispose();
+      voice.dispose();
     });
     super.dispose();
   }
@@ -822,11 +831,15 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       offline: widget.auth.transport.offline,
       updating: widget.auth.transport.updating,
       counted: _chats,
+      // The microphone in the middle of the bar (D19), and what each
+      // command came to, quietly over the page.
+      middle: widget.auth.me?.gateOnly == true ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
+      above: VoiceNewsLines(queue: _voice, onAction: (n) => _voiceList(n.action == 'See' ? VoiceTab.all : VoiceTab.toSort, n)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and
         // channels) is planned for later: docs/spec/mobile-app-updates.md.
-        (label: 'Today', icon: 'b-home', build: (context) => TodayTab(auth: _chats.auth, onSearch: () => _searchAll(context), onWallet: () => _tabs.currentState?.show(tabWallet))),
+        (label: 'Today', icon: 'b-home', build: (context) => TodayTab(auth: _chats.auth, onSearch: () => _searchAll(context), onWallet: () => _tabs.currentState?.show(tabWallet), onVoice: widget.auth.me?.gateOnly == true ? null : _voiceList)),
         // The Wallet in Money's old place (the founder, 1 December 2026):
         // the balance and recent transactions, and Money (the period's
         // money in and out, invoices, bills, fees) from its card's button.
@@ -848,6 +861,26 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
           ),
       ],
     );
+  }
+
+  /// The tab a voice command is said on.
+  String _voiceWhere() => switch (_tabs.currentState?.open ?? tabToday) {
+    tabChats => 'chats',
+    tabWallet => 'wallet',
+    tabToday => 'today',
+    _ => _school ? 'school' : 'orders',
+  };
+
+  /// The voice list; a payment ready opens straight to Pay.
+  void _voiceList(VoiceTab tab, [VoiceNews? news]) {
+    final made = news?.command.j['made_id'];
+    if (news?.action == 'Pay' && made is String) {
+      unawaited(_openPath('/payments/$made'));
+      return;
+    }
+    final context = _tabs.currentContext;
+    if (context == null) return;
+    tkPush<void>(context, VoiceListPage(queue: _voice, tab: tab, onOpenPath: (p) => unawaited(_openPath(p))));
   }
 
   /// Search everywhere (menus-everywhere.md §6), over [context]: a chat or

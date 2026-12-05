@@ -343,6 +343,9 @@ func (s *Server) chatUserOf(ctx context.Context, channel, addr string, tenant uu
 // whom it is with: their words, the button they pressed, or what they
 // sent (a voice note, a photo, a form, a place).
 func (s *Server) recordHeard(ctx context.Context, c *chat) {
+	if isVoice(c) {
+		return // a voice command keeps its own words (voice_commands.go)
+	}
 	in := c.in
 	kind, text := "text", in.Text
 	switch {

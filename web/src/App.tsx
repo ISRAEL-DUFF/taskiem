@@ -156,6 +156,8 @@ import { AgentApp, AgentWorkspace, useAgentSession } from "./pages/Agent";
 import { Home } from "./pages/Home";
 import { SearchEverywhere } from "./pages/SearchEverywhere";
 import { Bell, useBellCount } from "./Bell";
+import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
+import { VoiceCommandPage, VoiceCommands, VoiceSettingsPage } from "./pages/Voice";
 import { Toaster } from "./toast";
 import { NotificationSettings } from "./pages/NotificationSettings";
 import { PaymentsSettings } from "./pages/ReceiveMoney";
@@ -691,6 +693,7 @@ function SignedIn() {
   const chatOpen = chatting && !!new URLSearchParams(search).get("with");
   return (
     <ChatLiveProvider>
+      <VoiceProvider>
       <div
         className={
           chatting
@@ -719,6 +722,7 @@ function SignedIn() {
               <span>{business}</span>
             )}
           </span>
+          <VoiceMic place="top" />
           {me.user && <Bell count={bell} onChange={bell.reload} />}
         </header>
         {drawer && (
@@ -824,6 +828,7 @@ function SignedIn() {
             </button>
           )}
           <div className="spacer" />
+          <VoiceMic place="nav" />
           <div className="who">
             <span className="avatar" aria-hidden="true">
               {initials(name)}
@@ -1113,6 +1118,9 @@ function SignedIn() {
                     path="/settings/notifications"
                     element={<NotificationSettings />}
                   />
+                  <Route path="/settings/voice" element={<VoiceSettingsPage />} />
+                  <Route path="/voice" element={<VoiceCommands />} />
+                  <Route path="/voice/:id" element={<VoiceCommandPage />} />
                   <Route path="/alerts" element={<Alerts />} />
                   <Route path="/audit" element={<Audit />} />
                   <Route path="/members" element={<Members />} />
@@ -1136,6 +1144,7 @@ function SignedIn() {
             </PageBoundary>
           </div>
         </main>
+        <VoiceBar />
         <PullToRefresh
           onRefresh={() => {
             setFresh((n) => n + 1);
@@ -1166,6 +1175,7 @@ function SignedIn() {
           </button>
         </nav>
       </div>
+      </VoiceProvider>
     </ChatLiveProvider>
   );
 }

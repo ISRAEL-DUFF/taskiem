@@ -351,7 +351,7 @@ func (s *Stock) GetSale(ctx context.Context, tenant, id uuid.UUID) (CounterSale,
 
 // SalesTx lists a business's sales between from and to, newest first.
 func SalesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) ([]CounterSale, error) {
-	rows, err := tx.Query(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3 ORDER BY sold_at DESC, id DESC LIMIT 500`,
+	rows, err := tx.Query(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3 AND undone_at IS NULL ORDER BY sold_at DESC, id DESC LIMIT 500`,
 		tenant, from, to)
 	if err != nil {
 		return nil, err
@@ -434,7 +434,7 @@ func (s *Stock) MatchSales(ctx context.Context, tenant uuid.UUID) (int, error) {
 	n := 0
 	err := s.inTx(ctx, tenant, func(tx pgx.Tx) error {
 		n = 0
-		rows, err := tx.Query(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND status = 'waiting' ORDER BY sold_at, id FOR UPDATE SKIP LOCKED`, tenant)
+		rows, err := tx.Query(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND status = 'waiting' AND undone_at IS NULL ORDER BY sold_at, id FOR UPDATE SKIP LOCKED`, tenant)
 		if err != nil {
 			return err
 		}
@@ -473,7 +473,7 @@ func (s *Stock) MatchSales(ctx context.Context, tenant uuid.UUID) (int, error) {
 				}
 				continue
 			}
-			_, err = sp.Exec(ctx, `UPDATE stock_sales SET status = 'matched', entry_id = $3, matched_how = $4, matched_at = now() WHERE tenant_id = $1 AND id = $2`,
+			_, err = sp.Exec(ctx, `UPDATE stock_sales SET status = 'matched', entry_id = $3, matched_how = $4, matched_at = now() WHERE tenant_id = $1 AND id = $2 AND undone_at IS NULL`,
 				tenant, x.ID, entry, how)
 			var pe *pgconn.PgError
 			if errors.As(err, &pe) && pe.Code == "23505" {

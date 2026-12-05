@@ -612,7 +612,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
               Expanded(
                 child: CustomPaint(
                   size: const Size(double.infinity, 26),
-                  painter: _VoiceBars(seed: widget.m.id.hashCode, progress: progress, color: t.text),
+                  painter: VoiceBars(seed: widget.m.id.hashCode, progress: progress, color: t.text),
                 ),
               ),
               const SizedBox(width: 10),
@@ -629,10 +629,10 @@ class _VoicePlayerState extends State<VoicePlayer> {
   }
 }
 
-/// A voice note's bars: the same for a note each time it is drawn, the
+/// A voice note's bars (the chat's, and a voice command's): the same for a note each time it is drawn, the
 /// part played full and the rest soft.
-class _VoiceBars extends CustomPainter {
-  _VoiceBars({required this.seed, required this.progress, required this.color});
+class VoiceBars extends CustomPainter {
+  VoiceBars({required this.seed, required this.progress, required this.color});
   final int seed;
   final double progress;
   final Color color;
@@ -653,7 +653,7 @@ class _VoiceBars extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_VoiceBars old) => old.progress != progress || old.color != color || old.seed != seed;
+  bool shouldRepaint(VoiceBars old) => old.progress != progress || old.color != color || old.seed != seed;
 }
 
 /// The file's ending, by its type, so the phone's player reads it.

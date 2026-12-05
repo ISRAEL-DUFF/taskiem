@@ -6,6 +6,8 @@
 // the set-up still to finish; the workflows running for them. Workflows,
 // runs and forms are the web's pages: they open in the browser (§3.5).
 
+import '../voice/voice_list.dart' show VoiceTab;
+import '../voice/voice_queue.dart' show voiceApi;
 import '../screens/sign_in_way.dart' show SignInWayCallout, needsSignInWay;
 import 'dart:async';
 import 'dart:math' as math;
@@ -252,8 +254,13 @@ String usualWords(({int kobo, bool? up}) v, DateTime now) {
 }
 
 class TodayTab extends StatefulWidget {
-  const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet});
+  const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet, this.onVoice});
   final Auth auth;
+
+  /// Opens the voice list on a tab (docs/spec/voice.md §7): Today says how
+  /// many voice notes wait to be sorted, and how many sales were by voice.
+  /// Without it, voice is not shown.
+  final void Function(VoiceTab tab)? onVoice;
 
   /// The Wallet tab brought to the front (the home's bar); without it the
   /// Wallet is pushed over Today.
@@ -286,6 +293,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
   Map<String, dynamic>? _setup;
   Map<String, dynamic>? _clock;
   List<Map<String, dynamic>>? _tasks;
+  // What waits among the voice notes, and the sales by voice today.
+  Map<String, dynamic>? _voice;
   // The business's own pages (pages_page.dart): pinned ones, and All pages.
   List<PageSummary> _pages = const [];
   String? _runsError;
@@ -415,6 +424,15 @@ class _TodayTabState extends State<TodayTab> with Polling {
           // Not shown.
         }
       }(),
+      if (widget.onVoice != null)
+        () async {
+          try {
+            final v = await _get(voiceApi, {'tab': 'to_sort', 'limit': '1'});
+            if (mounted) setState(() => _voice = v);
+          } on Object {
+            // Not shown.
+          }
+        }(),
     ]);
   }
 
@@ -526,7 +544,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
     final waitingOrders = orders == null ? const <Map<String, dynamic>>[] : orders.where(_orderWaits).toList();
     final toMatch = _toMatch ?? const <Map<String, dynamic>>[];
     final approvals = _approvals ?? const <Map<String, dynamic>>[];
-    final needs = approvals.length + _forms.length + waitingOrders.length + toMatch.length;
+    final voiceToSort = _int(_voice?['to_sort']);
+    final needs = approvals.length + _forms.length + waitingOrders.length + toMatch.length + (voiceToSort > 0 ? 1 : 0);
     final payments = day == null ? 0 : _maps(day['buckets']).fold(0, (n, b) => n + _int(b['payments']));
     final live = (_workflows ?? const <Map<String, dynamic>>[])
         .where((w) => w['active_version'] != null && w['active_version'] != '' && w['active_version'] != 0)
@@ -635,6 +654,16 @@ class _TodayTabState extends State<TodayTab> with Polling {
           semanticsLabel: 'Working for you: ${live.length} live',
           onTap: () => _web('/workflows'),
         ),
+      if (_int(_voice?['sales_by_voice_today']) > 0)
+        TkListRow(
+          title: 'Sales by voice',
+          sub: 'Recorded by voice today',
+          icon: 'b-mic',
+          square: look.lime,
+          amount: '${_int(_voice?['sales_by_voice_today'])}',
+          semanticsLabel: 'Sales by voice today: ${_int(_voice?['sales_by_voice_today'])}. Open voice commands',
+          onTap: () => widget.onVoice!(VoiceTab.all),
+        ),
       // The wallet and its transactions, one press from Today (founder,
       // 1 December 2026), for those who see the money.
       if (day != null && _auth.can('invoice.read')) ...[
@@ -714,6 +743,16 @@ class _TodayTabState extends State<TodayTab> with Polling {
           count: needs,
           empty: _approvalsError == null ? 'Nothing needs you right now.' : null,
           children: [
+            if (voiceToSort > 0)
+              TkListRow(
+                title: voiceToSort == 1 ? '1 voice note to sort' : '$voiceToSort voice notes to sort',
+                sub: voiceSortWords(_voice?['to_sort_by']),
+                icon: 'b-inbox',
+                square: look.orange,
+                amount: '$voiceToSort',
+                semanticsLabel: '$voiceToSort voice notes to sort. Open them',
+                onTap: () => widget.onVoice!(VoiceTab.toSort),
+              ),
             if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
             for (final a in approvals.take(5))
               () {
@@ -884,4 +923,18 @@ class _TodayTabState extends State<TodayTab> with Polling {
       ],
     );
   }
+}
+
+/// What the voice notes to sort wait for, in words: "2 not understood ·
+/// 1 message · 1 to pay".
+String voiceSortWords(Object? by) {
+  final m = (by as Map?)?.cast<String, dynamic>() ?? const {};
+  int n(String k) => (m[k] as num?)?.toInt() ?? 0;
+  return [
+    if (n('unsorted') > 0) '${n('unsorted')} not understood',
+    if (n('held') > 0) n('held') == 1 ? '1 message' : '${n('held')} messages',
+    if (n('ready_to_pay') > 0) '${n('ready_to_pay')} to pay',
+    if (n('waiting') > 0) '${n('waiting')} waiting for a tap',
+    if (n('twice') > 0) '${n('twice')} said twice?',
+  ].join(' · ');
 }

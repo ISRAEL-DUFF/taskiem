@@ -31,6 +31,10 @@ const storeLife = Duration(days: 30);
 /// file's bytes when it has one.
 typedef KeptOut = ({String id, String conv, DateTime at, Map<String, dynamic> json, Uint8List? file});
 
+/// A voice command waiting to be sent: its own id, when it was said, what
+/// is known of it (where, how long), and the recording.
+typedef KeptVoice = ({String id, DateTime at, Map<String, dynamic> json, Uint8List file});
+
 class LocalStore implements PageKeep {
   LocalStore._(this.scope, this._db, this._mediaDir, {this.mediaLimit = 300 << 20, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -116,6 +120,7 @@ class LocalStore implements PageKeep {
           PRIMARY KEY (conv, id));
         CREATE INDEX IF NOT EXISTS msg_at ON msg (conv, at);
         CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, conv TEXT NOT NULL, at TEXT NOT NULL, j TEXT NOT NULL, file BLOB);
+        CREATE TABLE IF NOT EXISTS voice_out (id TEXT PRIMARY KEY, at TEXT NOT NULL, j TEXT NOT NULL, file BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS media (k TEXT PRIMARY KEY, name TEXT NOT NULL, bytes INTEGER NOT NULL, used INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS pages (k TEXT PRIMARY KEY, body TEXT NOT NULL, etag TEXT, used INTEGER NOT NULL);
       ''');
@@ -250,6 +255,34 @@ class LocalStore implements PageKeep {
     _db.execute('DELETE FROM outbox WHERE id = ?', [id]);
   }
 
+  // --- voice commands waiting to be sent (docs/spec/voice.md §13) ---
+
+  /// Recordings made to Taskiem and not yet safely on the server, oldest
+  /// first: kept apart from the chats' outbox, which sends what it holds
+  /// as messages.
+  List<KeptVoice> voiceOut() {
+    if (_closed) return const [];
+    return [
+      for (final r in _db.select('SELECT id, at, j, file FROM voice_out ORDER BY at, id'))
+        (
+          id: r['id'] as String,
+          at: DateTime.parse(r['at'] as String),
+          json: (jsonDecode(r['j'] as String) as Map).cast<String, dynamic>(),
+          file: r['file'] as Uint8List,
+        ),
+    ];
+  }
+
+  void keepVoice(KeptVoice v) {
+    if (_closed) return;
+    _db.execute('INSERT INTO voice_out (id, at, j, file) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING', [v.id, v.at.toUtc().toIso8601String(), jsonEncode(v.json), v.file]);
+  }
+
+  void dropVoice(String id) {
+    if (_closed) return;
+    _db.execute('DELETE FROM voice_out WHERE id = ?', [id]);
+  }
+
   // --- pages (Today, Money, Orders, the tools' lists: K4) ---
 
   /// How many pages are kept, the least lately read going first.
@@ -331,7 +364,7 @@ class LocalStore implements PageKeep {
   }
 
   void _clear() {
-    _db.execute('DELETE FROM kv; DELETE FROM msg; DELETE FROM outbox; DELETE FROM media; DELETE FROM pages;');
+    _db.execute('DELETE FROM kv; DELETE FROM msg; DELETE FROM outbox; DELETE FROM voice_out; DELETE FROM media; DELETE FROM pages;');
     try {
       if (_mediaDir.existsSync()) {
         for (final f in _mediaDir.listSync()) {

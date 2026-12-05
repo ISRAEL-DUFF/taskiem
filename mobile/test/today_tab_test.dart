@@ -18,6 +18,7 @@ import 'package:taskiem/screens/sign_in_way.dart' show SignInWayScreen;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/voice/voice_list.dart' show VoiceTab;
 
 import 'looks.dart';
 import 'guidelines.dart';
@@ -119,7 +120,7 @@ void main() {
     ], _now)[11], 500000);
   });
 
-  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet}) async {
+  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet, void Function(VoiceTab)? onVoice}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;
@@ -204,6 +205,12 @@ void main() {
                 },
               ],
             }),
+            '/v1/voice/commands' => ok({
+              'commands': [],
+              'to_sort': 4,
+              'to_sort_by': {'unsorted': 2, 'held': 1, 'ready_to_pay': 1},
+              'sales_by_voice_today': 9,
+            }),
             '/v1/onboarding' => ok({
               'items': [
                 {'id': 'chat', 'done': true},
@@ -229,7 +236,7 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: mode,
-        home: TodayTab(auth: chats.auth, now: () => _now, onWallet: onWallet),
+        home: TodayTab(auth: chats.auth, now: () => _now, onWallet: onWallet, onVoice: onVoice),
       ),
     );
     await settle(t);
@@ -308,6 +315,20 @@ void main() {
     await t.tap(find.text('Match ₦7,000'));
     await t.pumpAndSettle();
     expect(find.byType(InvoiceMatchPage), findsOneWidget);
+  });
+
+  testWidgets('voice notes to sort, in Needs you; the sales by voice, in Today (docs/spec/voice.md §7)', (t) async {
+    final opened = <VoiceTab>[];
+    final asked = await open(t, onVoice: opened.add);
+    expect(asked, contains('GET /v1/voice/commands?tab=to_sort&limit=1'));
+    expect(find.text('4 voice notes to sort'), findsOneWidget);
+    expect(find.text('2 not understood · 1 message · 1 to pay'), findsOneWidget);
+    expect(find.text('4'), findsNWidgets(2), reason: 'the voice notes, and needs you: an approval, a payment to match, an order, the voice notes');
+    expect(find.text('Sales by voice'), findsOneWidget);
+    await looks(t, 'today-voice');
+    await t.tap(find.text('4 voice notes to sort'));
+    await t.tap(find.text('Sales by voice'));
+    expect(opened, [VoiceTab.toSort, VoiceTab.all]);
   });
 
   testWidgets("Today's shortcuts: the four topics used most, More for the rest; a tile's rows in a sheet; a row's answer in a sheet", (t) async {

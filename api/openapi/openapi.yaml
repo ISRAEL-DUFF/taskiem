@@ -142,6 +142,9 @@ tags:
 - name: Links
   description: Links with other businesses on Taskiem, made with both sides' consent (decision 0061).
   x-taskiem-guide: spec/business-links
+- name: Voice
+  description: Voice commands said to Taskiem in the app and on the web, stored first and read in the order said (docs/spec/voice.md).
+  x-taskiem-guide: spec/voice
 - name: Schools
   description: "The Schools area: classes, sessions and terms, students, families, enrollments, importing students and promotion."
   x-taskiem-guide: schools
@@ -13196,6 +13199,491 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands:
+    post:
+      operationId: addVoiceCommand
+      tags:
+      - Voice
+      summary: Send a voice command
+      description: 'docs/spec/voice.md §20. A multipart form: `file` (the recording: M4A, WebM, Ogg or MP3, 60 seconds and 2 MB at most), `id` (a UUID the phone made for it), `said_at` (when it was said: one said offline is said when it was, within a week), `where` (the page it was said on) and `seconds`. Stored first and answered at once with its state, `received`; read after, in the background, in the order said. The same `id` again answers the command as it is now, storing nothing twice. 409 when voice is off for the business. Past the person''s day (300 commands or an hour of speech) or the business''s month (the plan''s `voice_minutes_monthly`), the recording is still kept and answered `unsorted`, with why ("Over this month''s voice: play it and fill it in"), and is not read: it is played and filled in by hand.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, id]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                id:
+                  type: string
+                  format: uuid
+                said_at:
+                  type: string
+                  format: date-time
+                where:
+                  type: string
+                  maxLength: 40
+                seconds:
+                  type: integer
+                channel:
+                  type: string
+                  enum: [app, web]
+      responses:
+        '202':
+          description: Stored; read after
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listVoiceCommands
+      tags:
+      - Voice
+      summary: The voice list
+      description: 'Newest first: the person''s own commands, or everyone''s for those who may check the business''s records. `ids` (comma-separated) follows the ones just sent; `tab=to_sort` those waiting for someone (held, ready to pay, not sorted yet, waiting for a tap, said twice); `before` and `limit` page; `by` one person''s. With how many wait to be sorted.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: ids
+        in: query
+        schema:
+          type: string
+      - name: tab
+        in: query
+        schema:
+          type: string
+          enum: [to_sort, all]
+      - name: before
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: by
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: made
+        in: query
+        description: The command that made this record (a sale), for whoever can see the record.
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: The commands, and how many wait to be sorted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commands, to_sort]
+                properties:
+                  commands:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VoiceCommand'
+                  to_sort:
+                    type: integer
+                  to_sort_by:
+                    type: object
+                    description: How many wait, by what they wait for (held, ready_to_pay, unsorted, waiting, twice).
+                    additionalProperties:
+                      type: integer
+                  sales_by_voice_today:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/recording:
+    get:
+      operationId: getVoiceRecording
+      tags:
+      - Voice
+      summary: Play a voice command
+      description: 'The recording, for whoever may see the command; 410 once it is no longer kept.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteVoiceRecording
+      tags:
+      - Voice
+      summary: Delete a recording
+      description: 'The speaker, or someone who manages the team, deletes the recording; the command and its words stay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/text:
+    post:
+      operationId: changeVoiceWords
+      tags:
+      - Voice
+      summary: Change the words
+      description: 'The words put right by hand, read again at no new transcription: for one not sorted yet, waiting, held or ready to pay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [words]
+              properties:
+                words:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/nothing:
+    post:
+      operationId: voiceNothing
+      tags:
+      - Voice
+      summary: Nothing to do
+      description: 'Ends a command that waits: kept in All, nothing made.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/send:
+    post:
+      operationId: sendVoiceCommands
+      tags:
+      - Voice
+      summary: Send all checked
+      description: 'Each held command named is sent in turn, as `…/send` sends one; one that cannot be sent says why and the rest go.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: What became of each
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, sent]
+                properties:
+                  sent:
+                    type: integer
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, sent]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        sent:
+                          type: boolean
+                        error:
+                          type: string
+                        command:
+                          $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/send:
+    post:
+      operationId: sendVoiceCommand
+      tags:
+      - Voice
+      summary: Send a held or waiting command
+      description: 'A held invoice (made at once when said, D12) is sent; any other held or waiting command is made as said, the chat''s Yes said for the person who taps, with their rights: a held message sent, a change that waited for a tap made.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/dont-send:
+    post:
+      operationId: dontSendVoiceCommand
+      tags:
+      - Voice
+      summary: Don''t send
+      description: 'A held command let go: nothing sent.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/seen:
+    post:
+      operationId: seenVoiceCommand
+      tags:
+      - Voice
+      summary: Said twice, looked at
+      description: 'The "said twice?" mark looked at: out of To sort.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/filled:
+    post:
+      operationId: filledVoiceCommand
+      tags:
+      - Voice
+      summary: Filled in by hand
+      description: 'Fill it in done: the record made by hand on its own page, the command out of To sort and kept in All as Recorded ("Filled in by hand"). From Not sorted yet or Waiting for a tap.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/undo:
+    post:
+      operationId: undoVoiceCommand
+      tags:
+      - Voice
+      summary: Undo what a command recorded
+      description: 'The record a command made put back by its own undo: a sale marked undone (its stock back, its takings reversed, a credit sale''s debt voided), money entered reversed, a debt voided, a payment received taken off the debts it paid and reversed, a stock change put back by an adjustment. The command becomes `undone` and keeps its recording. 409 when nothing it made can be undone, or the record was paid, matched, sent or changed since (`can_undo` says beforehand). Audited as `voice.undo`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/settings:
+    get:
+      operationId: getVoiceSettings
+      tags:
+      - Voice
+      summary: Voice settings
+      description: 'On or off (on by default), how long recordings are kept, and the big figure over which a voice record waits for a tap.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceSettings'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putVoiceSettings
+      tags:
+      - Voice
+      summary: Change the voice settings
+      description: 'Someone who manages the team: on or off; recordings kept 30, 90 or 365 days (those still kept follow); the big figure in kobo, or null to learn it (ten times the usual sale once there are 30, else ₦100,000).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceSettings'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceSettings'
         default:
           $ref: '#/components/responses/Error'
   /v1/link-chats/{link}/files:
@@ -55653,6 +56141,12 @@ components:
       type: object
       required: [day, total_kobo, by_how, count, waiting, top, unsold, sales]
       properties:
+        by_voice:
+          type: object
+          description: The sales recorded by voice, by sale id, each its voice command's id.
+          additionalProperties:
+            type: string
+            format: uuid
         day:
           type: string
           format: date
@@ -56976,6 +57470,96 @@ components:
         created_at:
           type: string
           format: date-time
+    VoiceCommand:
+      type: object
+      description: A voice command (docs/spec/voice.md §6, §20).
+      required: [id, said_at, state, words, line, reason, where, seconds, by, can_undo, has_recording, twice, twice_seen]
+      properties:
+        id:
+          type: string
+          format: uuid
+        said_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send]
+        words:
+          type: string
+          description: What was heard (or put right by hand); empty until heard.
+        line:
+          type: string
+          description: What it came to, in words.
+        reason:
+          type: string
+          description: Why it waits, when it does.
+        where:
+          type: string
+        action:
+          type: string
+          description: The chat action read, as the chat's menus name it.
+        seconds:
+          type: integer
+        by:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        can_undo:
+          type: boolean
+          description: What it recorded can still be undone (POST …/undo).
+        has_recording:
+          type: boolean
+        twice:
+          type: boolean
+          description: The same record said within a minute before.
+        twice_seen:
+          type: boolean
+        made_kind:
+          type: string
+          description: 'What it made: sale, money (cash or money spent), debt, debt_payment, stock, payment (ready to pay), invoice (held).'
+        made_id:
+          type: string
+          format: uuid
+        sorted_at:
+          type: string
+          format: date-time
+    VoiceSettings:
+      type: object
+      required: ['on', keep_days]
+      properties:
+        'on':
+          type: boolean
+        keep_days:
+          type: integer
+          enum: [30, 90, 365]
+        at_once:
+          type: boolean
+          description: Records are made at once; off, every one waits for a tap. True when left out.
+        big_figure_kobo:
+          type: [integer, 'null']
+          format: int64
+        big_figure_learnt_kobo:
+          type: integer
+          format: int64
+          readOnly: true
+        month:
+          type: object
+          readOnly: true
+          properties:
+            seconds:
+              type: integer
+            commands:
+              type: integer
+            people:
+              type: integer
+            limit_minutes:
+              type: integer
+              description: The plan's voice minutes a month (voice_minutes_monthly); 0 is no limit. Over it, recordings are kept in Not sorted yet to fill in by hand.
     TaskiemMessage:
       type: object
       additionalProperties: false
@@ -63587,6 +64171,9 @@ components:
         max_pages:
           type: integer
           description: Pages a business makes, drafts counted (10 by default; 0 no limit).
+        voice_minutes_monthly:
+          type: integer
+          description: Minutes of voice commands a business may have read a month (300 by default; 0 no limit). Over it, a recording is kept to sort by hand, never refused.
       additionalProperties: false
     Usage:
       type: object

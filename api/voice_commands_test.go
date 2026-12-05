@@ -1,0 +1,411 @@
+package api_test
+
+import (
+	"bytes"
+	"context"
+	"mime/multipart"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/voice"
+)
+
+// voiceSay sends one recording as the app does: the file, its own id,
+// when it was said and where.
+func (c *client) voiceSay(t *testing.T, id uuid.UUID, data []byte, saidAt time.Time) (int, map[string]any) {
+	t.Helper()
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	fw, _ := mw.CreateFormFile("file", "voice.ogg")
+	_, _ = fw.Write(data)
+	_ = mw.WriteField("id", id.String())
+	_ = mw.WriteField("said_at", saidAt.UTC().Format(time.RFC3339Nano))
+	_ = mw.WriteField("where", "today")
+	_ = mw.Close()
+	return c.rawPost(t, "/v1/voice/commands", mw.FormDataContentType(), b.Bytes())
+}
+
+// voiceEnded waits until the command is read, and answers it.
+func (c *client) voiceEnded(t *testing.T, id uuid.UUID) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		got := c.must(200, "GET", "/v1/voice/commands?ids="+id.String(), nil)["commands"].([]any)
+		if len(got) == 1 {
+			v := got[0].(map[string]any)
+			if s := v["state"]; s != "received" && s != "heard" {
+				return v
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("command %s not read: %v", id, got)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// Voice commands (docs/spec/voice.md, V1): stored first and answered at
+// once; read in the background in the order said; a record made at once,
+// a big figure held for a tap, not understood kept to sort; the same one
+// sent twice stored once; played back, its words sealed, its recording
+// deleted after its keeping time.
+func TestVoiceCommands(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	withStock(w.world)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@voice.test")
+
+	// Each recording says what the test makes it say.
+	var mu sync.Mutex
+	words := map[string]string{}
+	recording := func(n int, said string) []byte {
+		data := voice.TestOgg(2, 40+n)
+		mu.Lock()
+		words[string(data)] = said
+		mu.Unlock()
+		return data
+	}
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(a voice.Audio) (voice.Transcript, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return voice.Transcript{Text: words[string(a.Data)]}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	entries := func() int {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM money_entries`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// Money spent: recorded at once, no Yes asked of the person.
+	spent := uuid.New()
+	code, got := owner.voiceSay(t, spent, recording(1, "spent 12k on diesel at Total"), time.Now())
+	if code != 202 || got["state"] != "received" {
+		t.Fatalf("sent: %d %v", code, got)
+	}
+	v := owner.voiceEnded(t, spent)
+	if v["state"] != "recorded" || !strings.Contains(v["line"].(string), "Recorded") || v["words"] != "spent 12k on diesel at Total" || v["has_recording"] != true {
+		t.Fatalf("spent: %v", v)
+	}
+	if n := entries(); n != 1 {
+		t.Fatalf("entries: %d", n)
+	}
+	// Sent again (the phone did not hear the answer): the same, nothing twice.
+	if code, again := owner.voiceSay(t, spent, recording(1, "spent 12k on diesel at Total"), time.Now()); code != 202 || again["state"] != "recorded" {
+		t.Fatalf("again: %d %v", code, again)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := entries(); n != 1 {
+		t.Fatalf("entries after sending twice: %d", n)
+	}
+	// The words are sealed in the row.
+	var plain int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_commands WHERE words::text LIKE '%diesel%'`).Scan(&plain); err != nil || plain != 0 {
+		t.Errorf("sealed: %d %v", plain, err)
+	}
+	// Played back.
+	if code, _ := owner.do("GET", "/v1/voice/commands/"+spent.String()+"/recording", nil); code != 200 {
+		t.Errorf("play: %d", code)
+	}
+
+	// A big figure (over ₦100,000 for a new business) waits for a tap.
+	big := uuid.New()
+	owner.voiceSay(t, big, recording(2, "spent 2,500,000 on a generator"), time.Now())
+	if v := owner.voiceEnded(t, big); v["state"] != "waiting" || !strings.Contains(v["reason"].(string), "big amount") {
+		t.Fatalf("big: %v", v)
+	}
+	if n := entries(); n != 1 {
+		t.Fatalf("a big figure recorded: %d", n)
+	}
+	list := owner.must(200, "GET", "/v1/voice/commands?tab=to_sort", nil)
+	if list["to_sort"].(float64) != 1 || len(list["commands"].([]any)) != 1 {
+		t.Fatalf("to sort: %v", list)
+	}
+	// Send: made as said.
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+big.String()+"/send", nil); v["state"] != "recorded" {
+		t.Fatalf("sent big: %v", v)
+	}
+	if n := entries(); n != 2 {
+		t.Fatalf("entries after Send: %d", n)
+	}
+
+	// Not understood: kept to sort, nothing made; the words put right by
+	// hand are read again.
+	odd := uuid.New()
+	owner.voiceSay(t, odd, recording(3, "zzkq blorp wibble"), time.Now())
+	if v := owner.voiceEnded(t, odd); v["state"] != "unsorted" {
+		t.Fatalf("odd: %v", v)
+	}
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+odd.String()+"/text", map[string]any{"words": "spent 3k on water"}); v["state"] != "recorded" || v["words"] != "spent 3k on water" {
+		t.Fatalf("changed: %v", v)
+	}
+	if n := entries(); n != 3 {
+		t.Fatalf("entries after the words were changed: %d", n)
+	}
+	// Nothing heard: kept to sort; Nothing to do ends it.
+	empty := uuid.New()
+	owner.voiceSay(t, empty, recording(4, ""), time.Now())
+	if v := owner.voiceEnded(t, empty); v["state"] != "unsorted" || v["reason"] != "Nothing was heard" {
+		t.Fatalf("empty: %v", v)
+	}
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+empty.String()+"/nothing", nil); v["state"] != "nothing" {
+		t.Fatalf("nothing: %v", v)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+empty.String()+"/nothing", nil)
+
+	// In a rush: several said one after another, read in the order said;
+	// the same sale twice within a minute is recorded twice and marked.
+	start := time.Now()
+	var rush []uuid.UUID
+	for i := range 3 {
+		id := uuid.New()
+		rush = append(rush, id)
+		said := "spent 1k on pure water"
+		if i == 1 {
+			said = "spent 2k on bread"
+		}
+		owner.voiceSay(t, id, recording(10+i, said), start.Add(time.Duration(i)*time.Second))
+	}
+	for _, id := range rush {
+		if v := owner.voiceEnded(t, id); v["state"] != "recorded" {
+			t.Fatalf("rush %s: %v", id, v)
+		}
+	}
+	if n := entries(); n != 6 {
+		t.Fatalf("entries after the rush: %d", n)
+	}
+	if v := owner.voiceEnded(t, rush[2]); v["twice"] != true {
+		t.Errorf("said twice not marked: %v", v)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+rush[2].String()+"/seen", nil)
+
+	// A sale by voice: its record knows its command, and Today counts it.
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Bread", "quantity": 40, "unit": "piece", "price_kobo": 150000}, "Idempotency-Key", "bread")
+	sale := uuid.New()
+	owner.voiceSay(t, sale, recording(30, "sold 2 bread 3000 cash"), time.Now())
+	sv := owner.voiceEnded(t, sale)
+	if sv["state"] != "recorded" || sv["made_kind"] != "sale" || sv["made_id"] == nil {
+		t.Fatalf("sale by voice: %v", sv)
+	}
+	byRecord := owner.must(200, "GET", "/v1/voice/commands?made="+sv["made_id"].(string), nil)
+	if got := byRecord["commands"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != sale.String() {
+		t.Fatalf("the sale's command: %v", byRecord)
+	}
+	if byRecord["sales_by_voice_today"].(float64) != 1 || owner.must(200, "GET", "/v1/stock/sales", nil)["by_voice"].(map[string]any)[sv["made_id"].(string)] != sale.String() {
+		t.Errorf("sales by voice today: %v", byRecord["sales_by_voice_today"])
+	}
+
+	// Undo: the sale is marked undone, its stock goes back and its takings
+	// are reversed; it is in no day's sales. Undone once only.
+	breadCount := func() int64 {
+		t.Helper()
+		var n int64
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count FROM stock_items WHERE name = 'Bread'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if sv["can_undo"] != true || breadCount() != 38 {
+		t.Fatalf("before undo: %v, %d bread", sv, breadCount())
+	}
+	if u := owner.must(200, "POST", "/v1/voice/commands/"+sale.String()+"/undo", nil); u["state"] != "undone" || u["can_undo"] != false || u["has_recording"] != true {
+		t.Fatalf("undone: %v", u)
+	}
+	if n := breadCount(); n != 40 {
+		t.Errorf("stock after undo: %d", n)
+	}
+	var reversed int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM money_entries WHERE status = 'reversed' AND corrects IS NOT NULL AND reference LIKE 'sale:%'`).Scan(&reversed); err != nil || reversed != 1 {
+		t.Errorf("takings reversed: %d %v", reversed, err)
+	}
+	if got := owner.must(200, "GET", "/v1/stock/sales", nil)["sales"].([]any); len(got) != 0 {
+		t.Errorf("an undone sale in the day's sales: %v", got)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+sale.String()+"/undo", nil)
+	// Nothing made: nothing to undo.
+	owner.must(409, "POST", "/v1/voice/commands/"+empty.String()+"/undo", nil)
+
+	// Record at once off: a sale waits for a tap; To sort says what waits.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "at_once": false, "keep_days": 90})
+	tap := uuid.New()
+	owner.voiceSay(t, tap, recording(31, "spent 2k on fuel"), time.Now())
+	if v := owner.voiceEnded(t, tap); v["state"] != "waiting" || !strings.Contains(v["reason"].(string), "at once is off") {
+		t.Fatalf("at once off: %v", v)
+	}
+	if by := owner.must(200, "GET", "/v1/voice/commands?tab=to_sort", nil)["to_sort_by"].(map[string]any); by["waiting"].(float64) != 1 || by["twice"] != nil {
+		t.Errorf("to sort by: %v", by)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+tap.String()+"/nothing", nil)
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90})
+
+	// Each person sees their own; another business nothing.
+	viewer := addMember(t, w.world, owner, "vee", "viewer")
+	if got := viewer.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any); len(got) != 0 {
+		t.Errorf("another member's commands: %v", got)
+	}
+	viewer.must(404, "GET", "/v1/voice/commands/"+spent.String()+"/recording", nil)
+	other := w.tenant(t, "Bola Builders", "bola@voice.test")
+	if got := other.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any); len(got) != 0 {
+		t.Errorf("another business: %v", got)
+	}
+
+	// Settings: kept 30 days; off refuses new ones.
+	if s := owner.must(200, "GET", "/v1/voice/settings", nil); s["on"] != true || s["at_once"] != true || s["keep_days"].(float64) != 90 ||
+		s["big_figure_learnt_kobo"].(float64) != 10_000_000 || s["month"].(map[string]any)["commands"].(float64) != 9 || s["month"].(map[string]any)["people"].(float64) != 1 {
+		t.Fatalf("settings: %v", s)
+	}
+	owner.must(400, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 45})
+	viewer.must(403, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 30})
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 30})
+	if code, _ := owner.voiceSay(t, uuid.New(), recording(20, "spent 1k on soap"), time.Now()); code != 409 {
+		t.Errorf("voice off: %d", code)
+	}
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 30})
+	// Not audio: refused.
+	if code, _ := owner.voiceSay(t, uuid.New(), []byte("#!/bin/sh\necho\n"), time.Now()); code != 400 {
+		t.Errorf("a script: %d", code)
+	}
+
+	// An invoice said: made at once, its sending held (D12); Send sends that
+	// invoice; another one held is undone (voided, never sent).
+	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "acme", "title": "Acme Ltd", "kind": "person", "details": map[string]any{"email": "pay@acme.ng"}})
+	invoices := func(status string) int {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM customer_invoices WHERE tenant_id = $1 AND coalesce(CASE WHEN voided_at IS NOT NULL THEN 'void' END, status) = $2`, tenantID(t, owner), status).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	held := uuid.New()
+	owner.voiceSay(t, held, recording(40, "invoice @acme 25k for the October job"), time.Now())
+	hv := owner.voiceEnded(t, held)
+	if hv["state"] != "held" || hv["made_kind"] != "invoice" || !strings.Contains(hv["line"].(string), "made, not sent") || hv["can_undo"] != true {
+		t.Fatalf("held invoice: %v", hv)
+	}
+	if n := invoices("draft"); n != 1 {
+		t.Fatalf("invoices made before Send: %d", n)
+	}
+	held2 := uuid.New()
+	owner.voiceSay(t, held2, recording(41, "invoice @acme 30k for the November job"), time.Now())
+	if v := owner.voiceEnded(t, held2); v["state"] != "held" {
+		t.Fatalf("second held: %v", v)
+	}
+	all := owner.must(200, "POST", "/v1/voice/commands/send", map[string]any{"ids": []string{held.String()}})
+	if all["sent"].(float64) != 1 {
+		t.Fatalf("send all: %v", all)
+	}
+	if v := owner.voiceEnded(t, held); v["state"] != "sent" || v["can_undo"] != false {
+		t.Fatalf("sent: %v", v)
+	}
+	if n := invoices("sent"); n != 1 {
+		t.Errorf("invoices sent: %d", n)
+	}
+	if u := owner.must(200, "POST", "/v1/voice/commands/"+held2.String()+"/undo", nil); u["state"] != "undone" {
+		t.Fatalf("held undone: %v", u)
+	}
+	if n := invoices("draft"); n != 0 {
+		t.Errorf("an undone invoice still open: %d", n)
+	}
+
+	// Over the business's month (the plan's minutes): kept, not read, to
+	// fill in by hand; Fill it in done takes it out of To sort.
+	tenant := tenantID(t, owner)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": 1}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET seconds = 59 WHERE id = $1`, spent); err != nil {
+		t.Fatal(err)
+	}
+	overID := uuid.New()
+	if code, got := owner.voiceSay(t, overID, recording(50, "spent 1k on soap"), time.Now()); code != 202 || got["state"] != "unsorted" || !strings.Contains(got["reason"].(string), "this month's voice") {
+		t.Fatalf("over the month: %d %v", code, got)
+	}
+	if s := owner.must(200, "GET", "/v1/voice/settings", nil); s["month"].(map[string]any)["limit_minutes"].(float64) != 1 {
+		t.Errorf("month's limit: %v", s["month"])
+	}
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+overID.String()+"/filled", nil); v["state"] != "recorded" || v["line"] != "Filled in by hand" {
+		t.Fatalf("filled: %v", v)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+overID.String()+"/filled", nil)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": nil}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+
+	// The evening notice, after closing (the test's clock is past it or
+	// not: moved to tomorrow 23:00 Lagos), and the warning before a
+	// recording to sort is deleted; each once.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() + interval '3 days' WHERE id = $1`, held2); err != nil {
+		t.Fatal(err)
+	}
+	stuck := uuid.New()
+	owner.voiceSay(t, stuck, recording(60, "zzkq again"), time.Now())
+	if v := owner.voiceEnded(t, stuck); v["state"] != "unsorted" {
+		t.Fatalf("stuck: %v", v)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() + interval '3 days' WHERE id = $1`, stuck); err != nil {
+		t.Fatal(err)
+	}
+	lagos := time.FixedZone("WAT", 3600)
+	late := time.Now().In(lagos)
+	w.srv.SetPreviewClock(func() time.Time { return time.Date(late.Year(), late.Month(), late.Day(), 23, 0, 0, 0, lagos) })
+	for range 2 {
+		if err := w.srv.WhatsAppTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.srv.SetPreviewClock(nil)
+	bell := owner.must(200, "GET", "/v1/notifications", nil)["notifications"].([]any)
+	kinds := map[string]int{}
+	for _, n := range bell {
+		n := n.(map[string]any)
+		kinds[n["kind"].(string)] += int(n["count"].(float64))
+		if n["kind"] == "voice_to_sort" && (n["title"] != "1 voice command to sort" || n["body"] != "1 not understood" || n["link"] != "/voice?tab=to_sort") {
+			t.Errorf("evening notice: %v", n)
+		}
+	}
+	if kinds["voice_to_sort"] != 1 || kinds["voice_deleting"] != 1 {
+		t.Errorf("bell: %v", bell)
+	}
+
+	// Past its keeping time, the recording is deleted; the words stay.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() - interval '1 minute' WHERE id = $1`, spent); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.srv.WhatsAppTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v := owner.voiceEnded(t, spent); v["has_recording"] != false || v["words"] != "spent 12k on diesel at Total" {
+		t.Errorf("kept past its time: %v", v)
+	}
+	owner.must(410, "GET", "/v1/voice/commands/"+spent.String()+"/recording", nil)
+	// Money spent undone: a reversed entry naming it; the command stays.
+	if v := owner.voiceEnded(t, rush[1]); v["made_kind"] != "money" || v["can_undo"] != true {
+		t.Fatalf("money by voice: %v", v)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+rush[1].String()+"/undo", nil)
+	var back string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT e.status FROM money_entries e JOIN voice_commands v ON e.corrects = v.made_id WHERE v.id = $1`, rush[1]).Scan(&back); err != nil || back != "reversed" {
+		t.Errorf("money undone: %q %v", back, err)
+	}
+	// The speaker deletes a recording whenever they like.
+	owner.must(204, "DELETE", "/v1/voice/commands/"+big.String()+"/recording", nil)
+	if v := owner.voiceEnded(t, big); v["has_recording"] != false {
+		t.Errorf("deleted: %v", v)
+	}
+}
