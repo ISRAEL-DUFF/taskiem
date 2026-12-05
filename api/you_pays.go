@@ -1391,13 +1391,15 @@ func (s *Server) undoYouShare(ctx context.Context, space uuid.UUID, y youPaysRow
 	var undone bool
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT p.status, y.undone_at IS NOT NULL FROM you_pays y JOIN payments p ON p.id = y.payment_id WHERE y.payment_id = $1`, y.payment).Scan(&st, &undone)
-	}); err != nil || st != "reversed" || undone {
+	}); err != nil || undone {
 		return false, err
 	}
 	msg, perr := uuid.Parse(y.reference)
 	unmarked := false
 	var err error
-	if perr == nil {
+	// Only a payment sent back unmarks the card; any other end after it was
+	// marked (none is known) is let be, once.
+	if perr == nil && st == "reversed" {
 		err = s.peopleTx(ctx, y.person, func(tx pgx.Tx) error {
 			unmarked = false
 			if y.group != nil {
