@@ -273,7 +273,10 @@ func (s *Server) youPaysOrderOf(ctx context.Context, person uuid.UUID, in youPay
 	if ord.Kind == "booking" {
 		what = "Booking " + ref
 	}
-	t.title, t.note = clipRunes(what+" from "+name, 200), clipRunes(what, 80)
+	// Its words wherever the payment is shown (its confirm, Transactions,
+	// the receipt): the order and whose it is, never "Other".
+	t.title = clipRunes(what+" from "+name, 200)
+	t.note = clipRunes(t.title, 80)
 	return t, s.youPaysCollect(ctx, &t, noWallet, func() (string, string, bool, error) {
 		return s.youOrderAccount(ctx, business, ord, issue)
 	})
@@ -339,7 +342,8 @@ func (s *Server) youPaysInvoiceOf(ctx context.Context, person uuid.UUID, in youP
 	if name == "" {
 		name = "them"
 	}
-	t.title, t.note = clipRunes("Invoice "+x.Number+" from "+name, 200), clipRunes("Invoice "+x.Number, 80)
+	t.title = clipRunes("Invoice "+x.Number+" from "+name, 200)
+	t.note = clipRunes(t.title, 80)
 	return t, s.youPaysCollect(ctx, &t, noWallet, func() (string, string, bool, error) {
 		return s.youInvoiceAccount(ctx, business, x, issue)
 	})
@@ -481,11 +485,12 @@ func (s *Server) youPaysShareOf(ctx context.Context, person uuid.UUID, in youPay
 		return t, errPaysPaid
 	}
 	t.friend, t.amount = &friend, *card.AmountKobo
-	what := strings.TrimSpace(card.What)
-	if what == "" {
-		what = "a share"
+	// "Your share: the cake": the payer's own words for it.
+	t.title = "Your share"
+	if what := strings.TrimSpace(card.What); what != "" {
+		t.title = clipRunes("Your share: "+what, 200)
 	}
-	t.title, t.note = clipRunes("Share: "+what, 200), clipRunes("Share: "+what, 80)
+	t.note = clipRunes(t.title, 80)
 	// Their Taskiem wallet, else their bank account the bank named.
 	if !noWallet {
 		space, err := s.moneySpaceOf(ctx, friend)

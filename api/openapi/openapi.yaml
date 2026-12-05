@@ -58709,7 +58709,7 @@ components:
           enum: [order, invoice, share]
         title:
           type: string
-          description: '"Order MA-7KQ2 from Mama''s Kitchen", "Invoice INV-0012 from Mama''s Kitchen", "Share: The cake"'
+          description: '"Order MA-7KQ2 from Mama''s Kitchen", "Invoice INV-0012 from Mama''s Kitchen", "Your share: The cake" (also its purpose_note, with purpose other)'
         business_id:
           type: string
           format: uuid

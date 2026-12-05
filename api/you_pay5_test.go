@@ -221,6 +221,10 @@ func TestYouPayOrderAndInvoice(t *testing.T) {
 		!strings.Contains(pays(t, x)["title"].(string), "Mama's Kitchen") {
 		t.Fatalf("by bank: %v", x)
 	}
+	// What it is for, in its own words wherever it shows: never "Other".
+	if x["purpose"] != "other" || x["purpose_note"] != "Order "+ref+" from Mama's Kitchen" || pays(t, x)["title"] != x["purpose_note"] {
+		t.Fatalf("what it is for: %v %v", x["purpose_note"], pays(t, x)["title"])
+	}
 	if again := tolu.must(200, "POST", "/v1/me/payments", body, "Idempotency-Key", "p5-order-1")["payment"].(map[string]any); again["id"] != x["id"] {
 		t.Fatalf("the same key again: %v", again)
 	}
@@ -474,6 +478,9 @@ func TestYouPayShare(t *testing.T) {
 	x := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"share": map[string]any{"chat_id": chats[adaID][1], "message_id": adaShare}, "amount_kobo": 300000})["payment"].(map[string]any)
 	if x["route"] != "wallet" || x["amount_kobo"] != float64(300000) || pays(t, x)["kind"] != "share" || strings.Contains(stringOf(x), "0123456789") {
 		t.Fatalf("to Ada's wallet: %v", x)
+	}
+	if pays(t, x)["title"] != "Your share: The cake" || x["purpose_note"] != "Your share: The cake" {
+		t.Fatalf("what it is for: %v %v", x["purpose_note"], pays(t, x)["title"])
 	}
 	if p := w.pay(t, tolu, x["id"].(string)); p["status"] != "paid" || pays(t, p)["settled"] != true {
 		t.Fatalf("paid: %v", p)

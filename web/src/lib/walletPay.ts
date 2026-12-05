@@ -17,6 +17,12 @@ export type WalletPays =
   | { invoice: { chat_id: string; invoice_id: string } }
   | { share: { chat_id: string; message_id: string } | { group_id: string; message_id: string } };
 
+/** An order paid from the wallet: by its business's id and its reference;
+ * nothing without the business (a sheet that does not know it shows no
+ * wallet button). */
+export const orderWalletPays = (businessId: string | undefined, reference: string): WalletPays | undefined =>
+  businessId && reference ? { order: { business_id: businessId, reference } } : undefined;
+
 /** The button's words. */
 export const WALLET_PAY_WORDS = "Pay from my wallet";
 

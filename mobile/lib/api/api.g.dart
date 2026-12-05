@@ -16700,7 +16700,8 @@ class PaymentPays {
   /// of it), or the share card is marked paid.
   final bool settled;
   /// "Order MA-7KQ2 from Mama's Kitchen", "Invoice INV-0012 from Mama's
-  /// Kitchen", "Share: The cake"
+  /// Kitchen", "Your share: The cake" (also its purpose_note, with purpose
+  /// other)
   final String title;
 
   factory PaymentPays.fromJson(Map<String, dynamic> j) => PaymentPays(

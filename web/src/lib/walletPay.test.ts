@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, postOnce } from "../api";
 import { refusalTitle } from "./youMoney";
-import { keepWalletPay, showWalletPay, walletPayBody, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayRetry, walletPayTitle, WALLET_PAY_WORDS } from "./walletPay";
+import { keepWalletPay, orderWalletPays, showWalletPay, walletPayBody, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayRetry, walletPayTitle, WALLET_PAY_WORDS } from "./walletPay";
 import { threadWithLive } from "./peoplelive";
 import { groupThreadWithLive, type GroupMessage } from "./groups";
 import type { PeopleMessage } from "./people";
@@ -14,6 +14,13 @@ describe("Pay from my wallet (personal-money.md phase 5)", () => {
     expect(showWalletPay(undefined)).toBe(false);
     expect(showWalletPay(null)).toBe(false);
     expect(WALLET_PAY_WORDS).toBe("Pay from my wallet");
+  });
+
+  it("pays an order by its business's id: none without it (the shop sheet is given the chat's)", () => {
+    expect(orderWalletPays("b1", "MA-7KQ2")).toEqual({ order: { business_id: "b1", reference: "MA-7KQ2" } });
+    expect(orderWalletPays(undefined, "MA-7KQ2")).toBeUndefined();
+    expect(orderWalletPays("", "MA-7KQ2")).toBeUndefined();
+    expect(walletPayBody(orderWalletPays("b1", "MA-7KQ2") ?? { order: { business_id: "", reference: "" } }, 450_000)).toEqual({ order: { business_id: "b1", reference: "MA-7KQ2" }, amount_kobo: 450_000, from: "card" });
   });
 
   it("asks for exactly one thing, with the amount the person saw", () => {

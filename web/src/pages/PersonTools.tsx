@@ -30,7 +30,7 @@ import type { KeptTheirRun } from "../lib/theirRuns";
 import { ErrorBox, useLoad } from "../ui";
 import { AnswerView, useAnswer } from "./MadeToolSheet";
 import { WalletPay } from "./WalletPay";
-import { showWalletPay } from "../lib/walletPay";
+import { orderWalletPays, showWalletPay } from "../lib/walletPay";
 
 // The tools of a person's chat with a business (docs/spec/taskiem-for-
 // everyone.md §8.3): Their shop, Book, Your orders with them and Pay,
@@ -288,6 +288,7 @@ export function TheirRunCard({ chat, run, onOpen }: { chat: string; run: KeptThe
 export function ShopSheet({
   chat,
   business,
+  businessId,
   from,
   startItem,
   basket,
@@ -297,6 +298,9 @@ export function ShopSheet({
 }: {
   chat: string;
   business: string;
+  /** The business's id (the chat's): an order paid at ordering can then be
+   * paid from the person's wallet, where its pay link says so. */
+  businessId?: string;
   from?: DOMRect | null;
   /** A product card's item, put in the basket. */
   startItem?: string;
@@ -558,12 +562,12 @@ export function ShopSheet({
         </div>
       )}
       {step === "done" && placed && (
-        <div className="pc-done" data-testid="shop-done">
+        <div className="pc-done tk-form-body" data-testid="shop-done">
           <Done words="Order sent" />
           <p>
             Your order {placed.reference} is with {business}. It is in this chat, and they will answer here.
           </p>
-          {s?.payment === "at_order" && <PayButton chat={chat} order={{ ...placed, due_kobo: placed.total_kobo }} />}
+          {s?.payment === "at_order" && <PayButton chat={chat} order={{ ...placed, due_kobo: placed.total_kobo }} businessId={businessId} />}
           <button type="button" className="tk-btn soft" onClick={() => setShut(true)}>
             Back to the chat
           </button>
@@ -851,10 +855,11 @@ export function PayButton({
   const [wallet, setWallet] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
+  const pays = orderWalletPays(businessId, order.reference);
   const fromWallet =
-    businessId && showWalletPay({ pay_from_wallet: wallet ?? order.pay_from_wallet }) ? (
+    pays && showWalletPay({ pay_from_wallet: wallet ?? order.pay_from_wallet }) ? (
       <WalletPay
-        pays={{ order: { business_id: businessId, reference: order.reference } }}
+        pays={pays}
         amountKobo={order.due_kobo}
         what={order.reference}
         inline={inline}

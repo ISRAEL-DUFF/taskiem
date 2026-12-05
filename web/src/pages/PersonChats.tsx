@@ -1025,6 +1025,7 @@ export function PersonChatPage() {
         <ShopSheet
           chat={id}
           business={c.name}
+          businessId={c.business}
           basket={checkout}
           onClose={() => {
             setCheckout(undefined);

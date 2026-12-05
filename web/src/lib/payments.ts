@@ -86,7 +86,7 @@ export interface Payment {
 }
 
 /** What a payment from a person's wallet pays: an order ("Order MA-7KQ2
- * from Mama's Kitchen"), an invoice, or a share card ("Share: The cake");
+ * from Mama's Kitchen"), an invoice, or a share card ("Your share: The cake");
  * settled once its order or invoice counted it, or its card is marked. */
 export interface PaymentPays {
   kind: "order" | "invoice" | "share";
@@ -221,10 +221,14 @@ const PURPOSE: Record<PaymentPurpose, string> = {
   other: "Other",
 };
 
-/** What a payment is for, in words: "A delivery", "Other: generator fuel". */
+/** What a payment is for, in words: "A delivery", "Other: generator fuel";
+ * a payment from the wallet of an order, an invoice or a share card says
+ * what it pays ("Order MA-7KQ2 from Mama's Kitchen", "Your share: the
+ * cake"), never "Other". */
 export function purposeWords(
-  p: Pick<Payment, "purpose" | "purpose_note">,
+  p: Pick<Payment, "purpose" | "purpose_note"> & { pays?: Pick<PaymentPays, "title"> | null },
 ): string {
+  if (p.pays?.title) return p.pays.title;
   const w = PURPOSE[p.purpose] ?? "Other";
   return p.purpose_note ? `${w}: ${p.purpose_note}` : w;
 }
