@@ -76,6 +76,9 @@ func (s *Server) personAccountRoutes(r chi.Router) {
 // {in_business: true}, with the businesses' names.
 func (s *Server) deleteBlockers(w http.ResponseWriter, r *http.Request, person uuid.UUID) bool {
 	ctx := r.Context()
+	if s.walletBlocks(w, r, person) {
+		return true
+	}
 	ts, err := s.tenantsOf(ctx, person)
 	if err != nil {
 		s.fail(w, r, err)
@@ -118,6 +121,41 @@ func (s *Server) deleteBlockers(w http.ResponseWriter, r *http.Request, person u
 	writeJSON(w, http.StatusConflict, map[string]any{"in_business": true, "businesses": names,
 		"error": "You are part of a business on Taskiem. Ask its owner to remove you, then delete your account."})
 	return true
+}
+
+// walletBlocks answers 409 {wallet_money: true} and reports true while
+// the person's own Taskiem wallet holds money, or cannot say what it holds
+// (docs/spec/personal-money.md §4: the balance is withdrawn first; the
+// money log is kept as the law asks).
+func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uuid.UUID) bool {
+	ctx := r.Context()
+	space, err := s.moneySpaceOf(ctx, person)
+	if err != nil {
+		s.fail(w, r, err)
+		return true
+	}
+	if space == uuid.Nil {
+		return false
+	}
+	var open bool
+	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1)`, space).Scan(&open)
+	}); err != nil {
+		s.fail(w, r, err)
+		return true
+	}
+	if !open {
+		return false
+	}
+	switch n, ok := s.receiveBalance(ctx, space); {
+	case !ok:
+		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "error": "We could not see what your Taskiem wallet holds just now. Try again in a minute."})
+		return true
+	case n > 0:
+		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "error": "Your Taskiem wallet holds money. Withdraw it to your bank first, then delete your account."})
+		return true
+	}
+	return false
 }
 
 // deleteAccountStart is POST /v1/me/delete/start ({via?}): a code to the

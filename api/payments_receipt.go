@@ -48,6 +48,40 @@ type receiptView struct {
 	Reference string    `json:"reference"`
 	// Route: "Taskiem wallet" when it went wallet to wallet.
 	Route string `json:"route"`
+	// Token is a prepaid meter's token, once a purchase of electricity is
+	// paid, with the units it buys and the meter it loads on (masked): on
+	// the receipt, since light is often bought for someone else
+	// (bills-airtime.md, Settled with the founder).
+	Token string `json:"token,omitempty"`
+	Units string `json:"units,omitempty"`
+	Meter string `json:"meter,omitempty"`
+}
+
+// tokenGroups is a prepaid meter's token in groups of four, as it is
+// typed into the meter: "1234 5678 9012 3456 7890".
+func tokenGroups(token string) string {
+	var d []rune
+	for _, c := range token {
+		if c >= '0' && c <= '9' {
+			d = append(d, c)
+		}
+	}
+	if len(d) == 0 {
+		return strings.TrimSpace(token)
+	}
+	var b strings.Builder
+	for i, c := range d {
+		if i > 0 && i%4 == 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
+}
+
+// tokenHolderWords say what holding a receipt with a token means.
+func tokenHolderWords(meter string) string {
+	return "Anyone holding this receipt can load this token on meter " + meter + "."
 }
 
 // receiptOf is payment x's receipt, paid by business.
@@ -117,8 +151,10 @@ func (s *Server) receiptFromToken(tok string) (tenant, id uuid.UUID, ok bool) {
 }
 
 // paidReceiptTx reads payment id's receipt in tenant's scope; only a paid
-// payment has one.
-func paidReceiptTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner bool) (receiptView, payment, error) {
+// payment has one. A business's receipt is in its name; a person's money
+// space is named after them (money_space.go), so theirs is in theirs. A
+// paid purchase of electricity carries its token.
+func (s *Server) paidReceiptTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, owner bool) (receiptView, payment, error) {
 	x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1 AND (NOT personal OR $2)`, id, owner))
 	if err != nil {
 		return receiptView{}, x, err
@@ -130,7 +166,16 @@ func paidReceiptTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner bool) (re
 	if err := tx.QueryRow(ctx, `SELECT t.name FROM tenants t JOIN payments p ON p.tenant_id = t.id WHERE p.id = $1`, id).Scan(&business); err != nil {
 		return receiptView{}, x, err
 	}
-	return receiptOf(business, x), x, nil
+	rc := receiptOf(business, x)
+	if x.Bill != nil && x.Bill.Category == "electricity" && x.Bill.HasToken && s.Store.PII != nil {
+		if err := s.billOpenTx(ctx, tx, tenant, &x); err != nil {
+			return receiptView{}, x, err
+		}
+		if t := deref(x.Bill.Token); t != "" {
+			rc.Token, rc.Units, rc.Meter = t, deref(x.Bill.Units), x.Account
+		}
+	}
+	return rc, x, nil
 }
 
 // getPaymentReceipt is GET /v1/payments/{id}/receipt: the receipt, and
@@ -146,7 +191,7 @@ func (s *Server) getPaymentReceipt(w http.ResponseWriter, r *http.Request) {
 	var x payment
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		rc, x, err = paidReceiptTx(r.Context(), tx, id, isOwnerOf(p))
+		rc, x, err = s.paidReceiptTx(r.Context(), tx, p.TenantID, id, isOwnerOf(p))
 		return err
 	}); err != nil {
 		s.payFail(w, r, err)
@@ -171,7 +216,7 @@ func (s *Server) getPaymentReceiptPDF(w http.ResponseWriter, r *http.Request) {
 	var rc receiptView
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		rc, _, err = paidReceiptTx(r.Context(), tx, id, isOwnerOf(principalFrom(r.Context())))
+		rc, _, err = s.paidReceiptTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id, isOwnerOf(principalFrom(r.Context())))
 		return err
 	}); err != nil {
 		s.payFail(w, r, err)
@@ -195,7 +240,7 @@ func (s *Server) publicPayReceipt(w http.ResponseWriter, r *http.Request) {
 	var rc receiptView
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
-		rc, _, err = paidReceiptTx(r.Context(), tx, id, false)
+		rc, _, err = s.paidReceiptTx(r.Context(), tx, tenant, id, false)
 		return err
 	})
 	var pr payRefused
@@ -264,6 +309,22 @@ func renderPayReceipt(rc receiptView) ([]byte, error) {
 		d.TextRight(right, y, 10, row[1], true)
 		y += 18
 	}
+	if rc.Token != "" {
+		// The token, large, as it is typed into the meter, and what holding
+		// the receipt means.
+		y += 10
+		d.Text(left, y, 9, "Token", false)
+		if rc.Units != "" {
+			d.TextRight(right, y, 9, rc.Units, false)
+		}
+		y += 20
+		d.Text(left, y, 15, tokenGroups(rc.Token), true)
+		y += 18
+		for _, l := range d.Wrap(tokenHolderWords(rc.Meter), 9, false, width) {
+			d.Text(left, y, 9, l, false)
+			y += 12
+		}
+	}
 	y += 10
 	d.Line(left, y, right, y, 0.4)
 	y += 18
@@ -309,7 +370,7 @@ func (s *Server) sharePaymentReceipt(w http.ResponseWriter, r *http.Request) {
 	var x payment
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		rc, x, err = paidReceiptTx(ctx, tx, id, isOwnerOf(p))
+		rc, x, err = s.paidReceiptTx(ctx, tx, p.TenantID, id, isOwnerOf(p))
 		return err
 	}); err != nil {
 		s.payFail(w, r, err)

@@ -29,19 +29,36 @@ import (
 // typed or saved it, never checked by Taskiem, which moves no money; either
 // side marks it paid.
 
-// payoutAccount is a person's own bank account for being paid back.
+// payoutAccount is a person's own bank account for being paid back, and
+// "Your bank account" on You (docs/spec/personal-money.md §10.2), where
+// Withdraw sends their wallet's money.
 type payoutAccount struct {
 	Bank          string `json:"bank"`
 	AccountNumber string `json:"account_number"`
 	AccountName   string `json:"account_name"`
+	// BankCode is the bank's code in Taskiem wallet's list of banks
+	// (GET /v1/me/wallet/banks): given, the bank finds the account's name.
+	BankCode string `json:"bank_code,omitempty"`
+	// checked: the name is the bank's, found for this bank and number
+	// (sealed with it; never sent on a share card).
+	checked bool
+}
+
+// payoutSealed is what is sealed: the account and whether the bank named it.
+type payoutSealed struct {
+	payoutAccount
+	Checked bool `json:"checked"`
 }
 
 var nubanOnly = regexp.MustCompile(`^[0-9]{10}$`)
 
+var bankCodeOnly = regexp.MustCompile(`^[0-9A-Za-z]{3,6}$`)
+
 func (a *payoutAccount) check() error {
-	a.Bank, a.AccountName = strings.TrimSpace(a.Bank), strings.TrimSpace(a.AccountName)
+	a.Bank, a.AccountName, a.BankCode = strings.TrimSpace(a.Bank), strings.TrimSpace(a.AccountName), strings.TrimSpace(a.BankCode)
 	a.AccountNumber = strings.NewReplacer(" ", "", "-", "").Replace(a.AccountNumber)
-	if a.Bank == "" || len([]rune(a.Bank)) > 80 || a.AccountName == "" || len([]rune(a.AccountName)) > 120 || !nubanOnly.MatchString(a.AccountNumber) {
+	if a.Bank == "" || len([]rune(a.Bank)) > 80 || a.AccountName == "" || len([]rune(a.AccountName)) > 120 || !nubanOnly.MatchString(a.AccountNumber) ||
+		a.BankCode != "" && !bankCodeOnly.MatchString(a.BankCode) {
 		return customerSendErr{http.StatusBadRequest, "A bank account is the bank's name, a 10-digit account number and the name on the account."}
 	}
 	return nil
@@ -501,12 +518,27 @@ func (s *Server) payoutAccountTx(ctx context.Context, tx pgx.Tx, person uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	var a payoutAccount
-	return &a, json.Unmarshal(raw, &a)
+	var a payoutSealed
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, err
+	}
+	out := a.payoutAccount
+	out.checked = a.Checked && out.BankCode != ""
+	return &out, nil
+}
+
+// payoutWords say what Taskiem does with the account: withdrawals go to
+// it once the bank named it; otherwise only friends paying back use it.
+func payoutWords(a *payoutAccount) string {
+	if a != nil && a.checked {
+		return "The bank says this account is " + a.AccountName + "'s. Withdrawals from your Taskiem wallet go here, and friends can pay you back here."
+	}
+	return "Taskiem does not check this account and moves no money: friends pay you with their own bank app."
 }
 
 // getPayoutAccount is GET /v1/me/payout-account: the bank account the
-// person saved for being paid back ({account: null} without one).
+// person saved for being paid back and for withdrawals ({account: null}
+// without one), and whether the bank named it (checked).
 func (s *Server) getPayoutAccount(w http.ResponseWriter, r *http.Request) {
 	person, err := personOf(r)
 	if err != nil {
@@ -522,12 +554,16 @@ func (s *Server) getPayoutAccount(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"account": a, "checked": false,
-		"words": "Taskiem does not check this account and moves no money: friends pay you with their own bank app."})
+	writeJSON(w, http.StatusOK, map[string]any{"account": a, "checked": a != nil && a.checked, "words": payoutWords(a)})
 }
 
 // putPayoutAccount is PUT /v1/me/payout-account {bank, account_number,
-// account_name}: saved on the person's side, sealed under their key.
+// account_name, bank_code?}: saved on the person's side, sealed under
+// their key. With bank_code (from GET /v1/me/wallet/banks), the bank finds
+// the account's name, which is kept instead of the one typed (checked):
+// only such an account takes withdrawals (docs/spec/personal-money.md
+// §10.2). 400 when the bank finds no such account; 502 when it does not
+// answer. Where Taskiem cannot ask banks, it is kept as typed, unchecked.
 func (s *Server) putPayoutAccount(w http.ResponseWriter, r *http.Request) {
 	person, err := personOf(r)
 	if err != nil {
@@ -539,16 +575,37 @@ func (s *Server) putPayoutAccount(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	typed := strings.TrimSpace(in.AccountName)
+	if strings.TrimSpace(in.BankCode) != "" && typed == "" {
+		in.AccountName = "-" // the bank names it below
+	}
 	if err := in.check(); err != nil {
 		s.personFail(w, r, err)
 		return
+	}
+	if in.BankCode != "" {
+		name, err := s.bankNameOf(r.Context(), in.BankCode, in.AccountNumber)
+		switch {
+		case errors.Is(err, errNoBanks):
+			// Kept as typed: nobody here can ask the bank.
+			if typed == "" {
+				s.personFail(w, r, customerSendErr{http.StatusBadRequest, "Type the name on the account."})
+				return
+			}
+			in.AccountName = typed
+		case err != nil:
+			s.payFail(w, r, err)
+			return
+		default:
+			in.AccountName, in.checked = name, true
+		}
 	}
 	err = db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
 		key, err := s.keys().KeyTx(r.Context(), tx, person, true)
 		if err != nil {
 			return err
 		}
-		raw, _ := json.Marshal(in)
+		raw, _ := json.Marshal(payoutSealed{payoutAccount: in, Checked: in.checked})
 		sealed, err := peoplechats.Seal(key, person, "payout", raw)
 		if err != nil {
 			return err
@@ -561,8 +618,7 @@ func (s *Server) putPayoutAccount(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"account": in, "checked": false,
-		"words": "Taskiem does not check this account and moves no money: friends pay you with their own bank app."})
+	writeJSON(w, http.StatusOK, map[string]any{"account": in, "checked": in.checked, "words": payoutWords(&in)})
 }
 
 // deletePayoutAccount is DELETE /v1/me/payout-account.

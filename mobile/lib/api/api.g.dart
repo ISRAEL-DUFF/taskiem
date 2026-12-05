@@ -5695,26 +5695,32 @@ class DeliveryProgress {
       };
 }
 
-/// A person's own bank account for being paid back, as they typed it; never
-/// checked by Taskiem, which moves no money.
+/// A person's own bank account for being paid back, and Your bank account on
+/// You, where withdrawals from their wallet go. With bank_code (from GET
+/// /v1/me/wallet/banks), the bank names the account on saving and its name is
+/// kept instead of the one typed (account_name may then be left empty).
 class PayoutAccount {
-  const PayoutAccount({required this.accountName, required this.accountNumber, required this.bank});
+  const PayoutAccount({required this.accountName, required this.accountNumber, required this.bank, this.bankCode});
 
   final String accountName;
   /// Ten digits (spaces and dashes are taken out).
   final String accountNumber;
   final String bank;
+  /// The bank's code, from GET /v1/me/wallet/banks.
+  final String? bankCode;
 
   factory PayoutAccount.fromJson(Map<String, dynamic> j) => PayoutAccount(
         accountName: j['account_name'] as String,
         accountNumber: j['account_number'] as String,
         bank: j['bank'] as String,
+        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'account_name': accountName,
         'account_number': accountNumber,
         'bank': bank,
+        'bank_code': ?bankCode,
       };
 }
 
@@ -13016,7 +13022,8 @@ class PayoutAccountAnswer {
   const PayoutAccountAnswer({this.account, required this.checked, required this.words});
 
   final Object? account;
-  /// Always false, since Taskiem does not check the account.
+  /// The bank named the account (it was saved with a bank_code); only such an
+  /// account takes withdrawals.
   final bool checked;
   final String words;
 
@@ -16867,7 +16874,7 @@ class GetPaymentReceiptResponse {
 }
 
 class PayReceipt {
-  const PayReceipt({required this.account, required this.amountKobo, required this.bankName, required this.business, required this.for_, required this.paidAt, required this.payee, required this.reference, required this.route});
+  const PayReceipt({required this.account, required this.amountKobo, required this.bankName, required this.business, required this.for_, this.meter, required this.paidAt, required this.payee, required this.reference, required this.route, this.token, this.units});
 
   /// The account number masked (••6789)
   final String account;
@@ -16875,11 +16882,18 @@ class PayReceipt {
   final String bankName;
   final String business;
   final String for_;
+  /// The meter the token loads on
+  final String? meter;
   final DateTime paidAt;
   final String payee;
   final String reference;
   /// Bank transfer
   final String route;
+  /// A paid purchase of prepaid electricity: its token, also on the PDF with
+  /// the words that anyone holding the receipt can load it on that meter
+  final String? token;
+  /// What the token buys
+  final String? units;
 
   factory PayReceipt.fromJson(Map<String, dynamic> j) => PayReceipt(
         account: j['account'] as String,
@@ -16887,10 +16901,13 @@ class PayReceipt {
         bankName: j['bank_name'] as String,
         business: j['business'] as String,
         for_: j['for'] as String,
+        meter: j['meter'] == null ? null : j['meter'] as String,
         paidAt: DateTime.parse(j['paid_at'] as String),
         payee: j['payee'] as String,
         reference: j['reference'] as String,
         route: j['route'] as String,
+        token: j['token'] == null ? null : j['token'] as String,
+        units: j['units'] == null ? null : j['units'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -16899,10 +16916,13 @@ class PayReceipt {
         'bank_name': bankName,
         'business': business,
         'for': for_,
+        'meter': ?meter,
         'paid_at': paidAt.toUtc().toIso8601String(),
         'payee': payee,
         'reference': reference,
         'route': route,
+        'token': ?token,
+        'units': ?units,
       };
 }
 

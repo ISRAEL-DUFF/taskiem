@@ -33437,7 +33437,7 @@ paths:
       tags:
       - People
       summary: Your bank account for being paid back
-      description: 'The account you saved for share cards (`account: null` without one), as you typed it; Taskiem does not check it and moves no money (`checked: false`).'
+      description: 'The account you saved for share cards and withdrawals (`account: null` without one); `checked` when the bank named it (it was saved with a bank_code), which withdrawals from your wallet need.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -33456,7 +33456,7 @@ paths:
       tags:
       - People
       summary: Save your bank account for being paid back
-      description: Kept on your side, sealed under your key; used by share cards that name no other account. 400 for a missing bank or name, or an account number that is not 10 digits.
+      description: 'Kept on your side, sealed under your key; used by share cards that name no other account, and by withdrawals from your wallet once checked. With bank_code the bank finds the account''s name, kept instead of the one typed (`checked: true`); where Taskiem cannot ask banks it is kept as typed, unchecked. 400 for a missing bank or name, an account number that is not 10 digits, or `no_such_account` (the bank found none); 502 `provider` when the bank did not answer.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33491,6 +33491,399 @@ paths:
       responses:
         '204':
           description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/wallet:
+    get:
+      operationId: getYouWallet
+      tags:
+      - Account
+      summary: Your own Taskiem wallet
+      description: 'Money on You (docs/spec/personal-money.md): before the wallet is opened, `wallet: null` with what opening asks (`asks`: email and bvn) and why; once open, its balance now (`balance_kobo`, null with `balance_problem` when the bank did not say), its own account number to add money to, the bank and name on it, its tier and the tier''s limits (a new wallet is TIER_1: ₦50,000 a payment and a day). Also Your bank account (`withdraw_to`, where withdrawals go once the bank named it: `checked`) and the person''s own daily limit. From the person''s own session or a business session of theirs; only ever their own.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The wallet, or what opening it asks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouWallet'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: openYouWallet
+      tags:
+      - Account
+      summary: Open your own Taskiem wallet
+      description: 'Opens the person''s wallet with iswallet under Taskiem''s own client (owner type client_end_user, owner_ref person:<id>), in their names; the email and BVN are sent once and kept nowhere in Taskiem. Then its permanent account number, in the person''s name. 201 with the wallet. Refusals (`code`): 400 `email`, `bvn`, `not_opened` (the bank refused); 409 `phone_needed` (no verified phone), `wallet_open` (open already), `not_available` (Taskiem cannot open wallets here); 401 second_proof_required on a new device; 502 `provider` (asking again is safe). Asked again while the bank has not issued the number, it asks for the number again (200).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, bvn]
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+                bvn:
+                  type: string
+                  description: Eleven digits
+      responses:
+        '201':
+          description: Opened
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouWallet'
+        '200':
+          description: Its account number asked for again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouWallet'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/wallet/banks:
+    get:
+      operationId: youWalletBanks
+      tags:
+      - Account
+      summary: The banks Your bank account can be at
+      description: 'Each bank''s code and name, for PUT /v1/me/payout-account''s `bank_code` (the bank then names the account). 409 `not_available` where Taskiem has no wallets; 502 `provider`.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The banks
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [banks]
+                properties:
+                  banks:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/wallet/step-up/options:
+    post:
+      operationId: youStepUpOptions
+      tags:
+      - Account
+      summary: A passkey challenge to confirm a withdrawal on You
+      description: For the operation you.withdraw, bound to the person. 409 `no_passkey` without one.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The challenge
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/wallet/withdraw:
+    post:
+      operationId: youWithdraw
+      tags:
+      - Account
+      summary: Withdraw from your wallet to your bank account
+      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it). Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with neither, 403 step_up required with `methods` and `pin_limit_kobo`. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s: asking again with it answers the same one (200). Refusals (`code`): 400 `amount`, `pin_or_passkey`; 403 `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`; 409 `no_wallet`, `no_number`, `no_bank_account`, `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own); 401 second_proof_required on a new device.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                amount_kobo:
+                  type: integer
+                  format: int64
+                pin:
+                  type: string
+                  description: The person's PIN, typed in the app's own pad
+                totp:
+                  type: string
+                  description: Refused on You (400 pin_or_passkey)
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for you.withdraw
+      responses:
+        '201':
+          description: The withdrawal, started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouWithdrawal'
+        '200':
+          description: The same withdrawal, asked for again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouWithdrawal'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/transactions:
+    get:
+      operationId: youTransactions
+      tags:
+      - Account
+      summary: Your wallet's movements, newest first
+      description: 'As GET /v1/money/entries?movements=true (one row per movement, its latest status, filters, totals on the first page), of the person''s own money only. channel and matched are a business''s and are left out. 409 `no_wallet` before the wallet is opened.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum: [in, out]
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [settled, pending, failed, reversed]
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: movements
+        in: query
+        description: Always movements; accepted for the business's list's sake.
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The movements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  next: {type: string}
+                  totals:
+                    $ref: '#/components/schemas/MoneyTotals'
+                  channels:
+                    type: array
+                    items: {type: string}
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/transactions/{id}:
+    get:
+      operationId: youTransaction
+      tags:
+      - Account
+      summary: One movement of your wallet
+      description: As GET /v1/money/entries/{id}, of the person's own money; who paid in is theirs to see in full with reveal=true (audited).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The movement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry, revealed]
+                properties:
+                  revealed: {type: boolean}
+                  payer: {type: string}
+                  payer_account: {type: string}
+                  entry:
+                    type: object
+                    additionalProperties: true
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/statement:
+    get:
+      operationId: youStatement
+      tags:
+      - Account
+      summary: Your wallet's statement, PDF or CSV
+      description: As GET /v1/money/exports/log (format=pdf a statement, else a CSV), of the person's own money, in their name. Audited. 409 `no_wallet` before the wallet is opened.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [pdf, csv]
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: month
+        in: query
+        schema:
+          type: string
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum: [in, out]
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [settled, pending, failed, reversed]
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '200':
+          description: The statement (application/pdf) or the CSV
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/pay-limit:
+    get:
+      operationId: getYouPayLimit
+      tags:
+      - Account
+      summary: Your own daily limit
+      description: 'The most a day out of the person''s wallet they set themselves (`daily_limit_kobo`, null for none), and what left it today (Lagos''s day; withdrawals that failed are not counted).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouPayLimit'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putYouPayLimit
+      tags:
+      - Account
+      summary: Set your own daily limit
+      description: 'At least ₦1; null for none. It holds for withdrawals now, and for payments and bills from the wallet too. 409 `no_wallet` before the wallet is opened; 401 second_proof_required on a new device. Audited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [daily_limit_kobo]
+              properties:
+                daily_limit_kobo:
+                  type: [integer, 'null']
+                  format: int64
+      responses:
+        '200':
+          description: The limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YouPayLimit'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/storefront-orders:
@@ -56933,6 +57326,9 @@ components:
         paid_at: {type: string, format: date-time}
         reference: {type: string}
         route: {type: string, description: Bank transfer, Taskiem wallet, or Bill payment (a purchase of airtime, data, electricity or TV)}
+        token: {type: string, description: 'A paid purchase of prepaid electricity: its token, also on the PDF with the words that anyone holding the receipt can load it on that meter'}
+        units: {type: string, description: What the token buys, such as 45.2 kWh}
+        meter: {type: string, description: The meter the token loads on, masked (••5678)}
     PaymentBatch:
       type: object
       required: [id, title, kind, status, created_by, created_at, payments, total_kobo, count, paid_kobo, waiting, failed]
@@ -59069,17 +59465,107 @@ components:
       type: object
       additionalProperties: false
       required: [bank, account_number, account_name]
-      description: A person's own bank account for being paid back, as they typed it; never checked by Taskiem, which moves no money.
+      description: 'A person''s own bank account for being paid back, and Your bank account on You, where withdrawals from their wallet go. With bank_code (from GET /v1/me/wallet/banks), the bank names the account on saving and its name is kept instead of the one typed (account_name may then be left empty).'
       properties:
         bank:
           type: string
           maxLength: 80
+        bank_code:
+          type: string
+          description: The bank's code, from GET /v1/me/wallet/banks.
         account_number:
           type: string
           description: Ten digits (spaces and dashes are taken out).
         account_name:
           type: string
           maxLength: 120
+    YouWallet:
+      type: object
+      additionalProperties: false
+      required: [available, wallet, asks, why, withdraw_to, pay_limit_kobo]
+      properties:
+        available:
+          type: boolean
+          description: Taskiem can open wallets here now.
+        wallet:
+          oneOf:
+          - type: 'null'
+          - type: object
+            additionalProperties: false
+            required: [balance_kobo, account_number, bank_name, account_name, tier, limits, opened_at]
+            properties:
+              balance_kobo:
+                type: [integer, 'null']
+              balance_problem: {type: string}
+              account_number:
+                type: [string, 'null']
+                description: The wallet's own number to add money to; null while the bank has not issued it (account_problem says why).
+              bank_name: {type: string}
+              account_name: {type: string}
+              account_problem: {type: string}
+              tier:
+                type: string
+                description: iswallet's tier, such as TIER_1.
+              limits:
+                oneOf:
+                - type: 'null'
+                - type: object
+                  additionalProperties: false
+                  required: [payment_kobo, day_kobo, words]
+                  properties:
+                    payment_kobo: {type: integer}
+                    day_kobo: {type: integer}
+                    words: {type: string}
+              opened_at:
+                type: string
+                format: date-time
+        asks:
+          type: array
+          description: What opening asks for (email, bvn); empty once open.
+          items:
+            type: string
+            enum: [email, bvn]
+        why:
+          type: object
+          additionalProperties: {type: string}
+        withdraw_to:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/YouBankAccount'
+        pay_limit_kobo:
+          type: [integer, 'null']
+    YouBankAccount:
+      type: object
+      additionalProperties: false
+      required: [bank, bank_code, account_number, account_name, checked]
+      description: Your bank account, where withdrawals go; checked when the bank named it.
+      properties:
+        bank: {type: string}
+        bank_code: {type: string}
+        account_number: {type: string}
+        account_name: {type: string}
+        checked: {type: boolean}
+    YouWithdrawal:
+      type: object
+      additionalProperties: false
+      required: [run_id, request_id, created, amount_kobo, to]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        request_id: {type: string}
+        created: {type: boolean}
+        amount_kobo: {type: integer}
+        to:
+          $ref: '#/components/schemas/YouBankAccount'
+    YouPayLimit:
+      type: object
+      additionalProperties: false
+      required: [daily_limit_kobo, spent_today_kobo]
+      properties:
+        daily_limit_kobo:
+          type: [integer, 'null']
+        spent_today_kobo: {type: integer}
     PayoutAccountAnswer:
       type: object
       additionalProperties: false
@@ -59091,7 +59577,7 @@ components:
           - type: 'null'
         checked:
           type: boolean
-          description: Always false, since Taskiem does not check the account.
+          description: The bank named the account (it was saved with a bank_code); only such an account takes withdrawals.
         words:
           type: string
     PersonStanding:

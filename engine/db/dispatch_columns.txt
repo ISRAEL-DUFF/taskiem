@@ -1776,3 +1776,12 @@ product_stock.uses
 stock_items.id
 stock_items.count
 money_entries.label_id
+money_spaces.user_id
+money_spaces.tenant_id
+money_space_spends.user_id
+money_space_spends.amount_kobo
+money_space_spends.confirmed_with
+money_space_spends.run_id
+money_space_spends.at
+money_in_told.tenant_id
+money_in_told.key

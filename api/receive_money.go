@@ -422,20 +422,30 @@ func (s *Server) makeReceiveWallet(r *http.Request, c *connector.Connector, mode
 // issueBusinessNumber asks for the business's own number when it has none
 // yet, and records it, or iswallet's reason for not issuing it.
 func (s *Server) issueBusinessNumber(ctx context.Context, tenant uuid.UUID, c *connector.Connector, business string) error {
+	return s.issueAccountNumber(ctx, tenant, c, business, true)
+}
+
+// issueAccountNumber asks for the wallet's own number, in name, when it has
+// none yet, and records it, or iswallet's reason for not issuing it. With
+// keep, the number is kept findable for wallet to wallet (a business's; a
+// person's joins in phase 2 of docs/spec/personal-money.md).
+func (s *Server) issueAccountNumber(ctx context.Context, tenant uuid.UUID, c *connector.Connector, business string, keep bool) error {
 	var m *receiveMoney
 	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
 		m, err = loadReceiveMoney(ctx, tx, tenant)
 		return err
 	}); err != nil || m == nil || m.AccountNumber != nil {
-		if err == nil && m != nil {
+		if err == nil && m != nil && keep {
 			// Its number findable for wallet to wallet, if it is not yet.
 			s.keepWalletAccount(ctx, tenant)
 		}
 		return err
 	}
-	// Issued: its number findable for wallet to wallet (paying people H7).
-	defer s.keepWalletAccount(context.WithoutCancel(ctx), tenant)
+	if keep {
+		// Issued: its number findable for wallet to wallet (paying people H7).
+		defer s.keepWalletAccount(context.WithoutCancel(ctx), tenant)
+	}
 	name := business
 	if r := []rune(name); len(r) > 31 {
 		name = strings.TrimSpace(string(r[:31]))
