@@ -141,7 +141,7 @@ func (s *Server) transferLonger(ctx context.Context, tenant uuid.UUID, connectio
 	if s.Invoices == nil || s.Invoices.Rails == nil {
 		return false
 	}
-	rl, err := s.Invoices.Rails.Resolve(ctx, tenant, connection)
+	rl, err := invoicing.PayRail(ctx, s.Invoices.Rails, tenant, connection, "transfer")
 	return err == nil && rl.Transfer != nil && rl.Transfer.MaxMinutes > invoicing.AccountMinutes
 }
 
