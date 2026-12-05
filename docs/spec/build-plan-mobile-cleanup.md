@@ -1,6 +1,6 @@
 # Build plan: the phone app, cleaned up (fewer words, then the money screens)
 
-Status: **plan** (5 December 2026). Nothing here is built. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
+Status: **plan**, decisions answered (5 December 2026). Nothing here is built. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
 
 ## 1. What the review found
 
@@ -39,7 +39,7 @@ Not words, but found in the same review (§6):
 - Send looks disabled on the Wallet.
 - Some text is 11–12 px.
 
-## 2. The rules for words (agree these first, W0)
+## 2. The rules for words (approved, D1)
 
 1. **A label is a name, not a sentence.** 1–3 words, the word people already use in WhatsApp or a bank app: *Assets*, not *Things we have*; *Link requests*, not *Asks to link*.
 2. **One line under a row, at most ~6 words.** If it doesn't fit on a 360 px phone, cut it. Never let it end in "…".
@@ -48,10 +48,10 @@ Not words, but found in the same review (§6):
 5. **A button says the action:** *Pay ₦45,000*, *Withdraw*, *Share receipt*. No explanation under it.
 6. **An empty state is one line and one button:** *No chats yet* + *New chat*.
 7. **Errors say what to do:** *Wrong PIN. 2 tries left.* Not why the system did it.
-8. **Same thing, same word, everywhere** (the glossary, §3). Words the web shares (`words.g.dart`, `web/src/lib/things.ts`…) change on both, or the app keeps its own with a note: decision D2.
+8. **Same thing, same word, everywhere** (the glossary, §3). Words the web shares (`words.g.dart`, `web/src/lib/things.ts`…) change on both (D2).
 9. **Money words follow Nigerian banking:** Balance, Available, Send, Withdraw, Add money, Fee, Reference, Successful, Pending, Failed, Reversed.
 
-## 3. The glossary (proposed, for the founder to approve in W0)
+## 3. The glossary (approved as a start, D1)
 
 | Now | Proposed |
 | --- | --- |
@@ -89,7 +89,7 @@ Tests that find words are changed in the same PR, to the new words, never loosen
 | --- |
 | A script (`tools/` or the skill's `scripts/`) that lists every string a screen shows: file, line, words, characters, and the widget it is in (title, sub, callout, description, button). Output: a CSV in the scratchpad, and a summary in this doc |
 | From that list, the full glossary (§3) and a list of every string over the limits in §2, grouped by screen |
-| Founder approves the glossary and the rules (D1, D2) |
+| Founder looks over the full rename list (the rules and the starting glossary are approved, D1) |
 | Add the rules to `docs/spec/mobile-app-look.md` ("Words"), the table and "Do not use" in `mobile/CLAUDE.md`, and a step in the `mobile-screen` skill |
 | A guard, `test/words_test.dart`, in the way `calm_test` counts typed colours: the number of strings over the limits **may only go down**. Start at today's count (894). A new screen cannot add any |
 | Kit: `TkHelpLink` / `TkPageScreen(learnMore:)`, opening a help page or sheet for the long explanations moved off screens |
@@ -97,7 +97,7 @@ Tests that find words are changed in the same PR, to the new words, never loosen
 
 ### W1: the glossary, everywhere at once
 
-One PR that renames every glossary term in the app and its tests, so no screen says the old word beside a screen with the new one. No layout changes. If D2 says the web changes too, its strings change in the same PR (or a paired web PR merged together).
+One PR that renames every glossary term in the app, the web and both sets of tests (D2), so no screen says the old word beside a screen with the new one. Words generated for the app from the web (`tools/mobilegen` → `lib/chat/words.g.dart`) change at the web's source and are generated again. No layout changes.
 
 ### W2: the most-seen screens (chats, Today, wallet, paying)
 
@@ -124,7 +124,7 @@ Settings more (19, the Slack 260 and AI 213 paragraphs), You › account, privac
 | # | Task | Notes |
 | --- | --- | --- |
 | P1 | No money figure cut with "…" anywhere (Today's Needs you rows first); a test that looks for "₦…" cut | Look's rule already says so |
-| P2 | **The fee before paying.** Show the fee on Confirm whenever the payments account quotes one (`quotes_fee`, `fee_quote_kobo`). When it can't, show the provider's published fee (e.g. "Fee: ₦10–₦50") instead of "shows after paying" | Needs D3; may need a server field for the fee table |
+| P2 | **The fee before paying.** Show the fee on Confirm whenever the payments account quotes one (`quotes_fee`, `fee_quote_kobo`). When it can't, show a range from the provider's published prices (e.g. "Fee: ₦10–₦50"); the receipt shows the exact fee | D3. Server: each provider's fee table, and a fee range (lowest, highest) in the pay-from answer beside `quotes_fee`; web's Confirm the same (D2) |
 | P3 | **Amount entry:** Withdraw (and Send, Add money) with a large centred amount, thousands separators as you type (₦50,000), quick amounts (₦1,000 · ₦5,000 · ₦10,000 · All), Available under it; no empty half page | A kit part, `TkAmountField`, used by all three |
 | P4 | **PIN:** its own number pad with dots (as `pin_pad.dart` does for paying), on Set PIN and Change PIN too; no system keyboard, no paragraph | |
 | P5 | **Person info, as WhatsApp's:** a row of round actions under the name (Message, **Pay**, Search), then Media, links and docs, Mute, then Block and Report; the privacy paragraph → Learn more | Pay opens the existing Send money page for that person |
@@ -132,18 +132,17 @@ Settings more (19, the Slack 260 and AI 213 paragraphs), You › account, privac
 | P7 | **Money page, shorter:** Today's figure, In/Out, Recent, and a Go to list; the hour chart, sources bar and spending legend move to their own pages (Spending, Sources) | Follows "Simple pages": one figure on top |
 | P8 | **Lists load as you scroll** (Transactions, chats) instead of a Show more button, with the tests moved to scroll (`TkLoadMore`'s auto-loading; `mobile/CLAUDE.md` changes) | |
 | P9 | **No text under 12 px** (Ledger, legends, chart labels); `sizes_test` checks it | |
-| P10 | **Composer:** emoji inside the field, as WhatsApp's | Check with the founder (D4) |
 
-## 5. Decisions for the founder
+## 5. Decisions (answered by the founder, 5 December 2026)
 
-| # | Decision | Recommendation |
+| # | Question | Answer |
 | --- | --- | --- |
-| D1 | The rules in §2 and the glossary in §3 | Approve as written, then review the full list W0 makes |
-| D2 | The web shares many of these words. Change both, or let the app have its own? | Change both, so a business owner sees one name on the web and the phone |
-| D3 | When the payments account gives no fee before paying, what does Confirm say? | The published fee range, never "shows after paying" |
-| D4 | Composer: emoji button inside the field | Yes, as WhatsApp's |
-| D5 | Wallet services (airtime, data, TV, electricity), as OPay has | Out of this plan: product scope, not cleanup. Decide separately |
-| D6 | The app is English only (no translation files). Move strings into one place per area while cutting them? | Not now. Cut first; moving strings for translation is its own plan |
+| D1 | The rules in §2 and the glossary in §3 | **Approved as written.** W0 makes the full rename list from the inventory for the founder to look over |
+| D2 | The web shares many of these words. Change both, or let the app have its own? | **Change both.** W1 changes the web's strings (and its tests) in the same change, so a business owner sees one name on the web and on the phone |
+| D3 | When the payments account gives no fee before paying, what does Confirm say? | **A fee range** from the provider's published prices, kept on the server (e.g. "Fee: ₦10–₦50"); the exact fee shows on the receipt. Never "shows after paying" |
+| D4 | An emoji button inside the message field? | **No.** The grid button (Taskiem's tools) stays where it is, and a fourth button would crowd the field on a 360 px phone. Emoji come from the phone's keyboard. The composer is not changed by this plan |
+| D5 | Wallet services (airtime, data, TV, electricity), as OPay has | **Not in this plan.** A product decision with provider work, to be planned separately |
+| D6 | Move the app's strings into one place per area, ready for translation, while cutting them? | **Not now.** Cut first; translation is its own plan |
 
 ## 6. Order and size
 
@@ -151,7 +150,7 @@ Settings more (19, the Slack 260 and AI 213 paragraphs), You › account, privac
 2. **W1** (one PR, mostly tests): the glossary.
 3. **W2 + P1, P2, P3, P4, P6** (the screens people see most).
 4. **P5, P7, P9.**
-5. **W3**, then **W4**, with **P8, P10**.
+5. **W3**, then **W4**, with **P8**.
 
 Done when:
 - `words_test`'s count is at the target agreed in W0;
