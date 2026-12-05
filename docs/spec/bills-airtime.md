@@ -176,6 +176,19 @@ against the server.
   business yet"; `which_biller` and `which_product` are asked with their
   options and bought again.
 
+## Settled with the founder (5 December 2026)
+
+- **Staff buy within their limits only.** A purchase for a number, meter or
+  smartcard the business never bought for needs no owner's OK (a first
+  payment to a new bank account still does): airtime and bills go to a phone
+  or a meter, not to someone's bank account.
+- **"Token"** is the prepaid electricity number's name on every screen, as
+  people and discos say it. The web's plain-words list allows it for
+  electricity only.
+- **The token is on the receipt** (the PDF and its link), since light is often
+  bought for someone else; the receipt link says that anyone holding it can
+  load the token on that meter.
+
 ## 10. The request to iswallet
 
 A page for iswallet's team: every call, field, refusal and event of §4, why

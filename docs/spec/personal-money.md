@@ -1,6 +1,6 @@
 # Money on You: a person's own wallet, transactions, transfers, bills and Smartos
 
-Status: **plan, for the founder's review** (5 December 2026). Replaces the first
+Status: **plan, settled** (5 December 2026; the founder's answers in §10). Replaces the first
 draft of 4 December. The founder: "Everything we have implemented also applies
 to personal accounts, not just businesses", and "The You section also needs to
 show the same wallet and transaction pages, ability to transfer etc." A
@@ -205,15 +205,22 @@ wallet, as a business's (`taskiem_platform_route_event`).
 Each phase ends with its tests passing and CI green; 3 and 4 can run side by
 side once 2 is in.
 
-## 10. Decisions for the founder
+## 10. Settled with the founder (5 December 2026)
 
-1. **Paying a business and friends from the wallet.** Today a person pays a
-   business's order or invoice only by its pay link or a bank transfer, and a
-   friend's share by their own bank app (Taskiem moves no money between
-   people). With a wallet, both could be one tap: "Pay from my wallet"
-   (wallet to wallet, free, at once). Recommended: yes, as phase 5.
-2. **One "Your bank account"**: the account Withdraw sends to and the one
-   friends pay shares into (today's "Your bank account for shares") become
-   one. Recommended: yes.
-3. **Later, not now**: auto transfers, pay several people, spending by what
-   for. Recommended: after phase 5.
+1. **Paying a business and friends from the wallet: yes, both** (phase 5).
+   "Pay from my wallet" on a business's order and invoice, and on a friend's
+   share card: wallet to wallet where the other side has a Taskiem wallet,
+   otherwise a bank transfer to the friend's bank account. This changes
+   people-chatting.md decision 8 ("Taskiem moves no money") and
+   taskiem-for-everyone.md §15 ("only through pay links") once phase 5 is
+   built; the pay links and share cards stay for people without a wallet.
+2. **One "Your bank account"**: Withdraw sends there, and friends' shares are
+   paid there when the friend has no wallet. Today's "Your bank account for
+   shares" (`person_payout_accounts`) becomes it, its name now checked with the
+   bank.
+3. **Later, after phase 5**: automatic transfers, paying several people at
+   once, spending by what for.
+
+Settled at the same time, for bills ([bills-airtime.md](bills-airtime.md#settled-with-the-founder-5-december-2026)):
+staff buy within their limits only, the word is "token", and the token is on
+the receipt.
