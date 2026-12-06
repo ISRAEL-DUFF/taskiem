@@ -563,11 +563,11 @@ void main() {
       });
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [NotificationsCard(notify: n)])));
       expect(find.text('Notifications on this phone'), findsOneWidget);
-      expect(find.text('Show what the message says'), findsNothing);
+      expect(find.text('Show message text'), findsNothing);
       await t.runAsync(n.turnOn);
       await t.pump();
-      expect(find.text('Show what the message says'), findsOneWidget);
-      expect(find.text('What you hear about'), findsOneWidget);
+      expect(find.text('Show message text'), findsOneWidget);
+      expect(find.text('Notify me about'), findsOneWidget);
       for (final k in pushKinds) {
         expect(find.text(kindWords[k]!.$1), findsOneWidget);
       }

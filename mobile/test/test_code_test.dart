@@ -118,7 +118,7 @@ void main() {
       await settle(t);
       await typeIn(t, find.byKey(const ValueKey('new-phone')), '0803 123 9999');
       await press(t, find.text('Send a code').last);
-      await press(t, find.text('Yes, send a code').last);
+      await press(t, find.text('Yes, send code').last);
       expect(find.text('Test mode: your code for your new number is 111222'), findsOneWidget);
       expect(find.text('Test mode: your code for your old number is 333444'), findsOneWidget);
       expect(find.text('Use SMS instead'), findsNothing);
@@ -141,7 +141,7 @@ void main() {
     await settle(t);
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '0803 123 9999');
     await press(t, find.text('Send a code').last);
-    await press(t, find.text('Yes, send a code').last);
+    await press(t, find.text('Yes, send code').last);
     expect(find.text('$_chatWords The code for your old number is there too.'), findsOneWidget);
     expect(find.byType(TestCodeCallout), findsNothing);
     await snap(t, 'code-change-chat-light');
@@ -184,7 +184,7 @@ void main() {
       api.routes['POST /v1/me/delete/start'] = (_) => answer({'sent_via': 'test', 'test_code': '717273', 'expires_in': 600}, 202);
       await t.pumpWidget(TaskiemApp(mode: mode, home: DeleteAccountScreen(auth: api.auth())));
       await settle(t);
-      await press(t, find.textContaining('Send a code to').last);
+      await press(t, find.text('Send code').last);
       expect(find.text('Test mode: your code is 717273'), findsOneWidget);
       expect(find.textContaining('Test mode: nothing sent to'), findsOneWidget);
       expect(find.text('Use SMS instead'), findsNothing);

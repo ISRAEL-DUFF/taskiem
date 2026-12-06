@@ -187,13 +187,13 @@ export function ChatPush() {
                 <label className="switch-line">
                   <input
                     type="checkbox"
-                    aria-label="Show what the message says"
+                    aria-label="Show message text"
                     checked={mine.preview}
                     disabled={act.busy}
                     onChange={(e) => showWords(e.target.checked)}
                     data-testid="chat-push-preview"
                   />
-                  <span>Show what the message says</span>
+                  <span>Show message text</span>
                 </label>
               )}
               {on && mine && !mine.preview && (

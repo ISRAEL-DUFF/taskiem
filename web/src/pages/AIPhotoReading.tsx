@@ -45,7 +45,7 @@ export function AIPhotoReadingSwitch() {
           }}
           data-testid="ai-photo-reading"
         />{" "}
-        Read handwriting with AI
+        AI photo reading
       </label>
       <p className="hint">
         When the phone or browser cannot read a photo of account details, such as handwriting, it may be sent to Taskiem's AI to read. The photo is not kept, and its words go back only to whoever asked. Each photo read this way uses some of this month's AI allowance.

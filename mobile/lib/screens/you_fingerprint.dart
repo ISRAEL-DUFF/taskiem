@@ -30,7 +30,6 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
 import 'test_code.dart';
 import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
@@ -38,10 +37,8 @@ import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
 /// The PIN's length, as the PIN screen's (you_pin.dart).
 const payPinLength = pinDigits;
 
-/// What it is for, behind the page's (i).
-const fingerprintUses = 'Pay with this phone’s fingerprint or face, without your passkey or PIN: up to ₦500,000 a payment and ₦1,000,000 a day. '
-    'A list of payments, an account changed since it was last paid, and anything waiting for the owner’s OK still take your passkey. '
-    'The key stays in this phone’s secure chip and never leaves it.';
+/// What it is for, under the page's ⋮ (About), the rest on Learn more.
+const fingerprintUses = 'Pay small amounts with this phone’s fingerprint or face.';
 
 String _say(Object e) => switch (e) {
   ApiError() => e.message,
@@ -177,7 +174,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
       TkCallout(
         leading: TkSquare('fingerprint', color: look.lime),
         title: 'Up to ${naira(me?.oneKobo ?? 50000000)} a payment',
-        sub: '${naira(me?.dayKobo ?? 100000000)} a day, on this phone only, after its fingerprint or face check. Bigger payments and lists still take your passkey.',
+        sub: '${naira(me?.dayKobo ?? 100000000)} a day, this phone only. Bigger ones take your passkey.',
         subLines: 4,
         color: look.lime,
       ),
@@ -185,7 +182,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
         TkCallout(
           leading: TkSquare('b-key', color: look.violet),
           title: 'Set your PIN first',
-          sub: 'Turning it on is confirmed with your 4-digit PIN or a code to your phone.',
+          sub: 'Your PIN or a phone code confirms it.',
           subLines: 4,
           color: look.violet,
         ),
@@ -202,7 +199,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
       ],
       if (_way == 'pin')
         TkFormGroup(
-          title: 'Confirm it is you',
+          title: 'Confirm',
           children: [
             TkKitField(
               label: 'Your PIN',
@@ -214,18 +211,18 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
       if (_way == 'code' && _sent && _testCode != null) TestCodeCallout(code: _testCode!, onFill: _busy ? null : () => setState(() => _code.text = _testCode!)),
       if (_way == 'code')
         TkFormGroup(
-          title: 'Confirm it is you',
+          title: 'Confirm',
           children: [
             if (_sent)
               TkKitField(
-                label: 'The code sent to your phone',
+                label: 'Code sent',
                 hint: testModeVia(_sentVia) ? '${sentToWords(_sentVia, 'your phone')}. It works for 10 minutes.' : null,
                 field: false,
                 child: CodeBoxes(key: const ValueKey('fingerprint-code'), controller: _code),
               )
             else
               TkKitField(
-                label: 'A code to your phone',
+                label: 'Code by phone',
                 hint: 'By WhatsApp, or by SMS. It works for 10 minutes.',
                 field: false,
                 child: Align(
@@ -237,8 +234,8 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
         ),
       if (_way == 'totp')
         TkFormGroup(
-          title: 'Confirm it is you',
-          children: [TkKitField(label: 'A code from your authenticator app', child: TkTextBox(key: const ValueKey('fingerprint-totp'), controller: _totp, digits: 6))],
+          title: 'Confirm',
+          children: [TkKitField(label: 'Authenticator code', child: TkTextBox(key: const ValueKey('fingerprint-totp'), controller: _totp, digits: 6))],
         ),
       if (_error != null)
         Semantics(
@@ -354,7 +351,6 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
-    final t = TkTheme.tokens(context);
     final me = _me;
     final here = _here;
     final List<Widget> body;
@@ -380,7 +376,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
           inset: 56,
           children: [
             TkListRow(
-              title: 'Pay with my fingerprint',
+              title: 'Fingerprint paying',
               titleLines: 2,
               sub: here != null ? 'On · up to ${naira(me.oneKobo)} a payment' : (_can ? 'Off' : 'Set up a fingerprint or face on this phone first'),
               icon: 'fingerprint',
@@ -403,7 +399,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
           title: 'Your phones',
           inset: 56,
           children: [
-            if (phones.isEmpty) const TkListRow(title: 'None yet', sub: 'Turn it on above, on each phone you pay from', icon: 'b-device', chevron: false),
+            if (phones.isEmpty) const TkListRow(title: 'None yet', sub: 'Turn it on on each phone', icon: 'b-device', chevron: false),
             for (final d in phones)
               TkListRow(
                 title: d.name,
@@ -420,9 +416,15 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
               ),
           ],
         ),
-        Text(
-          'A list of payments, an account changed since it was last paid, and anything waiting for the owner’s OK still take your passkey.',
-          style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TkLearnMoreLink(
+            const TkLearnMore(
+              title: 'What still needs your passkey',
+              paragraphs: ['A list of payments, an account changed since it was last paid, and anything waiting for the owner’s OK still take your passkey.'],
+            ),
+            label: 'What still needs a passkey',
+          ),
         ),
       ];
     }
@@ -431,6 +433,14 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
       titleSize: 30,
       backLabel: widget.backLabel,
       description: fingerprintUses,
+      learnMore: const TkLearnMore(
+        title: 'Paying by fingerprint',
+        paragraphs: [
+          'Pay with this phone’s fingerprint or face, without your passkey or PIN, up to the limits on this page.',
+          'A list of payments, an account changed since it was last paid, and anything waiting for the owner’s OK still take your passkey.',
+          'The key stays in this phone’s secure chip and never leaves it.',
+        ],
+      ),
       onRefresh: _load,
       children: body,
     );

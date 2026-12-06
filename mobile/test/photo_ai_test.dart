@@ -257,17 +257,18 @@ void main() {
   }
 
   for (final mode in [TkMode.light, TkMode.dark]) {
-    testWidgets('the setting: an owner turns Read handwriting with AI on, beside chat tools (${mode.name})', (t) async {
+    testWidgets('the setting: an owner turns AI photo reading on, beside chat tools (${mode.name})', (t) async {
       final s = await settings(t, roles: ['owner'], perms: ['member.manage', 'money.pay'], mode: mode);
-      final row = find.text('Read handwriting with AI');
+      final row = find.text('AI photo reading');
       expect(row, findsOneWidget);
       expect(find.text('Chat tools'), findsOneWidget);
       expect(find.text('Photos this phone cannot read'), findsOneWidget);
-      expect(find.textContaining('The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance.'), findsOneWidget);
+      expect(find.text('The photo is not kept. It uses this month’s AI allowance.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Learn more: Reading photos with AI'), findsOneWidget, reason: 'who sees its words, on Learn more');
       await t.ensureVisible(row);
       await t.pump();
       await snap(t, 'ai-setting-owner-${mode.name}');
-      await t.tap(find.bySemanticsLabel('Read handwriting with AI').last);
+      await t.tap(find.bySemanticsLabel('AI photo reading').last);
       await settle(t);
       expect(s.puts.single.$1, 'PUT /v1/settings/ai-photo-reading');
       expect(s.puts.single.$2, {'ai_photo_reading': true});
@@ -279,22 +280,22 @@ void main() {
 
   testWidgets('the setting: anyone else sees it and cannot change it; not shown where it cannot be done', (t) async {
     final s = await settings(t, roles: ['staff'], perms: ['money.pay'], on: true);
-    expect(find.text('Read handwriting with AI'), findsOneWidget);
+    expect(find.text('AI photo reading'), findsOneWidget);
     expect(find.text('Only an owner can change this'), findsOneWidget);
     // The chat tools are not theirs: its heading comes with this row.
     expect(find.text('Chat tools'), findsNothing);
     expect(find.text('For everyone here'), findsOneWidget);
-    await t.ensureVisible(find.text('Read handwriting with AI'));
+    await t.ensureVisible(find.text('AI photo reading'));
     await t.pump();
     await snap(t, 'ai-setting-staff');
-    await t.tap(find.text('Read handwriting with AI'));
+    await t.tap(find.text('AI photo reading'));
     await settle(t);
     expect(s.puts, isEmpty);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
 
     await settings(t, roles: ['owner'], perms: ['member.manage'], available: false);
-    expect(find.text('Read handwriting with AI'), findsNothing);
+    expect(find.text('AI photo reading'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });
@@ -374,7 +375,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('No account number in that photo. Type it in. Handwriting? You can turn on Read handwriting with AI in Settings.'), findsOneWidget);
+    expect(find.text('No account number in that photo. Type it in. Handwriting? Turn on AI photo reading in Settings.'), findsOneWidget);
     expect(find.text('Read it with AI'), findsNothing);
     expect(api.uploads(), isEmpty);
     await t.pumpWidget(const SizedBox());

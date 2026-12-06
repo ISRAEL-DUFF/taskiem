@@ -253,7 +253,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
                       onChanged: notify.busy ? null : (v) => v ? notify.turnOn() : notify.turnOff(),
                     ),
                     TkListRow(
-                      title: 'What you hear about',
+                      title: 'Notify me about',
                       icon: 'b-bell',
                       square: TkLook.of(context).orange,
                       onTap: () => tkPush<void>(
@@ -397,7 +397,7 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
             ],
           ),
           TkSection(
-            title: 'Who has your number',
+            title: 'Has your number',
             inset: 68,
             children: [
               if (p.businesses.isEmpty)
@@ -631,7 +631,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                   inset: 56,
                   children: [
                     if (_hasPhone)
-                      TkListRow(title: _busy ? 'Sending…' : 'Send a code to ${showPhone(phone)}', icon: 'b-phone', square: look.teal, onTap: _busy ? null : _sendCode),
+                      TkListRow(title: _busy ? 'Sending…' : 'Send code', sub: showPhone(phone), icon: 'b-phone', square: look.teal, onTap: _busy ? null : _sendCode),
                     TkListRow(title: 'Use my passkey', icon: 'b-key', square: look.lime, onTap: _busy ? null : _withPasskey),
                     TkListRow(title: 'Use my password', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Proof.password)),
                   ],
