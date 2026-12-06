@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/understanding"
@@ -49,8 +50,10 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 		return nil
 	}
 	actions := s.chatActionsFor(ctx, c)
+	school := s.chatAreas(ctx, c).On(areas.Schools)
 	says := func(t string) bool {
-		return len(engineSaid(understanding.Read(understanding.SpokenNumbers(t), understanding.Options{}), actions)) > 0
+		t = understanding.SpokenNumbers(t)
+		return len(engineSaid(understanding.Read(t, understanding.Options{}), actions)) > 0 || school && voiceSchoolSays(t)
 	}
 	var pieces, seps []string
 	last := 0
@@ -129,8 +132,12 @@ type VoiceAnswer struct {
 	Figure string   `json:"figure,omitempty"`
 	Lines  []string `json:"lines,omitempty"`
 	// See is the page the answer is from: money, stock, orders, owing,
-	// bookings, riders, bills, invoices.
+	// bookings, riders, bills, invoices, school_debtors, school_student,
+	// school_payments, school_results.
 	See string `json:"see,omitempty"`
+	// SeeQuery is what to open the page on, as a query string ("class=<id>",
+	// "id=<student>", "tab=to_check"); "" for the page as it opens.
+	SeeQuery string `json:"see_query,omitempty"`
 }
 
 // voiceSee is the page each question's answer is from.
@@ -138,7 +145,9 @@ var voiceSee = map[string]string{
 	"sales.today": "money", "sales.week": "money", "money.week": "money", "money.invoices": "invoices",
 	"stock.low": "stock", "stock.one": "stock", "orders.open": "orders", "orders.one": "orders",
 	"owe.list": "owing", "bookings.today": "bookings", "riders.list": "riders", "riders.today": "riders",
-	"buying.bills": "bills",
+	"buying.bills":   "bills",
+	"school.debtors": "school_debtors", "school.balance": "school_student", "school.today": "school_payments",
+	"school.results.check": "school_results", "school.results.publish": "school_results", "school.results.how": "school_results",
 }
 
 var voiceFigure = regexp.MustCompile(`₦\s?\d[\d,]*(?:\.\d{1,2})?`)
@@ -179,6 +188,9 @@ func (s *Server) voiceAnswerTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 		return err
 	}
 	keep := map[string]any{"figure": a.Figure, "see": a.See}
+	if a.SeeQuery != "" {
+		keep["see_query"] = a.SeeQuery
+	}
 	if len(a.Lines) > 0 {
 		env, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", strings.Join(a.Lines, "\n"))
 		if err != nil {
@@ -200,6 +212,7 @@ func (s *Server) openAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v 
 	a := &VoiceAnswer{}
 	a.Figure, _ = raw["figure"].(string)
 	a.See, _ = raw["see"].(string)
+	a.SeeQuery, _ = raw["see_query"].(string)
 	if env, ok := raw["lines"].(map[string]any); ok {
 		w, err := s.Store.PII.OpenTx(ctx, tx, tenant, env)
 		if err != nil && !isErased(err) {
@@ -315,6 +328,12 @@ const voicePromptMax = 600
 func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string {
 	products, people := s.voiceNamesFor(ctx, tenant, user, false)
 	var b strings.Builder
+	// A school's own words first: its assessments, classes, subjects and
+	// fees, never a student's or guardian's name (part A's
+	// schoolSpeechHints, schools_readings.go).
+	if s.voiceSchoolOn(ctx, tenant, user) {
+		b.WriteString(strings.TrimSuffix(s.schoolSpeechHints(ctx, tenant), "."))
+	}
 	for _, n := range append(products, people...) {
 		if b.Len()+len(n)+2 > voicePromptMax {
 			break
@@ -341,7 +360,15 @@ func (s *Server) voiceNames(w http.ResponseWriter, r *http.Request) {
 		ProductsCount int      `json:"products_count"`
 		People        []string `json:"people"`
 		PeopleCount   int      `json:"people_count"`
+		// A school's own words, and that its students' and guardians'
+		// names are never sent (chat_school_words.go).
+		SchoolWords       *[]string `json:"school_words,omitempty"`
+		StudentsNeverSent bool      `json:"students_never_sent,omitempty"`
 	}{Products: products[:min(len(products), 60)], ProductsCount: len(products), People: people[:min(len(people), 60)], PeopleCount: len(people)}
+	if sw := s.voiceSchoolWords(r.Context(), p.TenantID, p.UserID); sw != nil {
+		sw = sw[:min(len(sw), 60)]
+		out.SchoolWords, out.StudentsNeverSent = &sw, true
+	}
 	if out.Products == nil {
 		out.Products = []string{}
 	}

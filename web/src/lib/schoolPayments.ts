@@ -50,7 +50,12 @@ export interface Posting {
   decision_reason?: string;
   result?: PostingResult;
   yours?: boolean;
+  /** Who approves it, when the school names one (voice.md §29). */
+  approver?: string;
 }
+
+/** Who a pending posting waits for: "Mrs Bello approves it", or "a second person approves it". */
+export const approverWords = (p: Pick<Posting, "approver">) => `${p.approver || "a second person"} approves it`;
 
 /** A receipt (GET /v1/schools/receipts). */
 export interface Receipt {

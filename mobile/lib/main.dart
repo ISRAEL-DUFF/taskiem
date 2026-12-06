@@ -885,7 +885,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     tabChats => 'chats',
     tabWallet => 'wallet',
     tabToday => 'today',
-    _ => _school ? 'school' : 'orders',
+    _ => _school || widget.auth.teacherOnly ? 'school' : 'orders',
   };
 
   /// A quiet line's action (§5 step 4): Undo undoes, asked first; Pay

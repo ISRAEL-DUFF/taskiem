@@ -38,9 +38,12 @@ Future<void> shareCsv(BuildContext context, Auth auth, String path, String name)
 // --- Debtors ---
 
 class DebtorsPage extends StatefulWidget {
-  const DebtorsPage({super.key, required this.auth, this.bucket});
+  const DebtorsPage({super.key, required this.auth, this.bucket, this.klass = ''});
   final Auth auth;
   final String? bucket;
+
+  /// Opened on one class (a voice answer's `class=` id).
+  final String klass;
 
   @override
   State<DebtorsPage> createState() => _DebtorsPageState();
@@ -49,7 +52,7 @@ class DebtorsPage extends StatefulWidget {
 class _DebtorsPageState extends State<DebtorsPage> {
   late String? _bucket = widget.bucket;
   String _has = '';
-  String _class = '';
+  late String _class = widget.klass;
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   final _chosen = <String>{};

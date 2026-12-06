@@ -21,6 +21,7 @@ import {
   voiceUndoBody,
   voiceUndoWords,
   withVoiceLines,
+  voiceWhere,
   type VoiceCommand,
   type VoiceLine,
   type VoiceList,
@@ -28,6 +29,7 @@ import {
 } from "./lib/voice";
 import { VOICE_WAITING_MAX, VoiceQueue, type VoiceHere, type VoiceJob } from "./lib/voiceQueue";
 import { browserVoiceStore } from "./lib/voiceStore";
+import { setReadingHere } from "./readingParts";
 import { useConfirm } from "./pages/ConfirmSheet";
 import { useVoiceNote, type VoiceNote } from "./pages/VoiceNote";
 import { Modal, errorText } from "./ui";
@@ -176,6 +178,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const here: VoiceHere | null = inBusiness && user && tenant ? { tenant_id: tenant, user_id: user } : null;
     hooks.here = () => here;
+    // Scores read aloud wait for the same person in the same business.
+    setReadingHere(here);
     hooks.onRead = (cs) => {
       addLines(voiceLinesFor(cs, Date.now()));
       setHeard((n) => n + 1);
@@ -187,6 +191,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     if (queue.reading > 0) void queue.follow();
     return () => {
       hooks.here = () => null;
+      setReadingHere(null);
       hooks.onRead = () => undefined;
       hooks.onRefused = () => undefined;
       hooks.onOther = () => undefined;
@@ -258,7 +263,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const note = useVoiceNote(
     (file, _send, secs) => {
       void _send;
-      if (!queue.add(file, `web ${where.current}`, secs, file.name))
+      if (!queue.add(file, voiceWhere(where.current), secs, file.name))
         errorLine("full", `Connect first: ${VOICE_WAITING_MAX} recordings are waiting`);
     },
     (e) => errorLine("microphone", errorText(e)),

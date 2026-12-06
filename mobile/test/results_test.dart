@@ -206,7 +206,9 @@ void main() {
     expect(find.textContaining('Mathematics'), findsWidgets);
     expect(find.text('No scores yet'), findsNothing, reason: 'each student shows their Mathematics scores');
     expect(find.textContaining('CA1 8'), findsWidgets);
-    expect(find.text('Upload again'), findsOneWidget);
+    // Read the scores beside the sheet's links (voice.md §29, drawing 5).
+    expect(find.text('Read the scores'), findsOneWidget);
+    expect(find.text('Upload a sheet'), findsOneWidget);
     expect(find.text('What stands out'), findsNothing);
   });
 
@@ -214,7 +216,8 @@ void main() {
     await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c8', title: 'SS 1 Science'), perms: const [], teaches: true);
     expect(find.textContaining('You aren’t named'), findsNothing);
     expect(find.textContaining('CA1 8'), findsWidgets);
-    expect(find.text('Upload again'), findsNothing);
+    expect(find.text('Upload a sheet'), findsNothing);
+    expect(find.text('Read the scores'), findsNothing, reason: 'sheets closed: nothing to read');
     expect(find.text('Download template'), findsNothing);
   });
 

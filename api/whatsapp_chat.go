@@ -321,6 +321,10 @@ type chatData struct {
 	// Debt is a notebook debt or a customer's payment being recorded
 	// (chat_debtors.go).
 	Debt *chatDebt `json:"debt,omitempty"`
+	// School is a school word waiting: a pick among students, how a fees
+	// payment was made, or a reminder or payment read back
+	// (chat_school_words.go).
+	School *chatSchool `json:"school,omitempty"`
 	// Direct is when a lone "..." was sent: the next message goes to the
 	// linked businesses it mentions (chat_direct.go).
 	Direct *time.Time `json:"direct,omitempty"`
@@ -909,6 +913,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 		return c.say(ctx, s, c.t("wa.cancelled"))
+	}
+	// The school's words: who owes, a student's balance, today's
+	// collections, reminders, cash for school fees and the head's results
+	// words, and what one of them waits for (chat_school_words.go).
+	if done, err := s.waSchoolWords(ctx, c, text, cmd); done || err != nil {
+		return err
 	}
 	// An offer's Link button (chat_links.go), whatever else the
 	// conversation is in the middle of. Accept, Decline and Block on a

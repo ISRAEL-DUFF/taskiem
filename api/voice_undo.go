@@ -27,11 +27,12 @@ import (
 )
 
 // voiceUndoKinds are the records a voice command's Undo puts back.
-var voiceUndoKinds = map[string]bool{"sale": true, "money": true, "debt": true, "debt_payment": true, "stock": true, "invoice": true}
+var voiceUndoKinds = map[string]bool{"sale": true, "money": true, "debt": true, "debt_payment": true, "stock": true, "invoice": true,
+	"school_payment": true}
 
 // voiceUndoPerm is the right to undo each kind: the one that makes it.
 var voiceUndoPerm = map[string]string{"sale": PermTableEdit, "stock": PermTableEdit, "money": PermInvoiceManage, "debt": PermInvoiceManage,
-	"debt_payment": PermInvoiceManage, "invoice": PermInvoiceManage}
+	"debt_payment": PermInvoiceManage, "invoice": PermInvoiceManage, "school_payment": PermSchoolManage}
 
 // voiceUndoStates are the states a command's record is undone from: made
 // (recorded, sent), or an invoice made and held, or not sent.
@@ -80,6 +81,9 @@ func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	case "stock":
 		done, err := stock.MovementUndoneTx(ctx, tx, tenant, id)
 		return !done, err
+	case "school_payment":
+		// Only while it waits for its second person (chat_school_words.go).
+		return schoolPaymentUndoable(ctx, tx, tenant, id)
 	}
 	return false, nil
 }
@@ -171,6 +175,8 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 		return err
 	case "stock":
 		return stock.UndoMovementTx(ctx, tx, tenant, id, by, why)
+	case "school_payment":
+		return schoolPaymentWithdrawTx(ctx, tx, tenant, id, by)
 	}
 	return fmt.Errorf("%w: nothing it made can be undone", errConflict)
 }

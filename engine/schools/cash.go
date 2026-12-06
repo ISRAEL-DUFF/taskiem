@@ -137,6 +137,9 @@ type Posting struct {
 	// Yours: the caller asked for it, so they cannot decide it (set by the
 	// API for the inbox).
 	Yours bool `json:"yours,omitempty"`
+	// Approver is the one person who can decide it, by name, when only one
+	// can (set by the API for the inbox); "" otherwise.
+	Approver string `json:"approver,omitempty"`
 	// Created is true when PostPayment made this posting in the call that
 	// returned it, false for the same key answered again.
 	Created bool `json:"-"`

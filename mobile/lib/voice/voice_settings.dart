@@ -23,6 +23,7 @@ import '../kit/page.dart';
 import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import 'voice_queue.dart' show voiceSettingsSaved;
 
@@ -309,6 +310,8 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
 
   Widget _names(List<String> names, int count) => TkPills(words: names, more: count - names.length);
 
+  List<Widget> _school(Map<String, dynamic> n, List<String> words, List<String> products, List<String> people) => _schoolNames(context, n, words, products, people);
+
   @override
   Widget build(BuildContext context) {
     final n = _n;
@@ -325,7 +328,8 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
       children: [
         if (_error != null) TkSection(empty: _error!, children: const []),
         if (n == null && _error == null) const TkSection(empty: 'Loading…', children: []),
-        if (n != null) ...[
+        if (n != null && n['school_words'] is List) ..._school(n, list('school_words'), products, people)
+        else if (n != null) ...[
           TkSection(title: 'Your products · ${_int(n['products_count'])}', empty: 'No products yet', children: [if (products.isNotEmpty) _names(products, _int(n['products_count']))]),
           TkSection(title: 'Staff and riders, first names only · ${_int(n['people_count'])}', empty: 'Nobody yet', children: [if (people.isNotEmpty) _names(people, _int(n['people_count']))]),
           const TkSection(
@@ -347,6 +351,45 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
       ],
     );
   }
+}
+
+/// Names I listen for, for a school (V4 drawing 11): the school's words
+/// sent (assessments, classes, subjects, fees); students' and families'
+/// names never sent, matched here; scores read as said.
+List<Widget> _schoolNames(BuildContext context, Map<String, dynamic> n, List<String> words, List<String> products, List<String> people) {
+  const shown = 9;
+  return [
+    TkSection(
+      title: 'School words',
+      trailing: Text('sent', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).accent)),
+      empty: 'None yet',
+      children: [if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
+    ),
+    if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
+    if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
+    const TkSection(
+      title: 'Students’ and families’ names',
+      inset: 56,
+      children: [
+        TkListRow(
+          title: 'Never sent',
+          sub: 'Matched here, after the words come back: to the class register for scores, to the school’s students for fees',
+          subLines: 3,
+          icon: 'b-lock',
+          chevron: false,
+        ),
+        TkListRow(title: 'One I can’t place is asked', sub: '“Chinedu”: not in SS 1 Science · Who is it?', subLines: 2, icon: 'b-person', chevron: false),
+      ],
+    ),
+    const TkSection(
+      title: 'Scores',
+      inset: 56,
+      children: [
+        TkListRow(title: 'Said as you say them', sub: '“eight”, “seven and a half”, “ten over ten”, “absent”', subLines: 2, icon: 'b-hash', chevron: false),
+        TkListRow(title: 'Over the column’s top mark is asked', sub: '12 for a CA out of 10: 1.2, 10, or type it', subLines: 2, icon: 'b-gauge', chevron: false),
+      ],
+    ),
+  ];
 }
 
 /// The languages Taskiem knows, in the words a person says them.

@@ -26,6 +26,7 @@ import {
   voiceWeekWords,
   voiceFirstOf,
   voicePartWords,
+  isSchoolReminder,
   voiceSeePath,
   voiceSeeWords,
   voiceFillPath,
@@ -548,6 +549,8 @@ export function VoiceCommandPage() {
   const busy = act.busy;
   const answer = c.state === "answered" ? c.answer : undefined;
   const several = (c.parts ?? 1) > 1;
+  // A school's reminder held for Send (§29, drawing 4).
+  const reminder = c.state === "held" && isSchoolReminder(c);
   // Joined by hand to a customer or product (§25.2, A7).
   const joins =
     c.can_sort === true && (c.state === "note" || c.state === "nothing");
@@ -555,7 +558,7 @@ export function VoiceCommandPage() {
     <>
       {crumbs}
       <PageHeader
-        title={answer ? "You asked" : voiceTitle(c)}
+        title={answer ? "You asked" : reminder ? "Reminder" : voiceTitle(c)}
         description="What you said to Taskiem, and what I did with it. The recording is kept for the business's keeping time; its words stay."
       />
       <p className="hint" data-testid="voice-crumb">
@@ -720,7 +723,8 @@ export function VoiceCommandPage() {
             )}
           </div>
         )}
-        {c.line && c.state !== "note" && !answer && !several && (
+        {reminder && <ReminderHeld c={c} />}
+        {c.line && c.state !== "note" && !answer && !several && !reminder && (
           <>
             <h2 className="voice-heard-label">
               {c.state === "held"
@@ -809,7 +813,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => setChanging(true)}
               >
-                Change first
+                {reminder ? "Change it" : "Change first"}
               </button>
             )}
             {c.state === "held" && (
@@ -891,10 +895,10 @@ export function VoiceCommandPage() {
           <p>
             <Link
               className="button primary"
-              to={voiceSeePath(answer.see)}
+              to={voiceSeePath(answer.see, answer.see_query)}
               data-testid="voice-see"
             >
-              {voiceSeeWords(answer.see)}
+              {voiceSeeWords(answer.see, answer.see_query)}
             </Link>
           </p>
           <p className="hint">Only shown: nothing is recorded when you ask.</p>
@@ -1102,6 +1106,54 @@ export function VoiceCommandPage() {
       )}
       {node}
     </>
+  );
+}
+
+/** A school reminder held for Send: to whom, the children and what they
+ * owe, and the message as it will go (§29, drawing 4). */
+function ReminderHeld({ c }: { c: VoiceCommand }) {
+  const r = c.reminder;
+  const kids = r?.students ?? [];
+  const message = r?.message || c.line;
+  return (
+    <div className="voice-reminder" data-testid="voice-reminder">
+      {r && (
+        <>
+          <h2 className="voice-heard-label">To {r.to}</h2>
+          <Items label={`To ${r.to}`}>
+            {r.guardian && (
+              <Row
+                icon="members"
+                title={r.guardian.name}
+                sub={
+                  <span className="sub">
+                    {[r.guardian.via && `by ${r.guardian.via}`, "the family’s guardian"].filter(Boolean).join(" · ")}
+                  </span>
+                }
+              />
+            )}
+            {kids.length > 0 && (
+              <Row
+                icon="schools"
+                title={kids.length === 1 ? "1 child" : `${kids.length} children`}
+                side={r.owed_kobo != null ? <span className="item-figure">{naira(r.owed_kobo)}</span> : undefined}
+                sub={<span className="sub">{kids.map((k) => [k.name, k.class].filter(Boolean).join(" ")).join(" · ")}</span>}
+                testid="voice-reminder-children"
+              />
+            )}
+          </Items>
+        </>
+      )}
+      {message && (
+        <>
+          <h2 className="voice-heard-label">The message</h2>
+          <p className="voice-reminder-message" data-testid="voice-reminder-message">
+            {message}
+          </p>
+        </>
+      )}
+      <p className="hint">Reminders by voice wait for Send, as every message does.</p>
+    </div>
   );
 }
 
@@ -1863,6 +1915,75 @@ export function VoiceNamesPage() {
               chips(n.people, n.people_count)
             )}
           </section>
+          {n.school_words && (
+            <section
+              aria-label="School words"
+              data-testid="voice-names-school"
+            >
+              <h2>
+                School words · <span className="voice-names-sent">sent</span>
+              </h2>
+              {n.school_words.length === 0 ? (
+                <p className="hint">No classes, subjects or fees yet.</p>
+              ) : (
+                chips(n.school_words, n.school_words.length)
+              )}
+            </section>
+          )}
+          {n.students_never_sent && (
+            <section
+              aria-label="Students’ and families’ names"
+              data-testid="voice-names-students"
+            >
+              <h2>Students’ and families’ names</h2>
+              <Items label="Students’ and families’ names">
+                <Row
+                  icon="lock"
+                  title="Never sent"
+                  sub={
+                    <span className="sub">
+                      Matched here, after the words come back: to the class
+                      register for scores, to the school’s students for fees
+                    </span>
+                  }
+                />
+                <Row
+                  icon="members"
+                  title="One I can’t place is asked"
+                  sub={
+                    <span className="sub">
+                      “Chinedu”: not in SS 1 Science · Who is it?
+                    </span>
+                  }
+                />
+              </Items>
+            </section>
+          )}
+          {n.students_never_sent && (
+            <section aria-label="Scores" data-testid="voice-names-scores">
+              <h2>Scores</h2>
+              <Items label="Scores">
+                <Row
+                  icon="note"
+                  title="Said as you say them"
+                  sub={
+                    <span className="sub">
+                      “eight”, “seven and a half”, “ten over ten”, “absent”
+                    </span>
+                  }
+                />
+                <Row
+                  icon="warn"
+                  title="Over the column’s top mark is asked"
+                  sub={
+                    <span className="sub">
+                      12 for a CA out of 10: 1.2, 10, or type it
+                    </span>
+                  }
+                />
+              </Items>
+            </section>
+          )}
           <section aria-label="What is not sent">
             <h2>What is not sent</h2>
             <Items label="What is not sent">

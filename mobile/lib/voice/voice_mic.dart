@@ -499,7 +499,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
           Row(
             children: [
               Expanded(
-                child: SizedBox(height: 40, child: CustomPaint(painter: _Wave(_levels, look.accent))),
+                child: SizedBox(height: 40, child: CustomPaint(painter: VoiceWave(_levels, look.accent))),
               ),
               const SizedBox(width: 14),
               Text(voiceClock(min(s, voiceMaxSeconds)), style: tkText(size: 15, weight: 500, color: t.muted)),
@@ -546,8 +546,8 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
 }
 
 /// The sound's line: one bar a reading, newest on the right.
-class _Wave extends CustomPainter {
-  _Wave(this.levels, this.color);
+class VoiceWave extends CustomPainter {
+  VoiceWave(this.levels, this.color);
   final List<double> levels;
   final Color color;
 
@@ -566,7 +566,7 @@ class _Wave extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Wave old) => true;
+  bool shouldRepaint(VoiceWave old) => true;
 }
 
 /// A small grey pill: "2 being read", "Waiting to send (3)".

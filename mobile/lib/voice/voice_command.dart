@@ -17,6 +17,7 @@ import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure, pickAction;
 import '../chat/words.dart' show whenWords;
+import '../school/school_words.dart' show lagosClock;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
@@ -33,6 +34,7 @@ import 'voice_mic.dart';
 import 'voice_notes.dart';
 import 'voice_player.dart';
 import 'voice_queue.dart';
+import 'voice_school.dart';
 
 /// The page's title: what the command waits for, or what became of it.
 String voiceTitle(VoiceCommand c) {
@@ -393,7 +395,11 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final a = c.answer!;
     final open = widget.onOpenPath;
     final see = voiceSeePath(a.see);
-    final lines = a.lines.where((l) => a.figure.isEmpty || l != a.lines.first || !l.contains(a.figure)).toList();
+    // A school's answer opens the school's own page (V4 B): "See all 9 in
+    // Debtors" said in its lines is its button.
+    final seeAll = a.lines.where((l) => l.startsWith('See all ')).firstOrNull;
+    final school = voiceSchoolPage(widget.auth, a.see, a.seeQuery) != null;
+    final lines = a.lines.where((l) => (a.figure.isEmpty || l != a.lines.first || !l.contains(a.figure)) && !(school && l == seeAll)).toList();
     return [
       if (a.figure.isNotEmpty) ...[
         const SizedBox(height: 14),
@@ -415,7 +421,16 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
           inset: 56,
           children: [for (final l in lines) TkListRow(title: l, titleLines: 3, icon: 'b-list', chevron: false)],
         ),
-      if (see != null && open != null) ...[const SizedBox(height: 20), TkCta(label: voiceSeeWords(a.see), onTap: () => open(see))],
+      if (school) ...[
+        const SizedBox(height: 20),
+        TkCta(
+          label: seeAll ?? voiceSchoolSeeWords(a.see),
+          onTap: () {
+            final page = voiceSchoolPage(widget.auth, a.see, a.seeQuery);
+            if (page != null) unawaited(tkPush<void>(context, page));
+          },
+        ),
+      ] else if (see != null && open != null) ...[const SizedBox(height: 20), TkCta(label: voiceSeeWords(a.see), onTap: () => open(see))],
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
         child: Text(
@@ -512,11 +527,50 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     ];
   }
 
+  /// A school reminder held for Send (V4 drawing 4): who it goes to, the
+  /// children and what they owe, the message as it will go; Send, Don't
+  /// send, Change it.
+  Widget _reminder(VoiceCommand c) {
+    final t = TkTheme.tokens(context);
+    return TkPageScreen(
+      title: 'Reminder',
+      backLabel: 'Back to voice',
+      description: 'A reminder you said by voice, held for Send as every message is. Nothing goes until you send it.',
+      menu: [if (c.hasRecording) ('Delete the recording', () => unawaited(_deleteRecording()))],
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(['From your voice note', lagosClock(c.j['said_at'] as String? ?? '')].where((x) => x.isNotEmpty).join(' · '), style: tkText(size: 14, color: t.muted)),
+        ),
+        VoiceReminderBody(command: c),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkCta(label: 'Send', onTap: _busy ? null : () => unawaited(_post('send'))),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 24,
+              children: [
+                TkTextButton(label: "Don't send", onTap: _busy ? null : () => unawaited(_post('dont-send'))),
+                TkTextButton(label: 'Change it', onTap: _busy ? null : _changeWords),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Text('Reminders by voice wait for Send, as every message does.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final c = _c;
+    if (c.state == 'held' && c.canSort && voiceIsSchoolReminder(c)) return _reminder(c);
     final twice = c.j['twice'] == true && c.j['twice_seen'] != true;
     final madeId = c.j['made_id'] as String?;
     final madeKind = c.j['made_kind'] as String?;

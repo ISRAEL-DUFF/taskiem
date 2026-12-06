@@ -1,0 +1,110 @@
+package schools
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// The words a teacher reads aloud, read as pairs of a name and a score
+// (voice.md §29): numbers in words, halves, "ten over ten", absent, over
+// the top mark, a name not in the class, a student said twice.
+func TestReadingWords(t *testing.T) {
+	show := func(ps []heardScore) string {
+		var b []string
+		for _, p := range ps {
+			v := "ABS"
+			if p.Value != nil {
+				v = fmtScore(*p.Value)
+			}
+			b = append(b, p.Name+"="+v)
+		}
+		return strings.Join(b, "; ")
+	}
+	for _, c := range []struct{ said, want, tail string }{
+		{"Amina Yusuf eight, Bola Ade nine", "Amina Yusuf=8; Bola Ade=9", ""},
+		{"Amina Yusuf 7.5 and Bola Ade seven and a half", "Amina Yusuf=7.5; Bola Ade=7.5", ""},
+		{"Kelechi seven point five. Tunde six and half", "Kelechi=7.5; Tunde=6.5", ""},
+		{"Amina ten over ten, Bola nine out of ten, Chidi 10/10", "Amina=10; Bola=9; Chidi=10", ""},
+		{"Amina absent. Bola not there, Chidi no show, Dayo didn't write, Ebube ABS", "Amina=ABS; Bola=ABS; Chidi=ABS; Dayo=ABS; Ebube=ABS", ""},
+		{"Okay so CA2. eight. Amina Yusuf has got twelve", "Amina Yusuf=12", ""},
+		{"Musa twenty five, Ngozi sixty-five, Obi a hundred", "Musa=25; Ngozi=65; Obi=100", ""},
+		{"Amina eight Bola", "Amina=8", "Bola"},
+		{"Amina zero, Bola half", "Amina=0; Bola=0.5", ""},
+	} {
+		got, tail := readingWords(c.said)
+		if show(got) != c.want || tail != c.tail {
+			t.Errorf("%q: %q (tail %q), want %q (tail %q)", c.said, show(got), tail, c.want, c.tail)
+		}
+	}
+}
+
+func TestReadingMatchesTheRegister(t *testing.T) {
+	st := func(name string) enrolledStudent { return enrolledStudent{ID: uuid.New(), Name: name} }
+	amina, bola, ebube, chidi, kele := st("Amina Yusuf"), st("Bola Adé"), st("Ebube Eze"), st("Chidi Eze"), st("Kelechi Chukwuemeka Umeh")
+	class := []enrolledStudent{amina, bola, ebube, chidi, kele}
+	for _, c := range []struct {
+		heard string
+		want  *enrolledStudent
+		fits  int
+	}{
+		{"Amina Yusuf", &amina, 0},
+		{"Yusuf Amina", &amina, 0},
+		{"amina", &amina, 0},
+		{"Yusuf", &amina, 0},
+		{"Bola Ade", &bola, 0},      // accents
+		{"BOLA", &bola, 0},          // case
+		{"Aminah Yusuf", &amina, 0}, // one letter off
+		{"Kelechi Umeh", &kele, 0},  // first and last
+		{"Ebube Eze", &ebube, 0},
+		{"Eze", nil, 2}, // two in the class
+		{"Chinedu", nil, 0},
+		{"okay next Chidi Eze", &chidi, 0},
+	} {
+		id, ok, fits := matchStudent(c.heard, class)
+		switch {
+		case c.want != nil && (!ok || id != c.want.ID):
+			t.Errorf("%q: %v %v, want %s", c.heard, id, ok, c.want.Name)
+		case c.want == nil && (ok || len(fits) != c.fits):
+			t.Errorf("%q: matched %v, fits %d (want %d)", c.heard, ok, len(fits), c.fits)
+		}
+	}
+}
+
+func TestReadingDraftHears(t *testing.T) {
+	st := func(name string) enrolledStudent { return enrolledStudent{ID: uuid.New(), Name: name} }
+	amina, bola, kele := st("Amina Yusuf"), st("Bola Ade"), st("Kelechi Umeh")
+	class := []enrolledStudent{amina, bola, kele}
+	b := newReadingBody()
+	b.hear(1, "Amina Yusuf eight Bola Ade twelve", class)
+	b.hear(2, "Chinedu six. Amina Yusuf nine", class) // said twice: the later wins
+	if r := b.Rows[amina.ID.String()]; r.Value == nil || *r.Value != 9 || r.Heard != "nine" {
+		t.Fatalf("Amina said twice: %+v", r)
+	}
+	if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 12 {
+		t.Fatalf("Bola: %+v", r)
+	}
+	if len(b.Doubts) != 1 || b.Doubts[0].Name != "Chinedu" || *b.Doubts[0].Value != 6 || b.Doubts[0].After != "Bola Ade" {
+		t.Fatalf("doubts: %+v", b.Doubts)
+	}
+	// Over the top mark: 1.2 (tenfold) or the top.
+	if c := fmt.Sprint(overChoices(12, 10)); c != "[{1.2 1.2} {10 10}]" {
+		t.Errorf("over 10: %s", c)
+	}
+	if c := fmt.Sprint(overChoices(150, 10)); c != "[{10 10}]" {
+		t.Errorf("150 over 10: %s", c)
+	}
+	// A name not placed: those with no score yet, nearest first, then none.
+	scored := map[uuid.UUID]bool{amina.ID: true, bola.ID: true}
+	if c := nameChoices(b.Doubts[0], class, scored); len(c) != 2 || c[0].Value != kele.ID.String() || c[1].Value != "none" {
+		t.Errorf("choices: %v", c)
+	}
+	// A name said at the end of a part, its score in the next.
+	b.hear(3, "Kelechi", class)
+	b.hear(4, "Umeh absent", class)
+	if r := b.Rows[kele.ID.String()]; !r.Absent {
+		t.Fatalf("carried over: %+v %q", r, b.Tail)
+	}
+}

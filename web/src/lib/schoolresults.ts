@@ -234,6 +234,19 @@ export interface SubjectSheet {
   at?: string;
   in_class_sheet: boolean;
   may_upload: boolean;
+  /** Each assessment's scores in (voice.md §29): how many of the class,
+   * where from, and the viewer's own draft reading of it. */
+  assessments?: SubjectAssessment[];
+}
+
+export interface SubjectAssessment {
+  name: string;
+  max: number;
+  in: number;
+  of: number;
+  from: "" | "sheet" | "voice" | "edit" | "correction";
+  at: string | null;
+  reading_id: string | null;
 }
 
 export interface SheetUpload {
@@ -245,8 +258,12 @@ export interface SheetUpload {
   at: string;
   students: number;
   changes: SubjectChange[];
-  /** sheet, edit (a score changed in Taskiem) or correction. */
-  kind: "sheet" | "edit" | "correction";
+  /** sheet, edit (a score changed in Taskiem), correction, or voice
+   * (an assessment read aloud, voice.md §29). */
+  kind: "sheet" | "edit" | "correction" | "voice";
+  /** A reading's own: the reading, and how long it was. */
+  reading_id?: string;
+  seconds?: number;
   /** A correction's reason. */
   note: string;
   /** An edit's or a score correction's student. */
@@ -508,6 +525,7 @@ export function changeLine(c: SubjectChange): string {
 
 /** An upload's title: "Mathematics", "Class sheet · Mathematics and English", "Bayo Ade · Mathematics changed". */
 export function uploadTitle(u: SheetUpload): string {
+  if (u.kind === "voice") return u.file_name;
   if (u.kind === "edit") return `${u.student || "A student"} · ${u.subject ?? ""} changed`;
   if (u.kind === "correction") return u.student ? `Correction · ${u.student} · ${u.subject ?? ""}` : `Correction · ${u.subject ?? "class sheet"}`;
   return u.subject ?? `Class sheet · ${namesLine(u.subjects)}`;

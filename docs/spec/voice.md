@@ -1641,3 +1641,85 @@ pages: the mic in its bar, Read the scores on a subject's page.
 - **The bursar's words** ("who owes in JSS2", "Ada Obi's balance",
   "remind the Okafors", "cash … for school fees") are built for typing in
   the chat and for voice together, as schools-in-the-chat.md asks.
+
+## 30. V4: schools, as built
+
+Built on 6 December 2026 as drawn in §29. The founder said yes to all four
+questions:
+- Read the scores is offered to whoever may upload that subject's sheet,
+  only while sheets are open.
+- Submitted scores count as an upload of that one assessment.
+- Submit waits until every doubt is settled.
+- The bursar's words work typed in the chat and by voice alike.
+
+**Reading scores aloud** (server: `engine/schools/readings*.go`,
+`api/schools_readings.go`, migration `00922_school_readings.sql`).
+- A reading is a draft per teacher, subject and assessment
+  (`/v1/schools/results/…/readings`). It is sent in parts of at most 60
+  seconds. The phone and web cut a part at a pause after 8 seconds, or at
+  55. Parts are sent in order, kept on the device until they arrive, and
+  retried.
+- Names are matched to the class register on our side, never sent to the
+  speech service. The service is sent only the school's words
+  (`schoolSpeechHints`).
+- Doubts are a score over the column's top mark (`max-<student>`, with
+  the taps "1.2", "10" and Type it) and a name not in the class (`n1`, …).
+  Submit is refused while either remains. Any row can be typed, marked
+  absent or cleared by tapping.
+- Submit replaces only that assessment's scores (not the whole sheet, as
+  a sheet upload does). It records an upload of kind `voice`, with its
+  `reading_id` and length, shown under Uploads with Play. It can be
+  undone as an upload is. A subject's sheet now lists its `assessments`:
+  how many scores are in, out of how many, from a sheet or read aloud,
+  and when.
+- Audio is kept as voice recordings are, and dropped by the same sweep
+  (`taskiem_school_reading_audio_due`). The seconds count towards the
+  monthly voice allowance.
+
+**The bursar's and the head's words** (`api/chat_school_words.go`).
+These work typed in the chat (WhatsApp, Telegram, the app) and by voice:
+- Who owes, for a class, a level or the school.
+- A student's balance. When two students share a name, typed gets a
+  numbered list and voice asks "Which Ada Obi?" with taps.
+- Today's collections.
+- Remind a family, a student or a class. This is read back, or held for
+  Send by voice, with the `reminder` object: who it goes to, the guardian
+  and how they are reached, the children, what is owed, and the message.
+- Cash or a transfer for school fees. This is recorded at once by voice
+  (`made_kind` `school_payment`). At or over the cash limit, it waits for
+  the approver (`approver` on pending postings, in both
+  `/v1/schools/payments` and `/v1/schools/approvals`).
+- The head's results words. These **never approve or publish**: they
+  open Results on To check, or the class.
+- "How did JSS 1 do?" is answered with each class's average and the
+  subject most failed.
+
+Voice answers carry `see` (`school_debtors`, `school_student`,
+`school_payments`, `school_results`) and `see_query`. On a school's Names
+page, the school's words are marked as sent, and students' and families'
+names as never sent.
+
+**Different from the drawings, and why.**
+- A level's `see_query` is `level=<name>`, because a level is several
+  classes.
+- Undo of a voice cash payment works only while it waits for approval. It
+  withdraws the request ("Withdrawn: undone by voice"). Once posted, it is
+  corrected as typed cash is.
+- Until a reminder is sent, its message shows "(their fees page link)",
+  because the link is made when it is sent. When more than one family is
+  reminded, `families` says how many. The guardian and message shown are
+  the first family's.
+- Saying "remind" again on the same day reads back the next rung. Tapping
+  Send twice sends once.
+- Every part of a reading is sent, even one that sounds silent, because a
+  teacher who reads softly could otherwise lose scores.
+- The reading page's "last heard" row is worked out on the phone and web
+  from the parts. The server does not send it.
+
+**Not built yet.**
+- Spoken corrections inside a reading ("no, Bola eight", "clear Tunde").
+  For now a row is changed by tapping it on the check.
+- Yoruba, Hausa and Igbo words for the school answers are English drafts,
+  marked unreviewed. Pidgin is a real draft.
+- The browser tests stand in for the speech service. Readings are tested
+  end to end on the server (`api/schools_readings_test.go`).

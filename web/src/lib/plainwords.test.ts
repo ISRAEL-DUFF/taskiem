@@ -41,6 +41,9 @@ const OWNER_FILES = [
   "voice.tsx",
   "pages/Voice.tsx",
   "lib/voice.ts",
+  // Scores read aloud (voice.md §29): the reading, the check and their words.
+  "pages/SchoolReading.tsx",
+  "lib/readings.ts",
   // Pages (decision 0072): the list, a page, the editor and their words.
   "pages/Pages.tsx",
   "pages/PageEditor.tsx",

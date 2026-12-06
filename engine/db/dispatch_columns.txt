@@ -989,6 +989,11 @@ school_plan_requests.instalments
 school_plan_requests.status
 school_plan_requests.student_id
 school_plan_requests.tenant_id
+school_reading_parts.audio_path
+school_reading_parts.audio_until
+school_reading_parts.reading_id
+school_reading_parts.seq
+school_reading_parts.tenant_id
 school_receipts.amount_kobo
 school_receipts.balance_after_kobo
 school_receipts.class_id

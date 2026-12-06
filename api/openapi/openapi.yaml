@@ -4908,6 +4908,355 @@ paths:
                           format: uuid
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/readings:
+    post:
+      operationId: openScoreReading
+      tags:
+      - Schools
+      summary: Read a subject's scores aloud
+      description: 'docs/spec/voice.md §29. Opens the person''s draft reading of one assessment of a subject for the class and term, or answers the one open. For whoever may upload that subject''s sheet (its teacher, school.results.manage), people only. 403 not_yours for anyone else; 409 locked when the class''s sheets are closed (approved or published); 400 for a subject the class does not take or an assessment the school does not use; 409 voice_off when voice is off for the business or no speech service is set up.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject_id, assessment]
+              properties:
+                subject_id:
+                  type: string
+                  format: uuid
+                assessment:
+                  type: string
+                  description: The assessment's name, such as CA2 (read without regard to case or spaces).
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}:
+    get:
+      operationId: getScoreReading
+      tags:
+      - Schools
+      summary: A score reading
+      description: 'The reading: for its reader, and those who set up or check results; 404 for anyone else.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The reading
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: discardScoreReading
+      tags:
+      - Schools
+      summary: Discard a draft reading
+      description: 'The draft and its parts'' sound are deleted. 409 not_draft once submitted.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/parts:
+    post:
+      operationId: addScoreReadingPart
+      tags:
+      - Schools
+      summary: Send one part of a reading
+      description: 'A multipart form: `file` (the part: M4A, WebM, Ogg or MP3, 60 seconds and 2 MB at most, its length measured from the file), `seq` (its number, from 1) and `said_at`. Heard and merged before it answers: each name is matched on the server to the class''s register (students'' names are never sent to the speech service; the school''s assessments, classes, subjects and fee names are). The same seq again answers the reading as it is, storing nothing twice. Refused for good (the app lets the part go and says so): 400 (too_long, length_unknown, a seq that is not a number from 1), 413 (too_large), 415 (not_audio). 429 voice_limit over the person''s day or the business''s month (the part is kept on the device and sent again). 409 not_draft once submitted; 409 voice_off. 502 when the speech service did not answer (sent again). Its seconds count in the business''s voice allowance, as an answer by voice does.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, seq]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                seq:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                said_at:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: The reading, with the part merged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        '429':
+          description: Over the voice allowance (voice_limit); send it again later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/parts/{seq}/audio:
+    get:
+      operationId: getScoreReadingAudio
+      tags:
+      - Schools
+      summary: Play one part of a reading
+      description: 'The part''s sound, kept for the business''s voice keeping time; 404 after.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: The part's sound
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/rows/{student}:
+    put:
+      operationId: setScoreReadingRow
+      tags:
+      - Schools
+      summary: Type one student's score in a reading
+      description: 'One of value, absent or clear. A typed score settles the student''s over-max doubt. 400 for a value below 0 or over the assessment''s top mark, or a student not in the class. 409 not_draft once submitted.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                value:
+                  type: number
+                absent:
+                  type: boolean
+                clear:
+                  type: boolean
+      responses:
+        '200':
+          description: The reading
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/doubts/{doubt}:
+    post:
+      operationId: settleScoreReadingDoubt
+      tags:
+      - Schools
+      summary: Settle a doubt in a reading
+      description: 'A name doubt: value is a student''s id (the score goes to them, replacing any they had) or "none" (dropped). An over-max doubt: value is the score as text ("1.2"); 400 when it is over the top mark.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: doubt
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  type: string
+      responses:
+        '200':
+          description: The reading
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/submit:
+    post:
+      operationId: submitScoreReading
+      tags:
+      - Schools
+      summary: Put a reading's scores in
+      description: 'Saves only that subject''s assessment, only for the students the reading has a score for (a value or ABS); other students and assessments are untouched. Kept as an upload of kind voice ("CA2, read aloud"), listed in the class''s uploads with reading_id and seconds; tells those who check results when it brings the class''s last subject in. A sheet sent later for the subject replaces it, as sheets do. 409 doubts while any doubt remains, locked when the class''s sheets closed since, empty with no score. Audited (school.results.read_aloud).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The reading, submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/undo:
+    post:
+      operationId: undoScoreReading
+      tags:
+      - Schools
+      summary: Undo a submitted reading
+      description: 'Puts the assessment back as it was before the reading for those students, recorded as an upload of kind edit with the note "Read aloud undone". 409 locked when the class''s sheets closed since; 409 changed when a later upload changed those scores. Audited (school.results.read_aloud_undone).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The reading, undone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/classes/{id}/subjects:
     get:
       operationId: getClassSubjects
@@ -13880,6 +14229,15 @@ paths:
                       type: string
                   people_count:
                     type: integer
+                  school_words:
+                    type: array
+                    maxItems: 60
+                    description: "A school's own words sent with each recording: its assessments, classes, subjects and fees (§29). Only for a business with Schools on."
+                    items:
+                      type: string
+                  students_never_sent:
+                    type: boolean
+                    description: "True for a school: its students' and guardians' names are never sent, only matched here."
         default:
           $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}:
@@ -51754,6 +52112,9 @@ components:
         yours:
           type: boolean
           description: The caller asked for it, so they cannot decide it
+        approver:
+          type: string
+          description: 'On the approvals inbox: the one person who can decide it, by name, when only one can (never the requester); absent otherwise.'
     SchoolPostingResult:
       type: object
       description: What a posting did, or an approved request made.
@@ -52667,6 +53028,129 @@ components:
           description: Classes approved and not yet published
         may_publish:
           type: boolean
+    ScoreReading:
+      type: object
+      description: One assessment of a subject read aloud (docs/spec/voice.md §29).
+      required: [id, term_id, term, class_id, class, subject_id, subject, assessment, max, state, saved_at, submitted_at, upload_id, by, seconds, parts, rows, next_student_id, doubts, can_submit, scores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        term_id:
+          type: string
+          format: uuid
+        term:
+          type: string
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        subject_id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+        assessment:
+          type: string
+        max:
+          type: integer
+        state:
+          type: string
+          enum: [draft, submitted, undone]
+        saved_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: [string, 'null']
+          format: date-time
+        upload_id:
+          type: [string, 'null']
+          format: uuid
+        by:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        seconds:
+          type: integer
+        parts:
+          type: array
+          items:
+            type: object
+            required: [seq, seconds, heard]
+            properties:
+              seq:
+                type: integer
+              seconds:
+                type: integer
+              heard:
+                type: string
+        rows:
+          type: array
+          description: The class's register in order, each with what the reading has for them.
+          items:
+            type: object
+            required: [student_id, name, value, absent, heard, doubt]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              value:
+                type: [number, 'null']
+              absent:
+                type: boolean
+              heard:
+                type: string
+              doubt:
+                type: boolean
+        next_student_id:
+          type: [string, 'null']
+          format: uuid
+        doubts:
+          type: array
+          items:
+            type: object
+            required: [id, kind, student_id, title, sub, choices]
+            properties:
+              id:
+                type: string
+              kind:
+                type: string
+                enum: [over_max, name]
+              student_id:
+                type: [string, 'null']
+                format: uuid
+              title:
+                type: string
+              sub:
+                type: string
+              value:
+                type: [number, 'null']
+                description: A name doubt's score as heard (left out when heard absent)
+              absent:
+                type: boolean
+                description: A name doubt heard absent
+              choices:
+                type: array
+                items:
+                  type: object
+                  required: [label, value]
+                  properties:
+                    label:
+                      type: string
+                    value:
+                      type: string
+        can_submit:
+          type: boolean
+        scores:
+          type: integer
     SubjectChange:
       type: object
       required:
@@ -53722,6 +54206,33 @@ components:
                 type: boolean
               may_upload:
                 type: boolean
+              assessments:
+                type: array
+                description: What each assessment has in (voice V4's Scores in)
+                items:
+                  type: object
+                  required: [name, max, in, of, from, at, reading_id]
+                  properties:
+                    name:
+                      type: string
+                    max:
+                      type: integer
+                    in:
+                      type: integer
+                      description: Students of the class with a score in it (a value or ABS)
+                    of:
+                      type: integer
+                    from:
+                      type: string
+                      enum: ['', sheet, voice, edit, correction]
+                      description: Where the latest came from; empty for none yet
+                    at:
+                      type: [string, 'null']
+                      format: date-time
+                    reading_id:
+                      type: [string, 'null']
+                      format: uuid
+                      description: The viewer's own reading of it still open (a draft)
         uploads:
           type: array
           items:
@@ -53756,10 +54267,17 @@ components:
                 type: integer
               kind:
                 type: string
-                enum: [sheet, edit, correction]
+                enum: [sheet, edit, correction, voice]
               note:
                 type: string
-                description: A correction's reason
+                description: A correction's reason, or "Read aloud undone"
+              reading_id:
+                type: [string, 'null']
+                format: uuid
+                description: A reading read aloud (kind voice, or the edit undoing one)
+              seconds:
+                type: integer
+                description: A reading's length
               student:
                 type: string
                 description: An edit's or a score correction's student
@@ -57852,7 +58370,7 @@ components:
           type: boolean
         made_kind:
           type: string
-          description: 'What it made: sale, money (cash or money spent), debt, debt_payment, stock, payment (ready to pay), invoice (held).'
+          description: 'What it made: sale, money (cash or money spent), debt, debt_payment, stock, payment (ready to pay), invoice (held), school_payment (school fees at the desk: the posting, or the request waiting for a second person).'
         made_id:
           type: string
           format: uuid
@@ -57917,6 +58435,40 @@ components:
           type: string
           format: uuid
           description: The recording's own command (part 1), when this is a later part; it shares that recording.
+        reminder:
+          type: object
+          description: 'A school reminder (action school.remind), held for Send or sent: to whom as said, the guardian it reaches when one family is, the students, what they owe and the message as it will go (its fees page link shown as words until sent). Kept sealed with what the command came to.'
+          required: [to, students, owed_kobo, message, families]
+          properties:
+            to:
+              type: string
+            guardian:
+              type: object
+              required: [name, via]
+              properties:
+                name:
+                  type: string
+                via:
+                  type: string
+                  enum: [WhatsApp, Telegram, SMS]
+            students:
+              type: array
+              items:
+                type: object
+                required: [name, class]
+                properties:
+                  name:
+                    type: string
+                  class:
+                    type: string
+            owed_kobo:
+              type: integer
+              format: int64
+            message:
+              type: string
+            families:
+              type: integer
+              description: How many families it goes to; the guardian and message are the first's when several.
         answer:
           type: object
           description: A question's answer (§27), for its page.
@@ -57930,8 +58482,12 @@ components:
                 type: string
             see:
               type: string
-              description: The page the answer is from.
-              enum: [money, stock, orders, owing, bookings, riders, bills, invoices]
+              description: The page the answer is from; a school's words open its own pages (§29).
+              enum: [money, stock, orders, owing, bookings, riders, bills, invoices, school_debtors, school_student, school_payments, school_results]
+            see_query:
+              type: string
+              maxLength: 200
+              description: 'What to open the page on, as a query string: class=<class id> or level=<class name> (school_debtors), id=<student id> (school_student), tab=to_check or class=<class id>&term=<term id> (school_results). Absent for the page as it opens.'
     VoiceSettings:
       type: object
       required: ['on', keep_days]

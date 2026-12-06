@@ -96,7 +96,7 @@ class VoiceCommand {
   String get allWords => j['all_words'] as String? ?? '';
 
   /// A question's answer (§27): its figure, what is in it, its page.
-  ({String figure, List<String> lines, String see})? get answer {
+  ({String figure, List<String> lines, String see, String seeQuery})? get answer {
     final a = j['answer'];
     if (a is! Map) return null;
     return (
@@ -106,6 +106,9 @@ class VoiceCommand {
           if (l is String) l,
       ],
       see: a['see'] as String? ?? '',
+      // Which of the page's rows (V4: "class=<id>", "id=<student>",
+      // "tab=to_check", "class=<id>&term=<id>").
+      seeQuery: a['see_query'] as String? ?? '',
     );
   }
 
@@ -225,7 +228,9 @@ class VoiceQueue extends ChangeNotifier {
 
   /// Whether this one is this business's (or from before businesses were
   /// kept with recordings).
-  bool _ours(Map<String, dynamic> json) => json['tenant'] == null || json['tenant'] == tenant;
+  /// A score reading's parts are kept with the recordings (the same
+  /// keeping) but sent by their own outbox (school/score_reading.dart).
+  bool _ours(Map<String, dynamic> json) => (json['tenant'] == null || json['tenant'] == tenant) && json['reading'] == null;
 
   /// This business's recordings on the phone, not sent yet, oldest first.
   List<VoiceWaiting> get waiting {

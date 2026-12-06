@@ -170,3 +170,57 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
     );
   }
 }
+
+/// One quiet line, dark over the page's foot, with its one action (V4
+/// drawing 8: "CA2 in: 4 scores, read aloud · Undo"), as the voice lines.
+class VoiceQuietLine extends StatelessWidget {
+  const VoiceQuietLine({super.key, required this.text, this.action = '', this.onAction});
+  final String text;
+  final String action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+        constraints: const BoxConstraints(minHeight: 48),
+        decoration: BoxDecoration(
+          color: t.text,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [BoxShadow(color: t.text.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 2))],
+        ),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: look.ground))),
+            if (action.isNotEmpty && onAction != null)
+              Semantics(
+                button: true,
+                label: action,
+                excludeSemantics: true,
+                onTap: onAction,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onAction,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(action, style: tkText(size: 14.5, weight: 600, color: dark ? t.brand : look.lime)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -46,6 +46,8 @@ export interface VoiceCommand {
   all_words?: string;
   /** A question's answer (§27): its figure, its lines and its page. */
   answer?: VoiceAnswer;
+  /** A school reminder held for Send (§29). */
+  reminder?: VoiceReminder;
 }
 
 export interface VoiceAnswer {
@@ -59,8 +61,37 @@ export interface VoiceAnswer {
     | "bookings"
     | "riders"
     | "bills"
-    | "invoices";
+    | "invoices"
+    | "school_debtors"
+    | "school_student"
+    | "school_payments"
+    | "school_results";
+  /** What the page opens on (V4, §29): "class=<id>", "id=<student>",
+   * "tab=to_check", "class=<id>&term=<id>". */
+  see_query?: string;
 }
+
+/** A school reminder held for Send (§29, drawing 4): to whom, the
+ * children and what they owe, and the message as it will go. */
+export interface VoiceReminder {
+  /** "the Okafors", "Tolu Adeyemi", "JSS 2A". */
+  to: string;
+  /** Who it goes to, and how ("WhatsApp"). */
+  guardian?: { name: string; via?: string };
+  /** The children it is about. */
+  students?: { name: string; class?: string }[];
+  owed_kobo?: number;
+  message?: string;
+}
+
+/** Where a recording was said, as the server reads it: "school" on the
+ * school's pages (§29), the page otherwise. */
+export const voiceWhere = (path: string) =>
+  path === "/schools" || path.startsWith("/schools/") ? "school" : `web ${path}`;
+
+/** A held reminder of a school's, said by voice. */
+export const isSchoolReminder = (c: Pick<VoiceCommand, "action" | "reminder">) =>
+  !!c.reminder || /^schools?[._]remind/.test(c.action ?? "");
 
 /** The names sent with each recording (D16, §27). */
 export interface VoiceNames {
@@ -68,6 +99,10 @@ export interface VoiceNames {
   products_count: number;
   people: string[];
   people_count: number;
+  /** A school's words (§29, drawing 11): assessments, classes, subjects
+   * and fee names, at most 60; students' and families' names never. */
+  school_words?: string[];
+  students_never_sent?: boolean;
 }
 
 /** The command a recording is kept on: the first of its things. */
@@ -78,9 +113,27 @@ export const voiceFirstOf = (c: Pick<VoiceCommand, "id" | "part_of">) =>
 export const voicePartWords = (c: Pick<VoiceCommand, "part" | "parts">) =>
   (c.parts ?? 1) > 1 ? `${c.part ?? 1} of ${c.parts}` : "";
 
-/** The page an answer is from. */
-export function voiceSeePath(see: VoiceAnswer["see"]): string {
+/** The page an answer is from, opened on what it is about. */
+export function voiceSeePath(see: VoiceAnswer["see"], query = ""): string {
+  const q = new URLSearchParams(query);
   switch (see) {
+    case "school_debtors": {
+      const cls = q.get("class") ?? q.get("level");
+      return cls ? `/schools/debtors?class=${encodeURIComponent(cls)}` : "/schools/debtors";
+    }
+    case "school_student": {
+      const id = q.get("id");
+      return id ? `/schools/students/${encodeURIComponent(id)}` : "/schools";
+    }
+    case "school_payments":
+      return "/schools/payments";
+    case "school_results": {
+      const cls = q.get("class");
+      const term = q.get("term");
+      if (cls && term) return `/schools/results/${encodeURIComponent(term)}/${encodeURIComponent(cls)}`;
+      const tab = q.get("tab");
+      return tab ? `/schools/results?tab=${encodeURIComponent(tab)}` : "/schools/results";
+    }
     case "money":
       return "/money";
     case "invoices":
@@ -101,8 +154,16 @@ export function voiceSeePath(see: VoiceAnswer["see"]): string {
 }
 
 /** The button to that page, in words. */
-export function voiceSeeWords(see: VoiceAnswer["see"]): string {
+export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
   switch (see) {
+    case "school_debtors":
+      return "See them in Debtors";
+    case "school_student":
+      return "See the student";
+    case "school_payments":
+      return "See the payments";
+    case "school_results":
+      return new URLSearchParams(query).get("class") ? "Check the class" : "Check the results";
     case "money":
       return "See your money";
     case "invoices":
@@ -311,6 +372,8 @@ export function voiceMadePath(
   if (c.state === "ready_to_pay" || c.made_kind === "payment")
     return `/payments/${c.made_id}`;
   switch (c.made_kind) {
+    case "school_payment":
+      return "/schools/payments";
     case "sale":
     case "stock":
       return "/storefront/stock";
@@ -335,6 +398,8 @@ export function voiceUndoWords(c: Pick<VoiceCommand, "made_kind">): string {
       return "Undo this debt";
     case "debt_payment":
       return "Undo this payment";
+    case "school_payment":
+      return "Undo this cash payment";
     case "stock":
       return "Undo this stock change";
     case "invoice":
@@ -357,6 +422,8 @@ export function voiceUndoBody(c: Pick<VoiceCommand, "made_kind">): string {
       return "The payment is taken off the debts it paid, and comes out of your figures.";
     case "stock":
       return "The stock is put back as it was, with a change of its own.";
+    case "school_payment":
+      return "The payment waiting to be approved is taken back: nothing is recorded and no receipt goes.";
   }
   return "What it recorded is put back.";
 }
@@ -537,7 +604,12 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
       text: several
         ? `From one voice note, ${voicePartWords(c) || `${c.part ?? 1} of ${cs.length}`}: ${n.text}`
         : n.text,
-      link: { to: `/voice/${c.id}`, text: n.linkText },
+      link: c.answer?.see?.startsWith("school_")
+        ? {
+            to: voiceSeePath(c.answer.see, c.answer.see_query),
+            text: c.answer.see === "school_results" ? "Check" : "See",
+          }
+        : { to: `/voice/${c.id}`, text: n.linkText },
       undo:
         c.state === "recorded" && c.can_undo && c.can_sort !== false
           ? { id: c.id, made_kind: c.made_kind }

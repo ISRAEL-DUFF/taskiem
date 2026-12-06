@@ -9813,6 +9813,452 @@
       "text": "Which one: {names}? Talk am again with im full name.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "school.words.denied_read": {
+      "text": "You no fit see school fees for {org}. Ask the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see the school (school.read)"
+    },
+    "school.words.denied_manage": {
+      "text": "You no fit write school fees or send reminder for {org}. Ask the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not change the school's fees (school.manage)"
+    },
+    "school.words.denied_results": {
+      "text": "You no dey approve results for {org}. Ask the head or the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not approve results"
+    },
+    "school.words.denied_see_results": {
+      "text": "You no fit see the results of {class}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see a class's results"
+    },
+    "school.words.no_class": {
+      "text": "{org} no get class wey dem call {class}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a class said that the school does not have"
+    },
+    "school.words.no_student": {
+      "text": "I no see any student wey dem call {name} for {org}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's name that matches nobody"
+    },
+    "school.words.whole_school": {
+      "text": "the whole school",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes or results, for every class"
+    },
+    "school.words.owes": {
+      "text": "{who} dey owe {amount}: {students} students, {overdue} don pass time.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: the total; students owing and how many are late"
+    },
+    "school.words.owes_none": {
+      "text": "Nobody dey owe for {who}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes, when nobody does"
+    },
+    "school.words.owes_most": {
+      "text": "The ones wey owe pass:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: before the three owing the most"
+    },
+    "school.words.owes_line": {
+      "text": "{name}, {class}: {amount}, {when}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: one student, what they owe and how late"
+    },
+    "school.words.days_late": {
+      "text": "{days} days don pass",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how late a student's fees are"
+    },
+    "school.words.promised": {
+      "text": "dem promise pay by {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose family promised to pay"
+    },
+    "school.words.not_due": {
+      "text": "time never reach",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose fees are not due yet"
+    },
+    "school.words.see_debtors": {
+      "text": "All {count} dey for Debtors.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: where to see all of them"
+    },
+    "school.words.which": {
+      "text": "Which {name}? Reply with the number.\n{list}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): several students of one name, offered by number"
+    },
+    "school.words.balance": {
+      "text": "{name}, {class} ({number}), dey owe {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance"
+    },
+    "school.words.balance_none": {
+      "text": "{name}, {class} ({number}), no dey owe anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who owes nothing"
+    },
+    "school.words.overdue": {
+      "text": "{amount} for inside don pass time, {days} days.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance: what is late"
+    },
+    "school.words.last_paid": {
+      "text": "Last pay na {amount} on {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's last payment"
+    },
+    "school.words.never_paid": {
+      "text": "Dem never pay anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who never paid"
+    },
+    "school.words.promise": {
+      "text": "The family promise to pay by {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's open promise"
+    },
+    "school.words.plan_good": {
+      "text": "Dem dey pay small small, dem dey on time.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, kept"
+    },
+    "school.words.plan_arrears": {
+      "text": "Dem dey pay small small, but dem don fall behind.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, late"
+    },
+    "school.words.family": {
+      "text": "Family: {guardians}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians"
+    },
+    "school.words.family_with": {
+      "text": "Family: {guardians}. Dem get {siblings} too.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians and brothers and sisters at the school"
+    },
+    "school.words.no_family": {
+      "text": "No guardian yet: add one for Families.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student with no guardian"
+    },
+    "school.words.today": {
+      "text": "School fees today: {amount} ({count} pay).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: the total"
+    },
+    "school.words.today_none": {
+      "text": "No school fees enter today yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections, when none came"
+    },
+    "school.words.today_line": {
+      "text": "{how}: {amount} ({count})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: one way it was paid"
+    },
+    "school.words.today_waiting": {
+      "text": "{amount} more dey wait make second person approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: cash waiting for approval"
+    },
+    "school.words.by.account": {
+      "text": "Inside their account",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
+    },
+    "school.words.by.card": {
+      "text": "Card",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
+    },
+    "school.words.by.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: cash at the desk"
+    },
+    "school.words.by.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: a bank transfer"
+    },
+    "school.words.by.other": {
+      "text": "Other",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: any other way"
+    },
+    "school.words.remind_none": {
+      "text": "Nobody dey owe for {who}, so nobody to remind.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nobody owes"
+    },
+    "school.words.remind_one": {
+      "text": "Make I send reminder {rung} to {to}, about {children}?\nThe message:\n{text}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for one family, with the message as it will go"
+    },
+    "school.words.remind_many": {
+      "text": "Make I send reminder to {families} families for {who}, {students} students wey owe {amount}?\nThe first one, to {to}:\n{text}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for several families"
+    },
+    "school.words.the_family": {
+      "text": "the family",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: a family with no guardian's name"
+    },
+    "school.words.child": {
+      "text": "{name} ({class}, {amount})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one child and what they owe"
+    },
+    "school.words.remind_capped": {
+      "text": "Only the {max} wey don owe pass go get reminder at once.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: more students than one send takes"
+    },
+    "school.words.remind_skipped": {
+      "text": "No reminder for: {list}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: who is left out"
+    },
+    "school.words.skip_line": {
+      "text": "{name}, {reason}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one student left out and why"
+    },
+    "school.words.reply_yes": {
+      "text": "Reply yes or cancel.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): after a read-back"
+    },
+    "school.words.nothing_done": {
+      "text": "OK, I no send or write anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.remind_sent": {
+      "text": "Reminder don go to {families} families, for {students} students.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
+    },
+    "school.words.remind_sent_none": {
+      "text": "No reminder to send now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nothing to send"
+    },
+    "school.words.ask_how": {
+      "text": "How {name} take pay {amount}? Cash, transfer or POS?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: how it was paid, when not said"
+    },
+    "school.words.kind.cash": {
+      "text": "cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid in cash"
+    },
+    "school.words.kind.transfer": {
+      "text": "by transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by bank transfer"
+    },
+    "school.words.kind.pos": {
+      "text": "by POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by card at the desk"
+    },
+    "school.words.kind.other": {
+      "text": "wey dem pay another way",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid another way"
+    },
+    "school.words.cash_confirm": {
+      "text": "Make I write {amount} {how} from {name} ({class}) for school fees? Dem dey owe {owed} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back"
+    },
+    "school.words.cash_confirm_from": {
+      "text": "Make I write {amount} {how} from {payer} for {name} ({class}) school fees? Dem dey owe {owed} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back, paid by a guardian"
+    },
+    "school.words.cash_waits_note": {
+      "text": "E go wait make {approver} approve am before e count.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: over the school's limit, a second person approves"
+    },
+    "school.words.second_person": {
+      "text": "second person",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who approves cash, when not one person"
+    },
+    "school.words.what.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: at the start of a sentence"
+    },
+    "school.words.what.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a transfer: at the start of a sentence"
+    },
+    "school.words.what.pos": {
+      "text": "POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a card payment: at the start of a sentence"
+    },
+    "school.words.what.other": {
+      "text": "Payment",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a payment: at the start of a sentence"
+    },
+    "school.words.cash_waits": {
+      "text": "{what} {amount} from {name}: e dey wait make {approver} approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded and waiting for a second person"
+    },
+    "school.words.cash_recorded": {
+      "text": "{what} {amount} from {name} ({class}) don enter. Dem dey owe {owed} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded"
+    },
+    "school.words.receipt": {
+      "text": "Receipt {number}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the receipt's number"
+    },
+    "school.words.refused": {
+      "text": "I no do am: {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the school refused, with its reason"
+    },
+    "school.words.approve_ready": {
+      "text": "{class} results don ready make you check am. Approve am for Results after you look.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class ready; never approved from the chat"
+    },
+    "school.words.approve_approved": {
+      "text": "{class} results don approve before.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class approved"
+    },
+    "school.words.approve_published": {
+      "text": "{class} results don publish before.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class published"
+    },
+    "school.words.approve_waiting": {
+      "text": "{class} results never ready: e dey wait for {waiting}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class still waiting for scores"
+    },
+    "school.words.approve_none": {
+      "text": "No results for {who} dey wait make you check.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: nothing ready"
+    },
+    "school.words.approve_many": {
+      "text": "{count} classes to check: {classes}. Approve each one for Results after you look.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: the classes ready to check"
+    },
+    "school.words.publish": {
+      "text": "Na the button for Results dey publish, wey you go name the classes.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: never from the chat"
+    },
+    "school.words.publish_waiting": {
+      "text": "{count} don approve and ready: {classes}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: the classes approved"
+    },
+    "school.words.how_line": {
+      "text": "{class}: average {average}. The one wey plenty fail: {subject} ({failed} of {students}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did"
+    },
+    "school.words.how_none_failed": {
+      "text": "{class}: average {average}. Nobody fail any subject.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, nobody failing"
+    },
+    "school.words.how_none": {
+      "text": "No results for {who} yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, when there are none to see"
+    },
+    "menu.school.balance": {
+      "text": "Student balance",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.balance.line": {
+      "text": "Wetin dem owe, their last payment",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.balance.ask.who": {
+      "text": "Which student? Their name or admission number.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.school.today": {
+      "text": "Today school fees",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.today.line": {
+      "text": "School fees wey enter today, by how dem pay",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind": {
+      "text": "Remind about fees",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.remind.line": {
+      "text": "A family, a student or a class",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind.ask.who": {
+      "text": "Who I go remind? A family, a student or a class, like JSS 2A.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     }
   }
 }

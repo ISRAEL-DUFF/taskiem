@@ -113,11 +113,12 @@ var (
 	voiceAtOnce = map[string]bool{
 		"sales.sell": true, "stock.add": true, "stock.adjust": true, "stock.count": true,
 		"money.cash": true, "money.spent": true, "owe.add": true, "owe.paid": true, "buying.got": true,
+		"school.pay": true,
 	}
 	// Held: they would message a customer, a rider, someone else (D12).
 	voiceHeld = map[string]bool{
 		"money.invoice": true, "owe.send": true, "riders.give": true, "orders.move": true, "orders.refund": true,
-		"saved.remind": true, "saved.share": true,
+		"saved.remind": true, "saved.share": true, "school.remind": true,
 	}
 	// Held whose record is made at once, only its message held (D12); the
 	// others wait whole, record and message, for Send.
@@ -125,7 +126,7 @@ var (
 	// Records made at once that say what they made: one that made nothing
 	// asks, never says it recorded.
 	voiceReports = map[string]bool{"sales.sell": true, "money.cash": true, "money.spent": true, "owe.add": true, "owe.paid": true,
-		"stock.add": true, "stock.adjust": true}
+		"stock.add": true, "stock.adjust": true, "school.pay": true}
 	// Money out: filled in, then the PIN (D3).
 	voicePay = map[string]bool{"pay.person": true, "pay.account": true, "pay.payroll": true, "buying.pay": true}
 )
@@ -137,6 +138,12 @@ type voiceChannel struct {
 	webChannel
 	mu   sync.Mutex
 	said []string
+	// see and seeQuery are the page a school word's answer opens and what
+	// to open it on, when seeSet (chat_school_words.go).
+	see, seeQuery string
+	seeSet        bool
+	// reminder is a school reminder's read-back, for a held command.
+	reminder *VoiceReminder
 }
 
 var _ chatChannel = (*voiceChannel)(nil)
@@ -239,7 +246,10 @@ type VoiceCommand struct {
 	// recording's words as heard (§27).
 	AllWords string `json:"all_words,omitempty"`
 	// Answer: a question's answer, its figure and page (§27).
-	Answer    *VoiceAnswer   `json:"answer,omitempty"`
+	Answer *VoiceAnswer `json:"answer,omitempty"`
+	// Reminder: a school reminder (school.remind), to whom and as it will
+	// go; kept sealed with what the command came to.
+	Reminder  *VoiceReminder `json:"reminder,omitempty"`
 	answerRaw map[string]any `json:"-"`
 	// saidRaw, allRaw: what it came to and the recording's words, sealed;
 	// opened by openVoice.
@@ -610,6 +620,7 @@ func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *
 			return err
 		}
 		v.Line, v.Reason, v.Question, v.Choices = said.Line, said.Reason, said.Question, said.Choices
+		v.Reminder = said.Reminder
 	}
 	if raw := v.allRaw; raw != nil {
 		v.allRaw = nil
@@ -648,6 +659,8 @@ type voiceSaid struct {
 	Reason   string        `json:"reason,omitempty"`
 	Question string        `json:"question,omitempty"`
 	Choices  []VoiceChoice `json:"choices,omitempty"`
+	// Reminder: a school reminder held for Send (chat_school_words.go).
+	Reminder *VoiceReminder `json:"reminder,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -685,7 +698,7 @@ func (s *Server) voiceSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, said voiceSaid) error {
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
-	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 {
+	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -1681,6 +1694,8 @@ type voiceEnd struct {
 	fromNotes []uuid.UUID
 	// answer: a question's answer, kept for its page (§27).
 	answer *VoiceAnswer
+	// reminder: a school reminder held for Send, as it will go.
+	reminder *VoiceReminder
 }
 
 // voiceFinish keeps what a command came to, while this reading still
@@ -1746,7 +1761,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder}); err != nil {
 			return err
 		}
 		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
@@ -2046,7 +2061,20 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if end.state == "answered" && kind == "read" {
 		end.answer = voiceAnswerFrom(action, said)
 	}
+	// A school word's answer opens the page it names, on what it named
+	// (chat_school_words.go); a refusal opens none.
+	ch.mu.Lock()
+	if ch.seeSet && end.answer != nil {
+		end.answer.See, end.answer.SeeQuery = ch.see, ch.seeQuery
+	}
+	if action == "school.remind" && (end.state == "held" || end.state == "sent") {
+		end.reminder = ch.reminder
+	}
+	ch.mu.Unlock()
 	end.q = s.voiceAskFor(ctx, j, end, rd)
+	if q, ok := s.voiceSchoolQuestion(ctx, c); ok && end.state == "unsorted" {
+		end.q = q
+	}
 	s.voiceFinish(ctx, j, end)
 }
 
@@ -2085,6 +2113,10 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	c, ok := s.voiceChatOf(ctx, j, ch, addr, j.words)
 	if !ok {
 		return "", "", 0, voiceReading{}
+	}
+	// The school's words, as the school reads them (chat_school_words.go).
+	if kind, id, amount, rd, ok := s.voiceSchoolKind(ctx, c, j.words, j.forwarded); ok {
+		return kind, id, amount, rd
 	}
 	actions := s.chatActionsFor(ctx, c)
 	plain := understanding.Read(j.words, understanding.Options{})
@@ -2243,6 +2275,10 @@ func (s *Server) voiceSweep(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	if err := s.voiceSealOld(ctx); err != nil {
+		errs = append(errs, err)
+	}
+	// Score readings' parts past their keeping time (schools_readings.go).
+	if err := s.readingAudioSweep(ctx); err != nil {
 		errs = append(errs, err)
 	}
 	for _, d := range dues {
