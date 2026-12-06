@@ -296,7 +296,7 @@ export function MakeSmartSheet({ mine, things, onClose, onSaved }: { mine: boole
         data-testid="smart-form"
       >
         <p className="hint">One name for several saved things, like @adeyemi for his account, his phone and his home.</p>
-        <Field label="Name to call it up by" hint="Such as @adeyemi.">
+        <Field label="Short name" hint="Such as @adeyemi.">
           <input value={name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="Title" hint="How it is shown, such as Adeyemi.">

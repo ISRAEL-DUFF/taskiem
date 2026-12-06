@@ -59,7 +59,7 @@ for (const mine of [false, true]) {
     await card.getByTestId("saved-add").click();
     await page.getByRole("button", { name: "Choose a person" }).click();
     const form = page.getByTestId("saved-thing-form");
-    await form.getByLabel("Name to call it up by").fill("@adeyemi");
+    await form.getByLabel("Short name").fill("@adeyemi");
     await form.getByLabel("Title").fill("Adeyemi phone");
     await form.getByLabel("Phone").fill("08031234567");
     await form.getByTestId("saved-thing-save").click();
@@ -72,7 +72,7 @@ for (const mine of [false, true]) {
     await axeBoth(page, "the group offer", width, `smart-${mine ? "mine" : "biz"}-offer`);
     // Choose another name goes back to the form, as it was.
     await offer.getByRole("button", { name: "Choose another name" }).click();
-    await expect(form.getByLabel("Name to call it up by")).toHaveValue("@adeyemi");
+    await expect(form.getByLabel("Short name")).toHaveValue("@adeyemi");
     await form.getByTestId("saved-thing-save").click();
     await page.getByRole("dialog", { name: "Group them under @adeyemi?" }).getByRole("button", { name: "Group", exact: true }).click();
     await expect(form).toHaveCount(0);
