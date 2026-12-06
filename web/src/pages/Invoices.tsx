@@ -825,7 +825,7 @@ function GiveAccount({
     return (
       <p>
         <button type="button" className="small" onClick={() => setOpen(true)}>
-          Give this customer an account number
+          Give account number
         </button>
       </p>
     );
