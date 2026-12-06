@@ -195,9 +195,12 @@ void main() {
     return sent;
   }
 
-  List<String> lists(List<String> sent) => [for (final s in sent) if (s.startsWith('GET /v1/money/entries ')) s.substring('GET /v1/money/entries '.length)];
+  List<String> lists(List<String> sent, {bool pages = false}) => [
+    for (final s in sent)
+      if (s.startsWith('GET /v1/money/entries ') && (pages || !s.contains('cursor='))) s.substring('GET /v1/money/entries '.length),
+  ];
 
-  testWidgets('the list: everything in one run, each row with its day, in, out and net; more on a tap', (t) async {
+  testWidgets('the list: everything in one run, each row with its day, in, out and net; more as it is scrolled', (t) async {
     final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
     expect(lists(sent).first, 'movements=true', reason: 'all time, as a bank’s list opens');
     expect(find.text('₦37,345'), findsOneWidget, reason: 'money in, on the panel');
@@ -219,13 +222,15 @@ void main() {
     await looks(t, 'transactions');
     await snap(t, 'transactions');
 
-    await t.ensureVisible(find.text('Show more'));
-    await t.tap(find.text('Show more'));
+    // P8: no Show more button; the next page is read as the list's end
+    // comes near: here at once, the first page being short.
+    expect(find.text('Show more'), findsNothing);
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -3000));
     await settle(t);
-    expect(lists(sent).last, 'movements=true&cursor=c1');
+    expect(lists(sent, pages: true).where((l) => l.contains('cursor=c1')).toList(), ['movements=true&cursor=c1'], reason: 'read once, with no tap');
     expect(find.text('Paid out'), findsOneWidget);
     expect(find.text('Reversed'), findsOneWidget);
-    expect(find.text('Show more'), findsNothing);
+    expect(find.bySemanticsLabel('Show more transactions'), findsNothing);
     expect(find.text('That is everything.'), findsOneWidget);
   });
 

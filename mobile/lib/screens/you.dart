@@ -688,7 +688,7 @@ class _YouHomeState extends State<YouHome> with Polling {
                     TkPanel(children: [TkEmpty(icon: 'chat', title: _show == _Show.unread ? 'Nothing unread' : 'No archived chats', line: _show == _Show.unread ? 'Chats with new messages show here.' : 'Chats you archive show here.')]),
                   // The next page as the list is scrolled to its end.
                   if (chats != null && _show != _Show.unread && (_show == _Show.archived ? _chats.moreArchived : _chats.more))
-                    TkLoadMore(label: 'Show more chats', onMore: () => _chats.loadMore(archivedOnes: _show == _Show.archived)),
+                    TkLoadMore(label: 'Show more chats', quiet: true, onMore: () => _chats.loadMore(archivedOnes: _show == _Show.archived)),
                 ],
               );
             },

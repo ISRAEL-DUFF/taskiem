@@ -473,7 +473,7 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
             TkPanel(
               children: [MyChatRows(chats: widget.data.archived, now: widget.now(), onOpen: widget.onOpen, transport: widget.data.auth.transport, live: widget.data.live)],
             ),
-          if (widget.data.moreArchived) TkLoadMore(label: 'Show more chats', onMore: () => widget.data.loadMore(archivedOnes: true)),
+          if (widget.data.moreArchived) TkLoadMore(label: 'Show more chats', quiet: true, onMore: () => widget.data.loadMore(archivedOnes: true)),
         ],
       ),
     );

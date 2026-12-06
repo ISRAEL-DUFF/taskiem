@@ -11,7 +11,7 @@
 // with Copy, the fee, the account, who, what it paid for, each status it
 // had, and Share receipt.
 
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show Timer;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show showDatePicker;
@@ -24,6 +24,7 @@ import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart' show TkSmallButton, TkTextButton;
+import '../kit/load_more.dart' show TkLoadMore;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare, TkTopCard, tkFigure, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkRoute, TkSection, TkTick;
@@ -478,14 +479,9 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
     final rows = _rows;
     final totals = _totals;
     final chips = _f.chipsAt(now);
-    // More as the list nears its end, as a bank's list loads it; Show
-    // more stays for whoever wants to press it.
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 300 && _next != null && !_more) unawaited(_older());
-        return false;
-      },
-      child: TkPageScreen(
+    // More as the list nears its end, as a bank's list loads it (P8):
+    // no button, "Loading…" while it reads.
+    return TkPageScreen(
         title: 'Transactions',
         titleSize: 30,
         backLabel: widget.backLabel,
@@ -546,12 +542,10 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
               inset: 60,
               children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
             ),
-          if (_next != null && rows != null)
-            Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
+          if (_next != null && rows != null) TkLoadMore(key: ValueKey(_next), label: 'Show more transactions', quiet: true, onMore: _older),
           if (rows != null && rows.isNotEmpty && _next == null)
             Center(child: Text('That is everything${_f.period == 'all' && !_f.narrowed ? '' : ' for these filters'}.', style: tkText(size: 13, color: t.muted))),
-        ],
-      ),
+      ],
     );
   }
 

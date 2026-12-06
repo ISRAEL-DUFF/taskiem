@@ -411,7 +411,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
                     ),
                 ],
               ),
-            if (chats != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
+            if (chats != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', quiet: true, onMore: _more),
           ],
         ),
       ),

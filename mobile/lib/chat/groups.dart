@@ -394,7 +394,7 @@ class _ForwardState extends State<_Forward> {
                     }(),
                 ],
               ),
-            if (rows != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
+            if (rows != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', quiet: true, onMore: _more),
           ],
         ),
       ),
