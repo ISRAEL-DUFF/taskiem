@@ -9546,6 +9546,96 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
     },
+    "payroll.words.ask_remove_bonus": {
+      "text": "A cire kyautar {amount} ta {name} ({reason}) daga albashin {period}? Abin da yake karɓa yanzu {net} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "A cire ragin {amount} ({reason}) daga albashin {name} na {period}? Abin da yake karɓa yanzu {net} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} yana da fiye da ɗaya a albashin {period}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. Kyautar {amount}, don {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. Ragin {amount}, don {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Wanne? Faɗi lambarsa, ko adadinsa kamar: the 50k one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} ba shi da kyauta ko ragi a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} ba shi da kyauta a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} ba shi da ragi a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "Wannan kyautar ko ragin ba ya cikin albashin kuma. Babu abin da ya canza.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "An gama. An cire shi: {name} yanzu zai karɓi {net} a wannan watan (a da {before} ne).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "A sake lissafin albashin {period}? Payrolla za ta sake lissafin albashin kowa yadda yake yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "An gama. Albashin {period} yanzu zai biya {people} {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "A soke albashin {period} ({people}, {amount})? Ba za a iya mayar da shi ba: don biyan kowa na {period}, sai ka sake shirya shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "An soke. Ba za a biya albashin {period} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "Albashin da aka amince da shi, mutum ne kawai zai iya soke shi a cikin Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "Babu albashin {period} da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "Babu albashin da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
     "wa.smart.main": {
       "text": "(babba)",
       "reviewed": false

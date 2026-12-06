@@ -11149,6 +11149,96 @@
       "reviewed": true,
       "context": "Chat words (api/payroll_chat_words.go): a name that matches more than one person"
     },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Remove {name}'s {amount} bonus ({reason}) from {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Remove the {amount} deduction ({reason}) from {name}'s pay in {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} has more than one in {period} payroll:",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. {amount} bonus, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. {amount} deduction, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Which one? Say its number, or its amount like: the 50k one.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} has no bonus or deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} has no bonus in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} has no deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "That bonus or deduction isn't in the payroll any more. Nothing changed.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "Done. It's removed: {name} now takes home {net} this month (it was {before}).",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Recalculate {period} payroll? Payrolla works everyone's pay out again as it is now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "Done. {period} payroll now pays {people} {amount}.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Cancel {period} payroll ({people}, {amount})? This can't be undone: to pay anyone for {period}, you'd prepare it again.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "Cancelled. {period} payroll won't be paid.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "An approved payroll can only be cancelled in Payrolla, by a person.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "There's no {period} payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "There's no payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
     "wa.smart.main": {
       "text": "(main)",
       "reviewed": true,

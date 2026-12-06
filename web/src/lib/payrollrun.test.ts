@@ -10,6 +10,7 @@ import {
   changesWords,
   koboOf,
   lockWarning,
+  mayRecalculate,
   nextDecision,
   openToChange,
   parsePayrollCard,
@@ -24,6 +25,11 @@ describe("this month's payroll (P4b-3)", () => {
     expect(openToChange("DRAFT")).toBe(true);
     expect(openToChange("COMPUTED")).toBe(true);
     expect(openToChange("APPROVED")).toBe(false);
+    const may = { prepare: true, approve: false, linked: false, reconnect: false };
+    expect(mayRecalculate("DRAFT", may)).toBe(true);
+    expect(mayRecalculate("COMPUTED", may)).toBe(false);
+    expect(mayRecalculate("DRAFT", { ...may, prepare: false })).toBe(false);
+    expect(mayRecalculate("DRAFT")).toBe(false);
     expect(actionWords("lock")).toBe("Lock and pay");
     expect(lockWarning("28 Nov")).toBe("Locking pays everyone on 28 Nov. A locked payroll can't be unlocked.");
   });

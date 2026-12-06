@@ -112,6 +112,11 @@ export const actionPath = (a: RunAction) => (a === "pay_now" ? "pay-now" : a ===
 /** The run is open to changes (not approved yet). */
 export const openToChange = (status: string) => status === "DRAFT" || status === "COMPUTED";
 
+/** The chat's card offers Recalculate to one who may prepare a payroll
+ * Payrolla hasn't worked out yet (a DRAFT; may.prepare is already only
+ * for a payroll open to changes). */
+export const mayRecalculate = (status: string, may?: RunMay) => !!may?.prepare && status === "DRAFT";
+
 /** Which decision is next, for one who may decide: approve a run waiting
  * for approval, lock an approved one. */
 export function nextDecision(status: string): RunAction | null {

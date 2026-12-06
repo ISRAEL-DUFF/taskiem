@@ -11,6 +11,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/payrolla/payrollatest"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/telegram/telegramtest"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 )
 
@@ -580,5 +581,256 @@ func TestPayrollChatAccountChangesPaged(t *testing.T) {
 	if !strings.Contains(list.Text, "Musa Ali: MUSA I. ALI, Access Bank ••2222.") || !strings.Contains(list.Text, "Musa Bello: MUSA BELLO, Access Bank ••2223.") ||
 		len(list.Buttons) != 2 || list.Buttons[0].Title != "Approve Musa A." || list.Buttons[1].Title != "Approve Musa B." {
 		t.Fatalf("list: %+v", list)
+	}
+}
+
+// webSaid is the Taskiem chat's last answer on the web.
+func webSaid(t *testing.T, c *client, text string) string {
+	t.Helper()
+	msgs := c.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any)
+	return msgs[len(msgs)-1].(map[string]any)["text"].(string)
+}
+
+// Removing a bonus or a deduction, recalculating and cancelling, said in
+// the chat (the rest of P4b-3's words): each asks yes first; two of one
+// person's are asked about (by button, number or amount), never guessed;
+// none is said so; a plain "cancel" still drops what waits; an approved
+// payroll is cancelled only in Payrolla; a payroll that moved on before
+// yes is said so; and who may.
+func TestPayrollChatRemoveRecalculateCancel(t *testing.T) {
+	ctx := context.Background()
+	w := newPayrollaWorld(t)
+	f := w.fake
+	payrollWorkers(f)
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	w.connect(t, owner, map[string]any{"mode": "test"})
+	owner.must(201, "PUT", "/v1/roles/payroll", map[string]any{"permissions": []string{"payroll.read", "payroll.approve"}})
+	owner.must(201, "PUT", "/v1/roles/clerk", map[string]any{"permissions": []string{"payroll.prepare"}})
+	musa := w.member(t, owner, "musa@amara.test", "payroll")
+	clerk := w.member(t, owner, "clerk@amara.test", "clerk")
+	linkPayrolla(t, f, musa, musaPy)
+	clerkNum, musaNum := "+2348031119501", "+2348031119502"
+	w.bind(t, clerk, clerkNum)
+	w.bind(t, musa, musaNum)
+
+	// Nothing prepared yet.
+	if s := said(t, w, clerkNum, "remove zainab's bonus"); !strings.Contains(s, "There's no payroll open for changes.") {
+		t.Fatalf("none open: %q", s)
+	}
+	if s := said(t, w, clerkNum, "cancel payroll"); s != "There's no payroll to cancel." {
+		t.Fatalf("none to cancel: %q", s)
+	}
+	run := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-11", "key": "p"})["run"].(map[string]any)["run_id"].(string)
+	if s := said(t, w, clerkNum, "remove zainab's bonus"); s != "Zainab Bello has no bonus in November 2026 payroll." {
+		t.Fatalf("no bonus: %q", s)
+	}
+	if s := said(t, w, clerkNum, "remove the bonus for bisi"); s != "There's no one called bisi in November 2026 payroll." {
+		t.Fatalf("no one: %q", s)
+	}
+	adjust := func(emp, typ string, kobo int, reason string) {
+		owner.must(201, "POST", "/v1/payroll/runs/"+run+"/adjustments", map[string]any{"employee_id": emp, "type": typ, "amount_kobo": kobo, "reason": reason, "key": reason})
+	}
+	adjust(zainabE, "bonus", 10000000, "q4 target")
+	adjust(musaE, "deduction", 2000000, "advance repaid")
+	view := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil)
+	musaNet := invoicing.Naira(int64(lineByName(t, view, "Musa Ali")["net_kobo"].(float64)))
+
+	// One deduction: asked yes with its amount, reason and take-home now.
+	ask := oneBare(t, w.send(t, clerkNum, whatsapptest.Text("remove musa's deduction")))
+	if ask.Text != "Remove the ₦20,000 deduction (advance repaid) from Musa Ali's pay in November 2026 payroll? Their take-home pay is "+musaNet+" now." ||
+		len(ask.Buttons) != 2 || !strings.HasPrefix(ask.Buttons[0].ID, "yes:") {
+		t.Fatalf("asked: %+v", ask)
+	}
+	if s := said(t, w, clerkNum, "no"); s != "Nothing changed." {
+		t.Fatalf("no: %q", s)
+	}
+	if s := said(t, w, clerkNum, "take off musa's deduction"); !strings.HasPrefix(s, "Remove the ₦20,000 deduction") {
+		t.Fatalf("take off: %q", s)
+	}
+	if s := yesTo(t, w, clerkNum); !strings.HasPrefix(s, "Done. It's removed: Musa Ali now takes home ₦") || !strings.HasSuffix(s, "(it was "+musaNet+").") {
+		t.Fatalf("removed: %q", s)
+	}
+	if s := said(t, w, clerkNum, "remove musa's deduction"); s != "Musa Ali has no deduction in November 2026 payroll." {
+		t.Fatalf("gone: %q", s)
+	}
+
+	// Two bonuses: asked which, never guessed.
+	w.srv.ResetLimiters()
+	adjust(zainabE, "bonus", 5000000, "late shift")
+	list := oneBare(t, w.send(t, clerkNum, whatsapptest.Text("remove the bonus for zainab")))
+	if list.Text != "Zainab Bello has more than one in November 2026 payroll:\n1. ₦100,000 bonus, q4 target\n2. ₦50,000 bonus, late shift\nWhich one? Say its number, or its amount like: the 50k one." ||
+		len(list.Buttons) != 2 || !strings.HasPrefix(list.Buttons[0].ID, "pr:j:") || list.Buttons[1].Title != "2. ₦50,000" {
+		t.Fatalf("which: %+v", list)
+	}
+	if s := said(t, w, clerkNum, "2"); !strings.HasPrefix(s, "Remove Zainab Bello's ₦50,000 bonus (late shift) from November 2026 payroll?") {
+		t.Fatalf("by number: %q", s)
+	}
+	said(t, w, clerkNum, "no")
+	said(t, w, clerkNum, "remove zainab's bonus")
+	if s := said(t, w, clerkNum, "the 100k one"); !strings.HasPrefix(s, "Remove Zainab Bello's ₦100,000 bonus (q4 target)") {
+		t.Fatalf("by amount: %q", s)
+	}
+	said(t, w, clerkNum, "no")
+	// Words that answer nothing let the question go and are read anew.
+	w.srv.ResetLimiters()
+	said(t, w, clerkNum, "remove zainab's bonus")
+	if s := said(t, w, clerkNum, "remove musa's deduction"); s != "Musa Ali has no deduction in November 2026 payroll." {
+		t.Fatalf("read anew: %q", s)
+	}
+	list = oneBare(t, w.send(t, clerkNum, whatsapptest.Text("remove zainab's bonus")))
+	if s := oneBare(t, w.press(t, clerkNum, list.Buttons[0].ID)).Text; !strings.HasPrefix(s, "Remove Zainab Bello's ₦100,000 bonus (q4 target)") {
+		t.Fatalf("by button: %q", s)
+	}
+	if s := yesTo(t, w, clerkNum); !strings.HasPrefix(s, "Done. It's removed: Zainab Bello now takes home ₦") {
+		t.Fatalf("removed: %q", s)
+	}
+	if adj := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil)["adjustments"].([]any); len(adj) != 1 || adj[0].(map[string]any)["reason"] != "late shift" {
+		t.Fatalf("left: %v", adj)
+	}
+	// A button for one already gone.
+	w.srv.ResetLimiters()
+	if s := oneBare(t, w.press(t, clerkNum, list.Buttons[0].ID)).Text; s != "That bonus or deduction isn't in the payroll any more. Nothing changed." {
+		t.Fatalf("gone: %q", s)
+	}
+
+	// Who may: an approver changes nothing.
+	writes := len(f.Writes())
+	for _, words := range []string{"remove zainab's bonus", "recalculate payroll", "cancel payroll"} {
+		if s := said(t, w, musaNum, words); s != "You can't do that to the payroll here. Ask the owner." {
+			t.Fatalf("approver %q: %q", words, s)
+		}
+	}
+	if len(f.Writes()) != writes {
+		t.Fatal("a write for someone who may not")
+	}
+
+	// Recalculating, and a payroll Payrolla can't work out.
+	w.srv.ResetLimiters()
+	if s := said(t, w, clerkNum, "recalculate the payroll"); s != "Recalculate November 2026 payroll? Payrolla works everyone's pay out again as it is now." {
+		t.Fatalf("recalculate: %q", s)
+	}
+	// A plain cancel still drops what waits.
+	if s := said(t, w, clerkNum, "cancel"); s != "Cancelled." {
+		t.Fatalf("cancel: %q", s)
+	}
+	if s := said(t, w, clerkNum, "cancel"); s != "Nothing to cancel." {
+		t.Fatalf("nothing to cancel: %q", s)
+	}
+	said(t, w, clerkNum, "recompute payroll")
+	if s := yesTo(t, w, clerkNum); !strings.HasPrefix(s, "Done. November 2026 payroll now pays 3 people ₦") {
+		t.Fatalf("recalculated: %q", s)
+	}
+	f.Runs().ComputeError = "the company's tax state isn't set"
+	w.srv.ResetLimiters()
+	said(t, w, clerkNum, "recalculate payroll")
+	if s := yesTo(t, w, clerkNum); s != "Payrolla couldn't work out this payroll yet. Fix it in Payrolla's settings, then Recalculate." {
+		t.Fatalf("compute error: %q", s)
+	}
+	f.Runs().ComputeError = ""
+	said(t, w, clerkNum, "recalculate payroll")
+	yesTo(t, w, clerkNum)
+
+	// Cancelling: asked with the people, the total and that it can't be
+	w.srv.ResetLimiters()
+	// undone; approved before yes, it has moved on.
+	if s := said(t, w, clerkNum, "cancel november 2026 payroll"); !strings.HasPrefix(s, "Cancel November 2026 payroll (3 people, ₦") ||
+		!strings.HasSuffix(s, "This can't be undone: to pay anyone for November 2026, you'd prepare it again.") {
+		t.Fatalf("cancel asked: %q", s)
+	}
+	pressed := w.press(t, musaNum, "pr:a:"+run)
+	if !strings.Contains(oneBare(t, pressed).Text, "Type it here to approve November 2026 payroll") {
+		t.Fatalf("approve asked: %+v", pressed)
+	}
+	said(t, w, musaNum, f.Code(musaPy))
+	if s := yesTo(t, w, clerkNum); s != "This payroll has moved on: it's now approved." {
+		t.Fatalf("moved on: %q", s)
+	}
+	if s := said(t, w, clerkNum, "cancel payroll"); s != "An approved payroll can only be cancelled in Payrolla, by a person." {
+		t.Fatalf("approved: %q", s)
+	}
+	if s := said(t, w, clerkNum, "cancel the march 2026 payroll"); s != "There's no March 2026 payroll to cancel." {
+		t.Fatalf("no march: %q", s)
+	}
+	if s := said(t, w, clerkNum, "recalculate payroll"); !strings.Contains(s, "There's no payroll open for changes.") {
+		t.Fatalf("none open: %q", s)
+	}
+
+	// December's, cancelled from the Taskiem chat on the web.
+	w.srv.ResetLimiters()
+	dec := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-12", "key": "d"})["run"].(map[string]any)["run_id"].(string)
+	if s := webSaid(t, clerk, "cancel the december 2026 payroll"); !strings.HasPrefix(s, "Cancel December 2026 payroll (3 people, ₦") {
+		t.Fatalf("web asked: %q", s)
+	}
+	if s := webSaid(t, clerk, "yes"); s != "Cancelled. December 2026 payroll won't be paid." {
+		t.Fatalf("web cancelled: %q", s)
+	}
+	if f.RunStatus(dec) != "CANCELLED" || f.RunStatus(run) != "APPROVED" {
+		t.Fatalf("statuses: %s %s", f.RunStatus(dec), f.RunStatus(run))
+	}
+
+	// Every write said who did it; the audit records each from the chat,
+	// never an amount.
+	for _, wr := range f.Writes() {
+		if wr.Key == "" || !strings.HasPrefix(wr.ActingUser, "tsk_user_") {
+			t.Fatalf("write %+v", wr)
+		}
+	}
+	var unadjust, compute, cancel, amounts int
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action = 'payroll.run_unadjust' AND detail->>'via' = 'whatsapp'),
+		count(*) FILTER (WHERE action = 'payroll.run_compute' AND detail->>'via' = 'whatsapp'),
+		count(*) FILTER (WHERE action = 'payroll.run_cancel' AND detail->>'via' = 'web')
+		FROM audit_log`).Scan(&unadjust, &compute, &cancel)
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action LIKE 'payroll.%' AND detail::text ~ '(10000000|5000000|2000000)'`).Scan(&amounts)
+	if unadjust != 2 || compute != 3 || cancel != 1 || amounts != 0 {
+		t.Fatalf("audit: %d removed, %d recalculated, %d cancelled, %d with amounts", unadjust, compute, cancel, amounts)
+	}
+}
+
+// On Telegram, which of two bonuses to remove is a button too.
+func TestPayrollChatRemoveOnTelegram(t *testing.T) {
+	w := newTGWorld(t)
+	w.srv.Egress = &egress.Guard{Blocked: func(netip.Addr) bool { return false }}
+	f := payrollatest.New(payrollatest.Client{ID: "pyc", Secret: "pys"})
+	t.Cleanup(f.Close)
+	f.ServeRuns()
+	payrollWorkers(f)
+	if err := w.env.Registry.Register(payrolla.New(payrolla.Options{BaseURL: f.API(), TestURL: f.API(), LiveURL: f.API()})); err != nil {
+		t.Fatal(err)
+	}
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	key := f.AddKey("payroll:read", "employees:read", "payroll:write", "payroll:approve")
+	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "payrolla@1", "name": "main", "mode": "test",
+		"credentials": map[string]string{"api_key": key}})
+	run := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-11", "key": "p"})["run"].(map[string]any)["run_id"].(string)
+	for _, r := range []string{"q4 target", "late shift"} {
+		owner.must(201, "POST", "/v1/payroll/runs/"+run+"/adjustments", map[string]any{"employee_id": zainabE, "type": "bonus", "amount_kobo": 5000000, "reason": r, "key": r})
+	}
+	const account = int64(7002)
+	w.link(t, owner, account, "ngozi")
+	list := w.say(t, account, "remove zainab's bonus")
+	if !strings.Contains(list.Text, "1. ₦50,000 bonus, q4 target\n2. ₦50,000 bonus, late shift") || len(list.Keyboard) == 0 {
+		t.Fatalf("which on Telegram: %+v", list)
+	}
+	// Two of one amount: "the 50k one" is asked again.
+	if r := w.say(t, account, "the 50k one"); !strings.Contains(r.Text, "Zainab Bello has more than one") {
+		t.Fatalf("same amount: %+v", r)
+	}
+	var data string
+	for _, row := range list.Keyboard {
+		for _, b := range row {
+			if b.Text == "2. ₦50,000" {
+				data = b.Data
+			}
+		}
+	}
+	got := w.update(t, account, func(id int64) []byte { return telegramtest.Callback(id, account, list.MessageID, "q1", data) })
+	asked := ""
+	for _, c := range got {
+		if c.Method == "sendMessage" {
+			asked = c.Text
+		}
+	}
+	if !strings.Contains(asked, "Remove Zainab Bello's ₦50,000 bonus (late shift) from November 2026 payroll?") {
+		t.Fatalf("by button: %+v", got)
 	}
 }

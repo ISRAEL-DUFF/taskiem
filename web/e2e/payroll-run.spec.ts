@@ -9,7 +9,8 @@ test.use({ bypassCSP: true });
 // back, the wallet's shortfall, Payrolla's refusal in words (the preparer
 // can't approve it), Approve with the code Payrolla sends (a wrong one,
 // then the right one) and Lock and pay with its warning; Reject with a
-// note; and the payroll's card in the Taskiem chat. Payrolla is stood in
+// note; and the payroll's card in the Taskiem chat, with Recalculate while
+// Payrolla hasn't worked it out. Payrolla is stood in
 // for: the e2e server has no Payrolla to reach.
 
 const H = { "X-Taskiem-Request": "1" };
@@ -110,7 +111,8 @@ function standIn(page: Page) {
         short_by_kobo: short,
         words: `Your Payrolla wallet has ₦800,000. This payroll needs ₦${(sum.total_net_kobo / 100).toLocaleString("en-NG")}: short by ₦${(short / 100).toLocaleString("en-NG")}. Add money before 28 Nov.`,
       },
-      may: { prepare: s.status === "COMPUTED", approve: true, linked: true, reconnect: false },
+      may: { prepare: s.status === "COMPUTED" || s.status === "DRAFT", approve: true, linked: true, reconnect: false },
+      ...(s.status === "DRAFT" ? { not_worked_out: "Payrolla couldn't work out this payroll yet. Fix it in Payrolla's settings, then Recalculate." } : {}),
       ...(s.status === "LOCKED" ? { pays_on: "Pays on 28 Nov" } : {}),
     };
   };
@@ -169,6 +171,10 @@ function standIn(page: Page) {
             payment: { status: lock ? "SCHEDULED" : "NOT_SCHEDULED", total_kobo: summary().total_net_kobo, paid: 0, failed: 0, returned: 0, pending: 3 },
             words: lock ? "Locked. Payrolla pays 3 people ₦870,250 on 28 Nov." : "Approved. Lock and pay?",
           });
+        }
+        if (p === `/v1/payroll/runs/${RUN}/compute`) {
+          s.status = "COMPUTED";
+          return json(r, 200, { run: summary() });
         }
         if (p === `/v1/payroll/runs/${RUN}/reject`) {
           s.status = "DRAFT";
@@ -293,3 +299,40 @@ test("Reject sends the payroll back with a note", async ({ page }) => {
   await expect(page.getByTestId("payroll-said")).toHaveText("Sent back. Whoever prepared it is told, with your note.");
   expect(s.posts.find((p) => p.path.endsWith("/reject"))?.body).toMatchObject({ note: "Musa's bonus is wrong" });
 });
+
+for (const width of [390, 360]) {
+  test(`The chat's payroll card recalculates a payroll not worked out yet, ${width} px`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 844 });
+    await signUp(page);
+    const s = await standIn(page);
+    s.prepared = true;
+    s.status = "DRAFT";
+    const now = new Date().toISOString();
+    await page.route("**/v1/taskiem-chat", (r) =>
+      r.request().method() === "GET"
+        ? json(r, 200, {
+            messages: [
+              { id: "m1", channel: "web", inbound: true, kind: "text", text: "payroll", created_at: now },
+              { id: "m2", channel: "web", inbound: false, kind: "payroll_run", text: JSON.stringify({ run_id: RUN, period: "November 2026" }), created_at: now },
+            ],
+          })
+        : json(r, 200, { messages: [] }),
+    );
+    await page.goto("/chat?with=taskiem");
+    const card = page.getByTestId("payroll-card");
+    await expect(card).toContainText("November 2026 payroll");
+    await expect(card.getByTestId("payroll-card-decide")).toHaveCount(0);
+    const recalc = card.getByTestId("payroll-card-recalculate");
+    await expect(recalc).toHaveText("Recalculate");
+    await fits(page, width);
+    await noAxe(page, "the chat's payroll card, not worked out");
+    await recalc.click();
+    await expect(card.getByTestId("payroll-card-said")).toHaveText("Worked out again.");
+    await expect(recalc).toHaveCount(0);
+    await expect(card.getByTestId("payroll-card-decide")).toHaveText("Approve");
+    expect(s.posts.filter((p) => p.path === `/v1/payroll/runs/${RUN}/compute`)).toHaveLength(1);
+    expect(s.posts.find((p) => p.path.endsWith("/compute"))?.body).toMatchObject({ key: expect.any(String) });
+    await fits(page, width);
+  });
+}

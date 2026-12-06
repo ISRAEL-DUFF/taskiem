@@ -50,7 +50,8 @@ import (
 // who made it; a locked run's payment date is told.
 
 // payrollPrefix starts the payroll card's buttons: pr:a:<run> asks for a
-// code to approve, pr:l:<run> to lock, pr:r:<run> says how to reject.
+// code to approve, pr:l:<run> to lock, pr:r:<run> says how to reject;
+// pr:j:<adjustment> picks a bonus or deduction to remove.
 const payrollPrefix = "pr:"
 
 var (
@@ -156,6 +157,10 @@ func (s *Server) waPayroll(ctx context.Context, c *chat, text, cmd string) (bool
 		case "b":
 			// Approve on an account change (payroll_chat_words.go).
 			return true, s.payrollChangeAskCode(ctx, c, "", run)
+		case "j":
+			// One of a person's bonuses or deductions, picked to remove
+			// (payroll_chat_words.go); "run" is the adjustment's id.
+			return true, s.payrollRemovePick(ctx, c, run)
 		}
 		return true, c.say(ctx, s, c.t("payroll.none"))
 	}

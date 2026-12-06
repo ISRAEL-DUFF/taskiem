@@ -74,6 +74,8 @@ const _z = 'e1', _m = 'e2', _a = 'e3';
 
 class _State {
   String status = 'COMPUTED';
+  // A DRAFT one who may prepare can recalculate (the chat's card).
+  bool draftPrepare = false;
   int bonus = 0;
   bool leftOut = false;
 }
@@ -156,7 +158,7 @@ Map<String, dynamic> _view(_State s) {
       'short_by_kobo': net - 80000000,
       'words': 'Your Payrolla wallet has ₦800,000. This payroll needs more: short by ₦${(net - 80000000) ~/ 100}. Add money before 28 Nov.',
     },
-    'may': {'prepare': s.status == 'COMPUTED', 'approve': true, 'linked': true, 'reconnect': false},
+    'may': {'prepare': s.status == 'COMPUTED' || (s.draftPrepare && s.status == 'DRAFT'), 'approve': true, 'linked': true, 'reconnect': false},
     if (s.status == 'LOCKED') 'pays_on': 'Pays on 28 Nov',
   };
 }
@@ -200,6 +202,10 @@ void _stand(_Api api, _State s) {
 
   api.routes['POST /v1/payroll/runs/$_run/approve'] = (r) => decide(r, false);
   api.routes['POST /v1/payroll/runs/$_run/lock'] = (r) => decide(r, true);
+  api.routes['POST /v1/payroll/runs/$_run/compute'] = (_) {
+    s.status = 'COMPUTED';
+    return {'run': _summary(s)};
+  };
   api.routes['POST /v1/payroll/runs/$_run/reject'] = (_) {
     s.status = 'DRAFT';
     return {'run': _summary(s), 'words': 'Sent back. Whoever prepared it is told, with your note.'};
@@ -383,6 +389,45 @@ void main() {
     expect(payrollCardOf('not json'), isNull);
   });
 
+  testWidgets('the card in the chat recalculates a payroll not worked out yet, for one who may prepare it', (t) async {
+    phone(t, 600);
+    final api = _Api();
+    final s = _State()
+      ..status = 'DRAFT'
+      ..draftPrepare = true;
+    _stand(api, s);
+    Widget card(TkMode mode) =>
+        TaskiemApp(mode: mode, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: api.auth(), run: _run, period: 'November 2026')]));
+    await t.pumpWidget(card(TkMode.dark));
+    await settle(t);
+    await snap(t, 'payroll-chat-card-draft-dark');
+    await t.pumpWidget(card(TkMode.light));
+    await settle(t);
+    final recalc = find.byKey(const ValueKey('payroll-card-recalculate'));
+    expect(recalc, findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.bySemanticsLabel('Recalculate November 2026 payroll'), findsOneWidget);
+    await snap(t, 'payroll-chat-card-draft');
+    await t.tap(recalc);
+    await settle(t);
+    expect(api.sent('POST', '/v1/payroll/runs/$_run/compute').single['key'], isA<String>());
+    expect(find.text('Worked out again.'), findsOneWidget);
+    expect(recalc, findsNothing);
+    expect(find.text('Approve'), findsOneWidget);
+
+    // One who may only approve gets no Recalculate.
+    s
+      ..status = 'DRAFT'
+      ..draftPrepare = false;
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(card(TkMode.light));
+    await settle(t);
+    expect(find.text('Recalculate'), findsNothing);
+    expect(payrollMayRecalculate('DRAFT', true), isTrue);
+    expect(payrollMayRecalculate('COMPUTED', true), isFalse);
+    expect(payrollMayRecalculate('DRAFT', false), isFalse);
+  });
+
   testWidgets('large text and what can be pressed: a payroll being prepared, its card', (t) async {
     final api = _Api();
     _stand(api, _State());
@@ -391,6 +436,18 @@ void main() {
     await expectLargeText(
       t,
       TaskiemApp(mode: TkMode.dark, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: auth, run: _run, period: 'November 2026')])),
+      drive: settle,
+    );
+    // Its Recalculate, while Payrolla hasn't worked it out.
+    final draft = _Api();
+    _stand(
+        draft,
+        _State()
+          ..status = 'DRAFT'
+          ..draftPrepare = true);
+    await expectLargeText(
+      t,
+      TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: draft.auth(), run: _run, period: 'November 2026')])),
       drive: settle,
     );
   });

@@ -35,6 +35,7 @@ import {
   changesWords,
   koboOf,
   lockWarning,
+  mayRecalculate,
   nextDecision,
   openToChange,
   type PayrollLineFull,
@@ -760,14 +761,17 @@ export function ThisMonthPanel({ month, mayPrepare }: { month: ThisMonth; mayPre
 
 /** A payroll's card in the Taskiem chat, drawn from Payrolla when shown:
  * its period, people, total, pay day, the change from last month and the
- * wallet's shortfall, with Approve, Reject and Open. */
+ * wallet's shortfall, with Approve, Reject and Open; and Recalculate, for
+ * one who may prepare it, while Payrolla hasn't worked it out. */
 export function PayrollRunCard({ id, period }: { id: string; period: string }) {
   const view = useLoad(() => get<PayrollRunFull>(path(id)), [id]);
   const [sheet, setSheet] = useState<RunAction | "reject">();
   const [said, setSaid] = useState<string>();
+  const act = useAction();
   const d = view.data;
   const s = d?.run.summary;
   const next: RunAction | null = s && d?.may?.approve ? (nextDecision(s.status) ?? (d.payment?.may_retry ? "retry_failed" : null)) : null;
+  const recalc = !!s && mayRecalculate(s.status, d?.may);
   const done = (words: string) => {
     setSheet(undefined);
     setSaid(words);
@@ -800,7 +804,26 @@ export function PayrollRunCard({ id, period }: { id: string; period: string }) {
               {said}
             </p>
           )}
+          <ErrorBox error={act.error} />
           <div className="toolbar">
+            {recalc && (
+              <button
+                type="button"
+                className="small primary"
+                disabled={act.busy}
+                data-testid="payroll-card-recalculate"
+                onClick={() =>
+                  void act.run(async () => {
+                    // The run page's own call (POST …/compute).
+                    const out = await post<RunChanged>(path(id, "/compute"), { key: newKey() });
+                    setSaid(out.compute_error ?? "Worked out again.");
+                    view.reload();
+                  }, false)
+                }
+              >
+                {act.busy ? "Recalculating…" : "Recalculate"}
+              </button>
+            )}
             {next && (
               <button type="button" className="small primary" onClick={() => setSheet(next)} data-testid="payroll-card-decide">
                 {actionWords(next)}
