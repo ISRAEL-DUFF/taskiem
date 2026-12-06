@@ -1202,11 +1202,12 @@ class _PaymentSheetState extends State<PaymentSheet> {
     }
   }
 
-  /// Gone to a new account whose bank's name is a saved person's: the
-  /// offer to add it there, read once a payment has gone and nothing is
-  /// being saved as a beneficiary (Smartos phase 4).
+  /// Paid to a new account whose bank's name is a saved person's: the
+  /// offer to add it there, read once a payment is paid (never while it
+  /// is on its way: it may fail) and nothing is being saved as a
+  /// beneficiary (Smartos phase 4).
   void _readAddTo(Payment p, bool bill) {
-    if (bill || _saving || _addToRead == p.id || !(p.status == 'paid' || p.status == 'sending')) return;
+    if (bill || _saving || _addToRead == p.id || p.status != 'paid') return;
     _addToRead = p.id;
     unawaited(addToOfferOf(_auth, p.id).then((o) {
       if (mounted && o != null && _p.id == o.payment) setState(() => _addTo = o);
@@ -1588,7 +1589,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
         details,
         // Gone to a new account whose bank's name is a saved person's:
         // "Add this account to @adeyemi?" (Smartos phase 4).
-        if (_addTo != null && _addTo!.payment == p.id) AddToSavedNote(key: ValueKey('add-to ${p.id}'), auth: _auth, offer: _addTo!, onGone: () => setState(() => _addTo = null)),
+        if (_addTo != null && _addTo!.payment == p.id && p.status == 'paid') AddToSavedNote(key: ValueKey('add-to ${p.id}'), auth: _auth, offer: _addTo!, onGone: () => setState(() => _addTo = null)),
         ..._c.parts(context),
       ],
     );

@@ -6,9 +6,10 @@
 //     "Adeyemi GTB and Adeyemi look like the same person." "Group them
 //     under @adeyemi?" with Group (Add, into a Smarto there) and Not now,
 //     which the server remembers.
-//   - After paying a new account whose bank's name is a saved person's:
-//     "Add this account to @adeyemi?" with Add it and No, on the payment
-//     once sent (and opened again), and its line in the chat.
+//   - After paying a new account whose bank's checked name is a saved
+//     person's: "Add this account to @adeyemi?" with Add it and No, on the
+//     payment once paid (never while it is on its way; let go if it then
+//     fails), and its line in the chat.
 //
 // The words are the server's.
 
@@ -17,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart';
@@ -130,6 +132,7 @@ class _SavedSuggestionsState extends State<SavedSuggestions> {
                   yes: groupWord(s),
                   yesSemantics: '${groupWord(s)}: @${s.name}',
                   no: 'Not now',
+                  noSemantics: 'Not now: @${s.name}',
                   busy: _busy,
                   onYes: () => unawaited(_group(s)),
                   onNo: () => unawaited(_notNow(s)),
@@ -145,10 +148,11 @@ class _SavedSuggestionsState extends State<SavedSuggestions> {
 
 /// An offer's two answers, under its words, the yes first.
 class _Answers extends StatelessWidget {
-  const _Answers({required this.yes, required this.no, required this.busy, required this.onYes, required this.onNo, this.yesSemantics});
+  const _Answers({required this.yes, required this.no, required this.busy, required this.onYes, required this.onNo, this.yesSemantics, this.noSemantics});
   final String yes;
   final String? yesSemantics;
   final String no;
+  final String? noSemantics;
   final bool busy;
   final VoidCallback onYes;
   final VoidCallback onNo;
@@ -164,14 +168,18 @@ class _Answers extends StatelessWidget {
           // Calm: actions in a note are green words; the page keeps its one
           // filled button.
           TkTextButton(label: yes, semantics: yesSemantics, onTap: busy ? null : onYes),
-          TkTextButton(label: no, onTap: busy ? null : onNo),
+          TkTextButton(label: no, semantics: noSemantics, onTap: busy ? null : onNo),
         ],
       ),
     );
   }
 }
 
-/// The offer on a payment that has gone; null for none (or when it
+/// Where an account added went, as the done note says it: its own name,
+/// and why its name is not checked yet when the bank could not say.
+String addedSub(String part, String problem) => problem.isEmpty ? 'As @$part, for next time' : 'As @$part. Name not checked yet: $problem';
+
+/// The offer on a payment that is paid; null for none (or when it
 /// cannot be read just now).
 Future<AddToSavedOffer?> addToOfferOf(Auth auth, String payment) async {
   try {
@@ -195,9 +203,11 @@ class AddToSavedNote extends StatefulWidget {
 }
 
 class _AddToSavedNoteState extends State<AddToSavedNote> {
-  // Answered yes: the account's name once added, and where.
+  // Answered yes: the account's name once added, and where; why its name
+  // is not checked yet, when the bank could not say.
   String? _done;
   String _into = '';
+  String _problem = '';
   bool _busy = false;
 
   Future<void> _answer(bool yes) async {
@@ -210,9 +220,13 @@ class _AddToSavedNoteState extends State<AddToSavedNote> {
         widget.onGone?.call();
         return;
       }
-      setState(() => (_done = r?.added.name ?? x.newName, _into = r?.saved.name ?? x.into.name));
+      setState(() => (_done = r?.added.name ?? x.newName, _into = r?.saved.name ?? x.into.name, _problem = (r?.checkProblem ?? '').trim()));
     } on Object catch (e) {
-      if (mounted) showTkToast(context, sayFailure(e), error: true);
+      if (!mounted) return;
+      showTkToast(context, sayFailure(e), error: true);
+      // Not offered any more (answered elsewhere, saved since, no longer
+      // paid): the note goes.
+      if (e is ApiError && e.status == 409) widget.onGone?.call();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -227,7 +241,8 @@ class _AddToSavedNoteState extends State<AddToSavedNote> {
         key: const ValueKey('add-to-saved done'),
         leading: TkSquare('b-check', color: look.lime),
         title: 'Added to @$_into',
-        sub: 'As @$_done, for next time',
+        sub: addedSub(_done!, _problem),
+        subLines: 3,
         color: look.lime,
       );
     }
@@ -240,7 +255,15 @@ class _AddToSavedNoteState extends State<AddToSavedNote> {
         sub: x.sub,
         color: look.teal,
         subLines: 3,
-        foot: _Answers(yes: 'Add it', no: 'No', busy: _busy, onYes: () => unawaited(_answer(true)), onNo: () => unawaited(_answer(false))),
+        foot: _Answers(
+          yes: 'Add it',
+          yesSemantics: 'Add it to @${x.into.name}',
+          no: 'No',
+          noSemantics: 'No, not to @${x.into.name}',
+          busy: _busy,
+          onYes: () => unawaited(_answer(true)),
+          onNo: () => unawaited(_answer(false)),
+        ),
       ),
     );
   }

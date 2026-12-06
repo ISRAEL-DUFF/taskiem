@@ -188,6 +188,72 @@ void main() {
     await drain(t);
   });
 
+  // Phase 4 review fixes: never offered while it is on its way; the
+  // offer shown is let go when the payment fails; a refused answer lets
+  // the note go; Add it and No say the @name to screen readers; a name
+  // the bank could not check just now is said once added.
+  testWidgets('on its way: no offer; paid: offered; then failed: let go', (t) async {
+    phone(t);
+    final api = conversation(c: chat());
+    var status = 'sending';
+    api.routes['GET /v1/payments/p7'] = (_) => {'payment': {...paid('p7'), 'status': status}};
+    api.routes['GET /v1/payments/p7/add-to-saved'] = (_) => {'offer': offer};
+    final auth = api.auth(permissions: ['money.pay', 'saved.manage'], personal: false);
+    final key = GlobalKey();
+    Widget page() => TaskiemApp(
+      mode: TkMode.light,
+      home: TkPageScreen(
+        title: 'Your Taskiem chat',
+        children: [PayDiaryLine(key: key, auth: auth, words: 'Paid BELLO ADEYEMI ₦20,000 (other) · Access Bank ••5485', when: 'You, 10:42', payment: 'p7')],
+      ),
+    );
+    await t.pumpWidget(page());
+    await settle(t);
+    expect(api.sent('GET', '/v1/payments/p7/add-to-saved'), isEmpty);
+    expect(find.text('Add this account to @adeyemi?'), findsNothing);
+    // Asked again in a while: paid now.
+    status = 'paid';
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('Add this account to @adeyemi?'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add it to @adeyemi'), findsOneWidget);
+    expect(find.bySemanticsLabel('No, not to @adeyemi'), findsOneWidget);
+    // Sent back by the bank: opened again, the offer is let go.
+    status = 'failed';
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(page());
+    await settle(t);
+    expect(find.text('Add this account to @adeyemi?'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('Add it refused as changed: the note goes; added with the name not checked, said', (t) async {
+    phone(t);
+    final api = conversation(c: chat());
+    var refuse = true;
+    api.routes['GET /v1/payments/p7/add-to-saved'] = (_) => {'offer': offer};
+    api.routes['POST /v1/payments/p7/add-to-saved'] = (_) => refuse
+        ? answer({'error': 'That is not offered any more: look again.', 'code': 'changed'}, 409)
+        : answer({
+            'saved': savedThing('s1', 'business', 'smart', 'adeyemi', 'Adeyemi', 'GTB · MTN · Access', {}),
+            'added': savedThing('x1', 'business', 'bank_account', 'adeyemi-access', 'BELLO ADEYEMI', 'Access Bank ••5485', {}),
+            'check_problem': 'the bank did not answer',
+          }, 201);
+    final auth = api.auth(permissions: ['money.pay', 'saved.manage'], personal: false);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: auth, payment: Payment.fromJson(paid('p7')))))));
+    await settle(t);
+    await press(t, find.text('Add it'));
+    expect(find.text('Add this account to @adeyemi?'), findsNothing);
+    await drain(t);
+    refuse = false;
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: auth, payment: Payment.fromJson(paid('p7')))))));
+    await settle(t);
+    await press(t, find.text('Add it'));
+    expect(find.text('As @adeyemi-access. Name not checked yet: the bank did not answer'), findsOneWidget);
+    await drain(t);
+  });
+
   test('an offer’s words in two lines', () {
     expect(offerLines('Adeyemi GTB and Adeyemi look like the same person. Group them under @adeyemi?'), ('Adeyemi GTB and Adeyemi look like the same person.', 'Group them under @adeyemi?'));
     expect(offerLines('Add this account to @adeyemi?'), ('Add this account to @adeyemi?', ''));

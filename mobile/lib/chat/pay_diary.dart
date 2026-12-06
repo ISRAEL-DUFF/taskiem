@@ -44,8 +44,8 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
   Payment? _p;
   PaymentBatch? _b;
   Timer? _again;
-  // Gone to a new account whose bank's name is a saved person's: "Add
-  // this account to @adeyemi?" (Smartos phase 4), read once.
+  // Paid to a new account whose bank's name is a saved person's: "Add
+  // this account to @adeyemi?" (Smartos phase 4), read once it is paid.
   AddToSavedOffer? _offer;
   bool _offerRead = false;
 
@@ -66,11 +66,14 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
       if (widget.payment != null) {
         final p = (await widget.auth.api.getPayment(id: widget.payment!)).payment;
         if (!mounted) return;
-        setState(() => _p = p);
-        if (!_offerRead && p.kind != 'bill' && (p.status == 'paid' || p.status == 'sending')) {
+        // The offer only while it is paid: one shown is let go when the
+        // payment fails or is sent back, and read again if it is paid
+        // again.
+        setState(() => (_p = p, _offer = p.status == 'paid' ? _offer : null, _offerRead = p.status == 'paid' && _offerRead));
+        if (!_offerRead && p.kind != 'bill' && p.status == 'paid') {
           _offerRead = true;
           final o = await addToOfferOf(widget.auth, p.id);
-          if (mounted && o != null) setState(() => _offer = o);
+          if (mounted && o != null && _p?.status == 'paid') setState(() => _offer = o);
         }
         // Still on its way: asked again in a while.
         if (const {'sending', 'unknown', 'waiting_ok'}.contains(p.status)) _again = Timer(const Duration(seconds: 15), () => unawaited(_load()));
@@ -120,7 +123,7 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
                 },
               ),
             )
-          : offer != null
+          : offer != null && p?.status == 'paid'
           ? Padding(
               padding: const EdgeInsets.only(top: 6),
               child: AddToSavedNote(key: ValueKey('add-to ${offer.payment}'), auth: widget.auth, offer: offer, onGone: () => setState(() => _offer = null)),
