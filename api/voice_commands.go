@@ -177,6 +177,7 @@ func isVoice(c *chat) bool {
 
 func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands", s.voiceAdd)
+	r.Post("/voice/type", s.voiceType) // typing by voice (voice_type.go)
 	r.Get("/voice/commands", s.voiceList)
 	r.Get("/voice/commands/{id}/recording", s.voiceRecording)
 	r.Delete("/voice/commands/{id}/recording", s.voiceForgetRecording)

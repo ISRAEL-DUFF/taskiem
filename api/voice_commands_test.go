@@ -597,10 +597,18 @@ func TestVoiceCommands(t *testing.T) {
 	// Back on their day, and Monday's line: last week's notes.
 	monday := time.Date(2026, 12, 14, 9, 0, 0, 0, storefront.Lagos)
 	w.srv.SetPreviewClock(func() time.Time { return monday })
+	// Every other note of this business said a month before, about no day:
+	// what they said ("next week") was read against the real clock, which
+	// may itself be the week before this Monday.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET about_on = NULL, said_at = $3
+		WHERE tenant_id = (SELECT tenant_id FROM voice_commands WHERE id = $1) AND id <> $1 AND id <> $2`,
+		acme["id"], bread["id"], monday.AddDate(0, -1, 0)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET about_on = '2026-12-14', said_at = $2 WHERE id = $1`, acme["id"], monday.AddDate(0, 0, -3)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET said_at = $2 WHERE id = $1`, bread["id"], monday.AddDate(0, 0, -5)); err != nil {
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET about_on = NULL, said_at = $2 WHERE id = $1`, bread["id"], monday.AddDate(0, 0, -5)); err != nil {
 		t.Fatal(err)
 	}
 	today := owner.must(200, "GET", "/v1/voice/today", nil)

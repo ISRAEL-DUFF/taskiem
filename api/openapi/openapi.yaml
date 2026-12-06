@@ -13720,6 +13720,131 @@ paths:
                     description: Sales recorded by voice today (in Lagos), not undone.
         default:
           $ref: '#/components/responses/Error'
+  /v1/voice/type:
+    post:
+      operationId: typeByVoice
+      tags:
+      - Voice
+      summary: Type by voice
+      description: 'docs/spec/voice.md §11, §31 (V5). A long box''s microphone: the body is the recording itself (M4A, WebM, Ogg or MP3; its type read from the file, not the header), five minutes and 8 MB at most, its length read from the file. `lang` is a language hint (en, yo, ha, ig, pcm, or another ISO 639-1 code); without it, the person''s language in their Taskiem chat. Answered with the words heard, the marks said aloud made marks ("full stop" or "period", "comma", "question mark", "exclamation mark", "colon", "new line", "new paragraph"), spacing fixed around them and the speech service''s own punctuation kept. Nothing is kept: the recording is not stored, no voice command is made, nothing is read as an action, and neither the sound nor the words are logged. Its seconds count in the voice allowance (D14) as an answer by voice does, in the person''s day and the business''s month (Settings › Voice). Errors carry the code in `error` (and `code`) and words to show in `message`: 409 `voice_off` (voice is off for the business); 503 `unavailable` (no speech service here); 429 `over_day` or `over_month` (over the allowance: nothing is put in words); 422 `nothing_heard` (its seconds still count); 400 `too_long`, `length_unknown` or `bad_lang`; 413 `too_large`; 415 `not_audio`; 502 `no_answer` (the speech service did not answer: not counted).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The language to hear, as a hint (ISO 639-1, or pcm for Nigerian Pidgin).
+      requestBody:
+        required: true
+        content:
+          audio/mp4:
+            schema:
+              type: string
+              format: binary
+          audio/m4a:
+            schema:
+              type: string
+              format: binary
+          audio/x-m4a:
+            schema:
+              type: string
+              format: binary
+          audio/aac:
+            schema:
+              type: string
+              format: binary
+          audio/webm:
+            schema:
+              type: string
+              format: binary
+          audio/ogg:
+            schema:
+              type: string
+              format: binary
+          audio/opus:
+            schema:
+              type: string
+              format: binary
+          audio/mpeg:
+            schema:
+              type: string
+              format: binary
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The words heard, to put in the box at the cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, seconds]
+                properties:
+                  text:
+                    type: string
+                    description: The words heard, with the marks said made marks.
+                  seconds:
+                    type: integer
+                    minimum: 0
+                    maximum: 300
+                    description: The seconds counted in the voice allowance.
+        '400':
+          description: Too long (too_long), its length unreadable (length_unknown), or lang not a language (bad_lang)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '409':
+          description: Voice is off for the business (voice_off)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '413':
+          description: Over 8 MB (too_large)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '415':
+          description: Not sound (not_audio)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '422':
+          description: Nothing was heard (nothing_heard); its seconds still count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '429':
+          description: Over the person's day (over_day) or the business's month (over_month) of voice; nothing was put in words
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '502':
+          description: The speech service did not answer (no_answer); not counted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '503':
+          description: No speech service is set up here (unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}/recording:
     get:
       operationId: getVoiceRecording
@@ -49794,6 +49919,21 @@ components:
                   required:
                     type: boolean
       additionalProperties: false
+    VoiceTypeError:
+      description: A refusal of typing by voice (POST /v1/voice/type).
+      type: object
+      required: [error, code, message]
+      properties:
+        error:
+          type: string
+          enum: [voice_off, unavailable, over_day, over_month, nothing_heard, no_answer, too_large, too_long, not_audio, length_unknown, bad_lang]
+          description: The code, which the apps act on.
+        code:
+          type: string
+          description: The same code, as other errors carry it.
+        message:
+          type: string
+          description: Words to show the person.
     Error:
       type: object
       required:
