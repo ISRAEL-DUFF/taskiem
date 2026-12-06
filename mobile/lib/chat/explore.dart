@@ -666,7 +666,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       final ls = d.linkSettings;
       body.add(
         _Empty(
-          'No other business can be found yet: businesses appear here once they choose to be found. Be one of the first, so suppliers and customers find you.',
+          'Businesses show here once they choose to be found.',
           actions: [
             if (d.manage && ls != null && !ls.findableNow)
               _Pill(

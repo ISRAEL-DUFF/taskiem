@@ -313,7 +313,7 @@ void main() {
     auth.state = AuthState.signedIn;
     await t.pumpWidget(TaskiemApp(home: StartSomethingScreen(auth: auth)));
     await settle(t);
-    expect(find.text('What do you want to start?'), findsOneWidget);
+    expect(find.text('Start what?'), findsOneWidget);
     expect(find.text('A business'), findsOneWidget);
     expect(find.text('Workflows'), findsOneWidget);
 

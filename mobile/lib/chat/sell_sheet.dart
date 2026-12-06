@@ -197,7 +197,7 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
             )
           : items.isEmpty
           ? ListView(
-              children: const [TkEmpty(icon: 'box', title: 'Nothing with a price yet', line: 'Give your products a price to sell them here.')],
+              children: const [TkEmpty(icon: 'box', title: 'Nothing priced yet', line: 'Give your products a price to sell them here.')],
             )
           : !_pay
           ? _pick(t, items)
@@ -629,7 +629,7 @@ class _HandoverSheetState extends State<HandoverSheet> with CloseSoon {
                   child: TkTextBox(controller: _cash, money: true, hint: '0'),
                 ),
                 TkKitField(
-                  label: 'A note for the next shift (optional)',
+                  label: 'Shift note (optional)',
                   child: TkTextBox(controller: _note, lines: 2, hint: 'The freezer is making a noise', max: 500),
                 ),
                 if (_error != null) TkErrorBox(_error!),

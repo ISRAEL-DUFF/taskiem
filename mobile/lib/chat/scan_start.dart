@@ -116,7 +116,7 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
             ? ((o.about ?? '').isNotEmpty ? o.about! : 'Opens with the code filled in')
             : ready
             ? 'Starts with the code; nothing more to fill in'
-            : 'Asks more than the code: start it on the web',
+            : 'Needs more: start on the web',
         icon: o.kind == 'tool' ? 'b-bolt' : 'b-flow',
         square: o.kind == 'tool' ? look.violet : (ready ? look.teal : look.blue),
         status: _starting == o.workflowId ? 'Starting…' : null,
@@ -141,7 +141,7 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
           TkCallout(
             leading: TkSquare('b-qr', color: look.blue),
             title: 'Nothing takes this code yet',
-            sub: 'None of your business’s tools or workflows takes ${aFormat(widget.code.format)}. A workflow takes one when one of its inputs is a scan.',
+            sub: 'Nothing here takes ${aFormat(widget.code.format)}. Add a scan input to a workflow.',
             subLines: 4,
             color: look.blue,
           ),

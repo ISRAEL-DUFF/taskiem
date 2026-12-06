@@ -102,7 +102,7 @@ for (const width of [390, 360]) {
     // Shown: by their name.
     await card.getByRole("button", { name: "Show customer's details" }).click();
     await expect(offer).toContainText("Save Bola Ade for next time");
-    await expect(offer).toContainText("As @bola-ade, with their phone, email and address");
+    await expect(offer).toContainText("As @bola-ade, with phone and address");
     await offer.getByRole("button", { name: "Save as @bola-ade" }).click();
 
     // Taken: another name, filled in to change.

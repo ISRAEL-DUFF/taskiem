@@ -888,7 +888,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
         ],
       );
     }
-    if (_off) return const TkEmpty(icon: 'members', title: 'Texts not set up', line: 'Text messages are not set up on this Taskiem yet.');
+    if (_off) return const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.');
     final parents = {
       for (final i in widget.items)
         if (_str(i['variant_of']).isNotEmpty) _str(i['id']): _str(i['variant_of']),
@@ -1360,7 +1360,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
               },
             ),
       children: [
-        if (_off) const TkEmpty(icon: 'members', title: 'Texts not set up', line: 'Text messages are not set up on this Taskiem yet.') else if (_error != null) TkErrorBox(_error!),
+        if (_off) const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.') else if (_error != null) TkErrorBox(_error!),
         if (v == null && _error == null) const TkLoading(rows: 3, label: 'Loading your suppliers…'),
         if (_actError != null) TkErrorBox(_actError!),
         if (v != null) ...[
@@ -1396,7 +1396,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                 Text('Above it, someone else sends. Empty: no limit.', style: tkHint(t)),
                 const SizedBox(height: 10),
                 TkKitField(
-                  label: 'Second sender above (₦)',
+                  label: 'Two-person limit (₦)',
                   child: TkTextBox(controller: _limit, money: true, hint: '500000'),
                 ),
                 if (limitBad) _problem(t, 'Enter an amount, like 500000.'),

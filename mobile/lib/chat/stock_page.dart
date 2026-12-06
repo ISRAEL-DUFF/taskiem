@@ -272,7 +272,7 @@ class _StockPageState extends State<StockPage> {
         await _reload();
       },
       // Adding a stock item changes the business's tables: table.edit.
-      action: keeps && widget.auth.can('table.edit') ? TkHeadButton(icon: 'b-plus', label: 'Add something to count', primary: true, onTap: _add) : null,
+      action: keeps && widget.auth.can('table.edit') ? TkHeadButton(icon: 'b-plus', label: 'Add stock item', primary: true, onTap: _add) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (v == null && _error == null) Text('Loading your stock…', style: tkHint(t)),
@@ -309,7 +309,7 @@ class _StockPageState extends State<StockPage> {
               children: [
                 if (unsold.isNotEmpty)
                   TkListRow(
-                    title: unsold.length == 1 ? '1 unexplained POS sale' : '${unsold.length} unexplained POS sales',
+                    title: unsold.length == 1 ? '1 POS sale' : '${unsold.length} POS sales',
                     sub: '${naira(unsoldKobo)} · say what was sold',
                     icon: 'b-cash',
                     square: look.orange,
@@ -645,7 +645,7 @@ class _StockPageState extends State<StockPage> {
     return [
       if (unsold.isNotEmpty)
         TkSection(
-          title: 'POS sales without items',
+          title: 'Unitemised POS sales',
           inset: 56,
           children: [
             for (final u in unsold)
@@ -1104,7 +1104,7 @@ class _SaleFormState extends State<_SaleForm> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TkSmallButton(
-                    label: 'Take this item off',
+                    label: 'Remove',
                     semantics: 'Take this item off ${i + 1}',
                     onPressed: () => setState(() => _lines.removeAt(i)),
                   ),
@@ -1304,7 +1304,7 @@ class _CountsCardState extends State<_CountsCard> {
         if (_hasLimit) ...[
           const SizedBox(height: 14),
           TkKitField(
-            label: 'A count missing more than this is an issue (₦)',
+            label: 'Issue above (₦)',
             hint: bad ? null : 'Valued at cost. Leave it empty for ₦5,000. Items with no cost price are always shown.',
             error: bad ? 'Enter an amount, like 5000.' : null,
             child: TkTextBox(controller: _limitBox, money: true, hint: '5000'),
@@ -1493,10 +1493,10 @@ class _CountFormState extends State<_CountForm> {
       error: _error,
       save: _problem != null ? null : _save,
       children: [
-        Text('Enter what is on the shelf, or scan each item’s barcode. Leave an item empty to skip it. Count every item to close the month’s count.', style: tkHint(t)),
+        Text('Type or scan each count. Count all to close.', style: tkHint(t)),
         TkListRow(
           title: 'Stock count',
-          sub: 'Each scan adds one to that item',
+          sub: 'Each scan adds one',
           icon: 'b-qr',
           square: TkLook.of(context).teal,
           onTap: _busy ? null : _scan,
@@ -1504,7 +1504,7 @@ class _CountFormState extends State<_CountForm> {
         for (final e in _unknown.entries)
           TkCallout(
             leading: TkSquare('b-qr', color: TkLook.of(context).orange),
-            title: 'Not one of your items yet: ${e.key}',
+            title: 'Unknown: ${e.key}',
             sub: 'Scanned ${e.value == 1 ? 'once' : '${e.value} times'}. Say which item it is, and its count goes there.',
             subLines: 3,
             color: TkLook.of(context).orange,

@@ -1663,12 +1663,12 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
               TkListRow(title: 'Pay riders', icon: 'b-cash', square: look.lime, onTap: () => openRidersPay(context, _auth)),
             ],
           ),
-        if (_off) const TkEmpty(icon: 'members', title: 'Text messages not set up'),
+        if (_off) const TkEmpty(icon: 'members', title: 'No text messages'),
         if (!_off && _error != null) TkErrorBox(_error!),
         // Turning on needs the owner who may also publish workflows.
         if (!_off && _on == false && _auth.can('storefront.manage') && _auth.can('workflow.edit') && _auth.can('workflow.publish'))
           TkSection(
-            title: 'Offer orders to riders',
+            title: 'Offering to riders',
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
@@ -1853,7 +1853,7 @@ class _DispatchSettingsState extends State<_DispatchSettings> {
       children: [
         TkKitField(
           field: false,
-          label: 'Order ready for a rider',
+          label: 'Ready for rider',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1867,7 +1867,7 @@ class _DispatchSettingsState extends State<_DispatchSettings> {
         box('Minutes to get to the customer', _arrive, hint: 'After this, you are told the rider has not arrived.'),
         TkSwitchRow(label: 'Door photo', on: _proof, onChanged: (v) => setState(() => _proof = v)),
         box('Cash a rider may owe (₦)', _owe, hint: 'Above this, it shows under Issues.', money: true),
-        TkKitField(label: 'Alert below rating (1–5)', child: TkTextBox(controller: _mark, money: true)),
+        TkKitField(label: 'Alert rating (1–5)', child: TkTextBox(controller: _mark, money: true)),
       ],
     );
   }

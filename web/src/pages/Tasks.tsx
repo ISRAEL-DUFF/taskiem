@@ -100,7 +100,7 @@ export function TasksPanel({ view, tick = 0, onGive }: { view: ReturnType<typeof
             ) : undefined
           }
         >
-          {all ? "No tasks this week." : "You have no tasks. When someone gives you one, it shows here and in your chat."}
+          {all ? "No tasks" : "You have no tasks. When someone gives you one, it shows here and in your chat."}
         </EmptyState>
       )}
       {v && v.tasks.length > 0 && (
@@ -274,7 +274,7 @@ export function GiveTask({ people, link, onClose, onDone }: { people: Person[]; 
           void act.run(async () => (await post("/v1/staff/tasks", taskRequest(f, link)), onDone()), "Task given. They hear in their chat.");
         }}
       >
-        <Field label="What is to be done">
+        <Field label="Task">
           <input value={f.what} onChange={(e) => set({ what: e.target.value })} maxLength={200} autoComplete="off" placeholder="Count the cash float" />
         </Field>
         <Field label="Who it is for" hint="For anyone in a role, the first to take it has it.">

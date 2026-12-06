@@ -672,7 +672,7 @@ function ApproveSheet({
             paying before you approve.
           </p>
         )}
-        <KitField label="A comment (optional, recorded)">
+        <KitField label="Comment (optional)">
           <textarea
             rows={2}
             value={comment}
@@ -681,7 +681,7 @@ function ApproveSheet({
         </KitField>
         {stepUp && !passkeyOnly && (
           <KitField
-            label="Or a code from your authenticator app"
+            label="Or authenticator code"
             hint={
               <>
                 No authenticator yet? Add one under{" "}

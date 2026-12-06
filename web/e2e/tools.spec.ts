@@ -97,7 +97,7 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
   await expect(pageSheet).toBeVisible();
   await pageSheet.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Petty cash note" })).toBeVisible();
-  await page.getByRole("switch", { name: "Always ask before it runs" }).check();
+  await page.getByRole("switch", { name: "Ask before running" }).check();
   await expect(page.getByText("It asks yes before it runs")).toBeVisible();
   await expect(page.getByTestId("tool-page")).toContainText("Asks yes first");
   await page.getByRole("button", { name: "Use Petty cash note" }).click();

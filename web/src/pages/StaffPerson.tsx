@@ -159,7 +159,7 @@ function EditProfile({ user, name, start, onClose, onDone }: { user: string; nam
         <Field label="Job title" hint="Like Head chef or Cashier, up to 60 letters.">
           <input value={f.title} maxLength={60} onChange={(e) => setF({ ...f, title: e.target.value })} />
         </Field>
-        <Field label="The day they started">
+        <Field label="Start date">
           <input type="date" value={f.started_on} onChange={(e) => setF({ ...f, started_on: e.target.value })} />
         </Field>
         <fieldset className="field">

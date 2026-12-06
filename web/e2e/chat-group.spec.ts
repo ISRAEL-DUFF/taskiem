@@ -109,10 +109,10 @@ for (const viewport of [
     await page.keyboard.press("Enter");
     const sheet = page.getByRole("dialog", { name: /Products/ });
     await sheet
-      .getByRole("button", { name: "Make one product with sizes and colours" })
+      .getByRole("button", { name: "Group as sizes" })
       .click();
     await expect(
-      sheet.getByRole("button", { name: "Choose at least two" }),
+      sheet.getByRole("button", { name: "Choose two or more" }),
     ).toBeDisabled();
     // One already in sizes cannot be ticked; the three kaftans can.
     await expect(
@@ -133,7 +133,7 @@ for (const viewport of [
       page,
       "the Products sheet, choosing items to make one product",
     );
-    await sheet.getByRole("button", { name: "Make one product of 3" }).click();
+    await sheet.getByRole("button", { name: "Group 3" }).click();
 
     // The proposal: the name they share, Size and Colour, each one's values.
     const form = page.getByRole("dialog", { name: "Make one product" });

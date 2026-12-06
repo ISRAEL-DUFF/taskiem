@@ -213,7 +213,7 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
     final problem = _problem;
     final unit = _unit.text.trim();
     return TkFormSheet(
-      title: 'Add something to count',
+      title: 'Add stock item',
       crumb: 'Stock',
       action: _busy ? 'Adding…' : 'Add it',
       onAction: _busy || problem != null ? null : _save,
@@ -221,7 +221,7 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
       onSecond: () => Navigator.of(context).pop(),
       children: [
         TkFormGroup(
-          title: 'Do you sell it?',
+          title: 'Sold?',
           children: [
             _choice(true, 'Yes, I sell it', 'It goes in your products too'),
             _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging'),
@@ -244,7 +244,7 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
         TkFormGroup(
           title: 'Cost and levels',
           children: [
-            TkMoneyField(label: unit.isEmpty ? 'Cost of one' : 'Cost of one $unit', controller: _cost),
+            TkMoneyField(label: unit.isEmpty ? 'Unit cost' : 'Cost per $unit', controller: _cost),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -323,7 +323,7 @@ class _CountedByRowState extends State<CountedByRow> {
     if (widget.sizes) {
       return const TkFormRow(
         title: 'Stock item',
-        sub: 'Each size and colour is counted by its own stock item, so it cannot be chosen here',
+        sub: 'Sizes are counted on their own',
         trailing: SizedBox.shrink(),
       );
     }
@@ -429,7 +429,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
               child: TkPickBox(label: 'Stock item', shown: item?.name ?? 'Choose…', onTap: _pick),
             ),
             TkKitField(
-              label: 'How many one sale uses',
+              label: 'Used per sale',
               hint: item == null || n == null ? 'A pack of 6 uses 6' : 'One sale of ${widget.name} uses ${stockQuantity(n, item.unit)}',
               error: _uses.text.trim().isNotEmpty && n == null ? 'A whole number, 1 or more' : null,
               child: TkTextBox(controller: _uses, digits: 7, size: 15, height: 46),

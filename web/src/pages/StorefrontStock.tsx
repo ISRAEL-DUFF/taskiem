@@ -138,7 +138,7 @@ export function StorefrontStock() {
               className="primary"
               onClick={() => setAdding(true)}
             >
-              Add something to count
+              Add stock item
             </button>
           )
         }
@@ -250,7 +250,7 @@ export function StorefrontStock() {
                 {show === "sold"
                   ? "Nothing you sell is counted yet."
                   : show === "not_sold"
-                    ? "Nothing counted that you don't sell. Fabric, thread, packaging: add them and answer No to Do you sell it?"
+                    ? "Nothing counted that you don't sell. Fabric, thread, packaging: add them and answer No to Sold?"
                     : "Nothing counted yet. Add what you sell, or what you use, and how many you have."}
               </EmptyState>
             )}
@@ -772,7 +772,7 @@ function AddModal({
     itemProblem(sells ? f : { ...f, price: "" }, true) ??
     (sells === null ? "Say whether you sell it." : null);
   return (
-    <Modal title="Add something to count" onClose={onClose}>
+    <Modal title="Add stock item" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -799,7 +799,7 @@ function AddModal({
           />
         </Field>
         <fieldset className="sf-choices">
-          <legend>Do you sell it?</legend>
+          <legend>Sold?</legend>
           <label className="sf-radio">
             <input
               type="radio"

@@ -205,7 +205,7 @@ for (const [size, viewport] of [
     await expect(ok.getByRole("heading", { name: "Approve it?" })).toBeVisible();
     await expect(ok).toContainText("Account");
     await axeBoth(page, "approving");
-    await ok.getByLabel("A comment (optional, recorded)").fill("Checked with Bayo");
+    await ok.getByLabel("Comment (optional)").fill("Checked with Bayo");
     await ok.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(ok).toHaveCount(0, { timeout: 5000 });
     expect(sent.find((x) => x.path.startsWith("/v1/approvals/"))?.body).toEqual({ decision: "approved", comment: "Checked with Bayo" });
@@ -245,9 +245,9 @@ test("an approval whose rules ask for a code cannot pass without it", async ({ b
   const sheet = page.getByTestId("approve-sheet");
   const approve = sheet.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeDisabled();
-  await sheet.getByLabel("Or a code from your authenticator app").fill("12345");
+  await sheet.getByLabel("Or authenticator code").fill("12345");
   await expect(approve).toBeDisabled();
-  await sheet.getByLabel("Or a code from your authenticator app").fill("123456");
+  await sheet.getByLabel("Or authenticator code").fill("123456");
   await approve.click();
   await expect(sheet).toHaveCount(0, { timeout: 5000 });
   const decided = sent.filter((x) => x.path.startsWith("/v1/approvals/"));
@@ -282,7 +282,7 @@ test("a decline asks for the code too; an offer nobody took says so and the card
   const sheet = page.getByTestId("approve-sheet");
   const decline = sheet.getByRole("button", { name: "Decline", exact: true });
   await expect(decline).toBeDisabled();
-  await sheet.getByLabel("Or a code from your authenticator app").fill("654321");
+  await sheet.getByLabel("Or authenticator code").fill("654321");
   await decline.click();
   await expect(sheet).toHaveCount(0, { timeout: 5000 });
   expect(sent.find((x) => x.path.startsWith("/v1/approvals/"))?.body).toEqual({ decision: "rejected", totp: "654321" });
@@ -319,7 +319,7 @@ test("Give this to… on a low stock card makes a task about the item", async ({
   const garri = page.getByTestId("chat-alerts").getByRole("article", { name: "Garri, Ijebu is running low" });
   await garri.getByRole("button", { name: /^Give this to/ }).click();
   const form = page.getByRole("dialog", { name: "Give this to someone" });
-  await expect(form.getByLabel("What is to be done")).toHaveValue("Restock Garri, Ijebu");
+  await expect(form.getByLabel("Task")).toHaveValue("Restock Garri, Ijebu");
   await form.getByLabel("Who it is for").selectOption({ label: "Tunde Bakare" });
   await form.getByRole("button", { name: "Give the task" }).click();
   await expect(form).toHaveCount(0);

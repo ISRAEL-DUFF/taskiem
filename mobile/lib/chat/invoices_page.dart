@@ -2169,7 +2169,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
                 const SizedBox(height: 10),
               ],
               TkSwitchRow(
-                label: 'Apply to open debts',
+                label: 'Include open debts',
                 hint: 'Each from the day it was recorded. Otherwise only new debts follow them.',
                 on: _applyOpen,
                 onChanged: manage ? (v) => setState(() => _applyOpen = v) : null,

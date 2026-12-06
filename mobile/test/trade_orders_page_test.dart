@@ -237,7 +237,7 @@ void main() {
     expect(sent.single, 'PUT /v1/links/L1/trade {"terms_days":14,"credit_limit_kobo":50000000}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Raise the invoice: Once the delivery is received'));
+    await t.tap(find.bySemanticsLabel('Invoice: Once the delivery is received'));
     await t.pumpAndSettle();
     await t.tap(find.text('When I accept an order'));
     await settle(t);

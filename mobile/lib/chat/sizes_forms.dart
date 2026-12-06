@@ -960,7 +960,7 @@ class _StopSizesState extends State<_StopSizes> {
     if (!_sure) {
       return Align(
         alignment: Alignment.centerLeft,
-        child: TkLink(label: 'Stop selling it in sizes and colours', onTap: () => setState(() => _sure = true)),
+        child: TkLink(label: 'Stop sizes', onTap: () => setState(() => _sure = true)),
       );
     }
     final t = TkTheme.tokens(context);
@@ -970,7 +970,7 @@ class _StopSizesState extends State<_StopSizes> {
         Text('Take all its sizes and colours off sale? Their sales stay in your records.', style: tkText(size: 15, color: t.text)),
         const SizedBox(height: 8),
         TkSoftButton(
-          label: 'Yes, take them off sale',
+          label: 'Take off sale',
           onTap: () async {
             try {
               await widget.auth.transport.send(

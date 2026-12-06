@@ -375,7 +375,7 @@ void main() {
     ));
     await settle(t);
     expect(find.text('November 2026 payroll'), findsOneWidget);
-    expect(find.textContaining('Your Payrolla wallet is short by'), findsOneWidget);
+    expect(find.textContaining('Wallet short'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
     await snap(t, 'payroll-chat-card');

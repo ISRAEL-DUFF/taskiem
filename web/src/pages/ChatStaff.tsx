@@ -169,7 +169,7 @@ export function SellSheet({
           <KitLoading label="Loading what you sell…" />
         )
       ) : items.data.length === 0 ? (
-        <KitEmpty icon="box" title="Nothing with a price yet">
+        <KitEmpty icon="box" title="Nothing priced yet">
           Give your products a price to sell them here.
         </KitEmpty>
       ) : step === "pick" ? (
@@ -443,7 +443,7 @@ export function HandoverSheet({
               placeholder="0"
             />
           </KitField>
-          <KitField label="A note for the next shift (optional)">
+          <KitField label="Shift note (optional)">
             <textarea
               rows={2}
               value={note}

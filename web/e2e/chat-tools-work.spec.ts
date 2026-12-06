@@ -99,7 +99,7 @@ for (const [size, viewport] of [
     await tool("Products");
     await sheet.getByRole("button", { name: /Rice, 50kg bag/ }).click();
     await expect(sheet.getByRole("heading", { name: "Rice, 50kg bag" })).toBeVisible();
-    await expect(sheet.getByRole("switch", { name: "Show on your storefront" })).toHaveAttribute("aria-checked", "true");
+    await expect(sheet.getByRole("switch", { name: "On storefront" })).toHaveAttribute("aria-checked", "true");
     await expect(sheet.getByRole("group", { name: "Add a photo" })).toBeVisible();
     await axeBoth(owner, "a product's form");
     // Esc steps back to the list, then closes.
@@ -107,7 +107,7 @@ for (const [size, viewport] of [
     await expect(sheet.getByRole("button", { name: /Rice, 50kg bag/ })).toBeVisible();
     await sheet.getByRole("button", { name: /Rice, 50kg bag/ }).click();
     await sheet.getByLabel("Price in naira").fill("78,000");
-    await sheet.getByRole("switch", { name: "Show on your storefront" }).click();
+    await sheet.getByRole("switch", { name: "On storefront" }).click();
     await sheet.getByRole("button", { name: "Save" }).click();
     await expect(owner.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
     await expect(sheet).toHaveCount(0, { timeout: 5000 });

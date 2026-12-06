@@ -590,7 +590,7 @@ void main() {
     expect(find.text('Riders’ pay'), findsOneWidget);
     await looks(t, 'payments-together');
 
-    await t.tap(find.text('Same as last time'));
+    await t.tap(find.text('Pay again'));
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches').single, {'copy_of': 'B5', 'from': 'tools'});
     expect(find.text('Check and pay'), findsOneWidget);

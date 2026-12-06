@@ -142,7 +142,7 @@ String rejectedLine(String number, [String kind = 'invoice']) => '${kind == 'ord
 /// schoolPayments.ts heldMatchLine: a match waiting for a second person.
 String? heldMatchLine(Object? v) {
   if (v is! Map || v['code'] != 'needs_approval' || v['request'] is! Map) return null;
-  return 'Waits for a second approval: ${naira(_int((v['request'] as Map)['amount_kobo']))} in cash (Schools, Approvals).';
+  return 'Waits for a second person: ${naira(_int((v['request'] as Map)['amount_kobo']))} in cash.';
 }
 
 /// One choice of the picker: an invoice (its id) or an order ("order:ref").
@@ -258,7 +258,7 @@ String? splitProblem(List<String> amounts, int left) {
 String splitHint(Map<String, dynamic> split, String number) {
   final whose = _maps(split['parts']).any((x) => x['sibling'] == true) ? 'the family’s' : 'the same customer’s';
   if (split['over'] == true) {
-    return 'More than $number is due: spread over $whose invoices, oldest first.';
+    return 'Over what $number owes: spread over $whose invoices, oldest first.';
   }
   return 'All of it to $number. For several invoices, split it.';
 }

@@ -116,7 +116,7 @@ for (const [size, viewport] of [
     await order.getByRole("button", { name: "Review order" }).click();
     await expect(order).toContainText("at ₦39,500 for 10");
     await order.getByRole("button", { name: "Make an offer" }).click();
-    const price = order.getByLabel("Your price for the whole order");
+    const price = order.getByLabel("Your price");
     await price.fill("400k");
     await expect(order.getByRole("alert")).toContainText("An offer is under their price, ₦395,000.");
     await expect(order.getByRole("button", { name: "Send offer" })).toBeDisabled();
@@ -170,23 +170,23 @@ test("the deal's cards: the seller counters and accepts, keeping the price; the 
 
   // The seller counters with a total: under their offer is refused.
   await offer.getByRole("button", { name: "Counter P-7QX4KD" }).click();
-  const mine = offer.getByLabel("Your price for the whole order");
+  const mine = offer.getByLabel("Your price");
   await mine.fill("700k");
   await expect(offer.getByRole("alert")).toContainText("A counter is more than their ₦740,000.");
   await mine.fill("770k");
-  await offer.getByLabel("A word with it (optional)").fill("Best I can do");
+  await offer.getByLabel("Note (optional)").fill("Best I can do");
   await offer.getByRole("button", { name: "Send counter P-7QX4KD" }).click();
   await expect.poll(() => sent.find((x) => x.path.endsWith("/o1/change"))?.body).toEqual({ total_kobo: 77_000_000, note: "Best I can do" });
 
   // Accept, keeping the price for them 14 days.
-  await offer.getByLabel("Keep this price for them").selectOption("14");
+  await offer.getByLabel("Keep for them").selectOption("14");
   await offer.getByRole("button", { name: "Accept ₦740,000 P-7QX4KD" }).click();
   await expect.poll(() => sent.find((x) => x.path.endsWith("/o1/accept"))?.body).toEqual({ keep_days: 14 });
 
   // The buyer's side: the seller's counter, countered back.
   const theirs = pane.getByRole("article", { name: "Order · PO-0044" });
   await expect(theirs).toContainText("Counter");
-  await expect(theirs.getByLabel("Keep this price for them")).toHaveCount(0);
+  await expect(theirs.getByLabel("Keep for them")).toHaveCount(0);
   await theirs.getByRole("button", { name: "Counter PO-0044" }).click();
   await theirs.getByLabel("Your counter").fill("760,000");
   await theirs.getByRole("button", { name: "Send counter PO-0044" }).click();
@@ -235,7 +235,7 @@ test("quantity prices on a list, and the largest discount staff can agree", asyn
   await expect(page.getByRole("region", { name: "Offers from buyers" })).toContainText("1 set");
   await page.getByRole("button", { name: "Items of Trade" }).click();
   const modal = page.getByRole("dialog");
-  await modal.getByRole("button", { name: "+ Lower price for more of Rice, 25kg bag" }).click();
+  await modal.getByRole("button", { name: "+ Bulk price for Rice, 25kg bag" }).click();
   const brk = modal.getByRole("group", { name: "Rice, 25kg bag: quantity price 1" });
   await brk.getByLabel("From").fill("10");
   await brk.getByLabel("Price (₦)").fill("42,000");
@@ -250,9 +250,9 @@ test("quantity prices on a list, and the largest discount staff can agree", asyn
 
   // The largest discount staff can agree.
   const offers = page.getByRole("region", { name: "Offers from buyers" });
-  await offers.getByLabel("Largest discount staff can agree (%)").fill("95");
+  await offers.getByLabel("Staff discount (%)").fill("95");
   await expect(offers.getByRole("alert")).toContainText("A whole number from 1 to 90.");
-  await offers.getByLabel("Largest discount staff can agree (%)").fill("8");
+  await offers.getByLabel("Staff discount (%)").fill("8");
   await offers.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => sent.find((x) => x.path === "/v1/trade-floors")?.body).toEqual({ set_discount: true, max_discount_pct: 8 });
   await axeBoth(page, "offers from buyers");

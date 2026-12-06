@@ -273,7 +273,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Make a new one'));
     await t.pumpAndSettle();
-    expect(find.text('Do you sell it?'), findsOneWidget);
+    expect(find.text('Sold?'), findsOneWidget);
     await t.tap(find.text('No, I don’t'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Make it'));
@@ -396,7 +396,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/stock/suppliers/S2/retire {}');
     await t.pump(const Duration(seconds: 5));
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A second person')), matching: find.byType(EditableText)), '');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Two-person limit')), matching: find.byType(EditableText)), '');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save the limit'));
     await settle(t);
@@ -487,7 +487,7 @@ void main() {
       business: [savedThing('B1', 'business', 'place', 'warehouse', 'Warehouse', 'Lekki', {'line': '12 Admiralty Way', 'area': 'Lekki'})],
     );
     final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), stub: stub);
-    expect(find.text('Where it is delivered'), findsOneWidget);
+    expect(find.text('Delivery'), findsOneWidget);
     expect(find.text('Pick-up'), findsOneWidget);
     await t.tap(find.text('Saved place'));
     await t.pumpAndSettle();
@@ -556,7 +556,7 @@ void main() {
     await looks(t, 'purchase-lines');
     await t.tap(find.bySemanticsLabel('Change how Rice 50kg is treated'));
     await t.pump();
-    expect(find.text('Remember for next time'), findsOneWidget);
+    expect(find.text('Remember'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Keep track of it: Rice 50kg')));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save how Rice 50kg is treated'));
@@ -731,7 +731,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('What you buy from them'));
     await settle(t);
     await t.pumpAndSettle();
-    expect(find.text('What you buy from Dangote Depot'), findsOneWidget);
+    expect(find.text('Dangote Depot’s items'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Diesel: Just record it · Staff welfare')), findsOneWidget);
     await looks(t, 'supplier-items');
     await t.tap(find.text('Diesel'));

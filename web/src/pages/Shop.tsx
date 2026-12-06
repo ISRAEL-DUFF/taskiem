@@ -738,7 +738,7 @@ function ShopBagView({
       </header>
       <div className="shop-body">
         {bag.length === 0 ? (
-          <KitEmpty icon="box" title="Your bag is empty">
+          <KitEmpty icon="box" title="Bag empty">
             Press + on what you want in the shop.
           </KitEmpty>
         ) : (

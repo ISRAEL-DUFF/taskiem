@@ -244,7 +244,7 @@ void main() {
     expect(find.text('Bayo · picked up 11:20'), findsOneWidget);
     expect(find.text('fee ₦1,500'), findsOneWidget);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
-    await t.tap(find.bySemanticsLabel('Show earlier offers (1)'));
+    await t.tap(find.bySemanticsLabel('Show 1 earlier'));
     await t.pump();
     expect(find.text('Said they can’t'), findsOneWidget);
     // Taken back from the head's ⋯, after yes.
@@ -505,7 +505,7 @@ void main() {
     expect(find.text('No rider has it yet.'), findsNothing);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
     await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), also: (req) async => off(req));
-    expect(find.text('Text messages not set up'), findsOneWidget);
+    expect(find.text('No text messages'), findsOneWidget);
   });
 
   testWidgets('turning on refused: the words stay in the card after the page reads again', (t) async {
@@ -731,7 +731,7 @@ void main() {
   testWidgets('a new customer’s first order: saved with one tap, then said; not offered again on reopening', (t) async {
     final r = await firstOrder(t);
     expect(find.text('Save Ngozi for next time'), findsOneWidget);
-    expect(find.text('As @ngozi, with their phone, email and address'), findsOneWidget);
+    expect(find.text('As @ngozi, with phone and address'), findsOneWidget);
     await t.tap(find.text('Save Ngozi for next time'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/save-customer {"name":"ngozi"}');

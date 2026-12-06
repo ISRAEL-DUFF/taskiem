@@ -361,7 +361,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
       ),
       children: [
         if (_off(_error))
-          const TkEmpty(icon: 'members', title: 'Texts not set up', line: 'Text messages are not set up on this Taskiem yet.')
+          const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.')
         else if (_error != null)
           TkErrorBox(errorWords(_error!)),
         if (_actError != null) TkErrorBox(_actError!),
@@ -790,7 +790,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
       onRefresh: _load,
       children: [
         if (_off(_error))
-          const TkEmpty(icon: 'members', title: 'Texts not set up', line: 'Text messages are not set up on this Taskiem yet.')
+          const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.')
         else if (_error != null)
           TkErrorBox(errorWords(_error!)),
         if (_actError != null) TkErrorBox(_actError!),

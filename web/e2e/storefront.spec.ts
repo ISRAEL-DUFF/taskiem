@@ -259,7 +259,7 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await expect(hours.getByText("Fri 25 Dec")).toBeVisible();
 
   const rules = page.getByRole("region", { name: "Booking rules" });
-  await rules.getByLabel("How far ahead (days)").fill("60");
+  await rules.getByLabel("Days ahead").fill("60");
   await rules.getByLabel("How soon, amount").fill("1");
   await rules.getByRole("switch", { name: /Confirm bookings automatically/ }).check();
 
@@ -275,7 +275,7 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await expect(hours.getByLabel("Monday bookings from (period 2)")).toHaveValue("14:00");
   await expect(hours.getByLabel("Saturday bookings until")).toHaveValue("15:00");
   await expect(hours.getByText("Fri 25 Dec")).toBeVisible();
-  await expect(rules.getByLabel("How far ahead (days)")).toHaveValue("60");
+  await expect(rules.getByLabel("Days ahead")).toHaveValue("60");
   await expect(rules.getByLabel("How soon, amount")).toHaveValue("1");
   await expect(rules.getByRole("switch", { name: /Confirm bookings automatically/ })).toBeChecked();
 

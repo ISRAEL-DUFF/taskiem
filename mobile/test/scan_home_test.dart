@@ -187,7 +187,7 @@ void main() {
     await settle(t);
     expect(sent.single, 'GET format=ean_13', reason: 'the kind alone, never the code');
     expect(find.text('Linked workflow'), findsOneWidget);
-    expect(find.text('Asks more than the code: start it on the web'), findsOneWidget);
+    expect(find.text('Needs more: start on the web'), findsOneWidget);
     await looks(t, 'scan-offers');
 
     await t.tap(find.text('Goods received'));

@@ -935,7 +935,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
         if (!await passkeys.available()) {
           setState(
             () => _error =
-                'This tool moves money, so it takes your passkey, and this phone cannot use one. Run it from a phone or computer that has your passkey.',
+                'It moves money and needs a passkey. Run it where yours is.',
           );
           return;
         }
@@ -1041,14 +1041,14 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
           TkFormGroup(
             children: [
               TkListRow(
-                title: 'Always ask before it runs',
+                title: 'Ask before running',
                 icon: 'b-shield',
                 square: look.violet,
-                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once unless this is on' : 'It already asks: its steps change things',
+                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once' : 'It changes things, so it asks',
                 titleLines: 2,
                 chevron: false,
                 trailing: TkSwitch(
-                  label: 'Always ask before it runs',
+                  label: 'Ask before running',
                   on: _alwaysAsk || widget.tool.care.level != 'answers',
                   onChanged: _saving || widget.tool.care.level != 'answers' ? null : _setAlwaysAsk,
                 ),

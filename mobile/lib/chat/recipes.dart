@@ -119,7 +119,11 @@ class _RecipesPageState extends State<RecipesPage> {
       title: 'Tool library',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'Tools your team uses from the chat, ready to add: choose the word it is called by. Each is saved as a draft; publish it and it is in everyone’s tools.',
+      description: 'Ready-made tools for your team’s chat.',
+      learnMore: const TkLearnMore(
+        title: 'Adding a tool',
+        paragraphs: ['Choose the word it is called by. Each is saved as a draft; publish it and it is in everyone’s tools.'],
+      ),
       onRefresh: _load,
       children: [
         if (_done case final d?)

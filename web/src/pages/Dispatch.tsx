@@ -426,7 +426,7 @@ export function StorefrontDeliveries() {
       {!off && on.data && !on.data.on && (
         <section className="card" aria-labelledby="deliveries-on">
           <h2 id="deliveries-on" style={{ marginTop: 0 }}>
-            Offer orders to riders
+            Offering to riders
           </h2>
           <p className="hint">
             Each order for delivery you confirm then goes to your riders in
@@ -545,7 +545,7 @@ function SettingsFields({
       }}
     >
       <fieldset className="sf-choices">
-        <legend>Order ready for a rider</legend>
+        <legend>Ready for rider</legend>
         <label className="sf-radio">
           <input
             type="radio"
@@ -610,7 +610,7 @@ function SettingsFields({
           onChange={(e) => set({ oweLimit: e.target.value })}
         />
       </Field>
-      <Field label="Alert below rating (1–5)">
+      <Field label="Alert rating (1–5)">
         <input
           value={f.ratingMark}
           inputMode="decimal"

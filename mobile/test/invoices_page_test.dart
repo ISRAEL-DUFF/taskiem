@@ -527,7 +527,7 @@ void main() {
     );
     expect(find.textContaining('Added after the invoice was sent.'), findsOneWidget);
     expect(find.text('How do you settle it?'), findsOneWidget);
-    expect(find.textContaining('matched to this invoice in Unmatched.'), findsOneWidget);
+    expect(find.text('No payments yet.'), findsOneWidget);
   });
 
   testWidgets('M8 fixes 8: a void that fails says so in its own card; Keep it clears it', (t) async {

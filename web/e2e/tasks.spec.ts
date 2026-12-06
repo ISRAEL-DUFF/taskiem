@@ -42,7 +42,7 @@ async function axeBoth(page: Page, where: string) {
 async function give(page: Page, what: string, who: string, when?: { kind: "By a time" | "Every day"; time: string }) {
   await page.getByRole("button", { name: "Give a task" }).click();
   const form = page.getByRole("dialog", { name: "Give a task" });
-  await form.getByLabel("What is to be done").fill(what);
+  await form.getByLabel("Task").fill(what);
   await form.getByLabel("Who it is for").selectOption({ label: who });
   if (when) {
     await form.getByRole("combobox", { name: /^When/ }).selectOption({ label: when.kind });

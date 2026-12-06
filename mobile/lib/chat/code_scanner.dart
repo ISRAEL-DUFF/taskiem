@@ -300,7 +300,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
             children: [
               for (final e in counts.entries)
                 TkListRow(
-                  title: widget.name?.call(e.key) ?? 'Not one of your items yet',
+                  title: widget.name?.call(e.key) ?? 'Unknown item',
                   sub: '${e.key.text} · ${formatWords(e.key.format)}',
                   icon: 'b-qr',
                   square: widget.name?.call(e.key) == null ? look.orange : look.teal,
@@ -326,7 +326,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
               ),
             ],
           ),
-        if (widget.allowTyped && !_typing) Center(child: TkLink(label: 'Type the code instead', bold: true, onTap: () => setState(() => _typing = true))),
+        if (widget.allowTyped && !_typing) Center(child: TkLink(label: 'Type it instead', bold: true, onTap: () => setState(() => _typing = true))),
         if (widget.many) TkCta(label: _got.isEmpty ? 'Done' : 'Done · ${_got.length} scanned', onTap: () => Navigator.of(context).pop(List<ScannedCode>.of(_got))),
       ],
     );

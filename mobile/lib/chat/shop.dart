@@ -401,7 +401,7 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget _body(BuildContext context, ShopData s, List<String> saved) {
     final t = TkTheme.tokens(context);
     if (s.items.isEmpty) {
-      return ListView(children: [TkEmpty(icon: 'b-box', title: 'Nothing for sale yet', line: 'Ask them in the chat.')]);
+      return ListView(children: [TkEmpty(icon: 'b-box', title: 'Nothing for sale', line: 'Ask them in the chat.')]);
     }
     final cats = <String>[];
     for (final i in s.items) {
@@ -1513,7 +1513,7 @@ class _ShopBagScreenState extends State<ShopBagScreen> {
             ),
             Expanded(
               child: lines.isEmpty
-                  ? ListView(children: const [TkEmpty(icon: 'b-bag', title: 'Your bag is empty', line: 'Press + on what you want in the shop.')])
+                  ? ListView(children: const [TkEmpty(icon: 'b-bag', title: 'Bag empty', line: 'Press + on what you want in the shop.')])
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
                       children: [

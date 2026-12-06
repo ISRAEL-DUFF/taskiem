@@ -359,7 +359,7 @@ void main() {
     expect(find.text('09:00–18:00'), findsOneWidget);
     expect(find.text('3 Montgomery Road, Yaba'), findsOneWidget);
     await looks(t, 'discover-profile');
-    await press(t, find.text('Open in your map'));
+    await press(t, find.text('Open in maps'));
     expect(opened, [Uri.parse('https://maps.example/mk')]);
 
     await press(t, find.text('Report Mama’s Kitchen'));
@@ -374,7 +374,7 @@ void main() {
 
     await press(t, find.text('Their shop'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
-    expect(find.text('Nothing for sale yet'), findsOneWidget, reason: 'the shop opened over the chat');
+    expect(find.text('Nothing for sale'), findsOneWidget, reason: 'the shop opened over the chat');
     await drain(t);
   });
 
@@ -410,7 +410,7 @@ void main() {
     await press(t, find.text('Save'));
     expect(find.text('The phone for delivery doesn\'t look like a phone number.'), findsOneWidget);
     await typeIn(t, field('Phone for delivery'), '08031234567');
-    await press(t, find.bySemanticsLabel('Make this my default').last);
+    await press(t, find.bySemanticsLabel('Default address').last);
     await press(t, find.text('Save'));
     final added = api.body(api.sent('POST', '/v1/me/addresses').last);
     expect(added, {'label': 'Work', 'line': '5 Broad Street', 'area': '', 'landmark': '', 'phone': '08031234567', 'default': true});

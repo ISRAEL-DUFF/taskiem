@@ -75,10 +75,10 @@ class _SupplierItemsPageState extends State<SupplierItemsPage> {
     final list = _items;
     final manage = widget.auth.can('storefront.manage');
     return TkPageScreen(
-      title: 'What you buy from ${widget.name}',
+      title: '${widget.name}’s items',
       titleSize: 22,
       backLabel: 'Back to Suppliers',
-      description: 'How each of their items is treated when you order it: just recorded, added to stock, or kept track of in Assets, and its label. A change applies to orders after it.',
+      description: 'Recorded, stocked or kept in Assets. Changes apply to later orders.',
       onRefresh: _load,
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),

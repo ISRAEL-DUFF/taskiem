@@ -483,7 +483,7 @@ function LimitCard({
           );
         }}
       >
-        <Field label="Second sender above (₦)">
+        <Field label="Two-person limit (₦)">
           <input
             value={limit}
             inputMode="decimal"

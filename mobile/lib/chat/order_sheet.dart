@@ -517,7 +517,7 @@ class _OrderSheetState extends State<OrderSheet> {
                   style: tkText(size: 14, color: t.muted),
                 ),
                 const SizedBox(height: 10),
-                TkSoftButton(label: _starting ? 'Starting…' : 'Start keeping my stock', onTap: _starting ? null : _startStock),
+                TkSoftButton(label: _starting ? 'Starting…' : 'Keep stock', onTap: _starting ? null : _startStock),
                 if (_stockError != null) ...[const SizedBox(height: 10), TkErrorBox(_stockError!)],
               ],
             ),
@@ -531,7 +531,7 @@ class _OrderSheetState extends State<OrderSheet> {
           else if (!_pricesRead)
             const TkLoading(label: 'Loading their prices…')
           else
-            TkEmpty(icon: 'tag', title: 'Nothing on $_biz\'s storefront yet', line: 'Ask them in the chat what they sell, or to share a price list.'),
+            TkEmpty(icon: 'tag', title: 'Nothing for sale', line: 'Ask them in the chat what they sell, or to share a price list.'),
         ],
       );
     }
@@ -555,7 +555,7 @@ class _OrderSheetState extends State<OrderSheet> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: TkSoftButton(
-                  label: 'Same as last time',
+                  label: 'Order again',
                   semanticsLabel: 'Same as last time: ${_last!['reference'] ?? ''}',
                   onTap: () => setState(() => _qty = reorderQty(_maps(_last!['lines']), _links ?? const [], items)),
                 ),
@@ -607,9 +607,9 @@ class _OrderSheetState extends State<OrderSheet> {
           if (_unlinkedSuppliers.isNotEmpty)
             TkKitField(
               field: false,
-              label: 'Which of your suppliers is $_biz?',
+              label: 'Supplier',
               child: _Select(
-                label: 'Which of your suppliers is $_biz?',
+                label: 'Supplier',
                 value: _supplierFor,
                 choices: [('new', 'A new supplier: $_biz'), for (final x in _unlinkedSuppliers) (x['id'] as String, x['name'] as String? ?? '')],
                 onPick: (v) => setState(() => _who = v),
@@ -681,7 +681,7 @@ class _OrderSheetState extends State<OrderSheet> {
             if (_offering) ...[
               const SizedBox(height: 10),
               TkKitField(
-                label: 'Your price for the whole order',
+                label: 'Your price',
                 hint: 'Their price is ${naira(bag.total)}. They can accept, counter or decline; it lapses in 48 hours.',
                 error: _offer.text.trim().isNotEmpty && offerProblem.isNotEmpty ? offerProblem : null,
                 child: TkTextBox(controller: _offer, money: true, hint: '740,000'),
@@ -693,7 +693,7 @@ class _OrderSheetState extends State<OrderSheet> {
             ],
           ],
         ),
-        TkKitField(label: 'A note for them (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday')),
+        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday')),
         Text('Delivery and payment as you agree in the chat. The invoice arrives here.', style: tkText(size: 14, color: t.muted)),
         if (_error != null) TkErrorBox(_error!),
       ],

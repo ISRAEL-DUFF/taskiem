@@ -741,7 +741,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
             children: [for (final c in changes) TkListRow(title: c, icon: 'b-people', square: look.teal, titleLines: 2, chevron: false)],
           ),
         if (got == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the payroll…'),
-        if (got != null && lines.isEmpty) const TkEmpty(icon: 'b-people', title: 'No one in it yet', line: 'Payrolla adds each person’s pay as it works the payroll out.'),
+        if (got != null && lines.isEmpty) const TkEmpty(icon: 'b-people', title: 'Nobody yet', line: 'Payrolla adds each person’s pay as it works the payroll out.'),
         if (notPaid.isNotEmpty) TkSection(title: 'Not paid', count: notPaid.length, children: [for (final l in notPaid) _line(context, l, open, prep)]),
         if (rest.isNotEmpty) TkSection(title: notPaid.isEmpty ? 'Each person' : 'Everyone else', children: [for (final l in rest) _line(context, l, open, prep)]),
         if (adjustments.isNotEmpty || prep)
@@ -960,7 +960,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
       title: '${widget.period.isEmpty ? 'This month’s' : widget.period} payroll',
       inset: 56,
       children: [
-        if (_failed) const TkListRow(title: 'Not visible to you', icon: 'b-lock', chevron: false),
+        if (_failed) const TkListRow(title: 'Hidden from you', icon: 'b-lock', chevron: false),
         if (r != null) ...[
           TkListRow(
             title: naira(r.totalNetKobo),

@@ -343,7 +343,7 @@ void main() {
     expect(find.text('Looks like Tunde Bakare (same email)'), findsOneWidget);
     expect(find.text('Not linked to anyone in Payrolla'), findsOneWidget);
     expect(find.text('In Payrolla: Ada Obi · linked by Ada Obi'), findsOneWidget);
-    expect(find.text('2 employees in Payrolla are not linked'), findsOneWidget);
+    expect(find.text('2 employees not linked'), findsOneWidget);
     await looks(t, 'payroll-staff');
     await snap(t, 'payroll-staff');
 

@@ -931,12 +931,12 @@ class _LineRowState extends State<_LineRow> {
                           },
                   ),
                   TkSmallButton(
-                    label: 'Add as a product',
+                    label: 'Add product',
                     semantics: 'Add “${_str(l['said'])}” to your products',
                     onPressed: busy ? null : () => setState(() => _adding = true),
                   ),
                   TkSmallButton(
-                    label: 'We don’t sell it',
+                    label: 'Not sold',
                     semantics: 'We don’t sell “${_str(l['said'])}”: take it off and tell them',
                     onPressed: busy ? null : () => widget.change({'op': 'not_sold', 'line': i}),
                   ),

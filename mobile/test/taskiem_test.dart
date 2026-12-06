@@ -317,7 +317,7 @@ void main() {
     expect(find.bySemanticsLabel('Any owner'), findsNothing, reason: 'not the owner\'s role');
     await t.tap(find.bySemanticsLabel('Any cashier'));
     await t.pumpAndSettle();
-    await t.tap(find.text('A photo when it is done'));
+    await t.tap(find.text('Photo when done'));
     await t.pump();
     await t.tap(find.text('Give the task'));
     await settle(t);
@@ -576,7 +576,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Approve'));
     await settle(t);
     expect(find.text('This needs your passkey or a code.'), findsOneWidget);
-    expect(find.text('Or a code from your authenticator app'), findsOneWidget);
+    expect(find.text('Or authenticator code'), findsOneWidget);
     await t.enterText(find.byType(EditableText).last, '12345');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Approve'));

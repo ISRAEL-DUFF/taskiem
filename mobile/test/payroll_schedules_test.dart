@@ -141,7 +141,7 @@ void main() {
     api.routes['GET /v1/payroll/settings'] = (_) => _settings;
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollSetupPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('How payroll is set up'), findsWidgets);
+    expect(find.text('Payroll setup'), findsWidgets);
     expect(find.text('Every month'), findsOneWidget);
     expect(find.text('8% from each person, 10% from you'), findsOneWidget);
     expect(find.textContaining('Not on file yet'), findsOneWidget);

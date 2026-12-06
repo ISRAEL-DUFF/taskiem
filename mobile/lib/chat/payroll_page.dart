@@ -221,8 +221,11 @@ class _PayrollPageState extends State<PayrollPage> {
       title: 'Payroll',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'Payroll is Payrolla’s: it works out, approves and pays salaries. Taskiem shows its runs here, and who each of your staff is in Payrolla. '
-          'Nothing here pays anyone.',
+      description: 'Payrolla’s runs and your staff in it. Nothing here pays anyone.',
+      learnMore: const TkLearnMore(
+        title: 'Payroll and Payrolla',
+        paragraphs: ['Payroll is Payrolla’s: it works out, approves and pays salaries. Taskiem shows its runs here, and who each of your staff is in Payrolla. Nothing here pays anyone.'],
+      ),
       onRefresh: _load,
       children: [
         if (_error != null) payrollRefusal(context, _error!, 'Payroll did not load'),
@@ -239,7 +242,7 @@ class _PayrollPageState extends State<PayrollPage> {
           TkCallout(
             leading: TkSquare('b-calendar', color: look.violet),
             title: 'Payroll runs in Payrolla',
-            sub: 'Connect Payrolla to see its runs here: in one step, or with the key from Payrolla’s Connected apps.',
+            sub: 'In one step, or with its Connected apps key.',
             subLines: 4,
             color: look.violet,
           ),
@@ -269,7 +272,7 @@ class _PayrollPageState extends State<PayrollPage> {
             PayrollThisMonth(auth: _auth, month: got.thisMonth!, mayPrepare: got.mayPrepare ?? false, onChanged: () => unawaited(_load())),
           if (latest != null) _top(context, latest, got.company?.name ?? ''),
           if (_runs.isEmpty)
-            const TkEmpty(icon: 'b-calendar', title: 'No payroll runs yet', line: 'Runs made in Payrolla show here.')
+            const TkEmpty(icon: 'b-calendar', title: 'No runs yet', line: 'Runs made in Payrolla show here.')
           else
             TkSection(title: 'Runs', inset: 56, children: [for (final r in _runs) _row(r)]),
           if (_next != null)
@@ -305,7 +308,7 @@ class _PayrollPageState extends State<PayrollPage> {
               ),
               TkListRow(
                 title: 'Staff in Payrolla',
-                sub: 'Who each of your staff is there',
+                sub: 'Your staff there',
                 subLines: 1,
                 icon: 'b-people',
                 square: look.teal,
@@ -313,7 +316,7 @@ class _PayrollPageState extends State<PayrollPage> {
               ),
               TkListRow(
                 title: 'Tax and pension',
-                sub: 'PAYE, pension, NHF and NHIS to pay',
+                sub: 'PAYE, pension, NHF, NHIS',
                 subLines: 1,
                 icon: 'b-receipt',
                 square: look.blue,
@@ -493,8 +496,14 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
       title: 'Staff in Payrolla',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'Who each of your staff is in Payrolla: Payroll names them, and Payrolla’s messages about their pay reach their own chat. '
+      description: 'Who each of your staff is in Payrolla.',
+      learnMore: const TkLearnMore(
+        title: 'Linking staff to Payrolla',
+        paragraphs: [
+          'Payroll names them, and Payrolla’s messages about their pay reach their own chat.',
           'Taskiem suggests the employee with the same email or phone; an owner confirms each one. Nothing changes in Payrolla.',
+        ],
+      ),
       onRefresh: _load,
       children: [
         if (_error != null) payrollRefusal(context, _error!, 'The staff did not load'),
@@ -508,7 +517,7 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
         if (got != null && free > 0)
           TkCallout(
             leading: TkSquare('b-people', color: look.teal),
-            title: free == 1 ? '1 employee in Payrolla is not linked' : '$free employees in Payrolla are not linked',
+            title: free == 1 ? '1 employee not linked' : '$free employees not linked',
             sub: 'Add them to your staff under Team, then link them here.',
             color: look.teal,
           ),

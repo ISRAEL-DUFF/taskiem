@@ -118,7 +118,7 @@ class _PayrollSetupPageState extends State<PayrollSetupPage> {
     final s = _view?.settings;
     final change = s?.changeUrl;
     return TkPageScreen(
-      title: 'How payroll is set up',
+      title: 'Payroll setup',
       titleSize: 30,
       backLabel: widget.backLabel,
       description: 'Read from Payrolla when you open this. Change any of it in Payrolla.',
@@ -211,7 +211,7 @@ class _PayrollSchedulesPageState extends State<PayrollSchedulesPage> {
         if (_error != null) _refused(context, _error!, 'Tax and pension'),
         if (list == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading…'),
         if (list != null && list.isEmpty)
-          const TkEmpty(icon: 'b-receipt', title: 'Nothing to pay yet', line: 'Tax and pension are worked out when a payroll is locked.'),
+          const TkEmpty(icon: 'b-receipt', title: 'Nothing to pay', line: 'Tax and pension are worked out when a payroll is locked.'),
         if (list != null)
           for (final m in schedulesByMonth(list))
             TkSection(

@@ -172,7 +172,7 @@ void main() {
     // Add Musa: filled in from the staff; the bank's name checked first.
     await t.tap(find.text('Musa Ali'));
     await settle(t);
-    expect(find.text('Add to payroll'), findsOneWidget);
+    expect(find.text('Add to payroll'), findsWidgets);
     await t.enterText(find.byKey(const ValueKey('payroll-gross')), '300,000');
     await t.ensureVisible(find.text('Choose the bank'));
     await t.pump();
@@ -360,7 +360,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPayPage(auth: api.auth())));
     await settle(t);
     expect(find.text('ZAINAB A. BELLO'), findsOneWidget);
-    expect(find.text('+2348011117801 · your employer changes it in Payrolla'), findsOneWidget);
+    expect(find.text('+2348011117801 · your employer changes it'), findsOneWidget);
     await looks(t, 'payroll-my-pay');
     await snap(t, 'payroll-my-pay');
 

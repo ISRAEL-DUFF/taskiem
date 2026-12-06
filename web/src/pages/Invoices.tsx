@@ -2357,7 +2357,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
         <label className="row">
           <input type="checkbox" checked={applyOpen} onChange={(e) => setApplyOpen(e.target.checked)} />
           <span>
-            Apply to open debts <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
+            Include open debts <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
           </span>
         </label>
       </fieldset>
