@@ -1205,6 +1205,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if done, err := s.waPayCommand(ctx, c, text); done || err != nil {
 			return err
 		}
+		// Account details sent with nothing else ("9128940507 / Monie point
+		// / Folami Aliat"): the name checked, and how much asked, or kept
+		// in Saved (payments_pasted.go).
+		if done, err := s.waPayPastedAccount(ctx, c, text); done || err != nil {
+			return err
+		}
 		// "recharge N500 MTN airtime to @adeyemi" (airtime_chat.go).
 		if done, err := s.waAirtimeCommand(ctx, c, text); done || err != nil {
 			return err

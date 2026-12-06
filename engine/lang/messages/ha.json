@@ -8633,6 +8633,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
+    "wa.pay.pasted.ask": {
+      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa kuma domin me, kamar 5k for stock. Don ajiye shi a Saved, aika save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
     "wa.pay.fwd.saved": {
       "text": "Wannan asusun {name} ne. A biya {name} nawa?",
       "reviewed": false,

@@ -8894,6 +8894,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
+    "wa.pay.pasted.ask": {
+      "text": "Na {name} account be dis ({bank} {account}). To pay, send how much and wetin e be for, like 5k for stock. To keep am for Saved, send save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
     "wa.pay.fwd.saved": {
       "text": "Na {name} account be dat. Pay {name} how much?",
       "reviewed": false,

@@ -8632,6 +8632,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
+    "wa.pay.pasted.ask": {
+      "text": "Nke a bụ akaụntụ {name} ({bank} {account}). Ka ịkwụ ụgwọ, zitere ole na maka gịnị, dịka 5k for stock. Ka idebe ya na Saved, zitere save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
     "wa.pay.fwd.saved": {
       "text": "Nke ahụ bụ akaụntụ {name}. Kwụọ {name} ole?",
       "reviewed": false,

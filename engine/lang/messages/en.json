@@ -10239,6 +10239,11 @@
       "reviewed": true,
       "context": "Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
+    "wa.pay.pasted.ask": {
+      "text": "That is {name}'s account ({bank} {account}). To pay, send how much and what for, like 5k for stock. To keep it in Saved, send save {save}.",
+      "reviewed": true,
+      "context": "Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
     "wa.pay.fwd.saved": {
       "text": "That is {name}'s account. Pay {name} how much?",
       "reviewed": true,

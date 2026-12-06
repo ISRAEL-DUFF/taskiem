@@ -194,6 +194,9 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	// it, put with the commands, is hidden under the same placeholders.
 	masked := maskForModel(text)
 	commands := s.modelCatalogue(ctx, c) + masked.Hide(engineHint(c.engine))
+	if c.engine == nil || c.engine.Action == "" {
+		commands += accountHint(masked, text)
+	}
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
@@ -346,6 +349,13 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return err
 	}
 	if u.Said != "" {
+		// A message that stands on its own (a payment typed whole, account
+		// details sent alone) is a new one, read as itself: never added to
+		// what the model asked about, where it was lost (the founder, 6
+		// December 2026).
+		if standsAlone(text) {
+			return s.waCommand(ctx, c)
+		}
 		if done, err := s.waUnderstand(ctx, c, u.Said+"\n"+text); done || err != nil {
 			return err
 		}
@@ -358,6 +368,30 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return c.say(ctx, s, c.t("wa.understood.left"))
 	}
 	return s.waCommand(ctx, c)
+}
+
+// standsAlone reports whether a message is a request of its own, not an
+// answer to a question: a payment typed whole, or account details.
+func standsAlone(text string) bool {
+	if _, ok := readPayWords(text); ok {
+		return true
+	}
+	_, ok := pastedAccount(text)
+	return ok
+}
+
+// accountHint tells the model the account details the engine read in a
+// message no action's words said ("9128940507 / Monie point"): the
+// number, behind its placeholder, is an account's at that bank, not a
+// phone. "" when the message has none.
+func accountHint(masked understanding.Masked, text string) string {
+	rd := understanding.ReadPayment(text, understanding.Options{})
+	number, bank := rd.Get("account_number"), rd.Get("bank")
+	if !rd.Found || number == "" || bank == "" {
+		return ""
+	}
+	return "\nTaskiem's own reading of the message (it may be wrong; the message decides): " + hintMasked(masked, number) +
+		" is a bank account number at " + bank + ", not a phone; the action pay.account pays it.\n"
 }
 
 // modelCatalogue is what the model is told the person can do (spec §8.1):
