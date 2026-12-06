@@ -238,7 +238,9 @@ interface MePin {
   renew?: boolean;
 }
 
-function YourPin() {
+/** On You (personal-money.md §6), the PIN is set with a code to the
+ * person's phone: You's session asks no passkey for account changes. */
+export function YourPin({ you = false }: { you?: boolean } = {}) {
   const { me } = useAuth();
   const phone = me?.user?.phone ?? null;
   const pin = useLoad<MePin>(() => get<MePin>("/v1/me/pin"), [phone]);
@@ -258,7 +260,7 @@ function YourPin() {
   const digits = p?.digits ?? 4;
   const ways = p?.ways ?? [];
   const way =
-    ways.includes("passkey") && passkeysSupported() && !(byCode && ways.includes("code"))
+    !you && ways.includes("passkey") && passkeysSupported() && !(byCode && ways.includes("code"))
       ? "passkey"
       : ways.includes("code")
         ? "code"

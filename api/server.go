@@ -160,6 +160,10 @@ type Server struct {
 	// oldColumnsChecked are the businesses whose workflows were checked
 	// for the catalogue's old stock columns since start (stock_oldcolumns.go).
 	oldColumnsChecked sync.Map
+	// walletKeptTried are the money spaces whose wallet number was last
+	// tried for wallet to wallet (you_wallet.go), and when: a number the
+	// banks' list cannot place is not asked of it on every read.
+	walletKeptTried sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache
@@ -572,6 +576,13 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/me/fingerprint", s.putMeFingerprint)
 			r.Post("/me/fingerprint/code", s.fingerprintCode)
 			r.Delete("/me/fingerprint/{id}", s.removeMeFingerprint)
+			// Money on You: the person's own wallet, its money log, statement
+			// and daily limit, in their money space (you_wallet.go).
+			s.youMoneyRoutes(r)
+			// Paying and bills on You, and You's own Taskiem chat
+			// (you_pay.go, you_chat.go).
+			s.youPayRoutes(r)
+			s.youChatRoutes(r)
 			r.Delete("/me/whatsapp/pin", s.removeWhatsAppPin)
 			r.Get("/me/telegram", s.getTelegram)
 			r.Post("/me/telegram", s.startTelegramLink)
@@ -700,6 +711,7 @@ func (s *Server) Handler() http.Handler {
 			s.exploreRoutes(r)      // finding a business by browsing (explore.go)
 			s.billRoutes(r)         // their bills (bills.go)
 			s.paymentRoutes(r)      // paying people (payments.go)
+			s.billBuyRoutes(r)      // buying airtime, data, electricity and TV (bills_buy.go)
 			s.paymentBatchRoutes(r) // paying several (payment_batches.go)
 			s.linkOrderRoutes(r)    // their orders (link_orders.go)
 			s.tradeDealRoutes(r)    // their price deliberation (trade_deals.go)

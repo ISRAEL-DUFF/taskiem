@@ -349,5 +349,28 @@
       "shiga",
       "tsarina"
     ]
+  },
+  "you": {
+    "balance": [
+      "kudina",
+      "kudi na nawa",
+      "nawa ne a walat dina",
+      "nawa ne a walat ɗina",
+      "nawa ya rage a walat ɗina",
+      "duba kudina",
+      "ragowar kudina",
+      "balans dina"
+    ],
+    "account_number": [
+      "lambar asusuna",
+      "lambar asusu na",
+      "lambar walat ɗina",
+      "lambar walat dina",
+      "ba ni lambar asusuna"
+    ]
+  },
+  "you_pay": {
+    "pay_share": ["biya kasona ga", "biya kasona", "tura kasona ga", "tura kasona"],
+    "pay_order": ["biya oda", "biya odar", "biya kudin oda"]
   }
 }

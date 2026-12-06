@@ -172,6 +172,47 @@ func (r *RegistryRails) Resolve(ctx context.Context, tenant uuid.UUID, connectio
 	return Rail{}, fmt.Errorf("%w: several payments services have a connection named %q; name one, such as %s/%s", ErrNoRail, name, found[0].Connector, name)
 }
 
+// PayRail is the rail a payment of kind ("transfer" for an account
+// number, "link" for a card link) is asked on, for an invoice, order or
+// customer naming connection. It is the named connection when that can
+// take payments (Resolve). When none of that name can, it is the
+// business's one active prod connection that can do kind, such as
+// Taskiem's wallet (iswallet/taskiem) once Receive money is on: an
+// invoice sent before then still names "main". With several that could
+// and none named, Taskiem does not choose: the named connection's
+// ErrNoRail stands. Rails that cannot list their connections (Capable)
+// do not fall back.
+func PayRail(ctx context.Context, rails Rails, tenant uuid.UUID, connection, kind string) (Rail, error) {
+	rl, err := rails.Resolve(ctx, tenant, connection)
+	if err == nil || !errors.Is(err, ErrNoRail) {
+		return rl, err
+	}
+	lister, ok := rails.(interface {
+		Capable(ctx context.Context, tenant uuid.UUID, capability string) ([]Rail, error)
+	})
+	if !ok {
+		return Rail{}, err
+	}
+	capab := map[string]string{"transfer": "collect_transfer", "link": "collect_link"}[kind]
+	if capab == "" {
+		return Rail{}, err
+	}
+	list, lerr := lister.Capable(ctx, tenant, capab)
+	if lerr != nil {
+		return Rail{}, lerr
+	}
+	var can []Rail
+	for _, c := range list {
+		if kind == "transfer" && c.Transfer != nil || kind == "link" && c.Link {
+			can = append(can, c)
+		}
+	}
+	if len(can) != 1 {
+		return Rail{}, err
+	}
+	return can[0], nil
+}
+
 // latest is the newest version of connector id the tenant has.
 func latest(reg connector.Lookup, id string) *connector.Connector {
 	var best *connector.Connector

@@ -26,6 +26,12 @@ import {
 } from "../lib/payments";
 import { PayCheck, PaySheet, payWords, ReceiptActions, usePayConfirm } from "./PaySheet";
 import { BatchesCard } from "./PayBatch";
+import { SmartPart } from "./SmartPay";
+import { BillSheet } from "./BillBuy";
+import { BillToken } from "./BillCard";
+import { billOutcome, billWhat, isBill } from "../lib/billbuy";
+import { pageLink, youMoneyOn } from "../lib/youMoney";
+import { AddToSavedRow } from "./SavedSuggest";
 
 function StatusPill({ status }: { status: string }) {
   const s = paymentStatus(status);
@@ -42,8 +48,12 @@ export function PaymentsPage() {
   const list = useLoad(() => get<{ payments: Payment[] }>(`/v1/payments${status ? `?status=${encodeURIComponent(status)}` : ""}`), [status]);
   useLiveRefresh(list.reload);
   const { me } = useAuth();
+  // On You (personal-money.md §7): the person's own wallet, with nothing
+  // of a business's (several at once, each role's limit).
+  const you = youMoneyOn();
   const owner = !!me?.roles.includes("owner");
   const [paying, setPaying] = useState<{ way: Way; from: DOMRect }>();
+  const [buying, setBuying] = useState<DOMRect>();
   const payments = list.data?.payments;
   const open = (way: Way) => (e: MouseEvent<HTMLButtonElement>) => setPaying({ way, from: e.currentTarget.getBoundingClientRect() });
   const buttons = (
@@ -54,21 +64,36 @@ export function PaymentsPage() {
       <button type="button" onClick={open("account")} data-testid="pay-account">
         Pay an account number
       </button>
-      <Link className="button" to="/payments/several" data-testid="pay-several">
-        Pay several people
-      </Link>
+      <button type="button" onClick={(e) => setBuying(e.currentTarget.getBoundingClientRect())} data-testid="pay-bills">
+        Airtime, data and bills
+      </button>
+      {!you && (
+        <Link className="button" to="/payments/several" data-testid="pay-several">
+          Pay several people
+        </Link>
+      )}
     </>
   );
   return (
     <>
       <p className="crumbs">
-        <Link to="/money" aria-label="Back to Money">
-          Money
-        </Link>
+        {you ? (
+          <Link to="/you/wallet" aria-label="Back to Wallet">
+            Wallet
+          </Link>
+        ) : (
+          <Link to="/money" aria-label="Back to Money">
+            Money
+          </Link>
+        )}
       </p>
       <PageHeader
-        title="Pay people"
-        description="People paid from your business's own payments account. Each one is checked with the bank and confirmed with a passkey."
+        title={you ? "Send money" : "Pay people"}
+        description={
+          you
+            ? "Money sent from your Taskiem wallet: to someone you saved, or any account number the bank names. Each one is confirmed with your PIN or passkey."
+            : "People paid from your business's own payments account. Each one is checked with the bank and confirmed with a passkey."
+        }
         actions={buttons}
       />
       <div className="filters" role="search" aria-label="Filter payments">
@@ -95,10 +120,10 @@ export function PaymentsPage() {
           {payments.map((x) => (
             <Item
               key={x.id}
-              to={`/payments/${encodeURIComponent(x.id)}`}
-              icon="money"
+              to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}
+              icon={isBill(x) ? (x.bill?.category === "electricity" ? "bolt" : x.bill?.category === "tv" ? "tv" : "phone") : "money"}
               tone={paymentStatus(x.status).tone}
-              title={payeeName(x)}
+              title={isBill(x) ? billWhat(x) : payeeName(x)}
               side={naira(x.amount_kobo)}
               sub={`${paymentSub(x)} · ${fmtTime(x.created_at)}`}
               sideSub={<StatusPill status={x.status} />}
@@ -107,8 +132,9 @@ export function PaymentsPage() {
           ))}
         </Items>
       )}
-      <BatchesCard />
-      {owner && <LimitsCard />}
+      {!you && <BatchesCard />}
+      {owner && !you && <LimitsCard />}
+      {buying && <BillSheet rect={buying} onClose={() => setBuying(undefined)} onPaid={list.reload} />}
       {paying && (
         <PaySheet
           title={WAY_TITLE[paying.way]}
@@ -251,27 +277,29 @@ export function PaymentPage() {
   const again = useAction();
   const navigate = useNavigate();
   const st = x ? paymentStatus(x.status) : undefined;
+  const bill = isBill(x);
+  const you = youMoneyOn();
   return (
     <>
       <p className="crumbs">
-        <Link to="/payments" aria-label="Back to Pay people">
-          Pay people
+        <Link to={pageLink("/payments")} aria-label={you ? "Back to Send money" : "Back to Pay people"}>
+          {you ? "Send money" : "Pay people"}
         </Link>
       </p>
-      <PageHeader title={x ? `Pay ${payeeName(x)}` : "Payment"} />
+      <PageHeader title={x ? (bill ? `Buy ${billWhat(x)}` : `Pay ${payeeName(x)}`) : "Payment"} />
       <ErrorBox error={error} />
       {!x && !error && <Skeleton rows={4} label="Loading the payment…" />}
       {x && st && (
         <>
           <section className="hero" aria-label="The payment" data-testid="payment-hero">
             <div className="hero-top">
-              <span className="hero-label">{x.status === "paid" ? "Paid" : x.status === "prepared" ? "To pay" : "Payment"}</span>
+              <span className="hero-label">{x.status === "paid" ? (bill ? "Bought" : "Paid") : x.status === "prepared" ? (bill ? "To buy" : "To pay") : bill ? "Purchase" : "Payment"}</span>
               <span className="hero-tag" data-testid="payment-status">
                 {st.label}
               </span>
             </div>
             <div className="hero-amount">{naira(x.amount_kobo)}</div>
-            <p className="hero-sub">{outcomeWords(x)}</p>
+            <p className="hero-sub">{bill ? billOutcome(x) : outcomeWords(x)}</p>
             <dl className="hero-foot">
               <div>
                 <dt>What for</dt>
@@ -295,14 +323,19 @@ export function PaymentPage() {
               )}
             </dl>
           </section>
+          {/* A prepaid meter's token, once paid: first, large. */}
+          {bill && x.bill && <BillToken bill={x.bill} />}
           <section className="card" aria-labelledby="pay-to-h">
-            <h2 id="pay-to-h">Who is paid</h2>
-            <PayCheck x={x} />
+            <h2 id="pay-to-h">{bill ? "Who it is for" : "Who is paid"}</h2>
+            {/* From a Smarto: which account, and Change while it is not
+                sent (a new payment, opened in its place). A purchase has
+                no Change. */}
+            <PayCheck x={x} part={bill ? undefined : <SmartPart x={x} onChanged={(p) => navigate(pageLink(`/payments/${encodeURIComponent(p.id)}`), { replace: true })} />} />
             {x.status === "prepared" && pay.view}
             {x.status === "prepared" && (
               <div className="toolbar">
                 <button type="button" className="primary" disabled={pay.busy || cancel.busy} onClick={() => void pay.confirm(pay.again)} data-testid="payment-confirm">
-                  {pay.busy ? "Confirming…" : `${payWords(x, pay.again)} with your passkey`}
+                  {pay.busy ? "Confirming…" : bill || you ? payWords(x, pay.again) : `${payWords(x, pay.again)} with your passkey`}
                 </button>
                 <button
                   type="button"
@@ -316,7 +349,7 @@ export function PaymentPage() {
                   }
                   data-testid="payment-cancel"
                 >
-                  Cancel the payment
+                  {bill ? "Cancel the purchase" : "Cancel the payment"}
                 </button>
               </div>
             )}
@@ -329,7 +362,7 @@ export function PaymentPage() {
                 {pay.view}
                 <div className="toolbar">
                   <button type="button" className="primary" disabled={pay.busy} onClick={() => void pay.confirm()} data-testid="payment-confirm-again">
-                    {pay.busy ? "Confirming…" : "Confirm again with your passkey"}
+                    {pay.busy ? "Confirming…" : you ? "Confirm again" : "Confirm again with your passkey"}
                   </button>
                 </div>
               </>
@@ -340,7 +373,9 @@ export function PaymentPage() {
               </p>
             )}
             {/* Paid: its receipt to send them; failed or sent back: Try again. */}
-            {x.status === "paid" && <ReceiptActions x={x} />}
+            {x.status === "paid" && <ReceiptActions x={x} pdfOnly={bill} />}
+            {/* A new account whose bank's name is a saved person's: "Add this account to @adeyemi?" */}
+            {!bill && <AddToSavedRow key={x.id} payment={x.id} wanted={x.status === "paid"} />}
             {(x.status === "failed" || x.status === "reversed") && (
               <div className="toolbar">
                 <button
@@ -350,7 +385,7 @@ export function PaymentPage() {
                   onClick={() =>
                     void again.run(async () => {
                       const r = await post<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}/again`);
-                      navigate(`/payments/${encodeURIComponent(r.payment.id)}`);
+                      navigate(pageLink(`/payments/${encodeURIComponent(r.payment.id)}`));
                     }, false)
                   }
                   data-testid="payment-again"

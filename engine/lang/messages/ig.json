@@ -9544,6 +9544,447 @@
       "text": "Kedu nke: {names}? Kwuo ya ọzọ na aha ya zuru ezu.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(nke bụ isi)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Ọ nweghị ihe dị n'ime ya ugbu a.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} nwere ihe karịrị otu n'ime ha. Kwuo nke ọ bụ: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} enweghị akaụntụ echekwara. Zipu nkọwa akaụntụ ahụ, ma ọ bụ kwụọ ụgwọ na nọmba akaụntụ kama.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} enweghị nọmba ekwentị echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} enweghị adreesị echekwara. Ebee ka ọ ga-aga?",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} enweghị onye echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "I nweela @{name}. Chekwaa nke a kwa ma jikọta ha n'okpuru @{name}?\n\n{card}\n\nỌ ga-aba na {where}. Onye ọ bụla ga-ejikwa aha nke ya.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "Ejikọtala ha n'okpuru @{name}: {parts}. Pịa @{name} ka ịhụ ha; \"send 20k to @{name}\" ga-akwụ ụgwọ na akaụntụ isi ya.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Iji jikọta, kpọọ aha ihe abụọ ma ọ bụ karịa echekwara na aha otu ahụ, dịka \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Ahụghị m ha niile n'ime ihe ndị i chekwara. Pịa @ ka ịhụ ha.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} bụbu otu. Otu enweghị ike ijide otu ọzọ.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} abụghị otu ihe echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "Ekewapụla @{name}. Akụkụ ya ka dị: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "Emechaala. Pịa @{name} ka ịhụ ya.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Ọ nweghị ihe ọzọ fọdụrụ na @{name}, ya mere ọ pụọla. Akụkụ ya ka dị.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "Ọ bụ naanị @{part} fọdụrụ na @{name}. Nyeghachi ya aha @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} bụkwa @{name} ọzọ.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} ga-anọgide otú ọ dị.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Akaụntụ olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ, bank ma ọ bụ nọmba ikpeazụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Ekwentị olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ, netwọk ma ọ bụ nọmba ikpeazụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Adreesị olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ ma ọ bụ aha ya.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Olee nke n'ime nkọwa @{name}?\n{list}\n\nZaa na nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Olee nke n'ime @{name}?\n{list}\n\nZaa na nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "akaụntụ",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "ekwentị",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "adreesị",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "I họrọla {label} maka @{name} ugboro abụọ. Mee ya {what} isi @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} bụ nke isi @{name} ugbu a.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "Ahapụrụ ya otú ọ dị.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Naanị onye na-elekọta ihe azụmahịa chekwara nwere ike ịgbanwe nke ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Ha niile",
+      "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Kaadị ekwentị {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Data {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} nye {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Nọmba ahụ yiri {network} site na nọmba mbụ ya; nọmba na-agbanwe netwọk, ya mere lelee tupu ịzụta.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Kaadị ekwentị na data adịbeghị na Taskiem: ọ dịghị ihe azụrụ.",
+      "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} enweghị akaụntụ ọkụ eletrik echekwara.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} enweghị akaụntụ TV echekwara.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Ọkụ eletrik na TV adịbeghị na Taskiem: ọ dịghị ihe azụrụ.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "Ọ dịla njikere ịzụta {what} maka {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Aha dị na ya: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Adreesị: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "Azụrụla otu ihe ahụ maka nọmba a n'ime otu ụbọchị gara aga: lelee ka a ghara ịzụta ya ugboro abụọ.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Kwughachi ya na nhọrọ gị.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "Ego ole bụ {what}? Kwughachi ya na ego ahụ.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "Azụrụla {what} maka {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Token gị: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "Azụghị ya: {what} maka {who}. {reason} Ego ahụ alọghachila n'obere akpa gị.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Onye na-ere ahịa atụgharịla {what} maka {who}: ego ahụ alọghachila n'obere akpa gị.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "Azụghị ya: a jụrụ {what} maka {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ọ dịla njikere ịzụta {what} maka {biller} {number}.",
+      "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Nke ahụ bụ maka azụmahịa. Pịa Start something ka ị nwee otu.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: {link}",
+      "reviewed": false
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: chọta Start something na menu Taskiem.",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Ihe ị zụrụ dị n'okpuru Orders, na You: nke ọ bụla na-ekwu ebe ọ ruru.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Buru ụzọ mepee obere akpa ego Taskiem gị: Wallet, na You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Nọmba akaụntụ obere akpa ego gị adịbeghị njikere: mepee Wallet, na You, pịa Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "E jidere obere akpa Taskiem gị: enweghị ike ịkwụ ụgwọ ma ọ bụ ịzụta ihe site na ya ugbu a. Dee ndị nkwado Taskiem ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "Emechiela obere akpa Taskiem gị: enweghị ike ịkwụ ụgwọ ma ọ bụ ịzụta ihe site na ya.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Nọmba akaụntụ obere akpa ego Taskiem gị:\nNọmba akaụntụ: {account}\nỤlọ akụ: {bank}\nAha akaụntụ: {name}\nOnye ọ bụla nwere ike iziga gị ego n'ime ya.",
+      "reviewed": false
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "Enweghị ike ịkwụ ụgwọ n'obere akpa Taskiem ha ugbu a: ọ dịghị ego si n'obere akpa gị pụọ. Nwaa ọzọ.",
+      "reviewed": false
+    },
+    "you.pays.share_line": {
+      "text": "Akwụọla m {amount} site n'obere akpa Taskiem m.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "Anyị enweghị ike ikwu ma {amount} eruola {to}. Taskiem na-elele ya na ụlọ akụ; a na-agụ ya n'oke nke taa ruo mgbe ahụ.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Ịkwụ ụgwọ",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
+    },
+    "you.pays.not_found": {
+      "text": "Ọ dịghị ihe dị otú ahụ ị ga-akwụ.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Kwụọ otu ihe: order, akwụkwọ ụgwọ ma ọ bụ kaadị òkè.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "E mechiela order a.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "A kwụọla nke a: ọ dịghị ihe fọdụrụ ịkwụ.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "A kwụọla nke a site n'obere akpa Taskiem: ọ ga-egosi na a kwụọla ya ozugbo ha gụrụ ya.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Ụgwọ nke a site n'obere akpa Taskiem na-aga, ma ọ bụ na-eche ka ụlọ akụ lelee ya. Chere ka ọ gwụ tupu ị kwụọ.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Ha enweghị obere akpa Taskiem ma ọ bụ nọmba akaụntụ a ga-akwụ site n'obere akpa gị. Kwụọ n'ibe ịkwụ ụgwọ ha kama.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Nke a bụ kaadị òkè gị: ndị ọzọ na-akwụ ya.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "Òkè a bụ maka onye ọzọ n'otu ahụ.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Onye ọ bụla na-akwụ òkè nke ya n'order a: kwụọ site na nkata gị ma ọ bụ otu gị.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "Order a na-eche ka ị kwado ọnụahịa ọhụrụ. Jụọ ha na nkata.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Ha na-anata ụgwọ maka nke a na-abụghị n'ime ngwa. Jụọ ha otu ị ga-esi kwụọ.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "Ị ga-akwụ ozugbo ha nabatara order gị. Ha ga-agwa gị na nkata.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Ọ dịghị ihe a na-arịọ n'order a ugbu a: ha ga-ekwu mgbe ndị fọdụrụ ga-eru.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "Akwụkwọ ụgwọ a dị na {currency}: obere akpa gị na-akwụ naira naanị. Kwụọ n'ibe akwụkwọ ụgwọ ahụ.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "E kagburu akwụkwọ ụgwọ a: ọ dịghị ihe a ga-akwụ.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Kwuo kaadị òkè ị ga-akwụ: nkata ya ma ọ bụ otu ya, na kaadị ahụ.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Ọ bụ naanị kaadị òkè ka a na-akwụ otu a.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "Ị gbochiri ha. Wepụ mgbochi ahụ ka ị kwụọ òkè ha.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Nabata arịrịọ ozi ha tupu ị kwụọ ha ụgwọ.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Ha enweghị obere akpa Taskiem ma ọ bụ akaụntụ ụlọ akụ a ga-akwụ site n'obere akpa gị. Kwụọ ha site na ngwa ụlọ akụ gị jiri akaụntụ dị na kaadị ahụ.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "Enweghị ike ịkwụ ha site n'obere akpa gị ugbu a. Kwụọ ha n'ụzọ ọzọ.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "A gbanwere akaụntụ ụlọ akụ ha n'oge na-adịbeghị anya: kwụọ ha n'ụzọ ọzọ, ma ọ bụ nwaa ọzọ mgbe {time} gachara.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "Ọ bụ {amount} ugbu a: lee ya ọzọ tupu ị kwụọ.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "Nke a abụkwaghị nke gị ịkwụ: ọ dịghị ihe e zipụrụ.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "Nọmba akaụntụ maka nke a agwụla: malite ọzọ ka ị kwụọ ya.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "Ọ bụ {amount} ugbu a, ọ bụghị {was}: ọ dịghị ihe e zipụrụ. Malite ọzọ ka ị kwụọ ya.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Ebe a na-akwụ ya agbanweela kemgbe i lere ya: ọ dịghị ihe e zipụrụ. Malite ọzọ ka ị kwụọ ya.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "Ọ dịghị kaadị òkè sitere n'aka {name} na-eche ka ị kwụọ.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "Ọ dịghị kaadị òkè na-eche ka ị kwụọ.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Kwuo order ọ bụ: nọmba ya, dị ka \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "Ọ dịghị otu n'ime order gị bụ {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Ihe karịrị otu n'ime order gị na-ejedebe na {reference}: kwuo nọmba ya niile, dị ka \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "Ọtụtụ mgbalị. Chere ntakịrị ma nwaa ọzọ.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "Azụmahịa a anaghị anabata ozi site n'aka gị.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "Azụmahịa a agbanyụọla nke a ugbu a. Jụọ ha na nkata.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "E ji nọmba gị mee order a tupu ọ dị n'akaụntụ gị, ya mere enweghị ike ịkwụ ya ebe a. Kparịta ụka na azụmahịa ahụ banyere ya.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Ọ bụ naanị ụgwọ na-erughị ha ka a na-anwa ọzọ.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "Ụlọ akụ zighachiri {amount} m kwụrụ site n'obere akpa Taskiem m: a kwụbeghị òkè a.",
+      "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "Ka anyị tinye akaụntụ a na @{name}? Ọ ga-abụ @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "Etinyela ya: @{name} nwere akaụntụ a ugbu a, dị ka @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "Ọ dị mma. A gaghị ajụ ya ọzọ maka akaụntụ a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "A naghị enye nke ahụ ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
     }
   }
 }

@@ -236,7 +236,14 @@ func TestServiceMention(t *testing.T) {
 	w := shopWorld(t)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
 	verifyPhone(t, w.world, seller, "phone", "business")
-	slug := strings.ToLower(strings.ReplaceAll(tenantOf(t, seller), "-", ""))[:12]
+	// The business's id as letters no protected name is spelt from: its
+	// hex once held "efcc", which a storefront's address rightly refuses.
+	slug := strings.Map(func(r rune) rune {
+		if i := strings.IndexRune("0123456789abcdef", r); i >= 0 {
+			return rune("qxzjvwkyhgmbdptr"[i])
+		}
+		return -1
+	}, strings.ToLower(tenantOf(t, seller)))[:12]
 	seller.must(200, "PUT", "/v1/storefront", map[string]any{"slug": "mill-" + slug, "draft": map[string]any{"name": "The mill"}})
 	svc := seller.must(201, "POST", "/v1/storefront/catalogue/make", map[string]any{"kind": "services"})
 	seller.must(201, "POST", "/v1/tables/"+svc["table_id"].(string)+"/rows", map[string]any{"row": map[string]any{"name": "Rice milling", "price": 2500, "duration_minutes": 30}})

@@ -89,11 +89,15 @@ func purposeShort(x payment) string {
 	if x.Purpose == "other" && x.PurposeNote != "" {
 		return x.PurposeNote
 	}
-	return map[string]string{"bill": "a bill", "wages": "wages", "delivery": "delivery", "refund": "refund", "stock": "stock", "other": "other"}[x.Purpose]
+	return map[string]string{"bill": "a bill", "wages": "wages", "delivery": "delivery", "refund": "refund", "stock": "stock", "other": "other",
+		"airtime": "airtime", "utilities": "electricity", "subscriptions": "TV"}[x.Purpose]
 }
 
 // payDiaryText is a payment's diary line.
 func payDiaryText(x payment) string {
+	if x.Kind == "bill" {
+		return billDiaryText(x)
+	}
 	return fmt.Sprintf("Paid %s %s (%s) · %s %s", payeeWords(x), invoicing.Naira(x.AmountKobo), purposeShort(x), x.BankName, x.Account)
 }
 

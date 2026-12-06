@@ -638,6 +638,23 @@ Easy paying from a message is also easy paying of a scammer's message, so these 
 | A payroll approved, locked or paid again from a chat message | Payrolla's own code, sent to the person's own phone or authenticator, for one action on one run, within 5 minutes; never kept by Taskiem ([confirming with Payrolla's code](#confirming-with-payrollas-code)) |
 | Something goes wrong later | Every payment is in the money log and the audit log with who prepared, who approved and who confirmed it, and why |
 
+### A payment prepared in the Taskiem chat is a card (4 December 2026)
+
+The founder asked why paying from the app's chat went to the web at all.
+Decided: **in the app's and the web's own Taskiem chat, a payment prepared
+from the words ("send 200 to @israel for foodstuff") is a card that
+carries the payment, never a link to a web page.** The server keeps it in
+the history as kind `pay_ready` with its `payment_id` (migration 00920),
+its words without "Tap to check it and pay", and says how it stands
+(`payment_status`). The card shows the words and **Check and pay**, which
+opens the payment's own Confirm here: on the phone the sheet below (the
+fingerprint, the PIN, then the passkey), on the web the payment's page.
+Once confirmed or cancelled the card says how it stands ("Paid", "Sent:
+waiting for the bank", "Cancelled") with nothing to press. A payment the
+app cannot read is said there ("No such payment"), never opened in the
+browser; a payment link in older messages opens the same Confirm.
+WhatsApp, Telegram and Slack keep their link and words.
+
 ### How a payment is confirmed in the app (2 December 2026)
 
 The founder asked why the phone app reached for the passkey when a PIN was

@@ -58,8 +58,13 @@ func TestSavedFromWords(t *testing.T) {
 	if got := taskiemSays(t, owner, "save dad: 0123456780"); !strings.Contains(got, "Which bank is 0123456780 with?") {
 		t.Fatalf("no bank: %q", got)
 	}
-	if got := taskiemSays(t, owner, "save mum: UBA 2034567891"); !strings.Contains(got, "You already have something called @mum") {
+	// A name taken: offered to group the two under it (a Smarto); no
+	// leaves both as they were.
+	if got := taskiemSays(t, owner, "save mum: UBA 2034567891"); !strings.Contains(got, "group them under @mum") {
 		t.Fatalf("taken: %q", got)
+	}
+	if got := taskiemSays(t, owner, "no"); !strings.Contains(got, "Not saved") {
+		t.Fatalf("not grouped: %q", got)
 	}
 	taskiemSays(t, owner, "save terms: No refunds after 7 days")
 	if got := taskiemSays(t, owner, "no"); !strings.Contains(got, "Not saved") {

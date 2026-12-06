@@ -1,0 +1,54 @@
+{
+  "capability": "list_billers",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "category": "electricity"
+  },
+  "exchanges": [
+    {
+      "name": "billers_electricity",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/billers",
+        "query": { "category": "electricity" },
+        "headers": { "Authorization": "Bearer isw_test_key" }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "billers": [
+            {
+              "id": "ikeja-electric",
+              "name": "Ikeja Electric",
+              "short_name": "Ikeja Electric",
+              "category": "electricity",
+              "customer_field": "meter_number",
+              "meter_types": ["prepaid", "postpaid"],
+              "min_amount_kobo": 100000,
+              "max_amount_kobo": 50000000,
+              "fixed_price": false,
+              "logo_url": "https://example.test/ie.png"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "billers": [
+      {
+        "id": "ikeja-electric",
+        "name": "Ikeja Electric",
+        "short_name": "Ikeja Electric",
+        "category": "electricity",
+        "customer_field": "meter_number",
+        "meter_types": ["prepaid", "postpaid"],
+        "min_amount_kobo": 100000,
+        "max_amount_kobo": 50000000,
+        "fixed_price": false
+      }
+    ]
+  }
+}

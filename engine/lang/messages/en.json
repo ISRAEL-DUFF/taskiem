@@ -11148,6 +11148,551 @@
       "text": "Which one: {names}? Say it again with their full name.",
       "reviewed": true,
       "context": "Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.smart.main": {
+      "text": "(main)",
+      "reviewed": true,
+      "context": "After a part of a Smarto (a group of saved things under one @name): it is the main one of its kind"
+    },
+    "wa.smart.empty": {
+      "text": "Nothing in it yet.",
+      "reviewed": true,
+      "context": "A Smarto (a group of saved things under one @name) holds nothing"
+    },
+    "wa.smart.which": {
+      "text": "@{name} holds more than one of those. Say which: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto has several parts that fit (two accounts) and none was said; the parts follow, each @name (label, masked hint)"
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} has no account saved. Send the account details, or pay an account number instead.",
+      "reviewed": true,
+      "context": "A Smarto has no bank account to pay"
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} has no phone number saved.",
+      "reviewed": true,
+      "context": "A Smarto has no phone"
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} has no address saved. Where should it go?",
+      "reviewed": true,
+      "context": "A Smarto has no address to deliver to"
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} has no person saved.",
+      "reviewed": true,
+      "context": "A Smarto has no person (for an invoice)"
+    },
+    "wa.smart.group_ask": {
+      "text": "You already have @{name}. Save this too and group them under @{name}?\n\n{card}\n\nIt goes in {where}. Each keeps its own name too.",
+      "reviewed": true,
+      "context": "Saving in words under a name already used: the two are offered to be grouped under it (a Smarto); Save, Keep it to myself and Cancel follow"
+    },
+    "wa.smart.grouped": {
+      "text": "Grouped under @{name}: {parts}. Type @{name} to see them; \"send 20k to @{name}\" pays its main account.",
+      "reviewed": true,
+      "context": "Saved things were grouped under one @name (a Smarto); its parts follow, each @name (label)"
+    },
+    "wa.smart.group_how": {
+      "text": "To group, name two or more saved things and the name for the group, like \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": true,
+      "context": "The words to group saved things were incomplete"
+    },
+    "wa.smart.not_all": {
+      "text": "I could not find all of those among your saved things. Type @ to see them.",
+      "reviewed": true,
+      "context": "Grouping words named a saved thing that does not exist, or things of different owners"
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} is a group already. A group cannot hold another group.",
+      "reviewed": true,
+      "context": "A Smarto was named as a part of another"
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} is not a group of saved things.",
+      "reviewed": true,
+      "context": "Ungroup or change words named something that is not a Smarto"
+    },
+    "wa.smart.ungrouped": {
+      "text": "@{name} is ungrouped. Its parts stay: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto was removed; its parts' names follow"
+    },
+    "wa.smart.changed": {
+      "text": "Done. Type @{name} to see it.",
+      "reviewed": true,
+      "context": "A Smarto's part was added, removed, made main or labelled"
+    },
+    "wa.smart.emptied": {
+      "text": "@{name} held nothing else, so it is gone. Its parts stay.",
+      "reviewed": true,
+      "context": "The last part was taken out of a Smarto, so it was removed"
+    },
+    "wa.smart.name_back": {
+      "text": "Only @{part} is left in @{name}. Give it the name @{name} back?",
+      "reviewed": true,
+      "context": "A Smarto has one part left: the part is offered the Smarto's name; Yes and No follow"
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} is @{name} again.",
+      "reviewed": true,
+      "context": "The last part took its Smarto's name back"
+    },
+    "wa.smart.kept": {
+      "text": "@{name} stays as it is.",
+      "reviewed": true,
+      "context": "The person said no to giving the Smarto's name back"
+    },
+    "wa.smart.which_account": {
+      "text": "Which account for @{name}?\n{list}\n\nReply with the number, the bank or the last digits.",
+      "reviewed": true,
+      "context": "A Smarto has several accounts and none was said; a numbered list of them follows (label: masked number)"
+    },
+    "wa.smart.which_phone": {
+      "text": "Which phone for @{name}?\n{list}\n\nReply with the number, the network or the last digits.",
+      "reviewed": true,
+      "context": "A Smarto has several phones and none was said; a numbered list follows"
+    },
+    "wa.smart.which_place": {
+      "text": "Which address for @{name}?\n{list}\n\nReply with the number or its name.",
+      "reviewed": true,
+      "context": "A Smarto has several addresses and none was said; a numbered list follows"
+    },
+    "wa.smart.which_person": {
+      "text": "Which of @{name}'s details?\n{list}\n\nReply with the number.",
+      "reviewed": true,
+      "context": "A Smarto has several people and none was said; a numbered list follows"
+    },
+    "wa.smart.which_part": {
+      "text": "Which one of @{name}?\n{list}\n\nReply with the number.",
+      "reviewed": true,
+      "context": "A Smarto has several parts that fit; a numbered list follows"
+    },
+    "wa.smart.kind_account": {
+      "text": "account",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make Opay his main account?'"
+    },
+    "wa.smart.kind_phone": {
+      "text": "phone",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make MTN his main phone?'"
+    },
+    "wa.smart.kind_place": {
+      "text": "address",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make Office his main address?'"
+    },
+    "wa.smart.main_offer": {
+      "text": "You chose {label} for @{name} twice. Make it @{name}'s main {what}?",
+      "reviewed": true,
+      "context": "Offered once after the person chose the same part of a Smarto, not its main one, twice; Yes and No follow"
+    },
+    "wa.smart.main_made": {
+      "text": "{label} is @{name}'s main one now.",
+      "reviewed": true,
+      "context": "A part was made the main one of its kind"
+    },
+    "wa.smart.main_kept": {
+      "text": "Left as it is.",
+      "reviewed": true,
+      "context": "The person said no to making a part the main one"
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Only someone who manages the business's saved things can change that.",
+      "reviewed": true,
+      "context": "Making a business's Smarto part main was refused"
+    },
+    "wa.smart.all": {
+      "text": "All of them",
+      "reviewed": true,
+      "context": "After a Smarto's parts in a numbered list for a share: sharing every part"
+    },
+    "wa.airtime.airtime": {
+      "text": "{amount} airtime",
+      "reviewed": true,
+      "context": "What a recharge buys: airtime of an amount (the amount may be empty)"
+    },
+    "wa.airtime.data": {
+      "text": "{size} data",
+      "reviewed": true,
+      "context": "What a recharge buys: a data bundle of a size (may be empty)"
+    },
+    "wa.airtime.would": {
+      "text": "{what} to {who}: {network} {number}.",
+      "reviewed": true,
+      "context": "A recharge read: what, to whom, the network and the number (masked)"
+    },
+    "wa.airtime.network_guess": {
+      "text": "The number looks like {network} from its first digits; numbers move between networks, so check before buying.",
+      "reviewed": true,
+      "context": "The network said and the number's prefix differ"
+    },
+    "wa.airtime.not_yet": {
+      "text": "Airtime and data aren't available on Taskiem yet: nothing was bought.",
+      "reviewed": true,
+      "context": "A recharge was read but no provider that sells airtime is connected"
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} has no electricity account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no account with an electricity company (for a light bill)"
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} has no TV account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no account with a TV provider (DStv, GOtv)"
+    },
+    "wa.bill.not_yet": {
+      "text": "Electricity and TV aren't available on Taskiem yet: nothing was bought.",
+      "reviewed": true,
+      "context": "A light bill or a TV subscription was read but no payments account that sells them is connected"
+    },
+    "wa.bill.prepared": {
+      "text": "Ready to buy {what} for {who}: {biller} {number}.",
+      "reviewed": true,
+      "context": "A purchase prepared: what (₦500 MTN airtime, DStv Compact), for whom (@name or a masked number), the biller and the number masked"
+    },
+    "wa.bill.name": {
+      "text": "Name on it: {name}",
+      "reviewed": true,
+      "context": "The name the biller has on the meter or smartcard, shown large so a wrong number is seen"
+    },
+    "wa.bill.address": {
+      "text": "Address: {address}",
+      "reviewed": true,
+      "context": "A meter's address, as the electricity company has it"
+    },
+    "wa.bill.again": {
+      "text": "The same was bought for this number in the last day: check it is not bought twice.",
+      "reviewed": true,
+      "context": "The same purchase was made in the last day"
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Say it again with your choice.",
+      "reviewed": true,
+      "context": "A purchase misses a piece: the question (Which electricity company? Which DStv bouquet?) and the choices, separated by semicolons"
+    },
+    "wa.bill.how_much": {
+      "text": "How much {what}? Say it again with the amount.",
+      "reviewed": true,
+      "context": "A purchase was read with no amount (airtime, electricity)"
+    },
+    "wa.bill.result.paid": {
+      "text": "Bought {what} for {who}.",
+      "reviewed": true,
+      "context": "A purchase prepared from the chat was paid"
+    },
+    "wa.bill.result.token": {
+      "text": "Token: {token} ({units}).",
+      "reviewed": true,
+      "context": "A prepaid meter's token and the units it buys, after a light bill was paid"
+    },
+    "wa.bill.result.failed": {
+      "text": "Not bought: {what} for {who}. {reason} The money is back in your wallet.",
+      "reviewed": true,
+      "context": "A purchase prepared from the chat failed; nothing was taken"
+    },
+    "wa.bill.result.reversed": {
+      "text": "{what} for {who} was reversed by the biller: the money is back in your wallet.",
+      "reviewed": true,
+      "context": "A purchase paid was reversed afterwards"
+    },
+    "wa.bill.result.rejected": {
+      "text": "Not bought: {what} for {who} was declined.",
+      "reviewed": true,
+      "context": "A purchase waiting for the owner's OK was declined"
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ready to buy {what} for {biller} {number}.",
+      "reviewed": true,
+      "context": "A purchase prepared for a number typed: what (₦500 MTN airtime), the biller and the number masked"
+    },
+    "you.chat.business": {
+      "text": "That is for a business. Start something to have one.",
+      "reviewed": true,
+      "context": "On the person's own side (You), they asked for something only a business does, such as recording a sale"
+    },
+    "you.chat.start": {
+      "text": "Start something makes you a business of your own, with its own chat: {link}",
+      "reviewed": true,
+      "context": "The person pressed Start something on You; the link opens it"
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something makes you a business of your own, with its own chat: find Start something in Taskiem's menu.",
+      "reviewed": true,
+      "context": "The person pressed Start something on You, where no link can be given: where to find it"
+    },
+    "you.chat.orders": {
+      "text": "Your orders are under Orders, on You: each one says where it is.",
+      "reviewed": true,
+      "context": "On You, the person asked where their order is"
+    },
+    "you.chat.no_wallet": {
+      "text": "Open your Taskiem wallet first: Wallet, on You.",
+      "reviewed": true,
+      "context": "On You, the person asked for their balance or to pay before opening their wallet"
+    },
+    "you.chat.no_number": {
+      "text": "Your wallet's account number is not ready yet: open Wallet, on You, and press Finish.",
+      "reviewed": true,
+      "context": "On You, the person's wallet has no account number yet"
+    },
+    "you.chat.on_hold": {
+      "text": "Your Taskiem wallet is on hold: nothing can be paid or bought from it for now. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "On You, the person asked to pay, buy or see their wallet while Taskiem's operators hold it"
+    },
+    "you.chat.closed": {
+      "text": "Your Taskiem wallet is closed: nothing can be paid or bought from it.",
+      "reviewed": true,
+      "context": "On You, the person asked to pay, buy or see their wallet after it was closed"
+    },
+    "you.chat.account": {
+      "text": "Your Taskiem wallet's account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can send you money into it.",
+      "reviewed": true,
+      "context": "On You, the person's own wallet account number, to share"
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "Their Taskiem wallet could not be paid just now: nothing left your wallet. Try again.",
+      "reviewed": true,
+      "context": "On You, why a payment to another Taskiem wallet failed: the transfer did not go, and no money left"
+    },
+    "you.pays.share_line": {
+      "text": "Paid {amount} from my Taskiem wallet.",
+      "reviewed": true,
+      "context": "On You, the line said in a people chat or group, from the person, when a friend's share card was paid from their wallet: the amount"
+    },
+    "you.pay.unknown": {
+      "text": "We cannot yet say whether {amount} reached {to}. Taskiem is checking with the bank; it counts in today's limits until then.",
+      "reviewed": true,
+      "context": "On You, a payment from the person's wallet whose end the bank has not said yet: amount, and who it was for"
+    },
+    "you.pay.push_title": {
+      "text": "Payment",
+      "reviewed": true,
+      "context": "The title of a push on You telling how a payment from the person's wallet ended"
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": true,
+      "context": "A button on You that opens Start something (the product's own name for it, kept as it is)"
+    },
+    "you.pays.not_found": {
+      "text": "Nothing like that is yours to pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: the order, invoice or share card asked for is not the person's"
+    },
+    "you.pays.one": {
+      "text": "Pay one thing: an order, an invoice or a share card.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: more than one thing was asked to be paid at once"
+    },
+    "you.pays.closed": {
+      "text": "This order is closed.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: it was cancelled, declined, expired or completed"
+    },
+    "you.pays.paid": {
+      "text": "This is paid already: nothing is due on it.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: nothing is left to pay on it"
+    },
+    "you.pays.paid_wallet": {
+      "text": "A payment of this from a Taskiem wallet went through: it shows as paid once they count it.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: someone already paid it from a Taskiem wallet and the business has not counted it yet"
+    },
+    "you.pays.busy": {
+      "text": "A payment of this from a Taskiem wallet is on its way, or waiting for the bank to check it. Wait for it to end before you pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: another payment of the same thing from a Taskiem wallet has not ended yet"
+    },
+    "you.pays.no_account": {
+      "text": "They have no Taskiem wallet or account number to pay into from your wallet. Pay on their pay page instead.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business has neither a Taskiem wallet nor an account number for it"
+    },
+    "you.pays.own_share": {
+      "text": "This is your own share card: the others pay it.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the person sent this card themselves"
+    },
+    "you.pays.other_share": {
+      "text": "This share is for someone else in the group.",
+      "reviewed": true,
+      "context": "On You, paying a group's share card from the wallet: the card names another member"
+    },
+    "you.pays.shares_order": {
+      "text": "Each pays their own share of this order: pay from the basket in your chat or group.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the order is paid in shares from a shared basket"
+    },
+    "you.pays.new_price": {
+      "text": "This order waits for you to confirm a new price. Ask them in the chat.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the business changed the price and waits for the person"
+    },
+    "you.pays.outside": {
+      "text": "They take payment for this outside the app. Ask them how to pay.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the business is paid for it outside the app"
+    },
+    "you.pays.after_accept": {
+      "text": "You pay once they accept your order. They will tell you in the chat.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: it is paid only once the business accepts it"
+    },
+    "you.pays.later": {
+      "text": "Nothing is asked on this order now: they will say when the rest is due.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: what it asked was paid, the rest is asked later"
+    },
+    "you.pays.other_currency": {
+      "text": "This invoice is in {currency}: your wallet pays naira only. Pay on the invoice's page.",
+      "reviewed": true,
+      "context": "On You, paying an invoice from the wallet: it is not in naira; currency is its code"
+    },
+    "you.pays.void": {
+      "text": "This invoice was cancelled: nothing is due on it.",
+      "reviewed": true,
+      "context": "On You, paying an invoice from the wallet: the business voided it"
+    },
+    "you.pays.which_share": {
+      "text": "Say which share card to pay: its chat or group, and the card.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: which card was not said"
+    },
+    "you.pays.not_a_share": {
+      "text": "Only a share card is paid this way.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: the message is not a share card"
+    },
+    "you.pays.you_blocked": {
+      "text": "You blocked them. Unblock them to pay their share.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the person blocked its sender"
+    },
+    "you.pays.not_accepted": {
+      "text": "Accept their message request before you pay them.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the chat is still a message request"
+    },
+    "you.pays.no_way": {
+      "text": "They have no Taskiem wallet or bank account to be paid into from yours. Pay them from your bank app with the account on the card.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the friend has neither a Taskiem wallet nor a bank account it can pay"
+    },
+    "you.pays.cannot_pay": {
+      "text": "They can't be paid from your wallet right now. Pay them another way.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the friend cannot be paid from it now (the reason is not said)"
+    },
+    "you.pays.bank_new": {
+      "text": "Their bank account was changed lately: pay them another way, or try again after {time}.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet by bank: the friend changed their bank account less than 24 hours ago; time is when it can be paid"
+    },
+    "you.pays.amount_changed": {
+      "text": "It is {amount} now: look again before you pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: what is due is not what the person saw; amount is what is due now"
+    },
+    "you.pays.gone": {
+      "text": "This is no longer yours to pay: nothing was sent.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the thing paid is no longer the person's; it was cancelled"
+    },
+    "you.pays.expired": {
+      "text": "The account number for this has expired: start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the business's one-time account number for it expired; it was cancelled"
+    },
+    "you.pays.changed_amount": {
+      "text": "It is {amount} now, not {was}: nothing was sent. Start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: what is due changed since it was prepared; amount is now, was is what was prepared; it was cancelled"
+    },
+    "you.pays.changed_where": {
+      "text": "Where it is paid changed since you looked: nothing was sent. Start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the account it goes to changed since it was prepared; it was cancelled"
+    },
+    "you.pays.no_share_from": {
+      "text": "No share card from {name} is waiting for you to pay.",
+      "reviewed": true,
+      "context": "On You, the person said pay my share to someone: no unpaid share card from them; name is as they said it"
+    },
+    "you.pays.no_share": {
+      "text": "No share card is waiting for you to pay.",
+      "reviewed": true,
+      "context": "On You, the person said pay my share: no unpaid share card sent to them"
+    },
+    "you.pays.which_order": {
+      "text": "Say which order: its number, like \"pay order 7KQ2\".",
+      "reviewed": true,
+      "context": "On You, the person said pay order without saying which"
+    },
+    "you.pays.no_order": {
+      "text": "None of your orders is {reference}.",
+      "reviewed": true,
+      "context": "On You, the person said pay order with a number that is none of theirs; reference is as they said it"
+    },
+    "you.pays.many_orders": {
+      "text": "More than one of your orders ends with {reference}: say its whole number, like \"pay order {example}\".",
+      "reviewed": true,
+      "context": "On You, the person said pay order with the end of a number that several of their orders have; example is one of them"
+    },
+    "you.pays.slow_down": {
+      "text": "Too many tries. Wait a moment and try again.",
+      "reviewed": true,
+      "context": "On You, paying an order or invoice from the wallet: too many looks at orders in a short time"
+    },
+    "you.pays.door_blocked": {
+      "text": "This business is not taking messages from you.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business blocked the person"
+    },
+    "you.pays.area_off": {
+      "text": "This business has turned this off for now. Ask them in the chat.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business turned orders off"
+    },
+    "you.pays.earlier": {
+      "text": "This order was made with your number before it was on your account, so it cannot be paid here. Chat with the business about it.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: an order on the person's phone from before it was on their account"
+    },
+    "you.pays.not_failed": {
+      "text": "Only a payment that did not reach them is tried again.",
+      "reviewed": true,
+      "context": "On You, Try again on a payment from the wallet that did not fail"
+    },
+    "you.pays.share_back": {
+      "text": "The {amount} I paid from my Taskiem wallet was sent back by the bank: this share is not paid yet.",
+      "reviewed": true,
+      "context": "On You, the line said in a people chat or group, from the person, when the bank sent back a share they paid from their wallet: the amount"
+    },
+    "wa.pay.result.add_to": {
+      "text": "Add this account to @{name}? It would be @{new_name}.",
+      "reviewed": true,
+      "context": "After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "Added: @{name} holds this account now, as @{new_name}.",
+      "reviewed": true,
+      "context": "The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "All right. It won't be offered again for this account.",
+      "reviewed": true,
+      "context": "The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "That is not offered any more.",
+      "reviewed": true,
+      "context": "The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
     }
   }
 }

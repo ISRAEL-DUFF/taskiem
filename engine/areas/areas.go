@@ -110,6 +110,10 @@ func (s State) None() bool {
 const (
 	TenantBusiness  = "business"
 	TenantWorkflows = "workflows"
+	// TenantPersonal is a person's own money space
+	// (docs/spec/personal-money.md §4): never a business, never switched
+	// to, its kind never follows areas.
+	TenantPersonal = "personal"
 )
 
 // TenantKind is the kind a tenant with these areas is.

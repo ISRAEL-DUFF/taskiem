@@ -61,6 +61,7 @@ import 'pick_problem.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
+import 'pay_from_wallet.dart' show WalletKnown, WalletPays, payFromWallet;
 import 'link_preview.dart' show ComposerPreview, LinkPreviewCard, LinkedText;
 
 /// How often an open chat reads again.
@@ -281,6 +282,9 @@ class PeopleChatData extends ChangeNotifier {
         if (!_fits(cur, message, hasOlder)) return;
         messages = _merge(cur, [PeopleLine(message)]);
         _changed();
+        // A share card the live connection told of carries no "Pay from
+        // my wallet": the messages read again say.
+        if (wallet.unknown(message.id, message.card, message.mine)) unawaited(_pull(first: false));
         if (!message.mine && message.readAt == null && chat != null && seen()) {
           _readSoon?.cancel();
           _readSoon = Timer(const Duration(milliseconds: 300), () {
@@ -382,6 +386,7 @@ class PeopleChatData extends ChangeNotifier {
       final out = await api.peopleMessages(id: id);
       if (_disposed) return;
       final page = [for (final m in out.messages) PeopleLine(m)];
+      wallet.read([for (final m in out.messages) (m.id, m.card)]);
       // Older messages read before stay while the server has more before
       // the latest page; when it has none, the page is the whole chat.
       final from = page.isEmpty ? null : page.first.m.createdAt;
@@ -677,6 +682,10 @@ class PeopleChatData extends ChangeNotifier {
       return sayFailure(e);
     }
   }
+
+  /// Which share cards the person's wallet can pay, as the messages last
+  /// read said (the live connection's copies do not say).
+  final wallet = WalletKnown();
 
   /// A share marked paid, or not yet: both sides see it.
   Future<void> markPaid(PeopleMessage m, bool paid) async {
@@ -1163,6 +1172,15 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     if (mounted) setState(() => _paying = null);
   }
 
+  /// Pay from my wallet (personal-money.md §10.1): the share prepared
+  /// with its amount and paid on its page; then the chat read again (the
+  /// card marked paid, and the line the server puts in the chat).
+  Future<void> _payShare(PeopleMessage m) async {
+    final c = m.card!;
+    await payFromWallet(context, d.auth, WalletPays.share(chat: d.id, message: m.id, what: (c.what ?? '').isEmpty ? 'Your share to ${d.name}' : 'Your share for ${c.what}'), amountKobo: c.amountKobo);
+    if (mounted) await d.refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1259,6 +1277,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                                         ? (m.card!.basketId == null ? null : () => showBasket(context, d.auth, m.card!.basketId!))
                                         : () => showPeopleCard(context, auth: d.auth, chat: d.id, message: m.id, openBusiness: _openBusiness, openOrder: widget.openOrder),
                                     onPaid: m.card?.type == 'split' && canSend ? (p) => _paid(m, p) : null,
+                                    onWallet: canSend && d.wallet.offered(m.id, m.card) ? () => _payShare(m) : null,
                                     onReact: canSend && m.deleted != true ? (e) => d.react(m, e) : null,
                                   ),
                                 ),
@@ -1354,6 +1373,7 @@ class PeopleBubble extends StatelessWidget {
     this.readTicks = true,
     this.onOpenCard,
     this.onPaid,
+    this.onWallet,
     this.onReact,
     this.busy = false,
     this.head,
@@ -1386,6 +1406,9 @@ class PeopleBubble extends StatelessWidget {
   /// The card opened live; a saved thing's card: Save this.
   final VoidCallback? onOpenCard;
   final ValueChanged<bool>? onPaid;
+
+  /// A share card's Pay from my wallet.
+  final VoidCallback? onWallet;
 
   /// A reaction chip tapped: the same as theirs, or yours taken back.
   final ValueChanged<String>? onReact;
@@ -1435,7 +1458,7 @@ class PeopleBubble extends StatelessWidget {
                 if (c.type == 'saved' && c.saved != null)
                   SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard)
                 else
-                  PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, busy: busy),
+                  PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],

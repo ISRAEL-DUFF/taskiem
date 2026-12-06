@@ -41,7 +41,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'looks.dart';
 import 'passkey_test.dart' show FakePasskeys;
 import 'saved_stub.dart' show savedThing;
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, typePin;
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class Api {
@@ -820,6 +820,39 @@ void main() {
     await press(t, find.text('Save'));
     expect(api.body(api.sent('PUT', '/v1/me/payout-account').single), {'bank': 'Opay', 'account_number': '8031230000', 'account_name': 'Tolu Ade'});
     expect(find.text('Remove it'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('a bank account the bank named is changed and removed with the PIN (the server asks for it)', (t) async {
+    phone(t);
+    final api = adaChat();
+    final saved = {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'TOLU ADE'};
+    api.routes['GET /v1/me/payout-account'] = (_) => {'account': saved, 'checked': true, 'words': 'The bank says this account is TOLU ADE\'s.'};
+    api.routes['PUT /v1/me/payout-account'] = (r) {
+      final b = api.body(r);
+      if (b['pin'] == null) return answer({'error': 'Confirm the change to your bank account with your PIN or passkey.', 'code': 'step_up', 'step_up': 'required', 'methods': ['pin']}, 403);
+      if (b['pin'] != '4829') return answer({'error': 'That PIN is not right. 4 tries left.', 'code': 'pin_wrong'}, 403);
+      return {'account': {...b}..remove('pin'), 'checked': false, 'words': 'Taskiem does not check this account and moves no money.'};
+    };
+    api.routes['DELETE /v1/me/payout-account'] = (r) => api.body(r)['pin'] == null
+        ? answer({'error': 'Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.', 'code': 'step_up', 'step_up': 'required', 'methods': <String>[]}, 403)
+        : answer({}, 204);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutAccountPage(auth: api.auth())));
+    await settle(t);
+    await typeIn(t, find.bySemanticsLabel('Account number'), '8031230000');
+    await press(t, find.text('Save'));
+    expect(find.text('Change your bank account to GTBank ••0000'), findsOneWidget);
+    await typePin(t, '1111');
+    expect(find.text('That PIN is not right. 4 tries left.'), findsOneWidget);
+    await typePin(t, '4829');
+    final puts = api.sent('PUT', '/v1/me/payout-account');
+    expect(api.body(puts.first).containsKey('pin'), isFalse);
+    expect(api.body(puts.last)['pin'], '4829');
+    await settle(t);
+    expect(find.text('Change your bank account to GTBank ••0000'), findsNothing, reason: 'the PIN sheet closed');
+    // No PIN to give: the server's own words.
+    await press(t, find.text('Remove it'));
+    expect(find.text('Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.'), findsOneWidget);
     await drain(t);
   });
 

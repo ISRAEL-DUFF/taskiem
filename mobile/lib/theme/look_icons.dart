@@ -12,6 +12,9 @@ const tkLookIcons = <String, String>{
   'b-list': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
   'b-bank': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   'b-bolt': 'M13 3L5 14h6l-1 7 8-11h-6z',
+  // Bills: a TV with its aerial, and data (the signal's waves).
+  'b-tv': 'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8 3.5l4 4 4-4',
+  'b-data': 'M3 9.5Q12 2 21 9.5M6 13Q12 8 18 13M9 16.5Q12 14 15 16.5M12 20v.5',
   'b-truck': 'M3 6h11v10H3zM14 9h4l3 3v4h-7M8.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0zM18.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z',
   'b-chat': 'M5 5h14v10H10l-5 4z',
   'b-home': 'M4 11l8-7 8 7v8.5H4z',

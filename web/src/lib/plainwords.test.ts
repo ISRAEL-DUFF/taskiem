@@ -54,9 +54,15 @@ const OWNER_FILES = [
   "lib/toolbuild.ts",
   "pages/SearchEverywhere.tsx",
   "pages/Saved.tsx",
+  "pages/SavedSmart.tsx",
   "lib/saved.ts",
   "pages/Payments.tsx",
   "pages/PaySheet.tsx",
+  // Buying airtime, data, electricity and TV (bills-airtime.md).
+  "pages/BillBuy.tsx",
+  "pages/BillCard.tsx",
+  "pages/PayDiary.tsx",
+  "lib/billbuy.ts",
   // Adding a way to sign in on a new phone (taskiem-for-everyone §5.4).
   "pages/SignInWay.tsx",
   "pages/PhotoRead.tsx",
@@ -105,6 +111,12 @@ const OWNER_FILES = [
   "pages/Areas.tsx",
   "pages/WayIn.tsx",
   "pages/You.tsx",
+  // Money on You (personal-money.md phase 4): the Wallet page, both kinds.
+  "pages/Wallet.tsx",
+  "lib/youMoney.ts",
+  // Pay from my wallet (personal-money.md phase 5).
+  "pages/WalletPay.tsx",
+  "lib/walletPay.ts",
   "pages/PersonChats.tsx",
   "pages/PersonTools.tsx",
   "pages/AppCards.tsx",
@@ -250,11 +262,19 @@ export function shownText(file: string, src: string): string[] {
   return out;
 }
 
+/** The one exception to "token": a prepaid meter's token, as people and
+ * discos say it (bills-airtime.md, Settled with the founder, 5 December
+ * 2026; no-technical-steps.md Appendix C): on the bill's card only, in
+ * these exact words only. */
+const ELECTRICITY_TOKEN: Record<string, string[]> = {
+  "pages/BillCard.tsx": ["Token", "Token: type it into the meter"],
+};
+
 describe("an owner never sees technical words", () => {
   for (const f of OWNER_FILES) {
     it(f, () => {
       const src = readFileSync(resolve(__dirname, "..", f), "utf8");
-      const bad = shownText(f, src).filter((t) => GLOSSARY.some((g) => g.test(t)));
+      const bad = shownText(f, src).filter((t) => GLOSSARY.some((g) => g.test(t)) && !ELECTRICITY_TOKEN[f]?.includes(t));
       expect(bad).toEqual([]);
     });
   }
@@ -278,7 +298,7 @@ function allStrings(file: string, src: string): string[] {
 // "Send money", "Beneficiary", the words bank apps use; never "payout" or
 // "NUBAN" in the Pay sheet, the chip under a message, or their words.
 describe("paying people says Pay, never payout", () => {
-  const PAY_FILES = ["pages/PaySheet.tsx", "pages/PayChip.tsx", "pages/SaveAsSheet.tsx","pages/Payments.tsx", "lib/payments.ts", "lib/paymessage.ts", "pages/PayBatch.tsx", "lib/batches.ts", "pages/PayCollect.tsx", "lib/paycollect.ts", "pages/StaffPerson.tsx", "lib/team.ts", "pages/Payroll.tsx", "lib/payroll.ts", "pages/PayrollSettings.tsx", "pages/PayrollTeam.tsx", "lib/payrollteam.ts", "pages/PayrollRun.tsx", "lib/payrollrun.ts", "pages/PayrollSchedules.tsx", "lib/payrollreports.ts", "pages/Payslip.tsx", "lib/payslip.ts"];
+  const PAY_FILES = ["pages/PaySheet.tsx", "pages/BillBuy.tsx", "pages/BillCard.tsx", "lib/billbuy.ts", "pages/PayChip.tsx", "pages/SaveAsSheet.tsx","pages/Payments.tsx", "lib/payments.ts", "lib/paymessage.ts", "pages/PayBatch.tsx", "lib/batches.ts", "pages/PayCollect.tsx", "lib/paycollect.ts", "pages/StaffPerson.tsx", "lib/team.ts", "pages/Payroll.tsx", "lib/payroll.ts", "pages/PayrollSettings.tsx", "pages/PayrollTeam.tsx", "lib/payrollteam.ts", "pages/PayrollRun.tsx", "lib/payrollrun.ts", "pages/PayrollSchedules.tsx", "lib/payrollreports.ts", "pages/Payslip.tsx", "lib/payslip.ts"];
   for (const f of PAY_FILES) {
     it(f, () => {
       const src = readFileSync(resolve(__dirname, "..", f), "utf8");

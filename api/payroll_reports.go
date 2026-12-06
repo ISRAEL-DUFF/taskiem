@@ -195,9 +195,9 @@ func (s *Server) reportsClient(ctx context.Context, p *Principal) (*payrolla.Cli
 func (s *Server) reportsSays(ctx context.Context, p *Principal, err error) error {
 	if payrolla.Code(err) == "SCOPE_REQUIRED" {
 		if isOwnerOf(p) {
-			return payRefused{http.StatusConflict, "scope_required", "Payrolla hasn't allowed Taskiem to read your tax and pension schedules. Reconnect Payrolla and allow Read statutory reports."}
+			return refusePay(http.StatusConflict, "scope_required", "Payrolla hasn't allowed Taskiem to read your tax and pension schedules. Reconnect Payrolla and allow Read statutory reports.")
 		}
-		return payRefused{http.StatusConflict, "scope_required", "Ask the owner to allow Read statutory reports in Payrolla."}
+		return refusePay(http.StatusConflict, "scope_required", "Ask the owner to allow Read statutory reports in Payrolla.")
 	}
 	conn, _ := s.payrollaConnection(ctx, p.TenantID)
 	return s.payrollaSays(ctx, p, conn, err)

@@ -275,6 +275,10 @@ type doorOrder struct {
 	StartsAt    *time.Time `json:"starts_at,omitempty"`
 	// Pay: something is due now; GET .../orders/{reference}/pay is its link.
 	Pay bool `json:"pay"`
+	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
+	// (opened, not on hold or closed; its limits are checked as it is
+	// prepared): POST /v1/me/payments {order}.
+	PayFromWallet bool `json:"pay_from_wallet"`
 	// Delivery: the rider's progress, once a rider has taken it.
 	Delivery  *deliveryProgress `json:"delivery,omitempty"`
 	CreatedAt time.Time         `json:"created_at"`
@@ -344,7 +348,9 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []doorOrder{}
+	var business uuid.UUID
 	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.orders", nil, func(tx pgx.Tx, c personChat) error {
+		business = c.Business
 		rows, err := tx.Query(r.Context(), `SELECT reference FROM storefront_orders WHERE tenant_id = $1 AND person_id = $2 ORDER BY created_at DESC LIMIT 50`, c.Business, person)
 		if err != nil {
 			return err
@@ -372,6 +378,15 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	keys := make([]string, len(out))
+	for i, o := range out {
+		if o.Pay {
+			keys[i] = youOrderKey(business, o.Reference, o.DueKobo)
+		}
+	}
+	for i, offer := range s.youPaysOffer(r.Context(), person, keys) {
+		out[i].PayFromWallet = offer
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": out})
 }
 
@@ -389,11 +404,13 @@ func (s *Server) doorPay(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := chi.URLParam(r, "reference")
 	var link string
-	var due int64
+	var due, left int64
+	var business uuid.UUID
 	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"reference": ref}, func(tx pgx.Tx, c personChat) error {
 		var mine bool
-		if err := tx.QueryRow(r.Context(), `SELECT person_id IS NOT DISTINCT FROM $3 FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`,
-			c.Business, ref, person).Scan(&mine); err != nil {
+		business = c.Business
+		if err := tx.QueryRow(r.Context(), `SELECT person_id IS NOT DISTINCT FROM $3, GREATEST(total_kobo + extra_kobo - paid_kobo, 0) FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`,
+			c.Business, ref, person).Scan(&mine, &left); err != nil {
 			return err
 		}
 		if !mine {
@@ -407,7 +424,8 @@ func (s *Server) doorPay(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due})
+	offer, busy := s.youOrderLinkOffer(r.Context(), person, business, ref, due > 0, left)
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": offer, "wallet_paying": busy})
 }
 
 // errOrderClosed is what a person is told for a pay link of an order that

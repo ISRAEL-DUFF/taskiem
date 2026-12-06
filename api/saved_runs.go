@@ -77,7 +77,8 @@ func (s *Server) savedForRuns(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		for _, as := range byName[x.Name] {
 			out[as] = fields
 			for k, cat := range sealed {
-				paths = append(paths, pii.Path{Segments: []string{"saved", as, k}, Category: cat})
+				// A Smarto's part's fields are nested ("account.phone").
+				paths = append(paths, pii.Path{Segments: append([]string{"saved", as}, strings.Split(k, ".")...), Category: cat})
 			}
 		}
 		if read.Run == uuid.Nil {
@@ -124,6 +125,9 @@ func (s *Server) savedRunFields(ctx context.Context, tx pgx.Tx, o savedOwner, x 
 		if v != "" && category != "" {
 			sealed[k] = category
 		}
+	}
+	if x.Kind == saved.KindSmart {
+		return s.smartRunFields(ctx, tx, o, x)
 	}
 	put("name", x.Name, "")
 	// A person's title is their name.
