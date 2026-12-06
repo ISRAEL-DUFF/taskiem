@@ -523,7 +523,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
               if ((p.wallet?.available ?? false) && (p.wallet?.plan ?? false))
                 TkListRow(title: 'Taskiem wallet', sub: 'Your email and the director’s BVN', icon: 'b-bank', square: look.lime, onTap: _openWallet),
               TkListRow(
-                title: 'I have an account',
+                title: 'My own account',
                 sub: [for (final x in p.providers ?? const <SavedProviderResponseProvidersItem>[]) x.name].join(', '),
                 icon: 'b-tools',
                 square: look.teal,

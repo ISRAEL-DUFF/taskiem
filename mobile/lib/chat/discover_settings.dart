@@ -165,10 +165,10 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
             title: 'Discover',
             children: [
               TkSwitchRow(
-                label: 'Found by the public in the Taskiem app',
+                label: 'Listed in Discover',
                 hint: s.workspace == true
                     ? 'A workflows workspace isn’t listed in Discover.'
-                    : 'Customers find you here and chat with you. On by default while you’re found in Explore or your shop is published.',
+                    : 'Customers find you here and chat with you.',
                 on: s.listed,
                 onChanged: _busy || s.workspace == true ? null : (v) => _put(PutDiscoverSettingsRequest(listed: v)),
               ),
@@ -176,7 +176,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TkLinkButton(
-                    label: s.default_ ? 'Use the default: on while you’re found in Explore' : 'Use the default: off while you aren’t found in Explore',
+                    label: 'Use the default',
                     onPressed: _busy ? null : () => _put(const PutDiscoverSettingsRequest(default_: true)),
                   ),
                 ),
@@ -208,7 +208,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                   onTap: _busy ? null : _hours,
                 ),
                 if (s.hours != null)
-                  TkListRow(title: 'Use your shop’s hours', icon: 'b-store', square: look.violet, onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(clearHours: true))),
+                  TkListRow(title: 'Shop’s hours', icon: 'b-store', square: look.violet, onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(clearHours: true))),
               ],
             ),
           if (s.workspace != true)
@@ -216,7 +216,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
               title: 'Area',
               children: [
                 TkKitField(
-                  label: 'Where customers find you',
+                  label: 'Area shown',
                   hint: s.area == null ? 'Empty: your profile’s or your shop’s area${(s.listing.area ?? '').isEmpty ? '' : ' (${s.listing.area})'}.' : null,
                   child: TkTextBox(controller: _area, max: 80),
                 ),
@@ -471,7 +471,7 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
                     if (_openings[i].length < _most)
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: TkLinkButton(label: 'Add an opening on ${_days[i]}', onPressed: () => _add(i)),
+                        child: TkLinkButton(label: 'Add on ${_days[i]}', onPressed: () => _add(i)),
                       ),
                   ],
                 ],

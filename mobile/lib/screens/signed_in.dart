@@ -335,7 +335,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
               if (widget.auth.can('storefront.manage'))
                 TkListRow(
                   title: 'Discover',
-                  sub: 'Found by the public in the Taskiem app',
+                  sub: 'Listed for the public',
                   icon: 'b-search',
                   square: look.blue,
                   onTap: () => _open(DiscoverSettingsPage(auth: widget.auth)),

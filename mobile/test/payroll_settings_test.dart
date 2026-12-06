@@ -174,7 +174,7 @@ void main() {
 
     await t.tap(find.text('Link'));
     await settle(t);
-    expect(find.text('Link your Payrolla account'), findsOneWidget);
+    expect(find.text('Link to Payrolla'), findsOneWidget);
     await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
@@ -197,7 +197,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('Link my account'));
     await settle(t);
-    expect(find.text('Link your Payrolla account'), findsNothing);
+    expect(find.text('Link to Payrolla'), findsNothing);
     expect(find.text('Owner · Approves and pays · Linked to you'), findsOneWidget);
     final confirms = api.sent('POST', '/v1/payroll/approvers/$_ngozi/link/confirm');
     expect(confirms.length, 3);
@@ -220,7 +220,7 @@ void main() {
     await settle(t);
     expect(find.text('Connected with a key'), findsOneWidget);
     expect(find.text('Reconnect Payrolla'), findsWidgets);
-    expect(find.text('Who can approve in Payrolla'), findsNothing);
+    expect(find.text('Who can approve'), findsNothing);
     await snap(t, 'payroll-settings-key');
 
     api.routes['GET /v1/payroll/connection'] = (_) => _conn('oauth', status: 'expired');

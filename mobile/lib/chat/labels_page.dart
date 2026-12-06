@@ -13,7 +13,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -102,13 +102,17 @@ class _LabelsPageState extends State<LabelsPage> {
       title: 'Labels',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'What you spend on, in your own words. Money reports group spending by label. A label is made by typing it on a purchase or an expense.',
+      description: 'What you spend on, in your own words. Reports group spending by label.',
+      learnMore: const TkLearnMore(title: 'Labels', paragraphs: [
+        'What you spend on, in your own words. Money reports group spending by label. A label is made by typing it on a purchase or an expense.',
+        'Renaming or merging changes how your reports group past spending, all of it at once. Nothing recorded is rewritten.',
+      ]),
       onRefresh: _load,
       children: [
         TkCallout(
           leading: TkSquare('b-flow', color: look.teal),
-          title: 'Renaming or merging changes reports, not records',
-          sub: 'Past spending moves with its label at once; nothing recorded is rewritten.',
+          title: 'Renaming changes reports only',
+          sub: 'Past spending moves with its label; records stay.',
           color: look.teal,
         ),
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
