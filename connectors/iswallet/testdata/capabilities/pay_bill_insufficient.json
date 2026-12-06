@@ -1,0 +1,34 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "mtn",
+    "customer": "08031234567",
+    "amount_kobo": 50000,
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_insufficient",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments"
+      },
+      "response": {
+        "status": 422,
+        "headers": { "X-Request-ID": "req_short" },
+        "body": { "error": { "code": "INSUFFICIENT_FUNDS", "message": "wallet balance is too low", "request_id": "req_short" } }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "req_short",
+    "status": "failed",
+    "reason": "There is not enough money in the wallet."
+  }
+}

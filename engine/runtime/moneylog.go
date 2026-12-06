@@ -12,6 +12,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
 // recordPayout writes, in the transaction that records a payment step's
@@ -50,6 +51,45 @@ func (w *Worker) recordPayout(ctx context.Context, tx pgx.Tx, p *plan, result hi
 	if _, _, err = w.Store.MoneyLog.RecordTx(ctx, tx, p.c.tenant, e); errors.Is(err, moneylog.ErrInvalid) {
 		return nil // never keeps the step's own outcome from being recorded
 	}
+	return err
+}
+
+// WalletTransferChannel is the money log's channel of Taskiem's own
+// wallets (iswallet, on Taskiem's own client): the only rail whose
+// pay_wallet pays another Taskiem wallet, whose holder Taskiem knows
+// (wallet_accounts).
+const WalletTransferChannel = "iswallet/" + secrets.PlatformName
+
+// keepWalletTransfer keeps, in the transaction that records a pay_wallet
+// step's completion on Taskiem's own wallets, the transfer for the wallet
+// paid to have its own line (money in) in its holder's money log: a sweep
+// in the api writes it (wallet_transfers_in, 01000), once, by the
+// transfer's id. Whichever workflow paid (paying people, a list, one of
+// the business's own), the wallet paid hears of it, even when the server
+// stops right after.
+func (w *Worker) keepWalletTransfer(ctx context.Context, tx pgx.Tx, p *plan, result history.Event) error {
+	if w.Store.MoneyLog == nil || p.env != "prod" || p.conn == nil || result.Type != history.StepCompleted || !projected(p) || p.step.Capability.Uses != "pay_wallet" {
+		return nil
+	}
+	channel, err := w.Store.MoneyLog.Channel(ctx, tx, p.c.tenant, p.env, p.conn.Manifest.ID, p.sched.Connection)
+	if err != nil || channel != WalletTransferChannel {
+		return err
+	}
+	v, err := expr.DecodeJSON(result.Payload)
+	if err != nil {
+		return err
+	}
+	done, _ := v.(map[string]any)
+	out, _ := done["output"].(map[string]any)
+	in, _ := p.sched.Capability.Input.(map[string]any)
+	to, _ := in["wallet_id"].(string)
+	// Settled at once, as the payer's own line (recordPayout).
+	e, ok := moneylog.FromPayout(channel, in, out)
+	if !ok || to == "" || e.AmountKobo == nil || *e.AmountKobo <= 0 {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO wallet_transfers_in (tenant_id, transfer_id, to_wallet, amount_kobo) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+		p.c.tenant, e.Reference, to, *e.AmountKobo)
 	return err
 }
 

@@ -52,6 +52,8 @@ import { ChatHead } from "./ChatHead";
 import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
 import { BookSheet, loadTheirTools, OrdersSheet, PayButton, ShopSheet, TheirRunCard, TheirToolSheet, ToolsMenu, type CustomerTool, type PersonTool } from "./PersonTools";
 import { emptyBag, ShopView } from "./Shop";
 import { toast } from "../toast";
@@ -675,6 +677,11 @@ export function PersonChatPage() {
   const name = c?.name ?? "the business";
   const closed = erased ?? (c ? closedNote(c) : null);
   const app = appURL();
+  // Paid from the wallet: the cards and their orders are read again.
+  const paidAgain = () => {
+    loadOrders();
+    pull(false).catch(setPollError);
+  };
   const ordersByRef = new Map((orders ?? []).map((o) => [o.reference, o]));
   const photo = photoURL(c?.photo);
   const trust = trustWords(c?.verified);
@@ -860,11 +867,23 @@ export function PersonChatPage() {
                   mine={m.mine}
                   actions={
                     (card.type === "pay" || card.type === "invoice") && card.url ? (
-                      <a className="tk-btn primary" href={card.url} target="_blank" rel="noopener noreferrer">
-                        Pay<span className="sr-only"> {card.title}</span>
-                      </a>
+                      <>
+                        <a className="tk-btn primary" href={card.url} target="_blank" rel="noopener noreferrer">
+                          Pay<span className="sr-only"> {card.title}</span>
+                        </a>
+                        {/* A pay link's order, paid from the wallet. */}
+                        {card.type === "pay" && card.reference && c && showWalletPay(ord ?? card) && (
+                          <WalletPay
+                            pays={{ order: { business_id: c.business, reference: card.reference } }}
+                            amountKobo={ord?.due_kobo}
+                            what={card.title}
+                            onPaid={paidAgain}
+                            onChanged={paidAgain}
+                          />
+                        )}
+                      </>
                     ) : card.type === "order" && ord?.pay ? (
-                      <PayButton chat={id} order={ord} />
+                      <PayButton chat={id} order={ord} businessId={c?.business} inline={false} onPaid={paidAgain} />
                     ) : card.type === "booking" && !card.reference && card.service_id ? (
                       <button type="button" className="tk-btn primary" onClick={(e) => openTool("book", e.currentTarget.getBoundingClientRect(), { service: card.service_id })}>
                         Book<span className="sr-only"> {card.title}</span>
@@ -1006,6 +1025,7 @@ export function PersonChatPage() {
         <ShopSheet
           chat={id}
           business={c.name}
+          businessId={c.business}
           basket={checkout}
           onClose={() => {
             setCheckout(undefined);
@@ -1036,7 +1056,7 @@ export function PersonChatPage() {
           }}
         />
       )}
-      {c && (tool?.key === "orders" || tool?.key === "pay") && <OrdersSheet chat={id} business={c.name} from={tool.from} only={tool.key === "pay" ? "pay" : undefined} onClose={() => setTool(undefined)} />}
+      {c && (tool?.key === "orders" || tool?.key === "pay") && <OrdersSheet chat={id} business={c.name} businessId={c.business} from={tool.from} only={tool.key === "pay" ? "pay" : undefined} onClose={() => setTool(undefined)} />}
       {c && sharing && (
         <ShareToPerson
           card={sharing.item ? { type: "product", business_id: c.business, item_id: sharing.item.id } : { type: "business", business_id: c.business }}

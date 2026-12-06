@@ -4,6 +4,7 @@
 // (GET /v1/money/entries/{id}). Pure helpers, tested on their own.
 
 import { channelWords, dateLabel, naira, otherMoney } from "./invoices";
+import { youMoneyOn } from "./youMoney";
 import { lagosDate, periodFor, periodProblem, periodWords, type Period, type PeriodChoice } from "./money";
 
 /** One row of the list: a movement of money, its latest status. */
@@ -282,7 +283,8 @@ export function txStatus(m: Pick<Movement, "status" | "to_match" | "towards" | "
   }
   if (m.to_match) return { label: "Unmatched", tone: "warn" };
   if (m.towards) return { label: "Matched", tone: "ok" };
-  if (m.direction === "in" && !m.currency) return { label: "Not matched", tone: "muted" };
+  // On You there is nothing to match money to (personal-money.md §7).
+  if (m.direction === "in" && !m.currency && !youMoneyOn()) return { label: "Not matched", tone: "muted" };
   return { label: m.direction === "in" ? "Received" : "Paid", tone: "ok" };
 }
 

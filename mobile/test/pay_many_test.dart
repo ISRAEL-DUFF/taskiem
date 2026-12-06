@@ -475,7 +475,7 @@ void main() {
       );
       await settle(t);
       await t.scrollUntilVisible(find.text('Pay this list from the web'), 200, scrollable: find.byType(Scrollable).last);
-      expect(find.text('This phone has no passkey. Pay from the web, or one by one.'), findsOneWidget);
+      expect(find.text('No passkey here: pay one by one, or on the web.'), findsOneWidget);
       await snap(t, 'pay-batch-web-${mode.name}');
       // Pay waits: nothing is sent.
       await t.tap(find.text('Pay 2 people'));

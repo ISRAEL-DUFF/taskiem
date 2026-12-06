@@ -142,8 +142,11 @@ String? groupPhotoPath(Object? photo) => personPhotoPath(photo);
 // --- one of a few choices, in the app's look ---
 
 /// One of [choices] (value, words, a line under), the one on now ticked;
-/// null when put away. With [icon], each row has that icon in place of a
-/// tick: things to take one of (a saved person), not a setting.
+/// null when put away. The sheet is as tall as its rows (up to a full
+/// sheet), and full with [searchHint]. With [icon], each row has that icon in place of a
+/// tick: things to take one of (a saved person), not a setting. [status]
+/// a short word on a choice's right, by its value (Main). [icons] gives
+/// each choice its own icon, by its value (the kinds of bill to buy).
 Future<String?> pickOneOf(
   BuildContext context, {
   required String title,
@@ -152,10 +155,12 @@ Future<String?> pickOneOf(
   String? note,
   String? searchHint,
   String? icon,
+  Map<String, String> status = const {},
+  Map<String, String> icons = const {},
 }) => showTkSheet<String>(
   context,
   (context) => TkAppLook(
-    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon),
+    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons),
   ),
 );
 
@@ -180,8 +185,10 @@ bool choiceMatches(String words, String typed) {
 /// search box over them (for a long list, such as banks) that keeps the
 /// chosen one.
 class _PickOne extends StatefulWidget {
-  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon});
+  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon, this.status = const {}, this.icons = const {}});
   final String title;
+  final Map<String, String> status;
+  final Map<String, String> icons;
   final List<(String, String, String)> choices;
   final String? value;
   final String? note;
@@ -213,9 +220,14 @@ class _PickOneState extends State<_PickOne> {
       for (final c in widget.choices)
         if (c.$1 == widget.value || choiceMatches(c.$2, _q.text)) c,
     ];
+    // A few choices: as tall as they are; with a search (a long list,
+    // banks) full, so it does not jump as the list narrows.
+    final fit = widget.searchHint == null;
     return TkSheet(
       title: widget.title,
+      fit: fit,
       body: ListView(
+        shrinkWrap: fit,
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
         children: [
           if (widget.searchHint != null) TkSearchBox(controller: _q, hint: widget.searchHint!, margin: const EdgeInsets.only(bottom: 12)),
@@ -230,9 +242,10 @@ class _PickOneState extends State<_PickOne> {
                     child: TkListRow(
                       title: words,
                       sub: sub,
-                      leading: widget.icon == null ? TkCheckbox(checked: k == widget.value) : null,
-                      icon: widget.icon,
-                      square: widget.icon == null ? null : TkLook.of(context).teal,
+                      leading: (widget.icons[k] ?? widget.icon) == null ? TkCheckbox(checked: k == widget.value) : null,
+                      icon: widget.icons[k] ?? widget.icon,
+                      square: (widget.icons[k] ?? widget.icon) == null ? null : TkLook.of(context).teal,
+                      status: widget.status[k],
                       chevron: false,
                       onTap: () => Navigator.of(context).pop(k),
                     ),

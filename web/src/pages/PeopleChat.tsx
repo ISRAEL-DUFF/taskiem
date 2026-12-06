@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
@@ -498,6 +500,9 @@ export function PeopleChatPage() {
       const out = await put<PeopleMessage>(`${base}/messages/${encodeURIComponent(m.id)}`, { starred: !m.starred });
       setMessages((cur) => mergePeople(cur ?? [], [out]));
     }, m.starred ? "Unstarred" : "Starred");
+  // Paid from the wallet: the card (marked paid) and the line the server
+  // put in the chat are read again.
+  const walletPaid = () => void pull(false).catch(setPollError);
   const markPaid = (m: PeopleMessage, paid: boolean) =>
     act.run(async () => {
       const out = await post<PeopleMessage>(`${base}/messages/${encodeURIComponent(m.id)}/paid`, { paid });
@@ -743,6 +748,17 @@ export function PeopleChatPage() {
                   mine={m.mine}
                   onPaid={card.type === "split" && live && !c?.gone && !c?.request ? (paid) => void markPaid(m, paid) : undefined}
                   busy={act.busy}
+                  wallet={
+                    card.type === "split" && live && !m.mine && !c?.gone && !c?.request && showWalletPay(card) ? (
+                      <WalletPay
+                        pays={{ share: { chat_id: id, message_id: m.id } }}
+                        amountKobo={card.amount_kobo}
+                        what={splitTitle(card, naira)}
+                        onPaid={walletPaid}
+                        onChanged={walletPaid}
+                      />
+                    ) : undefined
+                  }
                 />
               )}
               {m.attachment && !m.deleted && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : peopleFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
@@ -867,6 +883,7 @@ export function PeopleCardView({
   onOpen,
   onPaid,
   busy,
+  wallet,
 }: {
   card: PeopleCard;
   /** Ours: a share we asked for (no Copy number). */
@@ -874,6 +891,9 @@ export function PeopleCardView({
   onOpen?: () => void;
   onPaid?: (paid: boolean) => void;
   busy?: boolean;
+  /** A share theirs to pay that their wallet can pay: Pay from my wallet
+   * (personal-money.md phase 5), beside Copy number and Mark as paid. */
+  wallet?: ReactNode;
 }) {
   // A saved thing shared (saved objects S1): its own card, with Copy and Save this.
   if (card.type === "saved" && card.saved) return <SavedCardView card={card.saved} mine={mine} />;
@@ -909,9 +929,14 @@ export function PeopleCardView({
           </span>
         )}
       </span>
-      {split && <span className="tk-ref-sub people-split-note">Taskiem moves no money: pay with your bank app, then mark it paid.</span>}
-      {(onOpen || onPaid || (split && !mine && card.pay_to)) && (
+      {split && (
+        <span className="tk-ref-sub people-split-note">
+          {wallet ? "Pay from your Taskiem wallet, or with your bank app and then mark it paid." : "Taskiem moves no money: pay with your bank app, then mark it paid."}
+        </span>
+      )}
+      {(onOpen || onPaid || wallet || (split && !mine && card.pay_to)) && (
         <span className="tk-ref-foot">
+          {wallet}
           {split && !mine && card.pay_to && (
             <button
               type="button"

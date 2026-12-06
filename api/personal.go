@@ -47,6 +47,17 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	// presence (people.go, stage 5a).
 	`(GET|PUT) /v1/me/privacy/people|(GET|POST) /v1/me/contacts|(PUT|DELETE) /v1/me/contacts/[^/]+|GET /v1/me/contacts/key|POST /v1/me/contacts/match|` +
 	`(GET|POST) /v1/me/link|GET /v1/me/link/qr|POST /v1/me/presence|` +
+	// Money on You: the person's wallet, its money log and statement, their
+	// daily limit (you_wallet.go), and paying by fingerprint's phones
+	// (fingerprint_me.go). Each runs in the person's own money space.
+	`(GET|POST) /v1/me/wallet|GET /v1/me/wallet/banks|POST /v1/me/wallet/(step-up/options|withdraw|withdraw/fingerprint)|GET /v1/me/wallet/withdrawals/[^/]+|GET /v1/me/transactions(/[^/]+)?|GET /v1/me/statement|(GET|PUT) /v1/me/pay-limit|` +
+	// Paying and bills from the wallet (you_pay.go), You's Taskiem chat
+	// (you_chat.go) and the person's Smartos (saved_smart.go, for Mine).
+	`(GET|POST) /v1/me/payments|GET /v1/me/payments/(banks|balance)|POST /v1/me/payments/(name-check|read)|GET /v1/me/payments/[^/]+(/choices|/receipt|/receipt/pdf)?|` +
+	`POST /v1/me/payments/[^/]+/(confirm|fingerprint|fingerprint/confirm|cancel|again|change|share)|GET /v1/me/bills/billers(/[^/]+/products)?|POST /v1/me/bills/(validate|purchases)|` +
+	`(GET|POST) /v1/me/taskiem-chat|GET /v1/me/taskiem-chat/stream|POST /v1/me/taskiem-chat/menus/[^/]+/close|GET /v1/me/chat/actions(/[^/]+/choices)?|POST /v1/me/chat/actions/[^/]+/run|` +
+	`POST /v1/me/saved/group|PUT /v1/me/saved/[^/]+/parts|POST /v1/me/saved/[^/]+/ungroup|POST /v1/me/saved/suggestions/(group|dismiss)|(GET|POST) /v1/me/payments/[^/]+/add-to-saved|` +
+	`(GET|POST) /v1/me/fingerprint|POST /v1/me/fingerprint/code|DELETE /v1/me/fingerprint/[^/]+|` +
 
 	`GET /v1/me/storefront-orders|POST /v1/me/storefront-orders/confirm)$`)
 

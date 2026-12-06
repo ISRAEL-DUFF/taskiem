@@ -391,6 +391,165 @@
         }
       }
     },
+    "list_billers": {
+      "title": "List the billers of a kind of bill",
+      "description": "Who sells airtime, data, electricity or TV through the rail (docs/spec/bills-airtime.md 4): the networks, the electricity companies, the TV providers.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category"],
+        "properties": {
+          "category": { "enum": ["airtime", "data", "electricity", "tv"] }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["billers"],
+        "properties": {
+          "billers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "category", "customer_field"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "short_name": { "type": "string", "description": "What people call it: MTN, Ikeja Electric, DStv" },
+                "category": { "enum": ["airtime", "data", "electricity", "tv"] },
+                "customer_field": { "enum": ["phone", "meter_number", "smartcard_number"], "description": "What the customer is: a phone, a meter or a smartcard" },
+                "meter_types": { "type": "array", "items": { "enum": ["prepaid", "postpaid"] } },
+                "min_amount_kobo": { "type": "integer" },
+                "max_amount_kobo": { "type": "integer" },
+                "fixed_price": { "type": "boolean", "description": "Bought by product (a data plan, a bouquet) at its price, not any amount" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list_bill_products": {
+      "title": "List a biller's products",
+      "description": "A network's data plans, a TV provider's bouquets, each at its price.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["biller_id"],
+        "properties": {
+          "biller_id": { "type": "string", "description": "As list_billers answered it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["products"],
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "name", "amount_kobo"],
+              "properties": {
+                "code": { "type": "string" },
+                "name": { "type": "string" },
+                "amount_kobo": { "type": "integer" },
+                "validity_days": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "validate_bill_customer": {
+      "title": "Check a bill's customer",
+      "description": "Before paying: that the phone, meter or smartcard is the biller's, and the name (and a meter's address) on it.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["biller_id", "customer"],
+        "properties": {
+          "biller_id": { "type": "string" },
+          "customer": { "type": "string", "description": "The phone, meter or smartcard number", "x-pii": "account_number" },
+          "meter_type": { "enum": ["prepaid", "postpaid"] },
+          "product_code": { "type": "string" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["valid"],
+        "properties": {
+          "valid": { "type": "boolean" },
+          "customer_name": { "type": "string", "x-pii": "name" },
+          "address": { "type": "string", "x-pii": "other" },
+          "current_product": { "type": "string", "description": "A smartcard's bouquet now" },
+          "min_amount_kobo": { "type": "integer" },
+          "outstanding_kobo": { "type": "integer", "description": "A postpaid meter's debt" }
+        }
+      }
+    },
+    "pay_bill": {
+      "title": "Pay a bill",
+      "description": "Airtime, data, electricity or TV, paid from a wallet. Answers as a payout: pending until the rail says, with a prepaid meter's token and units once known.",
+      "classes": ["idempotent_write", "reconcilable_write"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["biller_id", "customer", "amount_kobo"],
+        "properties": {
+          "biller_id": { "type": "string" },
+          "customer": { "type": "string", "x-pii": "account_number" },
+          "amount_kobo": { "type": "integer", "minimum": 1 },
+          "currency": { "type": "string", "default": "NGN" },
+          "product_code": { "type": "string", "description": "A data plan or bouquet, for a biller that sells by product" },
+          "meter_type": { "enum": ["prepaid", "postpaid"] },
+          "source": { "type": "string", "description": "The wallet to pay from, on rails that hold several" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id", "status"],
+        "properties": {
+          "payout_id": { "type": "string", "description": "The rail's id for the payment: for get_bill_payment and the bill_payment events" },
+          "status": { "enum": ["settled", "pending", "failed"], "description": "pending until the rail reports it; failed only when no money left" },
+          "fee_kobo": { "type": "integer" },
+          "token": { "type": "string", "description": "A prepaid meter's token", "x-pii": "other" },
+          "units": { "type": "string", "description": "What the token buys: 45.2 kWh" },
+          "reason": { "type": "string", "description": "Why it failed, in the rail's words" }
+        }
+      }
+    },
+    "get_bill_payment": {
+      "title": "Look a bill payment up",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string", "description": "As pay_bill answered it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": { "enum": ["settled", "pending", "failed", "reversed"] },
+          "settled_at": { "type": "string" },
+          "fee_kobo": { "type": "integer" },
+          "token": { "type": "string", "x-pii": "other" },
+          "units": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
     "books_customer": {
       "title": "Find or add a customer in the books",
       "kind": "product",
@@ -819,6 +978,53 @@
           "occurred_at": { "type": "string", "description": "RFC 3339" },
           "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"], "description": "How the customer paid" },
           "payer_name": { "type": "string", "x-pii": "name" }
+        }
+      }
+    },
+    "bill_payment.completed": {
+      "title": "A bill was paid",
+      "correlation": "payout_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string" },
+          "amount_kobo": { "type": "integer" },
+          "fee_kobo": { "type": "integer" },
+          "token": { "type": "string", "x-pii": "other" },
+          "units": { "type": "string" },
+          "settled_at": { "type": "string" }
+        }
+      }
+    },
+    "bill_payment.failed": {
+      "title": "A bill was not paid; the money is back",
+      "correlation": "payout_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string" },
+          "amount_kobo": { "type": "integer" },
+          "fee_kobo": { "type": "integer", "description": "The fee that came back with it, when the rail says" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "bill_payment.reversed": {
+      "title": "A bill paid was reversed; the money is back",
+      "correlation": "payout_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string" },
+          "amount_kobo": { "type": "integer" },
+          "fee_kobo": { "type": "integer" },
+          "reason": { "type": "string" }
         }
       }
     },

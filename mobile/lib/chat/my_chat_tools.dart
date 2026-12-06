@@ -36,6 +36,8 @@ import 'my_chat.dart';
 import 'my_chat_their_tools.dart';
 import 'order_sheet.dart' show BagBar, QtyStepper;
 import 'people_cards.dart' show shareWithPeople;
+import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
+import 'pay_transfer.dart' show pickPayWay;
 import 'shop.dart' show openShop;
 import 'words.dart';
 
@@ -554,11 +556,29 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
   @override
   void initState() {
     super.initState();
+    _read();
+  }
+
+  void _read() {
     widget.d.api.myChatOrders(id: widget.d.id).then((r) {
       if (mounted) setState(() => _orders = r.orders);
     }, onError: (Object e) {
       if (mounted) setState(() => _error = e is ApiError ? e.message : sayFailure(e));
     });
+  }
+
+  /// Pay: where the person's wallet can pay it (`pay_from_wallet`), Pay
+  /// from my wallet beside the pay page; else the pay page.
+  Future<void> _pay(DoorOrder o) async {
+    if (o.payFromWallet != true) return payOrder(context, widget.d, o.reference);
+    final way = await pickPayWay(context, title: 'Pay ${naira(o.dueKobo)}', ways: const ['wallet', 'page']);
+    if (way == null || !mounted) return;
+    if (way == 'page') return payOrder(context, widget.d, o.reference);
+    final business = widget.d.chat?.business ?? '';
+    await payFromWallet(context, widget.d.auth, WalletPays.order(business: business, reference: o.reference, what: 'Order ${o.reference} from ${widget.d.name}'), amountKobo: o.dueKobo);
+    if (!mounted) return;
+    _read();
+    unawaited(widget.d.refresh());
   }
 
   @override
@@ -594,7 +614,7 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
                           amount: naira(o.pay ? o.dueKobo : o.totalKobo) + (o.pay ? ' due' : ''),
                           status: o.delivery != null ? deliveryStatus(o.delivery!.status) : yourOrderStatus(o.status),
                           statusTone: o.delivery != null ? doorTone(o.delivery!.status) : doorTone(o.status),
-                          trailing: o.pay ? TkSmallButton(label: 'Pay', primary: true, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onPressed: () => payOrder(context, widget.d, o.reference)) : null,
+                          trailing: o.pay ? TkSmallButton(label: 'Pay', primary: true, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onPressed: () => _pay(o)) : null,
                         ),
                     ],
                   ),

@@ -77,6 +77,12 @@ func New(o Options) *connector.Connector {
 		"list_providers":         connector.ActionFunc(c.listProviders),
 		"create_wallet":          connector.ActionFunc(c.createWallet),
 		"list_transactions":      connector.ActionFunc(c.listTransactions),
+
+		"list_billers":       connector.ActionFunc(c.listBillers),
+		"list_bill_products": connector.ActionFunc(c.listBillProducts),
+		"validate_bill":      connector.ActionFunc(c.validateBill),
+		"pay_bill":           connector.ActionFunc(c.payBill),
+		"get_bill_payment":   connector.ActionFunc(c.getBillPayment),
 	}, CheckCredentials: CheckCredentials}
 }
 
@@ -179,7 +185,26 @@ func (c *client) doID(ctx context.Context, req connector.Request, method, path s
 	if code == "KYC_REQUIRED" {
 		desc = fmt.Sprintf("iswallet needs %s before it can issue account numbers (%s: %s%s)", kycField(msg), code, msg, quote)
 	}
-	return id, c.classify(he, code, desc)
+	return id, codeError{code: code, err: c.classify(he, code, desc)}
+}
+
+// codeError carries iswallet's error code with the classified failure.
+type codeError struct {
+	code string
+	err  error
+}
+
+func (e codeError) Error() string { return e.err.Error() }
+func (e codeError) Unwrap() error { return e.err }
+
+// ErrorCode is iswallet's error code for a failed call ("INVALID_CUSTOMER");
+// "" when err is not iswallet's refusal.
+func ErrorCode(err error) string {
+	var ce codeError
+	if errors.As(err, &ce) {
+		return ce.code
+	}
+	return ""
 }
 
 // kycField says in plain words what KYC_REQUIRED's message names: an email
@@ -204,7 +229,9 @@ func (c *client) classify(he *connector.HTTPError, code, desc string) error {
 		// The bank partner refused and nothing was created (27 October
 		// 2026): final, and sending it again unchanged fails the same way.
 		return fmt.Errorf("%s: %w", desc, effects.ErrFatal)
-	case code == "IDEMPOTENCY_KEY_REUSED":
+	case code == "IDEMPOTENCY_KEY_REUSED" || code == "DUPLICATE_REFERENCE":
+		// DUPLICATE_REFERENCE: a bill payment's key already made a payment
+		// with another body (docs/spec/bills-airtime.md §4).
 		// This key was already used for a request: the payment it carried
 		// may have happened. Only a ledger check can say.
 		return fmt.Errorf("%s: %w", desc, effects.ErrIndeterminate)

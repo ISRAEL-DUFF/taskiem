@@ -92,6 +92,31 @@ var listBanks = func() []Bank {
 	return out
 }()
 
+// BankNames are every bank a transfer can go to, by name, for choosing
+// one when no payments provider gives its own list: Directory's banks by
+// their names, then every other bank of the full list, the same name
+// once, in alphabetical order. They carry no codes: a provider's codes
+// are its own, so a bank chosen from here is found by name in the
+// provider's list when an account is checked.
+func BankNames() []string {
+	return bankNames
+}
+
+var bankNames = func() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, b := range slices.Concat(Directory, listBanks) {
+		k := strings.ToLower(strings.TrimSpace(b.Name))
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, b.Name)
+	}
+	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	return out
+}()
+
 // listWordsOf are a listed name's words as the reader cuts them ("Al-
 // Barakah" is one word, "Bank78" two), folded and with shorthand spelt
 // out, with "Micro Finance" one word however it was written.

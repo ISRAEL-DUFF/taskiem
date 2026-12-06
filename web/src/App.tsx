@@ -32,7 +32,8 @@ import { StaffPerson } from "./pages/StaffPerson";
 import { Tasks } from "./pages/Tasks";
 import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
-import { ChatOnYou, SecondProofElsewhere, SecondProofPage, YouApp } from "./pages/You";
+import { ChatOnYou, MoneyOnYou, SecondProofElsewhere, SecondProofPage, YouApp } from "./pages/You";
+import { BusinessWalletPage } from "./pages/Wallet";
 import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
@@ -876,6 +877,10 @@ function SignedIn() {
                   />
                   <Route path="/second-proof" element={<SecondProofPage />} />
                   <Route path="/you/chats/:id" element={<ChatOnYou />} />
+                  <Route path="/you/wallet/*" element={<MoneyOnYou />} />
+                  <Route path="/you/pay" element={<MoneyOnYou />} />
+                  <Route path="/you/payments/:id" element={<MoneyOnYou />} />
+                  <Route path="/you/taskiem" element={<MoneyOnYou />} />
                   <Route path="/you/people/*" element={<PeopleOnYou />} />
                   <Route path="/you/groups/*" element={<PeopleOnYou />} />
                   <Route
@@ -986,6 +991,7 @@ function SignedIn() {
                     element={<MoneyStatements />}
                   />
                   <Route path="/money/entries" element={<MoneyEntries />} />
+                  <Route path="/money/wallet" element={<BusinessWalletPage />} />
                   <Route path="/money/transactions" element={<MoneyTransactions />} />
                   <Route path="/money/transactions/:id" element={<MoneyTransaction />} />
                   <Route path="/money/fees" element={<MoneyFees />} />

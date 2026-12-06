@@ -761,7 +761,11 @@ class TkMiniBars extends StatelessWidget {
 /// next (payments to match, the order that has waited longest, the next
 /// bill), a leading tile, two lines, and its button.
 class TkCallout extends StatelessWidget {
-  const TkCallout({super.key, required this.leading, required this.title, this.sub, required this.color, this.button, this.semantics, this.onPressed, this.subLines = 2});
+  const TkCallout({super.key, required this.leading, required this.title, this.sub, required this.color, this.button, this.semantics, this.onPressed, this.subLines = 2, this.foot});
+
+  /// A line under the words, inside the note, lined up with them (a
+  /// payment's account taken, with Change).
+  final Widget? foot;
 
   /// How many lines [sub] may take (a reason that must be read whole).
   final int subLines;
@@ -805,8 +809,15 @@ class TkCallout extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       // With large text, the button under the words.
-      child: press != null && large
-          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [words, const SizedBox(height: 8), press])
+      child: press != null && large || foot != null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                words,
+                if (foot != null) Padding(padding: const EdgeInsets.only(left: 44), child: foot),
+                if (press != null && large) ...[const SizedBox(height: 8), press],
+              ],
+            )
           : words,
     );
   }

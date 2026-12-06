@@ -118,6 +118,7 @@ export function MoneyTabs() {
       <NavLink to="/money" end>
         Overview
       </NavLink>
+      <NavLink to="/money/wallet">Wallet</NavLink>
       <NavLink to="/money/transactions">Transactions</NavLink>
       <NavLink to="/money/leaks">Issues</NavLink>
       <NavLink to="/money/statements">Upload statement</NavLink>

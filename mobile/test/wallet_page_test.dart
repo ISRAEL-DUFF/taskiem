@@ -317,7 +317,7 @@ void main() {
 
   testWidgets('no wallet: Open a wallet offered at the top', (t) async {
     await open(t, wallet: false);
-    expect(find.text('Open a Taskiem wallet'), findsOneWidget);
+    expect(find.text('Open a wallet'), findsOneWidget);
     expect(find.text('Open a wallet'), findsOneWidget);
     expect(find.text('No transactions yet.'), findsOneWidget);
     await snap(t, 'wallet-none');

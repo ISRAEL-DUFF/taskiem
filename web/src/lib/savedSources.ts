@@ -99,7 +99,7 @@ export function savedSources(things: SavedThing[], kinds: MadeKind[] = []): Sour
       add("note", "Note");
       continue;
     }
-    for (const [field, words] of RUN_FIELDS[x.kind] ?? []) add(field, words);
+    for (const [field, words] of (x.kind === "smart" ? undefined : RUN_FIELDS[x.kind]) ?? []) add(field, words);
   }
   return out;
 }

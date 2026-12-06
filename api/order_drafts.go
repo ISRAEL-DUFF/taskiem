@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -652,7 +653,7 @@ func (s *Server) orderTransfers(ctx context.Context, tenant uuid.UUID, connectio
 	if i := strings.Index(connection, "/"); i >= 0 {
 		connection = connection[i+1:]
 	}
-	rail, err := s.Invoices.Rails.Resolve(ctx, tenant, connection)
+	rail, err := invoicing.PayRail(ctx, s.Invoices.Rails, tenant, connection, "transfer")
 	return err == nil && rail.Transfer != nil
 }
 

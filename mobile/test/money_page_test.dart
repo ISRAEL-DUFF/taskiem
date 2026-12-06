@@ -475,12 +475,12 @@ void main() {
       'wallet': {'available': true, 'plan': true},
       'providers': providers,
     });
-    expect(find.text('Open a Taskiem wallet'), findsOneWidget);
+    expect(find.text('Open a wallet'), findsOneWidget);
     expect(find.bySemanticsLabel('I already have an account: Paystack, Flutterwave, on the web'), findsOneWidget);
     await looks(t, 'wallet-no-wallet');
     await t.tap(find.text('Open a wallet'));
     await settle(t);
-    expect(find.text('Open a Taskiem wallet'), findsWidgets, reason: 'the wallet sheet opens');
+    expect(find.text('Open a wallet'), findsWidgets, reason: 'the wallet sheet opens');
 
     // Not offered on this Taskiem: connecting an account is the only way.
     await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {

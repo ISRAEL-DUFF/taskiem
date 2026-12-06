@@ -460,7 +460,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
   }
 
   Future<void> _filters() async {
-    final f = await showTkSheet<TxFilter>(context, (_) => TxFilterSheet(filter: _f, channels: _channels, now: _now));
+    final f = await showTkSheet<TxFilter>(context, (_) => TxFilterSheet(filter: _f, channels: _channels, now: _now, you: widget.auth.isYou));
     if (f != null && mounted) _set(f.copy(q: _f.q));
   }
 
@@ -577,7 +577,11 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
 /// The Filters sheet: when (a period, or dates from and to), money in or
 /// out, a status, an account, matched or not; Clear all, and Apply.
 class TxFilterSheet extends StatefulWidget {
-  const TxFilterSheet({super.key, required this.filter, required this.channels, required this.now});
+  const TxFilterSheet({super.key, required this.filter, required this.channels, required this.now, this.you = false});
+
+  /// On You (personal-money.md §7): without the business's filters (the
+  /// account, matched).
+  final bool you;
   final TxFilter filter;
   final List<String> channels;
   final DateTime now;
@@ -655,7 +659,7 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
         ),
         chips('Type', txDirections, _f.direction, (v) => setState(() => _f = _f.copy(direction: v))),
         chips('Status', txStatuses, _f.status, (v) => setState(() => _f = _f.copy(status: v))),
-        if (channels.isNotEmpty)
+        if (channels.isNotEmpty && !widget.you)
           TkSection(
             title: 'Account',
             inset: 56,
@@ -677,7 +681,7 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
                 ),
             ],
           ),
-        chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
+        if (!widget.you) chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
       ],
     );
   }
@@ -848,7 +852,10 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
         if (when != null) txWhen(when),
         if (ref.isNotEmpty) 'Reference: $ref',
         if (where.isNotEmpty) where,
-        if (widget.auth.me?.tenantName != null) 'From ${widget.auth.me!.tenantName}, with Taskiem',
+        if (widget.auth.isYou)
+          'With Taskiem'
+        else if (widget.auth.me?.tenantName != null)
+          'From ${widget.auth.me!.tenantName}, with Taskiem',
       ].join('\n'),
     );
     final (mark, markInk, markBg) = switch (moneyStatus) {
@@ -910,7 +917,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 if (who.isNotEmpty) (out ? 'To' : 'From', [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · ')),
                 ('Fee', (d.feeKobo ?? 0) > 0 ? naira(d.feeKobo!) : 'None'),
                 ('Account', where.isEmpty ? '—' : where),
-                if (match != null && d.status == 'settled') ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
+                if (match != null && d.status == 'settled' && !widget.auth.isYou) ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
                 if ((d.description ?? '').isNotEmpty && d.description != title) ('Description', d.description!),
                 if ((d.category ?? '').isNotEmpty) ('Label', d.category!),
                 if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
@@ -933,7 +940,8 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
               },
             ),
           ),
-        if (d != null)
+        // A person's own money is not matched to invoices (§7).
+        if (d != null && !widget.auth.isYou)
           TkSection(
             title: 'Paid for',
             inset: 56,

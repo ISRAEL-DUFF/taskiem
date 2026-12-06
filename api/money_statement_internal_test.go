@@ -43,7 +43,7 @@ func TestMoneyStatementPDF(t *testing.T) {
 		}
 		rows = append(rows, m)
 	}
-	out, err := renderMoneyStatement("Ada’s Kitchen", from, to, moneyreport.Filter{Channel: "iswallet/taskiem"},
+	out, err := renderMoneyStatement("Ada’s Kitchen", nil, from, to, moneyreport.Filter{Channel: "iswallet/taskiem"},
 		moneyreport.Totals{Count: 90, InSettled: 9_000_000, OutSettled: 3_000_000, InPending: 150000, FeesKobo: 4500}, rows, from.AddDate(0, 1, 2))
 	if err != nil {
 		t.Fatal(err)

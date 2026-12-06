@@ -743,7 +743,7 @@ void main() {
     testWidgets('notifications: the Groups switch', (t) async {
       phone(t, 2400);
       final api = Api();
-      final n = {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true};
+      final n = {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true};
       api.routes['GET /v1/me/notifications'] = (_) => n;
       api.routes['PUT /v1/me/notifications'] = (r) => {...n, ...api.body(r)};
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouNotificationsPage(auth: api.auth())));

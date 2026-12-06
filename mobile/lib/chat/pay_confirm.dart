@@ -43,6 +43,7 @@ import 'approve.dart' show TkTextBox;
 import 'pay_sheet.dart' show paymentName, paymentSentWords, paymentWhere, purposeWords;
 import 'pin_pad.dart';
 import 'words.dart' show naira;
+import 'pay_from_wallet.dart' show youPaysTitle;
 
 /// The ways the app confirms a payment, in the order it tries them.
 enum PayWay { fingerprint, pin, passkey, code, none }
@@ -520,8 +521,13 @@ class PayConfirm extends ChangeNotifier {
       error = e.message;
     } else {
       error = e.message;
+      // Paying an order, an invoice or a share from the wallet: refused
+      // as it is confirmed (personal-money.md phase 5), titled plainly;
+      // one changed, paid or closed meanwhile is cancelled by the server.
+      final title = _p.pays == null ? null : youPaysTitle(code);
+      if (title != null) errorTitle = title;
     }
-    if (code == 'not_prepared') _reload();
+    if (code == 'not_prepared' || (_p.pays != null && (code == 'changed' || code == 'already_paid' || code == 'closed'))) _reload();
   }
 
   Future<void> _reload() async {

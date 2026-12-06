@@ -306,3 +306,51 @@ func TestSavedFromTaskiemChatToCustomer(t *testing.T) {
 		t.Fatalf("a text: %q", said)
 	}
 }
+
+// Sharing a Smarto (docs/spec/saved-smart-objects.md §6.5): the part named
+// ("@ade's address"), else asked which, "all of them" among the answers,
+// each part its own card.
+func TestSavedSmartoShared(t *testing.T) {
+	w := newWAWorld(t)
+	seller, buyer, _, _ := linkedPair(t, w)
+	seller.must(201, "POST", "/v1/saved", map[string]any{"name": "ade", "title": "Ade", "bank_name": "Zenith Bank", "account_number": "1234567890"})
+	seller.must(201, "POST", "/v1/saved/group", map[string]any{"name": "ade", "saved": map[string]any{"kind": "place", "title": "Ade's shop",
+		"details": map[string]any{"line": "3 Market Road", "area": "Oshodi"}}})
+	link := buyer.must(200, "GET", "/v1/link-chats", nil)["conversations"].([]any)[0].(map[string]any)["link"].(string)
+	cards := func() []string {
+		t.Helper()
+		var out []string
+		for _, x := range buyer.must(200, "GET", "/v1/link-chats/"+link+"/messages", nil)["messages"].([]any) {
+			for _, m := range x.(map[string]any)["mentions"].([]any) {
+				if mm := m.(map[string]any); mm["kind"] == "saved" {
+					out = append(out, mm["saved"].(map[string]any)["kind"].(string))
+				}
+			}
+		}
+		return out
+	}
+
+	// The part named: his shop's address, nothing asked of the account.
+	if said := taskiemSays(t, seller, "share @ade's address with Ada's Kitchen"); !strings.Contains(said, "Share") || strings.Contains(said, "account") {
+		t.Fatalf("the address: %q", said)
+	}
+	taskiemSays(t, seller, "yes")
+	if got := cards(); len(got) != 1 || got[0] != "place" {
+		t.Fatalf("one card, the place: %v", got)
+	}
+
+	// None named: asked which, all of them offered; all sends each.
+	said := taskiemSays(t, seller, "share @ade with Ada's Kitchen")
+	if !strings.Contains(said, "Which one of @ade?") || !strings.Contains(said, "3. All of them") {
+		t.Fatalf("which: %q", said)
+	}
+	if said = taskiemSays(t, seller, "all"); !strings.Contains(said, "account") {
+		t.Fatalf("all, its account asked about: %q", said)
+	}
+	if said = taskiemSays(t, seller, "yes"); !strings.Contains(said, "Shared @ade") {
+		t.Fatalf("shared: %q", said)
+	}
+	if got := cards(); len(got) != 3 {
+		t.Fatalf("each part its card: %v", got)
+	}
+}

@@ -50,6 +50,9 @@ func (s *Server) waDeliverToSaved(ctx context.Context, c *chat, text string) (bo
 	if !ok || err != nil {
 		return true, err
 	}
+	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPlace, text, chatSavedPick{Kind: "deliver", Text: text, Name: name}); !ok || err != nil {
+		return true, err
+	}
 	x := one.row
 	if x.Kind != saved.KindPlace {
 		return true, c.say(ctx, s, c.t("wa.deliver.saved_kind", "name", x.Name, "kind", savedKindWords(x)))
@@ -150,6 +153,9 @@ func (s *Server) orderPlace(ctx context.Context, c *chat, text string) (rest str
 	}
 	one, picked, err := s.savedPickOne(ctx, c, chatSavedPick{Kind: "order", Text: text, Name: name}, got)
 	if !picked || err != nil {
+		return "", nil, "", "", false, err
+	}
+	if one, picked, err = s.smartFor(ctx, c, one, saved.NeedPlace, text, chatSavedPick{Kind: "order", Text: text, Name: name}); !picked || err != nil {
 		return "", nil, "", "", false, err
 	}
 	if one.row.Kind != saved.KindPlace {

@@ -28,6 +28,8 @@ import {
 import { fmtTime } from "../ui";
 import { AppCardView } from "./AppCards";
 import type { AppCard } from "../lib/personchat";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
 
 // Paying by transfer (the payments flow, part 1;
 // docs/spec/chat-payments-flow.md): Pay opens the ways to pay, transfer
@@ -622,6 +624,26 @@ export function CustomerInvoiceCard({
   // A number open or coming: the card is the way to pay.
   const showPay =
     invoice && due && !(t && (t.state === "open" || t.state === "asking"));
+  // Paid from the person's wallet, where the server says it can (what is
+  // due, in naira); then the invoice's transfer is read again.
+  const reread = () =>
+    void get<CustomerTransfer>(customerPath(chat, invoice)).then(
+      (n) => {
+        if (n.state === "paid") setPaidAt(new Date(serverNow()).toISOString());
+        setC(n);
+      },
+      () => undefined,
+    );
+  const fromWallet =
+    invoice && due && showWalletPay(c ?? card) ? (
+      <WalletPay
+        pays={{ invoice: { chat_id: chat, invoice_id: invoice } }}
+        amountKobo={c?.due_kobo}
+        what={card.title}
+        onPaid={reread}
+        onChanged={reread}
+      />
+    ) : undefined;
   return (
     <>
       <AppCardView
@@ -629,17 +651,20 @@ export function CustomerInvoiceCard({
         mine={mine}
         actions={
           showPay ? (
-            <button
-              type="button"
-              className="tk-btn primary"
-              disabled={busy}
-              onClick={() =>
-                ways.length === 1 ? void ask() : setChoosing(true)
-              }
-            >
-              Pay{c && c.due_kobo > 0 ? ` ${naira(c.due_kobo)}` : ""}
-              <span className="sr-only"> {card.title}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="tk-btn primary"
+                disabled={busy}
+                onClick={() =>
+                  ways.length === 1 ? void ask() : setChoosing(true)
+                }
+              >
+                Pay{c && c.due_kobo > 0 ? ` ${naira(c.due_kobo)}` : ""}
+                <span className="sr-only"> {card.title}</span>
+              </button>
+              {fromWallet}
+            </>
           ) : !invoice && card.url ? (
             <a
               className="tk-btn primary"
@@ -661,7 +686,16 @@ export function CustomerInvoiceCard({
           onLonger={
             longer ? undefined : () => (setLonger(true), void ask(true))
           }
-          others={checkout}
+          others={
+            fromWallet && !showPay && t.state !== "paid" ? (
+              <>
+                {checkout}
+                {fromWallet}
+              </>
+            ) : (
+              checkout
+            )
+          }
           testid="customer-transfer-card"
         />
       )}

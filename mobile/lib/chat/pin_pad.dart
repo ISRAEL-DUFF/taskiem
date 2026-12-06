@@ -246,12 +246,14 @@ class _PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         dots,
-        SizedBox(
-          height: 40,
+        // Two lines' room; a longer note (why the fingerprint did not do
+        // it) takes a third.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
           child: Center(
             child: _busy
                 ? Text('Checking…', style: tkText(size: 14, color: t.muted))
-                : Text(_error ?? widget.note ?? '', textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 14, lineHeight: 1.3, color: _error != null ? t.danger : t.muted)),
+                : Text(_error ?? widget.note ?? '', textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.3, color: _error != null ? t.danger : t.muted)),
           ),
         ),
         row(['1', '2', '3']),

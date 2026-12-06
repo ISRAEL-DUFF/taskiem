@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // The name check for saved accounts, the bank list, and the step to
@@ -213,10 +214,13 @@ func bankItems(banks []map[string]any) []bankItem {
 	return out
 }
 
-// builtInBanks are the banks offered by name alone.
+// builtInBanks are the banks offered by name alone, when no payments
+// provider gives its own list: every bank a transfer can go to (the
+// engine's full list), so a small microfinance bank can still be chosen.
 func builtInBanks() []bankItem {
-	out := make([]bankItem, len(saved.Banks))
-	for i, n := range saved.Banks {
+	names := understanding.BankNames()
+	out := make([]bankItem, len(names))
+	for i, n := range names {
 		out[i] = bankItem{Name: n}
 	}
 	return out

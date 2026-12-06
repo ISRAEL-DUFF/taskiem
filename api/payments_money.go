@@ -226,6 +226,9 @@ func (s *Server) getPayBalance(w http.ResponseWriter, r *http.Request) {
 // no longer covers (409 short), as it is confirmed; a balance not known
 // lets it go (the provider refuses it then, and it ends failed).
 func (s *Server) balanceCovers(ctx context.Context, tenant uuid.UUID, x payment) error {
+	if x.Kind == "bill" {
+		return s.billBalanceCovers(ctx, tenant, x)
+	}
 	rl, err := s.payRail(ctx, tenant)
 	if err != nil || rl == nil {
 		return err

@@ -203,13 +203,15 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
     }
   }
 
-  static YouNotifications _with(YouNotifications n, {bool? messages, bool? updates, bool? offers, bool? people, bool? requests, bool? groups}) => YouNotifications(
+  static YouNotifications _with(YouNotifications n, {bool? messages, bool? updates, bool? offers, bool? people, bool? requests, bool? groups, bool? money}) =>
+      YouNotifications(
     messages: messages ?? n.messages,
     updates: updates ?? n.updates,
     offers: offers ?? n.offers,
     groups: groups ?? n.groups,
     people: people ?? n.people,
     requests: requests ?? n.requests,
+    money: money ?? n.money,
   );
 
   /// One kind on or off: shown at once, put back if refused.
@@ -318,6 +320,21 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
                 hint: 'New messages in your groups. Invites come with message requests',
                 on: n.groups,
                 onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(groups: v), _with(n, groups: v)),
+              ),
+            ],
+          ),
+        // Your own wallet (personal-money.md): money coming in. How a
+        // withdrawal ended, and a change to your bank account, are always
+        // told.
+        if (n != null)
+          SettingsCard(
+            title: 'Your wallet',
+            children: [
+              TkSwitchRow(
+                label: 'Money coming in',
+                hint: 'When money comes into your Taskiem wallet',
+                on: n.money,
+                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(money: v), _with(n, money: v)),
               ),
             ],
           ),

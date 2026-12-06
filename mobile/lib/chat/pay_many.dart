@@ -1381,7 +1381,7 @@ class _BatchSheetState extends State<BatchSheet> {
             : TkCallout(
                 leading: TkSquare('b-key', color: look.orange),
                 title: 'Pay this list from the web',
-                sub: 'This phone has no passkey. Pay from the web, or one by one.',
+                sub: 'No passkey here: pay one by one, or on the web.',
                 subLines: 4,
                 color: look.orange,
               ),

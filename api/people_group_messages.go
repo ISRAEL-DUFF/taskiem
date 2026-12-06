@@ -930,11 +930,13 @@ func (s *Server) groupMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []groupMessage{}
 	more := false
+	var group uuid.UUID
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		g, err := groupTx(ctx, tx, person, chi.URLParam(r, "id"), false)
 		if err != nil {
 			return err
 		}
+		group = g.ID
 		q := groupMsgSelect
 		args := []any{person, g.ID}
 		if r.URL.Query().Get("starred") == "1" {
@@ -975,6 +977,9 @@ func (s *Server) groupMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	s.markSharesPayable(ctx, person, len(out), func(i int) (*peopleCard, bool, string) {
+		return out[i].Card, out[i].Mine, "share:" + group.String() + ":" + out[i].ID.String()
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

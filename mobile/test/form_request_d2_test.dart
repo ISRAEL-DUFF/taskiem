@@ -240,6 +240,13 @@ void main() {
     up = false;
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
+    // The answer is written into the phone's store (real file work, outside
+    // the test's clock): give it real time until it says so, not a fixed
+    // number of pumps a slow machine can outrun.
+    for (var i = 0; i < 200 && find.text('Kept on your phone').evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await t.pump();
+    }
     expect(find.text('Kept on your phone'), findsOneWidget);
     up = true;
     final n = await t.runAsync(() => sendKeptFormAnswers(o.auth));

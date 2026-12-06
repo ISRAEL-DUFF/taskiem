@@ -489,6 +489,22 @@ func (s *Server) savedToolValue(ctx context.Context, tenant uuid.UUID, p *Princi
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
+		if err == nil && x.Kind == saved.KindSmart {
+			// A Smarto gives the part the input needs: a phone, an
+			// address, else the person.
+			w := strings.ToLower(f.Name + " " + f.Title)
+			need := saved.NeedPerson
+			switch {
+			case strings.Contains(w, "phone") || strings.Contains(w, "number") || strings.Contains(w, "whatsapp"):
+				need = saved.NeedPhone
+			case strings.Contains(w, "address") || strings.Contains(w, "place") || strings.Contains(w, "location"):
+				need = saved.NeedPlace
+			}
+			x, err = smartPartTx(ctx, tx, o, x, need, "")
+			if _, ok := smartWords(err); ok {
+				return nil
+			}
+		}
 		found = err == nil
 		return err
 	})

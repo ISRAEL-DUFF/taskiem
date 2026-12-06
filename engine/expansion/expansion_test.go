@@ -316,3 +316,39 @@ func TestAwaitPaymentIntoAOneTimeAccount(t *testing.T) {
 		t.Errorf("opay: %v", err)
 	}
 }
+
+// A bill (docs/spec/bills-airtime.md §5) settles by its own events and
+// lookup: the bill_payment events and get_bill_payment, its outcome with
+// the token and units.
+func TestBillSettlesByItsOwnEvents(t *testing.T) {
+	doc := `{
+  "schema": "wd/v1", "id": "wf_bill", "version": 1, "name": "Bill",
+  "trigger": {"type": "manual"},
+  "steps": [
+    {"id": "pay", "type": "capability", "uses": "pay_bill", "connection": "rail",
+     "input": {"biller_id": "ikeja-electric", "customer": "45012345678", "amount_kobo": 1000000, "meter_type": "prepaid", "source": "w1"},
+     "effect": {"idempotency_seed": "='payment:1'"}},
+    {"id": "settle", "type": "capability", "uses": "await_settlement", "needs": ["pay"], "timeout": "72h",
+     "when": "=steps.pay.output.status == 'pending'", "input": {"payout_id": "=steps.pay.output.payout_id"}}
+  ]
+}`
+	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "iswallet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pay := d.Step("pay"); pay == nil || pay.Action != "pay_bill" || pay.Capability.Uses != "pay_bill" {
+		t.Fatalf("pay %+v", pay)
+	}
+	for branch, ev := range map[string]string{"settled": "completed", "failed": "failed", "reversed": "reversed"} {
+		if sig := d.Step("settle__" + branch); sig == nil || sig.Signal.Event != "iswallet@1:bill_payment."+ev || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
+			t.Fatalf("%s: %+v", branch, sig)
+		}
+	}
+	if look := d.Step("settle__lookup"); look == nil || look.Action != "get_bill_payment" || look.Capability.Uses != "get_bill_payment" {
+		t.Fatalf("lookup %+v", look)
+	}
+	b, _ := json.Marshal(d.Step("settle").Transform.Output)
+	if !strings.Contains(string(b), "'token'") || !strings.Contains(string(b), "'units'") {
+		t.Fatalf("outcome %s", b)
+	}
+}

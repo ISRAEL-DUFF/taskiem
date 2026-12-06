@@ -199,6 +199,8 @@ export interface PeopleCard {
   /** A share sent from a basket: who it is for (in a group). */
   for_id?: string;
   for?: string;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
 }
 
 /** What a card is made from, as sent (POST …/messages {card}). */

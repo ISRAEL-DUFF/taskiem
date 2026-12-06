@@ -57,8 +57,12 @@ type personOrder struct {
 	DueKobo   int64  `json:"due_kobo"`
 	// Pay: something is due now and can be paid in the app;
 	// GET /v1/me/orders/{business_id}/{reference}/pay is its link.
-	Pay    bool      `json:"pay"`
-	MadeAt time.Time `json:"made_at"`
+	Pay bool `json:"pay"`
+	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
+	// (opened, not on hold or closed; its limits are checked as it is
+	// prepared): POST /v1/me/payments {order: {business_id, reference}}.
+	PayFromWallet bool      `json:"pay_from_wallet"`
+	MadeAt        time.Time `json:"made_at"`
 	// Earlier: a storefront order found through the person's phone, made
 	// before the phone was verified on this account (founder's decision
 	// A): shown short only (business, reference, state, total, date),
@@ -237,6 +241,15 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []personOrder{}
 	}
+	keys := make([]string, len(list))
+	for i, o := range list {
+		if o.Pay {
+			keys[i] = youOrderKey(o.BusinessID, o.Reference, o.DueKobo)
+		}
+	}
+	for i, offer := range s.youPaysOffer(r.Context(), person, keys) {
+		list[i].PayFromWallet = offer
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": list, "next": next, "waiting_count": waiting})
 }
 
@@ -348,6 +361,7 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = s.youOrderOffer(ctx, person, business, ref, out.Pay, out.DueKobo)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -371,6 +385,7 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	var link string
 	var due int64
+	var row personOrder
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		// An earlier order on the number is not paid here (decision A):
 		// the door refuses it too (hint earlier).
@@ -378,6 +393,8 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 			return err
 		} else if len(list) == 1 && list[0].Earlier {
 			return errOrderEarlier
+		} else if len(list) == 1 {
+			row = list[0]
 		}
 		if err := s.enterOrderTx(ctx, tx, person, business, ref, "customer.pay"); err != nil {
 			return err
@@ -390,5 +407,6 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due})
+	offer, busy := s.youOrderLinkOffer(ctx, person, business, ref, row.Pay, row.DueKobo)
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": offer, "wallet_paying": busy})
 }
