@@ -96,7 +96,7 @@ for (const width of [390, 360]) {
     // Hidden, the server makes the name from theirs.
     const offer = card.getByTestId("save-customer");
     await expect(offer).toContainText("Save this customer for next time");
-    await expect(offer).toContainText("Among your saved people, with their phone, email and address");
+    await expect(offer).toContainText("Saved with phone and address");
     await axeBoth(page, "the first order, customer hidden", width);
 
     // Shown: by their name.
@@ -145,7 +145,7 @@ for (const width of [390, 360]) {
     const card = page.getByTestId("deliver-to");
     await expect(card.getByRole("heading", { name: "Where linked suppliers deliver" })).toBeVisible();
     await card.getByLabel("Address").fill("12 Admiralty Way, Lekki");
-    await card.getByLabel("Number the rider calls at the door").fill("08031120099");
+    await card.getByLabel("Door phone").fill("08031120099");
     await card.getByRole("button", { name: "Save", exact: true }).click();
     const offer = card.getByTestId("save-place");
     await expect(offer).toContainText("Save this place for next time?");

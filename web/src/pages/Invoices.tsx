@@ -792,7 +792,7 @@ function CustomerMatching({
 }
 
 /**
- * "Give this customer an account number": issued on a connection that can
+ * "Give account number": issued on a connection that can
  * (the business's issuers, with what each needs), or one the business
  * already has for them, typed in. The customer is the invoice's, so no
  * details are typed again; the account and its reference show on the
@@ -833,7 +833,7 @@ function GiveAccount({
   return (
     <form
       className="stack"
-      aria-label="Give this customer an account number"
+      aria-label="Give account number"
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
@@ -884,7 +884,7 @@ function GiveAccount({
                     Issue one with {i.rail} ({i.connection})
                   </option>
                 ))}
-                <option value="by_hand">Enter one by hand</option>
+                <option value="by_hand">Enter by hand</option>
               </select>
             </Field>
           )}
@@ -1381,7 +1381,7 @@ function InvoiceEditor({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
-        <Field label="Note for the customer" hint="Optional.">
+        <Field label="Customer note" hint="Optional.">
           <textarea
             value={form.note}
             maxLength={INVOICE_LIMITS.note}
@@ -1426,7 +1426,7 @@ function InvoiceEditor({
               checked={form.partPayments}
               onChange={(e) => set({ partPayments: e.target.checked })}
             />
-            <span>The customer may pay part of it</span>
+            <span>Part payment</span>
           </label>
         </div>
       </details>
@@ -2008,7 +2008,7 @@ function Amend({
             </select>
           </Field>
           {f.kind === "remove" ? (
-            <Field label="Line to take out">
+            <Field label="Line to remove">
               <select
                 value={f.line}
                 onChange={(e) => setF({ ...f, line: e.target.value })}
@@ -2043,7 +2043,7 @@ function Amend({
               </Field>
               {f.kind === "add" && (
                 <Field
-                  label="Collected on behalf of (optional)"
+                  label="Collected for"
                   hint="For money passed on to someone else, such as an exam body."
                 >
                   <input
@@ -2357,7 +2357,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
         <label className="row">
           <input type="checkbox" checked={applyOpen} onChange={(e) => setApplyOpen(e.target.checked)} />
           <span>
-            Also date the open debts by these terms <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
+            Apply to open debts <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
           </span>
         </label>
       </fieldset>
@@ -2469,7 +2469,7 @@ function SettingsEditor({ saved: initial }: { saved: InvoiceSettings }) {
             checked={form.partPayments}
             onChange={(e) => set({ partPayments: e.target.checked })}
           />
-          <span>Customers may pay part of an invoice</span>
+          <span>Part payments</span>
         </label>
         <label className="row">
           <input
@@ -2478,7 +2478,7 @@ function SettingsEditor({ saved: initial }: { saved: InvoiceSettings }) {
             onChange={(e) => set({ autoMatch: e.target.checked })}
           />
           <span>
-            Match strong suggestions automatically{" "}
+            Auto-match{" "}
             <span className="hint">
               Off by default. A payment that clearly fits one invoice is matched
               without asking; each automatic match lists its reasons on the
@@ -2566,7 +2566,7 @@ function SettleQuery({
             </Field>
           )}
           <Field
-            label={how === "discount" ? "Why" : "What you tell them"}
+            label={how === "discount" ? "Why" : "Your answer"}
             hint={
               how === "discount"
                 ? "Shown on the invoice, and to them."

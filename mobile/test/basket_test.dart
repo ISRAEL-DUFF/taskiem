@@ -161,7 +161,7 @@ void main() {
     await press(t, find.text('Add my items'));
     expect(find.text('Jollof rice'), findsOneWidget);
     await press(t, find.bySemanticsLabel('One more').first);
-    await press(t, find.text('Put my 1 in the basket'));
+    await press(t, find.text('Add my 1'));
     expect(api.body(api.sent('PUT', '/v1/me/baskets/b1/mine').single), {
       'lines': [
         {'item_id': '1', 'quantity': 1},
@@ -180,12 +180,12 @@ void main() {
     expect(find.text('Order MA-1'), findsOneWidget);
 
     // Share cards: no saved account, so it is asked for once.
-    await press(t, find.text('Send each their share'));
+    await press(t, find.text('Send shares'));
     expect(find.text('Account number'), findsOneWidget);
     await t.enterText(find.byType(EditableText).at(0), 'GTBank');
     await t.enterText(find.byType(EditableText).at(1), '0123456789');
     await t.enterText(find.byType(EditableText).at(2), 'Ada Obi');
-    await press(t, find.text('Send each their share'));
+    await press(t, find.text('Send shares'));
     final sent = api.sent('POST', '/v1/me/baskets/b1/share-cards');
     expect(api.body(sent.last)['pay_to'], {'bank': 'GTBank', 'account_number': '0123456789', 'account_name': 'Ada Obi'});
     await drain(t);

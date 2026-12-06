@@ -265,7 +265,7 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
       );
     }
     return TkFormSheet(
-      title: 'Add someone to payroll',
+      title: 'Add to payroll',
       crumb: widget.from?.name,
       action: _busy ? 'Adding…' : 'Add to payroll',
       onAction: _busy ? null : () => unawaited(_save()),
@@ -548,7 +548,7 @@ class _PayrollTeamPageState extends State<PayrollTeamPage> {
         if (t != null)
           TkSection(title: 'In Payrolla', inset: 66, empty: 'No one is in your Payrolla yet.', children: [for (final m in t.team) _row(m, prepare)]),
         if (t != null && prepare && t.staff.isNotEmpty)
-          TkSection(title: 'Staff not in Payrolla', inset: 66, children: [
+          TkSection(title: 'Not in Payrolla', inset: 66, children: [
             for (final s in t.staff)
               TkListRow(
                 title: s.name.isEmpty ? (s.email ?? 'Someone') : s.name,
@@ -623,7 +623,7 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> {
     final c = widget.change;
     final sent = _sent;
     return TkFormSheet(
-      title: 'Approve the account change',
+      title: 'Approve change',
       crumb: c.employee,
       action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Resend code' : 'Send code')) : 'Approve',
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _approve()),
@@ -638,13 +638,13 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> {
           color: look.orange,
         ),
         if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Type it here. Taskiem sends it to Payrolla once and keeps it nowhere.', subLines: 4, color: look.teal),
+          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Taskiem passes it on and keeps nothing.', subLines: 4, color: look.teal),
           TkFormGroup(children: [
             TkKitField(
-              label: 'The code from Payrolla',
+              label: 'Payrolla code',
               hint: sent.safer ? 'A code from an authenticator app is safer: set one up in Payrolla.' : null,
               field: false,
-              child: CodeBoxes(key: const ValueKey('payroll-approve-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
+              child: CodeBoxes(key: const ValueKey('payroll-approve-code'), controller: _code, hint: 'Payrolla code', onChanged: (_) => setState(() {})),
             ),
           ]),
         ],
@@ -696,12 +696,12 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     return TkFormSheet(
-      title: 'Reject the account change',
+      title: 'Reject change',
       crumb: widget.change.employee,
       action: _busy ? 'Rejecting…' : 'Reject',
       onAction: _busy ? null : () => unawaited(_reject()),
       children: [
-        TkFormGroup(children: [TkKitField(label: 'Why, in a few words', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, size: 15, height: 46))]),
+        TkFormGroup(children: [TkKitField(label: 'Reason', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, size: 15, height: 46))]),
         if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
       ],
     );
@@ -851,7 +851,7 @@ class _MyPayAccountSheetState extends State<MyPayAccountSheet> {
     final look = TkLook.of(context);
     final sent = _sent;
     return TkFormSheet(
-      title: 'Change my salary account',
+      title: 'Change account',
       action: sent == null || _needNew ? (_busy ? 'Checking…' : (_needNew ? 'Resend code' : 'Continue')) : 'Yes, it’s mine',
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _confirm()),
       second: sent != null && !_needNew ? 'Resend code' : null,
@@ -865,9 +865,9 @@ class _MyPayAccountSheetState extends State<MyPayAccountSheet> {
           TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'If this is your account, type the code here.', subLines: 3, color: look.teal),
           TkFormGroup(children: [
             TkKitField(
-              label: 'The code from Payrolla',
+              label: 'Payrolla code',
               field: false,
-              child: CodeBoxes(key: const ValueKey('mypay-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
+              child: CodeBoxes(key: const ValueKey('mypay-code'), controller: _code, hint: 'Payrolla code', onChanged: (_) => setState(() {})),
             ),
           ]),
         ],
@@ -945,21 +945,21 @@ class _MyPayPageState extends State<MyPayPage> {
             TkListRow(title: _str(bank?['account_name']).isEmpty ? 'No account yet' : _str(bank?['account_name']), sub: payrollBankLine(bank), icon: 'b-bank', square: look.lime, chevron: false),
             if (waiting != null)
               TkListRow(
-                title: 'Waiting for your employer',
+                title: 'Awaiting employer',
                 sub: '${_str(waiting['account_name'])}, ${_str(waiting['bank'])} ${masked(_str(waiting['last4']))}',
                 icon: 'b-clock',
                 square: look.orange,
                 chevron: false,
               ),
             TkListRow(
-              title: 'Your phone in Payrolla',
+              title: 'Payrolla phone',
               sub: '${(me.phone ?? '').isEmpty ? 'None' : me.phone} · your employer changes it in Payrolla',
               icon: 'b-phone',
               square: look.teal,
               chevron: false,
             ),
           ]),
-          if (me.status != 'left') TkCta(label: 'Change my salary account', onTap: () => unawaited(_change())),
+          if (me.status != 'left') TkCta(label: 'Change account', onTap: () => unawaited(_change())),
           MyPayslipsSection(auth: widget.auth),
         ],
       ],

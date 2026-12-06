@@ -489,7 +489,7 @@ void main() {
     final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), stub: stub);
     expect(find.text('Where it is delivered'), findsOneWidget);
     expect(find.text('Pick-up'), findsOneWidget);
-    await t.tap(find.text('Deliver to a saved place'));
+    await t.tap(find.text('Saved place'));
     await t.pumpAndSettle();
     await t.tap(find.text('Warehouse'));
     await settle(t);
@@ -502,14 +502,14 @@ void main() {
   testWidgets('an order the supplier has already: its refusal is said; one they hold offers no place', (t) async {
     final stub = SavedStub(mine: [savedThing('M1', 'mine', 'place', 'home', 'Home', 'Yaba', {'line': '3 Herbert Macaulay Way', 'phone': '+2348031120099'})]);
     await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), stub: stub, deliverToFails: true);
-    await t.tap(find.text('Deliver to a saved place'));
+    await t.tap(find.text('Saved place'));
     await t.pumpAndSettle();
     await t.tap(find.text('Home'));
     await settle(t);
     expect(find.text('PO-0012 has reached the supplier already: tell them in your conversation with them'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
     await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), purchase: _purchase(seller: 'accepted'));
-    expect(find.text('Deliver to a saved place'), findsNothing);
+    expect(find.text('Saved place'), findsNothing);
   });
 
   testWidgets('a supplier added with what they supply', (t) async {
@@ -847,7 +847,7 @@ void main() {
   testWidgets('where linked suppliers deliver: a typed address saved, then offered as a place, and saved', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms);
     await t.enterText(field('Address'), '12 Admiralty Way, Lekki');
-    await t.enterText(field('Number the rider calls'), '+2348031120099');
+    await t.enterText(field('Door phone'), '+2348031120099');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
     await settle(t);
@@ -928,13 +928,13 @@ void main() {
   testWidgets('where linked suppliers deliver: only the number changed after: the place still offered, with the new number', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms);
     await t.enterText(field('Address'), '12 Admiralty Way, Lekki');
-    await t.enterText(field('Number the rider calls'), '+2348031120099');
+    await t.enterText(field('Door phone'), '+2348031120099');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
     await settle(t);
     await t.pump(const Duration(seconds: 5));
     expect(find.text('Save this place for next time?'), findsOneWidget);
-    await t.enterText(field('Number the rider calls'), '+2348039990000');
+    await t.enterText(field('Door phone'), '+2348039990000');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
     await settle(t);

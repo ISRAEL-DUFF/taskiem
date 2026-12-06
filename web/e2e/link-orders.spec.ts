@@ -94,7 +94,7 @@ test("an order from a linked business, answered by its seller", async ({ page })
 
   // It waits on the Orders page, then on its own.
   await page.goto("/storefront/orders");
-  await expect(page.getByTestId("trade-open")).toContainText("Orders from linked businesses");
+  await expect(page.getByTestId("trade-open")).toContainText("Linked businesses’ orders");
   await page.goto("/trade-orders");
   await expect(page.getByTestId("trade-order")).toContainText("P-7QX4KD");
   await expect(page.getByTestId("trade-order")).toContainText("New");

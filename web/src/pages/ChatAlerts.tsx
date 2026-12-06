@@ -817,7 +817,7 @@ function RiderSheet({
       {!riders ? (
         !error && <KitLoading rows={2} label="Loading your riders…" />
       ) : riders.length === 0 ? (
-        <KitEmpty icon="store" title="No riders on duty">
+        <KitEmpty icon="store" title="Nobody on duty">
           Add riders on the Deliveries page.
         </KitEmpty>
       ) : (
@@ -963,7 +963,7 @@ function MatchSheet({
       ) : shown.length === 0 ? (
         <KitEmpty
           icon="invoices"
-          title={q ? "Nothing open like that" : "Nothing open to match"}
+          title={q ? "No match" : "Nothing to match"}
         />
       ) : (
         <ul className="tk-sheet-list tk-alert-rows">

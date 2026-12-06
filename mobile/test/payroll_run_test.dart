@@ -279,7 +279,7 @@ void main() {
     await settle(t);
 
     // A bonus, before tax.
-    await t.tap(find.text('Add a bonus or deduction'));
+    await t.tap(find.text('Bonus or deduction'));
     await settle(t);
     expect(find.text('Before tax: tax and pension apply as usual.'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');

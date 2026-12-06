@@ -291,7 +291,7 @@ export function usePayConfirm(
           }}
         >
           <KitField
-            label="Code from your authenticator app"
+            label="Authenticator code"
             hint="Good for this payment only."
           >
             <input

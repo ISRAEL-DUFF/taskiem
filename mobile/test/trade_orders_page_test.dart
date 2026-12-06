@@ -244,7 +244,7 @@ void main() {
     expect(sent.single, 'PUT /v1/links/L1/trade {"invoice_at":"accepted"}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
+    await t.tap(find.bySemanticsLabel('Auto-accept priced orders').last);
     await settle(t);
     expect(sent.single, 'PUT /v1/links/L1/trade {"auto_accept":true}');
     await t.pump(const Duration(seconds: 5));
@@ -311,7 +311,7 @@ void main() {
     final sent = await open(t, _order('accepted'));
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText)), '14');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
+    await t.tap(find.bySemanticsLabel('Auto-accept priced orders').last);
     await settle(t);
     expect(sent.single, 'PUT /v1/links/L1/trade {"auto_accept":true}');
     expect(find.text('14'), findsOneWidget, reason: 'typed, not saved: kept');

@@ -88,7 +88,7 @@ test("a linked supplier's invoice arrives as a bill", async ({ browser }) => {
   await seller.reload();
   await expect(seller.getByTestId("invoice-query")).toBeVisible();
   await axeBoth(seller, "a queried invoice");
-  await seller.getByLabel("What you tell them").fill("A credit note is coming.");
+  await seller.getByLabel("Your answer").fill("A credit note is coming.");
   await seller.getByRole("button", { name: "Settle the query" }).click();
   await expect(seller.getByTestId("invoice-query")).toBeHidden();
   await buyer.reload();

@@ -88,7 +88,7 @@ function Confirm({ p, onClose, onDone }: { p: Pending; onClose: () => void; onDo
             void send({ totp: code });
           }}
         >
-          <Field label="Code from your authenticator app">
+          <Field label="Authenticator code">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
           </Field>
           <button className="primary" type="submit" disabled={act.busy || code.length !== 6}>

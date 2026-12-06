@@ -143,7 +143,7 @@ function AddSheet({ from, onClose, onAdded }: { from?: TeamStaff; onClose: () =>
       </Modal>
     );
   return (
-    <Modal title={from ? `Add ${from.name} to payroll` : "Add someone to payroll"} onClose={onClose}>
+    <Modal title={from ? `Add ${from.name} to payroll` : "Add to payroll"} onClose={onClose}>
       <Field label="First name">
         <input value={f.first} maxLength={80} onChange={set("first")} data-testid="payroll-first" />
       </Field>
@@ -416,8 +416,8 @@ export function PayrollTeamPage() {
       )}
       {d && d.may.prepare && d.staff.length > 0 && (
         <section className="card" aria-labelledby="payroll-not-in-h">
-          <h2 id="payroll-not-in-h">Staff not in Payrolla</h2>
-          <ul className="items" aria-label="Staff not in Payrolla">
+          <h2 id="payroll-not-in-h">Not in Payrolla</h2>
+          <ul className="items" aria-label="Not in Payrolla">
             {d.staff.map((s) => (
               <Row key={s.user_id} letter={s.name.charAt(0) || "?"} title={s.name || s.email || "Someone"} testid="payroll-staff-not-in">
                 <div className="toolbar">
@@ -477,7 +477,7 @@ function ApproveSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => vo
             {sent.sent_to} Type it here.
           </p>
           {sent.safer && <p className="hint">A code from an authenticator app is safer: set one up in Payrolla.</p>}
-          <Field label="The code from Payrolla">
+          <Field label="Payrolla code">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ""))} data-testid="payroll-approve-code" />
           </Field>
           <ErrorBox error={confirm.error} />
@@ -523,7 +523,7 @@ function RejectSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => voi
       <p>
         {c.employee} stays on their current account. {c.account_name}, {c.bank} {masked(c.last4)} is not used.
       </p>
-      <Field label="Why, in a few words">
+      <Field label="Reason">
         <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} data-testid="payroll-reject-note" />
       </Field>
       <ErrorBox error={go.error} />
@@ -612,7 +612,7 @@ export function PayrollChangesPage() {
   );
 }
 
-/** Change my salary account: the bank's name for it first, then the code
+/** Change account: the bank's name for it first, then the code
  * Payrolla texts me. */
 function MyAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: (words: string) => void }) {
   const [bankCode, setBank] = useState("");
@@ -631,7 +631,7 @@ function MyAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: (wor
       setSent(await post<MyCodeSent>("/v1/payroll/me/bank-change", { key: newKey(), bank_code: bankCode, account_number: accountDigits(account) }));
     }, false);
   return (
-    <Modal title="Change my salary account" onClose={onClose}>
+    <Modal title="Change account" onClose={onClose}>
       {!sent ? (
         <>
           <AccountFields bankCode={bankCode} account={account} onBank={setBank} onAccount={setAccount} />
@@ -658,7 +658,7 @@ function MyAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: (wor
           <p role="status" data-testid="mypay-sent">
             {sent.sent_to} If this is your account, type the code here.
           </p>
-          <Field label="The code from Payrolla">
+          <Field label="Payrolla code">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ""))} data-testid="mypay-code" />
           </Field>
           <ErrorBox error={confirm.error} />
@@ -727,18 +727,18 @@ export function MyPayPage() {
           <p className="hint">{bankLine(me.bank)}</p>
           {me.waiting_change && (
             <div className="notice" role="note" data-testid="mypay-waiting">
-              Waiting for your employer to approve: {me.waiting_change.account_name}, {me.waiting_change.bank} {masked(me.waiting_change.last4)}.
+              Awaiting employer to approve: {me.waiting_change.account_name}, {me.waiting_change.bank} {masked(me.waiting_change.last4)}.
             </div>
           )}
           <dl className="kv">
-            <dt>Your phone in Payrolla</dt>
+            <dt>Payrolla phone</dt>
             <dd>{me.phone || "None"}</dd>
           </dl>
           <p className="hint">Payrolla texts your codes to this phone. Your employer changes it in Payrolla.</p>
           {me.status !== "left" && (
             <div className="toolbar">
               <button type="button" className="primary" onClick={() => setChanging(true)} data-testid="mypay-change">
-                Change my salary account
+                Change account
               </button>
             </div>
           )}

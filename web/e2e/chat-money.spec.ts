@@ -371,7 +371,7 @@ for (const width of [390, 360]) {
     await places.getByRole("button", { name: "Use The shop" }).click();
     const deliver = page.getByTestId("deliver-to");
     await expect(deliver.getByLabel("Address")).toHaveValue("12 Allen Avenue, Ikeja (By the blue gate)");
-    await expect(deliver.getByLabel("Number the rider calls at the door")).toHaveValue("08037654321");
+    await expect(deliver.getByLabel("Door phone")).toHaveValue("08037654321");
     await expect(deliver.getByTestId("saved-fill-note")).toHaveText("");
     // A place too long for the 300 letters: its landmark is left out, and said so.
     await page.getByRole("button", { name: "Saved places for the address" }).click();

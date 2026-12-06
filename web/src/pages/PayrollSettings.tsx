@@ -245,7 +245,7 @@ function LinkSheet({ who, onClose, onLinked }: { who: PayrollApprover; onClose: 
             {sent.sent_to} Type it here.
           </p>
           {sent.safer && <p className="hint">A code from an authenticator app is safer: set one up in Payrolla.</p>}
-          <Field label="The code from Payrolla">
+          <Field label="Payrolla code">
             <input
               inputMode="numeric"
               autoComplete="one-time-code"

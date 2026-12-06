@@ -1065,7 +1065,7 @@ export interface AccountIssuer {
 export const ISSUERS_PATH = "/v1/customer-accounts/issuers";
 export const customerAccountsPath = (id: string) => `/v1/invoices/${encodeURIComponent(id)}/customer-accounts`;
 
-/** The "Give this customer an account number" form: issued on a connection, or one the business has, typed in. */
+/** The "Give account number" form: issued on a connection, or one the business has, typed in. */
 export interface AccountForm {
   by_hand: boolean;
   connection: string;

@@ -22,7 +22,7 @@ const pay = (p: Partial<RunPayment>): RunPayment => ({
 describe("after locking", () => {
   it("names the payment actions in plain words, on their own routes", () => {
     expect(actionWords("pay_now")).toBe("Pay now");
-    expect(actionWords("retry_failed")).toBe("Pay the failed ones again");
+    expect(actionWords("retry_failed")).toBe("Retry failed");
     expect(actionPath("pay_now")).toBe("pay-now");
     expect(actionPath("retry_failed")).toBe("retry-failed");
     expect(actionPath("lock")).toBe("lock");

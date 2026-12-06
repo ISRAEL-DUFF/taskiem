@@ -149,7 +149,7 @@ export function RunCodeSheet({
               {sent.sent_to} Type it here.
             </p>
             {sent.safer && <p className="hint">A code from an authenticator app is safer: set one up in Payrolla.</p>}
-            <Field label="The code from Payrolla">
+            <Field label="Payrolla code">
               <input
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -223,7 +223,7 @@ function AdjustSheet({ run, lines, onClose, onDone }: { run: string; lines: Payr
   const act = useAction();
   const kobo = koboOf(amount);
   return (
-    <Modal title="Add a bonus or deduction" onClose={onClose}>
+    <Modal title="Bonus or deduction" onClose={onClose}>
       <Field label="Who">
         <select value={who} onChange={(e) => setWho(e.target.value)} data-testid="payroll-adjust-who">
           {lines.map((l) => (
@@ -338,7 +338,7 @@ function Breakdown({ line }: { line: PayrollLineFull }) {
       </dl>
       {b.employer.length > 0 && (
         <>
-          <p className="payroll-item note">The business also pays:</p>
+          <p className="payroll-item note">Employer also pays:</p>
           <dl>{rows(b.employer, false)}</dl>
         </>
       )}
@@ -376,7 +376,7 @@ function PaymentPanel({ payment, onAct }: { payment: RunPayment; onAct: (a: "pay
           )}
           {payment.may_retry && (
             <button type="button" className="primary" onClick={() => onAct("retry_failed")} data-testid="payroll-retry">
-              Pay the failed ones again
+              Retry failed
             </button>
           )}
         </div>
@@ -510,7 +510,7 @@ export function PayrollRunPage() {
               <p className="hint">Approving happens in Payrolla for now. Check the figures there, approve, and Payrolla pays everyone on pay day.</p>
               <div className="toolbar">
                 <a className="button primary" href={d.approval_url} target="_blank" rel="noopener noreferrer" data-testid="payroll-approve-open">
-                  Review and approve in Payrolla
+                  Approve in Payrolla
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </div>
@@ -535,7 +535,7 @@ export function PayrollRunPage() {
           <section className="card" aria-labelledby="payroll-lines-h">
             <h2 id="payroll-lines-h">Each person</h2>
             {countsWords(d.counts) && !open && <p className="hint">{countsWords(d.counts)}</p>}
-            {d.lines.length === 0 && <EmptyState icon="members">No one in this payroll yet.</EmptyState>}
+            {d.lines.length === 0 && <EmptyState icon="members">No one in it yet.</EmptyState>}
             {d.lines.length > 0 && (
               <Items label="Each person's pay">
                 {sortLines(d.lines).map((l) => {
@@ -615,7 +615,7 @@ export function PayrollRunPage() {
               {prep && (
                 <div className="toolbar">
                   <button type="button" onClick={() => setSheet("adjust")} data-testid="payroll-adjust">
-                    Add a bonus or deduction
+                    Bonus or deduction
                   </button>
                 </div>
               )}

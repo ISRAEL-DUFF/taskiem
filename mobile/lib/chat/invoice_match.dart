@@ -142,7 +142,7 @@ String rejectedLine(String number, [String kind = 'invoice']) => '${kind == 'ord
 /// schoolPayments.ts heldMatchLine: a match waiting for a second person.
 String? heldMatchLine(Object? v) {
   if (v is! Map || v['code'] != 'needs_approval' || v['request'] is! Map) return null;
-  return 'Not matched yet: this money was entered by hand and ${naira(_int((v['request'] as Map)['amount_kobo']))} is at or above the school’s cash threshold, so the match waits for a second person to approve it under Schools, Approvals.';
+  return 'Waits for a second approval: ${naira(_int((v['request'] as Map)['amount_kobo']))} in cash (Schools, Approvals).';
 }
 
 /// One choice of the picker: an invoice (its id) or an order ("order:ref").
@@ -258,9 +258,9 @@ String? splitProblem(List<String> amounts, int left) {
 String splitHint(Map<String, dynamic> split, String number) {
   final whose = _maps(split['parts']).any((x) => x['sibling'] == true) ? 'the family’s' : 'the same customer’s';
   if (split['over'] == true) {
-    return 'The payment is more than is due on $number. Offered across $whose open invoices, $number first then oldest first; change the amounts if you know better.';
+    return 'More than $number is due: spread over $whose invoices, oldest first.';
   }
-  return '$number is offered all of it. If this payment is for several of $whose open invoices, give each its part. An invoice can take more of this payment later: a further part adds to the first.';
+  return 'All of it to $number. For several invoices, split it.';
 }
 
 /// invoices.ts splitRowLabel.
@@ -482,8 +482,15 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
     return TkPageScreen(
       title: 'Unmatched',
       titleSize: 30,
-      description:
+      description: 'Money in without its reference, and what it may be for.',
+      learnMore: const TkLearnMore(
+        title: 'How matching works',
+        paragraphs: [
           'Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one.',
+          'Money with nothing to suggest, or whose suggestions were all turned down, waits under No invoice suggested: match it by hand if you know the invoice or order.',
+          'Splitting by hand: tick each invoice or order the payment is for and give it its part. The parts add up to at most what is left; what they leave waits here. Each part is a match of its own, and can be undone on its own.',
+        ],
+      ),
       backLabel: 'Back to Invoices',
       onRefresh: _load,
       children: [
@@ -501,10 +508,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
         if (_leftError != null) TkErrorBox(_leftError!),
         if (_unmatched.isNotEmpty) ...[
           TkSection(title: 'No invoice suggested', count: _unmatched.length, children: const []),
-          Text(
-            'Money that came in with nothing to suggest, or whose suggestions were all turned down. Match it by hand if you know the invoice or order.',
-            style: tkHint(t),
-          ),
+          Text('Match these by hand.', style: tkHint(t)),
           for (final p in _unmatched) card(p),
         ],
         if (_claims > 0)
@@ -666,11 +670,11 @@ class _WaitingCardState extends State<_WaitingCard> {
             children: [
               if (split != null)
                 TkListRow(
-                  title: 'Split across the customer’s invoices',
+                  title: 'Split across invoices',
                   icon: 'b-flow',
                   square: look.violet,
                   onTap: () => _sheet(
-                    'Split across the customer’s invoices',
+                    'Split across invoices',
                     (done) => _SplitForm(auth: widget.auth, suggestion: split, left: _intOrNull(split['left_kobo']) ?? _p.amount ?? 0, onDone: done, bare: true),
                   ),
                 ),
@@ -804,10 +808,7 @@ class _HandSplitState extends State<_HandSplit> {
     return _Fold(
       title: 'Split by hand across several…',
       children: [
-        Text(
-          'Tick each invoice or order this payment is for and give it its part. The parts can add up to at most what is left of the payment; what they leave waits here to be matched. Each part is a match of its own, and can be undone on its own.',
-          style: tkHint(t),
-        ),
+        Text('Tick each and give it its part.', style: tkHint(t)),
         for (final r in _rows) ...[
           TkChoiceRow(
             control: TkCheckbox(checked: r.picked),
@@ -1174,7 +1175,7 @@ class _GiveAccountState extends State<_GiveAccount> {
         padding: const EdgeInsets.only(top: 8),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: TkSmallButton(label: 'Give this customer an account number', onPressed: _start),
+          child: TkSmallButton(label: 'Give account number', onPressed: _start),
         ),
       );
     }
@@ -1192,7 +1193,7 @@ class _GiveAccountState extends State<_GiveAccount> {
     );
     return Semantics(
       container: true,
-      label: 'Give this customer an account number',
+      label: 'Give account number',
       explicitChildNodes: true,
       child: Container(
         margin: const EdgeInsets.only(top: 10),
@@ -1214,8 +1215,7 @@ class _GiveAccountState extends State<_GiveAccount> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'None of your connections can issue account numbers; enter one your payments provider gave you for this customer. '
-                        'To have them issued for you, turn on receiving money with Taskiem, or connect a payments account, on the web.',
+                        'Enter the number your provider gave them. To issue numbers, connect payments on the web.',
                         style: tkHint(t),
                       ),
                       const SizedBox(height: 6),
@@ -1236,8 +1236,8 @@ class _GiveAccountState extends State<_GiveAccount> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: TkSmallButton(
-                      label: _byHand ? 'Enter one by hand' : 'Issue one with ${issuer?['rail'] ?? ''} ($_connection)',
-                      semantics: 'Where from: ${_byHand ? 'Enter one by hand' : 'Issue one with ${issuer?['rail'] ?? ''} ($_connection)'}',
+                      label: _byHand ? 'Enter by hand' : 'Issue one with ${issuer?['rail'] ?? ''} ($_connection)',
+                      semantics: 'Where from: ${_byHand ? 'Enter by hand' : 'Issue one with ${issuer?['rail'] ?? ''} ($_connection)'}',
                       onPressed: () async {
                         final pick = await showTkModalChoices(
                           context,
@@ -1245,7 +1245,7 @@ class _GiveAccountState extends State<_GiveAccount> {
                           value: _byHand ? 'by_hand' : _connection,
                           choices: [
                             for (final i in list) (_str(i['connection']), 'Issue one with ${i['rail']} (${i['connection']})'),
-                            ('by_hand', 'Enter one by hand'),
+                            ('by_hand', 'Enter by hand'),
                           ],
                         );
                         if (pick == null) return;
@@ -1419,7 +1419,7 @@ class _MatchSheetState extends State<MatchSheet> with CloseSoon {
           TkSearchBox(controller: _search, hint: 'Number, amount or name', margin: const EdgeInsets.only(bottom: 12)),
           if (_error != null) TkErrorBox(_error!),
           if (_list == null && _error == null) const TkLoading(rows: 3, label: 'Loading what is open…'),
-          if (_list != null && shown.isEmpty) TkEmpty(icon: 'invoices', title: q.isNotEmpty ? 'Nothing open like that' : 'Nothing open to match'),
+          if (_list != null && shown.isEmpty) TkEmpty(icon: 'invoices', title: q.isNotEmpty ? 'No match' : 'Nothing to match'),
           for (final x in shown)
             TkRow(
               name: '${x['kind'] == 'order' ? 'Order ' : ''}${x['number']}',

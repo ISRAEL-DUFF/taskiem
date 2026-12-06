@@ -51,7 +51,7 @@ String? payrollNextDecision(String status) => switch (status) { 'COMPUTED' => 'a
 String payrollActionWords(String action) => switch (action) {
   'lock' => 'Lock and pay',
   'pay_now' => 'Pay now',
-  'retry_failed' => 'Pay the failed ones again',
+  'retry_failed' => 'Retry failed',
   _ => 'Approve',
 };
 
@@ -182,7 +182,7 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
           TkCallout(
             key: const ValueKey('payroll-pay-now-warning'),
             leading: TkSquare('b-cash', color: look.orange),
-            title: 'Payrolla pays everyone now instead of on ${day.isEmpty ? 'pay day' : day}.',
+            title: 'Paid now, not on ${day.isEmpty ? 'pay day' : day}',
             subLines: 3,
             color: look.orange,
           ),
@@ -191,7 +191,7 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
             key: const ValueKey('payroll-retry-note'),
             leading: TkSquare('b-cash', color: look.teal),
             title: 'Each failed payment goes again',
-            sub: 'To the person’s current account. Payments the bank returned are not sent again.',
+            sub: 'To current accounts. Returned ones aren’t resent.',
             subLines: 3,
             color: look.teal,
           ),
@@ -199,18 +199,18 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
           TkCallout(
             leading: TkSquare('b-lock', color: look.teal),
             title: 'A code from Payrolla',
-            sub: 'Payrolla sends a code to your own phone, email or authenticator app for this one step.',
+            sub: 'Payrolla sends you a code for this step.',
             subLines: 4,
             color: look.teal,
           ),
         if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Type it here. Taskiem sends it to Payrolla once and keeps it nowhere.', subLines: 4, color: look.teal),
+          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Taskiem passes it on and keeps nothing.', subLines: 4, color: look.teal),
           TkFormGroup(children: [
             TkKitField(
-              label: 'The code from Payrolla',
+              label: 'Payrolla code',
               hint: sent.safer ? 'A code from an authenticator app is safer: set one up in Payrolla.' : null,
               field: false,
-              child: CodeBoxes(key: const ValueKey('payroll-run-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
+              child: CodeBoxes(key: const ValueKey('payroll-run-code'), controller: _code, hint: 'Payrolla code', onChanged: (_) => setState(() {})),
             ),
           ]),
         ],
@@ -338,12 +338,12 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     return TkFormSheet(
-      title: 'A bonus or deduction',
+      title: 'Bonus or deduction',
       action: _busy ? 'Adding…' : (_type == 'bonus' ? 'Add the bonus' : 'Add the deduction'),
       onAction: _busy ? null : () => unawaited(_save()),
       children: [
         TkFormGroup(children: [
-          TkKitField(label: 'Who', field: false, child: TkPickBox(label: 'Who it is for', shown: _whoName, onTap: () => unawaited(_pick()))),
+          TkKitField(label: 'Who', field: false, child: TkPickBox(label: 'For', shown: _whoName, onTap: () => unawaited(_pick()))),
           TkKitField(
             label: 'Which',
             field: false,
@@ -445,11 +445,11 @@ class _PayrollLineSheetState extends State<PayrollLineSheet> {
               : null,
       children: [
         if (items.isEmpty) TkCallout(leading: TkSquare('b-cash', color: look.teal), title: 'Net pay ${naira(l.netKobo)}', color: look.teal) else TkFormGroup(children: [TkLines(rows)]),
-        if (emp.isNotEmpty) TkFormGroup(title: 'The business also pays', children: [TkLines([for (final i in emp) (i.label, naira(i.amountKobo))])]),
+        if (emp.isNotEmpty) TkFormGroup(title: 'Employer also pays', children: [TkLines([for (final i in emp) (i.label, naira(i.amountKobo))])]),
         if (_leaving)
           TkFormGroup(children: [
             TkKitField(
-              label: 'Why leave them out',
+              label: 'Reason',
               hint: 'They’re not paid in this payroll only. Next month they’re in it again.',
               child: TkTextBox(key: const ValueKey('payroll-leave-reason'), controller: _reason, max: 200, size: 15, height: 46),
             ),
@@ -681,7 +681,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
             TkButtonRow([
               if (pay.mayPayNow) TkSmallButton(label: 'Pay now', primary: true, semantics: 'Pay now', onPressed: () => unawaited(_decide(r, 'pay_now'))),
               if (pay.mayRetry)
-                TkSmallButton(label: 'Pay the failed ones again', primary: true, semantics: 'Pay the failed ones again', onPressed: () => unawaited(_decide(r, 'retry_failed'))),
+                TkSmallButton(label: 'Retry failed', primary: true, semantics: 'Retry failed', onPressed: () => unawaited(_decide(r, 'retry_failed'))),
             ]),
         ],
         if (got?.notWorkedOut != null)
@@ -721,7 +721,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
         ],
         if (!(may?.approve ?? false) && approval != null && approval.isNotEmpty)
           TkCta(
-            label: 'Review and approve in Payrolla',
+            label: 'Approve in Payrolla',
             icon: 'b-arrow',
             iconAfter: true,
             onTap: () => unawaited(openOrSay(context, () => openOutside(Uri.parse(approval)), 'Payrolla could not be opened.')),
@@ -741,7 +741,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
             children: [for (final c in changes) TkListRow(title: c, icon: 'b-people', square: look.teal, titleLines: 2, chevron: false)],
           ),
         if (got == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the payroll…'),
-        if (got != null && lines.isEmpty) const TkEmpty(icon: 'b-people', title: 'No one in this payroll yet', line: 'Payrolla adds each person’s pay as it works the payroll out.'),
+        if (got != null && lines.isEmpty) const TkEmpty(icon: 'b-people', title: 'No one in it yet', line: 'Payrolla adds each person’s pay as it works the payroll out.'),
         if (notPaid.isNotEmpty) TkSection(title: 'Not paid', count: notPaid.length, children: [for (final l in notPaid) _line(context, l, open, prep)]),
         if (rest.isNotEmpty) TkSection(title: notPaid.isEmpty ? 'Each person' : 'Everyone else', children: [for (final l in rest) _line(context, l, open, prep)]),
         if (adjustments.isNotEmpty || prep)
@@ -768,7 +768,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
                 ),
             ],
           ),
-        if (prep) Center(child: TkSmallButton(label: 'Add a bonus or deduction', semantics: 'Add a bonus or deduction', onPressed: () => unawaited(_adjust(lines)))),
+        if (prep) Center(child: TkSmallButton(label: 'Bonus or deduction', semantics: 'Bonus or deduction', onPressed: () => unawaited(_adjust(lines)))),
         if (out.isNotEmpty)
           TkSection(
             title: 'Skipped this month',
@@ -872,7 +872,7 @@ class _PayrollThisMonthState extends State<PayrollThisMonth> {
           children: [
             TkListRow(
               title: '${m.label} payroll',
-              sub: 'Not prepared yet. Payrolla works out each person’s pay, tax and pension.',
+              sub: 'Not worked out yet',
               subLines: 2,
               icon: 'b-calendar',
               square: look.violet,
@@ -960,7 +960,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
       title: '${widget.period.isEmpty ? 'This month’s' : widget.period} payroll',
       inset: 56,
       children: [
-        if (_failed) const TkListRow(title: 'You can’t see this payroll here', icon: 'b-lock', chevron: false),
+        if (_failed) const TkListRow(title: 'Not visible to you', icon: 'b-lock', chevron: false),
         if (r != null) ...[
           TkListRow(
             title: naira(r.totalNetKobo),
@@ -976,7 +976,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
           if (pay != null && pay.status != 'NOT_SCHEDULED' && pay.status != 'SCHEDULED')
             TkListRow(key: const ValueKey('payroll-card-payment'), title: pay.words, icon: 'b-cash', square: pay.tone == 'ok' ? look.lime : look.orange, titleLines: 2, chevron: false),
           if (pay == null && (got?.funding?.shortByKobo ?? 0) > 0)
-            TkListRow(title: 'Your Payrolla wallet is short by ${naira(got!.funding!.shortByKobo)}', icon: 'b-alert', square: look.orange, titleLines: 2, chevron: false),
+            TkListRow(title: 'Wallet short ${naira(got!.funding!.shortByKobo)}', icon: 'b-alert', square: look.orange, titleLines: 2, chevron: false),
           if (_said != null) TkListRow(title: _said!, icon: 'b-check', square: look.teal, titleLines: 3, chevron: false),
           if (next != null)
             Padding(

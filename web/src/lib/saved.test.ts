@@ -335,7 +335,7 @@ describe("saving after an action", () => {
     expect(customerOffer({ ...base, name: "日本" })?.name).toBe("");
     expect(customerOffer({ ...base, name: "N•••" })).toEqual({
       title: "Save this customer for next time",
-      sub: "Among your saved people, with their phone, email and address",
+      sub: "Saved with phone and address",
       name: "",
     });
     expect(customerOffer({ ...base, customerOrders: 2 })).toBeNull();

@@ -268,7 +268,7 @@ void main() {
         ),
       ],
     );
-    await t.tap(find.text('Split across the customer’s invoices'));
+    await t.tap(find.text('Split across invoices'));
     await t.pumpAndSettle();
     expect(find.textContaining('The payment is more than is due on INV-0001.'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^INV-0002 \(')), matching: find.byType(EditableText)), '8000');
@@ -334,7 +334,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'DELETE /v1/money/payers/PY1 ');
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.bySemanticsLabel('Give this customer an account number').first);
+    await t.tap(find.bySemanticsLabel('Give account number').first);
     await settle(t);
     expect(find.textContaining('Paystack (paystack/main): named for your business and the customer'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Issue the account number'));

@@ -301,7 +301,7 @@ void main() {
     await looks(t, 'payroll-run');
     await snap(t, 'payroll-run');
 
-    await t.tap(find.text('Review and approve in Payrolla'));
+    await t.tap(find.text('Approve in Payrolla'));
     await settle(t);
     expect(opened.single.toString(), 'https://app.payrolla.ng/runs/$_r1/approve');
 
@@ -319,7 +319,7 @@ void main() {
     api.routes['GET /v1/payroll/runs/$_r1'] = (_) => _run(approval: false, status: 'COMPLETED');
     await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: PayrollRunPage(auth: api.auth(), run: _r1)));
     await settle(t);
-    expect(find.text('Review and approve in Payrolla'), findsNothing);
+    expect(find.text('Approve in Payrolla'), findsNothing);
     expect(find.text('Paid'), findsWidgets);
     await t.tap(find.text('Kemi Ade'));
     await settle(t);

@@ -211,7 +211,7 @@ for (const width of [390, 360]) {
     await fits(page, width);
     await noAxe(page, "a payroll paid but one");
     await pay.getByTestId("payroll-retry").click();
-    const sheet = page.getByRole("dialog", { name: "Pay the failed ones again: November 2026 payroll" });
+    const sheet = page.getByRole("dialog", { name: "Retry failed: November 2026 payroll" });
     await expect(sheet.getByTestId("payroll-retry-note")).toContainText("Payments the bank returned are not sent again.");
     await sheet.getByTestId("payroll-code-send").click();
     await sheet.getByTestId("payroll-code").fill("000000");

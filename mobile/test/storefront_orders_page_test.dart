@@ -505,7 +505,7 @@ void main() {
     expect(find.text('No rider has it yet.'), findsNothing);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
     await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), also: (req) async => off(req));
-    expect(find.text('Deliveries need text messages, which are not set up on this Taskiem yet.'), findsOneWidget);
+    expect(find.text('Text messages not set up'), findsOneWidget);
   });
 
   testWidgets('turning on refused: the words stay in the card after the page reads again', (t) async {
@@ -560,7 +560,7 @@ void main() {
     await t.fling(find.byType(Scrollable).last, const Offset(0, 400), 1000);
     await settle(t);
     expect(find.text('Try again.'), findsNothing);
-    expect(find.text('This Taskiem does not take storefront orders yet.'), findsOneWidget);
+    expect(find.text('No storefront orders'), findsOneWidget);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'received'));
     expect(t.widget<TkListRow>(find.byType(TkListRow).last).waiting, isTrue);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'refund_due'));
@@ -653,7 +653,7 @@ void main() {
       (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now),
       also: (req) async => req.url.path == '/v1/trade-orders' ? json({'orders': [{'id': 'T1'}]}) : null,
     );
-    expect(find.text('Orders from linked businesses'), findsOneWidget);
+    expect(find.text('Linked businesses’ orders'), findsOneWidget);
     expect(find.text('What is theirs alone'), findsOneWidget);
   });
 
@@ -766,7 +766,7 @@ void main() {
   testWidgets('a new customer whose name is hidden: saved with the name the server makes from theirs', (t) async {
     final r = await firstOrder(t, customer: 'N•••');
     expect(find.text('Save this customer for next time'), findsOneWidget);
-    expect(find.text('Among your saved people, with their phone, email and address'), findsOneWidget);
+    expect(find.text('Saved with phone and address'), findsOneWidget);
     await t.tap(find.text('Save this customer for next time'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/save-customer {}');

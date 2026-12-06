@@ -750,10 +750,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
         TkPageCard(
           title: 'Void $number?',
           children: [
-            _text(
-              t,
-              'A void invoice takes no new payment, and its page tells the customer why. It cannot be undone: to ask for the money again, send a new invoice.',
-            ),
+            _text(t, 'It takes no more payments. This can’t be undone.'),
             const SizedBox(height: 10),
             TkKitField(
               label: 'Reason',
@@ -844,9 +841,17 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
   Widget _payments(TkTokens t, Map<String, dynamic> x, bool canUndo) {
     final rows = paymentRows(_maps(x['payments']));
     if (rows.isEmpty) {
-      return Text(
-        'No payments yet. Payments are counted here as they come in from your payments connection, or when money received is matched to this invoice in Unmatched. Nobody marks an invoice paid without a payment.',
-        style: tkHint(t),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('No payments yet.', style: tkHint(t)),
+          const TkLearnMoreLink(
+            TkLearnMore(
+              title: 'How payments are counted',
+              paragraphs: ['Payments are counted here as they come in from your payments connection, or when money received is matched to this invoice in Unmatched. Nobody marks an invoice paid without a payment.'],
+            ),
+          ),
+        ],
       );
     }
     return Column(
@@ -923,7 +928,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Take ${naira(_int(p['amount_kobo']))} out of this invoice? Do this when it was matched to the wrong invoice. The payment and its undoing both stay in the history.',
+                              'Take ${naira(_int(p['amount_kobo']))} out? For a wrong match. Both stay in the history.',
                               style: tkText(size: 14, color: t.tintWarnText),
                             ),
                             const SizedBox(height: 8),
@@ -1058,9 +1063,12 @@ class _AmendState extends State<_Amend> {
       title: 'Amendments',
       children: [
         if (_waiting != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Notice([_text(t, _waiting!)])),
-        Text(
-          'A sent invoice is not edited: it is amended, with a reason, and each amendment shows as its own line to the customer. The total never goes below what was paid; a paid invoice whose total rises is part-paid again.',
-          style: tkHint(t),
+        Text('Each change shows the customer a new line.', style: tkHint(t)),
+        const TkLearnMoreLink(
+          TkLearnMore(
+            title: 'How amendments work',
+            paragraphs: ['A sent invoice is not edited: it is amended, with a reason, and each amendment shows as its own line to the customer. The total never goes below what was paid; a paid invoice whose total rises is part-paid again.'],
+          ),
         ),
         for (final a in done)
           Padding(
@@ -1110,7 +1118,7 @@ class _AmendState extends State<_Amend> {
           if (_kind == 'remove')
             TkKitField(
               field: false,
-              label: 'Line to take out',
+              label: 'Line to remove',
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: TkSmallButton(
@@ -1141,7 +1149,7 @@ class _AmendState extends State<_Amend> {
             if (_kind == 'add') ...[
               const SizedBox(height: 10),
               TkKitField(
-                label: 'Collected on behalf of (optional)',
+                label: 'Collected for',
                 hint: 'For money passed on to someone else, such as an exam body.',
                 child: TkTextBox(controller: _for, max: 60),
               ),
@@ -1214,10 +1222,7 @@ class _SettleQueryState extends State<_SettleQuery> {
     return TkPageCard(
       title: 'Queried by the customer',
       children: [
-        Text(
-          'Money that does not name this invoice is not counted towards it until you settle the query. Their reason is in your conversation with them below.',
-          style: tkHint(t),
-        ),
+        Text('Payments wait until it’s settled. Their reason is below.', style: tkHint(t)),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
         if (widget.auth.can('invoice.manage')) ...[
           const SizedBox(height: 10),
@@ -1236,7 +1241,7 @@ class _SettleQueryState extends State<_SettleQuery> {
             const SizedBox(height: 10),
           ],
           TkKitField(
-            label: _how == 'discount' ? 'Why' : 'What you tell them',
+            label: _how == 'discount' ? 'Why' : 'Your answer',
             hint: _how == 'discount' ? 'Shown on the invoice, and to them.' : 'Optional.',
             child: TkTextBox(controller: _note, max: 500),
           ),
@@ -1797,7 +1802,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
               ),
               const SizedBox(height: 10),
               TkKitField(
-                label: 'Note for the customer',
+                label: 'Customer note',
                 hint: 'Optional.',
                 child: TkTextBox(controller: _note, lines: 2, max: 500),
               ),
@@ -1822,7 +1827,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                     label: Text('$words. $help', style: tkText(size: 14, color: t.text)),
                     onTap: () => setState(() => _fee = v),
                   ),
-                TkSwitchRow(label: 'The customer may pay part of it', on: _part, onChanged: (v) => setState(() => _part = v)),
+                TkSwitchRow(label: 'Part payment', on: _part, onChanged: (v) => setState(() => _part = v)),
               ],
             ],
           ),
@@ -2068,18 +2073,18 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
               inset: 56,
               children: [
                 TkListRow(
-                  title: 'Customers may pay part of an invoice',
+                  title: 'Part payments',
                   icon: 'b-clock',
                   square: look.lime,
-                  trailing: TkSwitch(label: 'Customers may pay part of an invoice', on: _part, onChanged: manage ? (v) => setState(() => _part = v) : null),
+                  trailing: TkSwitch(label: 'Part payments', on: _part, onChanged: manage ? (v) => setState(() => _part = v) : null),
                   onTap: manage ? () => setState(() => _part = !_part) : null,
                 ),
                 TkListRow(
-                  title: 'Match strong suggestions automatically',
-                  sub: 'Each automatic match lists its reasons on the invoice, and can be undone there.',
+                  title: 'Auto-match',
+                  sub: 'Strong matches; undo on the invoice',
                   icon: 'b-bolt',
                   square: look.violet,
-                  trailing: TkSwitch(label: 'Match strong suggestions automatically', on: _auto, onChanged: manage ? (v) => setState(() => _auto = v) : null),
+                  trailing: TkSwitch(label: 'Auto-match', on: _auto, onChanged: manage ? (v) => setState(() => _auto = v) : null),
                   onTap: manage ? () => setState(() => _auto = !_auto) : null,
                 ),
               ],
@@ -2138,7 +2143,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
           heading('Credit terms'),
           card([
               Text(
-                'How long customers have to pay a debt you write down in chat (Ada owes 5,000). A debt is due that many days after it is recorded, and reminders go only once it is overdue. Now: ${creditTermsWords(s)}',
+                'Days to pay a debt noted in chat. Now: ${creditTermsWords(s)}',
                 style: tkHint(t),
               ),
               const SizedBox(height: 10),
@@ -2164,7 +2169,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
                 const SizedBox(height: 10),
               ],
               TkSwitchRow(
-                label: 'Also date the open debts by these terms',
+                label: 'Apply to open debts',
                 hint: 'Each from the day it was recorded. Otherwise only new debts follow them.',
                 on: _applyOpen,
                 onChanged: manage ? (v) => setState(() => _applyOpen = v) : null,
