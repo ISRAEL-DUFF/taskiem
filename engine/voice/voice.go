@@ -27,6 +27,10 @@ type Audio struct {
 	MimeType string // as the channel reported it ("audio/ogg; codecs=opus")
 	// Language is a hint (ISO 639-1); "" lets the provider detect it.
 	Language string
+	// Prompt is the words the speech service is told to expect: the
+	// business's product names and its staff's and riders' first names
+	// (docs/spec/voice.md D16), never customers'.
+	Prompt string
 }
 
 // Transcript is what was heard.

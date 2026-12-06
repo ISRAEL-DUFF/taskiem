@@ -3028,3 +3028,11 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .voice-command .voice-answer:hover:not(:disabled) { border-color: var(--brand); }
 .voice-command .voice-answer-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
 .voice-command .voice-answer-by .primary { flex: 1 1 220px; }
+/* A question answered (voice.md §27): its figure and its first line. */
+.voice-command .voice-answer-block { display: grid; gap: 4px; margin-top: 8px; }
+.voice-command .voice-answer-figure { font-size: 30px; font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.voice-command .voice-answer-block .hint { margin: 0; }
+/* Settings › Voice › Names I listen for: the names as pills. */
+.voice-names { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 16px; }
+.voice-names li { padding: 6px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.voice-names li.more { color: var(--muted); }

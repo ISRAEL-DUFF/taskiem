@@ -17,6 +17,10 @@ import {
   voiceMakeStart,
   voiceNoteOnWords,
   voiceWeekWords,
+  voiceFirstOf,
+  voicePartWords,
+  voiceSeePath,
+  voiceSeeWords,
   voiceFillPath,
   voiceMadePath,
   voiceMonthOver,
@@ -28,6 +32,7 @@ import {
   voiceUndoWords,
   type VoiceCommand,
   type VoiceList,
+  type VoiceNames,
   type VoiceSettings,
   type VoiceToday,
 } from "../lib/voice";
@@ -51,7 +56,7 @@ function VoiceRow({ c }: { c: VoiceCommand }) {
     ? [voiceAboutWords(c), fmtTime(c.said_at), c.by.name]
     : asks
       ? [c.words && `“${c.words}”`, fmtTime(c.said_at), c.by.name]
-      : [fmtTime(c.said_at), c.by.name, voiceStateWords(c), c.reason || (c.state === "nothing" ? "" : c.line)];
+      : [voicePartWords(c), fmtTime(c.said_at), c.by.name, voiceStateWords(c), c.reason || (c.state === "nothing" ? "" : c.line)];
   return (
     <Item
       to={`/voice/${c.id}`}
@@ -190,6 +195,14 @@ export function VoiceCommandPage() {
   const fromIds = (now ?? load.data)?.from_notes?.join(",") ?? "";
   const fromNotes = useLoad(() => (fromIds ? get<VoiceList>(`${VOICE_API}?ids=${fromIds}`).then((r) => r.commands) : Promise.resolve([])), [fromIds]);
   const madeFrom = useLoad(() => get<VoiceList>(`${VOICE_API}?from_note=${id}`).then((r) => r.commands).catch(() => []), [id]);
+  // Several things said in one recording (§27): each its own, listed in
+  // the order said.
+  const cur = now ?? load.data;
+  const firstId = cur && (cur.parts ?? 1) > 1 ? voiceFirstOf(cur) : "";
+  const parts = useLoad(
+    () => (firstId ? get<VoiceList>(`${VOICE_API}?parts_of=${firstId}`).then((r) => [...r.commands].sort((a, b) => (a.part ?? 1) - (b.part ?? 1))) : Promise.resolve([])),
+    [firstId],
+  );
   // Answer by voice: its own recording, sent as the answer, never as a new
   // command (§25.3).
   const answerNote = useVoiceNote(
@@ -274,11 +287,13 @@ export function VoiceCommandPage() {
               ? "Both were recorded. If one is wrong, change it where it was recorded."
               : null;
   const busy = act.busy;
+  const answer = c.state === "answered" ? c.answer : undefined;
+  const several = (c.parts ?? 1) > 1;
   return (
     <>
       {crumbs}
       <PageHeader
-        title={voiceTitle(c)}
+        title={answer ? "You asked" : voiceTitle(c)}
         description="What you said to Taskiem, and what I did with it. The recording is kept for the business's keeping time; its words stay."
       />
       <p className="hint" data-testid="voice-crumb">
@@ -350,7 +365,13 @@ export function VoiceCommandPage() {
             </ul>
           </>
         )}
-        {c.line && c.state !== "note" && (
+        {answer && (
+          <div className="voice-answer-block" data-testid="voice-answer">
+            {answer.figure && <p className="voice-answer-figure">{answer.figure}</p>}
+            {(answer.lines ?? []).length > 0 && <p className="hint">{answer.lines?.[0]}</p>}
+          </div>
+        )}
+        {c.line && c.state !== "note" && !answer && !several && (
           <>
             <h2 className="voice-heard-label">{c.state === "held" ? (c.made_id ? "Made, waiting to be sent" : "Will be made when you send") : c.state === "waiting" ? "Will be recorded when you answer" : c.state === "ready_to_pay" ? "Ready, for you to pay" : "What I did"}</h2>
             <p data-testid="voice-line-done">{c.line}</p>
@@ -430,6 +451,42 @@ export function VoiceCommandPage() {
         </div>
         {note && <p className="hint">{note}</p>}
       </section>
+      {answer && (answer.lines ?? []).length > 1 && (
+        <section aria-label="In it">
+          <h2>In it</h2>
+          <Items label="In it">
+            {(answer.lines ?? []).slice(1).map((l, i) => (
+              <Row key={i} icon="file" title={l} />
+            ))}
+          </Items>
+        </section>
+      )}
+      {answer && (
+        <>
+          <p>
+            <Link className="button primary" to={voiceSeePath(answer.see)} data-testid="voice-see">
+              {voiceSeeWords(answer.see)}
+            </Link>
+          </p>
+          <p className="hint">Only shown: nothing is recorded when you ask.</p>
+        </>
+      )}
+      {several && (parts.data ?? []).length > 0 && (
+        <section aria-label="In this voice note" data-testid="voice-parts">
+          <h2>{`${c.parts} things in this voice note`}</h2>
+          <Items label="In this voice note">
+            {(parts.data ?? []).map((p) => {
+              const icon = p.state === "recorded" ? "check" : toSort(p) ? "inbox" : "mic";
+              const title = p.line || (p.words ? `“${p.words}”` : "Being read");
+              return p.id === c.id ? (
+                <Row key={p.id} icon={icon} title={title} sub={<span className="sub">{`This one · ${voiceStateWords(p)}`}</span>} />
+              ) : (
+                <Item key={p.id} to={`/voice/${p.id}`} icon={icon} title={title} sub={[voicePartWords(p), voiceStateWords(p)].join(" · ")} />
+              );
+            })}
+          </Items>
+        </section>
+      )}
       {c.has_recording && (
         <Items label="The recording">
           <Row icon="trash" title="Delete the recording" sub={<span className="sub">Its words stay</span>}>
@@ -744,6 +801,12 @@ export function VoiceSettingsPage() {
               </Row>
             </Items>
           </section>
+          <section aria-label="Hearing">
+            <h2>Hearing</h2>
+            <Items label="Hearing">
+              <Item to="/settings/voice/names" icon="members" title="Names I listen for" sub="Your products and your team's first names, so I hear them right" testid="voice-names" />
+            </Items>
+          </section>
           <section aria-label="Recordings">
             <h2>Recordings</h2>
             <Items label="Recordings">
@@ -857,6 +920,53 @@ export function VoiceAbout() {
             <VoiceRow key={c.id} c={c} />
           ))}
         </Items>
+      )}
+    </>
+  );
+}
+
+/** Settings › Voice › Names I listen for (D16, §27): the names sent with
+ * each recording so the speech service hears them right. Customers' and
+ * suppliers' names are never sent. */
+export function VoiceNamesPage() {
+  const load = useLoad(() => get<VoiceNames>("/v1/voice/names"), []);
+  const n = load.data;
+  const chips = (names: string[], count: number) => (
+    <ul className="voice-names">
+      {names.map((x) => (
+        <li key={x}>{x}</li>
+      ))}
+      {count > names.length && <li className="more">+{count - names.length}</li>}
+    </ul>
+  );
+  return (
+    <>
+      <p className="crumbs">
+        <Link to="/settings/voice" aria-label="Back to Voice settings">
+          Voice
+        </Link>
+      </p>
+      <PageHeader title="Names I listen for" description="Sent with each recording, so your products and your team are heard right." />
+      <ErrorBox error={load.error} />
+      {!n && !load.error && <Skeleton rows={3} />}
+      {n && (
+        <>
+          <section aria-label="Your products" data-testid="voice-names-products">
+            <h2>{`Your products · ${n.products_count}`}</h2>
+            {n.products_count === 0 ? <p className="hint">No products yet.</p> : chips(n.products, n.products_count)}
+          </section>
+          <section aria-label="Staff and riders" data-testid="voice-names-people">
+            <h2>{`Staff and riders, first names only · ${n.people_count}`}</h2>
+            {n.people_count === 0 ? <p className="hint">Nobody yet.</p> : chips(n.people, n.people_count)}
+          </section>
+          <section aria-label="What is not sent">
+            <h2>What is not sent</h2>
+            <Items label="What is not sent">
+              <Row icon="lock" title="Never sent" sub={<span className="sub">Customers' and suppliers' names: they are matched here, after the words come back</span>} />
+              <Row icon="money" title="Numbers" sub={<span className="sub">Said in words, written as figures: “forty-five thousand” is ₦45,000</span>} />
+            </Items>
+          </section>
+        </>
       )}
     </>
   );

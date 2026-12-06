@@ -73,7 +73,16 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final n in _shown)
+        for (final n in _shown) ...[
+          // The first of several things said in one voice note (§27).
+          if (n.command.parts > 1 && n.command.partOf == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('From one voice note', style: tkText(size: 12.5, weight: 500, color: t.muted)),
+              ),
+            ),
           Semantics(
             liveRegion: true,
             container: true,
@@ -116,6 +125,7 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
               ),
             ),
           ),
+        ],
         if (reading > 0 || waiting > 0)
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 4),

@@ -228,6 +228,11 @@ var chatIntents = map[string]chatIntent{
 		Asked: true, Not: []string{"sold", "sell", "sale", "spent", "spend", "owe", "owes", "owing", "made", "paid", "pay", "price", "cost", "costs",
 			"missing", "spoilt", "booking", "bookings", "order", "orders", "deliveries", "customers", "today", "this week"},
 		Needs: []string{"item"}},
+	// Today's money, asked (§27): "how much came in today?", "what did we
+	// make today?".
+	"sales.today": {Words: []string{"came in today", "come in today", "made today", "make today", "today's sales", "todays sales",
+		"sales today", "sales for today", "money today", "sold today"}, Asked: true, Weight: 2,
+		Not: []string{"how many", "spent", "spend", "owe", "owes"}},
 	"riders.give": {Words: []string{"give", "send", "assign", "hand", "dispatch", "pass"}, Weight: 2, Ref: "ref", Needs: []string{"ref"},
 		Not: []string{"back"}, NoMoney: true},
 	"riders.back": {Words: []string{"release", "take back", "take it back", "collect it back", "unassign", "back"}, Weight: 2, Ref: "ref",

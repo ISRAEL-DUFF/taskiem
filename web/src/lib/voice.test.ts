@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, type VoiceCommand } from "./voice";
+import { toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
 import { VoiceQueue, refusedForGood } from "./voiceQueue";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
@@ -66,6 +66,17 @@ describe("voice words", () => {
     expect(voiceMadePath(cmd({ made_kind: "sale", made_id: "s1" }))).toBe("/storefront/stock");
     expect(voiceMadePath(cmd({ state: "ready_to_pay", made_kind: "payment", made_id: "p1" }))).toBe("/payments/p1");
     expect(voiceMadePath(cmd())).toBeNull();
+  });
+  it("says several things in one, and where an answer is from (§27)", () => {
+    expect(voicePartWords({ part: 2, parts: 3 })).toBe("2 of 3");
+    expect(voicePartWords({ part: 1, parts: 1 })).toBe("");
+    expect(voicePartWords({})).toBe("");
+    expect(voiceFirstOf({ id: "b", part_of: "a" })).toBe("a");
+    expect(voiceFirstOf({ id: "a" })).toBe("a");
+    expect(voiceSeePath("money")).toBe("/money");
+    expect(voiceSeePath("bills")).toBe("/bills");
+    expect(voiceSeeWords("owing")).toBe("See who owes you");
+    expect(voiceSeeWords(undefined)).toBe("See it");
   });
 });
 

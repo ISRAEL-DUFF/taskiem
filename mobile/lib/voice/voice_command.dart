@@ -41,6 +41,7 @@ String voiceTitle(VoiceCommand c) {
     'held' => 'Message to check',
     'ready_to_pay' => 'Ready to pay',
     'waiting' => 'Waiting for your tap',
+    'answered' when c.answer != null => 'You asked',
     _ => voiceStateWords(c),
   };
 }
@@ -135,6 +136,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   List<VoiceCommand> _fromNotes = const [];
   List<VoiceCommand> _made = const [];
 
+  // The things said in the same voice note, this one among them (§27).
+  List<VoiceCommand> _parts = const [];
+
   @override
   void initState() {
     super.initState();
@@ -155,12 +159,14 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     try {
       final from = c.fromNotes.isEmpty ? const <VoiceCommand>[] : await _list({'ids': c.fromNotes.join(',')});
       final made = c.state == 'note' || c.state == 'nothing' ? await _list({'from_note': c.id}) : const <VoiceCommand>[];
+      final parts = c.parts > 1 ? await _list({'parts_of': c.recordingId}) : const <VoiceCommand>[];
       if (!mounted) return;
       // Kept in the order the answer gave them.
       final order = {for (final (i, id) in c.fromNotes.indexed) id: i};
       setState(() {
         _fromNotes = [...from]..sort((a, b) => (order[a.id] ?? 0).compareTo(order[b.id] ?? 0));
         _made = made;
+        _parts = [...parts]..sort((a, b) => a.part.compareTo(b.part));
       });
     } on Object {
       // Not shown: the page is whole without them.
@@ -298,6 +304,45 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
+  }
+
+  /// A question answered (§27, drawing 5): the figure, what is in it, and
+  /// the page it is from. Nothing was recorded.
+  List<Widget> _answer(VoiceCommand c) {
+    final t = TkTheme.tokens(context);
+    final a = c.answer!;
+    final open = widget.onOpenPath;
+    final see = voiceSeePath(a.see);
+    final lines = a.lines.where((l) => a.figure.isEmpty || l != a.lines.first || !l.contains(a.figure)).toList();
+    return [
+      if (a.figure.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(a.figure, style: tkFigure(context)),
+              if (a.lines.isNotEmpty && a.lines.first.contains(a.figure)) ...[
+                const SizedBox(height: 3),
+                Text(a.lines.first, style: tkText(size: 14, color: t.muted, lineHeight: 1.35)),
+              ],
+            ],
+          ),
+        ),
+      ],
+      if (lines.isNotEmpty)
+        TkSection(
+          title: a.figure.isEmpty ? 'The answer' : 'In it',
+          inset: 56,
+          children: [for (final l in lines) TkListRow(title: l, titleLines: 3, icon: 'b-list', chevron: false)],
+        ),
+      if (see != null && open != null) ...[const SizedBox(height: 20), TkCta(label: voiceSeeWords(a.see), onTap: () => open(see))],
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+        child: Text('Only shown: nothing is recorded when you ask.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+      ),
+    ];
   }
 
   /// A question's page (§25.3, drawing 4): what was said, the question,
@@ -459,7 +504,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                 if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar', chevron: false),
               ],
             )
-          else if (c.line.isNotEmpty)
+          else if (c.line.isNotEmpty && !(c.state == 'answered' && c.answer != null) && _parts.length < 2)
             TkSection(
               title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
               inset: 56,
@@ -473,6 +518,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                 ),
               ],
             ),
+          if (c.state == 'answered' && c.answer != null) ..._answer(c),
           if (_fromNotes.isNotEmpty)
             TkSection(
               title: 'From your notes',
@@ -501,6 +547,22 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
               ),
             ),
         ],
+        if (_parts.length > 1)
+          TkSection(
+            title: '${_parts.length} things in this voice note',
+            inset: 56,
+            children: [
+              for (final p in _parts)
+                TkListRow(
+                  title: voicePartTitle(p),
+                  titleLines: 2,
+                  sub: [if (p.id == c.id) 'This one', voiceStateWords(p)].join(' · '),
+                  icon: voicePartIcon(p),
+                  chevron: false,
+                  onTap: p.id == c.id ? null : () => unawaited(_open(p)),
+                ),
+            ],
+          ),
         if (c.state == 'note' || c.state == 'nothing')
           TkSection(
             title: 'Do something with it',
@@ -535,6 +597,46 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     );
   }
 }
+
+/// One of the things in a voice note, as its row: what it came to, or
+/// what it asks.
+String voicePartTitle(VoiceCommand p) {
+  if (p.answerable && p.question.isNotEmpty) return p.question;
+  if (p.line.isNotEmpty) return p.line;
+  return p.words.isNotEmpty ? '“${p.words}”' : 'Being read';
+}
+
+String voicePartIcon(VoiceCommand p) => switch (p.state) {
+  'unsorted' || 'waiting' => 'b-query',
+  'note' || 'nothing' => 'b-note',
+  'undone' => 'b-refund',
+  'held' => 'b-send',
+  _ => p.reading ? 'b-clock' : 'b-check',
+};
+
+/// The page a question's answer is from, on the phone.
+String? voiceSeePath(String see) => switch (see) {
+  'money' => '/money',
+  'invoices' || 'owing' => '/invoices',
+  'stock' => '/stock',
+  'orders' => '/orders',
+  'bookings' => '/bookings',
+  'riders' => '/riders',
+  'bills' => '/bills',
+  _ => null,
+};
+
+String voiceSeeWords(String see) => switch (see) {
+  'money' => 'See today’s money',
+  'invoices' => 'See your invoices',
+  'owing' => 'See who owes you',
+  'stock' => 'See your stock',
+  'orders' => 'See your orders',
+  'bookings' => 'See your bookings',
+  'riders' => 'See your riders',
+  'bills' => 'See your bills',
+  _ => 'See more',
+};
 
 /// The words a note is made into something with (§25.2), to be put as
 /// they should be read: "Ada Obi owes ", "Task: …", "Remind me to …".

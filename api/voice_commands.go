@@ -148,6 +148,7 @@ func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands/{id}/answer", s.voiceAnswer)
 	r.Post("/voice/commands/{id}/make", s.voiceMakeFromNote)
 	r.Get("/voice/today", s.voiceToday)
+	r.Get("/voice/names", s.voiceNames)
 	r.Delete("/voice/commands/{id}", s.voiceDeleteNote)
 	r.Post("/voice/commands/send", s.voiceSendAll)
 	r.Get("/voice/settings", s.voiceSettingsGet)
@@ -188,6 +189,14 @@ type VoiceCommand struct {
 	// answered from (§25.2); FromNote: a record made from a note.
 	FromNotes []uuid.UUID `json:"from_notes,omitempty"`
 	FromNote  *uuid.UUID  `json:"from_note,omitempty"`
+	// Several things said in one recording (§27): this is Part of Parts,
+	// PartOf the recording's own command (the first), when it is not it.
+	Part   int        `json:"part"`
+	Parts  int        `json:"parts"`
+	PartOf *uuid.UUID `json:"part_of,omitempty"`
+	// Answer: a question's answer, its figure and page (§27).
+	Answer    *VoiceAnswer   `json:"answer,omitempty"`
+	answerRaw map[string]any `json:"-"`
 }
 
 type voiceBy struct {
@@ -401,8 +410,10 @@ type voiceHeldAudio struct {
 }
 
 const voiceCols = `v.id, v.said_at, v.state, v.words, v.line, v.reason, v.said_where, coalesce(v.action, ''), v.seconds,
-	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at, v.about_on,
-	coalesce(v.ask, ''), coalesce(v.question, ''), v.choices, v.from_notes, v.from_note`
+	v.user_id, coalesce(u.name, ''),
+	(v.audio_path IS NOT NULL OR v.part_of IS NOT NULL AND EXISTS (SELECT 1 FROM voice_commands f WHERE f.id = v.part_of AND f.audio_path IS NOT NULL)), v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at, v.about_on,
+	coalesce(v.ask, ''), coalesce(v.question, ''), v.choices, v.from_notes, v.from_note,
+	v.part, v.parts, v.part_of, v.answer`
 
 // scanVoice reads a command's row; its words are opened after
 // (openVoice), once the rows are closed.
@@ -412,13 +423,16 @@ func scanVoice(row pgx.Row) (VoiceCommand, map[string]any, error) {
 	var about *time.Time
 	err := row.Scan(&v.ID, &v.SaidAt, &v.State, &words, &v.Line, &v.Reason, &v.Where, &v.Action, &v.Seconds,
 		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt, &about,
-		&v.Ask, &v.Question, &v.Choices, &v.FromNotes, &v.FromNote)
+		&v.Ask, &v.Question, &v.Choices, &v.FromNotes, &v.FromNote, &v.Part, &v.Parts, &v.PartOf, &v.answerRaw)
 	v.AboutOn = voiceAboutDay(about)
 	return v, words, err
 }
 
 // openVoice opens a command's sealed words.
 func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *VoiceCommand, words map[string]any) error {
+	if err := s.openAnswer(ctx, tx, tenant, v); err != nil {
+		return err
+	}
 	if words == nil {
 		return nil
 	}
@@ -563,6 +577,14 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		case q.Get("tab") == "notes":
 			where += ` AND v.state = 'note'`
 		}
+		if x := q.Get("parts_of"); x != "" {
+			id, err := uuid.Parse(x)
+			if err != nil {
+				return fmt.Errorf("%w: parts_of is a command's UUID", errBadRequest)
+			}
+			args = append(args, id)
+			where += ` AND (v.id = ` + n() + ` OR v.part_of = ` + n() + `)`
+		}
 		if x := q.Get("from_note"); x != "" {
 			id, err := uuid.Parse(x)
 			if err != nil {
@@ -652,7 +674,8 @@ func (s *Server) voiceRecording(w http.ResponseWriter, r *http.Request) {
 	err = s.tx(r, func(tx pgx.Tx) error {
 		where, args := voiceHearing(p)
 		args = append(args, id)
-		return tx.QueryRow(r.Context(), `SELECT v.audio_path FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args)), args...).Scan(&path)
+		return tx.QueryRow(r.Context(), `SELECT coalesce(v.audio_path, (SELECT f.audio_path FROM voice_commands f WHERE f.id = v.part_of))
+			FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args)), args...).Scan(&path)
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -690,7 +713,13 @@ func (s *Server) voiceForgetRecording(w http.ResponseWriter, r *http.Request) {
 			who = ` AND user_id = $3`
 			args = append(args, p.UserID)
 		}
-		if err := tx.QueryRow(r.Context(), `SELECT audio_path FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who+` FOR UPDATE`, args...).Scan(&path); err != nil {
+		// A part's recording is its first's: the one recording, deleted for
+		// all of them.
+		if err := tx.QueryRow(r.Context(), `SELECT coalesce(part_of, id) FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who, args...).Scan(&id); err != nil {
+			return err
+		}
+		args[1] = id
+		if err := tx.QueryRow(r.Context(), `SELECT audio_path FROM voice_commands WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, args[:2]...).Scan(&path); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_path = NULL, audio_until = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, p.TenantID, id); err != nil {
@@ -909,7 +938,7 @@ func (s *Server) voiceSettingsGet(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out.LearntKobo = voiceLearnt(r.Context(), tx, p.TenantID)
-		return tx.QueryRow(r.Context(), `SELECT coalesce(sum(seconds), 0), count(*), count(DISTINCT user_id) FROM voice_commands
+		return tx.QueryRow(r.Context(), `SELECT coalesce(sum(seconds), 0), count(*) FILTER (WHERE part_of IS NULL), count(DISTINCT user_id) FROM voice_commands
 			WHERE tenant_id = $1 AND received_at >= date_trunc('month', now())`, p.TenantID).Scan(&out.Month.Seconds, &out.Month.Commands, &out.Month.People)
 	})
 	if err != nil {
@@ -986,6 +1015,8 @@ type voiceJob struct {
 	// answered: read again with the answer to its question (§25.3); a
 	// record made at once is not asked about again, unless a big figure.
 	answered bool
+	// part of parts: one of several things said in one recording (§27).
+	part, parts int
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -1068,6 +1099,8 @@ type voiceEnd struct {
 	q voiceQuestion
 	// fromNotes: the notes a question was answered from (§25.2).
 	fromNotes []uuid.UUID
+	// answer: a question's answer, kept for its page (§27).
+	answer *VoiceAnswer
 }
 
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
@@ -1106,6 +1139,9 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return err
 		}
 		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
+			return err
+		}
+		if err := s.voiceAnswerTx(ctx, tx, j.tenant, j.id, e.answer); err != nil {
 			return err
 		}
 		// The command's own conversation is done with: a Send reads the
@@ -1166,7 +1202,7 @@ func (s *Server) voiceTranscribe(ctx context.Context, tenant, user uuid.UUID, da
 	if s.Voice == nil || s.Voice.Provider == nil {
 		return "", "Voice isn't set up here yet: play it and fill it in"
 	}
-	audio := voice.Audio{Data: data, MimeType: mime}
+	audio := voice.Audio{Data: data, MimeType: mime, Prompt: s.voicePrompt(ctx, tenant, user)}
 	// The person's language in their Taskiem chat, as a hint.
 	if info, ok := lang.Lookup(s.chooseLang(ctx, tenant, webAddr(user), "").Tag); ok {
 		audio.Language = info.Speech
@@ -1195,8 +1231,25 @@ var voicePaymentLink = regexp.MustCompile(`/payments/([0-9a-f]{8}-[0-9a-f]{4}-[0
 // ones, and keeps what it came to.
 func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	s.chatHooks()
-	// The words kept are the ones read (put right by hand, or heard).
+	// Several things said at once (§27): each read as one of its own, in
+	// the order said. Only as first heard: put right by hand or answered,
+	// a thing is read as it is.
+	if j.parts == 0 && j.by == uuid.Nil && !j.answered && !voiceNoteLead.MatchString(j.words) {
+		if segs := s.voiceSplit(ctx, j); len(segs) > 1 {
+			jobs, err := s.voiceMakeParts(ctx, j, segs)
+			if err == nil {
+				for _, pj := range jobs {
+					s.voiceReadWords(ctx, pj)
+				}
+				return
+			}
+			s.Logger.Warn("voice: keeping the things said", "err", err)
+		}
+	}
+	// The words kept are the ones read (put right by hand, or heard); the
+	// numbers said in words are read as figures (§9.1).
 	end := voiceEnd{words: j.words}
+	j.words = understanding.SpokenNumbers(j.words)
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
 	var madeKind string
@@ -1226,7 +1279,24 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		s.voiceFinish(ctx, j, s.voiceFromNotes(ctx, j, end))
 		return
 	}
-	c, err := say(j.words)
+	// Asked about what they may not see: told so, never the figure (§10).
+	if kind == "" {
+		if vc, ok := s.voiceChatOf(ctx, j.tenant, j.user, ch, addr, j.words); ok {
+			if no := s.voiceNotYours(ctx, vc, j.words); no != "" {
+				end.state, end.line = "answered", no
+				s.voiceFinish(ctx, j, end)
+				return
+			}
+		}
+	}
+	// A question whose page has words of its own ("how did we do today")
+	// is asked in them, so another reading ("how much <item>?") does not
+	// take it (§27).
+	asked := j.words
+	if kind == "read" && rd.ok && rd.a.Opens == opensShow && rd.a.Shortcut != "" && len(rd.a.Fields) == 0 {
+		asked = rd.a.Shortcut
+	}
+	c, err := say(asked)
 	end.lang = c.lang.Tag
 	if err != nil {
 		s.Logger.Warn("voice: reading a command", "err", err)
@@ -1354,28 +1424,41 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if madeID != nil && end.madeID == nil && (end.state == "recorded" || end.state == "sent") {
 		end.madeKind, end.madeID = madeKind, madeID
 	}
+	if end.state == "answered" && kind == "read" {
+		end.answer = voiceAnswerFrom(action, said)
+	}
 	end.q = s.voiceAskFor(ctx, j, end, rd)
 	s.voiceFinish(ctx, j, end)
+}
+
+// voiceChatOf is the person's chat in the business, as the reader asks it
+// what words say (nothing is said to anyone).
+func (s *Server) voiceChatOf(ctx context.Context, tenant, user uuid.UUID, ch chatChannel, addr, words string) (*chat, bool) {
+	p, err := s.principalOf(ctx, tenant, user)
+	if err != nil {
+		return nil, false
+	}
+	tenants, err := s.tenantsOf(ctx, user)
+	if err != nil {
+		return nil, false
+	}
+	i := slices.IndexFunc(tenants, func(t tenantRef) bool { return t.ID == tenant })
+	if i < 0 {
+		return nil, false
+	}
+	c := &chat{ch: ch, addr: addr, p: p, tenant: tenants[i], tenants: tenants, in: whatsapp.Inbound{Type: "text", Text: words}}
+	c.lang = s.chooseLang(ctx, tenant, addr, words)
+	return c, true
 }
 
 // voiceKind reads what the words say before anything is done: at_once,
 // held, pay, waiting (a change that waits for a tap), read, or "" (no
 // action read); the action, and its amount in kobo when it has one.
 func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr string) (string, string, int64, voiceReading) {
-	p, err := s.principalOf(ctx, j.tenant, j.user)
-	if err != nil {
+	c, ok := s.voiceChatOf(ctx, j.tenant, j.user, ch, addr, j.words)
+	if !ok {
 		return "", "", 0, voiceReading{}
 	}
-	tenants, err := s.tenantsOf(ctx, j.user)
-	if err != nil {
-		return "", "", 0, voiceReading{}
-	}
-	i := slices.IndexFunc(tenants, func(t tenantRef) bool { return t.ID == j.tenant })
-	if i < 0 {
-		return "", "", 0, voiceReading{}
-	}
-	c := &chat{ch: ch, addr: addr, p: p, tenant: tenants[i], tenants: tenants, in: whatsapp.Inbound{Type: "text", Text: j.words}}
-	c.lang = s.chooseLang(ctx, j.tenant, addr, j.words)
 	actions := s.chatActionsFor(ctx, c)
 	plain := understanding.Read(j.words, understanding.Options{})
 	said := engineSaid(plain, actions)

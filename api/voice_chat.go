@@ -310,6 +310,15 @@ func (s *Server) voiceLoad(ctx context.Context, tenant, id uuid.UUID) (VoiceComm
 // voiceChatWords is what a command came to, as a chat message: its words,
 // its buttons, and whether it asks something a reply answers.
 func (s *Server) voiceChatWords(v VoiceCommand) (string, []whatsapp.Button, bool) {
+	text, buttons, asks := s.voiceChatWordsOf(v)
+	// One of several things said in one voice note (§27): which.
+	if v.Parts > 1 {
+		text = fmt.Sprintf("%d of %d: %s", v.Part, v.Parts, text)
+	}
+	return text, buttons, asks
+}
+
+func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bool) {
 	id := v.ID.String()
 	b := func(what, title string) whatsapp.Button {
 		return whatsapp.Button{ID: voiceButtonPrefix + what + ":" + id, Title: voiceClip(title, 20)}

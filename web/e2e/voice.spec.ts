@@ -265,3 +265,62 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await page.goto("/settings/voice");
   await expect(page.getByTestId("voice-bring-back").getByLabel("Bring notes back on their day")).toBeChecked();
 });
+
+// Voice V2 (docs/spec/voice.md §27): several things said in one recording,
+// a question answered with its page, and the names listened for.
+test("V2: several things in one, a question answered, the names", async ({ page }) => {
+  await signUp(page, `Ada Kitchen ${letters()}`);
+  const first = "0192e2e0-0000-7000-8000-0000000a2a01";
+  const second = "0192e2e0-0000-7000-8000-0000000a2a02";
+  const asked = "0192e2e0-0000-7000-8000-0000000a2a03";
+  const read = new Map<string, Record<string, unknown>>([
+    [first, command({ id: first, part: 1, parts: 2, words: "sold 2 rice and 1 beans 6500 cash", line: "Sale recorded: 2 Rice, 1 Beans, ₦6,500 cash", made_kind: "sale", made_id: "0192e2e0-0000-7000-8000-0000000b2b01", can_undo: true, has_recording: true })],
+    [second, command({ id: second, part: 2, parts: 2, part_of: first, words: "spent 12k on diesel", line: "Recorded ₦12,000 spent on diesel", made_kind: "money", made_id: "0192e2e0-0000-7000-8000-0000000b2b02", can_undo: true, has_recording: true })],
+    [asked, command({ id: asked, state: "answered", words: "how much came in today?", line: "Sales today: ₦48,500", action: "sales.today", answer: { figure: "₦48,500", see: "money", lines: ["Sales today: ₦48,500", "12 sales · 9 cash, 3 transfer", "Biggest: Rice, ₦25,000"] } })],
+  ]);
+  await page.route("**/v1/voice/commands**", async (route) => {
+    const url = new URL(route.request().url());
+    const ids = url.searchParams.get("ids");
+    const partsOf = url.searchParams.get("parts_of");
+    const list = ids ? ids.split(",").map((i) => read.get(i)).filter(Boolean) : partsOf ? [read.get(second), read.get(first)] : [...read.values()];
+    return route.fulfill({ json: { commands: list, to_sort: 0 } });
+  });
+  await page.route("**/v1/voice/names", (route) =>
+    route.fulfill({ json: { products: ["Rice", "Beans", "Jollof rice", "Plantain"], products_count: 64, people: ["Musa", "Bola"], people_count: 2 } }),
+  );
+
+  // Everything: each thing its own row, "1 of 2".
+  await page.goto("/voice");
+  await page.getByRole("group", { name: "Which voice notes" }).getByRole("button", { name: "Everything" }).click();
+  await expect(page.getByTestId("voice-row").filter({ hasText: "diesel" })).toContainText("2 of 2");
+
+  // One of them: the things in its voice note, this one marked.
+  await page.goto(`/voice/${first}`);
+  await expect(page.getByTestId("voice-parts")).toContainText("2 things in this voice note");
+  await expect(page.getByTestId("voice-parts")).toContainText("This one · Recorded");
+  await expect(page.getByTestId("voice-parts").getByRole("link")).toContainText("Recorded ₦12,000 spent on diesel");
+  await expect(page.getByTestId("voice-line-done")).toHaveCount(0);
+  await axeBoth(page, "several things in one");
+  await narrow(page, "several things in one");
+
+  // A question: its figure, what is in it, and its page.
+  await page.goto(`/voice/${asked}`);
+  await expect(page.getByRole("heading", { name: "You asked" })).toBeVisible();
+  await expect(page.getByTestId("voice-answer")).toContainText("₦48,500");
+  await expect(page.getByRole("list", { name: "In it" })).toContainText("Biggest: Rice, ₦25,000");
+  await expect(page.getByTestId("voice-see")).toHaveText("See your money");
+  await axeBoth(page, "a question answered");
+  await narrow(page, "a question answered");
+  await page.getByTestId("voice-see").click();
+  await expect(page).toHaveURL(/\/money$/);
+
+  // Settings › Voice › Names I listen for.
+  await page.goto("/settings/voice");
+  await page.getByTestId("voice-names").click();
+  await expect(page.getByRole("heading", { name: "Names I listen for" })).toBeVisible();
+  await expect(page.getByTestId("voice-names-products")).toContainText("Your products · 64");
+  await expect(page.getByTestId("voice-names-products")).toContainText("+60");
+  await expect(page.getByTestId("voice-names-people")).toContainText("Musa");
+  await axeBoth(page, "names I listen for");
+  await narrow(page, "names I listen for");
+});

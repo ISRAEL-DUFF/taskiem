@@ -21,6 +21,7 @@ import '../kit/page.dart';
 import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 
 const voiceSettingsApi = '/v1/voice/settings';
@@ -162,6 +163,18 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             ],
           ),
           TkSection(
+            title: 'Hearing',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Names I listen for',
+                sub: 'Your products, and staff’s and riders’ first names',
+                icon: 'b-person',
+                onTap: () => unawaited(tkPush<void>(context, VoiceNamesPage(auth: widget.auth))),
+              ),
+            ],
+          ),
+          TkSection(
             title: 'Recordings',
             inset: 56,
             children: [
@@ -255,4 +268,122 @@ class _AmountSheetState extends State<_AmountSheet> {
       ),
     ],
   );
+}
+
+/// Names I listen for (docs/spec/voice.md D16, §27; drawing 7): the names
+/// sent with each recording so the speech service hears them right, and
+/// what is never sent.
+class VoiceNamesPage extends StatefulWidget {
+  const VoiceNamesPage({super.key, required this.auth});
+  final Auth auth;
+
+  @override
+  State<VoiceNamesPage> createState() => _VoiceNamesPageState();
+}
+
+class _VoiceNamesPageState extends State<VoiceNamesPage> {
+  Map<String, dynamic>? _n;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.auth.transport.send('GET', '/v1/voice/names');
+      if (mounted && res is Map) setState(() => _n = res.cast<String, dynamic>());
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = errorWords(e));
+    }
+  }
+
+  Widget _names(List<String> names, int count) {
+    final more = count - names.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+      child: Wrap(
+        spacing: 7,
+        runSpacing: 7,
+        children: [
+          for (final n in names) _NameChip(n),
+          if (more > 0) _NameChip('+$more'),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _n;
+    List<String> list(String k) => [for (final x in (n?[k] as List? ?? const [])) if (x is String) x];
+    final products = list('products');
+    final people = list('people');
+    return TkPageScreen(
+      title: 'Names I listen for',
+      backLabel: 'Back to voice',
+      description: 'Sent with each recording so I hear them right. Customers\' and suppliers\' names never leave Taskiem.',
+      children: [
+        if (_error != null) TkSection(empty: _error!, children: const []),
+        if (n == null && _error == null) const TkSection(empty: 'Loading…', children: []),
+        if (n != null) ...[
+          TkSection(
+            title: 'Your products · ${_int(n['products_count'])}',
+            empty: 'No products yet',
+            children: [if (products.isNotEmpty) _names(products, _int(n['products_count']))],
+          ),
+          TkSection(
+            title: 'Staff and riders, first names only · ${_int(n['people_count'])}',
+            empty: 'Nobody yet',
+            children: [if (people.isNotEmpty) _names(people, _int(n['people_count']))],
+          ),
+          const TkSection(
+            title: 'Never sent',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Customers’ and suppliers’ names',
+                sub: 'Matched here, after the words come back, one letter off as when you type',
+                subLines: 2,
+                icon: 'b-lock',
+                chevron: false,
+              ),
+            ],
+          ),
+          const TkSection(
+            title: 'Numbers',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Said as you say them',
+                sub: '“forty-five thousand”, “five k”, “one point two million”, “double five”',
+                subLines: 2,
+                icon: 'b-hash',
+                chevron: false,
+              ),
+              TkListRow(title: 'Account numbers are never guessed', sub: 'Nine or eleven digits heard: I ask', icon: 'b-gauge', chevron: false),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A name sent, as a grey pill.
+class _NameChip extends StatelessWidget {
+  const _NameChip(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
+      child: Text(name, style: tkText(size: 14, color: t.text)),
+    );
+  }
 }

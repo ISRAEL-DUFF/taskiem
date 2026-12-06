@@ -33,6 +33,78 @@ export interface VoiceCommand {
   from_notes?: string[];
   /** The note this was made from (Make it into something). */
   from_note?: string;
+  /** Several things said in one recording (§27): this is the part'th of
+   * parts; a later part names the recording's own command. */
+  part?: number;
+  parts?: number;
+  part_of?: string;
+  /** A question's answer (§27): its figure, its lines and its page. */
+  answer?: VoiceAnswer;
+}
+
+export interface VoiceAnswer {
+  figure?: string;
+  lines?: string[];
+  see?: "money" | "stock" | "orders" | "owing" | "bookings" | "riders" | "bills" | "invoices";
+}
+
+/** The names sent with each recording (D16, §27). */
+export interface VoiceNames {
+  products: string[];
+  products_count: number;
+  people: string[];
+  people_count: number;
+}
+
+/** The command a recording is kept on: the first of its things. */
+export const voiceFirstOf = (c: Pick<VoiceCommand, "id" | "part_of">) => c.part_of ?? c.id;
+
+/** "2 of 3", for one of several things said at once; "" for one. */
+export const voicePartWords = (c: Pick<VoiceCommand, "part" | "parts">) => ((c.parts ?? 1) > 1 ? `${c.part ?? 1} of ${c.parts}` : "");
+
+/** The page an answer is from. */
+export function voiceSeePath(see: VoiceAnswer["see"]): string {
+  switch (see) {
+    case "money":
+      return "/money";
+    case "invoices":
+    case "owing":
+      return "/invoices";
+    case "stock":
+      return "/storefront/stock";
+    case "orders":
+      return "/storefront/orders";
+    case "bookings":
+      return "/storefront/bookings";
+    case "riders":
+      return "/storefront/riders";
+    case "bills":
+      return "/bills";
+  }
+  return "/home";
+}
+
+/** The button to that page, in words. */
+export function voiceSeeWords(see: VoiceAnswer["see"]): string {
+  switch (see) {
+    case "money":
+      return "See your money";
+    case "invoices":
+      return "See your invoices";
+    case "owing":
+      return "See who owes you";
+    case "stock":
+      return "See your stock";
+    case "orders":
+      return "See your orders";
+    case "bookings":
+      return "See your bookings";
+    case "riders":
+      return "See your riders";
+    case "bills":
+      return "See your bills";
+  }
+  return "See it";
 }
 
 export interface VoiceLink {

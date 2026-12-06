@@ -44,7 +44,8 @@ func (s *Server) voiceAllowance(r *http.Request, seconds int) (voiceSettings, st
 		if set, err = voiceSettingsTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
-		return tx.QueryRow(r.Context(), `SELECT count(*) FILTER (WHERE user_id = $2 AND received_at >= date_trunc('day', now())),
+		// A recording counts once, however many things were said in it.
+		return tx.QueryRow(r.Context(), `SELECT count(*) FILTER (WHERE user_id = $2 AND part_of IS NULL AND received_at >= date_trunc('day', now())),
 				coalesce(sum(seconds) FILTER (WHERE user_id = $2 AND received_at >= date_trunc('day', now())), 0),
 				coalesce(sum(seconds) FILTER (WHERE state <> 'unsorted' OR reason NOT LIKE 'Over %'), 0)
 			FROM voice_commands WHERE tenant_id = $1 AND received_at >= date_trunc('month', now())`, p.TenantID, p.UserID).

@@ -78,6 +78,29 @@ class VoiceCommand {
   /// The day a note is about ("on Friday"), when it says one.
   DateTime? get aboutOn => DateTime.tryParse(j['about_on'] as String? ?? '');
 
+  /// Several things said in one recording (§27): this is [part] of
+  /// [parts]; [partOf] the recording's own command when this is not it.
+  int get part => (j['part'] as num?)?.toInt() ?? 1;
+  int get parts => (j['parts'] as num?)?.toInt() ?? 1;
+  String? get partOf => j['part_of'] as String?;
+
+  /// The recording's own command: this one, or the one it is part of.
+  String get recordingId => partOf ?? id;
+
+  /// A question's answer (§27): its figure, what is in it, its page.
+  ({String figure, List<String> lines, String see})? get answer {
+    final a = j['answer'];
+    if (a is! Map) return null;
+    return (
+      figure: a['figure'] as String? ?? '',
+      lines: [
+        for (final l in (a['lines'] as List? ?? const []))
+          if (l is String) l,
+      ],
+      see: a['see'] as String? ?? '',
+    );
+  }
+
   /// The values read, as spans of [words]: drawn in the accent.
   List<({int start, int end})> get marks => [for (final m in (j['marks'] as List? ?? const [])) (start: ((m as Map)['start'] as num).toInt(), end: (m['end'] as num).toInt())];
 }
@@ -181,6 +204,7 @@ class VoiceQueue extends ChangeNotifier {
             _reading[c.id] = c;
           } else {
             _tell(c);
+            if (c.parts > 1 && c.partOf == null) await _parts(c);
           }
         }
         notifyListeners();
@@ -214,6 +238,7 @@ class VoiceQueue extends ChangeNotifier {
             if (v.reading) continue;
             _reading.remove(v.id);
             _tell(v, counted: true);
+            if (v.parts > 1 && v.partOf == null) await _parts(v);
           }
           notifyListeners();
         }
@@ -222,6 +247,28 @@ class VoiceQueue extends ChangeNotifier {
       }
       _followUp();
     });
+  }
+
+  /// The other things said in one recording (§27): each told as it is
+  /// read, after the first.
+  Future<void> _parts(VoiceCommand first) async {
+    try {
+      final res = await auth.transport.send('GET', '$voiceApi?parts_of=${first.id}');
+      final list = [
+        for (final c in (res is Map ? res['commands'] as List? ?? const [] : const []))
+          if (c is Map) VoiceCommand(c.cast<String, dynamic>()),
+      ]..sort((a, b) => a.part.compareTo(b.part));
+      for (final v in list) {
+        if (v.partOf == null) continue;
+        if (v.reading) {
+          _reading[v.id] = v;
+        } else {
+          _tell(v, counted: true);
+        }
+      }
+    } on Object {
+      // The voice list has them all.
+    }
   }
 
   /// [counted]: the server's count of those to sort already holds it.

@@ -321,6 +321,8 @@ Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap}) {
       ] else ...[
         whenWords(c.saidAt, now),
         if (c.byName.isNotEmpty) c.byName,
+        // One of several things said in one voice note (§27).
+        if (c.parts > 1) '${c.part} of ${c.parts}',
         voiceStateWords(c),
         if (c.reason.isNotEmpty) c.reason else if (c.line.isNotEmpty && c.state != 'nothing') c.line,
       ],

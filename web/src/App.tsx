@@ -157,7 +157,7 @@ import { Home } from "./pages/Home";
 import { SearchEverywhere } from "./pages/SearchEverywhere";
 import { Bell, useBellCount } from "./Bell";
 import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
-import { VoiceAbout, VoiceCommandPage, VoiceCommands, VoiceSettingsPage } from "./pages/Voice";
+import { VoiceAbout, VoiceCommandPage, VoiceCommands, VoiceNamesPage, VoiceSettingsPage } from "./pages/Voice";
 import { Toaster } from "./toast";
 import { NotificationSettings } from "./pages/NotificationSettings";
 import { PaymentsSettings } from "./pages/ReceiveMoney";
@@ -1119,6 +1119,7 @@ function SignedIn() {
                     element={<NotificationSettings />}
                   />
                   <Route path="/settings/voice" element={<VoiceSettingsPage />} />
+                  <Route path="/settings/voice/names" element={<VoiceNamesPage />} />
                   <Route path="/voice" element={<VoiceCommands />} />
                   <Route path="/voice/about" element={<VoiceAbout />} />
                   <Route path="/voice/:id" element={<VoiceCommandPage />} />

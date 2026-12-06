@@ -13278,6 +13278,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: parts_of
+        in: query
+        description: The things said in one recording (docs/spec/voice.md §27), the recording's own command and the others.
+        schema:
+          type: string
+          format: uuid
       - name: q
         in: query
         schema:
@@ -13755,6 +13761,42 @@ paths:
                         description: Notes about each kind (customer, product, supplier, staff).
                         additionalProperties:
                           type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/names:
+    get:
+      operationId: voiceNames
+      tags:
+      - Voice
+      summary: Names sent with each recording
+      description: "The business's product names and its staff's and riders' first names, sent with each recording so the speech service hears them right (docs/spec/voice.md D16, §27). Customers' and suppliers' names are never sent."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [products, products_count, people, people_count]
+                properties:
+                  products:
+                    type: array
+                    maxItems: 60
+                    items:
+                      type: string
+                  products_count:
+                    type: integer
+                  people:
+                    type: array
+                    maxItems: 60
+                    items:
+                      type: string
+                  people_count:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}:
@@ -57775,6 +57817,32 @@ components:
           type: string
           format: uuid
           description: Made from this note (Make it into something).
+        part:
+          type: integer
+          minimum: 1
+          description: Several things said in one recording (docs/spec/voice.md §27) are each a command; this is the part'th of parts.
+        parts:
+          type: integer
+          minimum: 1
+        part_of:
+          type: string
+          format: uuid
+          description: The recording's own command (part 1), when this is a later part; it shares that recording.
+        answer:
+          type: object
+          description: A question's answer (§27), for its page.
+          properties:
+            figure:
+              type: string
+            lines:
+              type: array
+              maxItems: 8
+              items:
+                type: string
+            see:
+              type: string
+              description: The page the answer is from.
+              enum: [money, stock, orders, owing, bookings, riders, bills, invoices]
     VoiceSettings:
       type: object
       required: ['on', keep_days]

@@ -1294,3 +1294,52 @@ buddy's words: what it hears better, and more of what is said is done.
   with each recording as its prompt (D16), cached per business and
   renewed when products or staff change.
 
+
+**V2, as built (6 December 2026).**
+
+- **Several things** (migration 00920, `api/voice_v2.go`): the words are
+  split at *and*, *then*, *also*, a comma or a full stop, only when the
+  recording is read for the first time (not an answer, a note or Change
+  the words). A piece that says no action of its own joins the one before
+  it, so one sale's list stays one sale. Each piece is a voice command:
+  the first keeps the recording (part 1 of n); the others have `part_of`
+  the first, said a microsecond after it, and are read straight after, in
+  order. Playing, *Delete the recording* and the keeping time are the
+  first's, for all. The month's allowance and *voice notes this month*
+  count the recording once. Up to 10 things.
+- **Questions answered**: a question the chat answers keeps its figure,
+  its lines (sealed) and its page (`answer`: money, invoices, stock,
+  orders, owing, bookings, riders, bills). The page shows the figure, the
+  first line, *In it* with the rest, a button to the page, and *Only
+  shown: nothing is recorded when you ask.* "How much came in today?"
+  (and "what did we make today", "today's sales") is now read by the chat
+  everywhere as Today's sales, asked in that page's own words so a shop's
+  price question ("how much <item>?") does not take it. Asked by someone
+  who may not see it: *You can't see today's sales here: ask Ada*, never
+  the figure.
+- **Numbers as spoken** (`engine/understanding/spoken.go`): "forty-five
+  thousand" 45000, "six thousand five hundred" 6500, "one point two
+  million", "five k" 5k, "double five" 55, four or more digits said one
+  by one as one run. A lone small number ("two rice") stays in words, as
+  the engine reads it as how many. The words are kept as said; only the
+  reading uses figures.
+- **Names as a prompt**: the business's product names and its staff's and
+  riders' first names, up to 600 characters, sent as the speech service's
+  prompt; kept for 10 minutes per business. `GET /v1/voice/names` and
+  Settings › Voice › Hearing › *Names I listen for* (phone and web) show
+  them (up to 60 of each, with how many more).
+- **Phone and web**: the list says *2 of 3*; the first's line on the
+  phone's quiet line is captioned *From one voice note*; a voice note's
+  page lists *N things in this voice note*, this one marked, the others
+  opening.
+- **Not done yet, or simpler than drawn:**
+  - A figure said with no "naira" or "k" ("spent four thousand five
+    hundred on diesel") is read as the engine reads a bare typed one: it
+    waits for a tap, as now.
+  - Change the words on one thing reads that one again, not the whole
+    recording.
+  - On WhatsApp each thing is its own message, *1 of 2: …*, not one reply
+    listing them all.
+  - Hearing has no Languages row yet (Languages stays in its own
+    settings).
+  - Yoruba, Hausa and Igbo numbers wait for native speakers (§15).

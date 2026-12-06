@@ -1,0 +1,318 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/understanding"
+)
+
+// Voice V2 (docs/spec/voice.md §27): several things said in one recording,
+// questions answered with their figure and page, and the names sent with a
+// recording so the speech service hears them right. Numbers said in words
+// are read by the engine (understanding.SpokenNumbers).
+
+// voiceMaxParts is the most things one recording is taken apart into.
+const voiceMaxParts = 10
+
+// voiceSplitAt are where one thing may end and the next begin: "and",
+// "then", "also", a comma, a full stop.
+var voiceSplitAt = regexp.MustCompile(`(?i)\s*[,;]?\s*\b(?:and then|and also|and|then|also)\b\s*|\s*[,;]\s+|\.\s+`)
+
+// voiceSplit takes words apart where each side says a thing of its own
+// ("sold two rice and one beans 6,500, Ada paid 5k cash"): a piece that
+// says nothing by itself ("one beans 6,500") stays with the one before,
+// so one sale's list of things is never taken apart. One piece: nil.
+func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
+	locs := voiceSplitAt.FindAllStringIndex(j.words, -1)
+	if len(locs) == 0 {
+		return nil
+	}
+	c, ok := s.voiceChatOf(ctx, j.tenant, j.user, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id), j.words)
+	if !ok {
+		return nil
+	}
+	actions := s.chatActionsFor(ctx, c)
+	says := func(t string) bool {
+		return len(engineSaid(understanding.Read(understanding.SpokenNumbers(t), understanding.Options{}), actions)) > 0
+	}
+	var pieces, seps []string
+	last := 0
+	for _, l := range locs {
+		pieces = append(pieces, j.words[last:l[0]])
+		seps = append(seps, j.words[l[0]:l[1]])
+		last = l[1]
+	}
+	pieces = append(pieces, j.words[last:])
+	var out []string
+	cur := pieces[0]
+	for k := 1; k < len(pieces); k++ {
+		nxt := pieces[k]
+		if strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && says(cur) && says(nxt) && len(out) < voiceMaxParts-1 {
+			out = append(out, strings.TrimSpace(cur))
+			cur = nxt
+			continue
+		}
+		cur += seps[k-1] + nxt
+	}
+	out = append(out, strings.Trim(strings.TrimSpace(cur), ",;."))
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+// voiceMakeParts keeps each thing as a command of its own: the first is
+// the recording's own command, the others point at it, said a moment
+// after it so they keep the order said.
+func (s *Server) voiceMakeParts(ctx context.Context, j voiceJob, segs []string) ([]voiceJob, error) {
+	n := len(segs)
+	jobs := make([]voiceJob, n)
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET part = 1, parts = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, j.tenant, j.id, n); err != nil {
+			return err
+		}
+		for k, seg := range segs {
+			pj := j
+			pj.words, pj.part, pj.parts = seg, k+1, n
+			if k > 0 {
+				pj.id, pj.audioPath, pj.audioType = uuid.New(), nil, ""
+				pj.saidAt = j.saidAt.Add(time.Duration(k) * time.Microsecond)
+				env, err := s.Store.PII.SealTx(ctx, tx, j.tenant, "other", seg)
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, state, claimed_at, words, language,
+					chat_channel, chat_addr, part_of, part, parts)
+					SELECT $3, tenant_id, user_id, channel, said_where, $4, 'heard', now(), $5, language, chat_channel, chat_addr, id, $6, $7
+					FROM voice_commands WHERE tenant_id = $1 AND id = $2`, j.tenant, j.id, pj.id, pj.saidAt, env, k+1, n); err != nil {
+					return err
+				}
+			}
+			jobs[k] = pj
+		}
+		return nil
+	})
+	return jobs, err
+}
+
+// VoiceAnswer is a question's answer kept with it (§27): its figure, what
+// is in it, and the page it is from.
+type VoiceAnswer struct {
+	Figure string   `json:"figure,omitempty"`
+	Lines  []string `json:"lines,omitempty"`
+	// See is the page the answer is from: money, stock, orders, owing,
+	// bookings, riders, bills, invoices.
+	See string `json:"see,omitempty"`
+}
+
+// voiceSee is the page each question's answer is from.
+var voiceSee = map[string]string{
+	"sales.today": "money", "sales.week": "money", "money.week": "money", "money.invoices": "invoices",
+	"stock.low": "stock", "stock.one": "stock", "orders.open": "orders", "orders.one": "orders",
+	"owe.list": "owing", "bookings.today": "bookings", "riders.list": "riders", "riders.today": "riders",
+	"buying.bills": "bills",
+}
+
+var voiceFigure = regexp.MustCompile(`₦\s?\d[\d,]*(?:\.\d{1,2})?`)
+
+// voiceAnswerFrom is what the chat answered, as the answer's page shows it:
+// the first figure it gives, its lines (eight at most), and its page.
+func voiceAnswerFrom(action string, said []string) *VoiceAnswer {
+	var lines []string
+	for _, m := range said {
+		for _, l := range strings.Split(m, "\n") {
+			l = strings.TrimSpace(strings.Trim(strings.TrimSpace(l), "*_•-"))
+			if l == "" || strings.HasPrefix(l, "http") || strings.Contains(l, "taskiem.") {
+				continue
+			}
+			if len(lines) < 8 {
+				lines = append(lines, voiceLine(l))
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	a := &VoiceAnswer{Lines: lines, See: voiceSee[action]}
+	for _, l := range lines {
+		if f := voiceFigure.FindString(l); f != "" {
+			a.Figure = strings.ReplaceAll(f, " ", "")
+			break
+		}
+	}
+	return a
+}
+
+// voiceAnswerTx keeps an answer: its lines sealed (they can name
+// customers), its figure and page not.
+func (s *Server) voiceAnswerTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, a *VoiceAnswer) error {
+	if a == nil {
+		_, err := tx.Exec(ctx, `UPDATE voice_commands SET answer = NULL WHERE tenant_id = $1 AND id = $2`, tenant, id)
+		return err
+	}
+	keep := map[string]any{"figure": a.Figure, "see": a.See}
+	if len(a.Lines) > 0 {
+		env, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", strings.Join(a.Lines, "\n"))
+		if err != nil {
+			return err
+		}
+		keep["lines"] = env
+	}
+	_, err := tx.Exec(ctx, `UPDATE voice_commands SET answer = $3 WHERE tenant_id = $1 AND id = $2`, tenant, id, keep)
+	return err
+}
+
+// openAnswer opens a kept answer.
+func (s *Server) openAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *VoiceCommand) error {
+	raw := v.answerRaw
+	v.answerRaw = nil
+	if raw == nil {
+		return nil
+	}
+	a := &VoiceAnswer{}
+	a.Figure, _ = raw["figure"].(string)
+	a.See, _ = raw["see"].(string)
+	if env, ok := raw["lines"].(map[string]any); ok {
+		w, err := s.Store.PII.OpenTx(ctx, tx, tenant, env)
+		if err != nil && !isErased(err) {
+			return err
+		}
+		if t, ok := w.(string); ok && t != "" {
+			a.Lines = strings.Split(t, "\n")
+		}
+	}
+	v.Answer = a
+	return nil
+}
+
+// voiceNotYours is the answer to a question about what the person may not
+// see (§10): asked of everything the business has, it is one they are not
+// given ("how much came in today?" asked by staff). "" when it is not.
+func (s *Server) voiceNotYours(ctx context.Context, c *chat, words string) string {
+	if !voiceIsQuestion(words) {
+		return ""
+	}
+	theirs := s.chatActionsFor(ctx, c)
+	plain := understanding.Read(understanding.SpokenNumbers(words), understanding.Options{})
+	if len(engineSaid(plain, theirs)) > 0 {
+		return ""
+	}
+	for _, a := range engineSaid(plain, chatActions) {
+		if a.Does != doesShow || slices.ContainsFunc(theirs, func(t chatAction) bool { return t.ID == a.ID }) {
+			continue
+		}
+		owner := "the owner"
+		_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+			var n string
+			if err := tx.QueryRow(ctx, `SELECT u.name FROM memberships m JOIN users u ON u.id = m.user_id
+				WHERE m.tenant_id = $1 AND m.role = 'owner' AND u.name <> '' ORDER BY m.created_at LIMIT 1`, c.tenant.ID).Scan(&n); err == nil {
+				if f := strings.Fields(n); len(f) > 0 {
+					owner = f[0]
+				}
+			}
+			return nil
+		})
+		return "You can't see " + lowerFirst(a.Title) + " here: ask " + owner
+	}
+	return ""
+}
+
+// voiceNamesFor are the names sent with a recording (D16): the business's
+// products, and its staff's and riders' first names. Customers' and
+// suppliers' names are never sent: they are matched here.
+func (s *Server) voiceNamesFor(ctx context.Context, tenant, user uuid.UUID) (products, people []string) {
+	c, ok := s.voiceChatOf(ctx, tenant, user, &voiceChannel{webChannel: webChannel{s: s, tenant: tenant}}, webAddr(user), "")
+	if !ok {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	for _, k := range s.businessKnown(ctx, c, []string{knownProduct, knownStaff, knownRider}) {
+		name := strings.TrimSpace(k.Name)
+		if k.Kind != knownProduct {
+			if f := strings.Fields(name); len(f) > 0 {
+				name = f[0]
+			}
+		}
+		key := k.Kind + ":" + strings.ToLower(name)
+		if name == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if k.Kind == knownProduct {
+			products = append(products, name)
+		} else {
+			people = append(people, name)
+		}
+	}
+	return products, people
+}
+
+// voicePromptMax is how much of the names is sent (the speech service
+// reads a short prompt; the most recent products first).
+const voicePromptMax = 600
+
+type voicePromptKept struct {
+	at     time.Time
+	prompt string
+}
+
+var voicePrompts sync.Map // tenant → voicePromptKept
+
+// voicePrompt is the names as the speech service's prompt, kept ten
+// minutes per business.
+func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string {
+	if k, ok := voicePrompts.Load(tenant); ok && time.Since(k.(voicePromptKept).at) < 10*time.Minute {
+		return k.(voicePromptKept).prompt
+	}
+	products, people := s.voiceNamesFor(ctx, tenant, user)
+	var b strings.Builder
+	for _, n := range append(products, people...) {
+		if b.Len()+len(n)+2 > voicePromptMax {
+			break
+		}
+		if b.Len() > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(n)
+	}
+	p := b.String()
+	if p != "" {
+		p += "."
+	}
+	voicePrompts.Store(tenant, voicePromptKept{at: time.Now(), prompt: p})
+	return p
+}
+
+// voiceNames is GET /v1/voice/names: the names sent with each recording
+// (Settings › Voice › Names I listen for).
+func (s *Server) voiceNames(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	products, people := s.voiceNamesFor(r.Context(), p.TenantID, p.UserID)
+	out := struct {
+		Products      []string `json:"products"`
+		ProductsCount int      `json:"products_count"`
+		People        []string `json:"people"`
+		PeopleCount   int      `json:"people_count"`
+	}{Products: products[:min(len(products), 60)], ProductsCount: len(products), People: people[:min(len(people), 60)], PeopleCount: len(people)}
+	if out.Products == nil {
+		out.Products = []string{}
+	}
+	if out.People == nil {
+		out.People = []string{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func isErased(err error) bool { return errors.Is(err, pii.ErrErased) }
