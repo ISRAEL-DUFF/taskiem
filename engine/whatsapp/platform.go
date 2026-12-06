@@ -468,7 +468,10 @@ func AlertMessage(tenant, kind, title, body, link string, detail map[string]any)
 	if link == "" {
 		link = "-"
 	}
-	text := "[" + tenant + "] " + SafeText(title) + "\n\n" + SafeText(body)
+	text := "[" + tenant + "] " + SafeText(title)
+	if strings.TrimSpace(body) != "" {
+		text += "\n\n" + SafeText(body)
+	}
 	if link != "-" {
 		text += "\n\n" + link
 	}

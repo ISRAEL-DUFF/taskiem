@@ -280,6 +280,12 @@ func (s *Server) sendPayResultItem(ctx context.Context, it whatsapp.OutboxItem) 
 	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+business+"] ")
 	}
+	if it.Kind == outboxPayment && one.diaryWhere != nil && *one.diaryWhere == "taskiem" {
+		// Its diary line in the person's Taskiem chat already shows how it
+		// ended: the chat app's copy is not kept there too, where it came
+		// out as "[Business] Paid …" and a link under a gap.
+		ctx = unkept(ctx)
+	}
 	if _, err := ch.Send(ctx, addr, m); err != nil {
 		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(addr), err)
 	}

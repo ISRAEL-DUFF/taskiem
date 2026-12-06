@@ -220,6 +220,18 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 			OR EXISTS (SELECT 1 FROM money_spaces WHERE tenant_id = $1 AND user_id = $2)`, tenant, user).Scan(&member); err != nil || !member {
 			return err
 		}
+		if channel != "web" && !inbound && strings.HasPrefix(text, "[") {
+			// A chat app's "[Business] " before a message says which business
+			// on a shared number; in that business's own Taskiem chat it is
+			// said already.
+			var name string
+			if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name); err != nil {
+				return err
+			}
+			if rest, ok := strings.CutPrefix(text, "["+name+"] "); ok && strings.TrimSpace(rest) != "" {
+				text = rest
+			}
+		}
 		env, err := s.sealMemberText(ctx, tx, tenant, user, text)
 		if err != nil {
 			return err
