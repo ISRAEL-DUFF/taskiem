@@ -272,7 +272,7 @@ class PersonShop extends ShopSource {
       open: s.open,
       closed: s.closed,
       ways: ways(),
-      next: s.delivery ? 'How you get it, and delivery if you want it, come next.' : 'How you get it comes next.',
+      next: 'Delivery options come next.',
     );
   }
 

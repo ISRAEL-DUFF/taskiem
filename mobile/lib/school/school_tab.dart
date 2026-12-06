@@ -103,7 +103,7 @@ class _SchoolTabState extends State<SchoolTab> {
         if (o == null && _error == null) const TkLoading(rows: 4, label: 'Loading the school…'),
         if (o != null) ..._overview(o, t, look),
         TkSection(
-          title: 'Go to',
+          title: 'Shortcuts',
           inset: 56,
           children: [
             TkListRow(title: 'Students', icon: 'b-person', square: look.violet, amount: o == null ? null : '${kobo(o['enrolled'])}', onTap: () => _go(StudentsPage(auth: _auth))),
@@ -208,7 +208,7 @@ class _SchoolTabState extends State<SchoolTab> {
           if (kobo(o['pass_through_kobo']) > 0)
             TkHighlight(
               wide: true,
-              label: 'Collected for others',
+              label: 'Collected on behalf',
               icon: 'schools',
               color: look.blueInk,
               value: naira(kobo(o['pass_through_kobo'])),
@@ -218,7 +218,7 @@ class _SchoolTabState extends State<SchoolTab> {
       ),
       if (kobo(o['debtors']) > 0)
         TkSection(
-          title: 'Owing, by how late',
+          title: 'Debt ageing',
           onSeeAll: () => _go(DebtorsPage(auth: _auth)),
           seeAllLabel: 'Debtors',
           children: [
@@ -241,7 +241,7 @@ class _SchoolTabState extends State<SchoolTab> {
         ),
       if (top.isNotEmpty)
         TkSection(
-          title: 'Owing the most',
+          title: 'Top debtors',
           children: [
             for (final d in top)
               TkListRow(
@@ -253,11 +253,11 @@ class _SchoolTabState extends State<SchoolTab> {
           ],
         ),
       TkSection(
-        title: 'The day’s close',
+        title: 'End of day',
         inset: 56,
         children: [
           if (last == null)
-            TkListRow(title: 'No day closed yet', sub: 'Taskiem closes each day after midnight', icon: 'b-clock', square: const Color(0xFF8E8E93), onTap: () => _go(CloseDayPage(auth: _auth))),
+            TkListRow(title: 'No end of day yet', sub: 'Taskiem closes each day after midnight', icon: 'b-clock', square: const Color(0xFF8E8E93), onTap: () => _go(CloseDayPage(auth: _auth))),
           if (last != null)
             TkListRow(
               title: last['reconciles'] == true ? '${dayWords(str(last['day']))} reconciles' : '${dayWords(str(last['day']))}: ${kobo(last['problems'])} ${kobo(last['problems']) == 1 ? 'problem' : 'problems'}',

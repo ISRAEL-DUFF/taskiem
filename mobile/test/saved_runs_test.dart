@@ -52,11 +52,11 @@ void main() {
     await press(t, find.text('Price list'));
     if (find.text('Change').evaluate().isNotEmpty) await press(t, find.text('Change'));
     await settle(t);
-    expect(find.text('Runs that read it'), findsOneWidget);
+    expect(find.text('Used by'), findsOneWidget);
     expect(find.text('Weekly prices'), findsNWidgets(2));
     expect(find.textContaining('Read by steps note and send'), findsOneWidget);
     expect(find.text('Failed'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Runs that read it'), 200, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(find.text('Used by'), 200, scrollable: find.byType(Scrollable).last);
     await looks(t, 'saved-runs');
     await drain(t);
   });
@@ -69,7 +69,7 @@ void main() {
     await press(t, find.text('Price list'));
     if (find.text('Change').evaluate().isNotEmpty) await press(t, find.text('Change'));
     await settle(t);
-    expect(find.text('Runs that read it'), findsNothing);
+    expect(find.text('Used by'), findsNothing);
     expect(api.sent('GET', '/v1/saved/w1/runs'), isEmpty);
     await drain(t);
   });

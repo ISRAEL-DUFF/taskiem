@@ -771,7 +771,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
         if (prep) Center(child: TkSmallButton(label: 'Add a bonus or deduction', semantics: 'Add a bonus or deduction', onPressed: () => unawaited(_adjust(lines)))),
         if (out.isNotEmpty)
           TkSection(
-            title: 'Left out this month',
+            title: 'Skipped this month',
             children: [
               for (final x in out)
                 TkListRow(

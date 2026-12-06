@@ -55,7 +55,7 @@ void main() {
     expect(exploreLine(c(tagline: 'Cement and sand', area: 'Ikeja')), 'Cement and sand · Ikeja');
     expect(exploreLine(c(area: 'Ikeja')), 'Ikeja');
     expect(exploreLine(c()), '');
-    expect(exploreLine(c(delivers: true, vehicle: 'bike', areas: ['Lekki', 'Ajah'], available: 'free')), 'Delivers by bike · Lekki, Ajah · Free now');
+    expect(exploreLine(c(delivers: true, vehicle: 'bike', areas: ['Lekki', 'Ajah'], available: 'free')), 'Delivers by bike · Lekki, Ajah · Available');
   });
 
   test('first picks (§2.3): Featured first, then near us or across Nigeria, each once, only those that can be asked', () {

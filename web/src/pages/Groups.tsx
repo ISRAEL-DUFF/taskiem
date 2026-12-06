@@ -660,11 +660,11 @@ function GroupMedia({ id, base }: { id: string; base: string }) {
     );
   };
   return (
-    <section className="card info-media group-media" aria-label="Media and files" data-testid="group-media">
+    <section className="card info-media group-media" aria-label="Media and docs" data-testid="group-media">
       <button type="button" className="info-row" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="group-media-open">
         <Icon name="image" />
         <span className="info-row-main">
-          <span className="info-row-label">Media and files</span>
+          <span className="info-row-label">Media and docs</span>
         </span>
         <span className="info-count">{more ? `${items.length}+` : items.length}</span>
         <Icon name="chevron" className={open ? "turned" : undefined} />
@@ -850,7 +850,7 @@ function LinkCard({ g, base, onWaiting }: { g: Group; base: string; onWaiting: (
                 disabled={act.busy}
                 data-testid="group-link-off"
                 onClick={() =>
-                  void sure.confirm({ title: "Turn the link off?", body: "The link stops working. People in the group stay.", ok: "Turn off", danger: true }).then(
+                  void sure.confirm({ title: "Turn off link?", body: "The link stops working. People in the group stay.", ok: "Turn off", danger: true }).then(
                     (yes) =>
                       yes &&
                       act.run(async () => {

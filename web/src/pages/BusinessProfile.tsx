@@ -277,7 +277,7 @@ export function BusinessProfilePage() {
         >
           <Icon name="back" />
         </Link>
-        <h1>Your business in Explore</h1>
+        <h1>Explore listing</h1>
       </header>
       <ErrorBox
         error={loadError ?? settings.error ?? act.error ?? capAct.error}
@@ -288,11 +288,11 @@ export function BusinessProfilePage() {
         <>
           <section
             className={`tk-p-found tk-p-u1${on ? " on" : ""}`}
-            aria-label="Being found"
+            aria-label="Visibility"
             data-testid="profile-found"
           >
             <label className="tk-p-found-words" htmlFor="profile-findable">
-              <span className="tk-p-found-title">Be found in Explore</span>
+              <span className="tk-p-found-title">Explore listing</span>
               <span className="tk-p-found-line">
                 {settings.data ? foundLine(settings.data) : "Checking…"}
               </span>

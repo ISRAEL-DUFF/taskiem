@@ -268,7 +268,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
           ),
         if ((wa?.enabled ?? false) || (tg?.enabled ?? false) || (slack?.enabled ?? false))
           TkSection(
-            title: 'Chats you work from',
+            title: 'Work chats',
             inset: 56,
             children: [
               if (wa != null && wa.enabled)

@@ -628,7 +628,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   /// The asks to link, on a page over the chats; it closes when none is left.
   void _openAsked(ChatsData d) => unawaited(Navigator.of(context).push(TkRoute<void>(
     pageBuilder: (_, _, _) => TkPageScreen(
-      title: 'Asks to link',
+      title: 'Link requests',
       backLabel: 'Back to Chats',
       children: [
         ListenableBuilder(
@@ -880,7 +880,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       at: at,
       items: [
         if (widget.onLinks != null) ('Linked businesses', widget.onLinks!),
-        if (widget.onProfile != null) ('Your business in Explore', widget.onProfile!),
+        if (widget.onProfile != null) ('Explore listing', widget.onProfile!),
         if (widget.onSwitch != null) ('Switch to You or a business', widget.onSwitch!),
         if (widget.onMenu != null) ('Settings', widget.onMenu!),
         if (d.chatTools && p != null) ('Sound for new orders and payments: ${p.sound ? 'on' : 'off'}', () => p.setSound(!p.sound)),
@@ -1467,7 +1467,7 @@ class _Asked extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final badge = stateWords('asked_us')!;
     return LinkSection(
-      title: titled ? 'Asks to link' : null,
+      title: titled ? 'Link requests' : null,
       top: titled ? 32 : 0,
       rows: [
         for (final l in links)
@@ -1562,7 +1562,7 @@ class _AskedRow extends StatelessWidget {
     return TapArea(
       child: Semantics(
         button: true,
-        label: 'Asks to link: $who',
+        label: 'Link requests: $who',
         excludeSemantics: true,
         onTap: onTap,
         child: GestureDetector(
@@ -1574,7 +1574,7 @@ class _AskedRow extends StatelessWidget {
               children: [
                 SizedBox(width: 48, child: Center(child: TkIcon('b-hand', size: 23, stroke: 1.9, color: look.icon))),
                 const SizedBox(width: 12),
-                Expanded(child: Text('Asks to link', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 500, color: t.text))),
+                Expanded(child: Text('Link requests', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 500, color: t.text))),
                 const SizedBox(width: 8),
                 Flexible(child: Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end, style: tkText(size: 14, color: t.muted))),
                 const SizedBox(width: 8),
@@ -1802,7 +1802,7 @@ class _Results extends StatelessWidget {
                             ),
                           )
                         : action == 'answer'
-                        ? Text('They asked you: answer under Asks to link.', style: tkHint(t))
+                        ? Text('They asked you: answer under Link requests.', style: tkHint(t))
                         : null;
                     return (
                       letter: c.name,
@@ -2036,7 +2036,7 @@ class _Waiting extends StatelessWidget {
   Widget build(BuildContext context) {
     final sentWords = stateWords('sent')!;
     return LinkSection(
-      title: 'Waiting for an answer',
+      title: 'Pending',
       rows: [
         for (final l in links)
           (

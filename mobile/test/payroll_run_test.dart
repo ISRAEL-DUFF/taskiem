@@ -299,11 +299,11 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('payroll-leave-reason')), 'unpaid leave');
     await t.tap(find.text('Leave out'));
     await settle(t);
-    expect(find.text('Left out this month'), findsOneWidget);
+    expect(find.text('Skipped this month'), findsOneWidget);
     expect(find.text('unpaid leave'), findsOneWidget);
     await t.tap(find.text('Put back'));
     await settle(t);
-    expect(find.text('Left out this month'), findsNothing);
+    expect(find.text('Skipped this month'), findsNothing);
 
     // Approve with the code: a wrong one, then the right one.
     await t.tap(find.text('Approve'));

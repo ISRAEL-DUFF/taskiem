@@ -518,10 +518,10 @@ export function GroupChatPage() {
           <div className="notice pc-notice" role="alert" data-testid="group-problem">
             <span className="grow">
               {problem}
-              {/Your standing/.test(problem) && (
+              {/Account standing/.test(problem) && (
                 <>
                   {" "}
-                  <Link to="/you/settings/standing">Open Your standing</Link>
+                  <Link to="/you/settings/standing">Open Account standing</Link>
                 </>
               )}
             </span>

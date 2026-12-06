@@ -323,7 +323,7 @@ export function YouPrivacyPage() {
             </p>
             <p className="hint">
               <Link to="/you/settings/standing" data-testid="privacy-standing">
-                Your standing: what Taskiem's moderators decided about you, and how to appeal
+                Account standing: what Taskiem's moderators decided about you, and how to appeal
               </Link>
             </p>
             <p className="hint">

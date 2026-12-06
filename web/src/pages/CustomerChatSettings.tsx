@@ -241,7 +241,7 @@ function WhenNobodyAnswers({ editable }: { editable: boolean }) {
           )}
           <label className="switch-line">
             <input type="checkbox" checked={s.needs_you} disabled={!editable || act.busy} onChange={(e) => save({ needs_you: e.target.checked })} data-testid="needs-you" />{" "}
-            <span>Put a customer waiting 30 minutes on Needs you</span>
+            <span>Put a customer waiting 30 minutes on To do</span>
           </label>
           <label className="switch-line">
             <input type="checkbox" checked={s.tell_owner} disabled={!editable || act.busy} onChange={(e) => save({ tell_owner: e.target.checked })} data-testid="tell-owner" />{" "}

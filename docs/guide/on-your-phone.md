@@ -33,7 +33,7 @@ If your phone has no internet when you open Taskiem, or a page of it, you see a 
 
 ## Home and Money
 
-**Home** opens on a green card with the money that came in today, how many payments, a line showing how the day built up, the money that went out, and how many payments still need matching to an invoice. Under it: today's orders and this week's jobs, then **Needs you**.
+**Home** opens on a green card with the money that came in today, how many payments, a line showing how the day built up, the money that went out, and how many payments still need matching to an invoice. Under it: today's orders and this week's jobs, then **To do**.
 
 **Money** shows Today, This week or This month (other periods under **Other**): money in, money out and what you kept, a bar for each day (press one to see its figures), where the money came from, and what to look at. **Transactions** lists every payment in and out of the period, one by one, with filters and a search (see [Receiving money](receiving-money.md#every-payment-one-by-one)).
 
@@ -47,7 +47,7 @@ If your phone has no internet when you open Taskiem, or a page of it, you see a 
 
 ## Approving from Home
 
-When a payment or another step waits for your approval, it shows under **Needs you** on Home with an **Approve** button. Pressing it opens a sheet showing exactly what you are approving: the amount, who it goes to and their account, when the workflow says them. Check it, then press **Confirm** (or confirm with your passkey if your business asks for one). To reject, or to see more about the request, press the row itself to open **Approvals**.
+When a payment or another step waits for your approval, it shows under **To do** on Home with an **Approve** button. Pressing it opens a sheet showing exactly what you are approving: the amount, who it goes to and their account, when the workflow says them. Check it, then press **Confirm** (or confirm with your passkey if your business asks for one). To reject, or to see more about the request, press the row itself to open **Approvals**.
 
 If the payment is to a bank account your business has never paid through Taskiem, the row says **First payment to this account** and the sheet asks you to check the account number and name with the person you are paying first. A changed account number is a common way money goes to the wrong person.
 

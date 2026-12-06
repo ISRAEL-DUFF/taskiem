@@ -454,7 +454,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
         // How you get it: the app's switch when both are offered.
         if (s.pickup && s.delivery)
           TkChips<String>(
-            label: 'How you get it',
+            label: 'Delivery options',
             padding: EdgeInsets.zero,
             chips: const [('pickup', 'I’ll pick it up'), ('delivery', 'Deliver it to me')],
             on: _fulfilment,
@@ -462,7 +462,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
           )
         else if (s.pickup || s.delivery)
           TkFormGroup(
-            title: 'How you get it',
+            title: 'Delivery options',
             children: [
               if (s.pickup) choice(_fulfilment == 'pickup', 'I’ll pick it up', () => setState(() => _fulfilment = 'pickup'), icon: 'b-bag'),
               if (s.delivery) choice(_fulfilment == 'delivery', 'Deliver it to me', () => setState(() => _fulfilment = 'delivery'), icon: 'b-truck'),

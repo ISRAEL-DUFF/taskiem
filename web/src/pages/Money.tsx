@@ -110,7 +110,7 @@ export function MoneyTabs() {
   if (thingsOnly(can))
     return (
       <nav className="tabs" aria-label="Money">
-        <NavLink to="/money/things">Things we have</NavLink>
+        <NavLink to="/money/things">Assets</NavLink>
       </nav>
     );
   return (
@@ -119,12 +119,12 @@ export function MoneyTabs() {
         Overview
       </NavLink>
       <NavLink to="/money/transactions">Transactions</NavLink>
-      <NavLink to="/money/leaks">Leaks</NavLink>
+      <NavLink to="/money/leaks">Issues</NavLink>
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
       <NavLink to="/money/fees">Fees</NavLink>
       <AreaPageTabs areas={["money"]} />
-      {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
+      {can("table.read") && <NavLink to="/money/things">Assets</NavLink>}
       {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}
     </nav>
   );
@@ -310,7 +310,7 @@ export function MoneyOverview() {
                 <Icon name="invoices" />
               </span>
               <span className="grow">
-                <span className="title">Fees taken: {naira(s.fees_kobo)}</span>
+                <span className="title">Fees paid: {naira(s.fees_kobo)}</span>
                 <span className="sub">{rate ? `${rate} of the money they were taken on` : "What each payments account charges"}</span>
               </span>
               <Icon name="chevron" className="go" />
@@ -336,7 +336,7 @@ export function MoneyOverview() {
                   <Icon name="schools" />
                 </span>
                 <span className="grow">
-                  <span className="title">Collected for others: {naira(s.collected_for_others_kobo)}</span>
+                  <span className="title">Collected on behalf: {naira(s.collected_for_others_kobo)}</span>
                   <span className="sub">
                     {collectedForLine(s)}: not the business's own. Its own money in: {naira(s.own_in_settled_kobo ?? 0)}.
                   </span>
@@ -456,12 +456,12 @@ export function MoneyLeaks() {
   const t = list.data?.totals;
   return (
     <>
-      <PageHeader title="Leaks" description="Money your business may be losing, found by Taskiem: payments with no invoice, overdue invoices, money paid twice or too much, and fees above what you agreed." />
+      <PageHeader title="Issues" description="Money your business may be losing, found by Taskiem: payments with no invoice, overdue invoices, money paid twice or too much, and fees above what you agreed." />
       <MoneyTabs />
       {t && (
-        <section className="stats" aria-label="Leaks at a glance" data-testid="leak-totals">
+        <section className="stats" aria-label="Issues at a glance" data-testid="leak-totals">
           <div className="stat">
-            <span className="stat-label">Open leaks</span>
+            <span className="stat-label">Open issues</span>
             <span className="stat-value">{t.open}</span>
           </div>
           <div className="stat">
@@ -897,12 +897,12 @@ function WaitingLines({ lines, reload }: { lines: WaitingLine[]; reload: () => v
     }, false);
   return (
     <section className="card" aria-labelledby="waiting-h" data-testid="statement-waiting">
-      <h2 id="waiting-h">Transfers to confirm</h2>
+      <h2 id="waiting-h">Pending transfers</h2>
       <p className="hint">
         These lines of your statement may be money someone already recorded by hand. Same money counts it once; Different money adds it as new money.
       </p>
       <ErrorBox error={act.error} />
-      <Items label="Transfers to confirm">
+      <Items label="Pending transfers">
         {lines.map((l) => (
           <Row
             key={l.id}

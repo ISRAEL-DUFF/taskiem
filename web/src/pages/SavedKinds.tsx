@@ -94,7 +94,7 @@ export function KindSheet({
       : [];
   const taken = act.error instanceof ApiError && act.error.body.name_taken ? "You have a kind by that name: choose another." : undefined;
   return (
-    <Modal title={kind ? `Change ${kind.name}` : "Make a kind"} onClose={onClose}>
+    <Modal title={kind ? `Change ${kind.name}` : "New type"} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

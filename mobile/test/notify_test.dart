@@ -533,7 +533,7 @@ void main() {
     expect(said, ['Chidi'], reason: 'the chat on the screen shows nothing');
   });
 
-  test('a push of kind you about the person’s standing opens Your standing', () async {
+  test('a push of kind you about the person’s standing opens Account standing', () async {
     final (_, n, fb, _) = await signedIn(PushServer());
     await n.start();
     fb.taps.add({'link': '/you/settings/standing', 'tag': 'standing', 'kind': 'you'});

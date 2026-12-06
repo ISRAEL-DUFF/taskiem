@@ -161,7 +161,7 @@ function BasketView({
       {b.people.length === 0 ? (
         <p className="hint">Nothing in the basket yet. Add what you want from {b.business}.</p>
       ) : (
-        <Items label="Who wants what">
+        <Items label="Items by person">
           {b.people.map((p) => (
             <Row
               key={p.person_id}
@@ -285,7 +285,7 @@ function BasketView({
       {can.holder && (
         <div className="pc-check basket-holder">
           {b.shop && (b.shop.pickup || b.shop.delivery) && (
-            <KitField label="Pick-up or delivery">
+            <KitField label="Delivery options">
               <select
                 value={b.fulfilment ?? ""}
                 disabled={busy}
@@ -312,7 +312,7 @@ function BasketView({
           )}
           {others.length > 0 && (
             <div className="row-actions">
-              <KitField label="Hand the basket to">
+              <KitField label="Send basket to">
                 <select value={handTo} onChange={(e) => setHandTo(e.target.value)} data-testid="basket-hand-to">
                   <option value="">Choose someone</option>
                   {others.map((p) => (

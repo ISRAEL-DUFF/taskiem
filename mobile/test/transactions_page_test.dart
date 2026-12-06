@@ -124,7 +124,7 @@ void main() {
     expect(txMoneyStatus('pending'), (word: 'Pending', tone: CardTone.warn));
     expect(txMoneyStatus('failed'), (word: 'Failed', tone: CardTone.danger));
     expect(txMoneyStatus(e4.status), (word: 'Reversed', tone: CardTone.plain));
-    expect(txStatus(status: 'settled', toMatch: true, direction: 'in'), (word: 'To match', tone: CardTone.warn));
+    expect(txStatus(status: 'settled', toMatch: true, direction: 'in'), (word: 'Unmatched', tone: CardTone.warn));
     expect(txStatus(status: 'settled', toMatch: false, towards: 'invoice X', direction: 'in'), (word: 'Matched', tone: CardTone.lime));
     expect(txStatus(status: 'settled', toMatch: false, direction: 'in'), (word: 'Not matched', tone: CardTone.plain));
     expect(txStatus(status: 'pending', toMatch: false, direction: 'out'), (word: 'Pending', tone: CardTone.warn));
@@ -213,7 +213,7 @@ void main() {
     expect(find.text('Cash from Bisi'), findsOneWidget);
     expect(find.text('+₦12,345'), findsOneWidget);
     expect(find.text('Successful'), findsWidgets);
-    expect(find.textContaining('To match'), findsOneWidget);
+    expect(find.textContaining('Unmatched'), findsOneWidget);
     expect(find.bySemanticsLabel('Search transactions'), findsOneWidget);
     expect(find.bySemanticsLabel('Filters: all transactions'), findsOneWidget);
     await looks(t, 'transactions');
@@ -330,7 +330,7 @@ void main() {
     expect(find.text('₦375'), findsOneWidget);
     expect(find.text('Invoice INV-0104'), findsOneWidget);
     expect(find.text('What happened'), findsOneWidget);
-    expect(find.textContaining('Told by the payments account'), findsOneWidget);
+    expect(find.text('08:00 · Payments account'), findsOneWidget);
     await looks(t, 'transaction');
     await snap(t, 'transaction');
     await t.tap(find.text('Copy reference'));
@@ -341,12 +341,12 @@ void main() {
     await t.tap(find.text('Share receipt'));
     await t.pump();
     expect(words.single, startsWith('Money in: +₦25,000\nPayment\nSuccessful\n25 Nov 2026, 09:00\nReference: P-1\nPaystack (main)'));
-    await t.ensureVisible(find.text('Show who paid'));
-    await t.tap(find.text('Show who paid'));
+    await t.ensureVisible(find.text('Payer details'));
+    await t.tap(find.text('Payer details'));
     await settle(t);
     expect(sent.last, 'GET /v1/money/entries/E1 reveal=true');
     expect(find.text('Bola Ade · 0123456789'), findsOneWidget);
-    expect(find.text('Show who paid'), findsNothing);
+    expect(find.text('Payer details'), findsNothing);
   });
 
   testWidgets('the Wallet tab: See all is every transaction', (t) async {

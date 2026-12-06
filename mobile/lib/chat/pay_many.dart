@@ -852,7 +852,7 @@ class _PayManySheetState extends State<PayManySheet> {
                 label: 'What is it for? (for all)',
                 field: false,
                 child: TkChips<String>(
-                  label: 'What it is for, for all',
+                  label: 'Purpose, for all',
                   padding: EdgeInsets.zero,
                   chips: [for (final (w, k) in payPurposes) (k, w)],
                   on: purposes.length == 1 ? purposes.single : '',

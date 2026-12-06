@@ -45,7 +45,7 @@ Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.rev
       return (word: 'Dropped', tone: CardTone.plain);
     case 'open':
       if (q > 0) return (word: q == 1 ? '1 question' : '$q questions', tone: CardTone.warn);
-      return d['ready'] == true ? (word: 'Ready to confirm', tone: CardTone.lime) : (word: 'Needs you', tone: CardTone.warn);
+      return d['ready'] == true ? (word: 'Ready to confirm', tone: CardTone.lime) : (word: 'To do', tone: CardTone.warn);
   }
   return switch (d['order_status']) {
     'awaiting_payment' => (word: 'Waiting for payment', tone: CardTone.warn),

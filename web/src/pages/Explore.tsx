@@ -642,7 +642,7 @@ export function Explore({
             name={mine?.name || "Your business"}
             logo={mine?.logo ? photoSrc(mine.logo) : undefined}
           />
-          Your business in Explore
+          Explore listing
         </Link>
       </header>
       <div className="explore-body tk-x-body">
@@ -740,7 +740,7 @@ export function Explore({
                 ) : (inCat.in_category ?? []).length === 0 ? (
                   <EmptyState icon="search">
                     No business in {chosenWords} can be found yet. Businesses
-                    choose their categories in Your business in Explore. Try
+                    choose their categories in Explore listing. Try
                     fewer filters.
                   </EmptyState>
                 ) : (
@@ -773,7 +773,7 @@ export function Explore({
                           </button>
                         )}
                         <Link to="/settings/links/profile" className="link">
-                          Your business in Explore
+                          Explore listing
                         </Link>
                       </div>
                     }
@@ -787,7 +787,7 @@ export function Explore({
                   <p className="hint tk-x-area" data-testid="explore-no-area">
                     Add your area in{" "}
                     <Link to="/settings/links/profile" className="link">
-                      Your business in Explore
+                      Explore listing
                     </Link>{" "}
                     to see the businesses near you.
                   </p>

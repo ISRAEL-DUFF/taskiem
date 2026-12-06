@@ -137,7 +137,7 @@ void main() {
     final api = _Api();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: RecipesPage(auth: api.auth(), backLabel: 'Back to Taskiem')));
     await settle(t);
-    expect(find.text('Ready-made tools'), findsWidgets);
+    expect(find.text('Tool library'), findsWidgets);
     expect(find.text('Look something up from the chat'), findsOneWidget);
     expect(find.text('/find-customer · Answers at once: it only reads'), findsOneWidget);
     expect(find.text('/add-sale · Asks yes first'), findsOneWidget);

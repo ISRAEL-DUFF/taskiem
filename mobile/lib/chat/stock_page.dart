@@ -295,7 +295,7 @@ class _StockPageState extends State<StockPage> {
         if (keeps) ...[
           if (sales != null) ..._salesToday(t, sales, items),
           // The stock items did not load: say so, never "nothing is low".
-          if (_listError case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'What you count did not load', sub: e, color: look.red, subLines: 3),
+          if (_listError case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Stock items did not load', sub: e, color: look.red, subLines: 3),
           // Calm (docs/spec/mobile-app-look.md, "Simple pages"): what needs a
           // look as rows, each figure at its end, every figure kept.
           () {
@@ -304,12 +304,12 @@ class _StockPageState extends State<StockPage> {
             final c = _lastCount;
             final lost = c == null ? 0 : (_int(c['lost_kobo']) ?? 0);
             return TkSection(
-              title: 'Needs a look',
+              title: 'Needs attention',
               inset: 56,
               children: [
                 if (unsold.isNotEmpty)
                   TkListRow(
-                    title: unsold.length == 1 ? '1 terminal sale to explain' : '${unsold.length} terminal sales to explain',
+                    title: unsold.length == 1 ? '1 unexplained POS sale' : '${unsold.length} unexplained POS sales',
                     sub: '${naira(unsoldKobo)} · say what was sold',
                     icon: 'b-cash',
                     square: look.orange,
@@ -379,11 +379,11 @@ class _StockPageState extends State<StockPage> {
           if (widget.auth.can('table.read'))
             TkSection(
               key: const ValueKey('things'),
-              title: 'Kept, not counted',
+              title: 'Not tracked',
               inset: 56,
               children: [
                 TkListRow(
-                  title: 'Things we have',
+                  title: 'Assets',
                   sub: 'Machines, tools, furniture: one row each',
                   icon: 'b-hash',
                   square: look.violet,
@@ -499,7 +499,7 @@ class _StockPageState extends State<StockPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // The head, the filter under it, then the rows (as Orders' lists).
-        const TkSection(title: 'What you count'),
+        const TkSection(title: 'Stock items'),
         TkChips<StockShow>(
           label: 'Show',
           padding: const EdgeInsets.only(bottom: 10),
@@ -645,7 +645,7 @@ class _StockPageState extends State<StockPage> {
     return [
       if (unsold.isNotEmpty)
         TkSection(
-          title: 'Terminal sales with no items',
+          title: 'POS sales without items',
           inset: 56,
           children: [
             for (final u in unsold)
@@ -1393,7 +1393,7 @@ class _CountFormState extends State<_CountForm> {
   Future<void> _scan() async {
     final got = await codeScanner.scanMany(
       context,
-      title: 'Scan to count',
+      title: 'Stock count',
       formats: const ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr'],
       name: (c) => _codeItem(c.text)?['name'] as String?,
       backLabel: 'Back to Count the shelf',
@@ -1495,7 +1495,7 @@ class _CountFormState extends State<_CountForm> {
       children: [
         Text('Enter what is on the shelf, or scan each item’s barcode. Leave an item empty to skip it. Count every item to close the month’s count.', style: tkHint(t)),
         TkListRow(
-          title: 'Scan to count',
+          title: 'Stock count',
           sub: 'Each scan adds one to that item',
           icon: 'b-qr',
           square: TkLook.of(context).teal,

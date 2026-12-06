@@ -356,7 +356,7 @@ export function SchoolTermInvoices() {
                   <th scope="col">Class</th>
                   <th scope="col">Status</th>
                   <th scope="col">Total</th>
-                  <th scope="col">Still due</th>
+                  <th scope="col">Outstanding</th>
                 </tr>
               </thead>
               <tbody>
@@ -375,7 +375,7 @@ export function SchoolTermInvoices() {
                     <td data-label="Total" className="sf-price">
                       {naira(x.total_kobo)}
                     </td>
-                    <td data-label="Still due" className="sf-price">
+                    <td data-label="Outstanding" className="sf-price">
                       {naira(x.due_kobo)}
                     </td>
                   </tr>

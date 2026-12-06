@@ -72,7 +72,7 @@ void main() {
           title: 'In this period',
           children: [
             TkListRow(title: 'Invoices paid', icon: 'invoices', amountKobo: 198500000000, summary: true),
-            TkListRow(title: 'Fees taken', icon: 'card', amountKobo: 3720000000, summary: true),
+            TkListRow(title: 'Fees paid', icon: 'card', amountKobo: 3720000000, summary: true),
           ],
         ),
         TkSection(

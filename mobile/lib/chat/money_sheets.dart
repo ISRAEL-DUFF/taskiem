@@ -139,7 +139,7 @@ String entryAmount(Map<String, dynamic> e) {
 ({String text, CardTone tone})? entryPill(Map<String, dynamic> e) {
   if (e['status'] == 'failed' || e['status'] == 'reversed') return (text: e['status'] == 'failed' ? 'Failed' : 'Reversed', tone: CardTone.plain);
   if (e['status'] == 'pending') return (text: 'Pending', tone: CardTone.plain);
-  if (e['to_match'] == true) return (text: 'To match', tone: CardTone.warn);
+  if (e['to_match'] == true) return (text: 'Unmatched', tone: CardTone.warn);
   if (_str(e['towards']).isNotEmpty) return (text: 'Counted', tone: CardTone.lime);
   return null;
 }
@@ -524,7 +524,7 @@ class _InvoiceAddState extends State<InvoiceAdd> {
                 TkKitField(label: 'Customer’s name', child: TkTextBox(controller: _name, hint: 'Bisi Okafor', max: 120)),
                 TkKitField(label: 'Their phone number', hint: 'The invoice is sent here.', child: TkTextBox(controller: _phone, phone: true, hint: '0803 000 0000')),
               ],
-              TkKitField(label: 'What it is for', child: TkTextBox(controller: _what, hint: 'Catering for 50', max: 200)),
+              TkKitField(label: 'Purpose', child: TkTextBox(controller: _what, hint: 'Catering for 50', max: 200)),
               TkKitField(
                 label: 'Amount (₦)',
                 error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 45,000.' : null,

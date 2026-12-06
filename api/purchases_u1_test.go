@@ -47,7 +47,7 @@ func TestBuyingThroughALink(t *testing.T) {
 	// Tracking 60 asks first, in words the screens can put as a question.
 	code, out := buyer.do("POST", "/v1/supplier-prices/"+link+"/order", map[string]any{"lines": []any{
 		map[string]any{"seller_item_id": sMachine, "quantity": 60, "treatment": "track"}}}, "Idempotency-Key", "o0")
-	if code != 409 || out["code"] != "track_ask" || out["quantity"] != float64(60) || !strings.Contains(out["error"].(string), "Things we have") {
+	if code != 409 || out["code"] != "track_ask" || out["quantity"] != float64(60) || !strings.Contains(out["error"].(string), "Assets") {
 		t.Fatalf("60 tracked: %d %v", code, out)
 	}
 	x := buyer.must(201, "POST", "/v1/supplier-prices/"+link+"/order", map[string]any{"lines": []any{
@@ -68,7 +68,7 @@ func TestBuyingThroughALink(t *testing.T) {
 	// of how the buyer treats them.
 	o := seller.must(200, "GET", "/v1/trade-orders/"+ref, nil)["order"].(map[string]any)
 	raw, _ := json.Marshal(o)
-	for _, never := range []string{"treatment", "stock_item", "label", machines, fabric, "unconfirmed", "Things we have"} {
+	for _, never := range []string{"treatment", "stock_item", "label", machines, fabric, "unconfirmed", "Assets"} {
 		if strings.Contains(string(raw), never) {
 			t.Fatalf("the seller sees %q: %s", never, raw)
 		}
@@ -89,7 +89,7 @@ func TestBuyingThroughALink(t *testing.T) {
 	th := buyer.must(200, "GET", "/v1/things?group=label", nil)
 	things := th["things"].([]any)
 	if len(things) != 1 || th["count"] != float64(1) || th["total_kobo"] != float64(18000000) {
-		t.Fatalf("Things we have: %v", th)
+		t.Fatalf("Assets: %v", th)
 	}
 	thing := things[0].(map[string]any)
 	if thing["label"] != "Machines" || thing["supplier"] != "Singer Ltd" || thing["order_reference"] != ref || thing["unit_no"] != float64(1) {

@@ -186,7 +186,7 @@ describe("many to keep track of", () => {
     });
     const a = trackAskOf(ask);
     expect(a).toEqual({ line: 1, item: "nylon bags", quantity: 500, tooMany: false });
-    expect(a && trackAskWords(a)).toBe("Put 500 nylon bags on Things we have, one row each?");
+    expect(a && trackAskWords(a)).toBe("Put 500 nylon bags in Assets, one row each?");
     const many = trackAskOf(
       new ApiError(422, "", [], { code: "track_too_many", line: 0, item: "nylon bags", quantity: 300 }),
     );
@@ -199,7 +199,7 @@ describe("many to keep track of", () => {
 describe("orders and bills", () => {
   it("marks where a line went", () => {
     expect(lineMark("stock")?.word).toBe("To stock");
-    expect(lineMark("track")?.word).toBe("On Things we have");
+    expect(lineMark("track")?.word).toBe("In Assets");
     expect(lineMark("record")).toBeNull();
   });
 

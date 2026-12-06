@@ -89,7 +89,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ProfileScreen(chats: chats, pickers: const _Picks())));
     await settle(t);
 
-    expect(find.text('Your business in Explore'), findsOneWidget);
+    expect(find.text('Explore listing'), findsOneWidget);
     expect(find.text('How other businesses see you'), findsOneWidget);
     expect(find.text('Soups and swallows · Yaba'), findsOneWidget);
     expect(find.text('2 of 12'), findsOneWidget);

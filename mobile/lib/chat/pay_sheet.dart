@@ -1355,7 +1355,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                if (paid) TkTextButton(label: 'Put it in the chat', onTap: _receiptToChat),
+                if (paid) TkTextButton(label: 'Send to chat', onTap: _receiptToChat),
                 TkTextButton(label: 'Done', onTap: _done),
               ],
             ),

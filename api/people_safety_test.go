@@ -470,7 +470,7 @@ func TestPeopleModeration(t *testing.T) {
 	// A suspension: Bola writes to no one; Ada's message to Bola is
 	// refused as to a suspended account; Bola still reads.
 	sus := mod.write(201, "ops.people.suspend", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "suspend", "reason": "Scam messages", "days": 0})
-	if e := bola.must(403, "POST", "/v1/me/people/"+bolaChat+"/messages", map[string]any{"text": "Still here"}); !strings.Contains(e["error"].(string), "Your standing") {
+	if e := bola.must(403, "POST", "/v1/me/people/"+bolaChat+"/messages", map[string]any{"text": "Still here"}); !strings.Contains(e["error"].(string), "Account standing") {
 		t.Fatalf("a suspended person writes: %v", e)
 	}
 	_, femiID := w.person(t, "+2348031130205", "Femi")

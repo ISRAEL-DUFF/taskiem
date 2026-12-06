@@ -782,7 +782,7 @@ void main() {
     expect(find.text('Waiting for an OK'), findsWidgets);
     expect(find.text('Not paid'), findsWidgets);
     expect(find.text('₦180,000'), findsOneWidget);
-    expect(find.text('What others may pay'), findsOneWidget);
+    expect(find.text('Price tiers'), findsOneWidget);
     expect(find.text('₦50,000 a payment · ₦200,000 a day'), findsOneWidget);
     expect(find.text('Nothing without your OK'), findsOneWidget);
     await looks(t, 'payments');
@@ -852,7 +852,7 @@ void main() {
     await snap(t, 'payment-paid');
     await t.tap(find.text('Done'));
     await settle(t);
-    expect(find.text('What others may pay'), findsNothing);
+    expect(find.text('Price tiers'), findsNothing);
     expect(api.calls.where((c) => c.url.path == '/v1/pay-limits'), isEmpty);
   });
 

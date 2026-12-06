@@ -541,7 +541,7 @@ void main() {
         if (req.method != 'PATCH' || asked) return null;
         asked = true;
         return http.Response(
-          jsonEncode({'error': 'put 60 Rice 50kg on Things we have, one row each?', 'code': 'track_ask', 'line': 0, 'item': 'Rice 50kg', 'quantity': 60}),
+          jsonEncode({'error': 'put 60 Rice 50kg in Assets, one row each?', 'code': 'track_ask', 'line': 0, 'item': 'Rice 50kg', 'quantity': 60}),
           409,
           headers: {'content-type': 'application/json'},
         );
@@ -549,7 +549,7 @@ void main() {
     );
     // The order's card: each line's mark and label.
     expect(find.text('To stock'), findsOneWidget);
-    expect(find.text('Things we have'), findsOneWidget);
+    expect(find.text('Assets'), findsOneWidget);
     expect(find.text('Packaging'), findsOneWidget);
     expect(find.textContaining('it came, so it stays'), findsOneWidget);
     expect(find.bySemanticsLabel('Change how Nylon bags is treated'), findsNothing);
@@ -562,7 +562,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Save how Rice 50kg is treated'));
     await settle(t);
     await t.pumpAndSettle();
-    expect(find.text('Put 60 Rice 50kg on Things we have, one row each?'), findsOneWidget);
+    expect(find.text('Put 60 Rice 50kg in Assets, one row each?'), findsOneWidget);
     expect(find.bySemanticsLabel('Just record them'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Put them on'));
     await settle(t);

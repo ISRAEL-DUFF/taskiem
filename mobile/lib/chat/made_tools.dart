@@ -999,13 +999,13 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
       children: [
         if (typed.isNotEmpty)
           TkFormGroup(
-            title: 'Fill from words',
+            title: 'Fill from text',
             children: [
               Row(
                 children: [
                   Expanded(
                     child: Semantics(
-                      label: 'Fill from words',
+                      label: 'Fill from text',
                       child: TkTextBox(controller: _words, size: 15, height: 46, max: 300, hint: 'Say it as you would in the chat'),
                     ),
                   ),

@@ -816,7 +816,7 @@ test("live: a message, typing and presence without a reload; search, starred, a 
     r.request().method() === "POST"
       ? r.fulfill({
           status: 403,
-          json: { error: "Taskiem's moderators have stopped your account from messaging people for now. See Your standing in Settings to find out why and to appeal." },
+          json: { error: "Taskiem's moderators have stopped your account from messaging people for now. See Account standing in Settings to find out why and to appeal." },
         })
       : r.continue(),
   );

@@ -127,7 +127,7 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
     }
 
     return TkPageScreen(
-      title: 'What this code starts',
+      title: 'Linked workflow',
       titleSize: 22,
       backLabel: 'Back to Taskiem',
       children: [

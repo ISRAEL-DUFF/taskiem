@@ -798,7 +798,7 @@ test.describe("customers' conversations", () => {
     // The thread opens again from the page's address.
     await page.reload();
     await pane.getByRole("button", { name: "Start an order" }).click();
-    await expect(card).toContainText("Needs you");
+    await expect(card).toContainText("To do");
     // Not in the catalogue: add it as a product (its name from the words),
     // or say it is not sold here.
     const unlisted = card.getByTestId("customer-order-unlisted");

@@ -41,7 +41,7 @@ func (s *Server) peopleSafetyRoutes(r chi.Router) {
 
 // errPeopleYouSuspended answers a suspended person who writes to someone.
 var errPeopleYouSuspended = customerSendErr{http.StatusForbidden,
-	"Taskiem's moderators have stopped your account from messaging people for now. See Your standing in Settings to find out why and to appeal."}
+	"Taskiem's moderators have stopped your account from messaging people for now. See Account standing in Settings to find out why and to appeal."}
 
 // standing is what is in force of the moderators' actions on a person.
 type standing struct {

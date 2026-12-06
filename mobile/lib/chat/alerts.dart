@@ -461,7 +461,7 @@ class _AlertCardsState extends State<AlertCards> {
       alignment: Alignment.centerLeft,
       child: Semantics(
         container: true,
-        label: 'Needs you',
+        label: 'To do',
         child: Container(
           // `.tk-alerts { margin: 4px 0 8px; gap: 12px; max-width: 480px }`
           constraints: const BoxConstraints(maxWidth: 480),

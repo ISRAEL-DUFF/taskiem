@@ -182,7 +182,7 @@ class _ResultsPageState extends State<ResultsPage> {
               onPick: (v) => setState(() => _show = v),
             ),
           if (classes.isEmpty) TkSection(empty: teacher ? 'You aren’t named a teacher of any class this term.' : 'No classes this term yet.', children: const []),
-          if (todo.isNotEmpty) TkSection(title: teacher ? 'Waiting for you' : 'Needs a look', children: [for (final c in todo) _row(c)]),
+          if (todo.isNotEmpty) TkSection(title: teacher ? 'Waiting for you' : 'Needs attention', children: [for (final c in todo) _row(c)]),
           if (rest.isNotEmpty) TkSection(title: todo.isEmpty || !teacher ? 'Classes' : 'Your others', children: [for (final c in rest) _row(c)]),
           if (classes.isNotEmpty && shown.isEmpty) TkSection(empty: 'No class here.', children: const []),
         ],
@@ -502,7 +502,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       // What needs this person first.
       if (corrections.isNotEmpty || missingHead > 0 || (state == 'ready' && blocked.isNotEmpty))
         TkSection(
-          title: 'Needs a look',
+          title: 'Needs attention',
           children: [
             for (final k in corrections)
               TkListRow(

@@ -943,7 +943,7 @@ class _TermInvoicesPageState extends State<TermInvoicesPage> {
             inset: 56,
             children: [
               TkListRow(title: 'Billed', sub: '${rows.length} ${rows.length == 1 ? 'invoice' : 'invoices'}', icon: 'b-receipt', square: look.teal, amountKobo: billed, summary: true),
-              TkListRow(title: 'Still due', icon: 'b-clock', square: look.orange, amountKobo: due, summary: true),
+              TkListRow(title: 'Outstanding', icon: 'b-clock', square: look.orange, amountKobo: due, summary: true),
             ],
           ),
         if (rows != null)
@@ -1196,8 +1196,8 @@ class _AccountNumbersPageState extends State<AccountNumbersPage> {
             inset: 56,
             children: [
               TkListRow(title: 'To issue now', icon: 'b-plus', square: look.teal, amount: '${kobo(p['to_issue'])}'),
-              TkListRow(title: 'Waiting on the rail', icon: 'b-clock', square: look.teal, amount: '${maps(p['waiting']).length}'),
-              TkListRow(title: 'Cannot yet', icon: 'b-alert', square: look.orange, amount: '${maps(p['cannot']).length}'),
+              TkListRow(title: 'Queued', icon: 'b-clock', square: look.teal, amount: '${maps(p['waiting']).length}'),
+              TkListRow(title: 'Not ready', icon: 'b-alert', square: look.orange, amount: '${maps(p['cannot']).length}'),
             ],
           ),
           if (maps(p['cannot']).isNotEmpty)
@@ -1410,7 +1410,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
             ],
           ),
           TkSection(
-            title: 'A second person',
+            title: 'Second approval',
             inset: 56,
             children: [
               TkListRow(
@@ -1434,11 +1434,11 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
             inset: 56,
             children: [
               TkListRow(
-                title: 'The family page link lasts',
+                title: 'Family link expiry',
                 icon: 'b-family',
                 square: look.blue,
                 trailing: QuietValue('${kobo(s['family_link_days'])} days'),
-                onTap: owner ? () => _number('The family page link lasts', 'Days, 1 to 30.', 'family_link_days', naira_: false, max: 30) : null,
+                onTap: owner ? () => _number('Family link expiry', 'Days, 1 to 30.', 'family_link_days', naira_: false, max: 30) : null,
               ),
               TkListRow(
                 title: 'Siblings share credit',
@@ -1452,11 +1452,11 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
                 ),
               ),
               TkListRow(
-                title: 'Grace on a plan’s instalment',
+                title: 'Instalment grace period',
                 icon: 'b-plan',
                 square: look.red,
                 trailing: QuietValue('${kobo(s['plan_grace_days'])} days'),
-                onTap: owner ? () => _number('Grace on a plan’s instalment', 'Days, 0 to 60, before an instalment is behind.', 'plan_grace_days', naira_: false, max: 60) : null,
+                onTap: owner ? () => _number('Instalment grace period', 'Days, 0 to 60, before an instalment is behind.', 'plan_grace_days', naira_: false, max: 60) : null,
               ),
             ],
           ),

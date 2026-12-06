@@ -86,7 +86,7 @@ Map<String, String> invoicesQuery(String status) => status == 'credit' ? {'kind'
     'draft' => (label: 'To ask for', kobo: total, sub: 'Not sent yet', paid: paid),
     'void' => (label: 'Void', kobo: total, sub: paidKobo > 0 ? '${naira(paidKobo)} was paid before it was voided' : 'It takes no payment', paid: paid),
     'paid' => (label: 'Paid in full', kobo: total, sub: 'Nothing left to pay', paid: 1.0),
-    _ => (label: x['status'] == 'overdue' ? 'Overdue' : 'Still due', kobo: due, sub: 'of ${naira(total)} · ${naira(paidKobo)} paid', paid: paid),
+    _ => (label: x['status'] == 'overdue' ? 'Overdue' : 'Outstanding', kobo: due, sub: 'of ${naira(total)} · ${naira(paidKobo)} paid', paid: paid),
   };
 }
 
@@ -360,11 +360,11 @@ class _InvoicesPageState extends State<InvoicesPage> with Polling {
         if (list == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading invoices…'),
         if (list != null && all && (owed.isNotEmpty || _waiting > 0))
           TkTopCard(
-            semanticsLabel: 'Still due: ${naira(due)}',
+            semanticsLabel: 'Outstanding: ${naira(due)}',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Still due', color: look.orangeInk, trailing: owed.length == 1 ? '1 invoice' : '${owed.length} invoices'),
+                TkEyebrow('Outstanding', color: look.orangeInk, trailing: owed.length == 1 ? '1 invoice' : '${owed.length} invoices'),
                 const SizedBox(height: 6),
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                 if (due > 0) ...[
@@ -385,7 +385,7 @@ class _InvoicesPageState extends State<InvoicesPage> with Polling {
                     sub: 'Money in with no invoice yet',
                     color: look.orange,
                     button: 'Match',
-                    semantics: 'To match: $_waiting ${_waiting == 1 ? 'payment waiting' : 'payments waiting'}',
+                    semantics: 'Unmatched: $_waiting ${_waiting == 1 ? 'payment waiting' : 'payments waiting'}',
                     onPressed: () async {
                       await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => InvoiceMatchPage(auth: widget.auth)));
                       await _load();
@@ -791,7 +791,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
         ),
       // As drawn: "Ankara fabric × 2 … ₦36,000" on a card, the total large.
       TkSection(
-        title: 'What it is for',
+        title: 'Purpose',
         children: [
           if (lines.isEmpty)
             Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _text(t, 'No items.', hint: true))
@@ -845,7 +845,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
     final rows = paymentRows(_maps(x['payments']));
     if (rows.isEmpty) {
       return Text(
-        'No payments yet. Payments are counted here as they come in from your payments connection, or when money received is matched to this invoice on To match. Nobody marks an invoice paid without a payment.',
+        'No payments yet. Payments are counted here as they come in from your payments connection, or when money received is matched to this invoice in Unmatched. Nobody marks an invoice paid without a payment.',
         style: tkHint(t),
       );
     }
@@ -1130,7 +1130,7 @@ class _AmendState extends State<_Amend> {
             )
           else ...[
             TkKitField(
-              label: _kind == 'add' ? 'What it is for' : 'Description (optional)',
+              label: _kind == 'add' ? 'Purpose' : 'Description (optional)',
               child: TkTextBox(controller: _description, max: 200),
             ),
             const SizedBox(height: 10),
@@ -1687,9 +1687,9 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
               ],
             ),
           ),
-          TkSection(title: 'What it is for', children: const []),
+          TkSection(title: 'Purpose', children: const []),
           TkChips<String>(
-            label: 'What it is for',
+            label: 'Purpose',
             padding: EdgeInsets.zero,
             chips: const [('amount', 'One amount'), ('items', 'A list of items')],
             on: _mode,
@@ -1706,7 +1706,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                   const SizedBox(height: 10),
                   TkKitField(
                     label: 'Description',
-                    hint: 'What it is for, such as Catering for 12 October. Optional.',
+                    hint: 'Such as Catering for 12 October. Optional.',
                     child: TkTextBox(controller: _description, max: 200),
                   ),
                 ] else ...[

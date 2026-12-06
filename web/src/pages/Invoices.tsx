@@ -170,7 +170,7 @@ export function InvoiceTabs({ waiting }: { waiting?: number }) {
         Invoices
       </NavLink>
       <NavLink to="/invoices/match">
-        To match
+        Unmatched
         {n > 0 && (
           <span className="tab-count" data-testid="to-match-count">
             {n}
@@ -229,7 +229,7 @@ export function InvoiceMatch() {
   return (
     <>
       <PageHeader
-        title="To match"
+        title="Unmatched"
         description="Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one."
       />
       <InvoiceTabs waiting={waiting?.length ?? 0} />
@@ -1313,7 +1313,7 @@ function InvoiceEditor({
         </>
       )}
 
-      <h2>What it is for</h2>
+      <h2>Purpose</h2>
       <fieldset className="sf-choices">
         <legend>Charge</legend>
         <label className="row">
@@ -1347,7 +1347,7 @@ function InvoiceEditor({
           </Field>
           <Field
             label="Description"
-            hint="What it is for, such as Catering for 12 October. Optional."
+            hint="Such as Catering for 12 October. Optional."
           >
             <input
               value={form.description}
@@ -1709,7 +1709,7 @@ export function InvoicePage() {
           )}
 
           <section className="card" aria-labelledby="inv-what">
-            <h2 id="inv-what">What it is for</h2>
+            <h2 id="inv-what">Purpose</h2>
             {(x.lines ?? []).length > 0 ? (
               <table>
                 <thead>
@@ -2025,7 +2025,7 @@ function Amend({
             <>
               <Field
                 label={
-                  f.kind === "add" ? "What it is for" : "Description (optional)"
+                  f.kind === "add" ? "Purpose" : "Description (optional)"
                 }
               >
                 <input
@@ -2116,7 +2116,7 @@ function Payments({
       <p className="hint">
         No payments yet. Payments are counted here as they come in from your
         payments connection, or when money received is matched to this invoice
-        on To match. Nobody marks an invoice paid without a payment.
+        in Unmatched. Nobody marks an invoice paid without a payment.
       </p>
     );
   return (

@@ -306,7 +306,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
         if (rest.isNotEmpty) TkSection(title: toConfirm.isEmpty ? null : 'Sent', children: [for (final p in rest) _row(p)]),
         if (_owner && _limits != null)
           TkSection(
-            title: 'What others may pay',
+            title: 'Price tiers',
             inset: 56,
             children: [
               for (final role in _limitRoles)

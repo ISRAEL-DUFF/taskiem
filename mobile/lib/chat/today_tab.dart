@@ -627,12 +627,12 @@ class _TodayTabState extends State<TodayTab> with Polling {
         ),
       if (_workflows != null && counts == null)
         TkListRow(
-          title: 'Working for you',
+          title: 'Automations',
           sub: live.length == 1 ? 'workflow is live' : 'workflows are live',
           icon: 'b-flow',
           square: look.lime,
           amount: '${live.length}',
-          semanticsLabel: 'Working for you: ${live.length} live',
+          semanticsLabel: 'Automations: ${live.length} live',
           onTap: () => _web('/workflows'),
         ),
       // The wallet and its transactions, one press from Today (founder,
@@ -709,7 +709,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           },
         ),
         TkSection(
-          title: 'Needs you',
+          title: 'To do',
           inset: 56,
           count: needs,
           empty: _approvalsError == null ? 'Nothing needs you right now.' : null,
@@ -859,7 +859,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           ),
         if (_workflows != null)
           TkSection(
-            title: 'Running for you',
+            title: 'Automations',
           inset: 56,
             onSeeAll: () => _web('/workflows'),
             seeAllLabel: 'See all workflows',

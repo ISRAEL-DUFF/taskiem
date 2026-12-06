@@ -1,10 +1,27 @@
 # The phone app's renames (W0 of the cleanup)
 
-Status: **for the founder to look over** (5 December 2026). The rules and the start of this list were approved on 5 December (D1); this is the whole list, found by reading every label the app shows (`mobile/test/words_limits_test.dart`, `--dart-define=WORDS_CSV=…`). W1 makes these renames in the app and on the web together (D2). Nothing here is renamed yet.
+Status: **renamed** (W1, 6 December 2026), in the phone app, the web app, the server's words that reach their screens (an error, a refusal), the public invoice and family pages, and the guides in `docs/guide`. The rules and the start of this list were approved on 5 December (D1), the whole list on 6 December; it was found by reading every label the app shows (`mobile/test/words_limits_test.dart`, `--dart-define=WORDS_CSV=…`).
+
+Changed from the proposal while renaming, each for the reason given:
+
+| Now | Proposed | Built | Why |
+| --- | --- | --- | --- |
+| Fees taken | Fees | **Fees paid** | Money already has a row called Fees (each payments account's charges); two rows of one name |
+| Counted by | Unit | **Stock item** | It names the stock item a sale lowers (a pack of 6 counted by the bottles), not a unit such as kg |
+| Media and files | Media, links and docs | **Media and docs** | A group's media page has no links: photos, and videos, voice notes and files |
+| Videos, voice notes and files | Media, links and docs | **Videos, audio, docs** | The section on that page, not the page |
+| Told by the payments account | (drop the row) | The row **Recorded**, "08:00 · Payments account" | Dropping it would lose when the payment was recorded |
+
+Not renamed in W1:
+
+- **Spending by label, Your labels, By label → categories.** "Label" is one idea across the app, the web and the server (a payment's Label field, a line's label, the labels page). Renaming three of its places would make two words for one thing (rule 8). Renamed all at once, or not at all: the founder's call.
+- **The fee shows after paying.** Replaced by the fee range in P2 (D3), which needs the server's fee tables.
+- **The chat bot's words** (`engine/lang/messages`, in English, Hausa, Igbo, Pidgin and Yoruba) and the money digest's email. They use some of the old words (Put … on Things we have, Leaks). Changing them needs the four other languages drafted again; a follow-up.
+- Words inside longer sentences that W2 to W4 cut anyway.
 
 *App* and *web* are how many files hold the old words today, found by a plain search. They are high where the old words are also part of longer words ("Go to" in "Go to the chat"). W1 changes the label, not every match.
 
-Mark a row to change it: strike the proposal and write another, or write **keep**.
+The tables below are the list as proposed; the one above says where the built word differs.
 
 ## Money, assets and spending
 

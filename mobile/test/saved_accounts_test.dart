@@ -375,7 +375,7 @@ void main() {
     await press(t, find.text('Done'));
 
     // A kind made from a starter: Car is made already, so Pet is offered.
-    await press(t, find.text('Make a kind'));
+    await press(t, find.text('New type'));
     expect(find.text('Pet'), findsOneWidget);
     await press(t, find.text('Pet'));
     await looks(t, 'saved-kind-sheet');

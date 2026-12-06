@@ -79,7 +79,7 @@ void main() {
     final sent = await open(t, (c) => ResultsPage(auth: c.auth));
     await looks(t, 'results');
     expect(find.text('1 of 5 published'), findsOneWidget);
-    expect(find.text('Needs a look'), findsOneWidget);
+    expect(find.text('Needs attention'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('JSS 2A'), findsOneWidget);
     await t.tap(find.text('Collecting 2'));

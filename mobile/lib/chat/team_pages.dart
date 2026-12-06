@@ -1633,7 +1633,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
             ),
           if (late.isNotEmpty) TkSection(title: 'Late', count: late.length, inset: 50, children: [for (final x in late) _row(t, look, x, now)]),
           if (open.isNotEmpty) TkSection(title: 'Open', inset: 50, children: [for (final x in open) _row(t, look, x, now)]),
-          if (back.isNotEmpty) TkSection(title: 'Sent back or called off', inset: 50, children: [for (final x in back) _row(t, look, x, now)]),
+          if (back.isNotEmpty) TkSection(title: 'Returned or cancelled', inset: 50, children: [for (final x in back) _row(t, look, x, now)]),
           if (done.isNotEmpty) TkSection(title: 'Done', inset: 50, children: [for (final x in done) _row(t, look, x, now)]),
         ],
       ],

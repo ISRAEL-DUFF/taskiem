@@ -290,7 +290,7 @@ function ReceiveHero({
       <ErrorBox error={act.error} />
       <p className="hint">
         Share this number with anyone who pays you. Payments into it show under{" "}
-        <Link to="/invoices/match">To match</Link>; invoices you send get a
+        <Link to="/invoices/match">Unmatched</Link>; invoices you send get a
         number of their own.
       </p>
     </>

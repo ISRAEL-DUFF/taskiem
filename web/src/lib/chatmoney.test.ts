@@ -65,7 +65,7 @@ describe("the money log in the chat", () => {
     expect(entrySub(entry({ kind: "payment", channel: "gtbank/current" }))).toBe(`+${naira(450000)} · gtbank/current · 9 Nov`);
   });
   it("says what it counts towards and what waits", () => {
-    expect(entryPill(entry({ to_match: true }))).toEqual({ text: "To match", tone: "warn" });
+    expect(entryPill(entry({ to_match: true }))).toEqual({ text: "Unmatched", tone: "warn" });
     // Money that is not naira is shown under its own currency, never with ₦.
     expect(entryAmount(entry({ amount_kobo: 5000, currency: "USD" }))).toBe("+USD 50.00");
     expect(matchable(entry({ direction: "in", status: "settled", left_kobo: 5000, currency: "USD" }))).toBe(false);

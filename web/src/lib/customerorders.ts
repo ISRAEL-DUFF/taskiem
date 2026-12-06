@@ -112,7 +112,7 @@ export function orderPill(d: OrderDraft): {
       };
     return d.ready
       ? { word: "Ready to confirm", tone: "lime" }
-      : { word: "Needs you", tone: "warn" };
+      : { word: "To do", tone: "warn" };
   }
   switch (d.order_status) {
     case "awaiting_payment":

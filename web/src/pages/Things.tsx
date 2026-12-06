@@ -116,23 +116,23 @@ export function ThingsPage() {
   return (
     <>
       <PageHeader
-        title="Things we have"
+        title="Assets"
         description="What the business keeps track of, one row each: what it cost, when it came and from whom."
         actions={
           can("table.edit") && (
             <button type="button" className="primary" onClick={() => setAdding(true)}>
-              Add something we have
+              Add an asset
             </button>
           )
         }
       />
       <MoneyTabs />
       {!read ? (
-        <p className="notice">Someone who may see your stock can see Things we have.</p>
+        <p className="notice">Someone who may see your stock can see Assets.</p>
       ) : (
         <>
           <ErrorBox error={view.error} />
-          {!v && !view.error && <Skeleton rows={3} label="Loading Things we have…" />}
+          {!v && !view.error && <Skeleton rows={3} label="Loading Assets…" />}
           {v && had && (
             <>
               <section className="hero" aria-label="What you have" data-testid="things-hero">
@@ -167,12 +167,12 @@ export function ThingsPage() {
               )}
               {rows.length > 0 && (
                 <label className="field things-search">
-                  <span className="sr-only">Search Things we have</span>
+                  <span className="sr-only">Search Assets</span>
                   <input
                     type="search"
                     value={q}
                     placeholder="Search by name, label, supplier or serial"
-                    aria-label="Search Things we have"
+                    aria-label="Search Assets"
                     data-testid="things-search"
                     onChange={(e) => setQ(e.target.value)}
                   />
@@ -181,7 +181,7 @@ export function ThingsPage() {
               {groups.length === 0 ? (
                 q.trim() && rows.length > 0 ? (
                   <EmptyState icon="search">
-                    Nothing on Things we have matches “{q.trim()}”.
+                    Nothing in Assets matches “{q.trim()}”.
                   </EmptyState>
                 ) : (
                   <EmptyState icon="tag">
@@ -298,7 +298,7 @@ function AddThingModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
   }, [first]);
   const set = (p: Partial<ThingForm>) => setF((x) => ({ ...x, ...p }));
   return (
-    <Modal title="Add something we have" onClose={onClose}>
+    <Modal title="Add an asset" onClose={onClose}>
       <form
         data-testid="add-thing"
         onSubmit={(e) => {
@@ -309,7 +309,7 @@ function AddThingModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
             const labelId = await labelIdOf(f.label, labels.data);
             await post(THINGS_PATH, thingRequest(f, labelId)).catch(plain);
             onAdded();
-          }, `${f.name.trim()} is on Things we have`);
+          }, `${f.name.trim()} is in Assets`);
         }}
       >
         <Field label="What is it?">
@@ -327,7 +327,7 @@ function AddThingModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
         <Field label="From whom" hint="Optional">
           <SupplierSelect value={f.supplierId} suppliers={suppliers.data} onChange={(supplierId) => set({ supplierId })} />
         </Field>
-        <Field label="What it cost" hint="In naira, like 250,000">
+        <Field label="Cost" hint="In naira, like 250,000">
           <input inputMode="decimal" value={f.cost} onChange={(e) => set({ cost: e.target.value })} />
         </Field>
         <Field label="When it came" hint="Today when left empty">
@@ -381,19 +381,19 @@ export function ThingPage() {
     return (
       <>
         <p className="crumbs">
-          <Link to="/money/things" aria-label="Back to Things we have">
-            Things we have
+          <Link to="/money/things" aria-label="Back to Assets">
+            Assets
           </Link>
         </p>
         <PageHeader title="Something we have" />
-        <p className="notice">Someone who may see your stock can see Things we have.</p>
+        <p className="notice">Someone who may see your stock can see Assets.</p>
       </>
     );
   return (
     <>
       <p className="crumbs">
-        <Link to="/money/things" aria-label="Back to Things we have">
-          Things we have
+        <Link to="/money/things" aria-label="Back to Assets">
+          Assets
         </Link>
       </p>
       <PageHeader title={t?.name ?? "Something we have"} />
@@ -402,9 +402,9 @@ export function ThingPage() {
         !view.error && <Skeleton rows={3} label="Loading it…" />
       ) : (
         <>
-          <section className="hero" aria-label="What it cost" data-testid="thing-hero">
+          <section className="hero" aria-label="Cost" data-testid="thing-hero">
             <div className="hero-top">
-              <span className="hero-label">What it cost</span>
+              <span className="hero-label">Cost</span>
               <span className="hero-tag" data-testid="thing-status">
                 {statusWords(t.status)}
               </span>
@@ -432,7 +432,7 @@ export function ThingPage() {
                   {t.purchase_order_id ? (
                     <Link to={`/purchases/${t.purchase_order_id}`}>{t.order_reference || "The order it came on"}</Link>
                   ) : (
-                    "Added by hand"
+                    "Manual entry"
                   )}
                 </dd>
                 <dt>Serial number</dt>

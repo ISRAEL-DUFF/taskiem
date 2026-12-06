@@ -484,7 +484,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
           inset: 56,
           children: [
             TkListRow(
-              title: 'On Things we have',
+              title: 'In Assets',
               sub: () {
                 final n = lines.where((l) => l['treatment'] == 'track').fold(0, (n, l) => n + _int(l['received']));
                 return n == 1 ? '1 thing from this order' : '$n things from this order';
@@ -944,7 +944,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
       if (_list == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your orders to suppliers…'),
       if (_list != null && shown.isEmpty) TkSection(empty: widget.show == 'open' ? 'No open orders. Order what is low, and the drafts show here.' : 'None yet.', children: const []),
       if (widget.show == 'open') ...[
-        if (waiting.isNotEmpty) TkSection(title: 'Needs you', count: waiting.length, children: [for (final p in waiting) _row(t, p, parents)]),
+        if (waiting.isNotEmpty) TkSection(title: 'To do', count: waiting.length, children: [for (final p in waiting) _row(t, p, parents)]),
         if (opened.length > waiting.length) TkSection(title: 'On the way', children: [for (final p in opened.where((p) => !purchaseWaiting(p))) _row(t, p, parents)]),
       ] else if (shown.isNotEmpty)
         TkSection(children: [for (final p in shown.take(50)) _row(t, p, parents)]),

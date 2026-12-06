@@ -304,7 +304,7 @@ function ReceiveModal({
       >
         <p className="hint">
           From {purchase.supplier}. What goes to stock is counted in at the
-          order's cost; what you keep track of goes on Things we have.
+          order's cost; what you keep track of goes in Assets.
         </p>
         {purchase.lines.map((l) => (
           <Field

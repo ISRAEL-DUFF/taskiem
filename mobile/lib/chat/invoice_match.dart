@@ -480,7 +480,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
     final open = openInvoicesOf(_invoices);
     Widget card(Waiting p) => _WaitingCard(key: ValueKey(p.entry), auth: widget.auth, payment: p, manage: _manage, open: open, orders: _orders, onDone: _done);
     return TkPageScreen(
-      title: 'To match',
+      title: 'Unmatched',
       titleSize: 30,
       description:
           'Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one.',

@@ -55,7 +55,7 @@ test("a starter says what it brings, and is made with its table and tools", asyn
     await r.fulfill({ status: 201, json: made });
   });
   await page.goto("/pages");
-  await page.getByRole("button", { name: "From a starter" }).click();
+  await page.getByRole("button", { name: "From a template" }).click();
   const dialog = page.getByRole("dialog", { name: "Start from a starter" });
   await expect(dialog.getByTestId("page-starter")).toHaveCount(7);
   for (const s of ["Tickets desk", "Expenses this month", "Leave", "Stock count", "Deliveries today", "Waiting list", "Service log"]) {

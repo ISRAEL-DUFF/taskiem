@@ -372,7 +372,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Free now', color: look.limeInk, trailing: '${riders.length} ${riders.length == 1 ? 'rider' : 'riders'}'),
+                TkEyebrow('Available', color: look.limeInk, trailing: '${riders.length} ${riders.length == 1 ? 'rider' : 'riders'}'),
                 const SizedBox(height: 6),
                 Text.rich(
                   TextSpan(
@@ -802,7 +802,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (p != null) ...[
-                  TkEyebrow('Due to riders now', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
+                  TkEyebrow('Owed to riders', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
                   const SizedBox(height: 6),
                   FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                   Text(
@@ -855,7 +855,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
         if (owed != null && owed.isEmpty && p != null) Text('No rider owes you cash. A transfer from a rider naming the order counts by itself.', style: tkHint(t)),
         if (p != null)
           TkSection(
-            title: 'Due to each rider',
+            title: 'Owed per rider',
             empty: 'Nothing is due: riders’ fees show here once they deliver.',
             children: [
               for (final l in lines)

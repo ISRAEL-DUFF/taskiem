@@ -322,7 +322,7 @@ class _CountedByRowState extends State<CountedByRow> {
   Widget build(BuildContext context) {
     if (widget.sizes) {
       return const TkFormRow(
-        title: 'Counted by',
+        title: 'Stock item',
         sub: 'Each size and colour is counted by its own stock item, so it cannot be chosen here',
         trailing: SizedBox.shrink(),
       );
@@ -336,7 +336,7 @@ class _CountedByRowState extends State<CountedByRow> {
         ? 'Nothing yet: a sale lowers no count'
         : '${by.name} · ${stockQuantity(_uses, by.unit)} a sale · ${stockQuantity(by.count, by.unit)} now';
     return TkFormRow(
-      title: 'Counted by',
+      title: 'Stock item',
       sub: sub,
       trailing: widget.canEdit && _items != null
           ? TkSoftButton(label: by == null ? 'Choose' : 'Change', semanticsLabel: '${by == null ? 'Choose' : 'Change'} what counts ${widget.name}', onTap: _change)
@@ -385,7 +385,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
   Future<void> _pick() async {
     final id = await pickOneOf(
       context,
-      title: 'Counted by',
+      title: 'Stock item',
       value: _chosen,
       searchHint: _choices.length > 8 ? 'Search your stock items' : null,
       choices: [for (final r in _choices) (r.id, r.name, '${stockQuantity(r.count, r.unit)} · ${soldAsLine(r)}')],
@@ -410,7 +410,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
     final n = _n;
     final changed = _chosen != widget.by?.id || n != widget.uses;
     return TkFormSheet(
-      title: 'Counted by',
+      title: 'Stock item',
       crumb: widget.name,
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy || _chosen == null || n == null || !changed

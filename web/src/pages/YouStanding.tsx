@@ -28,7 +28,7 @@ export function YouStandingPage() {
           Settings
         </Link>
       </p>
-      <PageHeader title="Your standing" description="What Taskiem's moderators decided about how you message people, and how to appeal." />
+      <PageHeader title="Account standing" description="What Taskiem's moderators decided about how you message people, and how to appeal." />
       {!s && !view.error && <Skeleton rows={2} label="Loading your standing…" />}
       <ErrorBox error={view.error} />
       {s && (

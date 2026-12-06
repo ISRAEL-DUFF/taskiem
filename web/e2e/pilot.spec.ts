@@ -97,7 +97,7 @@ test("the pilot path through the demo school on a phone", async ({ page, browser
   // To match: the credit held with its reason, and the two families who
   // say they paid.
   await page.goto("/invoices/match");
-  await expect(page.getByRole("heading", { level: 1, name: "To match" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Unmatched" })).toBeVisible();
   const held = page.getByTestId("waiting-payment").filter({ has: page.getByTestId("held-reason") });
   await expect(held).toHaveCount(1);
   await expect(held.getByTestId("held-reason")).toContainText("paid into another account number");

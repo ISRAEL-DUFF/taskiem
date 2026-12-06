@@ -96,9 +96,11 @@ Tests that find words are changed in the same PR, to the new words, never loosen
 | Kit: Learn more for the long explanations moved off screens | `TkLearnMore`, `openLearnMore`, `TkLearnMoreLink`, `TkPageScreen(learnMore:)` (under ⋮, and at the end of About this page) in `lib/kit/page.dart`; `test/learn_more_test.dart`, drawn light and dark |
 | Kit: a row's line on one line | **Moved to the end of W4**: made the default now, it would cut the 66 rows' lines still over the limit. Once they are short, `TkListRow`'s `subLines` becomes 1 |
 
-### W1: the glossary, everywhere at once
+### W1: the glossary, everywhere at once — built 6 December 2026
 
 One PR that renames every glossary term in the app, the web and both sets of tests (D2), so no screen says the old word beside a screen with the new one. Words generated for the app from the web (`tools/mobilegen` → `lib/chat/words.g.dart`) change at the web's source and are generated again. No layout changes.
+
+**As built:** [the renames](mobile-cleanup-renames.md), in the phone app, the web app, the server's words that reach a screen (the "too many to track" refusal, the moderators' refusal), the public invoice and family pages, the guides in `docs/guide`, and every test that finds them (Flutter, vitest, Playwright, Go). Five words differ from the proposal and four things wait, each said with its reason at the top of the renames. The screenshots in `mobile/test/looks/` that show a renamed word were drawn again and looked at.
 
 ### W2: the most-seen screens (chats, Today, wallet, paying)
 

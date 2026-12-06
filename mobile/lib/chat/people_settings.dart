@@ -221,7 +221,7 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
           const SettingsNote(peopleKeptWords),
           // Lawful requests are counted and published (§8.5).
           SettingsCard(
-            title: 'Requests from the authorities',
+            title: 'Legal requests',
             children: [
               TkFormRow(
                 title: 'How many Taskiem received',

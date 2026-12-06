@@ -77,7 +77,7 @@ export function Pages() {
               </button>
               <button onClick={() => setStarting(true)}>
                 <Icon name="dashboard" />
-                From a starter
+                From a template
               </button>
               <button onClick={() => setDescribing(true)}>
                 <Icon name="sparkle" />

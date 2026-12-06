@@ -521,7 +521,7 @@ void main() {
       final api = typingChat();
       var standing = false;
       api.routes['POST /v1/me/people/pc1/messages'] = (_) => standing
-          ? answer({'error': 'Taskiem’s moderators have stopped your account from messaging people for now. See Your standing in Settings to find out why and to appeal.'}, 403)
+          ? answer({'error': 'Taskiem’s moderators have stopped your account from messaging people for now. See Account standing in Settings to find out why and to appeal.'}, 403)
           : answer({'error': 'This message was not sent.'}, 400);
       var clock = DateTime.utc(2026, 11, 17, 12);
       final d = PeopleChatData(api.auth(), 'pc1', follow: false, now: () => at, clock: () => clock);
@@ -548,7 +548,7 @@ void main() {
   });
 
   group('10. the standing notice', () {
-    testWidgets('reads again once Your standing is opened another way (a push, Settings)', (t) async {
+    testWidgets('reads again once Account standing is opened another way (a push, Settings)', (t) async {
       phone(t);
       final api = Api();
       var unseen = 1;

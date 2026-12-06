@@ -82,7 +82,7 @@ String appealFailure(Object e) {
 
 /// A send refused because the person's own account is suspended (403):
 /// the server's words point to Your standing.
-bool pointsToStanding(Object? e) => e is ApiError && e.status == 403 && e.message.contains('Your standing');
+bool pointsToStanding(Object? e) => e is ApiError && e.status == 403 && e.message.contains('Account standing');
 
 /// A moment, as the list says it.
 String _when(Object? at, DateTime now) {
@@ -145,7 +145,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
     // row with its state (its whole story a tap away), the authorities'
     // requests a row.
     return TkPageScreen(
-      title: 'Your standing',
+      title: 'Account standing',
       titleSize: 30,
       backLabel: 'Back to Settings',
       onRefresh: _load,
@@ -191,7 +191,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             inset: 56,
             children: [
               TkListRow(
-                title: 'Requests from the authorities',
+                title: 'Legal requests',
                 sub: 'How many Taskiem received, published every half-year',
                 icon: 'info',
                 square: look.blue,

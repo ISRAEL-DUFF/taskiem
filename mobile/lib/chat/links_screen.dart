@@ -187,7 +187,7 @@ class _LinksScreenState extends State<LinksScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TkEyebrow('Being found', color: look.tealInk, trailing: 'in Explore'),
+                  TkEyebrow('Visibility', color: look.tealInk, trailing: 'in Explore'),
                   const SizedBox(height: 10),
                   if (s == null)
                     Text('Loading the setting…', style: tkHint(t))

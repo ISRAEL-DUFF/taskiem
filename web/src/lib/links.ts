@@ -149,7 +149,7 @@ export function stateWords(state: LinkState | "sent" | "none"): { label: string;
     case "active":
       return { label: "Linked", tone: "ok" };
     case "asked_us":
-      return { label: "Asks to link", tone: "warn" };
+      return { label: "Link requests", tone: "warn" };
     case "requested":
       return { label: "Asked", tone: "info" };
     case "sent":

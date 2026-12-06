@@ -67,7 +67,7 @@ void main() {
     final e = {'id': 'E1', 'kind': 'payment', 'direction': 'in', 'amount_kobo': 450000, 'status': 'settled', 'left_kobo': 450000, 'to_match': true, 'when': '2026-11-12T09:00:00Z'};
     expect(entryName(e), 'Payment');
     expect(entryAmount(e), '+₦4,500');
-    expect(entryPill(e)?.text, 'To match');
+    expect(entryPill(e)?.text, 'Unmatched');
     expect(matchable(e), isTrue);
     expect(towardsWords(e), 'Not matched to an invoice or order yet.');
     expect(entryProblem(kind: 'expense', amount: '', description: 'x', date: ''), 'Give the amount.');

@@ -317,7 +317,7 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
             </h3>
             {manage && made.length < kinds.data.limit && (
               <button type="button" className="small" onClick={() => setKindEditing("new")} data-testid="kind-make">
-                <Icon name="plus" /> Make a kind
+                <Icon name="plus" /> New type
               </button>
             )}
           </div>

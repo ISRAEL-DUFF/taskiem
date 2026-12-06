@@ -41,8 +41,8 @@ Widget spendingSplit(BuildContext context, MoneySpending s, {bool amounts = true
     percent: !amounts,
     parts: [
       (label: amounts ? 'Running costs ${naira(s.runningCostsKobo)}' : 'Running', share: share(s.runningCostsKobo), color: look.orange),
-      (label: amounts ? 'Bought to sell or make with ${naira(s.boughtToSellKobo)}' : 'To sell', share: share(s.boughtToSellKobo), color: look.teal),
-      (label: amounts ? 'Bought to keep ${naira(s.boughtToKeepKobo)}' : 'To keep', share: share(s.boughtToKeepKobo), color: look.violet),
+      (label: amounts ? 'Stock & materials ${naira(s.boughtToSellKobo)}' : 'To sell', share: share(s.boughtToSellKobo), color: look.teal),
+      (label: amounts ? 'Equipment ${naira(s.boughtToKeepKobo)}' : 'To keep', share: share(s.boughtToKeepKobo), color: look.violet),
     ],
   );
 }
@@ -174,7 +174,7 @@ class _SpendingPageState extends State<SpendingPage> {
       titleSize: 30,
       backLabel: widget.backLabel,
       description:
-          'What the business spent in a month, under its own labels. What went to stock is Bought to sell or make with; what is on Things we have is Bought to keep, and it is left out of profit, since the business still has it.',
+          'What the business spent in a month, under its own labels. What went to stock is Stock & materials; what is in Assets is Equipment, and it is left out of profit, since the business still has it.',
       under: TkChips<String>(
         label: 'Month',
         chips: _choices,
@@ -194,7 +194,7 @@ class _SpendingPageState extends State<SpendingPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Bought to keep left out'),
+                TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Equipment left out'),
                 const SizedBox(height: 6),
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 30))),
                 Text(
@@ -211,11 +211,11 @@ class _SpendingPageState extends State<SpendingPage> {
               TkHighlight(label: 'To sell or make with', icon: 'b-box', color: look.tealInk, value: naira(s.boughtToSellKobo), line: 'stock bought, in profit'),
               TkHighlight(
                 wide: true,
-                label: 'Bought to keep',
+                label: 'Equipment',
                 icon: 'b-hash',
                 color: look.violetInk,
                 value: naira(s.boughtToKeepKobo),
-                line: 'on Things we have, left out of profit',
+                line: 'in Assets, left out of profit',
               ),
             ],
           ),

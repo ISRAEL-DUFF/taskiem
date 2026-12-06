@@ -415,7 +415,7 @@ export function ReceiptActions({ x, where }: { x: Pick<Payment, "id">; where?: s
         </button>
         {!sent && (
           <button type="button" className="tk-btn soft" onClick={() => void toChat()} disabled={busy} data-testid="pay-receipt-chat">
-            Put it in the chat
+            Send to chat
           </button>
         )}
       </span>

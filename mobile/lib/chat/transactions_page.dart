@@ -214,7 +214,7 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
     if ((m.towards ?? '').isNotEmpty) m.towards!,
-    if (m.toMatch && !matchShown) 'To match',
+    if (m.toMatch && !matchShown) 'Unmatched',
   ].where((s) => s.isNotEmpty);
   return parts.toSet().join(' · ');
 }
@@ -231,7 +231,7 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
 /// successful, else whether it is matched (one transaction's page).
 ({String word, CardTone tone}) txStatus({required String status, required bool toMatch, String? towards, required String direction, String? currency}) {
   if (status != 'settled') return txMoneyStatus(status);
-  if (toMatch) return (word: 'To match', tone: CardTone.warn);
+  if (toMatch) return (word: 'Unmatched', tone: CardTone.warn);
   if ((towards ?? '').isNotEmpty) return (word: 'Matched', tone: CardTone.lime);
   if (direction == 'in' && (currency ?? '').isEmpty) return (word: 'Not matched', tone: CardTone.plain);
   return (word: direction == 'in' ? 'Received' : 'Paid', tone: CardTone.lime);
@@ -299,7 +299,7 @@ String txAsideLine(MoneyTotals t) => [
 ].join('. ');
 
 const _sourceWords = {
-  'event': 'Told by the payments account',
+  'event': 'Payments account',
   'lookup': 'Checked with the payments account',
   'step': 'From a workflow',
   'upload': 'From an uploaded statement',
@@ -336,7 +336,7 @@ Widget txRow(BuildContext context, Movement m, {required DateTime now, required 
     into: into,
     green: settled,
     amount: amount,
-    status: !settled ? s.word : (m.toMatch ? 'To match' : null),
+    status: !settled ? s.word : (m.toMatch ? 'Unmatched' : null),
     statusTone: !settled ? s.tone : CardTone.warn,
     semanticsLabel: '$title, ${into ? 'money in' : 'money out'} $amount, $sub, ${s.word}${m.toMatch ? ', to match' : ''}',
     onTap: onTap,
@@ -918,7 +918,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
                 if (d.direction == 'in' && (d.currency ?? '').isEmpty && (d.leftKobo ?? 0) > 0) ('Not counted yet', naira(d.leftKobo!)),
                 if ((d.currency ?? '').isNotEmpty) ('Currency', '${d.currency}: not in your naira totals'),
-                ('Heard', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
+                ('Recorded', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
               ]),
             ],
           ),
@@ -927,8 +927,8 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: TkTextButton(
-              label: 'Show who paid',
-              semantics: 'Show who paid. It is recorded in the audit log',
+              label: 'Payer details',
+              semantics: 'Payer details. Opening them is recorded in the audit log',
               onTap: () {
                 setState(() => _reveal = true);
                 _load();

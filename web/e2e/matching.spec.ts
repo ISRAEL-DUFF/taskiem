@@ -90,8 +90,8 @@ test("money is matched to invoices from To match, and each payment says how", as
   await page.goto("/invoices");
   const tabs = page.getByRole("navigation", { name: "Invoices" });
   await expect(tabs.getByTestId("to-match-count")).toHaveText(/^3/);
-  await tabs.getByRole("link", { name: /To match/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "To match" })).toBeVisible();
+  await tabs.getByRole("link", { name: /Unmatched/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Unmatched" })).toBeVisible();
   const cards = page.getByTestId("waiting-payment");
   await expect(cards).toHaveCount(3);
 

@@ -1269,7 +1269,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                   if (d.toStanding)
                     _Note(
                       text: 'Taskiem’s moderators have stopped your account from messaging people for now.',
-                      action: 'Your standing',
+                      action: 'Account standing',
                       onAction: () => tkPush<void>(context, YourStandingScreen(auth: d.auth, now: d.now)),
                     ),
                   if (c != null && c.request && !d.missing) _RequestBar(name: name, onAccept: _accept, onDelete: _decline, onBlock: () => _block(report: true)),

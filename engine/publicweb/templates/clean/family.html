@@ -52,7 +52,7 @@
 {{end}}<dl class="inv-sums">
 <dt>Total</dt><dd>{{.Total}}</dd>
 {{with .Paid}}<dt>Paid</dt><dd>{{.}}</dd>
-{{end}}{{with .Due}}<dt>Still due</dt><dd class="inv-due">{{.}}</dd>
+{{end}}{{with .Due}}<dt>Outstanding</dt><dd class="inv-due">{{.}}</dd>
 {{end}}</dl>
 {{if .Receipts}}<h3>Receipts for this invoice</h3>
 <ul class="fam-list">{{range .Receipts}}<li>{{.Number}} · {{.Date}} · {{.Amount}} · {{if .Link}}<a href="{{.Link}}">{{.State}}</a>{{else}}{{.State}}{{end}}</li>{{end}}</ul>

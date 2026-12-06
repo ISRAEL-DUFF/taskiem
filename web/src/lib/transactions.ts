@@ -280,7 +280,7 @@ export function txStatus(m: Pick<Movement, "status" | "to_match" | "towards" | "
     case "pending":
       return { label: "Pending", tone: "info" };
   }
-  if (m.to_match) return { label: "To match", tone: "warn" };
+  if (m.to_match) return { label: "Unmatched", tone: "warn" };
   if (m.towards) return { label: "Matched", tone: "ok" };
   if (m.direction === "in" && !m.currency) return { label: "Not matched", tone: "muted" };
   return { label: m.direction === "in" ? "Received" : "Paid", tone: "ok" };
@@ -335,7 +335,7 @@ export function byDay<T extends { when: string }>(list: T[], now = new Date()): 
 }
 
 const SOURCE_WORDS: Record<string, string> = {
-  event: "Told by the payments account",
+  event: "Payments account",
   lookup: "Checked with the payments account",
   step: "From a workflow",
   upload: "From an uploaded statement",

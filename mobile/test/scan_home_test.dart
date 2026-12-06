@@ -186,7 +186,7 @@ void main() {
     camera.show(const ScannedCode('6151100093217', 'ean_13'));
     await settle(t);
     expect(sent.single, 'GET format=ean_13', reason: 'the kind alone, never the code');
-    expect(find.text('What this code starts'), findsOneWidget);
+    expect(find.text('Linked workflow'), findsOneWidget);
     expect(find.text('Asks more than the code: start it on the web'), findsOneWidget);
     await looks(t, 'scan-offers');
 

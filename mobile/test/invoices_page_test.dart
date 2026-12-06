@@ -65,7 +65,7 @@ void main() {
   setUpAll(loadFonts);
 
   test('the hero, sent, notes, amendments and payments in words', () {
-    expect(invoiceHero(_invoice()).label, 'Still due');
+    expect(invoiceHero(_invoice()).label, 'Outstanding');
     expect(invoiceHero(_invoice()).kobo, 2200000);
     expect(invoiceHero(_invoice(status: 'draft')).label, 'To ask for');
     expect(invoiceHero(_invoice(status: 'paid')).paid, 1.0);
@@ -220,7 +220,7 @@ void main() {
     expect(sent.first, 'LIST ');
     expect(find.text('Bisi Ade'), findsOneWidget);
     expect(find.text('INV-0007 · ₦22,000 still due'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Still due: ₦')), findsOneWidget, reason: 'what customers still owe, on top');
+    expect(find.bySemanticsLabel(RegExp(r'^Outstanding: ₦')), findsOneWidget, reason: 'what customers still owe, on top');
     expect(find.text('₦32,000'), findsOneWidget);
     await t.ensureVisible(find.bySemanticsLabel('Overdue'));
     await t.tap(find.bySemanticsLabel('Overdue'));
@@ -233,7 +233,7 @@ void main() {
 
   testWidgets('an invoice sent again: what was sent, its page to share', (t) async {
     final sent = await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false));
-    expect(find.bySemanticsLabel('Still due'), findsOneWidget);
+    expect(find.bySemanticsLabel('Outstanding'), findsOneWidget);
     expect(find.text('Jollof rice tray × 2'), findsOneWidget);
     expect(find.text('₦30,000'), findsOneWidget);
     expect(find.text('Sent by SMS.'), findsNothing);
@@ -527,7 +527,7 @@ void main() {
     );
     expect(find.textContaining('Added after the invoice was sent.'), findsOneWidget);
     expect(find.text('How do you settle it?'), findsOneWidget);
-    expect(find.textContaining('matched to this invoice on To match.'), findsOneWidget);
+    expect(find.textContaining('matched to this invoice in Unmatched.'), findsOneWidget);
   });
 
   testWidgets('M8 fixes 8: a void that fails says so in its own card; Keep it clears it', (t) async {

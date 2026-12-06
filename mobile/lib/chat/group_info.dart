@@ -438,7 +438,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
   }
 
   Future<void> _off() async {
-    final yes = await askSure(context, title: 'Turn the link off?', body: 'No one can join by it, or by its QR code. You can turn a new one on later.', ok: 'Turn off', danger: true);
+    final yes = await askSure(context, title: 'Turn off link?', body: 'No one can join by it, or by its QR code. You can turn a new one on later.', ok: 'Turn off', danger: true);
     if (yes) {
       await _run(() async {
         await d.api.groupLinkOff(id: d.id);
@@ -537,7 +537,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
                   ),
                   if (l != null && l.on) ...[
                     TkListRow(title: 'Replace the link', sub: 'The old one stops working', icon: 'loop', square: look.orange, onTap: _busy ? null : _replace),
-                    TkListRow(title: 'Turn the link off', icon: 'b-x', square: look.red, onTap: _busy ? null : _off),
+                    TkListRow(title: 'Turn off link', icon: 'b-x', square: look.red, onTap: _busy ? null : _off),
                   ],
                 ],
               ),
@@ -711,7 +711,7 @@ class _AppealSheetState extends State<_AppealSheet> {
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Appeal the closing',
+    title: 'Appeal',
     crumb: 'A moderator who didn’t close it reads this',
     action: 'Send appeal',
     onAction: () {

@@ -77,7 +77,7 @@ test("a linked supplier's invoice arrives as a bill", async ({ browser }) => {
   await buyer.goBack();
 
   // Ada queries it; Dangote sees the query on the invoice and settles it.
-  await buyer.getByRole("button", { name: "Query this bill" }).click();
+  await buyer.getByRole("button", { name: "Dispute this bill" }).click();
   const sheet = buyer.getByRole("dialog");
   await sheet.getByLabel("What is wrong").fill("We got 4 cartons, not 5");
   await axeBoth(buyer, "the query sheet");

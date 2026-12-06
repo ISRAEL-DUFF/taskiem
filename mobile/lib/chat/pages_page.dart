@@ -220,7 +220,7 @@ class _PagesPageState extends State<PagesPage> {
             inset: 56,
             children: [
               TkListRow(
-                title: 'From a starter',
+                title: 'From a template',
                 sub: 'Tickets desk, Expenses this month, Leave and more, each with its table and tools',
                 subLines: 2,
                 icon: 'b-plus',

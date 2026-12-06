@@ -579,7 +579,7 @@ export function PeoplePrivacyPage() {
         </p>
         <p className="hint">
           <Link to="/you/settings/standing" data-testid="people-privacy-standing">
-            Your standing: what Taskiem's moderators decided about you, and how to appeal
+            Account standing: what Taskiem's moderators decided about you, and how to appeal
           </Link>
         </p>
       </section>
@@ -680,7 +680,7 @@ export function YouPeopleSettings() {
     { to: "/you/settings/blocked", title: "Blocked people", sub: "People who can't message you.", testid: "you-people-blocked" },
     { to: "/you/settings/payout", title: "Your bank account", sub: "For 'Your share' cards. Taskiem moves no money.", testid: "you-people-payout" },
     { to: "/you/people/starred", title: "Starred messages", sub: "Messages you starred in your chats with people and groups.", testid: "you-people-starred" },
-    { to: "/you/settings/standing", title: "Your standing", sub: "What Taskiem's moderators decided, and appeals.", testid: "you-people-standing" },
+    { to: "/you/settings/standing", title: "Account standing", sub: "What Taskiem's moderators decided, and appeals.", testid: "you-people-standing" },
   ];
   return (
     <section className="card" aria-labelledby="you-people">

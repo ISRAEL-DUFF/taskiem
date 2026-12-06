@@ -177,7 +177,7 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     return TkFormSheet(
-      title: widget.kind == null ? 'Make a kind' : 'Change ${widget.kind!.name}',
+      title: widget.kind == null ? 'New type' : 'Change ${widget.kind!.name}',
       crumb: 'Saved',
       action: _busy ? 'Saving…' : (widget.kind == null ? 'Make it' : 'Save'),
       onAction: _busy ? null : _save,

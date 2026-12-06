@@ -48,7 +48,7 @@ When a linked supplier sends you an invoice, it arrives as a **bill**: under **B
 
 **Pay** on the bill pays it from the account you connected to Taskiem, after the approval your business requires. The first time, press **Set up paying bills** on the Bills page and choose the account. The supplier's invoice is paid the moment the money lands, and your bill with it. You can also pay from your bank app into the account number on the bill, which was made for your business alone: the supplier's Taskiem knows it is you, and your bill is marked paid when they count it. If you paid some other way, press **Paid outside Taskiem** and say how much; the bill shows what you say and what the supplier has counted, side by side.
 
-If a bill is wrong, press **Query this bill** and say why. A queried bill is not paid by itself and not reminded until the supplier settles the query, as it stands or with an amount off.
+If a bill is wrong, press **Dispute this bill** and say why. A queried bill is not paid by itself and not reminded until the supplier settles the query, as it stands or with an amount off.
 
 Your morning summary says **Bills due** when any are due within three days or overdue; *bills due* in chat lists them. When a supplier reminds you of a bill, the reminder comes with **Pay**.
 

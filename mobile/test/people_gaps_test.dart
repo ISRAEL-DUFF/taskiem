@@ -668,12 +668,12 @@ void main() {
       expect(appealFailure(ApiError(404, {'error': 'x'})), contains('isn’t on your account'));
       expect(appealFailure(ApiError(409, {'error': 'x'})), contains('already appealed'));
       expect(appealFailure(ApiError(429, {'error': 'x'})), contains('many appeals'));
-      expect(pointsToStanding(ApiError(403, {'error': 'Taskiem’s moderators have stopped your account from messaging people for now. See Your standing in Settings to find out why and to appeal.'})), isTrue);
+      expect(pointsToStanding(ApiError(403, {'error': 'Taskiem’s moderators have stopped your account from messaging people for now. See Account standing in Settings to find out why and to appeal.'})), isTrue);
       expect(pointsToStanding(ApiError(403, {'error': 'Held.'})), isFalse);
       expect(standingTitle('limited'), 'Your message requests are limited');
     });
 
-    testWidgets('Your standing: the state and each decision, marked seen; an appeal sent once, its refusals said', (t) async {
+    testWidgets('Account standing: the state and each decision, marked seen; an appeal sent once, its refusals said', (t) async {
       phone(t, 2000);
       final api = Api();
       var appealed = false;
@@ -719,7 +719,7 @@ void main() {
         return true;
       };
       addTearDown(() => openInBrowser = was);
-      await press(t, find.text('Requests from the authorities'));
+      await press(t, find.text('Legal requests'));
       expect(opened.single.path, '/transparency');
       await drain(t);
     });
@@ -746,7 +746,7 @@ void main() {
       await drain(t);
     });
 
-    testWidgets('the push’s link /you/settings/standing opens Your standing', (t) async {
+    testWidgets('the push’s link /you/settings/standing opens Account standing', (t) async {
       phone(t);
       final api = Api();
       api.routes['GET /v1/me/standing'] = (_) => standing(unseen: 0);
@@ -756,21 +756,21 @@ void main() {
         home: Builder(builder: (context) => Center(child: GestureDetector(onTap: () => openYouPage(context, auth, youRouteOf('/you/settings/standing')!, open: (id, {notice, draft = '', tool}) async {}), child: const Text('Open')))),
       ));
       await press(t, find.text('Open'));
-      expect(find.text('Your standing'), findsWidgets);
+      expect(find.text('Account standing'), findsWidgets);
       expect(find.text('Your account can’t message people for now'), findsOneWidget);
       await drain(t);
     });
 
-    testWidgets('a suspended sender’s 403: the server’s words, and Your standing one tap away', (t) async {
+    testWidgets('a suspended sender’s 403: the server’s words, and Account standing one tap away', (t) async {
       phone(t);
       final api = adaChat();
       api.routes['GET /v1/me/standing'] = (_) => standing(unseen: 0);
-      api.routes['POST /v1/me/people/pc1/messages'] = (_) => answer({'error': 'Taskiem’s moderators have stopped your account from messaging people for now. See Your standing in Settings to find out why and to appeal.'}, 403);
+      api.routes['POST /v1/me/people/pc1/messages'] = (_) => answer({'error': 'Taskiem’s moderators have stopped your account from messaging people for now. See Account standing in Settings to find out why and to appeal.'}, 403);
       await openPeople(t, api);
       await typeIn(t, find.bySemanticsLabel('Message Ada Obi'), 'Hello?');
       await press(t, find.bySemanticsLabel('Send'));
-      expect(find.textContaining('See Your standing in Settings'), findsWidgets);
-      await press(t, find.text('Your standing'));
+      expect(find.textContaining('See Account standing in Settings'), findsWidgets);
+      await press(t, find.text('Account standing'));
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       await drain(t);
     });

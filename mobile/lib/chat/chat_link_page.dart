@@ -281,8 +281,8 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
                 if (_manage) Align(alignment: Alignment.centerLeft, child: TkSmallButton(label: 'Save the words', onPressed: _busy ? null : () => _replyWith(PutCustomerChatSettingsRequest(closedWords: _words.text.trim())))),
               ],
               TkSwitchRow(
-                label: 'Needs you',
-                hint: 'A customer waiting 30 minutes while you’re open shows in Needs you.',
+                label: 'To do',
+                hint: 'A customer waiting 30 minutes while you’re open shows in To do.',
                 on: r.needsYou,
                 onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(needsYou: v)) : null,
               ),

@@ -476,7 +476,7 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-info', "Mama Tunde's Market"),
     drive: (t) async {
       await _contact(t);
-      await t.tap(find.bySemanticsLabel('Media and files'));
+      await t.tap(find.bySemanticsLabel('Media and docs'));
       await _loaded(t);
     },
   ),

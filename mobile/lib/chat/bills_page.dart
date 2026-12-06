@@ -407,7 +407,7 @@ class _BillPageState extends State<BillPage> with Polling {
       if (b['disputed'] == true) _box(t, 'You queried this bill. It is not paid from Taskiem until $supplier settles the query.', warn: true),
       if (_int(b['due_kobo']) > 0 && (_str(b['pay_account_number']).isNotEmpty || _str(b['pay_link']).isNotEmpty))
         TkSection(
-          title: 'Or pay them yourself',
+          title: 'Pay directly',
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
@@ -466,7 +466,7 @@ class _BillPageState extends State<BillPage> with Polling {
         ),
       // As drawn: "Ofada rice, 50 kg × 3 … ₦126,000" on a card, the total large.
       TkSection(
-        title: 'What it is for',
+        title: 'Purpose',
         children: [
           TkBill(
             lines: [
@@ -494,7 +494,7 @@ class _BillPageState extends State<BillPage> with Polling {
           inset: 56,
           children: [
             TkListRow(
-              title: 'On Things we have',
+              title: 'In Assets',
               sub: 'From ${_str(_orders[o]?['reference']).isEmpty ? 'its order' : _str(_orders[o]?['reference'])}',
               icon: 'b-hash',
               square: TkLook.of(context).violet,
@@ -518,7 +518,7 @@ class _BillPageState extends State<BillPage> with Polling {
               square: TkLook.of(context).teal,
               onTap: () => _declare(b),
             ),
-            if (b['disputed'] != true) TkListRow(title: 'Query this bill', icon: 'b-query', square: TkLook.of(context).orange, onTap: () => _query(b)),
+            if (b['disputed'] != true) TkListRow(title: 'Dispute this bill', icon: 'b-query', square: TkLook.of(context).orange, onTap: () => _query(b)),
           ],
         ),
       if (_actError != null) TkErrorBox(_actError!),
@@ -640,7 +640,7 @@ class _BillPageState extends State<BillPage> with Polling {
 
   Future<void> _query(Map<String, dynamic> b) => showTkModal<void>(
     context,
-    title: 'Query this bill',
+    title: 'Dispute this bill',
     builder: (ctx) => _Query(
       supplier: _str(b['supplier_name']),
       onSend: (reason) => _sent(_auth.transport.send('POST', billPath(_str(b['id']), '/query'), body: {'reason': reason}), 'Query sent'),

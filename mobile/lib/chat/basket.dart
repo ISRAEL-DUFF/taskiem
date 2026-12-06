@@ -380,7 +380,7 @@ class _BasketSheetState extends State<BasketSheet> {
           TkPanel(children: [TkEmpty(icon: 'b-bag', title: 'Nothing in it yet', line: 'Add what you want from ${b.business}.')])
         else
           TkSection(
-            title: 'Who wants what',
+            title: 'Items by person',
             inset: 56,
             children: [
               for (final p in b.people)
@@ -458,11 +458,11 @@ class _HolderControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (rows.isNotEmpty) TkSection(title: 'Pick-up or delivery', inset: 56, children: rows),
+        if (rows.isNotEmpty) TkSection(title: 'Delivery options', inset: 56, children: rows),
         if (others.isNotEmpty) ...[
           const SizedBox(height: 12),
           TkSection(
-            title: 'Hand the basket to',
+            title: 'Send basket to',
             inset: 56,
             children: [for (final p in others) TkListRow(title: p.name, letters: p.name, sub: 'They close it and place the order', onTap: busy ? null : () => onHand(p.personId))],
           ),

@@ -392,11 +392,11 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
         ),
         // Each figure a row, its figure at the end.
         TkSection(
-          title: 'What it pays',
+          title: 'Payment limits',
           children: [
             TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-money-out', square: look.orange, amountKobo: me.oneKobo, summary: true, chevron: false),
             TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', square: look.blue, amountKobo: me.dayKobo, summary: true, chevron: false),
-            TkListRow(title: 'Left today', icon: 'b-clock', square: look.teal, amountKobo: me.leftTodayKobo, summary: true, chevron: false),
+            TkListRow(title: 'Remaining today', icon: 'b-clock', square: look.teal, amountKobo: me.leftTodayKobo, summary: true, chevron: false),
           ],
         ),
         TkSection(

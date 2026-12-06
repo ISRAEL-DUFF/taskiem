@@ -923,7 +923,7 @@ class YouSettingsScreen extends StatelessWidget {
                   onTap: () => tkPush<void>(context, BlockedPeopleScreen(auth: auth, now: now)),
                 ),
                 TkListRow(
-                  title: 'Your standing',
+                  title: 'Account standing',
                   icon: 'b-alert',
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YourStandingScreen(auth: auth, now: now)),
@@ -936,7 +936,7 @@ class YouSettingsScreen extends StatelessWidget {
                   onTap: () => tkPush<void>(context, SavedAccountsPage(auth: auth, mine: true)),
                 ),
                 TkListRow(
-                  title: 'Your bank account for shares',
+                  title: 'Payout account',
                   sub: 'Where friends pay you back',
                   icon: 'b-bank',
                   square: look.lime,

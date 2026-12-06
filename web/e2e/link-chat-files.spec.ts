@@ -216,8 +216,8 @@ test("a photo with a caption, a PDF and a voice note", async ({ browser }) => {
 
   // The contact panel lists them: Media and files.
   await pane.getByRole("button", { name: /^About / }).click();
-  const media = pane.getByRole("region", { name: "Media and files" });
-  await expect(media).toContainText("Media and files");
+  const media = pane.getByRole("region", { name: "Media and docs" });
+  await expect(media).toContainText("Media and docs");
   await expect(media.getByTestId("info-media")).toContainText("4");
   await media.getByTestId("info-media").click(); // opens: every picture, voice note and file
   await expect(media.getByRole("button", { name: /^Open waybill\.pdf/ })).toBeVisible();

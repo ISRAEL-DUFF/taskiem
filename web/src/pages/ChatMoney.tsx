@@ -354,7 +354,7 @@ export function InvoiceAdd({
             </p>
           </>
         )}
-        <KitField label="What it is for">
+        <KitField label="Purpose">
           <input
             value={what}
             onChange={(e) => setWhat(e.target.value)}

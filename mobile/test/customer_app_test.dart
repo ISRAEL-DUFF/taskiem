@@ -277,7 +277,7 @@ void main() {
     await t.pump();
     await press(t, find.text('Save the words'));
     expect(api.body(api.sent('PUT', '/v1/settings/customer-chats').single), {'closed_words': 'Closed for prayers. Back at 2pm.'});
-    await press(t, find.bySemanticsLabel('Needs you').last);
+    await press(t, find.bySemanticsLabel('To do').last);
     expect(api.body(api.sent('PUT', '/v1/settings/customer-chats').last), {'needs_you': false});
     await drain(t);
   });

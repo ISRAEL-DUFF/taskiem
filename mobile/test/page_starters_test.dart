@@ -136,7 +136,7 @@ void main() {
     final api = _Api();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageStartersPage(auth: api.auth(), backLabel: 'Back to Pages')));
     await settle(t);
-    expect(find.text('Page starters'), findsWidgets);
+    expect(find.text('Templates'), findsWidgets);
     expect(find.text('Tickets desk'), findsOneWidget);
     expect(find.text('Expenses this month'), findsOneWidget);
     await looks(t, 'page-starters');
@@ -162,14 +162,14 @@ void main() {
     final api = _Api();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PagesPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('From a starter'), findsOneWidget);
-    await t.tap(find.text('From a starter'));
+    expect(find.text('From a template'), findsOneWidget);
+    await t.tap(find.text('From a template'));
     await settle(t);
     expect(find.text('Tickets desk'), findsOneWidget);
 
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PagesPage(auth: _Api().auth(permissions: const ['page.edit', 'table.read']))));
     await settle(t);
-    expect(find.text('From a starter'), findsNothing);
+    expect(find.text('From a template'), findsNothing);
   });
 
   testWidgets('Page starters: labelled, and big enough to press', (t) async {

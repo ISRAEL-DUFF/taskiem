@@ -304,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // As drawn (docs/spec/mobile-app-look.md, "Settings"): your card as
     // others see it, being found, the card's words, then the photos.
     return TkPageScreen(
-      title: 'Your business in Explore',
+      title: 'Explore listing',
       titleSize: 26,
       backLabel: widget.backLabel,
       children: [
@@ -353,17 +353,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final on = _settings?['findable_now'] == true;
     return Semantics(
       container: true,
-      label: 'Being found',
+      label: 'Visibility',
       explicitChildNodes: true,
       child: TkSection(
         inset: 56,
         children: [
           TkListRow(
-            title: 'Be found in Explore',
+            title: 'Explore listing',
             sub: _settings == null ? 'Checking…' : foundLine(_settings!),
             icon: 'b-eye',
             square: TkLook.of(context).teal,
-            trailing: TkSwitch(label: 'Be found in Explore', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
+            trailing: TkSwitch(label: 'Explore listing', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
           ),
         ],
       ),

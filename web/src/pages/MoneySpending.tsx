@@ -28,9 +28,9 @@ export function SpendingCard({ period }: { period: Period }) {
           <dl className="kv spending-sum">
             <dt>Running costs</dt>
             <dd data-testid="spending-running">{naira(s.running_costs_kobo)}</dd>
-            <dt>Bought to sell or make with</dt>
+            <dt>Stock & materials</dt>
             <dd data-testid="spending-sell">{naira(s.bought_to_sell_kobo)}</dd>
-            <dt>Bought to keep</dt>
+            <dt>Equipment</dt>
             <dd data-testid="spending-keep">
               {naira(s.bought_to_keep_kobo)}
               <span className="hint"> Something you have, not a cost: left out of profit.</span>
@@ -58,7 +58,7 @@ export function SpendingCard({ period }: { period: Period }) {
             <b>{profitWords(s.profit.profit_kobo)}</b>{" "}
             <span className="hint">
               Money in {naira(s.profit.in_kobo)}, less fees {naira(s.profit.fees_kobo)} and costs{" "}
-              {naira(s.profit.costs_kobo)}. Bought to keep is left out.
+              {naira(s.profit.costs_kobo)}. Equipment is left out.
             </span>
           </p>
         </>

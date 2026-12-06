@@ -387,7 +387,7 @@ function FillFromWords({
   return (
     <div className="tk-tool-words" data-testid="tool-words">
       <label className="tk-tool-words-label" htmlFor={`tool-words-${command}`}>
-        Fill from words
+        Fill from text
       </label>
       <div className="tk-tool-words-row">
         <input

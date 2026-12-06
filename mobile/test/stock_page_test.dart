@@ -177,7 +177,7 @@ void main() {
     expect(find.text('₦19,000'), findsNWidgets(2), reason: 'today’s sales, and the sale');
     expect(find.text('1 sale'), findsOneWidget);
     expect(find.text('Cash ₦19,000'), findsOneWidget);
-    expect(find.text('Terminal sales with no items'), findsOneWidget);
+    expect(find.text('POS sales without items'), findsOneWidget);
     expect(find.text('2 cartons Indomie'), findsOneWidget);
     expect(find.text('Running low'), findsOneWidget);
     expect(find.text('Low: order 2'), findsOneWidget, reason: 'the Low row: Indomie and a shirt’s L');
@@ -195,7 +195,7 @@ void main() {
 
   testWidgets('the stock items failing to load says so, not that nothing is low', (t) async {
     await open(t, also: (req) async => req.url.path == '/v1/stock/stock-items' ? http.Response('{"error":"Stock items could not be read"}', 500, headers: {'content-type': 'application/json'}) : null);
-    expect(find.text('What you count did not load'), findsOneWidget);
+    expect(find.text('Stock items did not load'), findsOneWidget);
     expect(find.text('None'), findsNothing, reason: 'no Low tile saying none');
     expect(find.text('nothing at its low level'), findsNothing);
     expect(find.text('Running low'), findsNothing);
@@ -318,7 +318,7 @@ void main() {
     sent.clear();
     await t.tap(find.bySemanticsLabel('Count the shelf'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Scan to count'));
+    await t.tap(find.text('Stock count'));
     await settle(t);
     expect(camera.opened, greaterThan(0));
     for (final c in ['6151100093217', '6151100093217', '5000112637922', '6151100093217']) {
@@ -342,7 +342,7 @@ void main() {
     expect(t.widget<EditableText>(boxes.at(1)).controller.text, '1');
     expect(find.textContaining('Not one of your items yet'), findsNothing);
     // Scanned again, it is Rice (sold singly), not the pack of 5.
-    await t.tap(find.text('Scan to count'));
+    await t.tap(find.text('Stock count'));
     await settle(t);
     camera.show(ScannedCode('5000112637922', 'ean_13'));
     await t.pump();
@@ -382,7 +382,7 @@ void main() {
     sent.clear();
     await t.tap(find.bySemanticsLabel('Count the shelf'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Scan to count'));
+    await t.tap(find.text('Stock count'));
     await settle(t);
     camera.show(ScannedCode('5000112637922', 'ean_13'));
     await t.pump();
@@ -438,7 +438,7 @@ void main() {
     expect(sent.where((x) => x.startsWith('GET /v1/stock/stock-items')), ['GET /v1/stock/stock-items '], reason: 'every one, filtered here');
     final items = find.byKey(const ValueKey('items'));
     Finder inItems(String s) => find.descendant(of: items, matching: find.text(s));
-    expect(find.text('What you count'), findsOneWidget);
+    expect(find.text('Stock items'), findsOneWidget);
     expect(inItems('Cost ₦8,500 · low at 10 · Dangote · order 46 cartons'), findsOneWidget);
     expect(inItems('Sold as Malt, pack of 6 (6 a sale)'), findsOneWidget);
     expect(inItems('Not sold · low at 50'), findsOneWidget);

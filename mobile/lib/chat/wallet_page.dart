@@ -454,10 +454,10 @@ class _WalletPageState extends State<WalletPage> {
         backLabel: widget.backLabel,
         children: [
           TkSection(
-            title: 'Go to',
+            title: 'Shortcuts',
             inset: 56,
             children: [
-              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth)))),
+              TkListRow(title: 'Assets', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth)))),
             ],
           ),
           Text('The money itself is for those who manage it.', style: tkText(size: 13, color: t.muted)),

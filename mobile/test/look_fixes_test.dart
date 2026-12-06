@@ -50,7 +50,7 @@ void main() {
     // The "…" button sits left of the "+" one: its right edge at 300.
     unawaited(showHeadMenu(ctx, at: const Rect.fromLTRB(260, 60, 300, 100), items: [
       ('Linked businesses', () {}),
-      ('Your business in Explore', () {}),
+      ('Explore listing', () {}),
       ('Settings', () {}),
       ('Sound for new orders and payments: on', () {}),
     ]));

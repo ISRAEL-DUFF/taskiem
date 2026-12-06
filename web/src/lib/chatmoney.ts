@@ -108,7 +108,7 @@ export function entryPill(e: MoneyEntry): { text: string; tone: PillTone } | und
   if (e.status === "failed" || e.status === "reversed")
     return { text: e.status === "failed" ? "Failed" : "Reversed", tone: "plain" };
   if (e.status === "pending") return { text: "Pending", tone: "plain" };
-  if (e.to_match) return { text: "To match", tone: "warn" };
+  if (e.to_match) return { text: "Unmatched", tone: "warn" };
   if (e.towards) return { text: "Counted", tone: "lime" };
   return undefined;
 }

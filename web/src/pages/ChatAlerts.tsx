@@ -212,7 +212,7 @@ export function AlertCards({
         <ul
           className="tk-alerts"
           role="list"
-          aria-label="Needs you"
+          aria-label="To do"
           data-testid="chat-alerts"
         >
           {shown.map((a) => (

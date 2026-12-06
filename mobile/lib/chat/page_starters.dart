@@ -98,7 +98,7 @@ class _PageStartersPageState extends State<PageStartersPage> {
     final list = _list;
     final made = _made;
     return TkPageScreen(
-      title: 'Page starters',
+      title: 'Templates',
       titleSize: 30,
       backLabel: widget.backLabel,
       description: 'Pages ready to add, each with the table and the tools it needs. Change one after on the web.',
@@ -121,7 +121,7 @@ class _PageStartersPageState extends State<PageStartersPage> {
                 sub: made.title,
                 icon: 'b-table',
                 square: look.teal,
-                onTap: () => unawaited(openPage(context, widget.auth, made.page, backLabel: 'Back to Page starters')),
+                onTap: () => unawaited(openPage(context, widget.auth, made.page, backLabel: 'Back to Templates')),
               ),
             ],
           ),
@@ -181,7 +181,7 @@ class _AddSheetState extends State<_AddSheet> {
     final s = widget.starter;
     return TkFormSheet(
       title: s.title,
-      crumb: 'Page starters',
+      crumb: 'Templates',
       action: _busy ? 'Adding…' : 'Add it',
       onAction: _busy ? null : () => unawaited(_add()),
       foot: 'Its tools and the page are put to use at once, where you may.',
@@ -193,7 +193,7 @@ class _AddSheetState extends State<_AddSheet> {
           ],
         ),
         TkFormGroup(
-          title: 'It brings',
+          title: 'Includes',
           children: [
             for (final m in s.makes)
               TkListRow(title: m, titleLines: 4, icon: m.startsWith('/') ? 'b-tools' : 'b-table', square: m.startsWith('/') ? look.teal : look.lime, chevron: false),

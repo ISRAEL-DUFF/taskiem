@@ -549,7 +549,7 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
           ),
         if (!earlier && d != null && (d.fulfilment != null || d.address != null))
           TkSection(
-            title: booking ? 'Where' : 'How you get it',
+            title: booking ? 'Where' : 'Delivery options',
             inset: 56,
             children: [
               if (d.fulfilment != null)

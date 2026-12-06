@@ -691,7 +691,7 @@ export function RidersPayPage() {
       {p && (
         <section className="hero" aria-label="Riders' pay">
           <div className="hero-top">
-            <span className="hero-label">Due to riders now</span>
+            <span className="hero-label">Owed to riders</span>
           </div>
           <div className="hero-amount">{formatPrice(due)}</div>
           <p className="hero-sub">
@@ -773,13 +773,13 @@ export function RidersPayPage() {
       )}
       {p && (
         <section className="card" aria-labelledby="riders-due">
-          <h2 id="riders-due">Due to each rider</h2>
+          <h2 id="riders-due">Owed per rider</h2>
           {p.lines.length === 0 ? (
             <EmptyState icon="money">
               Nothing is due: riders' fees show here once they deliver.
             </EmptyState>
           ) : (
-            <Items label="Due to each rider">
+            <Items label="Owed per rider">
               {p.lines.map((l) => (
                 <Row
                   key={l.rider_id}

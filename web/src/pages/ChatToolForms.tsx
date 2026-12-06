@@ -614,7 +614,7 @@ function CountedByRow({
   return (
     <div className="tk-form-row" data-testid="counted-by">
       <span>
-        <span className="tk-form-row-title">Counted by</span>
+        <span className="tk-form-row-title">Stock item</span>
         <span className="tk-form-row-sub">
           {rows.error ? "Could not be loaded" : countedByLine(item, rows.data)}
         </span>
@@ -683,7 +683,7 @@ function CountedByForm({
         <KitLoading label="Loading what you count…" />
       ) : (
         <fieldset className="tk-share-pick" data-testid="counted-pick">
-          <legend className="sr-only">Counted by</legend>
+          <legend className="sr-only">Stock item</legend>
           <label className="tk-share-row">
             <input
               type="radio"

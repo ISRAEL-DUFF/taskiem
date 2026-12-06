@@ -273,7 +273,7 @@ test("Invoice them: an invoice to the business the conversation is with, no phon
   const sheet = buyer.getByTestId("invoice-them");
   await expect(sheet.getByRole("heading", { name: /^Invoice Dangote Depot/ })).toBeVisible();
   await expect(sheet.getByLabel("Their phone number")).toHaveCount(0);
-  await sheet.getByLabel("What it is for").fill("Rice, 20 bags");
+  await sheet.getByLabel("Purpose").fill("Rice, 20 bags");
   await sheet.getByLabel("Amount (₦)").fill("45000");
   await axeBoth(buyer, "an invoice to them");
   await sheet.getByRole("button", { name: "Keep as draft" }).click();

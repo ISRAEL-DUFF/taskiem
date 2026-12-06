@@ -116,7 +116,7 @@ class _RecipesPageState extends State<RecipesPage> {
     final list = _list;
     final can = widget.auth.can('workflow.edit');
     return TkPageScreen(
-      title: 'Ready-made tools',
+      title: 'Tool library',
       titleSize: 30,
       backLabel: widget.backLabel,
       description: 'Tools your team uses from the chat, ready to add: choose the word it is called by. Each is saved as a draft; publish it and it is in everyone’s tools.',
@@ -241,7 +241,7 @@ class _InstallSheetState extends State<_InstallSheet> {
     final tool = widget.template.tool!;
     return TkFormSheet(
       title: tool.name,
-      crumb: 'Ready-made tools',
+      crumb: 'Tool library',
       action: _busy ? 'Adding…' : 'Add it as a draft',
       onAction: _busy ? null : () => unawaited(_add()),
       foot: 'It does nothing until it is published.',

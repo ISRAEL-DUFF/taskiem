@@ -623,8 +623,8 @@ export function PayrollRunPage() {
           )}
           {(d.exclusions ?? []).length > 0 && (
             <section className="card" aria-labelledby="payroll-out-h" data-testid="payroll-left-out">
-              <h2 id="payroll-out-h">Left out this month</h2>
-              <Items label="Left out this month">
+              <h2 id="payroll-out-h">Skipped this month</h2>
+              <Items label="Skipped this month">
                 {(d.exclusions ?? []).map((x) => (
                   <Row key={x.id} letter={x.name} title={x.name} sub={<span className="sub">{x.reason}</span>} testid="payroll-excluded">
                     {prep && (

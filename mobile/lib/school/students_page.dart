@@ -632,7 +632,7 @@ class _StudentPageState extends State<StudentPage> {
         ),
       if (_claims.isNotEmpty)
         TkSection(
-          title: 'The family says it paid',
+          title: 'Payment claimed',
           children: [
             for (final cl in _claims)
               TkListRow(

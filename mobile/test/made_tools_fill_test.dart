@@ -185,20 +185,20 @@ void main() {
     expect(find.text('/expense'), findsOneWidget, reason: 'its sheet');
     expect(valueOf(t, 'Amount'), '4500');
     expect(valueOf(t, 'What for'), 'diesel');
-    expect(valueOf(t, 'Fill from words'), '4500 diesel');
+    expect(valueOf(t, 'Fill from text'), '4500 diesel');
     expect(find.text('Filled 2 fields from your words. Check them before you go on.'), findsOneWidget);
     // Not sent to Taskiem as a message.
     expect(find.textContaining('/expense 4500 diesel', findRichText: true), findsNothing);
     await snap(t, 'made-words');
 
     // More words in the box: a saved thing not there is said, nothing filled.
-    await t.enterText(field('Fill from words'), '@nowhere');
+    await t.enterText(field('Fill from text'), '@nowhere');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Fill the form from these words'));
     await settle(t);
     expect(find.text('Nothing the business saved is called @nowhere.'), findsOneWidget);
     expect(valueOf(t, 'What for'), 'diesel');
-    await t.enterText(field('Fill from words'), '5,000 fuel');
+    await t.enterText(field('Fill from text'), '5,000 fuel');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Fill the form from these words'));
     await settle(t);

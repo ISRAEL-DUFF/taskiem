@@ -165,6 +165,10 @@ and in a bank app.
    Withdraw, Add money, Fee, Reference, Successful, Pending, Failed,
    Reversed.
 
+The sections of this file written before 6 December name screens in their
+old words (Things we have, Go to, To match, Needs you…); the app now says
+the new ones. [The renames](mobile-cleanup-renames.md) map old to new.
+
 `test/words_limits_test.dart` reads the screens' files and counts the words over
 these limits (over 25 words anywhere, a note's line over 12, a note's
 title over 6, a row's line over 6, a label over 3). Each count may only go

@@ -525,11 +525,11 @@ void main() {
       final jumped = <String>[];
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d, onJump: jumped.add)));
       await settle(t);
-      expect(find.text('Media and files'), findsOneWidget);
+      expect(find.text('Media and docs'), findsOneWidget);
       await press(t, find.bySemanticsLabel('minutes.pdf from Ada Obi, open in the chat'));
       expect(jumped, ['m2']);
       await press(t, find.bySemanticsLabel('See all media and files'));
-      expect(find.text('Videos, voice notes and files'), findsOneWidget);
+      expect(find.text('Videos, audio, docs'), findsOneWidget);
       expect(find.text('Video'), findsOneWidget);
       expect(find.text('Voice note'), findsOneWidget);
       await looks(t, 'group-media');
@@ -609,7 +609,7 @@ void main() {
       await press(t, find.text('Replace the link'));
       await press(t, find.text('Replace'));
       expect(find.text('https://taskiem.app/g/code2'), findsOneWidget);
-      await press(t, find.text('Turn the link off'));
+      await press(t, find.text('Turn off link'));
       await press(t, find.text('Turn off'));
       expect(api.sent('DELETE', '/v1/me/groups/g1/link'), hasLength(1));
       expect(find.text('The link is off'), findsWidgets);

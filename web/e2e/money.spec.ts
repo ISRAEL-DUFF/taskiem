@@ -183,7 +183,7 @@ test("the overview shows the period's money, and the journal downloads as CSV", 
   // Old links to the leaks still land on them.
   await page.goto("/money?status=closed");
   await expect(page).toHaveURL(/\/money\/leaks\?status=closed$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Leaks" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
 });
 
 test("a leak is assigned and closed as recovered", async ({ page }) => {
@@ -195,7 +195,7 @@ test("a leak is assigned and closed as recovered", async ({ page }) => {
        VALUES ('${id}', '${tenant}', 'unmatched', 'e2e:${id}', 2500000, '₦25,000 came in on gtbank/current on 01 Oct 2026 and matches no invoice', now())`,
   );
   await page.goto("/money/leaks");
-  await expect(page.getByTestId("leak-totals")).toContainText("Open leaks");
+  await expect(page.getByTestId("leak-totals")).toContainText("Open issues");
   const card = page.getByTestId("leak").filter({ hasText: "₦25,000 came in on gtbank/current" });
   await expect(card).toContainText("Money with no invoice");
   await expect(card).toContainText("Open");

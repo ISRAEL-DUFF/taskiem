@@ -1046,7 +1046,7 @@ export function invoiceHero(x: { status: string; total_kobo: number; paid_kobo: 
     case "paid":
       return { label: "Paid in full", kobo: x.total_kobo, sub: "Nothing left to pay", paid: 1 };
     default:
-      return { label: x.status === "overdue" ? "Overdue" : "Still due", kobo: x.due_kobo, sub: `of ${naira(x.total_kobo)} · ${naira(x.paid_kobo)} paid`, paid };
+      return { label: x.status === "overdue" ? "Overdue" : "Outstanding", kobo: x.due_kobo, sub: `of ${naira(x.total_kobo)} · ${naira(x.paid_kobo)} paid`, paid };
   }
 }
 

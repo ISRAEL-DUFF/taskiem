@@ -78,7 +78,7 @@ class _SupplierItemsPageState extends State<SupplierItemsPage> {
       title: 'What you buy from ${widget.name}',
       titleSize: 22,
       backLabel: 'Back to Suppliers',
-      description: 'How each of their items is treated when you order it: just recorded, added to stock, or kept track of on Things we have, and its label. A change applies to orders after it.',
+      description: 'How each of their items is treated when you order it: just recorded, added to stock, or kept track of in Assets, and its label. A change applies to orders after it.',
       onRefresh: _load,
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),

@@ -264,7 +264,7 @@ void main() {
     await settle(t);
     expect(find.text('Share receipt'), findsOneWidget);
     await looks(t, 'pay-receipt');
-    await t.tap(find.text('Put it in the chat'));
+    await t.tap(find.text('Send to chat'));
     await settle(t);
     expect(api.sent('POST', '/v1/payments/p2/share').single, {'where': 'taskiem'});
 

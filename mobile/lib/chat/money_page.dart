@@ -403,10 +403,10 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         compact: true,
         children: [
           TkSection(
-            title: 'Go to',
+            title: 'Shortcuts',
             inset: 56,
             children: [
-              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
+              TkListRow(title: 'Assets', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
             ],
           ),
           Text('The money itself is for those who manage it.', style: tkText(size: 13, color: t.muted)),
@@ -504,12 +504,12 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             ),
           ),
         TkSection(
-          title: 'Needs a look',
+          title: 'Needs attention',
           inset: 56,
           children: [
             // Leaks first, then what is to match (as drawn).
             TkListRow(
-              title: 'Leaks',
+              title: 'Issues',
               sub: _int(s?['leaks_open']) > 0
                   ? '${_int(s?['leaks_open'])} open · ${_int(s?['recovered_kobo']) > 0 ? 'at risk · ${naira(_int(s?['recovered_kobo']))} back' : 'at risk'}'
                   : 'None open',
@@ -518,11 +518,11 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               amountKobo: _int(s?['leaks_open_kobo']),
               summary: true,
               amountColor: _int(s?['leaks_open']) > 0 ? look.redInk : null,
-              semanticsLabel: _int(s?['leaks_open']) > 0 ? 'Leaks, ${_int(s?['leaks_open'])} open' : 'Leaks, none open',
+              semanticsLabel: _int(s?['leaks_open']) > 0 ? 'Issues, ${_int(s?['leaks_open'])} open' : 'Issues, none open',
               onTap: () => _push(context, MoneyLeaksPage(auth: widget.auth)),
             ),
             TkListRow(
-              title: 'To match',
+              title: 'Unmatched',
               sub: _waiting.isEmpty ? 'Nothing to match' : (_waiting.length == 1 ? '1 payment not matched' : '${_waiting.length} payments not matched'),
               icon: 'b-check',
               square: look.teal,
@@ -550,7 +550,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(left: 4, bottom: 8),
-                    child: Text('Where it came from', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
+                    child: Text('Source', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
                   ),
                   TkSplitBar(
                     parts: [
@@ -576,7 +576,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             children: [for (final m in _recent!) txRow(context, m, now: _now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
           ),
         TkSection(
-          title: 'Go to',
+          title: 'Shortcuts',
           inset: 56,
           children: [
             TkListRow(title: 'Invoices', sub: 'What customers owe you', icon: 'b-receipt', square: look.blue, onTap: () => _push(context, InvoicesPage(auth: widget.auth, backLabel: 'Back to Money'))),
@@ -585,7 +585,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             TkListRow(title: 'Cash and expenses', icon: 'b-cash', square: look.teal, onTap: () => _push(context, MoneyEntriesPage(auth: widget.auth))),
             TkListRow(title: 'Fees', sub: 'What each payments account charges', icon: 'b-card', square: look.lime, onTap: () => _push(context, MoneyFeesPage(auth: widget.auth))),
             if (widget.auth.can('table.read'))
-              TkListRow(title: 'Things we have', sub: 'What you bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
+              TkListRow(title: 'Assets', sub: 'What you bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
           ],
         ),
         if (s != null)
@@ -593,7 +593,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             title: 'In this period',
             children: [
               TkListRow(
-                title: 'Fees taken',
+                title: 'Fees paid',
                 sub: rate.isNotEmpty ? '$rate of the money they were taken on' : 'What each payments account charges',
                 icon: 'card',
                 amountKobo: _int(s['fees_kobo']),
@@ -610,7 +610,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               ),
               if (_int(s['leaks_opened']) > 0)
                 TkListRow(
-                  title: 'Leaks found',
+                  title: 'Issues found',
                   sub: counted(_int(s['leaks_opened']), 'leak'),
                   icon: 'alerts',
                   amountKobo: _int(s['leaks_opened_kobo']),
@@ -619,7 +619,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 ),
               if (_int(s['collected_for_others_kobo']) > 0)
                 TkListRow(
-                  title: 'Collected for others',
+                  title: 'Collected on behalf',
                   sub: '${collectedForLine(s)}. Your own: ${naira(_int(s['own_in_settled_kobo']))}',
                   icon: 'schools',
                   amountKobo: _int(s['collected_for_others_kobo']),
@@ -1037,7 +1037,7 @@ class _MoneyLeaksPageState extends State<MoneyLeaksPage> with Polling {
     // is open, large; each leak a card, who has it as a face to tap, and
     // Close… opening a sheet.
     return TkPageScreen(
-      title: 'Leaks',
+      title: 'Issues',
       titleSize: 30,
       description: 'Money your business may be losing, found by Taskiem: payments with no invoice, overdue invoices, money paid twice or too much, and fees above what you agreed.',
       backLabel: 'Back to Money',
@@ -1045,11 +1045,11 @@ class _MoneyLeaksPageState extends State<MoneyLeaksPage> with Polling {
       children: [
         if (tt != null)
           TkTopCard(
-            semanticsLabel: 'Open leaks: ${_int(tt['open'])}, ${naira(_int(tt['open_kobo']))}. Recovered so far: ${naira(_int(tt['recovered_kobo']))}',
+            semanticsLabel: 'Open issues: ${_int(tt['open'])}, ${naira(_int(tt['open_kobo']))}. Recovered so far: ${naira(_int(tt['recovered_kobo']))}',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Open leaks', color: look.redInk, trailing: '${_int(tt['open'])} open'),
+                TkEyebrow('Open issues', color: look.redInk, trailing: '${_int(tt['open'])} open'),
                 const SizedBox(height: 6),
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(_int(tt['open_kobo'])), style: tkFigure(context))),
                 Text('${naira(_int(tt['recovered_kobo']))} recovered so far', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
@@ -1819,7 +1819,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
   /// Transfers to confirm: each line on its card, Same money or
   /// Different money under it.
   List<Widget> _waitingCards(TkTokens t) => [
-    TkSection(title: 'Transfers to confirm', count: _waiting.length, children: const []),
+    TkSection(title: 'Pending transfers', count: _waiting.length, children: const []),
     Text(
       'These lines of your statement may be money someone already recorded by hand. Same money counts it once; Different money adds it as new money.',
       style: tkText(size: 13, lineHeight: 1.4, color: t.muted),

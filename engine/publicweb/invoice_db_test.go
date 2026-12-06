@@ -153,7 +153,7 @@ func TestInvoicePageThroughTheDatabase(t *testing.T) {
 			t.Errorf("%s: a void invoice offers payment or shows its reason: %s", theme, body)
 		}
 		body = check(theme, "/i/"+w.tokens["paid"], 200, append(look, "Invoice INV-0005", "Paid in full. Thank you.", "₦4,500")...)
-		if strings.Contains(body, "how to pay") || strings.Contains(body, "Still due") {
+		if strings.Contains(body, "how to pay") || strings.Contains(body, "Outstanding") {
 			t.Errorf("%s: a paid invoice asks for more: %s", theme, body)
 		}
 	}

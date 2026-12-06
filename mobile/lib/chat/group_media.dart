@@ -60,7 +60,7 @@ class _GroupMediaSectionState extends State<GroupMediaSection> {
     if (p == null || p.messages.isEmpty) return const SizedBox.shrink();
     final latest = p.messages.take(4).toList();
     return TkSection(
-      title: 'Media and files',
+      title: 'Media and docs',
       onSeeAll: () => tkPush<void>(context, GroupMediaScreen(data: widget.data, first: p, onJump: widget.onJump)),
       seeAllLabel: 'See all media and files',
       children: [
@@ -205,7 +205,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
     final rest = [...?items?.where((m) => m.attachment!.kind != 'photo')];
     final now = widget.data.now();
     return TkScreen(
-      title: 'Media and files',
+      title: 'Media and docs',
       onRefresh: _reload,
       children: [
         if (items == null && !_failed) const TkSkeleton(rows: 3, label: 'Loading the media…'),
@@ -232,7 +232,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
           ),
         if (rest.isNotEmpty)
           TkSection(
-            title: 'Videos, voice notes and files',
+            title: 'Videos, audio, docs',
             inset: 56,
             children: [
               for (final m in rest)

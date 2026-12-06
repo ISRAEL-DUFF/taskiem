@@ -801,7 +801,7 @@ void main() {
     }));
     await settle(t);
     await typeIn(t, find.bySemanticsLabel('Their share'), '1,500');
-    await typeIn(t, find.bySemanticsLabel('What it is for'), 'Suya');
+    await typeIn(t, find.bySemanticsLabel('Purpose'), 'Suya');
     await press(t, find.bySemanticsLabel('Send').last);
     expect(find.text('Write the bank, the 10-digit account number and the name on the account.'), findsOneWidget);
     await typeIn(t, find.bySemanticsLabel('Bank'), 'GTBank');

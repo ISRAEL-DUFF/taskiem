@@ -325,7 +325,7 @@ Future<bool?> askTrackMany(BuildContext context, ApiError e) => showTkSheet<bool
   context,
   (context) => TkAppLook(
     child: TkSheet(
-      title: 'Put ${_int(e.body['quantity'])} ${_str(e.body['item'])} on Things we have, one row each?',
+      title: 'Put ${_int(e.body['quantity'])} ${_str(e.body['item'])} in Assets, one row each?',
       bareFooter: true,
       footer: Row(
         children: [
@@ -613,7 +613,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
             children: [
               _answer('record', 'An expense; nothing is counted'),
               _answer('stock', _v.how == 'stock' && _v.stockItem.isNotEmpty ? 'Into ${_v.stockItem}' : 'Its count rises when it comes'),
-              _answer('track', q != null && q > 1 ? 'Each of the $q on Things we have' : 'Put on Things we have'),
+              _answer('track', q != null && q > 1 ? 'Each of the $q in Assets' : 'Put in Assets'),
             ],
           ),
         ),
@@ -913,7 +913,7 @@ class LineMark extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (how == 'stock') pill('To stock', look.teal, look.tealInk, 'b-box'),
-          if (how == 'track') pill('Things we have', look.violet, look.violetInk, 'b-hash'),
+          if (how == 'track') pill('Assets', look.violet, look.violetInk, 'b-hash'),
           Text(label.isEmpty ? 'Not labelled' : label, style: tkText(size: 12.5, weight: 600, color: label.isEmpty ? t.muted : t.text)),
         ],
       ),

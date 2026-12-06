@@ -112,7 +112,7 @@ class _CloseDayPageState extends State<CloseDayPage> {
     String line(String k) => '${kobo(sum(k)['count'])} · ${naira(kobo(sum(k)['kobo']))}';
     final problems = kobo(c?['problems']);
     return TkPageScreen(
-      title: c == null ? 'The day’s close' : 'Close of ${dayWords(str(c['day']))}',
+      title: c == null ? 'End of day' : 'Close of ${dayWords(str(c['day']))}',
       titleSize: 30,
       backLabel: 'Back to School',
       description: 'Each night after midnight Taskiem checks the day’s school money: what came in, how it was matched, and anything that does not add up.',

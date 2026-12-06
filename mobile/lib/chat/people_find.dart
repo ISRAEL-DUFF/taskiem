@@ -61,7 +61,7 @@ Future<void> chatWithPerson(BuildContext context, Auth auth, OpenPeopleChat open
       context,
       sayFailure(e),
       error: true,
-      action: pointsToStanding(e) ? 'Your standing' : null,
+      action: pointsToStanding(e) ? 'Account standing' : null,
       onAction: pointsToStanding(e) ? () => tkPush<void>(context, YourStandingScreen(auth: auth)) : null,
     );
   }

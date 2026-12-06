@@ -34,7 +34,7 @@ const row = (p: Partial<Thing>): Thing => ({
   ...p,
 });
 
-describe("Things we have", () => {
+describe("Assets", () => {
   it("asks for the list grouped by label, with those no longer had when shown", () => {
     expect(thingsPath(false)).toBe("/v1/things?group=label");
     expect(thingsPath(true)).toBe("/v1/things?all=true&group=label");
@@ -118,7 +118,7 @@ describe("Things we have", () => {
   });
 });
 
-describe("Add something we have", () => {
+describe("Add an asset", () => {
   const today = "2026-11-22";
   it("needs a name, an amount and a day not after today", () => {
     expect(thingProblem(emptyThing(), today)).toBe("Say what it is.");
@@ -206,7 +206,7 @@ describe("a change's Idempotency-Key", () => {
   });
 });
 
-describe("H2: Things we have for stock only, searched, and its supplier", () => {
+describe("H2: Assets for stock only, searched, and its supplier", () => {
   const can = (...perms: string[]) => (p: string) => perms.includes(p);
   it("is Money's only page for table.read without invoices", () => {
     expect(thingsOnly(can("table.read"))).toBe(true);

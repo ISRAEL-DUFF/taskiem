@@ -260,7 +260,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 if (kept.isNotEmpty) ...[
                   _Row(
                     icon: 'image',
-                    label: 'Media and files',
+                    label: 'Media and docs',
                     expanded: _mediaOpen,
                     trailing: [
                       _Count('${kept.length}'),

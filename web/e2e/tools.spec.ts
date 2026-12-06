@@ -60,7 +60,7 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
   await expect(card.getByLabel("Its name")).toHaveValue("Petty cash note");
   await expect(card.getByLabel("The word to call it by")).toHaveValue("petty-cash-note");
   await expect(card).toContainText("Typed as /petty-cash-note");
-  await card.getByLabel("What it is for").fill("Note what money went on");
+  await card.getByLabel("Purpose").fill("Note what money went on");
   // A sentence, picked from what it gives back: words, then the value.
   await expect(card.getByRole("radio", { name: /A sentence/ })).toBeChecked();
   await card.getByLabel("Words, part 1").fill("Noted: ");
@@ -130,11 +130,11 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
   await expect(second.getByTestId("tool-problems")).toContainText("Say in a line what it is for");
   // The draft it saved is open before it is changed.
   await expect(page.getByRole("combobox", { name: "Version" })).toHaveValue("2");
-  await expect(second.getByLabel("What it is for")).toHaveValue("");
-  await second.getByLabel("What it is for").fill("Another note");
+  await expect(second.getByLabel("Purpose")).toHaveValue("");
+  await second.getByLabel("Purpose").fill("Another note");
   release();
   await page.waitForResponse(`**/v1/workflows/${other}/versions/2`);
-  await expect(second.getByLabel("What it is for")).toHaveValue("Another note");
+  await expect(second.getByLabel("Purpose")).toHaveValue("Another note");
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(second.getByTestId("tool-problems")).toContainText("/petty-cash-note is already used by “Petty cash note”. Choose another word.");
 });
@@ -348,7 +348,7 @@ test("words typed to a tool open its form filled in, and nothing starts before G
   expect(await axe(page)).toEqual([]);
 
   // More words, in the box at the top: a saved thing not there is said.
-  const words = sheet.getByLabel("Fill from words");
+  const words = sheet.getByLabel("Fill from text");
   await words.fill("@nowhere");
   await sheet.getByRole("button", { name: "Fill", exact: true }).click();
   await expect(sheet.getByTestId("tool-words-note")).toHaveText("Nothing the business saved is called @nowhere.");

@@ -225,7 +225,7 @@ export function StorefrontStock() {
           <ThingsCard />
           <section className="card" aria-labelledby="stock-items">
             <h2 id="stock-items" style={{ marginTop: 0 }}>
-              What you count
+              Stock items
             </h2>
             <div className="period-bar">
               <div className="segmented" role="group" aria-label="Show">
@@ -259,7 +259,7 @@ export function StorefrontStock() {
                 <p className="hint" data-testid="stock-worth">
                   {worthLine(counted.data, show)}
                 </p>
-                <Items label="What you count">
+                <Items label="Stock items">
                   {stockList(counted.data.items).map((x) =>
                     x.kind === "group" ? (
                       <Row
@@ -446,7 +446,7 @@ function ThingsCard() {
   return (
     <section className="card" aria-labelledby="stock-things" data-testid="stock-things">
       <h2 id="stock-things" style={{ marginTop: 0 }}>
-        Things we have
+        Assets
       </h2>
       <p className="hint">
         {v
@@ -457,7 +457,7 @@ function ThingsCard() {
       </p>
       <div className="toolbar">
         <Link className="button small" to="/money/things">
-          See Things we have
+          See Assets
         </Link>
       </div>
     </section>
@@ -507,13 +507,13 @@ function SalesToday({
       {day.unsold.length > 0 && (
         <section className="card" aria-labelledby="sales-unsold">
           <h2 id="sales-unsold" style={{ marginTop: 0 }}>
-            Terminal sales with no items
+            POS sales without items
           </h2>
           <p className="hint">
             Your terminal reported these, but nobody said what was sold. Say it,
             and the items come off your stock.
           </p>
-          <Items label="Terminal sales with no items">
+          <Items label="POS sales without items">
             {day.unsold.map((u) => (
               <Row
                 key={u.entry_id}

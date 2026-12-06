@@ -586,11 +586,11 @@ export function PeopleChatPage() {
         <div className="notice pc-notice" role="alert" data-testid="people-problem">
           <span className="grow">
             {problem}
-            {/Your standing/.test(problem) && (
+            {/Account standing/.test(problem) && (
               <>
                 {" "}
                 <Link to="/you/settings/standing" data-testid="people-problem-standing">
-                  Open Your standing
+                  Open Account standing
                 </Link>
               </>
             )}

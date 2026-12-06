@@ -175,7 +175,7 @@ String exploreLine(ExploreCard c) {
   final how = (c.vehicle ?? '').isNotEmpty ? 'Delivers by ${c.vehicle}' : 'Delivers';
   final where = (c.deliveryAreas ?? const []).take(3).join(', ');
   final now = switch (c.available) {
-    'free' => 'Free now',
+    'free' => 'Available',
     'busy' => 'Busy',
     'off' => 'Off today',
     _ => '',
@@ -682,7 +682,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         if (mounted && d.linkSettings?.findableNow == true) await askCategories(this.context, d.auth.transport);
                       },
               ),
-            if (Openers.businessProfile != null) TkLink(label: 'Your business in Explore', onTap: () => Openers.businessProfile!(context)),
+            if (Openers.businessProfile != null) TkLink(label: 'Explore listing', onTap: () => Openers.businessProfile!(context)),
           ],
         ),
       );
@@ -732,7 +732,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Add your area in ', style: tkText(size: 13.5, color: t.muted)),
-              TkLink(label: 'Your business in Explore', onTap: () => Openers.businessProfile!(context)),
+              TkLink(label: 'Explore listing', onTap: () => Openers.businessProfile!(context)),
               Text(' to see the businesses near you.', style: tkText(size: 13.5, color: t.muted)),
             ],
           ),
@@ -829,7 +829,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (r == null) {
           body.add(Semantics(label: 'Loading $name…', child: const SizedBox(height: 120)));
         } else if (r.categoryCards.isEmpty) {
-          body.add(_Empty('No business in $name can be found yet. Businesses choose their categories in Your business in Explore. Try fewer filters.'));
+          body.add(_Empty('No business in $name can be found yet. Businesses choose their categories in Explore listing. Try fewer filters.'));
         } else {
           body.add(Semantics(container: true, label: name, explicitChildNodes: true, child: list(r.categoryCards)));
         }

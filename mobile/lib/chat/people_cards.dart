@@ -765,7 +765,7 @@ class _SplitFormState extends State<_SplitForm> {
         body: TkFormBody(
           children: [
             TkMoneyField(label: 'Their share', controller: _amount, hint: 'In naira'),
-            TkKitField(label: 'What it is for', child: TkTextBox(controller: _what, hint: 'The cake for Bisi', max: 120)),
+            TkKitField(label: 'Purpose', child: TkTextBox(controller: _what, hint: 'The cake for Bisi', max: 120)),
             if (saved != null && !_other) ...[
               TkKitField(label: 'Paid to', hint: 'Your saved account', field: false, child: Text(accountLine(saved), style: tkText(size: 15, weight: 600, color: t.text))),
               TkLinkButton(label: 'Use another account', onPressed: () => setState(() => _other = true)),

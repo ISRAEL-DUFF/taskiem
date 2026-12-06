@@ -381,7 +381,7 @@ export function UseFromChat({
           <Field label="The word to call it by" hint={bad ?? `Typed as /${tool.command}. Small letters, numbers and dashes.`}>
             <input value={tool.command} maxLength={24} aria-invalid={!!bad} onChange={(e) => patch({ command: e.target.value.toLowerCase().replace(/\s+/g, "-") })} />
           </Field>
-          <Field label="What it is for" hint="One line under its tile.">
+          <Field label="Purpose" hint="One line under its tile.">
             <input value={tool.about} maxLength={120} placeholder="Record money spent, with what it was for" onChange={(e) => patch({ about: e.target.value })} />
           </Field>
           {outputs.length === 0 ? (
