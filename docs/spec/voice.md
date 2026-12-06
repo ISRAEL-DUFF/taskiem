@@ -41,6 +41,7 @@ reads every message), [the chat's flows](chat-five-more-flows.md)
 24. [Answered questions](#24-answered-questions)
 25. [The listening buddy](#25-the-listening-buddy)
 26. [The listening buddy's drawings](#26-the-listening-buddys-drawings)
+27. [V2: several things, questions, numbers and names](#27-v2-several-things-questions-numbers-and-names)
 
 ## 1. Summary
 
@@ -1234,3 +1235,62 @@ app's calm look, light and dark ([`voice/`](voice/): `b-1`, `b-2`,
 9. **Everything**: records, notes, questions answered and *Kept, nothing
    to do*, none of them red.
 10. **The first time**, in the buddy's words.
+
+## 27. V2: several things, questions, numbers and names
+
+Drawn on 6 December 2026 for the founder's review ([`voice/`](voice/):
+`v2-1`, `v2-2`; drawn by `voice/mock.py`, parts 7 and 8). V2 (§22) in the
+buddy's words: what it hears better, and more of what is said is done.
+
+![Several things in one voice note](voice/v2-1-light.png)
+
+1. **Several things said at once**, a line each, under *From one voice
+   note*: "sold two rice and one beans six thousand five hundred, Ada paid
+   5k cash, and I bought gas" is a sale, a payment and a question.
+2. **The voice note and the things in it**: the recording and its words
+   once, then each thing with its own state and its own Undo, or its own
+   question with its taps. Undoing one leaves the others. *Change the
+   words* reads all of them again.
+3. **Everything**: each thing its own row, marked *1 of 3*, so a question
+   sits with the questions and a record with the records.
+
+![A question answered, names and numbers](voice/v2-2-light.png)
+
+4. **A question: the answer in the line**: "how much came in today?" gives
+   *₦38,000 came in today, 14 sales · See*. Nothing is recorded.
+5. **The answer, its own page**: the figure, what is in it, and the page
+   to see more (*See today's money*).
+6. **Asked what you can't see**: a staff member asking about the
+   business's money is told so, as the page would (§10); a question they
+   may ask ("how many rice left?") is answered.
+7. **Names I listen for** (Settings › Voice › Hearing): the products and
+   the staff's and riders' first names sent with each recording (D16);
+   customers' and suppliers' names never sent, matched here; numbers said
+   as people say them; account numbers never guessed.
+8. **Settings › Voice** with *Hearing*: Names I listen for, Languages.
+
+**How it is built** (to be confirmed by the review):
+
+- **Several things**: the words are split where each side reads as a
+  thing of its own ("and", "then", a comma), never inside one sale's
+  list of items ("two rice and one beans" is one sale). Each thing is a
+  voice command of its own sharing the recording (`part_of`, `part`), so
+  Undo, questions, answers, WhatsApp's buttons and the keeping time work
+  for each as they do now. On WhatsApp, one reply lists them all, each
+  with its Undo or its question.
+- **Questions answered**: the chat already answers them (`answered`).
+  V2 keeps the answer's figure and parts (`answer`) for the line and the
+  page, and *See* opens the page the answer is from. A question about
+  something the person may not read is answered with that, never the
+  figure.
+- **Numbers as spoken**: the engine reads number words as figures before
+  anything else ("forty-five thousand", "six thousand five hundred", "one
+  point two million", "five k", "double five", digits said one by one),
+  in English and Pidgin first; Yoruba, Hausa and Igbo numbers once native
+  speakers have checked them (§15). An account number heard with nine or
+  eleven digits stays a question.
+- **Names as a prompt**: the business's product names and its staff's
+  and riders' first names, up to what the speech service takes, are sent
+  with each recording as its prompt (D16), cached per business and
+  renewed when products or staff change.
+
