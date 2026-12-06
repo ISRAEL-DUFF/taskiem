@@ -250,3 +250,13 @@ Built in the app's own look from the start (`mobile-app-look.md`, Stock and supp
 | A sheet's check | `school/results_sheets.dart` `SheetPlanPage` | Upload a sheet (Files or WhatsApp) | The problems, or what saving changes; Save | [done] |
 | A sheet shared to Taskiem | `school/results_sheets.dart` `SharedSheetPage` | Android's Share menu; Upload as a results sheet on a chat's file | Term, class and sheet (guessed from the name); Check the sheet | [done] |
 | Results set-up | `school/results_setup.dart` `ResultsSetupPage`, `ClassSubjectsPage` | Results ⋮ Results set-up | Assessments, grades, comments, rules, subjects, classes' teachers, ratings, report cards | [done] |
+
+## 5h. Voice V2 (`docs/spec/voice.md` §27)
+
+Built calm from the start, drawn light and dark in `mobile/test/looks/`.
+
+| Screen | File | Reached from | Holds | Look today |
+| --- | --- | --- | --- | --- |
+| Names I listen for | `voice/voice_settings.dart` `VoiceNamesPage` | Settings › Voice › Hearing | The products and the team's and riders' first names as `TkPills` (with "+N"), each as the person may see them; what is never sent; numbers | [done] pictures `voice-names` |
+| A voice note's things | `voice/voice_command.dart` `VoiceCommandPage` | A voice note said with other things | "N things in this voice note": this one, the others opening | [done] pictures `voice-parts` |
+| A question answered | `voice/voice_command.dart` `VoiceCommandPage` | A question said to Taskiem | The answer's figure (`TkTopCard`, `TkEyebrow`, `tkFigure`), In it, See your money, nothing recorded | [done] pictures `voice-answer` |

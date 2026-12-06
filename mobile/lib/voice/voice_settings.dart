@@ -13,6 +13,7 @@ import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show pickOneOf;
 import '../chat/stock_page.dart' show feeKobo;
 import '../chat/words.dart' show naira;
+import '../kit/filters.dart' show TkPills;
 import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
@@ -21,7 +22,6 @@ import '../kit/page.dart';
 import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 
 const voiceSettingsApi = '/v1/voice/settings';
@@ -300,20 +300,7 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
     }
   }
 
-  Widget _names(List<String> names, int count) {
-    final more = count - names.length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-      child: Wrap(
-        spacing: 7,
-        runSpacing: 7,
-        children: [
-          for (final n in names) _NameChip(n),
-          if (more > 0) _NameChip('+$more'),
-        ],
-      ),
-    );
-  }
+  Widget _names(List<String> names, int count) => TkPills(words: names, more: count - names.length);
 
   @override
   Widget build(BuildContext context) {
@@ -368,22 +355,6 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
           ),
         ],
       ],
-    );
-  }
-}
-
-/// A name sent, as a grey pill.
-class _NameChip extends StatelessWidget {
-  const _NameChip(this.name);
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-      child: Text(name, style: tkText(size: 14, color: t.text)),
     );
   }
 }

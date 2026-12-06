@@ -99,7 +99,7 @@ class _Server {
       final first = u.queryParameters['parts_of']!;
       return _json({
         'commands': [...(partsOf[first] ?? const []).reversed, if (words.containsKey(first)) {...cmd(first), 'part': 1, 'parts': (partsOf[first]?.length ?? 0) + 1}],
-        'to_sort': 0,
+        'to_sort': (partsOf[first] ?? const []).where((p) => p['state'] == 'unsorted').length,
       });
     }
     if (req.method == 'GET' && u.path == '/v1/voice/names') {
@@ -949,6 +949,8 @@ void main() {
     expect(find.text('Sale recorded: sold 1 rice'), findsOneWidget);
     expect(find.text('Recorded: Ada paid ₦5,000 cash'), findsOneWidget);
     expect(find.text('A question about “and I bought gas”'), findsOneWidget);
+    // The question among them counted once, as the server counts it.
+    expect(q.toSort, 1);
     await t.pump(const Duration(seconds: 6));
     await t.pumpWidget(const SizedBox());
 

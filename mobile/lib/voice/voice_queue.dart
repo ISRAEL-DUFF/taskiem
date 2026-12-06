@@ -254,6 +254,8 @@ class VoiceQueue extends ChangeNotifier {
   Future<void> _parts(VoiceCommand first) async {
     try {
       final res = await auth.transport.send('GET', '$voiceApi?parts_of=${first.id}');
+      // The server's count holds the parts: they are told as counted.
+      if (res is Map) toSort = (res['to_sort'] as num?)?.toInt() ?? toSort;
       final list = [
         for (final c in (res is Map ? res['commands'] as List? ?? const [] : const []))
           if (c is Map) VoiceCommand(c.cast<String, dynamic>()),

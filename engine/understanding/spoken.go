@@ -34,16 +34,47 @@ var (
 	spokenWordRe = regexp.MustCompile(`[A-Za-z]+(?:-[A-Za-z]+)*`)
 )
 
+// spokenRep is one number said in words: where it is in the text, and
+// its figure.
+type spokenRep struct {
+	start, end int
+	with       string
+}
+
 // SpokenNumbers writes the numbers said in words as figures.
 func SpokenNumbers(text string) string {
-	words := spokenWordRe.FindAllStringIndex(text, -1)
-	if len(words) == 0 {
+	reps := spokenReps(text)
+	if len(reps) == 0 {
 		return text
 	}
-	type rep struct {
-		start, end int
-		with       string
+	var b strings.Builder
+	last := 0
+	for _, r := range reps {
+		b.WriteString(text[last:r.start])
+		b.WriteString(r.with)
+		last = r.end
 	}
+	b.WriteString(text[last:])
+	return b.String()
+}
+
+// SpokenSpans are where the numbers said in words are in the text, start
+// and end, so nothing cuts one in two ("two hundred and fifty thousand"
+// is one number, not two things).
+func SpokenSpans(text string) [][2]int {
+	var out [][2]int
+	for _, r := range spokenReps(text) {
+		out = append(out, [2]int{r.start, r.end})
+	}
+	return out
+}
+
+func spokenReps(text string) []spokenRep {
+	words := spokenWordRe.FindAllStringIndex(text, -1)
+	if len(words) == 0 {
+		return nil
+	}
+	type rep = spokenRep
 	var reps []rep
 	lower := func(i int) string { return strings.ToLower(text[words[i][0]:words[i][1]]) }
 	// between reports whether only spaces (or a comma, for digits said
@@ -80,18 +111,7 @@ func SpokenNumbers(text string) string {
 		}
 		i++
 	}
-	if len(reps) == 0 {
-		return text
-	}
-	var b strings.Builder
-	last := 0
-	for _, r := range reps {
-		b.WriteString(text[last:r.start])
-		b.WriteString(r.with)
-		last = r.end
-	}
-	b.WriteString(text[last:])
-	return b.String()
+	return reps
 }
 
 // spokenDigitRun reads digits said one by one from word i: at least four
@@ -234,8 +254,10 @@ func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int
 		group += v
 		seen = true
 		end = j
-		// Past what the engine reads as how many ("fifteen" is, "thirteen"
-		// is not), or a ten: a number to write.
+		// Thirteen and over, or a ten and a unit ("forty-five"): a number
+		// to write, as the engine reads some of these words as how many
+		// ("fifteen") but not all ("thirteen"); twelve and under stay
+		// words, which it reads.
 		if strings.Contains(w, "-") || v >= 13 {
 			big = true
 		}

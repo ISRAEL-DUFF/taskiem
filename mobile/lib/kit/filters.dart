@@ -296,3 +296,42 @@ class TkAnswers extends StatelessWidget {
     );
   }
 }
+
+/// Words shown as grey pills that wrap, none to tap (the names Voice
+/// listens for): [more] adds a muted "+N" for those not shown.
+class TkPills extends StatelessWidget {
+  const TkPills({super.key, required this.words, this.more = 0, this.label});
+
+  final List<String> words;
+
+  /// How many more there are than [words] shows.
+  final int more;
+
+  /// What a screen reader hears the group as.
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    Widget pill(String w, Color ink) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
+      child: Text(w, style: tkText(size: 14, lineHeight: 1.25, color: ink)),
+    );
+    return Semantics(
+      container: true,
+      label: label,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+        child: Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: [
+            for (final w in words) pill(w, t.text),
+            if (more > 0) Semantics(label: '$more more', excludeSemantics: true, child: pill('+$more', t.muted)),
+          ],
+        ),
+      ),
+    );
+  }
+}

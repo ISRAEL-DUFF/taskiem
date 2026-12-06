@@ -147,4 +147,92 @@ func TestVoiceV2(t *testing.T) {
 	if nv["state"] != "answered" || !strings.Contains(nv["line"].(string), "can't see") || strings.Contains(nv["line"].(string), "₦") {
 		t.Errorf("not theirs: %v", nv)
 	}
+	// The names shown: only what the person may see (the team to those who
+	// manage it); the owner sees the team.
+	if vn := vic.must(200, "GET", "/v1/voice/names", nil); vn["people_count"].(float64) != 0 || len(vn["people"].([]any)) != 0 {
+		t.Errorf("names shown to an approver: %v", vn)
+	}
+	if on := owner.must(200, "GET", "/v1/voice/names", nil); on["people_count"].(float64) < 1 {
+		t.Errorf("names shown to the owner: %v", on)
+	}
+
+	// The names are read afresh: a product added now is sent with the next
+	// recording.
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Ofada", "quantity": 5, "unit": "bag", "price_kobo": 300000}, "Idempotency-Key", "ofada")
+	say(6, "spent 2k on water")
+	mu.Lock()
+	lastPrompt := prompts[len(prompts)-1]
+	mu.Unlock()
+	if !strings.Contains(lastPrompt, "Ofada") {
+		t.Errorf("a new product not in the prompt: %q", lastPrompt)
+	}
+
+	// A number said in words is never cut in two at its "and".
+	big := uuid.New()
+	owner.voiceSay(t, big, recording(7, "spent two hundred and fifty thousand naira on rent and sold 1 rice 2500 cash"), time.Now())
+	owner.voiceEnded(t, big)
+	bigParts := waitParts(t, owner, big, 2)
+	if !strings.Contains(fmt.Sprint(bigParts[1]["line"]), "250,000") {
+		t.Errorf("a number cut in two: %v", bigParts)
+	}
+
+	// A note deleted that was said with other things: the others stay, the
+	// next one first now, counted once; the recording goes with the note.
+	month := func() float64 {
+		return owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any)["commands"].(float64)
+	}
+	asked := uuid.New()
+	owner.voiceSay(t, asked, recording(8, "how much came in today? and spent 3k on diesel"), time.Now())
+	owner.voiceEnded(t, asked)
+	two := waitParts(t, owner, asked, 2)
+	other := two[0]["id"].(string)
+	before := month()
+	owner.must(200, "POST", "/v1/voice/commands/"+asked.String()+"/keep", nil)
+	owner.must(204, "DELETE", "/v1/voice/commands/"+asked.String(), nil)
+	left := owner.must(200, "GET", "/v1/voice/commands?ids="+other, nil)["commands"].([]any)
+	if len(left) != 1 {
+		t.Fatalf("the other thing deleted with the note: %v", left)
+	}
+	o := left[0].(map[string]any)
+	if o["part_of"] != nil || o["state"] != "recorded" || o["has_recording"] != false || o["can_undo"] != true {
+		t.Errorf("the other thing after the note went: %v", o)
+	}
+	if after := month(); after != before {
+		t.Errorf("month's count %v, was %v", after, before)
+	}
+
+	// A business without stock: a question about stock is not someone
+	// else's to see.
+	other2 := w.tenant(t, "Bola's Salon", "bola@voicev2.test")
+	other2.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"stock": false}})
+	sid := uuid.New()
+	other2.voiceSay(t, sid, recording(9, "how many rice do we have?"), time.Now())
+	if v := other2.voiceEnded(t, sid); strings.Contains(fmt.Sprint(v["line"]), "can't see") {
+		t.Errorf("an area that is off, told it is someone else's: %v", v)
+	}
+}
+
+// waitParts are the things said in one recording, once each is read,
+// newest first.
+func waitParts(t *testing.T, c *client, first uuid.UUID, n int) []map[string]any {
+	t.Helper()
+	var parts []map[string]any
+	for range 100 {
+		got := c.must(200, "GET", "/v1/voice/commands?parts_of="+first.String(), nil)["commands"].([]any)
+		parts = parts[:0]
+		done := 0
+		for _, x := range got {
+			p := x.(map[string]any)
+			parts = append(parts, p)
+			if p["state"] != "heard" && p["state"] != "received" {
+				done++
+			}
+		}
+		if len(parts) == n && done == n {
+			return parts
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("parts of %s: %v", first, parts)
+	return nil
 }

@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../kit/look.dart' show TkEyebrow;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_mic.dart' show VoiceCounter;
@@ -76,13 +77,7 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
         for (final n in _shown) ...[
           // The first of several things said in one voice note (§27).
           if (n.command.parts > 1 && n.command.partOf == null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('From one voice note', style: tkText(size: 12.5, weight: 500, color: t.muted)),
-              ),
-            ),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: TkEyebrow('From one voice note', color: t.muted)),
           Semantics(
             liveRegion: true,
             container: true,

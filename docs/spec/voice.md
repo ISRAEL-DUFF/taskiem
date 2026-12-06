@@ -1298,7 +1298,8 @@ buddy's words: what it hears better, and more of what is said is done.
 **V2, as built (6 December 2026).**
 
 - **Several things** (migration 00920, `api/voice_v2.go`): the words are
-  split at *and*, *then*, *also*, a comma or a full stop, only when the
+  split at *and*, *then*, *also*, a comma or a full stop, never inside a
+  number said in words ("two hundred and fifty thousand"), only when the
   recording is read for the first time (not an answer, a note or Change
   the words). A piece that says no action of its own joins the one before
   it, so one sale's list stays one sale. Each piece is a voice command:
@@ -1306,7 +1307,9 @@ buddy's words: what it hears better, and more of what is said is done.
   the first, said a microsecond after it, and are read straight after, in
   order. Playing, *Delete the recording* and the keeping time are the
   first's, for all. The month's allowance and *voice notes this month*
-  count the recording once. Up to 10 things.
+  count the recording once. Up to 10 things. A note deleted that was
+  said with other things takes the recording with it, as *Delete* says;
+  the others stay, the next one now first and counted in its place.
 - **Questions answered**: a question the chat answers keeps its figure,
   its lines (sealed) and its page (`answer`: money, invoices, stock,
   orders, owing, bookings, riders, bills). The page shows the figure, the
@@ -1316,7 +1319,8 @@ buddy's words: what it hears better, and more of what is said is done.
   everywhere as Today's sales, asked in that page's own words so a shop's
   price question ("how much <item>?") does not take it. Asked by someone
   who may not see it: *You can't see today's sales here: ask Ada*, never
-  the figure.
+  the figure; only about what the business has (a part it has turned off
+  is not someone else's to see).
 - **Numbers as spoken** (`engine/understanding/spoken.go`): "forty-five
   thousand" 45000, "six thousand five hundred" 6500, "one point two
   million", "five k" 5k, "double five" 55, four or more digits said one
@@ -1325,9 +1329,12 @@ buddy's words: what it hears better, and more of what is said is done.
   reading uses figures.
 - **Names as a prompt**: the business's product names and its staff's and
   riders' first names, up to 600 characters, sent as the speech service's
-  prompt; kept for 10 minutes per business. `GET /v1/voice/names` and
-  Settings › Voice › Hearing › *Names I listen for* (phone and web) show
-  them (up to 60 of each, with how many more).
+  prompt, read afresh for each recording (as the chat reads them for each
+  message), so a product added a moment ago is heard. `GET /v1/voice/names`
+  and Settings › Voice › Hearing › *Names I listen for* (phone and web)
+  show them as the person may see them (the team to those who manage it,
+  the riders to those who handle orders; up to 60 of each, with how many
+  more).
 - **Phone and web**: the list says *2 of 3*; the first's line on the
   phone's quiet line is captioned *From one voice note*; a voice note's
   page lists *N things in this voice note*, this one marked, the others

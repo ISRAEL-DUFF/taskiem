@@ -35,3 +35,19 @@ func TestSpokenNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestSpokenSpans(t *testing.T) {
+	text := "spent two hundred and fifty thousand on rent and sold thirteen bags"
+	got := SpokenSpans(text)
+	if len(got) != 2 || text[got[0][0]:got[0][1]] != "two hundred and fifty thousand" || text[got[1][0]:got[1][1]] != "thirteen" {
+		t.Fatalf("spans: %v", got)
+	}
+	// Thirteen is written as a figure (the engine does not read it as how
+	// many); twelve stays a word (it does).
+	if got := SpokenNumbers("thirteen bags and twelve cartons"); got != "13 bags and twelve cartons" {
+		t.Errorf("thirteen: %q", got)
+	}
+	if SpokenSpans("sold 2 rice") != nil {
+		t.Error("no number said in words")
+	}
+}

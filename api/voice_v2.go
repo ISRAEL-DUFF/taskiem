@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,7 +34,12 @@ var voiceSplitAt = regexp.MustCompile(`(?i)\s*[,;]?\s*\b(?:and then|and also|and
 // says nothing by itself ("one beans 6,500") stays with the one before,
 // so one sale's list of things is never taken apart. One piece: nil.
 func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
-	locs := voiceSplitAt.FindAllStringIndex(j.words, -1)
+	// Never inside a number said in words ("two hundred and fifty
+	// thousand").
+	spans := understanding.SpokenSpans(j.words)
+	locs := slices.DeleteFunc(voiceSplitAt.FindAllStringIndex(j.words, -1), func(l []int) bool {
+		return slices.ContainsFunc(spans, func(sp [2]int) bool { return l[0] < sp[1] && l[1] > sp[0] })
+	})
 	if len(locs) == 0 {
 		return nil
 	}
@@ -209,8 +213,12 @@ func (s *Server) voiceNotYours(ctx context.Context, c *chat, words string) strin
 	if len(engineSaid(plain, theirs)) > 0 {
 		return ""
 	}
+	// Only what the business has: an area it has not turned on, or a
+	// service not running here, is not someone else's to see.
+	on := s.chatAreas(ctx, c)
+	whole := wholeChat(c)
 	for _, a := range engineSaid(plain, chatActions) {
-		if a.Does != doesShow || slices.ContainsFunc(theirs, func(t chatAction) bool { return t.ID == a.ID }) {
+		if a.Does != doesShow || slices.ContainsFunc(theirs, func(t chatAction) bool { return t.ID == a.ID }) || !s.mayAct(whole, on, a) {
 			continue
 		}
 		owner := "the owner"
@@ -229,16 +237,42 @@ func (s *Server) voiceNotYours(ctx context.Context, c *chat, words string) strin
 	return ""
 }
 
+// wholeChat is the chat as one who may do everything in the business: what
+// the business has, whoever asks.
+func wholeChat(c *chat) *chat {
+	all := *c.p
+	all.Permissions = make(map[string]bool, len(allPermissions))
+	for _, p := range allPermissions {
+		all.Permissions[p] = true
+	}
+	return &chat{ch: c.ch, addr: c.addr, p: &all, tenant: c.tenant, tenants: c.tenants, lang: c.lang, in: c.in}
+}
+
 // voiceNamesFor are the names sent with a recording (D16): the business's
 // products, and its staff's and riders' first names. Customers' and
-// suppliers' names are never sent: they are matched here.
-func (s *Server) voiceNamesFor(ctx context.Context, tenant, user uuid.UUID) (products, people []string) {
+// suppliers' names are never sent: they are matched here. shown: the names
+// as the person may see them (the team only to those who manage it, the
+// riders only to those who handle orders); else all of them, as sent to
+// the speech service with each recording.
+func (s *Server) voiceNamesFor(ctx context.Context, tenant, user uuid.UUID, shown bool) (products, people []string) {
 	c, ok := s.voiceChatOf(ctx, tenant, user, &voiceChannel{webChannel: webChannel{s: s, tenant: tenant}}, webAddr(user), "")
 	if !ok {
 		return nil, nil
 	}
+	kinds := []string{knownProduct, knownStaff, knownRider}
+	if shown {
+		kinds = kinds[:1]
+		if c.p.Can(PermMemberManage) {
+			kinds = append(kinds, knownStaff)
+		}
+		if c.p.Can(PermOrders) {
+			kinds = append(kinds, knownRider)
+		}
+	} else {
+		c = wholeChat(c)
+	}
 	seen := map[string]bool{}
-	for _, k := range s.businessKnown(ctx, c, []string{knownProduct, knownStaff, knownRider}) {
+	for _, k := range s.businessKnown(ctx, c, kinds) {
 		name := strings.TrimSpace(k.Name)
 		if k.Kind != knownProduct {
 			if f := strings.Fields(name); len(f) > 0 {
@@ -263,20 +297,11 @@ func (s *Server) voiceNamesFor(ctx context.Context, tenant, user uuid.UUID) (pro
 // reads a short prompt; the most recent products first).
 const voicePromptMax = 600
 
-type voicePromptKept struct {
-	at     time.Time
-	prompt string
-}
-
-var voicePrompts sync.Map // tenant → voicePromptKept
-
-// voicePrompt is the names as the speech service's prompt, kept ten
-// minutes per business.
+// voicePrompt is the names as the speech service's prompt, read afresh for
+// each recording, so a product or rider added a moment ago is heard (the
+// chat reads the same names for each message it reads).
 func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string {
-	if k, ok := voicePrompts.Load(tenant); ok && time.Since(k.(voicePromptKept).at) < 10*time.Minute {
-		return k.(voicePromptKept).prompt
-	}
-	products, people := s.voiceNamesFor(ctx, tenant, user)
+	products, people := s.voiceNamesFor(ctx, tenant, user, false)
 	var b strings.Builder
 	for _, n := range append(products, people...) {
 		if b.Len()+len(n)+2 > voicePromptMax {
@@ -291,7 +316,6 @@ func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string
 	if p != "" {
 		p += "."
 	}
-	voicePrompts.Store(tenant, voicePromptKept{at: time.Now(), prompt: p})
 	return p
 }
 
@@ -299,7 +323,7 @@ func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string
 // (Settings › Voice › Names I listen for).
 func (s *Server) voiceNames(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	products, people := s.voiceNamesFor(r.Context(), p.TenantID, p.UserID)
+	products, people := s.voiceNamesFor(r.Context(), p.TenantID, p.UserID, true)
 	out := struct {
 		Products      []string `json:"products"`
 		ProductsCount int      `json:"products_count"`

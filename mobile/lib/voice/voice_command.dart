@@ -316,17 +316,15 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final lines = a.lines.where((l) => a.figure.isEmpty || l != a.lines.first || !l.contains(a.figure)).toList();
     return [
       if (a.figure.isNotEmpty) ...[
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+        const SizedBox(height: 14),
+        TkTopCard(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              TkEyebrow('The answer', color: t.muted),
+              const SizedBox(height: 6),
               Text(a.figure, style: tkFigure(context)),
-              if (a.lines.isNotEmpty && a.lines.first.contains(a.figure)) ...[
-                const SizedBox(height: 3),
-                Text(a.lines.first, style: tkText(size: 14, color: t.muted, lineHeight: 1.35)),
-              ],
+              if (a.lines.isNotEmpty && a.lines.first.contains(a.figure)) Text(a.lines.first, style: tkText(size: 13, color: t.muted)),
             ],
           ),
         ),

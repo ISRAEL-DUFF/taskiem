@@ -444,6 +444,24 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 		if state != "note" && state != "nothing" {
 			return fmt.Errorf("%w: only a note, or something kept with nothing to do, is deleted", errConflict)
 		}
+		// Said with other things (§27): they stay, the next one first now,
+		// keeping the recording's length for the month; the recording goes
+		// with the note, as Delete says.
+		var next uuid.UUID
+		err := tx.QueryRow(r.Context(), `SELECT id FROM voice_commands WHERE tenant_id = $1 AND part_of = $2 ORDER BY part LIMIT 1`, p.TenantID, id).Scan(&next)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return err
+		default:
+			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands n SET part_of = NULL, seconds = f.seconds, updated_at = now()
+				FROM voice_commands f WHERE n.tenant_id = $1 AND n.id = $3 AND f.tenant_id = $1 AND f.id = $2`, p.TenantID, id, next); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET part_of = $3 WHERE tenant_id = $1 AND part_of = $2`, p.TenantID, id, next); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(r.Context(), `DELETE FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id); err != nil {
 			return err
 		}
