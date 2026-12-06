@@ -549,6 +549,17 @@ func mainKept(in []savedPartIn, rows []partRow) []savedPartIn {
 func (s *Server) groupOffer(ctx context.Context, o savedOwner, name string, in savedIn) (map[string]any, error) {
 	var offer map[string]any
 	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		var err error
+		offer, err = groupOfferTx(ctx, tx, o, name, in)
+		return err
+	})
+	return offer, err
+}
+
+// groupOfferTx is groupOffer in tx; nil when nothing has the name.
+func groupOfferTx(ctx context.Context, tx pgx.Tx, o savedOwner, name string, in savedIn) (map[string]any, error) {
+	var offer map[string]any
+	err := func() error {
 		where, owner := ownerWhere(o)
 		holder, err := scanSaved(tx.QueryRow(ctx, `SELECT `+savedCols+` FROM saved_objects WHERE `+where+` AND name = $2`, owner, name))
 		if err != nil {
@@ -596,7 +607,7 @@ func (s *Server) groupOffer(ctx context.Context, o savedOwner, name string, in s
 		newLabel := saved.Label(in.Kind, deref(in.Title), newDetails(in))
 		offer["new_label"], offer["new_name"] = newLabel, free(newLabel)
 		return nil
-	})
+	}()
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -702,6 +713,19 @@ func (s *Server) groupUnder(ctx context.Context, who savedWho, o savedOwner, typ
 	}
 	var v savedView
 	err = s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		var err error
+		v, err = s.groupWithTx(ctx, tx, who, o, name, offer, x)
+		return err
+	})
+	return v, x, problem, err
+}
+
+// groupWithTx groups x, saved just now as offer's new_name, with what has
+// the name: a Smarto gains it; anything else is renamed by its label and
+// a Smarto takes the name, holding both. The Smarto, with its parts.
+func (s *Server) groupWithTx(ctx context.Context, tx pgx.Tx, who savedWho, o savedOwner, name string, offer map[string]any, x savedRow) (savedView, error) {
+	var v savedView
+	err := func() error {
 		holder, err := savedNamedTx(ctx, tx, o, name, "", "")
 		if err != nil {
 			return err
@@ -746,8 +770,8 @@ func (s *Server) groupUnder(ctx context.Context, who savedWho, o savedOwner, typ
 		err = withParts(ctx, tx, vs)
 		v = vs[0]
 		return err
-	})
-	return v, x, problem, err
+	}()
+	return v, err
 }
 
 // savedTakenFail answers a refused save: when its name is taken by

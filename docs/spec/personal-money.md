@@ -107,7 +107,7 @@ and for the same person in a business session.
 | Send | `GET/POST /v1/me/payments` (POST takes an `Idempotency-Key`), `GET /v1/me/payments/{id}`, `…/confirm`, `…/fingerprint`, `…/fingerprint/confirm`, `…/cancel`, `…/again`, `…/choices`, `…/change`, `…/receipt`, `…/receipt/pdf`, `…/share`; `GET /v1/me/payments/banks`, `POST /v1/me/payments/name-check`, `POST /v1/me/payments/read`, `GET /v1/me/payments/balance` |
 | Bills | `GET /v1/me/bills/billers`, `…/billers/{id}/products`, `POST /v1/me/bills/validate`, `POST /v1/me/bills/purchases` (with an `Idempotency-Key`; confirmed, cancelled and tried again as a payment on You) |
 | Taskiem chat | `GET/POST /v1/me/taskiem-chat` (a reply is `{reply, text}`), `POST /v1/me/taskiem-chat/menus/{id}/close`, `GET /v1/me/chat/actions`, `…/{id}/choices`, `POST /v1/me/chat/actions/{id}/run`, and its live stream `GET /v1/me/taskiem-chat/stream` |
-| Smartos | `POST /v1/me/saved/group`, `/v1/me/saved/{id}/parts…`, ungroup, label, main (the business's Smarto handlers, for Mine) |
+| Smartos | `POST /v1/me/saved/group`, `/v1/me/saved/{id}/parts…`, ungroup, label, main (the business's Smarto handlers, for Mine); suggestions `GET /v1/me/saved/suggestions`, `POST /v1/me/saved/suggestions/group`, `…/dismiss`; after paying, `GET/POST /v1/me/payments/{id}/add-to-saved` ([Smartos, phase 4](saved-smart-objects.md#as-built-phase-4-suggestions-6-december-2026)) |
 | Settings | `/v1/me/fingerprint…` (now allowed on You); `GET/PUT /v1/me/pay-limit` (the person's own daily limit) |
 
 The wallet's events (deposits, payouts, bills) are routed to the money space by
@@ -489,6 +489,7 @@ personal allow-list.
 | `POST /v1/me/payments/{id}/confirm` | `{pin}`, `{passkey}` (from `POST /v1/me/wallet/step-up/options {operation: "money.pay", target: "payment:<id>"}`; 404 for a payment not the person's), `again`, `send_receipt`. 202 `{payment}`; asked again of one the person confirmed, 200 `{payment, already: true}`, nothing sent again. 403 `step_up` (`methods`, `pin_limit_kobo`, `pin_why`), `pin_limit`, `pin_wrong`, `pin_locked`, `no_pin`, `passkey`; 409 `tier_limit`, `over_daily_limit`, `pay_again`, `not_prepared`, `account_changed`; 401 second proof on a device not proved |
 | `POST /v1/me/payments/{id}/fingerprint`, `…/fingerprint/confirm` | as the business's, within ₦500,000 a payment (403 `fingerprint_limit`); confirm asked again 200 `already` |
 | `GET /v1/me/payments/banks`, `…/balance`; `POST …/name-check`, `…/read` | as the business's, on the person's wallet |
+| `GET /v1/me/payments/{id}/add-to-saved`, `POST …/add-to-saved {answer: yes \| no}` | as the business's (Smartos phase 4): once a transfer to a new account is paid and the bank's checked name is one of the person's own saved things or Smartos, `{offer}` to add it there (none for an order, invoice or share paid from the wallet, nor wallet to wallet); yes 201 `{saved, added, check_problem?}`, no 204; 409 `changed` |
 | `GET /v1/me/bills/billers`, `…/billers/{id}/products`; `POST /v1/me/bills/validate` | as the business's |
 | `POST /v1/me/bills/purchases` | as `/v1/bills/purchases`; `saved_id` and `payee` are the person's own saved things; `Idempotency-Key` as a payment's. Confirmed, cancelled, tried again through `/v1/me/payments/{id}/…` |
 
@@ -601,7 +602,12 @@ is made the first time the chat is used, with no wallet. Not built: files
 
 `POST /v1/me/saved/group`, `PUT /v1/me/saved/{id}/parts` (labels and the
 main one) and `POST /v1/me/saved/{id}/ungroup` existed for a business
-session; they are on the personal allow-list now. No new routes.
+session; they are on the personal allow-list now. Smartos phase 4 added
+the suggestions, `GET /v1/me/saved/suggestions`, `POST
+/v1/me/saved/suggestions/group {key}` (201 `{saved}`, 409 `changed`) and
+`POST /v1/me/saved/suggestions/dismiss {key}` (204), and the offer after
+paying, `GET/POST /v1/me/payments/{id}/add-to-saved` (above), all on the
+personal allow-list ([Smartos, phase 4](saved-smart-objects.md#as-built-phase-4-suggestions-6-december-2026)).
 
 ### The fingerprint confirms a withdrawal
 

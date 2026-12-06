@@ -17551,18 +17551,23 @@ class AnswerAddToSavedRequest {
 }
 
 class AnswerAddToSavedResponse {
-  const AnswerAddToSavedResponse({required this.added, required this.saved});
+  const AnswerAddToSavedResponse({required this.added, this.checkProblem, required this.saved});
 
   final SavedObject added;
+  /// Why the account's name was not checked with its bank just now, in plain
+  /// words
+  final String? checkProblem;
   final SavedObject saved;
 
   factory AnswerAddToSavedResponse.fromJson(Map<String, dynamic> j) => AnswerAddToSavedResponse(
         added: SavedObject.fromJson(j['added'] as Map<String, dynamic>),
+        checkProblem: j['check_problem'] == null ? null : j['check_problem'] as String,
         saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
         'added': added.toJson(),
+        'check_problem': ?checkProblem,
         'saved': saved.toJson(),
       };
 }
@@ -26579,18 +26584,23 @@ class AnswerYouAddToSavedRequest {
 }
 
 class AnswerYouAddToSavedResponse {
-  const AnswerYouAddToSavedResponse({required this.added, required this.saved});
+  const AnswerYouAddToSavedResponse({required this.added, this.checkProblem, required this.saved});
 
   final SavedObject added;
+  /// Why the account's name was not checked with its bank just now, in plain
+  /// words
+  final String? checkProblem;
   final SavedObject saved;
 
   factory AnswerYouAddToSavedResponse.fromJson(Map<String, dynamic> j) => AnswerYouAddToSavedResponse(
         added: SavedObject.fromJson(j['added'] as Map<String, dynamic>),
+        checkProblem: j['check_problem'] == null ? null : j['check_problem'] as String,
         saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
         'added': added.toJson(),
+        'check_problem': ?checkProblem,
         'saved': saved.toJson(),
       };
 }

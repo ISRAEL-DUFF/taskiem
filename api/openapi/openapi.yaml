@@ -9672,7 +9672,7 @@ paths:
       tags:
       - Payments
       summary: '"Add this account to @adeyemi?" after paying a new account'
-      description: 'The business''s saved things, for one who manages them (saved.manage); else none. Smartos phase 4: once a payment to an account not saved has gone (sending or paid), and the bank''s name for it or the name it was paid by names one saved thing or Smarto, the offer to add the account to it; none (no offer key) when saved already, two that fit, said no before, a Smarto full).'
+      description: 'The business''s saved things, for one who may pay (money.pay) and manage them (saved.manage) and who prepared the payment or is an owner; else none. Smartos phase 4: once a transfer to an account not saved is paid (never while sending), and the bank''s checked name for it names one saved thing or Smarto, the offer to add the account to it; none (no offer key) when saved already (the same number at the same bank), two that fit, said no before, a Smarto full, or the payment is an order, invoice or share paid from the wallet on You, or wallet to wallet.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -9703,7 +9703,7 @@ paths:
       tags:
       - Payments
       summary: Answer the offer
-      description: 'yes: the account is saved and added (a Smarto gains it as a part labelled by its bank; a single saved thing is grouped with it into a Smarto under its name). no: not offered again for that thing and that account. 409 `changed` when it is not offered any more.'
+      description: 'yes: the account is saved and added (a Smarto gains it as a part labelled by its bank; a single saved thing is grouped with it into a Smarto under its name). no: not offered again for that account (its full number) to that thing, nor to a Smarto it is grouped into later. All in one go: a second answer, or one to a payment no longer paid, is 409 `changed`. `check_problem` when the bank could not check the account''s name just now (saved as a business''s account is).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -9744,8 +9744,29 @@ paths:
                     $ref: '#/components/schemas/SavedObject'
                   added:
                     $ref: '#/components/schemas/SavedObject'
+                  check_problem:
+                    type: string
+                    description: Why the account's name was not checked with its bank just now, in plain words
         '204':
           description: No, remembered
+        '400':
+          description: Not an answer (yes or no)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not a payment the caller may see
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not offered any more (`changed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/payments/{id}/choices:
@@ -34664,7 +34685,7 @@ paths:
       tags:
       - Payments
       summary: '"Add this account to @adeyemi?" after paying a new account'
-      description: 'On You (docs/spec/personal-money.md §5): the person''s own saved things (Mine). Smartos phase 4: once a payment to an account not saved has gone (sending or paid), and the bank''s name for it or the name it was paid by names one saved thing or Smarto, the offer to add the account to it; none (no offer key) when saved already, two that fit, said no before, a Smarto full).'
+      description: 'On You (docs/spec/personal-money.md §5): the person''s own saved things (Mine). Smartos phase 4: once a transfer to an account not saved is paid (never while sending), and the bank''s checked name for it names one saved thing or Smarto, the offer to add the account to it; none (no offer key) when saved already (the same number at the same bank), two that fit, said no before, a Smarto full, or the payment is an order, invoice or share paid from the wallet on You, or wallet to wallet.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -34694,7 +34715,7 @@ paths:
       tags:
       - Payments
       summary: Answer the offer
-      description: 'yes: the account is saved and added (a Smarto gains it as a part labelled by its bank; a single saved thing is grouped with it into a Smarto under its name). no: not offered again for that thing and that account. 409 `changed` when it is not offered any more.'
+      description: 'yes: the account is saved and added (a Smarto gains it as a part labelled by its bank; a single saved thing is grouped with it into a Smarto under its name). no: not offered again for that account (its full number) to that thing, nor to a Smarto it is grouped into later. All in one go: a second answer, or one to a payment no longer paid, is 409 `changed`. `check_problem` when the bank could not check the account''s name just now (saved as a business''s account is).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -34733,8 +34754,29 @@ paths:
                     $ref: '#/components/schemas/SavedObject'
                   added:
                     $ref: '#/components/schemas/SavedObject'
+                  check_problem:
+                    type: string
+                    description: Why the account's name was not checked with its bank just now, in plain words
         '204':
           description: No, remembered
+        '400':
+          description: Not an answer (yes or no)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not a payment the caller may see
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not offered any more (`changed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/payments/{id}/receipt:
@@ -36190,7 +36232,7 @@ paths:
       tags:
       - Saved
       summary: Group what a suggestion offers
-      description: 'A new Smarto under its name (the thing that had the name renamed by its label, as §5.1), or its things added to the Smarto there; each thing added is called by the Smarto''s name and its label (@adeyemi-opay). 409 `changed` when it is not offered any more.'
+      description: 'A new Smarto under its name (the thing that had the name renamed by its label, as §5.1), or its things added to the Smarto there; every other thing keeps its own name, so each @name used before still reaches what it did. 409 `changed` when it is not offered any more.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -36220,6 +36262,18 @@ paths:
                 properties:
                   saved:
                     $ref: '#/components/schemas/SavedObject'
+        '400':
+          description: Not a key of the offers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Not offered any more (`changed`): grouped, renamed or removed since'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/saved/suggestions/dismiss:
@@ -36249,6 +36303,18 @@ paths:
       responses:
         '204':
           description: Let go
+        '400':
+          description: Not a key of the offers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: One of its things is not saved any more
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/saved/{id}/parts:
@@ -44796,7 +44862,7 @@ paths:
       tags:
       - Saved
       summary: Group what a suggestion offers
-      description: 'A new Smarto under its name (the thing that had the name renamed by its label, as §5.1), or its things added to the Smarto there; each thing added is called by the Smarto''s name and its label (@adeyemi-opay). 409 `changed` when it is not offered any more.'
+      description: 'A new Smarto under its name (the thing that had the name renamed by its label, as §5.1), or its things added to the Smarto there; every other thing keeps its own name, so each @name used before still reaches what it did. 409 `changed` when it is not offered any more.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -44828,6 +44894,18 @@ paths:
                 properties:
                   saved:
                     $ref: '#/components/schemas/SavedObject'
+        '400':
+          description: Not a key of the offers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Not offered any more (`changed`): grouped, renamed or removed since'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/saved/suggestions/dismiss:
@@ -44859,6 +44937,18 @@ paths:
       responses:
         '204':
           description: Let go
+        '400':
+          description: Not a key of the offers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: One of its things is not saved any more
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/saved/{id}/parts:

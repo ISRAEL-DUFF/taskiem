@@ -19,8 +19,8 @@ import (
 // ("Adeyemi GTB", "Adeyemi") are offered for grouping on the Saved page,
 // never grouped by themselves (saved.Suggest has the rule). Group makes
 // the Smarto as grouping on a taken name does (§5.1): it takes the name,
-// its parts are renamed by their labels (@adeyemi-gtb); one Smarto among
-// them is added to instead. Not now is remembered (saved_dismissals,
+// the one that had it renamed by its label (@adeyemi-gtb), the others
+// keeping their own; one Smarto among them is added to instead. Not now is remembered (saved_dismissals,
 // migration 01030), each pair of the offer, so the same ones are not
 // offered again.
 
@@ -348,10 +348,10 @@ func renameSavedTx(ctx context.Context, tx pgx.Tx, who savedWho, o savedOwner, i
 }
 
 // groupSuggestedTx does a suggestion: its things added to its Smarto, or
-// a new Smarto made under its name holding them (the one that had the
-// name renamed by its label first, as §5.1). Each thing added is called
-// by the Smarto's name and its label (@adeyemi-opay), unless its name
-// starts so already. The Smarto's id.
+// a new Smarto made under its name holding them. Only the one that had
+// the name is renamed, by its label, as §5.1 does (its old name passes
+// to the Smarto); every other thing keeps its own name, so each @name
+// used before still pays. The Smarto's id.
 func (s *Server) groupSuggestedTx(ctx context.Context, tx pgx.Tx, who savedWho, o savedOwner, sg saved.Suggestion) (uuid.UUID, error) {
 	used, err := namesUsedTx(ctx, tx, o)
 	if err != nil {
@@ -407,26 +407,17 @@ func (s *Server) groupSuggestedTx(ctx context.Context, tx pgx.Tx, who savedWho, 
 		}
 		smart = x.ID
 	}
-	// Each added one called by its label in the Smarto.
+	// The others keep their own names: every @name said or written
+	// before still reaches what it did (phase 4 review, bug 1).
+	var added []string
 	ps, err := partsOfTx(ctx, tx, []uuid.UUID{smart})
 	if err != nil {
 		return uuid.Nil, err
 	}
-	var added []string
 	for _, p := range ps[smart] {
-		if !containsUUID(add, p.view.ID) || p.view.ID.String() == sg.Holder {
-			continue
-		}
-		if strings.HasPrefix(p.view.Name, sg.Name+"-") {
+		if containsUUID(add, p.view.ID) {
 			added = append(added, p.view.Name)
-			continue
 		}
-		delete(used, p.view.Name)
-		name := freeName(used, partName(sg.Name, p.view.Label))
-		if err := renameSavedTx(ctx, tx, who, o, p.view.ID, p.view.Name, name); err != nil {
-			return uuid.Nil, err
-		}
-		added = append(added, name)
 	}
 	return smart, savedEventBy(ctx, tx, who, o, smart, "changed", map[string]any{"name": sg.Name, "grouped": len(add), "added": added, "from": "suggestion"})
 }

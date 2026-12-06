@@ -104,15 +104,24 @@ func TestSavedSuggestions(t *testing.T) {
 	}
 	owner.must(400, "POST", "/v1/saved/suggestions/dismiss", map[string]any{"key": "nonsense"})
 
-	// Group: @adeyemi is a Smarto now, its parts renamed by their labels.
+	// Group: @adeyemi is a Smarto now; only the one that had the name is
+	// renamed, by its label (§5.1); the other keeps its own.
 	g := owner.must(201, "POST", "/v1/saved/suggestions/group", map[string]any{"key": ade["key"]})["saved"].(map[string]any)
 	if g["kind"] != "smart" || g["name"] != "adeyemi" || g["title"] != "Adeyemi" ||
-		strings.Join(partNames(g), " ") != "adeyemi-gtb/GTB adeyemi-access/Access" {
+		strings.Join(partNames(g), " ") != "adeyemi-gtb/GTB ade-opay/Access" {
 		t.Fatalf("grouped: %v %v", g, partNames(g))
 	}
-	// The old name still pays: its main account.
+	// Every old name still pays: @adeyemi its main account, @ade-opay its
+	// own (phase 4 review, bug 1).
 	if pay := owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "@adeyemi", "amount_kobo": 100000, "purpose": "other"})["payment"].(map[string]any); pay["account"] != "••6789" {
 		t.Fatalf("paid by the old name: %v", pay)
+	}
+	if pay := owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "@ade-opay", "amount_kobo": 100000, "purpose": "other"})["payment"].(map[string]any); pay["account"] != "••2222" {
+		t.Fatalf("paid by a part's old name: %v", pay)
+	}
+	// And in words, in the chat.
+	if got := taskiemSays(t, owner, "send 2k to @ade-opay"); !strings.Contains(got, "••2222") {
+		t.Fatalf("the chat, by a part's old name: %q", got)
 	}
 	// Done: offered no more; the same offer again is stale.
 	if sg := suggestionsOf(t, owner, "/v1/saved/suggestions"); len(sg) != 0 {
@@ -129,7 +138,7 @@ func TestSavedSuggestions(t *testing.T) {
 		t.Fatalf("into: %v", sg)
 	}
 	g = owner.must(201, "POST", "/v1/saved/suggestions/group", map[string]any{"key": sg[0]["key"]})["saved"].(map[string]any)
-	if strings.Join(partNames(g), " ") != "adeyemi-gtb/GTB adeyemi-access/Access adeyemi-wema/Wema" {
+	if strings.Join(partNames(g), " ") != "adeyemi-gtb/GTB ade-opay/Access yemi-wema/Wema" {
 		t.Fatalf("added: %v", partNames(g))
 	}
 
@@ -141,7 +150,7 @@ func TestSavedSuggestions(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'saved.changed' AND detail->>'from' = 'suggestion'`, biz).Scan(&grouped); err != nil || grouped != 2 {
 		t.Fatalf("grouped audit: %d %v", grouped, err)
 	}
-	if a := auditDetails(t, w.world, biz, "saved.changed"); !strings.Contains(strings.Join(a, " "), `"was": "ade-opay"`) {
+	if a := auditDetails(t, w.world, biz, "saved.changed"); !strings.Contains(strings.Join(a, " "), `"was": "adeyemi"`) || strings.Contains(strings.Join(a, " "), `"was": "ade-opay"`) {
 		t.Fatalf("the rename's audit: %v", a)
 	}
 
