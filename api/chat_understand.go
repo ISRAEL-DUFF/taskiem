@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,7 +25,9 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/understand"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -349,11 +352,13 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return err
 	}
 	if u.Said != "" {
-		// A message that stands on its own (a payment typed whole, account
-		// details sent alone) is a new one, read as itself: never added to
-		// what the model asked about, where it was lost (the founder, 6
-		// December 2026).
-		if standsAlone(text) {
+		// Taskiem's own reading looks first: a whole command (a payment
+		// typed whole, account details, a sale, stock in, "balance") is a
+		// new message, read as itself, the model's question let go; never
+		// added to what the model asked about, where it was lost (the
+		// founder, 6 December 2026). Anything else answers the question.
+		if s.wholeCommand(ctx, c, text) {
+			c.typedSeen = false
 			return s.waCommand(ctx, c)
 		}
 		if done, err := s.waUnderstand(ctx, c, u.Said+"\n"+text); done || err != nil {
@@ -378,6 +383,66 @@ func standsAlone(text string) bool {
 	}
 	_, ok := pastedAccount(text)
 	return ok
+}
+
+// wholeCommand reports whether a message, by itself, is a whole command
+// Taskiem's own reading would do, with no model: a payment typed whole or
+// account details (standsAlone); airtime or a bill bought for someone,
+// with how much; the wallet's "balance" and "my account number"; a saved
+// thing kept, grouped or reminded of; stock counted in ("add 10 bags of
+// rice"), an invoice with its amount ("invoice Ada 50k"), money spent or
+// cashed in with its amount; or what the understanding engine reads as one
+// action with every value it needs, no doubt in them (engineReadChat:
+// "sold 2 bags of rice 30k", "Ada owes 5k for rice"). A word or a value
+// alone ("stock", "yes", "other", "22k", "Ada", "tomorrow", a bank's name,
+// a number) is never one, nor a command missing what it needs ("add
+// rice", "invoice Ada"): those answer the question asked.
+func (s *Server) wholeCommand(ctx context.Context, c *chat, text string) bool {
+	t := strings.TrimSpace(text)
+	if t == "" || c.in.Reply != "" || c.p == nil {
+		return false
+	}
+	if standsAlone(t) {
+		return true
+	}
+	// Airtime and bills with how much, or what (data, a TV plan renewed):
+	// "recharge airtime for @ada" is a command missing its amount.
+	if a, ok := readAirtime(t); ok && (a.AmountKobo > 0 || a.Data) {
+		return true
+	}
+	if b, ok := readBillWords(t); ok && (b.Kobo > 0 || b.Category == "tv") {
+		return true
+	}
+	for _, re := range []*regexp.Regexp{savedSaveWords, smartGroupWords, smartUngroupWords, smartAddWords, smartRemoveWords, smartMainWords,
+		smartLabelWords, remindWords, remindStop, payMyListWords, payTheseWords} {
+		if re.MatchString(t) {
+			return true
+		}
+	}
+	cmd := normalizeCommand(t)
+	if c.p.you {
+		_, ok := lang.MatchYou(t, c.lang.Match())
+		return ok
+	}
+	if _, ok := receiveAsked(cmd); ok {
+		return true
+	}
+	on := s.chatAreas(ctx, c)
+	if on.On(areas.Stock) && s.Stock.Ready() {
+		if _, ok := stock.ParseCountIn(t); ok {
+			return true
+		}
+	}
+	if on.On(areas.Money) {
+		if _, _, _, ok := parseInvoiceCommand(t); ok && s.Invoices != nil {
+			return true
+		}
+		if _, command, ok := parseMoneyCommand(t); command && ok {
+			return true
+		}
+	}
+	er := s.engineReadChat(ctx, c, t)
+	return er != nil && er.Action != "" && er.Sure
 }
 
 // accountHint tells the model the account details the engine read in a
