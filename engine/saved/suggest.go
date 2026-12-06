@@ -188,7 +188,8 @@ var relationWords = set(
 	// roles
 	"friend", "bestie", "driver", "landlord", "landlady", "tenant", "tailor", "mechanic", "boss", "junior", "senior", "oga", "madam", "nanny",
 	"cook", "chef", "gateman", "security", "guard", "plumber", "electrician", "barber", "hairdresser", "carpenter", "painter", "maid",
-	"houseboy", "housegirl", "cleaner", "gardener", "teacher", "tutor", "doctor", "nurse", "neighbour", "neighbor",
+	"houseboy", "housegirl", "cleaner", "gardener", "teacher", "tutor", "doctor", "nurse", "neighbour",
+	"neighbor", //nolint:misspell // the American spelling, as people write it
 	"colleague", "customer", "client", "vendor", "supplier", "agent", "rider", "dispatch", "keke", "okada", "mallam", "maigadi",
 )
 
