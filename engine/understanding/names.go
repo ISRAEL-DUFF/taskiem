@@ -232,9 +232,15 @@ func (a *Analysis) nameScore(run []int, acct int) float64 {
 	}
 	s += 0.15 * float64(min(hits, 2))
 	near := acct >= 0 && abs(toks[run[0]].line-acct) <= 1
+	// A line in lower case but for its first letter, as a phone's keyboard
+	// writes it ("Folami aliat motunrayo"), says as little as one all in
+	// lower case: beside the account's number or its bank, it may be the
+	// name.
+	keyboard := a.keyboardCase(run) && (near || acct >= 0 && abs(toks[run[0]].line-acct) <= 2 && a.bankNear(toks[run[0]].line))
 	switch {
 	case caps || upper:
 		s += 0.1
+	case keyboard:
 	case hits == 0 && (!a.lowerOnly() || !near):
 		// Words in lower case no list knows: not a name, unless the whole
 		// message is in lower case and they are beside the account.
@@ -517,6 +523,9 @@ func (a *Analysis) initialAt(i int) bool {
 // Rotimi Alakija" is "bnak" and "Rotimi Alakija". A run in one case is
 // itself.
 func (a *Analysis) splitCase(run []int) [][]int {
+	if a.keyboardCase(run) {
+		return [][]int{run}
+	}
 	var out [][]int
 	var cur []int
 	prev := false
@@ -549,6 +558,32 @@ func (a *Analysis) endsAccountLine(i int) bool {
 	at := toks[i-1].start
 	for _, e := range a.Entities {
 		if (e.Kind == KindAccount || e.Kind == KindBank) && at >= e.Span.Start && at < e.Span.End {
+			return true
+		}
+	}
+	return false
+}
+
+// keyboardCase reports whether a run of two or more words starts its line
+// with a capital, as a phone's keyboard writes it, and the rest are in
+// lower case: "Folami aliat motunrayo".
+func (a *Analysis) keyboardCase(run []int) bool {
+	toks := a.doc.toks
+	if len(run) < 2 || !a.lineStart(run[0]) || !capitalised(toks[run[0]].text) || allCaps(toks[run[0]].text) {
+		return false
+	}
+	for _, i := range run[1:] {
+		if strings.ToLower(toks[i].text) != toks[i].text {
+			return false
+		}
+	}
+	return true
+}
+
+// bankNear reports whether a bank is named on the line or a line beside it.
+func (a *Analysis) bankNear(line int) bool {
+	for _, e := range a.Entities {
+		if e.Kind == KindBank && abs(e.Line-line) <= 1 {
 			return true
 		}
 	}
