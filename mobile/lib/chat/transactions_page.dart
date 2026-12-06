@@ -23,13 +23,13 @@ import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/kit.dart' show TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
-import '../kit/look.dart' show TkButtonRow, TkCallout, TkSquare, TkStatTiles, TkTopCard, tkFigure;
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoute, TkSection, TkTick;
+import '../kit/look.dart' show TkCallout, TkSquare, TkTopCard, tkFigure, tkTabular;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkRoute, TkSection, TkTick;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkKitField, TkLines, TkPickBox, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkLines, TkPickBox, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
@@ -203,7 +203,9 @@ String shownReference(String? ref) => ref == null || _internalReference.hasMatch
 
 /// A row's line: the time, the account, the reference, what it counts
 /// towards: "10:00 · Paystack (main) · P-1 · invoice INV-0104".
-String txSub(Movement m, DateTime now) {
+///
+/// On a row that says "To match" as its state ([matchShown]) not again.
+String txSub(Movement m, DateTime now, {bool matchShown = false}) {
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final ref = shownReference(m.reference);
   final parts = <String>[
@@ -212,7 +214,7 @@ String txSub(Movement m, DateTime now) {
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
     if ((m.towards ?? '').isNotEmpty) m.towards!,
-    if (m.toMatch) 'To match',
+    if (m.toMatch && !matchShown) 'To match',
   ].where((s) => s.isNotEmpty);
   return parts.toSet().join(' · ');
 }
@@ -319,26 +321,24 @@ String txWhen(DateTime when) {
 /// recent ones): which way it went, who or what, the time and reference,
 /// the amount signed (money in in the lime's ink) and its status.
 Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap}) {
-  final look = TkLook.of(context);
   final s = txMoneyStatus(m.status);
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
-  final sub = txSub(m, now);
+  final sub = txSub(m, now, matchShown: m.toMatch && m.status == 'settled');
   final into = m.direction == 'in';
-  return TkListRow(
+  // A bank app's row (docs/spec/mobile-app-look.md, "Money pages"): its state
+  // said only when it is not plain success; one waiting to be matched says so.
+  final settled = m.status == 'settled';
+  return TkMoneyRow(
     key: ValueKey('tx ${m.movement ?? m.id}'),
     title: title,
     sub: sub,
-    subLines: 1,
-    titleLines: 1,
-    icon: into ? 'b-money-in' : 'b-money-out',
-    square: into ? look.teal : look.orange,
+    into: into,
+    green: settled,
     amount: amount,
-    amountColor: into && m.status == 'settled' ? look.limeInk : null,
-    status: s.word,
-    statusTone: s.tone,
-    waiting: m.toMatch,
-    semanticsLabel: '$title, ${into ? 'money in' : 'money out'} $amount, $sub, ${s.word}',
+    status: !settled ? s.word : (m.toMatch ? 'To match' : null),
+    statusTone: !settled ? s.tone : CardTone.warn,
+    semanticsLabel: '$title, ${into ? 'money in' : 'money out'} $amount, $sub, ${s.word}${m.toMatch ? ', to match' : ''}',
     onTap: onTap,
   );
 }
@@ -459,7 +459,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
   }
 
   Future<void> _filters() async {
-    final f = await showTkSheet<TxFilter>(context, (_) => TxFilterSheet(filter: _f, channels: _channels, now: _now));
+    final f = await showTkSheet<TxFilter>(context, (_) => TxFilterSheet(filter: _f, channels: _channels, now: _now, you: widget.auth.isYou));
     if (f != null && mounted) _set(f.copy(q: _f.q));
   }
 
@@ -491,7 +491,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
         backLabel: widget.backLabel,
         description: 'Every payment in and out of the business, newest first. Search by name, reference or amount; Filters narrows it by date, money in or out, status and account; Export shares exactly what is shown.',
         action: problem == null
-            ? TkSmallButton(label: 'Export', icon: 'b-download', raised: true, semantics: 'Export these transactions', onPressed: () => showTxExport(context, widget.auth, _f, now: now))
+            ? TkHeadButton(icon: 'b-download', label: 'Export these transactions', onTap: () => showTxExport(context, widget.auth, _f, now: now))
             : null,
         under: Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -499,7 +499,15 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkSearchBox(controller: _q, hint: 'Name, reference or amount', label: 'Search transactions', margin: const EdgeInsets.only(bottom: 10)),
+              TkSearchBox(controller: _q, hint: 'Name, reference or amount', label: 'Search transactions', margin: const EdgeInsets.only(bottom: 4)),
+              // As a bank app's list: all, money in, money out, a press away.
+              TkChips<String>(
+                label: 'Show',
+                padding: const EdgeInsets.only(top: 6, bottom: 6),
+                chips: [for (final (v, w) in txDirections) (v, w)],
+                on: _f.direction,
+                onPick: (v) => _set(_f.copy(direction: v)),
+              ),
               TkFilterBar(
                 chosen: chips,
                 allWords: 'all transactions',
@@ -528,9 +536,10 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
                   : 'Money in and out shows here as it moves.',
               action: _f.narrowed || _f.period != 'all' ? TkSmallButton(label: 'Clear filters', raised: true, onPressed: _clear) : null,
             ),
+          // One run, as on main: each row says its own day; no day headings.
           if (rows != null && rows.isNotEmpty)
             TkSection(
-              inset: 56,
+              inset: 60,
               children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
             ),
           if (_next != null && rows != null)
@@ -544,7 +553,6 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
 
   List<Widget> _summary(BuildContext context, MoneyTotals totals, DateTime now) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final s = txSummary(totals);
     final aside = txAsideLine(totals);
     final words = _f.periodWordsAt(now);
@@ -556,12 +564,11 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkStatTiles([
-              (label: 'Money in', ink: look.limeInk, value: s.inWords, line: s.inLine),
-              (label: 'Money out', ink: look.orangeInk, value: s.outWords, line: s.outLine),
-              (label: 'Net', ink: t.muted, value: s.net, line: s.netLine),
-            ]),
-            if (aside.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(aside, style: tkText(size: 12.5, lineHeight: 1.4, color: t.muted))),
+            // Money pages: in and out side by side on a soft panel, money in
+            // green; the net and what is pending in a line under them.
+            txInOut(context, inFigure: s.inWords.replaceFirst('+', ''), outFigure: s.outWords.replaceFirst('−', ''), inLine: s.inLine, outLine: s.outLine),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Net ${s.net} · ${s.netLine}', style: tkText(size: 13.5, color: t.muted))),
+            if (aside.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 0), child: Text(aside, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))),
           ],
         ),
       ),
@@ -572,7 +579,11 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
 /// The Filters sheet: when (a period, or dates from and to), money in or
 /// out, a status, an account, matched or not; Clear all, and Apply.
 class TxFilterSheet extends StatefulWidget {
-  const TxFilterSheet({super.key, required this.filter, required this.channels, required this.now});
+  const TxFilterSheet({super.key, required this.filter, required this.channels, required this.now, this.you = false});
+
+  /// On You (personal-money.md §7): without the business's filters (the
+  /// account, matched).
+  final bool you;
   final TxFilter filter;
   final List<String> channels;
   final DateTime now;
@@ -650,7 +661,7 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
         ),
         chips('Type', txDirections, _f.direction, (v) => setState(() => _f = _f.copy(direction: v))),
         chips('Status', txStatuses, _f.status, (v) => setState(() => _f = _f.copy(status: v))),
-        if (channels.isNotEmpty)
+        if (channels.isNotEmpty && !widget.you)
           TkSection(
             title: 'Account',
             inset: 56,
@@ -672,7 +683,7 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
                 ),
             ],
           ),
-        chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
+        if (!widget.you) chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
       ],
     );
   }
@@ -831,9 +842,32 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
     final ref = shownReference(d?.reference ?? row?.reference);
     final where = whereWords(d?.channel ?? row?.channel);
     final match = d == null ? null : txStatus(status: d.status, toMatch: d.toMatch, towards: d.towards, direction: d.direction, currency: d.currency);
+    // A receipt, as a bank app's (docs/spec/mobile-app-look.md, "Money
+    // pages"): the state's mark, which way and what, the amount large and
+    // signed, the state, when; the details on one soft panel; Share receipt
+    // the one filled button.
+    void share() => shareWords(
+      [
+        '${out ? 'Money out' : 'Money in'}: $amount',
+        title,
+        if (status != null) status.word,
+        if (when != null) txWhen(when),
+        if (ref.isNotEmpty) 'Reference: $ref',
+        if (where.isNotEmpty) where,
+        if (widget.auth.isYou)
+          'With Taskiem'
+        else if (widget.auth.me?.tenantName != null)
+          'From ${widget.auth.me!.tenantName}, with Taskiem',
+      ].join('\n'),
+    );
+    final (mark, markInk, markBg) = switch (moneyStatus) {
+      'failed' => ('b-x', look.redInk, look.red.withValues(alpha: 0.14)),
+      'reversed' => ('b-x', t.muted, look.soft),
+      'pending' => ('b-clock', look.orangeInk, look.orange.withValues(alpha: 0.16)),
+      _ => ('b-check', look.accent, look.chipOn),
+    };
     return TkPageScreen(
-      title: title,
-      titleSize: 22,
+      title: 'Transaction',
       backLabel: 'Back to Transactions',
       onRefresh: _load,
       children: [
@@ -843,17 +877,17 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
           child: Column(
             children: [
               Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(color: (out ? look.orange : look.teal).withValues(alpha: 0.16), shape: BoxShape.circle),
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(color: markBg, shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: TkIcon(out ? 'b-money-out' : 'b-money-in', size: 24, stroke: 2.2, color: out ? look.orangeInk : look.tealInk),
+                child: TkIcon(mark, size: 28, stroke: 2.6, color: markInk),
               ),
-              const SizedBox(height: 10),
-              Text(out ? 'Money out' : 'Money in', style: tkText(size: 13.5, weight: 600, color: t.muted)),
+              const SizedBox(height: 12),
+              Text('${out ? 'Money out' : 'Money in'} · $title', textAlign: TextAlign.center, style: tkText(size: 15, weight: 500, color: t.muted)),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(amount, maxLines: 1, style: tkFigure(context, size: 40, color: !out && moneyStatus == 'settled' ? look.limeInk : null)),
+                child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30, color: !out && moneyStatus == 'settled' ? look.accent : null)),
               ),
               if (status != null) ...[const SizedBox(height: 6), CardPill(status.word, status.tone)],
               if (when != null) ...[const SizedBox(height: 8), Text(txWhen(when), style: tkText(size: 13, color: t.muted))],
@@ -873,8 +907,11 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
             onPressed: () => _push(context, InvoiceMatchPage(auth: widget.auth)),
           ),
         if (d != null)
-          TkFormGroup(
-            title: 'Details',
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+            child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TkLines([
                 if (ref.isNotEmpty) ('Reference', ref),
@@ -882,7 +919,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 if (who.isNotEmpty) (out ? 'To' : 'From', [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · ')),
                 ('Fee', (d.feeKobo ?? 0) > 0 ? naira(d.feeKobo!) : 'None'),
                 ('Account', where.isEmpty ? '—' : where),
-                if (match != null && d.status == 'settled') ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
+                if (match != null && d.status == 'settled' && !widget.auth.isYou) ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
                 if ((d.description ?? '').isNotEmpty && d.description != title) ('Description', d.description!),
                 if ((d.category ?? '').isNotEmpty) ('Label', d.category!),
                 if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
@@ -890,43 +927,23 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 if ((d.currency ?? '').isNotEmpty) ('Currency', '${d.currency}: not in your naira totals'),
                 ('Heard', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
               ]),
-              const SizedBox(height: 12),
-              TkButtonRow([
-                if (ref.isNotEmpty) TkSmallButton(label: 'Copy reference', icon: 'b-copy', onPressed: () => _copy(ref)),
-                TkSmallButton(
-                  label: 'Share receipt',
-                  icon: 'b-share',
-                  semantics: 'Share a receipt of this transaction',
-                  onPressed: () => shareWords(
-                    [
-                      '${out ? 'Money out' : 'Money in'}: $amount',
-                      title,
-                      if (status != null) status.word,
-                      if (when != null) txWhen(when),
-                      if (ref.isNotEmpty) 'Reference: $ref',
-                      if (where.isNotEmpty) where,
-                      if (widget.auth.me?.tenantName != null) 'From ${widget.auth.me!.tenantName}, with Taskiem',
-                    ].join('\n'),
-                  ),
-                ),
-              ]),
-              if ((a?.payer ?? '').isNotEmpty && a?.revealed != true && widget.auth.can('pii.reveal')) ...[
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkSmallButton(
-                    label: 'Show who paid',
-                    semantics: 'Show who paid. It is recorded in the audit log',
-                    onPressed: () {
-                      setState(() => _reveal = true);
-                      _load();
-                    },
-                  ),
-                ),
-              ],
             ],
           ),
-        if (d != null)
+          ),
+        if (d != null && (a?.payer ?? '').isNotEmpty && a?.revealed != true && widget.auth.can('pii.reveal'))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkTextButton(
+              label: 'Show who paid',
+              semantics: 'Show who paid. It is recorded in the audit log',
+              onTap: () {
+                setState(() => _reveal = true);
+                _load();
+              },
+            ),
+          ),
+        // A person's own money is not matched to invoices (§7).
+        if (d != null && !widget.auth.isYou)
           TkSection(
             title: 'What it paid for',
             inset: 56,
@@ -944,7 +961,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                   title: '${c.what == 'invoice' ? 'Invoice' : c.what == 'order' ? 'Order' : 'Sale'} ${c.number}',
                   icon: c.what == 'invoice' ? 'b-receipt' : 'b-bag',
                   square: c.what == 'invoice' ? look.blue : look.teal,
-                  amount: naira(c.amountKobo),
+                  amountKobo: c.amountKobo,
                   chevron: c.what != 'sale',
                   onTap: switch (c.what) {
                     'invoice' => () => openInvoice(context, widget.auth, c.id),
@@ -970,12 +987,67 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                     'reversed' => t.muted,
                     _ => look.lime,
                   },
-                  amount: h.amountKobo == null ? null : naira(h.amountKobo!),
+                  amountKobo: h.amountKobo,
                   chevron: false,
                 ),
+            ],
+          ),
+        if (d != null)
+          Row(
+            children: [
+              Expanded(child: TkCta(label: 'Share receipt', icon: 'b-share', onTap: share)),
+              if (ref.isNotEmpty) ...[const SizedBox(width: 8), TkTextButton(label: 'Copy reference', onTap: () => _copy(ref))],
             ],
           ),
       ],
     );
   }
+}
+
+
+/// Money in and money out side by side on the soft colour, as a bank
+/// app's (docs/spec/mobile-app-look.md, "Money pages"): each its word
+/// with the way it went, its figure whole (smaller when long, never cut),
+/// money in green, a line under it when there is one. One panel split in
+/// two, or two panels [apart] (Money).
+Widget txInOut(BuildContext context, {required String inFigure, required String outFigure, String? inLine, String? outLine, bool apart = false}) {
+  final t = TkTheme.tokens(context);
+  final look = TkLook.of(context);
+  Widget side(String words, String icon, String figure, String? line, Color ink, Color iconInk) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: apart ? 14 : 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            TkIcon(icon, size: 15, stroke: 2.2, color: iconInk),
+            const SizedBox(width: 6),
+            Flexible(child: Text(words, style: tkText(size: 13, weight: 500, color: t.muted))),
+          ],
+        ),
+        const SizedBox(height: 4),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkText(size: 19, weight: 700, color: ink).copyWith(fontFeatures: tkTabular))),
+        if (line != null && line.isNotEmpty) ...[const SizedBox(height: 2), Text(line, style: tkText(size: 12.5, color: t.muted))],
+      ],
+    ),
+  );
+  final money = side('Money in', 'b-money-in', inFigure, inLine, look.accent, look.accent);
+  final out = side('Money out', 'b-money-out', outFigure, outLine, t.text, look.icon);
+  final box = BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16));
+  if (apart) {
+    Widget panel(Widget c) => Container(padding: const EdgeInsets.symmetric(vertical: 12), decoration: box, child: c);
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: panel(money)), const SizedBox(width: 10), Expanded(child: panel(out))]),
+    );
+  }
+  return Container(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    decoration: box,
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [Expanded(child: money), Container(width: 1, color: look.line), Expanded(child: out)],
+      ),
+    ),
+  );
 }

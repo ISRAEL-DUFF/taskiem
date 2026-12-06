@@ -361,6 +361,18 @@ addSavedKind
 changeSavedKind
 removeSavedKind
 importSaved
+groupSaved
+setPartsSaved
+ungroupSaved
+groupMySaved
+setPartsMySaved
+ungroupMySaved
+listSavedSuggestions
+groupSavedSuggestion
+dismissSavedSuggestion
+listMySavedSuggestions
+groupMySavedSuggestion
+dismissMySavedSuggestion
 saveOrderCustomer
 listMyBanks
 
@@ -373,12 +385,22 @@ createPayment
 getPayment
 confirmPayment
 cancelPayment
+# A payment to a Smarto: its accounts, and Change (saved-smart-objects §6.3)
+paymentChoices
+changePaymentPart
+getAddToSaved
+answerAddToSaved
 # Paying one person, finished (H7): the balance and Add money, the
 # receipt, Try again
 getPayBalance
 getPaymentReceipt
 sharePaymentReceipt
 payAgain
+# Airtime, data, electricity and TV (docs/spec/bills-airtime.md)
+listBillBillers
+listBillProducts
+validateBillCustomer
+createBillPurchase
 getPayLimits
 putPayLimit
 # Where a staff member is paid, outside payroll (Pay on their page)
@@ -543,3 +565,54 @@ fingerprintPayConfirm
 # The wallet page: the business's Taskiem wallet, its number and balance
 getReceiveMoney
 getReceiveMoneyBalance
+listReceiveMoneyBanks
+putReceiveMoneySweep
+putReceiveMoneyWithdrawals
+withdrawToBank
+# Money on You (docs/spec/personal-money.md §5): the person's own wallet,
+# withdrawals, transactions and statement, their own daily limit; and the
+# business's money routes mounted under /v1/me/ (paying, bills, the
+# Taskiem chat, its actions), which the app reaches through YouTransport
+# (lib/app/you_money.dart)
+getYouWallet
+openYouWallet
+youWalletBanks
+youStepUpOptions
+youWithdraw
+youWithdrawFingerprint
+getYouWithdrawal
+youTransactions
+youTransaction
+youStatement
+getYouPayLimit
+putYouPayLimit
+youListPayments
+youCreatePayment
+youGetPayment
+youConfirmPayment
+youFingerprintChallenge
+youConfirmPaymentFingerprint
+youCancelPayment
+youPayAgain
+youPaymentChoices
+youChangePaymentPart
+getYouAddToSaved
+answerYouAddToSaved
+youPaymentReceipt
+youPaymentReceiptPDF
+youSharePaymentReceipt
+youPayBanks
+youPayBalance
+youPayNameCheck
+youReadPayment
+youBillBillers
+youBillProducts
+youValidateBill
+youCreateBillPurchase
+youTaskiemChat
+youTaskiemSay
+youCloseMenu
+youChatActions
+youRunChatAction
+youChatActionChoices
+youTaskiemStream

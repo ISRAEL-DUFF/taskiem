@@ -203,12 +203,12 @@ class BillHero extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text(kicker.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark))),
+                Expanded(child: Text(kicker, style: tkText(size: 13, weight: 500, color: t.brandDark))),
                 if (pill != null) ...[const SizedBox(width: 8), _PinePill(pill!.text, tone: pill!.tone)],
               ],
             ),
             const SizedBox(height: 4),
-            Text(amount, style: tkText(size: 32, weight: 800, letterSpacing: -0.64, color: t.tkOnPine)),
+            Text(amount, style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
             const SizedBox(height: 4),
             Text(sub, style: tkText(size: 13, color: t.tkOnPine.withValues(alpha: 0.82))),
           ],

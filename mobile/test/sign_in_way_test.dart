@@ -22,6 +22,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'auth_test.dart' show FakeServer;
 import 'passkey_test.dart' show FakePasskeys;
 import 'support.dart' show loadFonts, snap;
+import 'looks.dart';
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
 
@@ -111,6 +112,7 @@ void main() {
       expect(find.textContaining('PIN'), findsNothing, reason: 'the PIN is no way to sign in');
       expect(find.text('Not now'), findsNothing, reason: 'it cannot be skipped');
       expect(find.text('Sign out'), findsOneWidget);
+      if (mode == TkMode.light) await looks(t, 'sign-in-way-step');
       await snap(t, 'sign-in-way-step-${mode.name}');
 
       await press(t, 'Set a password');
@@ -150,6 +152,7 @@ void main() {
       await settle(t);
       expect(find.byType(SignInWayScreen), findsOneWidget);
       expect(find.text('Sign out'), findsNothing, reason: 'a page with Back, not a step');
+      if (mode == TkMode.light) await looks(t, 'sign-in-way-page');
 
       await press(t, 'Add an email');
       await typeIn(t, const ValueKey('way-email'), 'tolu@example.com');

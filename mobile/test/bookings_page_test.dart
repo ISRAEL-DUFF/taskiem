@@ -15,6 +15,7 @@ import 'package:taskiem/chat/words.dart' show Tone;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'saved_stub.dart';
 import 'support.dart';
 
@@ -47,7 +48,7 @@ void main() {
     expect(Notice.of(120).hours, isTrue);
   });
 
-  Future<List<String>> open(WidgetTester t, {SavedStub? stub}) async {
+  Future<List<String>> open(WidgetTester t, {SavedStub? stub, List<Map<String, dynamic>>? more}) async {
     t.view.physicalSize = const Size(390, 5000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -110,6 +111,7 @@ void main() {
                   'ends_at': '2099-11-13T10:30:00Z',
                   'customer': {'name': 'Ngozi', 'phone': '0803'},
                 },
+                ...?more,
               ],
             });
           }
@@ -130,7 +132,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BookingsPage(auth: chats.auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BookingsPage(auth: chats.auth, now: () => f.at)));
     for (var i = 0; i < 8; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
@@ -149,6 +151,7 @@ void main() {
 
   testWidgets('a booking moved and cancelled; the services listed', (t) async {
     final sent = await open(t);
+    await looks(t, 'bookings');
     expect(find.text('10:00–11:30'), findsOneWidget);
     expect(find.text('Ngozi · BK-1'), findsOneWidget);
     expect(find.text('1 hour 30 min · ₦15,000'), findsOneWidget);
@@ -175,6 +178,29 @@ void main() {
     await t.tap(find.bySemanticsLabel('Cancel the booking'));
     await settle(t);
     expect(sent.single, 'POST /v1/storefront/bookings/BK-1/cancel {}');
+  });
+
+  testWidgets('a busy few days of bookings', (t) async {
+    Map<String, dynamic> b(String id, String status, String service, String starts, String ends, String name, String phone) => {
+      'id': id,
+      'kind': 'booking',
+      'reference': 'BK-$id',
+      'status': status,
+      'service_name': service,
+      'starts_at': starts,
+      'ends_at': ends,
+      'customer': {'name': name, 'phone': phone},
+    };
+    await open(
+      t,
+      more: [
+        b('2', 'received', 'Wash and set', '2099-11-13T13:00:00Z', '2099-11-13T14:00:00Z', 'Halima Bello', '08031234567'),
+        b('3', 'paid', 'Braids, long', '2099-11-14T08:00:00Z', '2099-11-14T11:00:00Z', 'Amaka Obi', '•••0912'),
+        b('4', 'cancelled', 'Braids', '2099-11-14T12:00:00Z', '2099-11-14T13:30:00Z', 'Tunde Bakare', '08035550000'),
+      ],
+    );
+    expect(find.text('Halima Bello · BK-2'), findsOneWidget);
+    await looks(t, 'bookings-days');
   });
 
   testWidgets('free times not read: the day and time typed instead', (t) async {

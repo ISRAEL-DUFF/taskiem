@@ -184,7 +184,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 36)),
+                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
                       ),
                       Text('From ${_str(_o['buyer_name'])}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
                       if (step != null) ...[
@@ -328,9 +328,8 @@ class _DeliveryViewState extends State<DeliveryView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label.toUpperCase(),
-                  semanticsLabel: label,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted),
+                  label,
+                  style: tkText(size: 13, weight: 500, color: t.muted),
                 ),
                 Text(where, style: tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: t.text)),
                 if (under != null && under.isNotEmpty) Text(under, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
@@ -366,7 +365,7 @@ class _DeliveryViewState extends State<DeliveryView> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 36)),
+                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
                       ),
                       Text(
                         d['door_payment'] == true ? 'Your fee · they pay at the door' : 'Your fee',

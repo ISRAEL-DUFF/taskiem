@@ -45,6 +45,10 @@ type Ops interface {
 	// Finish records how the payment of the run ended: only the run the
 	// payment was sent with may.
 	Finish(ctx context.Context, tenant, run, payment uuid.UUID, status, accountName, payoutID, reason string, feeKobo *int64, route string) (map[string]any, error)
+	// Bill keeps what a bill bought came with (a prepaid meter's token
+	// and units) on the purchase of the run, before Finish records its
+	// end (docs/spec/bills-airtime.md).
+	Bill(ctx context.Context, tenant, run, payment uuid.UUID, token, units string) error
 }
 
 // CheckIn is what the pay-person run is about to pay, as its input says.
@@ -57,6 +61,10 @@ type CheckIn struct {
 	// wallet named), as the payment says (paying people H7).
 	Route    string
 	WalletID string
+	// ProductCode: a bill's plan or bouquet, as the purchase says (the
+	// buy-bill workflow; BankCode is then the biller, AccountNumber the
+	// phone, meter or smartcard).
+	ProductCode string
 }
 
 // New returns the connector; ops nil makes every action fail plainly.
@@ -130,6 +138,13 @@ func (a *actions) finish(ctx context.Context, req connector.Request) (connector.
 		fee = &v
 	}
 	route, _ := req.Input["route"].(string)
+	token, _ := req.Input["token"].(string)
+	units, _ := req.Input["units"].(string)
+	if token != "" || units != "" {
+		if err := a.ops.Bill(ctx, c.Tenant, c.Run, id, token, units); err != nil {
+			return connector.Response{}, fatal(err)
+		}
+	}
 	out, err := a.ops.Finish(ctx, c.Tenant, c.Run, id, status, name, payout, reason, fee, route)
 	if err != nil {
 		return connector.Response{}, fatal(err)
@@ -164,6 +179,7 @@ func (a *actions) check(ctx context.Context, req connector.Request) (connector.R
 	in.NeedsOK, _ = req.Input["needs_ok"].(bool)
 	in.Route, _ = req.Input["route"].(string)
 	in.WalletID, _ = req.Input["wallet_id"].(string)
+	in.ProductCode, _ = req.Input["product_code"].(string)
 	out, err := a.ops.Check(ctx, c.Tenant, c.Run, id, in)
 	if err != nil {
 		return connector.Response{}, fatal(err)
@@ -205,6 +221,15 @@ func (l *Late) Finish(ctx context.Context, tenant, run, payment uuid.UUID, statu
 		return nil, err
 	}
 	return ops.Finish(ctx, tenant, run, payment, status, accountName, payoutID, reason, feeKobo, route)
+}
+
+// Bill calls the bound operations.
+func (l *Late) Bill(ctx context.Context, tenant, run, payment uuid.UUID, token, units string) error {
+	ops, err := l.get()
+	if err != nil {
+		return err
+	}
+	return ops.Bill(ctx, tenant, run, payment, token, units)
 }
 
 // Check calls the bound operations.

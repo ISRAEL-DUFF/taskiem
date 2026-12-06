@@ -27,7 +27,8 @@ import 'package:taskiem/theme/theme.dart';
 import 'guidelines.dart';
 import 'passkey_test.dart' show FakePasskeys;
 import 'pay_test.dart' show payment;
-import 'support.dart' show loadFonts, snap;
+import 'support.dart' show loadFonts, snap, typePin;
+import 'looks.dart';
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -106,7 +107,8 @@ class _Api {
   }();
 }
 
-http.Response _err(int status, String code, String words) => http.Response(jsonEncode({'error': words, 'code': code}), status, headers: _json);
+http.Response _err(int status, String code, String words, [Map<String, dynamic> more = const {}]) =>
+    http.Response(jsonEncode({'error': words, 'code': code, ...more}), status, headers: _json);
 
 Map<String, dynamic> _device(String id, String name, {String device = 'd1', String? used}) => {
   'id': id,
@@ -192,8 +194,17 @@ void main() {
       fake.keys[payKeyAlias('u1')] = 'PUB';
       api.routes['POST /v1/payments/p1/fingerprint'] = (_) => {'challenge': 'Taskiem payment\np1\n4500000\nnonce', 'expires_in': 120, 'limit_kobo': 50000000};
       api.routes['POST /v1/payments/p1/fingerprint/confirm'] = (_) => http.Response(jsonEncode({'payment': payment('p1', status: 'sending')}), 202, headers: _json);
+      // The PIN would pay it too: the fingerprint is first all the same.
+      api.routes['POST /v1/payments/p1/confirm'] = (_) => _err(403, '', 'confirm with your passkey, or your PIN', {
+        'step_up': 'required',
+        'methods': ['passkey', 'pin'],
+        'pin_limit_kobo': 10000000,
+      });
       final closed = await openSheet(t, api, payment('p1'), mode: mode);
-      expect(find.text('Use my passkey or PIN instead'), findsOneWidget);
+      expect(find.text('Pays with your fingerprint'), findsOneWidget);
+      expect(find.text('Your PIN'), findsNothing);
+      expect(find.text('Needs your passkey'), findsNothing);
+      expect(find.text('Use PIN instead'), findsOneWidget);
       expect(find.text('Pay by fingerprint from now on'), findsNothing);
       await snap(t, 'pay-fingerprint-${mode.name}');
       await t.tap(find.text('Pay ₦45,000'));
@@ -205,34 +216,164 @@ void main() {
         'challenge': 'Taskiem payment\np1\n4500000\nnonce',
         'signature': 'SIG:Taskiem payment\np1\n4500000\nnonce',
       });
-      expect(api.sent('POST', '/v1/payments/p1/confirm'), isEmpty);
-      await t.pump(const Duration(seconds: 2));
+      // Only the question with no proof went to confirm: no PIN, no passkey.
+      expect(api.sent('POST', '/v1/payments/p1/confirm'), [<String, dynamic>{}]);
+      await t.tap(find.text('Done').last);
       await settle(t);
       expect((closed.single! as Payment).status, 'sending');
     });
   }
 
-  testWidgets('over its limit: back to the passkey or PIN, said; a payment over it starts there', (t) async {
+  testWidgets('over its limit today: on to the PIN at once, said; a payment over ₦500,000 starts at the passkey, said why', (t) async {
     phone(t);
     final api = _Api();
     await api.keys.write('paykey:u1', 'k1');
     fake.keys[payKeyAlias('u1')] = 'PUB';
     api.routes['POST /v1/payments/p2/fingerprint'] =
-        (_) => _err(403, 'fingerprint_limit', 'Over your fingerprint’s limit of ₦1,000,000 a day (₦200,000 left today): use your passkey for this one.');
-    await openSheet(t, api, payment('p2', kobo: 30000000));
-    await t.tap(find.text('Pay ₦300,000'));
+        (_) => _err(403, 'fingerprint_limit', 'Over your fingerprint’s limit of ₦1,000,000 a day (₦20,000 left today): use your passkey for this one.');
+    api.routes['POST /v1/payments/p2/confirm'] = (_) => _err(403, '', 'confirm with your passkey, or your PIN', {
+      'step_up': 'required',
+      'methods': ['passkey', 'pin'],
+      'pin_limit_kobo': 10000000,
+    });
+    await openSheet(t, api, payment('p2', kobo: 3000000));
+    await t.tap(find.text('Pay ₦30,000'));
     await settle(t);
-    expect(find.text('Use your passkey or PIN for this one'), findsOneWidget);
-    expect(find.textContaining('₦200,000 left today'), findsOneWidget);
-    expect(find.text('Pay with my fingerprint'), findsOneWidget);
     expect(fake.signed, isEmpty);
+    // The PIN's sheet at once, why said under it, no passkey asked for.
+    expect(find.text('Your fingerprint can’t pay this one now, so use your PIN.'), findsOneWidget);
+    expect(find.text('Enter your PIN'), findsOneWidget);
+    expect(find.bySemanticsLabel('Use fingerprint instead'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Close'));
+    await settle(t);
 
-    // Over ₦500,000: the sheet starts with the passkey, the fingerprint offered.
+    // Over ₦500,000: the sheet starts with the passkey, why said.
+    passkeys = FakePasskeys();
     final big = _Api();
     await big.keys.write('paykey:u1', 'k1');
+    big.routes['POST /v1/payments/p3/confirm'] = (_) => _err(403, '', 'confirm with your passkey', {
+      'step_up': 'required',
+      'methods': ['passkey'],
+      'pin_why': 'pin_limit',
+      'pin_words': 'Over your PIN’s limit of ₦100,000 a payment: use your passkey for this one.',
+    });
+    await t.pumpWidget(const SizedBox());
     await openSheet(t, big, payment('p3', kobo: 60000000));
-    expect(find.text('Pay with my fingerprint'), findsOneWidget);
-    expect(find.text('Use my passkey or PIN instead'), findsNothing);
+    expect(find.text('This is above your PIN and fingerprint limits, so it needs your passkey.'), findsOneWidget);
+    expect(find.text('Use fingerprint instead'), findsNothing);
+    expect(find.text('Pays with your fingerprint'), findsNothing);
+    for (final mode in [TkMode.light, TkMode.dark]) {
+      await t.pumpWidget(const SizedBox());
+      await openSheet(t, big, payment('p3', kobo: 60000000), mode: mode);
+      await snap(t, 'pay-passkey-limits-${mode.name}');
+    }
+  });
+
+  testWidgets('the owner’s OK needed: the fingerprint says no, and the passkey is said why', (t) async {
+    phone(t);
+    passkeys = FakePasskeys();
+    final api = _Api();
+    await api.keys.write('paykey:u1', 'k1');
+    fake.keys[payKeyAlias('u1')] = 'PUB';
+    api.routes['POST /v1/payments/p8/fingerprint'] = (_) => _err(403, 'fingerprint_passkey_only', 'This one needs the owner\'s OK: confirm it with your passkey.');
+    api.routes['POST /v1/payments/p8/confirm'] = (_) => _err(403, '', 'confirm with your passkey', {
+      'step_up': 'required',
+      'methods': ['passkey'],
+      'pin_why': 'pin_passkey_only',
+      'pin_words': 'This one needs the owner\'s OK: confirm it with your passkey.',
+    });
+    await openSheet(t, api, payment('p8'));
+    expect(find.text('Pays with your fingerprint'), findsOneWidget);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    expect(find.text('Needs your passkey'), findsOneWidget);
+    expect(find.text('This one waits for the owner’s OK, so it needs your passkey.'), findsOneWidget);
+    expect((passkeys as FakePasskeys).asked, isEmpty);
+  });
+
+  testWidgets('the PIN chosen over the fingerprint and locked: back to the fingerprint, which pays it', (t) async {
+    phone(t);
+    final api = _Api();
+    await api.keys.write('paykey:u1', 'k1');
+    fake.keys[payKeyAlias('u1')] = 'PUB';
+    api.routes['POST /v1/payments/p9/confirm'] = (r) {
+      final b = jsonDecode(r.body) as Map<String, dynamic>;
+      if (b['pin'] != null) return _err(403, 'pin_locked', 'Your PIN is locked after too many wrong tries, until 14:05. Use your passkey instead.');
+      return _err(403, '', 'confirm with your passkey, or your PIN', {
+        'step_up': 'required',
+        'methods': ['passkey', 'pin'],
+        'pin_limit_kobo': 10000000,
+      });
+    };
+    api.routes['POST /v1/payments/p9/fingerprint'] = (_) => {'challenge': 'words9', 'expires_in': 120, 'limit_kobo': 50000000};
+    api.routes['POST /v1/payments/p9/fingerprint/confirm'] = (_) => http.Response(jsonEncode({'payment': payment('p9', status: 'sending')}), 202, headers: _json);
+    await openSheet(t, api, payment('p9'));
+    await t.tap(find.text('Use PIN instead'));
+    await settle(t);
+    expect(find.text('Use fingerprint instead'), findsOneWidget);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    await typePin(t, '4829');
+    await settle(t);
+    expect(find.text('Your PIN is locked'), findsOneWidget);
+    expect(find.text('Pays with your fingerprint'), findsOneWidget);
+    expect(find.text('Your PIN'), findsNothing);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    expect(fake.signed, ['words9']);
+    await t.pump(const Duration(seconds: 2));
+    await settle(t);
+  });
+
+  testWidgets('the same payment again, by fingerprint: said as it opens, and again goes with the signature', (t) async {
+    phone(t);
+    final api = _Api();
+    await api.keys.write('paykey:u1', 'k1');
+    fake.keys[payKeyAlias('u1')] = 'PUB';
+    api.routes['POST /v1/payments/p10/confirm'] = (r) => (jsonDecode(r.body) as Map)['again'] == true
+        ? _err(403, '', 'confirm with your passkey, or your PIN', {
+            'step_up': 'required',
+            'methods': ['passkey', 'pin'],
+            'pin_limit_kobo': 10000000,
+          })
+        : _err(409, 'pay_again', 'You paid Bayo, rider ₦45,000 in the last day. Pay again?');
+    api.routes['POST /v1/payments/p10/fingerprint'] = (_) => {'challenge': 'words10', 'expires_in': 120, 'limit_kobo': 50000000};
+    api.routes['POST /v1/payments/p10/fingerprint/confirm'] = (_) => http.Response(jsonEncode({'payment': payment('p10', status: 'sending')}), 202, headers: _json);
+    await openSheet(t, api, payment('p10'));
+    expect(find.textContaining('You paid Bayo, rider ₦45,000 in the last day. Pay again?'), findsOneWidget);
+    await t.tap(find.text('Pay again ₦45,000'));
+    await settle(t);
+    expect(api.sent('POST', '/v1/payments/p10/fingerprint').single, {'key_id': 'k1', 'again': true});
+    expect(api.sent('POST', '/v1/payments/p10/fingerprint/confirm').single['again'], true);
+    await t.pump(const Duration(seconds: 2));
+    await settle(t);
+  });
+
+  testWidgets('the same payment again, by PIN: again goes with the PIN', (t) async {
+    phone(t);
+    final api = _Api();
+    api.routes['POST /v1/payments/p11/confirm'] = (r) {
+      final b = jsonDecode(r.body) as Map<String, dynamic>;
+      if (b['again'] != true) return _err(409, 'pay_again', 'You paid Bayo, rider ₦45,000 in the last day. Pay again?');
+      if (b['pin'] == '4829') return http.Response(jsonEncode({'payment': payment('p11', status: 'sending')}), 202, headers: _json);
+      return _err(403, '', 'confirm with your PIN', {
+        'step_up': 'required',
+        'methods': ['pin'],
+        'pin_limit_kobo': 10000000,
+      });
+    };
+    await openSheet(t, api, payment('p11'));
+    await t.tap(find.text('Pay again ₦45,000'));
+    await settle(t);
+    // Said as it opened; Pay again brings the PIN's sheet, and the PIN pays
+    // it again.
+    expect(find.textContaining('Pay again only if this is a second payment.'), findsOneWidget);
+    expect(find.text('Enter your PIN'), findsOneWidget);
+    await typePin(t, '4829');
+    await settle(t);
+    expect(api.sent('POST', '/v1/payments/p11/confirm').last, {'pin': '4829', 'again': true});
+    await t.pump(const Duration(seconds: 2));
+    await settle(t);
   });
 
   testWidgets('only a passkey on the account: never asked for it; Set my PIN instead', (t) async {
@@ -290,7 +431,10 @@ void main() {
     expect(on['public_key'], 'PUB-taskiem-pay-u1');
     expect((on['device'] as Map)['name'], 'Tecno Spark 10');
     expect(await api.keys.read('paykey:u1'), 'k9');
-    expect(find.text('Use my passkey or PIN instead'), findsOneWidget);
+    expect(find.text('Pays with your fingerprint'), findsOneWidget);
+    // The toast ("Fingerprint on: tap Pay") goes before Pay is tapped.
+    await t.pump(const Duration(seconds: 5));
+    await settle(t);
     await t.tap(find.text('Pay ₦45,000'));
     await settle(t);
     expect(api.sent('POST', '/v1/payments/p4/fingerprint/confirm').single['key_id'], 'k9');
@@ -334,6 +478,7 @@ void main() {
       expect(find.text('₦700,000'), findsOneWidget);
       expect(find.textContaining('This phone · turned on'), findsOneWidget);
       expect(find.textContaining('paid today'), findsOneWidget);
+      if (mode == TkMode.light) await looks(t, 'fingerprint-settings');
       await snap(t, 'fingerprint-settings-${mode.name}');
       if (mode == TkMode.dark) return;
       await t.tap(find.bySemanticsLabel('Remove Ada’s iPhone'));

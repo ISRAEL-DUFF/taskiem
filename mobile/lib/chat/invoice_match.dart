@@ -23,8 +23,6 @@ import 'invoices_page.dart' show fmtTime, openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'words.dart' show CardTone, naira;
-import '../kit/icon.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 
@@ -354,7 +352,7 @@ Widget _notice(TkTokens t, String text) => Semantics(
   child: Container(
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(14)),
+    decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(14)),
     child: Text(text, style: tkText(size: 15, color: t.text)),
   ),
 );
@@ -593,103 +591,76 @@ class _WaitingCardState extends State<_WaitingCard> {
     final words = pickerWords(widget.orders.isNotEmpty);
     final left = leftWords(_p.amount, _p.left);
     final split = _p.candidates.where((c) => c['split'] is Map && _maps((c['split'] as Map)['parts']).isNotEmpty).firstOrNull;
-    // As drawn (docs/spec/mobile-app-look.md, "The remaining screens"): the
-    // payment large; what it may be for, each with how sure and why as
-    // ticks, Match or ✕; splitting it and matching it elsewhere as rows that
-    // open their sheets.
+    // Calm (docs/spec/mobile-app-look.md, "Simple pages"): the payment a
+    // row, its amount whole at the end; what it may be for as rows, how sure
+    // in words and why under it, Match and Not this one in green words;
+    // splitting it and matching it elsewhere as rows that open their sheets.
+    final reasonsOf = [for (final c in _p.candidates) ((c['reasons'] as List?) ?? const []).whereType<String>().toList()];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TkTopCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        TkSection(
+          inset: 56,
+          children: [
+            TkListRow(
+              title: kindWords(_p.kind),
+              icon: 'b-money-in',
+              sub: [
+                fmtTime(_p.received),
+                // Not said twice: cash is its own channel.
+                if (channelWords(_p.channel) != kindWords(_p.kind)) channelWords(_p.channel),
+                _p.reference.isEmpty ? 'no reference' : _p.reference,
+              ].join(' · '),
+              amountKobo: _p.amount,
+              amount: _p.amount == null ? amountWords(null) : null,
+            ),
+          ],
+        ),
+        if (_p.held.isNotEmpty) ...[const SizedBox(height: 8), _notice(t, 'Held for you: ${_p.held}. Nothing was counted towards an invoice.')],
+        if (left.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(left, style: tkHint(t))),
+        if (_p.candidates.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          TkSection(
+            title: 'May be for',
+            inset: 56,
             children: [
-              TkEyebrow(kindWords(_p.kind), color: look.tealInk, trailing: fmtTime(_p.received)),
-              const SizedBox(height: 6),
-              Semantics(
-                header: true,
-                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amountWords(_p.amount), style: tkFigure(context))),
-              ),
-              Text('${channelWords(_p.channel)} · ${_p.reference.isEmpty ? 'no reference' : _p.reference}', style: tkText(size: 13, color: t.muted)),
-              if (_p.held.isNotEmpty) ...[const SizedBox(height: 8), _notice(t, 'Held for you: ${_p.held}. Nothing was counted towards an invoice.')],
-              if (left.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(left, style: tkHint(t))),
-              if (_p.candidates.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Text('MAY BE FOR', semanticsLabel: 'May be for', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.4, color: t.muted)),
-              ],
-              for (final c in _p.candidates)
-                Container(
-                  margin: const EdgeInsets.only(top: 8),
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(16)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: Align(alignment: Alignment.centerLeft, child: TkLink(label: targetLabel(c), onTap: () => _openTarget(c)))),
-                          const SizedBox(width: 8),
-                          Semantics(
-                            label: 'Score ${c['score']} of 100',
-                            child: TkPill(scoreWords(_int(c['score'])).label, tone: scoreWords(_int(c['score'])).tone),
-                          ),
-                        ],
-                      ),
-                      if (isOrder(c))
-                        Text('${naira(_int(c['due_kobo']))} to pay${_str(c['customer']).isNotEmpty ? ' · ${c['customer']}' : ''}', style: tkText(size: 12.5, color: t.muted)),
-                      if (((c['reasons'] as List?) ?? const []).isNotEmpty)
-                        Semantics(
-                          container: true,
-                          label: 'Why ${targetLabel(c)}',
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                for (final r in (c['reasons'] as List).whereType<String>())
-                                  Container(
-                                    padding: const EdgeInsets.fromLTRB(6, 3, 9, 3),
-                                    decoration: BoxDecoration(color: look.lime.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        TkIcon('b-check', size: 13, stroke: 2.4, color: look.limeInk),
-                                        const SizedBox(width: 4),
-                                        Flexible(child: Text(r, style: tkText(size: 12, weight: 600, color: look.limeInk))),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      if (widget.manage) ...[
-                        const SizedBox(height: 8),
-                        Row(
+              for (final (i, c) in _p.candidates.indexed)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TkListRow(
+                      title: targetLabel(c),
+                      icon: 'b-receipt',
+                      sub: [
+                        if (isOrder(c)) '${naira(_int(c['due_kobo']))} to pay${_str(c['customer']).isNotEmpty ? ' · ${c['customer']}' : ''}',
+                        ...reasonsOf[i],
+                      ].join(' · '),
+                      status: scoreWords(_int(c['score'])).label,
+                      semanticsLabel: [
+                        targetLabel(c),
+                        'Score ${c['score']} of 100',
+                        if (reasonsOf[i].isNotEmpty) 'Why ${targetLabel(c)}: ${reasonsOf[i].join(', ')}',
+                      ].join('. '),
+                      onTap: () => _openTarget(c),
+                    ),
+                    if (widget.manage)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 50),
+                        child: Wrap(
+                          spacing: 8,
                           children: [
-                            Expanded(
-                              child: TkSmallButton(
-                                label: 'Match',
-                                semantics: 'Match to ${targetLabel(c)}',
-                                primary: true,
-                                onPressed: _busy ? null : () => _decide(c, 'confirm'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            TkHeadButton(icon: 'b-x', label: 'Not this one: ${targetLabel(c)}', onCard: true, onTap: _busy ? () {} : () => _decide(c, 'reject')),
+                            TkTextButton(label: 'Match', semantics: 'Match to ${targetLabel(c)}', onTap: _busy ? null : () => _decide(c, 'confirm')),
+                            TkTextButton(label: 'Not this one', semantics: 'Not this one: ${targetLabel(c)}', onTap: _busy ? null : () => _decide(c, 'reject')),
                           ],
                         ),
-                      ],
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-              if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
             ],
           ),
-        ),
-        if (widget.manage) ...[
-          const SizedBox(height: 12),
+        ],
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
+        if (widget.manage)
           TkSection(
             inset: 56,
             children: [
@@ -711,7 +682,6 @@ class _WaitingCardState extends State<_WaitingCard> {
               ),
             ],
           ),
-        ],
       ],
     );
   }

@@ -198,8 +198,9 @@ func cutRunes(s string, n int) string {
 }
 
 // keepHistory writes a message of the Taskiem conversation in tenant,
-// when user is a member there, sealed; it reports the row's id (uuid.Nil
-// when nothing was kept). A failure is logged, never returned: the
+// when user is a member there or the person whose money space it is (a
+// money space has no memberships: money_space.go), sealed; it reports the
+// row's id (uuid.Nil when nothing was kept). A failure is logged, never returned: the
 // message was said either way.
 func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channel string, inbound bool, kind, text string, buttons []string) uuid.UUID {
 	// A payroll or payslip card is Taskiem's own (ids and a period), not words
@@ -215,7 +216,8 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	kept := false
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var member bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)`, tenant, user).Scan(&member); err != nil || !member {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)
+			OR EXISTS (SELECT 1 FROM money_spaces WHERE tenant_id = $1 AND user_id = $2)`, tenant, user).Scan(&member); err != nil || !member {
 			return err
 		}
 		env, err := s.sealMemberText(ctx, tx, tenant, user, text)
@@ -494,9 +496,14 @@ type TaskiemMessage struct {
 	Batch   *uuid.UUID `json:"batch,omitempty"`
 	// PaymentStatus: on a "paid you" card, how the payment stands now, so
 	// one the bank sent back says so (paying people H7, Settled 6) to a
-	// person who may not read payments.
-	PaymentStatus string    `json:"payment_status,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
+	// person who may not read payments; on a "ready to pay" card, whether
+	// it is still to pay (prepared) or done.
+	PaymentStatus string `json:"payment_status,omitempty"`
+	// PaymentKind: what that payment is, transfer or bill (airtime, data,
+	// electricity, TV), so a card says "Bought" and shows a token without
+	// reading the payment first.
+	PaymentKind string    `json:"payment_kind,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // attachPaymentStatus says, on each "paid you" card, how its payment
@@ -504,34 +511,35 @@ type TaskiemMessage struct {
 func attachPaymentStatus(ctx context.Context, tx pgx.Tx, msgs []TaskiemMessage) error {
 	var ids []uuid.UUID
 	for _, m := range msgs {
-		if m.Kind == "paid_you" && m.Payment != nil {
+		if (m.Kind == "paid_you" || m.Kind == "pay_ready") && m.Payment != nil {
 			ids = append(ids, *m.Payment)
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id, status FROM payments WHERE id = ANY ($1)`, ids)
+	rows, err := tx.Query(ctx, `SELECT id, status, kind FROM payments WHERE id = ANY ($1)`, ids)
 	if err != nil {
 		return err
 	}
-	status := map[uuid.UUID]string{}
+	status, kind := map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	for rows.Next() {
 		var id uuid.UUID
-		var st string
-		if err := rows.Scan(&id, &st); err != nil {
+		var st, k string
+		if err := rows.Scan(&id, &st, &k); err != nil {
 			rows.Close()
 			return err
 		}
-		status[id] = st
+		status[id], kind[id] = st, k
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	for i := range msgs {
-		if msgs[i].Kind == "paid_you" && msgs[i].Payment != nil {
+		if (msgs[i].Kind == "paid_you" || msgs[i].Kind == "pay_ready") && msgs[i].Payment != nil {
 			msgs[i].PaymentStatus = status[*msgs[i].Payment]
+			msgs[i].PaymentKind = kind[*msgs[i].Payment]
 		}
 	}
 	return nil
@@ -700,7 +708,13 @@ func (s *Server) taskiemRun(ctx context.Context, p *Principal, msg whatsapp.Inbo
 	ctx = context.WithValue(ctx, webLiveKey{}, live)
 	s.settleMenus(ctx, p, msg)
 	c := &chat{ch: &webChannel{s: s, tenant: p.TenantID}, addr: webAddr(p.UserID), in: msg, upload: upload}
-	err := s.converse(ctx, c, p.UserID)
+	var err error
+	if p.you {
+		// The Taskiem chat on You, in the person's money space (you_chat.go).
+		err = s.converseYou(ctx, c, p)
+	} else {
+		err = s.converse(ctx, c, p.UserID)
+	}
 	clear(upload) // the file is not kept
 	if err != nil {
 		return nil, err

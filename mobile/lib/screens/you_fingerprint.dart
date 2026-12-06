@@ -22,13 +22,13 @@ import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/kit.dart' show TkLink, TkSmallButton;
+import '../kit/kit.dart' show TkLink, TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
@@ -390,14 +390,13 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
             ),
           ],
         ),
-        TkFormGroup(
+        // Each figure a row, its figure at the end.
+        TkSection(
           title: 'What it pays',
           children: [
-            TkLines([
-              ('A payment', 'Up to ${naira(me.oneKobo)}'),
-              ('A day', 'Up to ${naira(me.dayKobo)}'),
-              ('Left today', naira(me.leftTodayKobo)),
-            ]),
+            TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-money-out', square: look.orange, amountKobo: me.oneKobo, summary: true, chevron: false),
+            TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', square: look.blue, amountKobo: me.dayKobo, summary: true, chevron: false),
+            TkListRow(title: 'Left today', icon: 'b-clock', square: look.teal, amountKobo: me.leftTodayKobo, summary: true, chevron: false),
           ],
         ),
         TkSection(
@@ -416,7 +415,8 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
                 icon: 'b-device',
                 square: look.teal,
                 chevron: false,
-                trailing: TkSmallButton(label: 'Remove', danger: true, semantics: 'Remove ${d.name}', onPressed: _busy ? null : () => _remove(d)),
+                // In words: Remove asks before it removes.
+                trailing: TkTextButton(danger: true, label: 'Remove', semantics: 'Remove ${d.name}', onTap: _busy ? null : () => _remove(d)),
               ),
           ],
         ),

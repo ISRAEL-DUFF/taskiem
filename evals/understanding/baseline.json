@@ -1,0 +1,3459 @@
+{
+  "kind": "understanding",
+  "suite": "evals/understanding",
+  "provider": "fake",
+  "model": "recorded",
+  "cases": 352,
+  "rules": {
+    "account_number": {
+      "precision": 1,
+      "recall": 0.9966666666666667,
+      "right": 299,
+      "read": 299,
+      "there": 300
+    },
+    "amount": {
+      "precision": 1,
+      "recall": 1,
+      "right": 123,
+      "read": 123,
+      "there": 123
+    },
+    "bank": {
+      "precision": 1,
+      "recall": 1,
+      "right": 288,
+      "read": 288,
+      "there": 288
+    },
+    "name": {
+      "precision": 1,
+      "recall": 0.9929328621908127,
+      "right": 281,
+      "read": 281,
+      "there": 283
+    },
+    "purpose": {
+      "precision": 1,
+      "recall": 1,
+      "right": 12,
+      "read": 12,
+      "there": 12
+    }
+  },
+  "final": {
+    "account_number": {
+      "precision": 1,
+      "recall": 1,
+      "right": 300,
+      "read": 300,
+      "there": 300
+    },
+    "amount": {
+      "precision": 1,
+      "recall": 1,
+      "right": 123,
+      "read": 123,
+      "there": 123
+    },
+    "bank": {
+      "precision": 1,
+      "recall": 1,
+      "right": 288,
+      "read": 288,
+      "there": 288
+    },
+    "name": {
+      "precision": 1,
+      "recall": 1,
+      "right": 283,
+      "read": 283,
+      "there": 283
+    },
+    "purpose": {
+      "precision": 1,
+      "recall": 1,
+      "right": 12,
+      "read": 12,
+      "there": 12
+    }
+  },
+  "rules_false_accounts": 0,
+  "final_false_accounts": 0,
+  "model_calls": 18,
+  "refused": 12,
+  "errors": 0,
+  "usage": {
+    "input_tokens": 5084,
+    "output_tokens": 526,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0
+  },
+  "results": [
+    {
+      "id": "founder-1",
+      "tags": [
+        "founder",
+        "one-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-2",
+      "tags": [
+        "founder",
+        "one-line",
+        "name-first"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-3",
+      "tags": [
+        "founder",
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-4",
+      "tags": [
+        "founder",
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "miss-pls-send",
+      "tags": [
+        "one-line",
+        "amount",
+        "lower-case"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "miss-dashes",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-zenith-name-last",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-uba-caps",
+      "tags": [
+        "one-line",
+        "caps"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-gtb-name-first",
+      "tags": [
+        "one-line",
+        "name-first"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-firstbank-comma",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-opay-pidgin",
+      "tags": [
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-palmpay-amount-first",
+      "tags": [
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-moniepoint-typo",
+      "tags": [
+        "one-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-acess-typo",
+      "tags": [
+        "one-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-zenit-typo",
+      "tags": [
+        "one-line",
+        "typo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-first-bnk",
+      "tags": [
+        "one-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-fidelty",
+      "tags": [
+        "one-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-sterling-amount",
+      "tags": [
+        "one-line",
+        "labelled",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-wema-alat",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-fcmb",
+      "tags": [
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-union",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-stanbic",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-ecobank",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-polaris",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-keystone",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-kuda-mfb",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-opay-paycom",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-gtco",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-gt-bank-space",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-uba-amount-1.2m",
+      "tags": [
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-access-45-thousand",
+      "tags": [
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-zenith-ngn",
+      "tags": [
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-hash-naira",
+      "tags": [
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-for-rent",
+      "tags": [
+        "one-line",
+        "amount",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-name-with-title",
+      "tags": [
+        "one-line",
+        "title"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-three-names",
+      "tags": [
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-business-name",
+      "tags": [
+        "one-line",
+        "business"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-no-name",
+      "tags": [
+        "one-line",
+        "amount",
+        "no-name"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-number-bank-only",
+      "tags": [
+        "one-line",
+        "no-name"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-thanks-not-name",
+      "tags": [
+        "one-line",
+        "no-name"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-pls-confirm",
+      "tags": [
+        "one-line",
+        "no-name"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-spaced-groups",
+      "tags": [
+        "one-line",
+        "spaced"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-dashed-groups",
+      "tags": [
+        "one-line",
+        "spaced"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-acct-no",
+      "tags": [
+        "one-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-a-c",
+      "tags": [
+        "one-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-yoruba-please",
+      "tags": [
+        "one-line",
+        "yoruba",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-hausa-please",
+      "tags": [
+        "one-line",
+        "hausa",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-igbo-please",
+      "tags": [
+        "one-line",
+        "igbo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-pidgin-make-you",
+      "tags": [
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "one-pidgin-abeg-end",
+      "tags": [
+        "one-line",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-labels-bene",
+      "tags": [
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-name-line",
+      "tags": [
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-name-line-caps",
+      "tags": [
+        "multi-line",
+        "caps"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-amount-line",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-greeting",
+      "tags": [
+        "multi-line",
+        "greeting"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-moniepoint",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "business"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-opay-phone",
+      "tags": [
+        "multi-line",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-kuda-amount",
+      "tags": [
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-wema-for",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-receiver",
+      "tags": [
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-union-no-name",
+      "tags": [
+        "multi-line",
+        "no-name"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-ecobank-dash-labels",
+      "tags": [
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-polaris-pidgin",
+      "tags": [
+        "multi-line",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-whatsapp-forward",
+      "tags": [
+        "multi-line",
+        "whatsapp",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-whatsapp-fwd-header",
+      "tags": [
+        "multi-line",
+        "whatsapp",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-bullets",
+      "tags": [
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-in-the-name-of",
+      "tags": [
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-invoice-style",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "amount",
+        "business"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "multi-acct-name-first",
+      "tags": [
+        "multi-line",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-receipt-gtb",
+      "tags": [
+        "ocr",
+        "receipt"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-opay-share",
+      "tags": [
+        "ocr",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-spaced-number",
+      "tags": [
+        "ocr",
+        "spaced"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-noise",
+      "tags": [
+        "ocr",
+        "noise"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-moniepoint-pos",
+      "tags": [
+        "ocr",
+        "business"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-uba-label-colon-less",
+      "tags": [
+        "ocr",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ocr-firstbank-receipt",
+      "tags": [
+        "ocr",
+        "receipt"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "two-phone-after",
+      "tags": [
+        "two-numbers",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "two-phone-before",
+      "tags": [
+        "two-numbers",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "two-opay-phone-number",
+      "tags": [
+        "two-numbers",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "two-plus234",
+      "tags": [
+        "two-numbers",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "two-ref-and-account",
+      "tags": [
+        "two-numbers",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "two-invoice-number",
+      "tags": [
+        "two-numbers",
+        "ref",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-order-ref",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-tracking",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-txn-id",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-session-id",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-phone",
+      "tags": [
+        "negative",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-phone-spaced",
+      "tags": [
+        "negative",
+        "phone",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-intl-phone",
+      "tags": [
+        "negative",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-amount",
+      "tags": [
+        "negative",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-invoice-no",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-receipt",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-bvn",
+      "tags": [
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-code",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-plain-text",
+      "tags": [
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-pidgin-chat",
+      "tags": [
+        "negative",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-waybill",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-meter",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-nin",
+      "tags": [
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-date-numbers",
+      "tags": [
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-ticket",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-ref-with-bank-word",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-ref-reference-colon",
+      "tags": [
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-order-id-pidgin",
+      "tags": [
+        "negative",
+        "ref",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "alone",
+      "tags": [
+        "number-only"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "alone-with-acct-word",
+      "tags": [
+        "number-only"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "no-bank-with-name",
+      "tags": [
+        "no-bank",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "no-bank-send",
+      "tags": [
+        "no-bank",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "model-narrative",
+      "tags": [
+        "model",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "model-invents-bank",
+      "tags": [
+        "model",
+        "grounding"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "bank"
+      ]
+    },
+    {
+      "id": "model-invents-account",
+      "tags": [
+        "model",
+        "grounding",
+        "negative"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "account_number",
+        "bank",
+        "name"
+      ]
+    },
+    {
+      "id": "model-lower-one-name",
+      "tags": [
+        "model",
+        "pidgin",
+        "lower-case"
+      ],
+      "rules": false,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "model-purple-bank",
+      "tags": [
+        "model",
+        "grounding"
+      ],
+      "rules": false,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "bank"
+      ]
+    },
+    {
+      "id": "t001",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t002",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t003",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t004",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t005",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t006",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t007",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t008",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t009",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t010",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t011",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t012",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t013",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t014",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t015",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t016",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t017",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t018",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t019",
+      "tags": [
+        "template",
+        "one-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t020",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t021",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t022",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t023",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t024",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t025",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t026",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t027",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t028",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t029",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t030",
+      "tags": [
+        "template",
+        "one-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t031",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t032",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t033",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t034",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t035",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t036",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t037",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t038",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t039",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t040",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t041",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t042",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t043",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t044",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t045",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t046",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t047",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t048",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t049",
+      "tags": [
+        "template",
+        "multi-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t050",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t051",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t052",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t053",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t054",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t055",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t056",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t057",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t058",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t059",
+      "tags": [
+        "template",
+        "multi-line",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t060",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t061",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t062",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t063",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t064",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t065",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t066",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t067",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t068",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t069",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t070",
+      "tags": [
+        "template",
+        "multi-line",
+        "typo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t071",
+      "tags": [
+        "template",
+        "multi-line",
+        "typo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t072",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t073",
+      "tags": [
+        "template",
+        "multi-line",
+        "typo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t074",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t075",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t076",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t077",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t078",
+      "tags": [
+        "template",
+        "multi-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t079",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t080",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t081",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t082",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t083",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t084",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t085",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t086",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t087",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t088",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t089",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t090",
+      "tags": [
+        "template",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t091",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t092",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t093",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t094",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t095",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t096",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t097",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t098",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t099",
+      "tags": [
+        "template",
+        "one-line",
+        "typo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t100",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t101",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t102",
+      "tags": [
+        "template",
+        "one-line",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t103",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t104",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t105",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t106",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t107",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t108",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t109",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t110",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t111",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t112",
+      "tags": [
+        "template",
+        "one-line",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t113",
+      "tags": [
+        "template",
+        "one-line",
+        "yoruba",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t114",
+      "tags": [
+        "template",
+        "one-line",
+        "yoruba",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t115",
+      "tags": [
+        "template",
+        "one-line",
+        "yoruba",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t116",
+      "tags": [
+        "template",
+        "one-line",
+        "yoruba",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t117",
+      "tags": [
+        "template",
+        "one-line",
+        "yoruba",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t118",
+      "tags": [
+        "template",
+        "one-line",
+        "hausa",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t119",
+      "tags": [
+        "template",
+        "one-line",
+        "hausa",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t120",
+      "tags": [
+        "template",
+        "one-line",
+        "hausa",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t121",
+      "tags": [
+        "template",
+        "one-line",
+        "hausa",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t122",
+      "tags": [
+        "template",
+        "one-line",
+        "hausa",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t123",
+      "tags": [
+        "template",
+        "one-line",
+        "igbo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t124",
+      "tags": [
+        "template",
+        "one-line",
+        "igbo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t125",
+      "tags": [
+        "template",
+        "one-line",
+        "igbo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t126",
+      "tags": [
+        "template",
+        "one-line",
+        "igbo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t127",
+      "tags": [
+        "template",
+        "one-line",
+        "igbo",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t128",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t129",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t130",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t131",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t132",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t133",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t134",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t135",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t136",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "t137",
+      "tags": [
+        "template",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-acct-glued",
+      "tags": [
+        "holdout",
+        "typo",
+        "lower-case"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-zennith",
+      "tags": [
+        "holdout",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-fidelity-bnk",
+      "tags": [
+        "holdout",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-polaris-bnak",
+      "tags": [
+        "holdout",
+        "typo"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-uba-bank",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-eco",
+      "tags": [
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-paren-bank",
+      "tags": [
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-bank-dash-number",
+      "tags": [
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-n5k",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-decimal-amount",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-2.5m",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-initial",
+      "tags": [
+        "holdout",
+        "initial"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-ampersand",
+      "tags": [
+        "holdout",
+        "business",
+        "labelled"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-numbered-list",
+      "tags": [
+        "holdout",
+        "multi-line"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-pay-on-friday",
+      "tags": [
+        "holdout",
+        "amount",
+        "date"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-for-dec-rent",
+      "tags": [
+        "holdout",
+        "amount",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-name-unknown-lower",
+      "tags": [
+        "holdout",
+        "lower-case"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-pidgin-na-account",
+      "tags": [
+        "holdout",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-palmpay-phone-glued",
+      "tags": [
+        "holdout",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-fcmb-screenshot",
+      "tags": [
+        "holdout",
+        "ocr"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-keystone-title",
+      "tags": [
+        "holdout",
+        "title"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-stanbic-ibtc-lower",
+      "tags": [
+        "holdout",
+        "one-name"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-union-amount-after",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-two-lines-name-first",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-opay-naira-word",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-moniepoint-business",
+      "tags": [
+        "holdout",
+        "business"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-hausa-name",
+      "tags": [
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-yoruba-tones",
+      "tags": [
+        "holdout",
+        "yoruba"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-thanks-after-name",
+      "tags": [
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-fbn",
+      "tags": [
+        "holdout",
+        "amount",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-receipt-uba",
+      "tags": [
+        "holdout",
+        "ocr",
+        "receipt"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-alat-two-amounts",
+      "tags": [
+        "holdout",
+        "amount"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "ho-kuda-pidgin",
+      "tags": [
+        "holdout",
+        "pidgin",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-gt-only",
+      "tags": [
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-polaris-name-caps-first",
+      "tags": [
+        "holdout",
+        "caps"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-card",
+      "tags": [
+        "holdout",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-reg-no",
+      "tags": [
+        "holdout",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-bvn-words",
+      "tags": [
+        "holdout",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-awb",
+      "tags": [
+        "holdout",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-order-hash-pidgin",
+      "tags": [
+        "holdout",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-phone-no-zero",
+      "tags": [
+        "holdout",
+        "negative",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-big-amount",
+      "tags": [
+        "holdout",
+        "negative",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-pin",
+      "tags": [
+        "holdout",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-sentence",
+      "tags": [
+        "holdout",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "ho-not-two-refs",
+      "tags": [
+        "holdout",
+        "negative",
+        "ref"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-1",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-2",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-3",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-4",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-5",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-6",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-7",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-8",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-9",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-10",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-11",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-12",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-1",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-2",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-3",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-4",
+      "tags": [
+        "mfb"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-5",
+      "tags": [
+        "mfb",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "mfb-not-6",
+      "tags": [
+        "mfb",
+        "negative"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-mask-wide-gaps",
+      "tags": [
+        "one-line",
+        "typo",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-acct-spaced-dashes",
+      "tags": [
+        "one-line",
+        "labelled",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-figure-next-line",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-naira-thousands-apart",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-naira-word-thousands-apart",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-iuc",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-smartcard",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-phone-no-zero",
+      "tags": [
+        "negative",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-phone-no-zero-after-account",
+      "tags": [
+        "one-line",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-access-word",
+      "tags": [
+        "one-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-union-word",
+      "tags": [
+        "one-line",
+        "mfb",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "rv-plain-unity-road",
+      "tags": [
+        "one-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "rv-plain-monie-slang",
+      "tags": [
+        "one-line",
+        "pidgin",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-carbon-copy",
+      "tags": [
+        "one-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-bank-own-line",
+      "tags": [
+        "multi-line",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-plain-bank-label",
+      "tags": [
+        "multi-line",
+        "labelled",
+        "mfb",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-wallet-phone",
+      "tags": [
+        "one-line",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-234-then-account",
+      "tags": [
+        "one-line",
+        "two-numbers",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-ref-234",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-session-234",
+      "tags": [
+        "negative",
+        "ref",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-naira-three-decimals",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-comma-point-millions",
+      "tags": [
+        "one-line",
+        "amount",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "rv-not-single-digits",
+      "tags": [
+        "negative",
+        "holdout"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-model-greeting-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-greeting-two-banks",
+      "tags": [
+        "model",
+        "grounding",
+        "name"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-abeg-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-oga-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-thank-you-name",
+      "tags": [
+        "model",
+        "grounding",
+        "name"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "name"
+      ]
+    },
+    {
+      "id": "fix-model-access-everyday",
+      "tags": [
+        "model",
+        "grounding",
+        "bank"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "bank"
+      ]
+    },
+    {
+      "id": "fix-model-purpose-pay",
+      "tags": [
+        "model",
+        "grounding",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true,
+      "refused": [
+        "purpose"
+      ]
+    },
+    {
+      "id": "fix-model-short-placeholder",
+      "tags": [
+        "model",
+        "placeholder",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "fix-model-short-placeholder-bare",
+      "tags": [
+        "model",
+        "placeholder",
+        "pidgin"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "fix-model-big-amount",
+      "tags": [
+        "model",
+        "amount"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "fix-big-amount-glued",
+      "tags": [
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-amount-spaced-kobo",
+      "tags": [
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-acct-glued",
+      "tags": [
+        "account",
+        "glued"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-ac-glued",
+      "tags": [
+        "account",
+        "glued"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-wide-digits",
+      "tags": [
+        "account",
+        "unicode"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "fix-code-glued",
+      "tags": [
+        "negative",
+        "code"
+      ],
+      "rules": true,
+      "final": true
+    }
+  ]
+}

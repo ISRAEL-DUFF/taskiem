@@ -221,7 +221,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
     expect(find.text('Payroll'), findsWidgets);
-    expect(find.text('LATEST RUN'), findsOneWidget);
+    expect(find.text('Latest run'), findsOneWidget);
     expect(find.text('₦4,825,000'), findsWidgets);
     expect(find.text('Nov 2026'), findsOneWidget);
     expect(find.text('Oct 2026'), findsOneWidget);
@@ -350,6 +350,9 @@ void main() {
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(api.sent('PUT', '/v1/staff/U2/payrolla').single, {'employee_id': 'e-1'});
+    // The toast gone first: the sheet is as tall as its rows, at the foot
+    // where the toast stands.
+    await t.pump(const Duration(seconds: 5));
 
     await t.tap(find.text('Choose'));
     await settle(t);
@@ -424,7 +427,7 @@ void main() {
     expect(find.text('Payroll'), findsOneWidget);
     await t.tap(find.text('Payroll'));
     await settle(t);
-    expect(find.text('LATEST RUN'), findsOneWidget);
+    expect(find.text('Latest run'), findsOneWidget);
     expect(find.bySemanticsLabel('Back to Payments'), findsOneWidget);
 
     await t.pumpWidget(TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: SentPaymentsPage(auth: api.auth(payroll: false), follow: false)));

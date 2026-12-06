@@ -166,10 +166,17 @@ func (s *Server) waBookingAsk(ctx context.Context, c *chat, b *chatBooking) erro
 		if err != nil {
 			return err
 		}
+		// Whose booking it is, so the owner sees it is the one they meant
+		// ("cancel Ada's booking" and Adaeze's is not cancelled).
+		name := strings.TrimSpace(o.Customer.Name)
+		if name == "" {
+			name = o.Customer.Phone
+		}
 		if b.Action == "cancel" {
-			text = c.t("wa.booking.confirm_cancel", "ref", b.Reference, "service", whatsapp.SafeText(o.ServiceName), "when", storefront.When(*o.StartsAt))
+			text = c.t("wa.booking.confirm_cancel", "ref", b.Reference, "name", whatsapp.SafeText(name), "service", whatsapp.SafeText(o.ServiceName),
+				"when", storefront.When(*o.StartsAt))
 		} else {
-			text = c.t("wa.booking.confirm_move", "ref", b.Reference, "service", whatsapp.SafeText(o.ServiceName), "from", storefront.When(*o.StartsAt),
+			text = c.t("wa.booking.confirm_move", "ref", b.Reference, "name", whatsapp.SafeText(name), "service", whatsapp.SafeText(o.ServiceName), "from", storefront.When(*o.StartsAt),
 				"to", storefront.When(b.Start))
 		}
 	}

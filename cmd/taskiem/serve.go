@@ -774,6 +774,8 @@ type engine struct {
 	// schoolInboxKey opens what school families send from their pages
 	// (B6); nil without the public key.
 	schoolInboxKey []byte
+	// schoolCardKey keys report card codes' hashes (schools.CardKey).
+	schoolCardKey []byte
 	// email is inbound email's api side (N10); nil without the public key.
 	email *inmail.Service
 	// invoices are the business's invoices to its customers (decision
@@ -1021,6 +1023,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		if e.schoolInboxKey, err = storefront.InboxKey(cfg.Public.Key); err != nil {
 			return nil, err
 		}
+		if e.schoolCardKey, err = schools.CardKey(cfg.Public.Key); err != nil {
+			return nil, err
+		}
 	}
 	schoolOps.Set(schools.Service{Schools: e.schools()})
 	schools.WireReceipts(e.invoices, e.schools())
@@ -1029,7 +1034,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 
 // schools is the Schools area's record (decision 0046).
 func (e *engine) schools() *schools.Schools {
-	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, Logger: e.log.With("component", "schools")}
+	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, CardKey: e.schoolCardKey, Logger: e.log.With("component", "schools")}
 	if e.invoices != nil {
 		// Students' account numbers are issued on the same rails as
 		// invoices' payments (the vault's credentials, the egress guard).

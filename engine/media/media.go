@@ -349,34 +349,9 @@ func (s *Service) GetFile(ctx context.Context, tenant uuid.UUID, path string) ([
 		base, _ := url.Parse(strings.TrimRight(creds["api_url"], "/"))
 		u = base.ResolveReference(u)
 	}
-	hosts := []string{}
-	for _, k := range []string{"api_url", "base_url"} {
-		if h, err := url.Parse(creds[k]); err == nil && h.Hostname() != "" {
-			hosts = append(hosts, h.Hostname())
-		}
-	}
-	if !slices.Contains(hosts, u.Hostname()) || u.User != nil {
-		return nil, "", ErrNotOurs
-	}
-	hc := s.guard().Client(egress.Policy{Tenant: tenant.String(), Hosts: []string{u.Hostname()}, Purpose: "xenibase:storage"}, 60*time.Second)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	data, err := s.fetchOwn(ctx, tenant, creds, u, MaxFileBytes)
 	if err != nil {
 		return nil, "", err
-	}
-	resp, err := hc.Do(req) //nolint:gosec // the tenant's own project host, checked above, through the egress guard
-	if err != nil {
-		return nil, "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("media: the file answered %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxFileBytes+1))
-	if err != nil {
-		return nil, "", err
-	}
-	if len(data) > MaxFileBytes {
-		return nil, "", ErrNotOurs
 	}
 	ctype := voiceType(data)
 	if ctype == "" {
@@ -388,6 +363,63 @@ func (s *Service) GetFile(ctx context.Context, tenant uuid.UUID, path string) ([
 		}
 	}
 	return data, ctype, nil
+}
+
+// GetImage reads one of the tenant's public images (a logo) by its
+// public URL, which must be on the tenant's own project host, in the
+// public bucket.
+func (s *Service) GetImage(ctx context.Context, tenant uuid.UUID, rawURL string) ([]byte, error) {
+	_, creds, err := s.client(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || !u.IsAbs() || !strings.HasPrefix(rawURL, strings.TrimRight(creds["api_url"], "/")+"/storage/v1/public/"+PublicBucket+"/") {
+		return nil, ErrNotOurs
+	}
+	data, err := s.fetchOwn(ctx, tenant, creds, u, MaxImageBytes)
+	if err != nil {
+		return nil, err
+	}
+	if ct := http.DetectContentType(data); ct != "image/png" && ct != "image/jpeg" {
+		return nil, ErrNotOurs
+	}
+	return data, nil
+}
+
+// fetchOwn reads a URL on the tenant's own project host, up to limit
+// bytes, through the egress guard.
+func (s *Service) fetchOwn(ctx context.Context, tenant uuid.UUID, creds map[string]string, u *url.URL, limit int) ([]byte, error) {
+	hosts := []string{}
+	for _, k := range []string{"api_url", "base_url"} {
+		if h, err := url.Parse(creds[k]); err == nil && h.Hostname() != "" {
+			hosts = append(hosts, h.Hostname())
+		}
+	}
+	if !slices.Contains(hosts, u.Hostname()) || u.User != nil {
+		return nil, ErrNotOurs
+	}
+	hc := s.guard().Client(egress.Policy{Tenant: tenant.String(), Hosts: []string{u.Hostname()}, Purpose: "xenibase:storage"}, 60*time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := hc.Do(req) //nolint:gosec // the tenant's own project host, checked above, through the egress guard
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("media: the file answered %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, ErrNotOurs
+	}
+	return data, nil
 }
 
 // SignURL returns a URL that downloads a private file until it expires.

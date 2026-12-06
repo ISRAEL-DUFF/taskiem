@@ -31,6 +31,7 @@ import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'my_chats_test.dart' as mc;
+import 'looks.dart';
 import 'people_test.dart';
 import 'support.dart' show loadFonts;
 
@@ -311,6 +312,7 @@ void main() {
       await press(t, find.text('Open'));
       await press(t, find.bySemanticsLabel(RegExp('^About Ada Obi')));
       expect(find.byType(PersonInfoScreen), findsOneWidget);
+      await looks(t, 'person-info');
       await press(t, find.text('Block Ada Obi'));
       await press(t, find.text('Block'));
       expect(api.sent('POST', '/v1/me/people/pc1/block'), hasLength(1));

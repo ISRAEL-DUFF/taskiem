@@ -11,7 +11,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// 00835 (forms that sell L2: a front may be of the One product kind) goes
+// 01055 (forms that sell L2: a front may be of the One product kind) goes
 // up, down and up again.
 func TestOneProductFrontsMigrationUpDownUp(t *testing.T) {
 	dsn := emptyDatabase(t)
@@ -46,7 +46,7 @@ func TestOneProductFrontsMigrationUpDownUp(t *testing.T) {
 		}
 	}
 	for round := 0; round < 2; round++ {
-		if _, err := p.UpTo(ctx, 835); err != nil {
+		if _, err := p.UpTo(ctx, 1055); err != nil {
 			t.Fatal(err)
 		}
 		if !takes() {
@@ -62,7 +62,7 @@ func TestOneProductFrontsMigrationUpDownUp(t *testing.T) {
 		exec(`INSERT INTO storefront_fronts (id, tenant_id, storefront_id, slug, kind, name, position, enabled, options) VALUES (gen_random_uuid(),
 			'00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1', $1, 'one-product', 'Smart Ear Cleaner', $2, true,
 			'{"promise": "Pay on delivery nationwide", "stock_line": true}')`, slug, round+1)
-		if _, err := p.DownTo(ctx, 834); err != nil {
+		if _, err := p.DownTo(ctx, 1054); err != nil {
 			t.Fatal(err)
 		}
 		if takes() {

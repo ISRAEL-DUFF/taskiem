@@ -164,6 +164,89 @@ for (const width of [390, 360])
     await expect.poll(() => calls.find((c) => c.path === `/v1/payments/${ID}/share`)?.body).toEqual({ where: "taskiem" });
   });
 
+// Smartos phase 4 review (bug 4): Save as a beneficiary under a name
+// already taken offers to group them under it (§5.1), never a silent
+// no-save; Choose another name says it was not saved.
+for (const back of [false, true])
+  test(`the Pay sheet: a beneficiary name taken offers to group them${back ? "; declined, not saved is said" : ""}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await signUp(page);
+    const calls: { method: string; path: string; body: Record<string, unknown> }[] = [];
+    const now = new Date().toISOString();
+    const holder = { id: "s0", owner: "business", name: "chidi", title: "Chidi", kind: "person", hint: "MTN 0803 ••• 4567", details: {}, check: { state: "none" }, to_change: false, created_at: now, updated_at: now };
+    await page.route(
+      (u) => u.pathname.startsWith("/v1/payments") || u.pathname.startsWith("/v1/saved") || u.pathname === "/v1/pay-limits",
+      async (r) => {
+        const req = r.request();
+        const path = new URL(req.url()).pathname;
+        const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+        calls.push({ method: req.method(), path, body });
+        if (path === "/v1/pay-limits") return json(r, 200, { limits: [] });
+        if (path === "/v1/payments" && req.method() === "GET") return json(r, 200, { payments: [] });
+        if (path === "/v1/payments/balance") return json(r, 200, { from: "your Taskiem wallet", available_kobo: 10_000_000, wallet: true, quotes_fee: true });
+        if (path === "/v1/payments/banks") return json(r, 200, { from: "iswallet/taskiem", banks: [{ code: "058", name: "Guaranty Trust Bank", likely: true }] });
+        if (path === "/v1/payments" && req.method() === "POST") return json(r, 201, { payment: payment() });
+        if (path.endsWith("/confirm")) {
+          if (!body.totp) return json(r, 403, { error: "confirm with your code", step_up: "required", methods: ["totp"], operation: "money.pay", target: `payment:${ID}` });
+          return json(r, 202, { payment: payment({ status: "sending", confirmed_at: now }) });
+        }
+        if (path === `/v1/payments/${ID}`) return json(r, 200, { payment: payment({ status: "sending" }) });
+        if (path === `/v1/payments/${ID}/add-to-saved`) return json(r, 200, {});
+        if (path === "/v1/saved" && req.method() === "POST")
+          return json(r, 409, {
+            error: "@chidi is taken. Group them under @chidi?",
+            name_taken: true,
+            group_offer: { name: "chidi", holder, holder_label: "MTN", holder_name: "chidi-mtn", new_label: "GTB", new_name: "chidi-gtb" },
+          });
+        if (path === "/v1/saved/group") return json(r, 201, { saved: { ...holder, kind: "smart", parts: [] }, added: { ...holder, id: "s1", name: "chidi-gtb", kind: "bank_account" } });
+        return json(r, 404, { error: "not found" });
+      },
+    );
+    await page.goto("/payments");
+    await page.getByTestId("pay-account").click();
+    const sheet = page.getByTestId("pay-sheet");
+    await sheet.getByTestId("pay-field-number").fill("0123456789");
+    await sheet.getByRole("button", { name: "Guaranty Trust Bank" }).first().click();
+    await sheet.getByLabel("How much? in naira").fill("45k");
+    await sheet.getByRole("group", { name: "What is it for?" }).getByRole("button", { name: "a delivery" }).click();
+    await sheet.getByTestId("pay-prepare").click();
+    await expect(sheet.getByTestId("pay-save-name")).toHaveValue("chidi");
+    await sheet.getByTestId("pay-confirm").click();
+    await sheet.getByTestId("pay-code").fill("123456");
+    await sheet.getByRole("button", { name: "Confirm with the code" }).click();
+    const offer = page.getByTestId("group-offer");
+    await expect(offer).toContainText("@chidi is taken by Chidi");
+    await expect(offer).toContainText("@chidi-gtb");
+    await noAxe(page, "the group offer after paying");
+    await noSideways(page, 360);
+    // SCREENSHOT_DIR=... saves the offer, light and dark, for review.
+    if (process.env.SCREENSHOT_DIR && !back)
+      for (const scheme of ["light", "dark"] as const) {
+        await page.evaluate((t) => {
+          if (t === "dark") document.documentElement.dataset.theme = "dark";
+          else delete document.documentElement.dataset.theme;
+        }, scheme);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${process.env.SCREENSHOT_DIR}/pay-group-offer-${scheme}.png` });
+      }
+    if (process.env.SCREENSHOT_DIR) await page.evaluate(() => delete document.documentElement.dataset.theme);
+    if (back) {
+      await page.getByRole("button", { name: "Choose another name" }).click();
+      await expect(page.getByText("Not saved: @chidi is taken.")).toBeVisible();
+      expect(calls.some((c) => c.path === "/v1/saved/group")).toBe(false);
+    } else {
+      await page.getByTestId("group-yes").click();
+      await expect.poll(() => calls.find((c) => c.path === "/v1/saved/group")?.body).toEqual({
+        name: "chidi",
+        saved: { kind: "bank_account", name: "chidi", title: "CHIDI OKEKE", bank_name: "Guaranty Trust Bank", account_number: "0123456789" },
+      });
+      await expect(page.getByText("@chidi now holds both")).toBeVisible();
+    }
+    // Back to how the payment stands.
+    await expect(page.getByTestId("pay-sent")).toBeVisible();
+  });
+
 for (const width of [390, 360])
   test(`the chat's diary line: received, or failed with Try again, ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -180,6 +263,8 @@ for (const width of [390, 360])
           { id: "22222222-0000-4000-8000-0000000000d3", channel: "web", inbound: false, kind: "receipt", created_at: now, payment: ID, text: "Paid CHIDI OKEKE ₦45,000 for a delivery on 24 Nov 2026 · Guaranty Trust Bank ••6789." },
           { id: "22222222-0000-4000-8000-0000000000d5", channel: "web", inbound: false, kind: "paid_you", created_at: now, payment: FAILED, payment_status: "reversed", text: "Ada Foods paid you ₦3,000 for a delivery on 24 Nov 2026, to your account ending 2108." },
           { id: "22222222-0000-4000-8000-0000000000d4", channel: "web", inbound: false, kind: "diary", created_at: now, batch: B1, text: "Paid 2 people ₦30,000 (riders, week 45)" },
+          { id: "22222222-0000-4000-8000-0000000000d6", channel: "web", inbound: false, kind: "pay_ready", created_at: now, payment: AGAIN, payment_status: "prepared", text: "Ready to pay ₦400 to ISRAEL DUFF SATURDAY, Opay ••5485, for testing Taskiem." },
+          { id: "22222222-0000-4000-8000-0000000000d7", channel: "web", inbound: false, kind: "pay_ready", created_at: now, payment: ID, payment_status: "paid", text: "Ready to pay ₦45,000 to CHIDI OKEKE, Guaranty Trust Bank ••6789, for a delivery." },
         ],
       });
     });
@@ -212,6 +297,13 @@ for (const width of [390, 360])
     // A payment to this person the bank sent back: its card says so.
     await expect(page.getByTestId("pay-paid-you")).toContainText("Came back");
     await expect(page.getByTestId("pay-paid-you-back")).toBeVisible();
+    // A payment prepared from the words: Check and pay opens its own page
+    // here, no link in its words; one already paid says so.
+    const ready = page.getByTestId("pay-ready-card");
+    await expect(ready.filter({ hasText: "ISRAEL DUFF" }).getByTestId("pay-ready-go")).toHaveAttribute("href", `/payments/${AGAIN}`);
+    await expect(ready.filter({ hasText: "ISRAEL DUFF" })).not.toContainText("https://");
+    await expect(ready.filter({ hasText: "CHIDI OKEKE" }).getByTestId("pay-ready-state")).toHaveText("Paid");
+    await expect(ready.filter({ hasText: "CHIDI OKEKE" }).getByTestId("pay-ready-go")).toHaveCount(0);
     await noAxe(page, "payments in the chat");
     await noSideways(page, width);
     await lines.filter({ hasText: "MUSA BELLO" }).getByTestId("pay-try-again").click();

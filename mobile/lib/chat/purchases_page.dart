@@ -29,7 +29,8 @@ import 'book_sheet.dart' show whenLabel;
 import 'doc_thread.dart' show DocThread;
 import 'product_form.dart' show formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
-import 'save_after.dart' show placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
+import 'saved_accounts.dart' show SavedApi;
+import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeInput, feeKobo;
@@ -673,7 +674,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: TkCountUp(_int(p['total_kobo']), style: tkFigure(context, size: 40)),
+            child: TkCountUp(_int(p['total_kobo']), style: tkFigure(context, size: 30)),
           ),
           Text('To $supplier · received ${naira(_int(p['received_kobo']))} · owed ${naira(_int(p['owed_kobo']))}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
           if (status != 'cancelled') ...[
@@ -913,7 +914,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: TkCountUp(onOrder, style: tkFigure(context, size: 40)),
+                child: TkCountUp(onOrder, style: tkFigure(context, size: 30)),
               ),
               Text(owed > 0 ? '${naira(owed)} still owed on what came' : 'Nothing owed on what came', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
               const SizedBox(height: 14),
@@ -993,7 +994,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
           title: supplier,
           letters: supplier,
           sub: '$ref · ${purchaseSub(p, parents)}',
-          amount: naira(_int(p['total_kobo'])),
+          amountKobo: _int(p['total_kobo']),
           status: st.label,
           statusAccent: _accent(look, p),
           waiting: purchaseWaiting(p),
@@ -1287,6 +1288,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
         context,
         name: o.name,
         save: (n) => savePlace(_auth, name: n ?? o.name, title: o.title, address: o.address, phone: o.phone),
+        group: (api: SavedApi(_auth, false), body: (n) => placeBody(name: n, title: o.title, address: o.address, phone: o.phone)),
       );
       if (x != null && mounted) {
         savedNow();
@@ -1371,7 +1373,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: TkCountUp(owedBills + owedOrders, style: tkFigure(context, size: 40)),
+                    child: TkCountUp(owedBills + owedOrders, style: tkFigure(context, size: 30)),
                   ),
                   const SizedBox(height: 12),
                   TkSplitBar(

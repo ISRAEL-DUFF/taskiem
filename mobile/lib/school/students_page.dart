@@ -607,7 +607,7 @@ class _StudentPageState extends State<StudentPage> {
                 title: 'Reminder ${kobo(r['rung'])}, ${rungName(kobo(r['rung'])).toLowerCase()}',
                 sub: [dayWords(str(r['sent_on'])), r['nobody'] == true ? 'nobody reached' : (mapOf(r['channels'])?.keys.join(', ') ?? '')].where((x) => x.isNotEmpty).join(' · '),
                 icon: 'b-bell',
-                amount: naira(kobo(r['balance_kobo'])),
+                amountKobo: kobo(r['balance_kobo']),
               ),
           ],
         ),
@@ -679,7 +679,7 @@ class _StudentPageState extends State<StudentPage> {
           Text('THEIR ACCOUNT NUMBER', style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted)),
           const SizedBox(height: 2),
           if (issued) ...[
-            Semantics(label: 'Account number $number', excludeSemantics: true, child: Text(grouped, style: tkDisplay(size: 24, letterSpacing: 0.5, color: t.text))),
+            Semantics(label: 'Account number $number', excludeSemantics: true, child: Text(grouped, style: tkDisplay(size: 22, letterSpacing: 0.5, color: t.text))),
             Text([str(a['bank_name']), str(a['account_name'])].where((x) => x.isNotEmpty).join(' · '), style: tkText(size: 12.5, color: t.muted)),
             const SizedBox(height: 10),
             TkActionTiles([
@@ -839,7 +839,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                 title: str(i['name']),
                 icon: 'tag',
                 square: look.blue,
-                amount: naira(kobo(i['amount_kobo'])),
+                amountKobo: kobo(i['amount_kobo']),
                 trailing: TkSwitch(label: str(i['name']), on: _on.contains(str(i['id'])), onChanged: (v) => setState(() => v ? _on.add(str(i['id'])) : _on.remove(str(i['id'])))),
               ),
           ],

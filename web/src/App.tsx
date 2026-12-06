@@ -32,7 +32,8 @@ import { StaffPerson } from "./pages/StaffPerson";
 import { Tasks } from "./pages/Tasks";
 import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
-import { ChatOnYou, SecondProofElsewhere, SecondProofPage, YouApp } from "./pages/You";
+import { ChatOnYou, MoneyOnYou, SecondProofElsewhere, SecondProofPage, YouApp } from "./pages/You";
+import { BusinessWalletPage } from "./pages/Wallet";
 import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
@@ -137,6 +138,11 @@ import {
   SchoolGatePage,
 } from "./pages/SchoolClearance";
 import { SchoolOverviewPage } from "./pages/SchoolOverview";
+import { SchoolResultsSetup } from "./pages/SchoolResultsSetup";
+import { SchoolResultsClass, SchoolResultsList } from "./pages/SchoolResults";
+import { SchoolResultsStudent } from "./pages/SchoolResultsStudent";
+import { SchoolResultsRecords } from "./pages/SchoolResultsRecords";
+import { SchoolResultsHead } from "./pages/SchoolResultsCheck";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
@@ -556,6 +562,8 @@ function SignedIn() {
       invoiceAccess(can).see && areaOn(me.areas, "money"),
     ],
     ["/schools", "Schools", "schools", showSchools(me.schools, can)],
+    // A teacher who does not see the rest of Schools sees their own classes' results.
+    ["/schools/results", "Results", "schools", !!me.schools && !!me.teaches && !showSchools(me.schools, can)],
     [
       "/storefront",
       "Storefront",
@@ -870,6 +878,10 @@ function SignedIn() {
                   />
                   <Route path="/second-proof" element={<SecondProofPage />} />
                   <Route path="/you/chats/:id" element={<ChatOnYou />} />
+                  <Route path="/you/wallet/*" element={<MoneyOnYou />} />
+                  <Route path="/you/pay" element={<MoneyOnYou />} />
+                  <Route path="/you/payments/:id" element={<MoneyOnYou />} />
+                  <Route path="/you/taskiem" element={<MoneyOnYou />} />
                   <Route path="/you/people/*" element={<PeopleOnYou />} />
                   <Route path="/you/groups/*" element={<PeopleOnYou />} />
                   <Route
@@ -984,6 +996,7 @@ function SignedIn() {
                     element={<MoneyStatements />}
                   />
                   <Route path="/money/entries" element={<MoneyEntries />} />
+                  <Route path="/money/wallet" element={<BusinessWalletPage />} />
                   <Route path="/money/transactions" element={<MoneyTransactions />} />
                   <Route path="/money/transactions/:id" element={<MoneyTransaction />} />
                   <Route path="/money/fees" element={<MoneyFees />} />
@@ -1021,6 +1034,12 @@ function SignedIn() {
                     element={<SchoolFamilies />}
                   />
                   <Route path="/schools/classes" element={<SchoolClasses />} />
+                  <Route path="/schools/results" element={<SchoolResultsList />} />
+                  <Route path="/schools/results/setup" element={<SchoolResultsSetup />} />
+                  <Route path="/schools/results/:term/:class" element={<SchoolResultsClass />} />
+                  <Route path="/schools/results/:term/:class/records" element={<SchoolResultsRecords />} />
+                  <Route path="/schools/results/:term/:class/head" element={<SchoolResultsHead />} />
+                  <Route path="/schools/results/:term/:class/:student" element={<SchoolResultsStudent />} />
                   <Route
                     path="/schools/sessions/:id/promotion"
                     element={<SchoolPromotionPage />}

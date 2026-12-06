@@ -228,6 +228,16 @@ type chat struct {
 	// picked, "mine" or "business", while the command waiting for it is
 	// read again (saved_pick.go).
 	savedChoice string
+	// smartChoice is the part of a Smarto the person picked, while the
+	// command waiting for it is read again; mainOffer the part to offer as
+	// its kind's main one once the command is done (saved_smart_chat.go).
+	smartChoice uuid.UUID
+	mainOffer   *smartMainOffer
+	// smartAll: "all of them" was answered to a share's which part.
+	smartAll bool
+	// smartPrefer is the part a request points to among those that fit
+	// (an MTN recharge: the MTN number; airtime_chat.go).
+	smartPrefer func(smartPart) bool
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool
@@ -237,6 +247,9 @@ type chat struct {
 	// uses are the person's uses of the menus' actions, read once for a
 	// message (chat_menus.go).
 	uses map[string]int
+	// engine is the understanding engine's reading of a message no command
+	// recognised (chat_engine.go), for the model's answer to stand beside.
+	engine *engineReading
 }
 
 // t is a message in the conversation's language.
@@ -280,6 +293,12 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// NameBack is a Smarto left with one part, waiting for whether the
+	// part takes its name (saved_smart_chat.go).
+	NameBack *chatNameBack `json:"name_back,omitempty"`
+	// SmartPick is a command waiting for which part of a Smarto
+	// (saved_smart_chat.go).
+	SmartPick *chatSmartPick `json:"smart_pick,omitempty"`
 	// Share is a saved thing to share, waiting for Share (saved_chat_share.go).
 	Share *chatShare `json:"share,omitempty"`
 	// Shop is the storefront being set up, or a change to it being
@@ -855,11 +874,32 @@ func normalizeCommand(s string) string {
 }
 
 func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
+	if c.p != nil && c.p.you {
+		// The Taskiem chat on You reads only what You has (you_chat.go).
+		return s.waYouCommand(ctx, c)
+	}
 	text := c.in.Text
 	if c.in.Reply != "" {
 		text = c.in.Reply
 	}
 	cmd := normalizeCommand(text)
+	// A part of a Smarto offered as its main one: its buttons.
+	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// An account paid offered to a saved person: its buttons.
+	if done, err := s.waAddToReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// A part chosen twice that is not the main one: offered as it, once
+	// the command is done.
+	defer func() {
+		if err == nil && c.mainOffer != nil {
+			m := c.mainOffer
+			c.mainOffer = nil
+			err = s.sayMainOffer(ctx, c, m)
+		}
+	}()
 	// Commands in the person's language and in English (engine/lang);
 	// yes, no and cancel are only ever matched from the word lists.
 	m, matched := lang.MatchIntent(text, c.lang.Match())
@@ -1074,6 +1114,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)
 	}
+	if c.data.SmartPick != nil && c.state != stateIdle {
+		if done, err := s.waSmartPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
 	if c.data.SavedPick != nil && c.state != stateIdle {
 		if done, err := s.waSavedPickReply(ctx, c, cmd); done || err != nil {
 			return err
@@ -1103,6 +1148,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	case stateConfirming:
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
+		}
+		if c.data.NameBack != nil {
+			return s.waNameBackReply(ctx, c, cmd)
 		}
 		if c.data.Share != nil {
 			return s.waShareReply(ctx, c, cmd)
@@ -1145,6 +1193,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		on := s.chatAreas(ctx, c)
 		// A saved thing by its name alone (saved_chat.go): "@mum"; one
 		// saved in words (saved_words.go): "save mum: GTBank 0123456789".
+		// "group @a and @b as @name", "ungroup @name" (saved_smart_chat.go).
+		if done, err := s.waSmartWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if done, err := s.waSavedName(ctx, c, text); done || err != nil {
 			return err
 		}
@@ -1168,6 +1220,15 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// "send 45k to @bayo for a delivery": a payment prepared, to
 		// confirm with a passkey (payments_chat.go).
 		if done, err := s.waPayCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "recharge N500 MTN airtime to @adeyemi" (airtime_chat.go).
+		if done, err := s.waAirtimeCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "pay light bill for @shop 10k", "renew DStv compact for @home"
+		// (bills_chat.go).
+		if done, err := s.waBuyBillCommand(ctx, c, text); done || err != nil {
 			return err
 		}
 		// "save this as @name" with no message replied to: said how.
@@ -1201,6 +1262,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 		if on.On(areas.Storefront) || on.On(areas.Stock) {
+			// How a thing comes: "1 carton of Indomie is 40 pieces" (item_units.go).
+			if done, err := s.waUnitCommand(ctx, c, text); done || err != nil {
+				return err
+			}
 			if done, err := s.waShopCommand(ctx, c, text, cmd); done || err != nil {
 				return err
 			}
@@ -1412,8 +1477,21 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	// The understanding engine first: an action the words say, every
+	// value read, with no model (chat_engine.go).
+	if c.state == stateIdle && !c.understood {
+		if done, err := s.waEngine(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
 	if c.state == stateIdle && !c.understood {
 		if done, err := s.waUnderstand(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
+	// No model: the engine's action, asking for what the words left out.
+	if c.state == stateIdle && !c.understood {
+		if done, err := s.waEngineRest(ctx, c); done || err != nil {
 			return err
 		}
 	}

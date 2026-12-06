@@ -203,9 +203,16 @@ test("a business with no payments account receives money with Taskiem and withdr
   await expect(wd.getByRole("button", { name: "Withdraw" })).toBeDisabled();
   await wd.getByLabel("Amount to withdraw (₦)").fill("15000");
   await wd.getByRole("button", { name: "Withdraw" }).click();
-  await expect(wd.getByTestId("withdraw-started")).toContainText(
-    "Nothing is paid until it is approved",
-  );
+  // A person confirms a withdrawal (the PIN on the phone, a passkey or an
+  // authenticator code here): someone with none is told to add one, and
+  // nothing is asked for. Once confirmed it waits for approval (the API's
+  // tests: receive_money_test.go).
+  const confirm = page.getByRole("dialog", { name: "Confirm: withdraw" });
+  await expect(confirm).toContainText("withdrawing needs one");
+  await expect(confirm.getByRole("link", { name: "Go to Account" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(wd.getByTestId("withdraw-started")).toHaveCount(0);
 
   // Sending money to the bank automatically: weekly, no approval, only to
   // the saved account; then off again.

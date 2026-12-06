@@ -24,6 +24,8 @@ import 'saved_files.dart' show SavedFileSheet, uploadSavedFile;
 import 'saved_accounts.dart';
 import 'saved_kinds.dart' show SavedCustomSheet;
 import 'saved_picks.dart' show SavedPicks;
+import '../school/results_sheets.dart' show uploadChatSheet;
+import '../school/results_words.dart' show ResultsCan, isSheetName;
 
 /// Something was saved: the chats' pickers read their lists again.
 void _saved(BuildContext context, String words) {
@@ -192,5 +194,9 @@ List<MenuItem> saveAsItems(
     if (filePath.isNotEmpty)
       MenuItem('note', both ? 'Save the file as…' : 'Save as…', () => saveFromChatFile(context, auth, filePath, fileName, fileType, business: business)),
     if (photo) ...photoAccountItems(context, auth, filePath, business: business, from: from),
+    // A results sheet (docs/spec/school-results.md, R9): checked and saved
+    // for a class, for the school's results staff and teachers.
+    if (business && filePath.isNotEmpty && isSheetName(fileName) && auth.mayUploadSheets)
+      MenuItem('schools', 'Upload as a results sheet', () => uploadChatSheet(context, auth, filePath, fileName)),
   ];
 }

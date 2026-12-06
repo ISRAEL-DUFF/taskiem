@@ -383,10 +383,17 @@ func TestMessagesUseNoTechnicalWords(t *testing.T) {
 		regexp.MustCompile(`(?i)\bpayloads?\b`), regexp.MustCompile(`(?i)\bAPI keys?\b`), regexp.MustCompile(`secret_key|trigger\.body|=steps|/steps/`),
 		regexp.MustCompile(`(?i)\bstep id\b`), regexp.MustCompile(`\bnull\b|\bundefined\b`), regexp.MustCompile(`\b(status|HTTP) [1-5]\d\d\b`)}
 	placeholder := regexp.MustCompile(`\{[a-z_]+\}`)
+	// The one exception: a prepaid meter's token, as people and discos say
+	// it (bills-airtime.md, Settled with the founder; Appendix C), in the
+	// message that gives it only.
+	electricityToken := map[string]bool{"wa.bill.result.token": true}
 	f := lang.Default().File(lang.EN)
 	for id, e := range f.Messages {
 		text := placeholder.ReplaceAllString(e.Text, "")
 		for _, g := range glossary {
+			if g.String() == `(?i)\btokens?\b` && electricityToken[id] {
+				continue
+			}
 			if g.MatchString(text) {
 				t.Errorf("%s says %q: %q", id, g.FindString(text), e.Text)
 			}
@@ -457,5 +464,22 @@ func TestEnglishLeftInATranslationIsCaught(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"a.left"}) {
 		t.Errorf("english left: %v", got)
+	}
+}
+
+// A prepaid meter's token is called a token in every language, as people
+// and discos say it (bills-airtime.md, Settled with the founder): never a
+// "meter code".
+func TestElectricityTokenIsATokenInEveryLanguage(t *testing.T) {
+	for _, tag := range []lang.Tag{lang.EN, lang.PCM, lang.HA, lang.IG, lang.YO} {
+		e, ok := lang.Default().File(tag).Messages["wa.bill.result.token"]
+		if !ok {
+			t.Errorf("%s has no wa.bill.result.token", tag)
+			continue
+		}
+		if !strings.Contains(e.Text, "Token") || !strings.Contains(e.Text, "{token}") || !strings.Contains(e.Text, "{units}") ||
+			strings.Contains(strings.ToLower(e.Text), "mita") || strings.Contains(strings.ToLower(e.Text), "mítà") {
+			t.Errorf("%s says the token as %q", tag, e.Text)
+		}
 	}
 }

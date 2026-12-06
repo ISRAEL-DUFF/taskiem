@@ -320,7 +320,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
                   children: [
                     Expanded(child: TkTextBox(controller: _typed, size: 15, height: 46, max: 2000)),
                     const SizedBox(width: 8),
-                    TkSmallButton(label: widget.many ? 'Add' : 'Use it', primary: true, semantics: 'Use the code typed', onPressed: _useTyped),
+                    TkTextButton(label: widget.many ? 'Add' : 'Use it', semantics: 'Use the code typed', onTap: _useTyped),
                   ],
                 ),
               ),

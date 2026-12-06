@@ -1,0 +1,97 @@
+// The calm look's guard (docs/spec/mobile-app-look.md, "The look";
+// mobile/CLAUDE.md): it reads the screens' own files and fails on the
+// commonest slips back to the old look. It checks the code, not the
+// pictures: the screenshot tests (looks_test) and looking at a screen are
+// still how a screen is judged. Never raise a limit here to make it pass:
+// fix the screen.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// The kit and the theme draw the look; these files are the chat's own
+/// cards and bubbles, kept as the web chat's (parity_test), not calm pages.
+const _notPages = {
+  'alerts.dart',
+  'cards.dart',
+  'conversation.dart',
+  'customer_orders.dart',
+  'door.dart',
+  'emoji_panel.dart',
+  'live_card.dart',
+  'made_tools.dart',
+  'menu.dart',
+  'pay_transfer.dart',
+  'people_cards.dart',
+  'product_form.dart',
+  'ref_card.dart',
+  'taskiem.dart',
+  'thread.dart',
+};
+
+/// Colours typed into the pages, as they were when calm was done (2
+/// December 2026). New ones go in the theme (`TkLook`, the tokens): this
+/// number may only go down.
+const _typedColoursAtMost = 107;
+
+List<File> _pages() => [
+  for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+    if (f.path.endsWith('.dart') &&
+        !f.path.startsWith('lib/kit/') &&
+        !f.path.startsWith('lib/theme/') &&
+        !_notPages.contains(f.uri.pathSegments.last))
+      f,
+];
+
+void main() {
+  final pages = {for (final f in _pages()) f.path: f.readAsStringSync()};
+
+  List<String> found(RegExp re, bool Function(RegExpMatch m) bad) => [
+    for (final e in pages.entries)
+      for (final m in re.allMatches(e.value))
+        if (bad(m)) '${e.key}:${'\n'.allMatches(e.value.substring(0, m.start)).length + 1}: ${m.group(0)}',
+  ];
+
+  test('no figure over 30 (tkFigure)', () {
+    expect(found(RegExp(r'tkFigure\(context, size: (\d+)'), (m) => int.parse(m.group(1)!) > 30), isEmpty);
+  });
+
+  test('no title over 22 (tkDisplay)', () {
+    expect(found(RegExp(r'tkDisplay\(size: ([\d.]+)'), (m) => double.parse(m.group(1)!) > 22), isEmpty);
+  });
+
+  test('no weight over 700', () {
+    expect(found(RegExp(r'weight: ([89]00)'), (_) => true), isEmpty);
+  });
+
+  test('no Inter Tight', () {
+    expect(found(RegExp('InterTight'), (_) => true), isEmpty);
+  });
+
+  test('no label in capitals (toUpperCase with letter spacing)', () {
+    expect(found(RegExp(r'toUpperCase\(\)[^;]{0,200}?letterSpacing', dotAll: true), (_) => true), isEmpty);
+  });
+
+  test('no icon white on a coloured square (the kit draws grey line icons)', () {
+    // Allowed, each for its reason: the chat's own parts, as the web chat's
+    // (a pay chip, the list collected from messages, the tools panel's
+    // tiles, the topics card in a chat), and the gate's cleared stamp.
+    const allowed = {
+      'lib/chat/pay_chip.dart',
+      'lib/chat/pay_collect.dart',
+      'lib/chat/tools_panel.dart',
+      'lib/chat/menu_card.dart',
+      'lib/school/school_clearance.dart',
+    };
+    expect(found(RegExp(r'TkIcon\([^)]*color: const Color\(0xFFFFFFFF\)'), (_) => true).where((x) => !allowed.contains(x.split(':').first)), isEmpty);
+  });
+
+  test('no money figure cut with "…" (a summary is short, a record whole: big_figures_test)', () {
+    expect(found(RegExp(r'Text\(\s*(?:naira|compactNaira)\([^;]{0,160}?overflow: TextOverflow\.ellipsis', dotAll: true), (_) => true), isEmpty);
+  });
+
+  test('no more colours typed in than when calm was done', () {
+    final n = pages.values.fold(0, (a, s) => a + RegExp(r'Color\(0x').allMatches(s).length);
+    expect(n, lessThanOrEqualTo(_typedColoursAtMost), reason: 'a colour for a page belongs in the theme (TkLook, the tokens)');
+  });
+}

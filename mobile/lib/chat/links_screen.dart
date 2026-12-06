@@ -221,7 +221,7 @@ class _LinksScreenState extends State<LinksScreen> {
                       excludeSemantics: true,
                       child: Container(
                         padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(16)),
+                        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
                         child: Row(
                           children: [
                             ClipOval(

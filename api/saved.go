@@ -115,6 +115,12 @@ type savedView struct {
 	// ShareSensitive says whether sharing it shares what is sensitive, so
 	// the sender is asked first (shareSensitive).
 	ShareSensitive bool `json:"share_sensitive,omitempty"`
+	// Parts are a Smarto's (kind smart): the saved things it holds.
+	Parts []savedPartView `json:"parts,omitempty"`
+	// Picked is the part a resolve's need takes (?need=); Choices those
+	// to choose between when it takes none.
+	Picked  *savedView      `json:"picked,omitempty"`
+	Choices []savedPartView `json:"choices,omitempty"`
 	// ToChange says whether the person may change or remove it.
 	ToChange  bool      `json:"to_change"`
 	CreatedAt time.Time `json:"created_at"`
@@ -137,6 +143,8 @@ type savedCheckView struct {
 
 // savedRow is a row of saved_objects.
 type savedRow struct {
+	// parts are a Smarto's, when the chat read them (savedFind).
+	parts        []partRow
 	ID           uuid.UUID
 	Name         string
 	Title        string
@@ -244,6 +252,14 @@ func (s *Server) savedRoutes(r chi.Router) {
 	r.With(s.need(PermSavedManage), s.tenantWide).Put("/saved/{id}", s.savedHandler(false, s.changeSaved))
 	r.With(s.need(PermSavedManage), s.tenantWide).Delete("/saved/{id}", s.savedHandler(false, s.removeSaved))
 	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/{id}/reveal", s.savedHandler(false, s.revealSaved))
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/group", s.savedHandler(false, s.groupSaved))
+	// Suggestions (Smartos phase 4, saved_suggest.go): offered to those who
+	// may group the business's saved things.
+	r.With(s.need(PermSavedManage)).Get("/saved/suggestions", s.savedHandler(false, s.listSavedSuggestions))
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/suggestions/group", s.savedHandler(false, s.groupSavedSuggestion))
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/suggestions/dismiss", s.savedHandler(false, s.dismissSavedSuggestion))
+	r.With(s.need(PermSavedManage), s.tenantWide).Put("/saved/{id}/parts", s.savedHandler(false, s.setParts))
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/{id}/ungroup", s.savedHandler(false, s.ungroup))
 	r.With(s.need(PermSavedManage)).Get("/banks", s.listSavedBanks)
 	r.With(s.need(PermSavedManage)).Post("/name-check", s.nameCheck)
 }
@@ -259,6 +275,12 @@ func (s *Server) personSavedRoutes(r chi.Router) {
 	r.Put("/me/saved/{id}", s.savedHandler(true, s.changeSaved))
 	r.Delete("/me/saved/{id}", s.savedHandler(true, s.removeSaved))
 	r.Post("/me/saved/{id}/reveal", s.savedHandler(true, s.revealSaved))
+	r.Post("/me/saved/group", s.savedHandler(true, s.groupSaved))
+	r.Get("/me/saved/suggestions", s.savedHandler(true, s.listSavedSuggestions))
+	r.Post("/me/saved/suggestions/group", s.savedHandler(true, s.groupSavedSuggestion))
+	r.Post("/me/saved/suggestions/dismiss", s.savedHandler(true, s.dismissSavedSuggestion))
+	r.Put("/me/saved/{id}/parts", s.savedHandler(true, s.setParts))
+	r.Post("/me/saved/{id}/ungroup", s.savedHandler(true, s.ungroup))
 	r.Get("/me/banks", s.listMyBanks)
 	r.Post("/me/saved/read", s.readSavedWords)
 }
@@ -297,7 +319,7 @@ func (s *Server) savedFail(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) listSaved(w http.ResponseWriter, r *http.Request, o savedOwner) {
 	ctx := r.Context()
 	kind, q := r.URL.Query().Get("kind"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	if kind != "" && !slices.Contains(saved.Kinds, kind) && kind != saved.KindCustom {
+	if kind != "" && !slices.Contains(saved.Kinds, kind) && kind != saved.KindCustom && kind != saved.KindSmart {
 		writeErr(w, http.StatusBadRequest, "That is not a kind of saved thing.")
 		return
 	}
@@ -325,7 +347,7 @@ func (s *Server) listSaved(w http.ResponseWriter, r *http.Request, o savedOwner)
 				unchecked++
 			}
 		}
-		return nil
+		return withParts(ctx, tx, out)
 	})
 	if err != nil {
 		s.savedFail(w, r, err)
@@ -385,17 +407,20 @@ func (s *Server) getSaved(w http.ResponseWriter, r *http.Request, o savedOwner) 
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	var x savedRow
+	var v []savedView
 	err := s.savedTx(r.Context(), o, func(tx pgx.Tx) error {
-		var err error
-		x, err = savedRowTx(r.Context(), tx, o, id, false)
-		return err
+		x, err := savedRowTx(r.Context(), tx, o, id, false)
+		if err != nil {
+			return err
+		}
+		v = []savedView{x.view(o, savedToChange(r, o))}
+		return withParts(r.Context(), tx, v)
 	})
 	if err != nil {
 		s.savedFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, x.view(o, savedToChange(r, o)))
+	writeJSON(w, http.StatusOK, v[0])
 }
 
 // resolveSaved is GET /v1/saved/resolve?name= and /v1/me/saved/resolve:
@@ -427,10 +452,30 @@ func (s *Server) resolveSaved(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
-			if err == nil {
-				matches = append(matches, x.view(o, savedToChange(r, o)))
+			if err != nil {
+				return err
 			}
-			return err
+			v := []savedView{x.view(o, savedToChange(r, o))}
+			if err := withParts(ctx, tx, v); err != nil {
+				return err
+			}
+			// A Smarto with a need: the part it gives, or those to choose.
+			if need := r.URL.Query().Get("need"); need != "" && x.Kind == saved.KindSmart {
+				p, err := smartPartTx(ctx, tx, o, x, need, r.URL.Query().Get("words"))
+				var which errSmartWhich
+				switch {
+				case err == nil:
+					pv := p.view(o, savedToChange(r, o))
+					v[0].Picked = &pv
+				case errors.As(err, &which):
+					v[0].Choices = which.choices
+				case errors.As(err, new(errSmartNone)):
+				default:
+					return err
+				}
+			}
+			matches = append(matches, v[0])
+			return nil
 		})
 		if err != nil {
 			s.savedFail(w, r, err)
@@ -465,6 +510,8 @@ type savedIn struct {
 	// Passkey confirms changing the account (its number or its bank), for
 	// a challenge asked for saved.change on this object.
 	Passkey *credentialJSON `json:"passkey,omitempty"`
+	// Parts are a Smarto's (kind smart): the saved things it holds.
+	Parts []savedPartIn `json:"parts,omitempty"`
 }
 
 // account is the bank account in, over what it was (was).
@@ -517,6 +564,10 @@ func (s *Server) addSaved(w http.ResponseWriter, r *http.Request, o savedOwner) 
 	if in.Kind == "" {
 		in.Kind = saved.KindBankAccount
 	}
+	if in.Kind == saved.KindSmart && in.Name != nil && in.Title != nil {
+		s.addSmart(w, r, o, in)
+		return
+	}
 	if !slices.Contains(saved.Kinds, in.Kind) && in.Kind != saved.KindCustom {
 		writeErr(w, http.StatusBadRequest, "That is not a kind of saved thing.")
 		return
@@ -535,7 +586,7 @@ func (s *Server) addSaved(w http.ResponseWriter, r *http.Request, o savedOwner) 
 	}
 	x, problem, err := s.addSavedNew(ctx, savedWhoOf(r), o, in)
 	if err != nil {
-		s.savedFail(w, r, err)
+		s.savedTakenFail(w, r, o, in, err)
 		return
 	}
 	out := map[string]any{"saved": x.view(o, true)}
@@ -645,6 +696,10 @@ func (s *Server) changeSaved(w http.ResponseWriter, r *http.Request, o savedOwne
 	}
 	if in.Kind != "" && in.Kind != was.Kind {
 		writeErr(w, http.StatusBadRequest, "A saved thing's kind does not change.")
+		return
+	}
+	if was.Kind == saved.KindSmart {
+		s.changeSmart(w, r, o, was, in)
 		return
 	}
 	if was.Kind == saved.KindCustom {
@@ -789,6 +844,7 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request, o savedOwne
 		return
 	}
 	var gone []string
+	var nameBack []map[string]any
 	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
 		// A person's places are their addresses: held as an address's
 		// removal holds them, so the default stays right.
@@ -822,6 +878,13 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request, o savedOwne
 		if gone, err = dropObjectFilesTx(ctx, tx, o, id); err != nil {
 			return err
 		}
+		// A Smarto's parts stay; a part leaves the Smartos it was in.
+		if _, err := tx.Exec(ctx, `DELETE FROM saved_parts WHERE smart_id = $1`, id); err != nil {
+			return err
+		}
+		if nameBack, err = s.partGoneTx(ctx, tx, savedWhoOf(r), o, id); err != nil {
+			return err
+		}
 		return s.savedEvent(r, tx, o, id, "removed", map[string]any{"name": name})
 	})
 	if err != nil {
@@ -829,6 +892,11 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request, o savedOwne
 		return
 	}
 	s.dropSavedPaths(ctx, o, gone)
+	// A Smarto left with one part: it may take the Smarto's name.
+	if len(nameBack) > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"name_back": nameBack})
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1065,7 +1133,7 @@ func (s *Server) savedPasskey(w http.ResponseWriter, r *http.Request, o savedOwn
 func (s *Server) addSavedThing(w http.ResponseWriter, r *http.Request, o savedOwner, in savedIn) {
 	x, _, err := s.addSavedNew(r.Context(), savedWhoOf(r), o, in)
 	if err != nil {
-		s.savedFail(w, r, err)
+		s.savedTakenFail(w, r, o, in, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"saved": x.view(o, true)})

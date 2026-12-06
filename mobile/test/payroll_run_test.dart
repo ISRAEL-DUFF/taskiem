@@ -273,7 +273,7 @@ void main() {
     await settle(t);
     expect(find.text('Tax (PAYE)'), findsOneWidget);
     expect(find.text('Pension (employer’s)'), findsOneWidget);
-    expect(find.text('Net pay'), findsOneWidget);
+    expect(find.text('Net pay'), findsWidgets, reason: 'the line, and the figure\'s label over it');
     await snap(t, 'payroll-line-sheet');
     await t.tap(find.text('Done'));
     await settle(t);

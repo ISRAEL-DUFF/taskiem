@@ -188,7 +188,7 @@ void main() {
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
     expect(find.text('Yes! Big pack today.'), findsOneWidget);
     expect(find.text('2'), findsNWidgets(2), reason: 'two unread, on the row and on the Chats tab');
-    expect(find.text('Archived · 1'), findsOneWidget, reason: 'the Archived chip, with its count');
+    expect(find.text('Archived 1'), findsOneWidget, reason: 'the Archived chip, with its count');
     expect(find.text('Bola Stores'), findsNothing, reason: 'archived chats are apart');
     expect(find.text('No chats yet'), findsNothing);
 
@@ -196,6 +196,27 @@ void main() {
     expect(find.text('Open now, closes at 18:00'), findsOneWidget);
     expect(find.text('Hello, do you have jollof?'), findsOneWidget);
     expect(api.sent('POST', '/v1/me/chats/c1/read'), hasLength(1), reason: 'their messages read as shown');
+    await drain(t);
+  });
+
+  testWidgets('Archived: the chats put away, as the chats list draws them', (t) async {
+    phone(t);
+    final api = conversation();
+    api.routes['GET /v1/me/chats'] = (r) => r.url.queryParameters['archived'] == '1'
+        ? {
+            'chats': [chat(id: 'c2', name: 'Bola Stores', archived: true, unread: 0), chat(id: 'c3', name: 'Zainab Cakes', archived: true, unread: 1, muted: true)],
+            'unread': 0,
+          }
+        : {'chats': [chat()], 'unread': 2};
+    final data = MyChats(api.auth());
+    await t.runAsync(data.load);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ArchivedChatsScreen(data: data, onOpen: (_) async {}, now: () => at)));
+    await settle(t);
+    expect(find.text('Bola Stores'), findsOneWidget);
+    expect(find.text('Zainab Cakes'), findsOneWidget);
+    expect(find.text('Mama’s Kitchen'), findsNothing, reason: 'only the archived ones');
+    await looks(t, 'archived-chats');
+    data.dispose();
     await drain(t);
   });
 

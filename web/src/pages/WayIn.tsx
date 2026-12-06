@@ -1,3 +1,4 @@
+import { businessesOnly } from "../auth";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, type Business, type Me, type TermsAsked } from "../api";
@@ -219,7 +220,7 @@ export function WayIn() {
     if (to !== null) return window.location.assign(to);
     let me: Me;
     try {
-      me = await get<Me>("/v1/me");
+      me = businessesOnly(await get<Me>("/v1/me"));
     } catch {
       // Signed in all the same: You, where everything else is reached.
       return window.location.assign("/you");

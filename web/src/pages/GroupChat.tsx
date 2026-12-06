@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
+import { naira } from "../lib/invoices";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
@@ -17,6 +20,7 @@ import {
   SCAM_WARNING,
   sendProblem,
   mergePeople,
+  splitTitle,
   withLatestPeople,
   type CardAsk,
 } from "../lib/people";
@@ -434,6 +438,9 @@ export function GroupChatPage() {
       const out = await put<GroupMessage>(`${base}/messages/${encodeURIComponent(m.id)}`, { starred: !m.starred });
       setMessages((cur) => mergePeople(cur ?? [], [out]));
     }, m.starred ? "Unstarred" : "Starred");
+  // Paid from the wallet: the card (marked paid) and the line the server
+  // put in the group are read again.
+  const walletPaid = () => void pull(false).catch(setPollError);
   const markPaid = (m: GroupMessage, paid: boolean) =>
     act.run(async () => {
       const out = await post<GroupMessage>(`${base}/messages/${encodeURIComponent(m.id)}/paid`, { paid });
@@ -577,6 +584,17 @@ export function GroupChatPage() {
                 onReact={(e) => void react(m, e)}
                 onStar={() => void star(m)}
                 onPaid={(paid) => void markPaid(m, paid)}
+                wallet={
+                  m.card?.type === "split" && !m.deleted && !m.local && !m.mine && current && showWalletPay(m.card) ? (
+                    <WalletPay
+                      pays={{ share: { group_id: id, message_id: m.id } }}
+                      amountKobo={m.card.amount_kobo}
+                      what={splitTitle(m.card, naira)}
+                      onPaid={walletPaid}
+                      onChanged={walletPaid}
+                    />
+                  ) : undefined
+                }
                 onSheet={(k) => setSheet({ k, m })}
                 onEdit={!g?.left && canEdit(m) ? () => composer.startEdit(editTarget(m)) : undefined}
                 fileURL={groupFileURL(id, m.id)}
@@ -663,6 +681,7 @@ function GroupBubble({
   onReact,
   onStar,
   onPaid,
+  wallet,
   onSheet,
   onEdit,
   fileURL,
@@ -687,6 +706,8 @@ function GroupBubble({
   onReact: (emoji: string) => void;
   onStar: () => void;
   onPaid: (paid: boolean) => void;
+  /** Pay from my wallet, on a share theirs to pay (personal-money.md phase 5). */
+  wallet?: ReactNode;
   onSheet: (k: "forward" | "card" | "delete" | "info" | "reactions") => void;
   /** Edits it (one of ours, while it may be). */
   onEdit?: () => void;
@@ -825,7 +846,7 @@ function GroupBubble({
           <Icon name="minus" /> {m.mine ? "You deleted this message" : "This message was deleted"}
         </span>
       )}
-      {card && <PeopleCardView card={card} onOpen={card.type !== "split" ? () => onSheet("card") : undefined} mine={m.mine} onPaid={card.type === "split" && live && current ? onPaid : undefined} busy={busy} />}
+      {card && <PeopleCardView card={card} onOpen={card.type !== "split" ? () => onSheet("card") : undefined} mine={m.mine} onPaid={card.type === "split" && live && current ? onPaid : undefined} busy={busy} wallet={wallet} />}
       {m.attachment && !m.deleted && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : fileURL} preview={m.localPreview} who={who} mine={m.mine} />}
       {m.location && !m.deleted && <PlaceView place={m.location} />}
       {m.preview && !m.deleted && !m.local && <LinkCard p={m.preview} src={previewURL} />}

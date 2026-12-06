@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
 // A customer pays an invoice by transfer from its card in their chat with
@@ -34,6 +36,17 @@ type customerTransfer struct {
 	// Longer: the business's provider gives longer than the default ("I
 	// need longer" is offered).
 	Longer bool `json:"longer,omitempty"`
+	// PayFromWallet: something is due in naira, and the person's Taskiem
+	// wallet can pay it (opened, not on hold or closed; its limits are
+	// checked as it is prepared): POST /v1/me/payments {invoice: {chat_id,
+	// invoice_id}}.
+	PayFromWallet bool `json:"pay_from_wallet"`
+}
+
+// invoiceWalletPayable says whether an invoice may be paid from a wallet:
+// something due on it, in naira.
+func invoiceWalletPayable(x invoicing.Invoice) bool {
+	return x.Payable() && x.DueKobo > 0 && (x.Currency == "" || strings.EqualFold(x.Currency, moneylog.Naira))
 }
 
 // customerInvoiceTx is the person's own invoice from the business of chat
@@ -101,6 +114,7 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out customerTransfer
+	key := ""
 	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"invoice": chi.URLParam(r, "invoice")}, func(tx pgx.Tx, c personChat) error {
 		x, err := s.customerInvoiceTx(r.Context(), tx, c, person, chi.URLParam(r, "invoice"))
 		if err != nil {
@@ -108,12 +122,16 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(r.Context(), tx, x)
 		out.Longer = s.transferLonger(r.Context(), c.Business, x.Connection)
+		if invoiceWalletPayable(x) {
+			key = youInvoiceKey(c.Business, x.ID, x.DueKobo)
+		}
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = s.youPaysOffer(r.Context(), person, []string{key})[0]
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -123,7 +141,7 @@ func (s *Server) transferLonger(ctx context.Context, tenant uuid.UUID, connectio
 	if s.Invoices == nil || s.Invoices.Rails == nil {
 		return false
 	}
-	rl, err := s.Invoices.Rails.Resolve(ctx, tenant, connection)
+	rl, err := invoicing.PayRail(ctx, s.Invoices.Rails, tenant, connection, "transfer")
 	return err == nil && rl.Transfer != nil && rl.Transfer.MaxMinutes > invoicing.AccountMinutes
 }
 
@@ -187,6 +205,7 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out customerTransfer
+	key := ""
 	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"invoice": x.ID.String()}, func(tx pgx.Tx, c personChat) error {
 		x, err := s.customerInvoiceTx(ctx, tx, c, person, x.ID.String())
 		if err != nil {
@@ -194,11 +213,15 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(ctx, tx, x)
 		out.Longer = s.transferLonger(ctx, c.Business, x.Connection)
+		if invoiceWalletPayable(x) {
+			key = youInvoiceKey(c.Business, x.ID, x.DueKobo)
+		}
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = s.youPaysOffer(ctx, person, []string{key})[0]
 	writeJSON(w, http.StatusOK, out)
 }

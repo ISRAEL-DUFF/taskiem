@@ -18,14 +18,14 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import '../api/api.g.dart' show Payment;
 import 'book_sheet.dart' show lagosTime, whenLabel;
 import 'menu_card.dart' show catalogueOf;
 import 'pay_many.dart' show payAllRiders, peopleWords;
-import 'pay_sheet.dart' show PaySheet, paymentSentWords, riderPayAction;
+import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, riderPayAction;
 import 'saved_fill.dart' show SavedButton, bankCodeIn, pickSavedAccount, pickSavedPhone;
 import 'stock_page.dart' show feeInput, feeKobo;
 import 'words.dart' show CardTone, naira;
@@ -377,7 +377,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: '$free', style: tkFigure(context, size: 40)),
+                      TextSpan(text: '$free', style: tkFigure(context, size: 30)),
                       TextSpan(text: ' free${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
@@ -507,9 +507,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
   /// payouts, for a delivery unless changed.
   Future<void> _pay(Map<String, dynamic> r) async {
     final name = _str(r['name']);
-    final paid = await showTkSheet<Payment>(
-      context,
-      (_) => PaySheet(auth: _auth, action: riderPayAction(name), riderId: _str(r['id']), initial: const {'for': 'a delivery'}, from: 'tools'),
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: _auth, action: riderPayAction(name), riderId: _str(r['id']), from: 'tools'),
     );
     if (paid != null && mounted) showTkToast(context, '${paymentSentWords(paid)}: ${naira(paid.amountKobo)} to $name');
   }
@@ -806,7 +804,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                 if (p != null) ...[
                   TkEyebrow('Due to riders now', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
                   const SizedBox(height: 6),
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 40))),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                   Text(
                     [
                       '$deliveries ${deliveries == 1 ? 'delivery' : 'deliveries'}',
@@ -871,7 +869,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                       if (_int(l['owed_kobo']) > 0) 'less ${naira(_int(l['owed_kobo']))} cash',
                       bank ? _str(l['bank']) : 'no bank account',
                     ].join(' · '),
-                    amount: naira(_int(l['net_kobo'])),
+                    amountKobo: _int(l['net_kobo']),
                     status: bank ? null : 'Add bank',
                     statusAccent: (fill: look.orange, ink: look.orangeInk),
                     onTap: () => _bank(l),
@@ -888,7 +886,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                 TkListRow(
                   title: _str(x['rider']),
                   sub: payoutSub(x),
-                  amount: naira(_int(x['amount_kobo'])),
+                  amountKobo: _int(x['amount_kobo']),
                   status: payoutStatus(_str(x['status'])).label,
                   statusAccent: tone(payoutStatus(_str(x['status'])).tone),
                   semanticsLabel: x['status'] == 'pending' ? 'Mark not paid for ${x['rider']}' : null,

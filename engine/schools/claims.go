@@ -531,6 +531,13 @@ func (s *Schools) DecidePlan(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 	if tag.RowsAffected() == 0 {
 		return PlanRequest{}, refused("the plan request was decided already")
 	}
+	// An approved plan may clear the student: a result held for their
+	// fees goes now (R7).
+	if status == "approved" {
+		if err := s.releaseAfter(ctx, tx, tenant, p.StudentID, by); err != nil {
+			return PlanRequest{}, err
+		}
+	}
 	return s.Plan(ctx, tx, tenant, id)
 }
 

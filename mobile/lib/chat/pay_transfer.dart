@@ -51,7 +51,12 @@ class TransferNow {
     this.next = '',
     this.paidAt,
     this.longer = false,
+    this.wallet = false,
   });
+
+  /// The person's own wallet can pay it (a customer's invoice:
+  /// `pay_from_wallet`): Pay from my wallet beside the number.
+  final bool wallet;
 
   /// none (nothing asked yet), asking, open, part, paid, expired or failed.
   final String state;
@@ -114,6 +119,7 @@ class TransferNow {
       expiresAt: c.expiresAt,
       paidAt: c.state == 'paid' ? c.paidAt : null,
       longer: c.longer ?? false,
+      wallet: c.payFromWallet == true && c.state != 'paid',
     );
   }
 
@@ -134,6 +140,7 @@ class TransferNow {
     next: next,
     paidAt: paidAt ?? when,
     longer: longer,
+    wallet: false,
   );
 }
 
@@ -169,7 +176,11 @@ String clockLeft(Duration left) {
 /// The transfer card: what it shows in each state, and its buttons. Drawn
 /// on a card (the chat's, or the sheet's).
 class TransferCard extends StatelessWidget {
-  const TransferCard({super.key, required this.s, required this.now, required this.number, this.busy = false, this.onAgain, this.onLonger, this.onNext, this.others = const []});
+  const TransferCard({super.key, required this.s, required this.now, required this.number, this.busy = false, this.onAgain, this.onLonger, this.onNext, this.others = const [], this.onWallet});
+
+  /// Pay from my wallet, beside the number (shown while something is due
+  /// and the server offers it).
+  final VoidCallback? onWallet;
 
   final TransferNow s;
   final DateTime now;
@@ -225,7 +236,7 @@ class TransferCard extends StatelessWidget {
           Semantics(
             label: 'Send exactly ${naira(s.amountKobo)}',
             excludeSemantics: true,
-            child: Text(naira(s.amountKobo), style: tkDisplay(size: 30, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
+            child: Text(naira(s.amountKobo), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
           ),
           const SizedBox(height: 6),
           _Account(s: s),
@@ -312,6 +323,10 @@ class TransferCard extends StatelessWidget {
           ],
         ],
       },
+      // From the person's own wallet, beside the number: while something
+      // is due on it.
+      if (onWallet != null && s.wallet && state != 'paid' && state != 'asking' && state != 'none')
+        CardActionRows(children: [CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(s.leftKobo)} from my wallet', busy: busy, onTap: onWallet)]),
     ];
     return Semantics(
       container: true,
@@ -411,7 +426,7 @@ class _Account extends StatelessWidget {
       if (s.name.isNotEmpty) row('Account name', s.name, s.name, 'account name'),
     ];
     return Container(
-      decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -493,7 +508,10 @@ Duration? pollEvery(String state) => switch (state) {
 /// The transfer card, kept up to date: asks for a number when [ask] (Pay
 /// by transfer), else reads the one there is (the card in the chat).
 class TransferLive extends StatefulWidget {
-  const TransferLive({super.key, required this.source, this.ask = false, this.now = DateTime.now, this.sound = true, this.onNext, this.others = const []});
+  const TransferLive({super.key, required this.source, this.ask = false, this.now = DateTime.now, this.sound = true, this.onNext, this.others = const [], this.onWallet});
+
+  /// Pay from my wallet, with what is due as the card shows it.
+  final void Function(TransferNow s)? onWallet;
   final TransferSource source;
   final bool ask;
   final DateTime Function() now;
@@ -553,10 +571,10 @@ class _TransferLiveState extends State<TransferLive> {
       _take(s);
     } on ApiError catch (e) {
       if (!mounted) return;
-      _s = TransferNow(state: 'failed', problem: e.message);
+      _s = TransferNow(state: 'failed', problem: e.message, leftKobo: _s.leftKobo, wallet: _s.wallet);
     } on Object catch (e) {
       if (!mounted) return;
-      _s = TransferNow(state: 'failed', problem: errorWords(e));
+      _s = TransferNow(state: 'failed', problem: errorWords(e), leftKobo: _s.leftKobo, wallet: _s.wallet);
     }
     setState(() => _busy = false);
     _schedule();
@@ -611,6 +629,7 @@ class _TransferLiveState extends State<TransferLive> {
       onLonger: state == 'open' && s.longer ? () => _ask(longer: true) : null,
       onNext: state == 'paid' && s.next.isNotEmpty && widget.onNext != null ? () => widget.onNext!(s.next) : null,
       others: state == 'failed' ? widget.others : const [],
+      onWallet: widget.onWallet == null ? null : () => widget.onWallet!(s),
     );
   }
 }
@@ -624,6 +643,7 @@ Future<void> showTransferSheet(
   bool sound = true,
   void Function(String next)? onNext,
   List<(String, VoidCallback)> others = const [],
+  void Function(TransferNow s)? onWallet,
 }) => showTkSheet<void>(context, (sheet) {
   final look = TkLook.of(sheet);
   return TkAppLook(
@@ -658,6 +678,13 @@ Future<void> showTransferSheet(
                     },
                   ),
               ],
+              // The sheet closes first: the wallet's own page opens.
+              onWallet: onWallet == null
+                  ? null
+                  : (s) {
+                      Navigator.of(sheet).pop();
+                      onWallet(s);
+                    },
             ),
           ),
         ],
@@ -672,6 +699,9 @@ Future<void> showTransferSheet(
 ({String title, String sub, String icon, Color Function(TkLook) square}) payWayWords(String way, {bool customer = false}) => switch (way) {
   'transfer' => (title: 'Pay by transfer', sub: customer ? 'An account number for this invoice' : 'An account number for this bill', icon: 'b-bank', square: (l) => l.teal),
   'taskiem' => (title: 'Pay from Taskiem', sub: 'From your wallet, once approved', icon: 'b-send', square: (l) => l.violet),
+  // A person's own wallet (personal-money.md §10.1).
+  'wallet' => (title: 'Pay from my wallet', sub: 'Your Taskiem wallet, confirmed with your PIN', icon: 'b-money-out', square: (l) => l.lime),
+  'page' => (title: 'Pay on the pay page', sub: 'By transfer or card, on its own page', icon: 'b-card', square: (l) => l.orange),
   _ => (title: customer ? 'Pay on the invoice’s page' : 'Pay on their checkout', sub: 'By card, on their own page', icon: 'b-card', square: (l) => l.orange),
 };
 
@@ -804,6 +834,7 @@ Future<void> payMyInvoice(
   int? dueKobo,
   DateTime Function() now = DateTime.now,
   bool sound = true,
+  void Function(TransferNow s)? onWallet,
 }) async {
   final page = url ?? '';
   final ways = orderWays(['transfer', if (page.isNotEmpty) 'checkout'], prefs?.payWays[seller]);
@@ -819,5 +850,6 @@ Future<void> payMyInvoice(
     now: now,
     sound: sound,
     others: [if (page.isNotEmpty) ('Pay on the invoice’s page', () => unawaited(open()))],
+    onWallet: onWallet,
   );
 }

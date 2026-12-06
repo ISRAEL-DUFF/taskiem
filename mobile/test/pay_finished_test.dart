@@ -195,17 +195,17 @@ void main() {
     );
     await settle(t);
     // What people are paid from, and Add money: the wallet's own number.
-    expect(find.text('Balance ₦100,000'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Balance ₦100,000, in ')), findsOneWidget);
     await t.tap(find.text('Add money'));
     await settle(t);
     expect(find.text('1100110011'), findsOneWidget);
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     await t.enterText(boxes.at(1), '45k');
-    await t.ensureVisible(find.text('a delivery'));
-    await t.tap(find.text('a delivery'));
+    await t.ensureVisible(find.text('Delivery'));
+    await t.tap(find.text('Delivery'));
     await settle(t);
     await looks(t, 'pay-balance');
-    await t.tap(find.text('Next'));
+    await t.tap(find.text('Continue'));
     await settle(t);
 
     // Before paying: the fee, and the balance after with it.
@@ -262,7 +262,7 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.text('Send them the receipt'), findsOneWidget);
+    expect(find.text('Share receipt'), findsOneWidget);
     await looks(t, 'pay-receipt');
     await t.tap(find.text('Put it in the chat'));
     await settle(t);
@@ -317,6 +317,9 @@ void main() {
 
   testWidgets('a batch’s foot: the fees, and by how much the balance is short', (t) async {
     phone(t);
+    final was = passkeys;
+    passkeys = FakePasskeys();
+    addTearDown(() => passkeys = was);
     final api = _Api();
     final rows = [payment('b1', kobo: 1000000), payment('b2', kobo: 2000000)];
     final b = {
@@ -365,7 +368,7 @@ void main() {
     // What is owed, exactly: its kobo kept.
     expect(find.text('5000.50'), findsOneWidget);
     expect(find.text('Their account number'), findsOneWidget);
-    await t.tap(find.text('Next'));
+    await t.tap(find.text('Continue'));
     await settle(t);
     // The order goes with it: the server holds the payment to it.
     final body = api.sent('POST', '/v1/payments').single;

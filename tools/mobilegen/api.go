@@ -193,6 +193,12 @@ func (g *apiGen) method(o operation) (string, error) {
 	sort.Strings(codes)
 	ret := "void"
 	conv := ""
+	empty := false // a success with no body (204) as well: the answer may be null
+	for _, c := range codes {
+		if g.response(resps[c]) == nil {
+			empty = true
+		}
+	}
 	for _, c := range codes {
 		if s := g.response(resps[c]); s != nil {
 			t, err := g.typeOf(s, upperFirst(o.id)+"Response", true)
@@ -200,6 +206,9 @@ func (g *apiGen) method(o operation) (string, error) {
 				return "", err
 			}
 			ret, conv = t.dart, t.fromJSON("j")
+			if empty {
+				ret, conv = ret+"?", "j == null ? null : "+conv
+			}
 			break
 		}
 	}

@@ -507,3 +507,65 @@ export function NotifyBanner() {
     </div>
   );
 }
+
+/**
+ * The Taskiem chat's own live stream, alone: You's Taskiem chat
+ * (personal-money.md §5) hears only its `taskiem` events, at the address
+ * given (GET /v1/me/taskiem-chat/stream). Nothing else of a business's
+ * chats is heard here.
+ */
+export function TaskiemLiveProvider({ url, children }: { url: string; children: ReactNode }) {
+  const [connected, setConnected] = useState(false);
+  const subs = useRef(new Set<(e: LiveEvent) => void>());
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    let es: EventSource | undefined;
+    let retry: number | undefined;
+    let watch: number | undefined;
+    let heard = Date.now();
+    let stopped = false;
+    const close = () => {
+      window.clearInterval(watch);
+      es?.close();
+      es = undefined;
+      setConnected(false);
+    };
+    const open = () => {
+      heard = Date.now();
+      es = new EventSource(url);
+      watch = window.setInterval(() => {
+        if (Date.now() - heard > timing().stallMs) {
+          close();
+          if (!stopped) open();
+        }
+      }, timing().checkMs);
+      es.addEventListener("ready", () => ((heard = Date.now()), setConnected(true)));
+      es.addEventListener("ping", () => (heard = Date.now()));
+      es.addEventListener("taskiem", (ev) => {
+        heard = Date.now();
+        const { messages } = JSON.parse((ev as MessageEvent<string>).data) as { messages: TaskiemMessage[] };
+        subs.current.forEach((fn) => fn({ type: "taskiem", messages }));
+      });
+      es.onerror = () => {
+        setConnected(false);
+        if (es?.readyState === EventSource.CLOSED && !stopped) {
+          es.close();
+          window.clearInterval(watch);
+          retry = window.setTimeout(open, timing().retryMs);
+        }
+      };
+    };
+    open();
+    return () => {
+      stopped = true;
+      close();
+      window.clearTimeout(retry);
+    };
+  }, [url]);
+  const subscribe = useCallback((fn: (e: LiveEvent) => void) => {
+    subs.current.add(fn);
+    return () => void subs.current.delete(fn);
+  }, []);
+  const value = useMemo<ChatLive>(() => ({ ...NONE, connected, subscribe }), [connected, subscribe]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

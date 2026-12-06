@@ -102,6 +102,13 @@ describe("the Pay sheet as a message fills it", () => {
     expect(f.expectName).toBe("Chidi Okeke");
     expect(payAmountKobo(f.initial.amount ?? "")).toBe(4_500_000);
   });
+  it("fills what it is for when the message names one of the choices", () => {
+    const f = messageFill(reading({ bank_name: "Guaranty Trust Bank", amount_kobo: 4_500_000, name: "chidi okeke", purpose: "stock", pay_for: "stock bought" }));
+    expect(f.initial).toEqual({ number: "0123456789", bank: "Guaranty Trust Bank", amount: "45,000", for: "stock bought" });
+    expect(messageFill(reading({ payee: "chidi", pay_for: "wages" })).initial).toEqual({ who: "@chidi", for: "wages" });
+    // A choice the sheet does not offer is left for the person.
+    expect(messageFill(reading({ pay_for: "school fees" })).initial.for).toBeUndefined();
+  });
   it("pays the saved account by its @name when there is one", () => {
     const f = messageFill(reading({ payee: "chidi", bank_name: "GTBank" }));
     expect(f.way).toBe("person");

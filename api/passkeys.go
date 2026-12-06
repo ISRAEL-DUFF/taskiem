@@ -638,6 +638,11 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		f.TOTP = s.totpEnrolled(ctx, tx, user)
+		// The person's own row in a money space too, which has no members
+		// (money_space.go).
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.person_scope', $1, true)`, user.String()); err != nil {
+			return err
+		}
 		return tx.QueryRow(ctx, `SELECT password_hash, email_verified_at IS NOT NULL FROM users WHERE id = $1`, user).Scan(&hash, &f.EmailVerified)
 	})
 	if hash == nil {

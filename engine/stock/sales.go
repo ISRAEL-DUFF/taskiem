@@ -126,7 +126,12 @@ func (in *SaleIn) check() error {
 		if each[l.ItemID] += l.Quantity; each[l.ItemID] > MaxDelta {
 			return fmt.Errorf("%w: at most %d of an item in a sale", ErrSaleInvalid, MaxDelta)
 		}
-		l.LineKobo = l.PriceKobo * l.Quantity
+		// A line's money as given stands when its price for one is that
+		// money to the nearest kobo ("3 bread" for ₦1,000, ₦333.33 each);
+		// else it is the price times how many.
+		if d := l.LineKobo - l.PriceKobo*l.Quantity; l.LineKobo <= 0 || d >= l.Quantity || -d >= l.Quantity {
+			l.LineKobo = l.PriceKobo * l.Quantity
+		}
 		total += l.LineKobo
 	}
 	if in.AmountKobo == nil {

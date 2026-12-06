@@ -26,6 +26,7 @@ import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkSection;
 import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import 'linkify.dart' show findLinks;
+import 'payments_page.dart' show openPayment;
 import 'words.dart' show clock;
 
 final _connectPath = RegExp(r'^/c/([A-Za-z0-9_-]{32})$');
@@ -39,9 +40,17 @@ String? connectToken(Uri u) => _web(u) ? _connectPath.firstMatch(u.path)?.group(
 /// A workflow's canvas (`/workflows/<id>`), as "Saved … as a draft at" says.
 bool isCanvas(Uri u) => _web(u) && _canvasPath.hasMatch(u.path);
 
-/// What the app opens from Taskiem's words (§3.5): a connect link, or a
-/// workflow's canvas. Other addresses stay words, as the web shows them.
-bool opensFromTaskiem(Uri u) => connectToken(u) != null || isCanvas(u);
+/// A payment Taskiem prepared (`/payments/<id>`), as "Tap to check it and
+/// pay" says: its Confirm page here, with the PIN.
+final _paymentPath = RegExp(r'^/payments/([0-9a-fA-F-]{36})/?$');
+
+/// The payment a link is to, or null.
+String? paymentId(Uri u) => _web(u) ? _paymentPath.firstMatch(u.path)?.group(1) : null;
+
+/// What the app opens from Taskiem's words (§3.5): a connect link, a
+/// workflow's canvas, or a payment it prepared ("Tap to check it and pay").
+/// Other addresses stay words.
+bool opensFromTaskiem(Uri u) => connectToken(u) != null || isCanvas(u) || paymentId(u) != null;
 
 /// The web addresses in [text], by the rule every chat shares
 /// (linkify.dart; chat-previews-and-editing.md §2.2): a full stop, comma or
@@ -118,6 +127,17 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
     if (context.mounted) showTkToast(context, words, error: true);
   }
 
+  // A payment Taskiem prepared from the chat's words ("send 200 to
+  // @israel"): its Confirm page here, paid with the PIN on its sheet, not
+  // the browser's passkey (the founder, 2 December 2026).
+  final pay = paymentId(u);
+  if (pay != null) {
+    // Paid here, never in the browser: one that cannot be read says why
+    // (the founder, 4 December 2026).
+    final paid = await openPayment(context, auth, pay);
+    if (paid != null) onDone?.call();
+    return;
+  }
   final token = connectToken(u);
   if (token == null) {
     if (!await openInBrowser(u)) say('That page could not be opened.');

@@ -179,7 +179,7 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
                     Expanded(
                       child: Text('Total', style: tkText(size: 15, color: t.text)),
                     ),
-                    Text(naira(sale.total), style: tkText(size: 22, weight: 800, color: t.text)),
+                    Text(naira(sale.total), style: tkText(size: 22, weight: 700, color: t.text)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -605,7 +605,7 @@ class _HandoverSheetState extends State<HandoverSheet> with CloseSoon {
                       children: [
                         Text('SOLD TODAY', style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark)),
                         const SizedBox(height: 4),
-                        Text(naira(_int(sales['total_kobo']) ?? 0), style: tkText(size: 32, weight: 800, letterSpacing: -0.64, color: t.tkOnPine)),
+                        Text(naira(_int(sales['total_kobo']) ?? 0), style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
                         const SizedBox(height: 4),
                         Text(
                           '${_int(sales['count']) == 1 ? '1 sale' : '${_int(sales['count']) ?? 0} sales'}'
