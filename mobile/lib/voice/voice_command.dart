@@ -269,7 +269,13 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   }
 
   Future<void> _changeWords() async {
-    final words = await showTkSheet<String>(context, (_) => VoiceWordsSheet(words: _c.words));
+    // One of several things said (§27): only this one is read again; the
+    // others keep what they came to, so nothing is recorded twice.
+    final several = ((_c.j['parts'] as num?) ?? 1) > 1;
+    final words = await showTkSheet<String>(
+      context,
+      (_) => VoiceWordsSheet(words: _c.words, crumb: several ? 'Only this one is read again; the others stay as they are' : 'Read again as you put them'),
+    );
     if (words != null && mounted) await _post('text', {'words': words});
   }
 
@@ -338,7 +344,11 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       if (see != null && open != null) ...[const SizedBox(height: 20), TkCta(label: voiceSeeWords(a.see), onTap: () => open(see))],
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-        child: Text('Only shown: nothing is recorded when you ask.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+        child: Text(
+          'Only shown: nothing is recorded when you ask.',
+          textAlign: TextAlign.center,
+          style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+        ),
       ),
     ];
   }
@@ -420,23 +430,31 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final madePath = voiceMadePath(madeKind, madeId);
     final crumb = [whenWords(c.saidAt, widget.now()), if (c.byName.isNotEmpty) c.byName, if (c.seconds > 0) '0:${c.seconds.toString().padLeft(2, '0')}'].join(' · ');
 
+    // Someone else's (D11): seen and played, sorted only by who said it or
+    // who manages the business.
+    final sorts = c.canSort;
     // The one thing to do next, and the others in words.
-    final (String, VoidCallback)? cta = switch (c.state) {
-      'held' => ('Send', () => unawaited(_post('send'))),
-      'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
-      _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
-      _ => null,
-    };
+    final (String, VoidCallback)? cta = !sorts
+        ? null
+        : switch (c.state) {
+            'held' => ('Send', () => unawaited(_post('send'))),
+            'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
+            _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
+            _ => null,
+          };
     final words = <TkTextButton>[
-      if (c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
-      if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
-      if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
-      if (c.state == 'answered') TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
-      if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
-      if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
-      if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
+      if (sorts) ...[
+        if (c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
+        if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
+        if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
+        if (c.state == 'answered') TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
+        if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
+        if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
+        if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
+      ],
     ];
     final note = switch (c.state) {
+      _ when !sorts => '${c.byName.isEmpty ? 'Someone else' : c.byName} said it: only they, or who manages the business, can change or undo it.',
       'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
       'ready_to_pay' => 'Paying asks for your PIN.',
@@ -459,7 +477,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text('The recording is no longer kept.', style: tkText(size: 14, color: t.muted)),
           ),
-        if (c.answerable)
+        if (sorts && c.answerable)
           ..._asking(c)
         else ...[
           const SizedBox(height: 18),
@@ -561,7 +579,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                 ),
             ],
           ),
-        if (c.state == 'note' || c.state == 'nothing')
+        if (sorts && (c.state == 'note' || c.state == 'nothing'))
           TkSection(
             title: 'Do something with it',
             inset: 56,
@@ -586,7 +604,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                 ),
             ],
           ),
-        if (c.hasRecording)
+        if (sorts && c.hasRecording)
           TkSection(
             inset: 56,
             children: [TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording)],

@@ -38,6 +38,10 @@ class VoiceCommand {
   String get byName => (j['by'] as Map?)?['name'] as String? ?? '';
   int get seconds => (j['seconds'] as num?)?.toInt() ?? 0;
   bool get canUndo => j['can_undo'] == true;
+
+  /// This person may answer, send, keep, change or undo it (D11): their
+  /// own, or anyone's for who manages the business. Others see and play.
+  bool get canSort => j['can_sort'] != false;
   bool get hasRecording => j['has_recording'] == true;
 
   /// Being read still: the line under the microphone counts these.

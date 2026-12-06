@@ -172,6 +172,12 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 icon: 'b-person',
                 onTap: () => unawaited(tkPush<void>(context, VoiceNamesPage(auth: widget.auth))),
               ),
+              TkListRow(
+                title: 'Languages',
+                sub: 'What I hear and answer in, and voice notes on WhatsApp',
+                icon: 'b-globe',
+                onTap: () => unawaited(tkPush<void>(context, VoiceLanguagesPage(auth: widget.auth))),
+              ),
             ],
           ),
           TkSection(
@@ -305,7 +311,10 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
   @override
   Widget build(BuildContext context) {
     final n = _n;
-    List<String> list(String k) => [for (final x in (n?[k] as List? ?? const [])) if (x is String) x];
+    List<String> list(String k) => [
+      for (final x in (n?[k] as List? ?? const []))
+        if (x is String) x,
+    ];
     final products = list('products');
     final people = list('people');
     return TkPageScreen(
@@ -316,41 +325,162 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
         if (_error != null) TkSection(empty: _error!, children: const []),
         if (n == null && _error == null) const TkSection(empty: 'Loading…', children: []),
         if (n != null) ...[
-          TkSection(
-            title: 'Your products · ${_int(n['products_count'])}',
-            empty: 'No products yet',
-            children: [if (products.isNotEmpty) _names(products, _int(n['products_count']))],
-          ),
-          TkSection(
-            title: 'Staff and riders, first names only · ${_int(n['people_count'])}',
-            empty: 'Nobody yet',
-            children: [if (people.isNotEmpty) _names(people, _int(n['people_count']))],
-          ),
+          TkSection(title: 'Your products · ${_int(n['products_count'])}', empty: 'No products yet', children: [if (products.isNotEmpty) _names(products, _int(n['products_count']))]),
+          TkSection(title: 'Staff and riders, first names only · ${_int(n['people_count'])}', empty: 'Nobody yet', children: [if (people.isNotEmpty) _names(people, _int(n['people_count']))]),
           const TkSection(
             title: 'Never sent',
             inset: 56,
             children: [
-              TkListRow(
-                title: 'Customers’ and suppliers’ names',
-                sub: 'Matched here, after the words come back, one letter off as when you type',
-                subLines: 2,
-                icon: 'b-lock',
-                chevron: false,
-              ),
+              TkListRow(title: 'Customers’ and suppliers’ names', sub: 'Matched here, after the words come back, one letter off as when you type', subLines: 2, icon: 'b-lock', chevron: false),
             ],
           ),
           const TkSection(
             title: 'Numbers',
             inset: 56,
             children: [
-              TkListRow(
-                title: 'Said as you say them',
-                sub: '“forty-five thousand”, “five k”, “one point two million”, “double five”',
-                subLines: 2,
-                icon: 'b-hash',
-                chevron: false,
-              ),
+              TkListRow(title: 'Said as you say them', sub: '“forty-five thousand”, “five k”, “one point two million”, “double five”', subLines: 2, icon: 'b-hash', chevron: false),
               TkListRow(title: 'Account numbers are never guessed', sub: 'Nine or eleven digits heard: I ask', icon: 'b-gauge', chevron: false),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The languages Taskiem knows, in the words a person says them.
+const voiceLanguageNames = {'en': 'English', 'pcm': 'Pidgin', 'yo': 'Yoruba', 'ha': 'Hausa', 'ig': 'Igbo'};
+
+/// Settings › Voice › Hearing › Languages (docs/spec/voice.md §15, V3):
+/// each language on or off with its state (ready, or beta while native
+/// speakers check it), the one Taskiem answers in, and voice notes on
+/// WhatsApp. The owner changes them; anyone else is told so.
+class VoiceLanguagesPage extends StatefulWidget {
+  const VoiceLanguagesPage({super.key, required this.auth});
+  final Auth auth;
+
+  @override
+  State<VoiceLanguagesPage> createState() => _VoiceLanguagesPageState();
+}
+
+class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
+  Map<String, dynamic>? _l;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.auth.transport.send('GET', '/v1/languages');
+      if (mounted && res is Map) setState(() => _l = res.cast<String, dynamic>());
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = errorWords(e));
+    }
+  }
+
+  List<String> _tags(String k) => [
+    for (final x in (_l?[k] as List? ?? const []))
+      if (x is String) x,
+  ];
+
+  Future<void> _save(Map<String, dynamic> change) async {
+    final l = _l;
+    if (l == null || _busy) return;
+    final next = {'languages': _tags('languages'), 'default_language': l['default_language'], 'voice_notes': l['voice_notes'] == true, ...change};
+    setState(() => _busy = true);
+    try {
+      final res = await widget.auth.transport.send('PUT', '/v1/languages', body: next);
+      if (mounted && res is Map) setState(() => _l = res.cast<String, dynamic>());
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _answerIn() async {
+    final on = _tags('on');
+    final pick = await pickOneOf(
+      context,
+      title: 'I answer in',
+      value: '${_l?['default_language']}',
+      note: 'Each person can still choose their own in their chat.',
+      choices: [for (final t in on) (t, voiceLanguageNames[t] ?? t, '')],
+    );
+    if (pick != null) await _save({'default_language': pick});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _l;
+    final operator = _tags('operator');
+    final mine = _tags('languages');
+    final reviewed = {
+      for (final p in (l?['catalogues'] as List? ?? const []))
+        if (p is Map && p['reviewed'] == true) p['language'],
+    };
+    final edit = !_busy;
+    String state(String t) => t == 'en' || reviewed.contains(t) ? 'Ready' : 'Beta: more waits for you to check';
+    return TkPageScreen(
+      title: 'Languages',
+      backLabel: 'Back to voice',
+      description: 'The languages I hear and answer in. In a language still in beta, more of what you say waits for you to check.',
+      children: [
+        if (_error != null) TkSection(empty: _error!, children: const []),
+        if (l == null && _error == null) const TkSection(empty: 'Loading…', children: []),
+        if (l != null) ...[
+          TkSection(
+            title: 'Languages',
+            inset: 56,
+            children: [
+              for (final e in voiceLanguageNames.entries)
+                TkListRow(
+                  title: e.value,
+                  sub: e.key == 'en' || operator.contains(e.key) ? '${state(e.key)} · Always on' : state(e.key),
+                  icon: 'b-globe',
+                  chevron: false,
+                  trailing: e.key == 'en' || operator.contains(e.key)
+                      ? null
+                      : TkSwitch(
+                          label: e.value,
+                          on: mine.contains(e.key),
+                          onChanged: edit
+                              ? (v) => unawaited(
+                                  _save({
+                                    'languages': v
+                                        ? [...mine, e.key]
+                                        : [
+                                            for (final t in mine)
+                                              if (t != e.key) t,
+                                          ],
+                                    if (!v && l['default_language'] == e.key) 'default_language': 'en',
+                                  }),
+                                )
+                              : null,
+                        ),
+                ),
+            ],
+          ),
+          TkSection(
+            inset: 56,
+            children: [
+              TkListRow(title: 'I answer in', sub: voiceLanguageNames[l['default_language']] ?? '${l['default_language']}', icon: 'b-chat', onTap: edit ? () => unawaited(_answerIn()) : null),
+              TkListRow(
+                title: 'Voice notes on WhatsApp',
+                sub: l['voice_available'] == true ? 'Read as you say them' : 'Not offered here yet',
+                icon: 'b-mic',
+                chevron: false,
+                trailing: TkSwitch(
+                  label: 'Voice notes on WhatsApp',
+                  on: l['voice_notes'] == true,
+                  onChanged: edit && l['voice_available'] == true ? (v) => unawaited(_save({'voice_notes': v})) : null,
+                ),
+              ),
             ],
           ),
         ],

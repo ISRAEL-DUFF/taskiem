@@ -46,6 +46,7 @@ const PAGES = [
   "/settings/notifications",
   "/settings/voice",
   "/settings/voice/names",
+  "/settings/voice/languages",
   "/voice",
   "/settings/payments",
   "/settings/saved",

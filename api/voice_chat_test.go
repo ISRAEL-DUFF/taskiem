@@ -172,6 +172,27 @@ func TestVoiceOnWhatsApp(t *testing.T) {
 		t.Fatalf("note: %+v", got)
 	}
 
+	// Several things in one voice note (§27, V3): one reply, a line each,
+	// each one's Undo in its list; one that asks is asked after, alone.
+	before := len(w.graph.Sent(num))
+	w.send(t, num, whatsapptest.Audio(media(9, "spent 3k on water, and spent 2,500,000 on a new oven, and spent 1k on soap"), "audio/ogg; codecs=opus", true))
+	all := next(before)
+	if !strings.Contains(all.Text, "3 things in your voice note") || !strings.Contains(all.Text, "1. ") || !strings.Contains(all.Text, "3. ") ||
+		!strings.Contains(all.Text, "asked below") || len(all.List) != 2 || all.List[0].Title != "Undo 1" || all.List[1].Title != "Undo 3" {
+		t.Fatalf("one reply: %+v", all)
+	}
+	askedOne := next(before + 1)
+	if !strings.HasPrefix(strings.TrimPrefix(askedOne.Text, "[Ada's Kitchen] "), "2 of 3: ") || !strings.Contains(askedOne.Text, "is that right?") {
+		t.Fatalf("its question: %+v", askedOne)
+	}
+	if out := w.send(t, num, whatsapptest.ListReply(all.List[0].ID, all.List[0].Title)); len(out) != 1 || !strings.Contains(out[0].Text, "1 of 3") {
+		t.Fatalf("undo one: %+v", out)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if extra := w.graph.Sent(num); len(extra) != before+3 {
+		t.Fatalf("one message each, no more: %+v", extra[before:])
+	}
+
 	// Another's button does nothing for them.
 	bob := w.member(t, owner, "bob@wavoice.test", "viewer")
 	const bobNum = "+2348010000078"

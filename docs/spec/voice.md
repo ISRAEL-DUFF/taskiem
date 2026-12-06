@@ -1344,9 +1344,45 @@ buddy's words: what it hears better, and more of what is said is done.
     hundred on diesel") is read as the engine reads a bare typed one: it
     waits for a tap, as now.
   - Change the words on one thing reads that one again, not the whole
-    recording.
-  - On WhatsApp each thing is its own message, *1 of 2: …*, not one reply
-    listing them all.
-  - Hearing has no Languages row yet (Languages stays in its own
-    settings).
+    recording (kept in V3, below).
   - Yoruba, Hausa and Igbo numbers wait for native speakers (§15).
+
+**V3, as built (6 December 2026).**
+
+- **Staff in the app (D11).** Everyone sees their own commands; those
+  who may check the records (`audit.read`) or manage the business
+  (`member.manage`) see everyone's and play them. Only **who said it, or
+  who manages the business**, answers, sends, keeps, changes, makes
+  something of or undoes one: anyone else gets 403 (`voiceSortable`,
+  `voiceMakeFromNote`), and each command says so as `can_sort`. Undo also
+  needs the right to make that kind of record: a sale or stock change
+  `table.edit`, money, a debt, a payment received or an invoice
+  `invoice.manage`, so a cashier undoes their sale but not money spent;
+  `can_undo` is false otherwise. Deleting a note or a recording stays
+  with who said it or who manages the business (404 to others, as
+  before). On the phone and the web someone else's command shows its
+  words, what it came to and its recording, with "Bola said it: only they,
+  or who manages the business, can change or undo it." in place of its
+  buttons; Send the messages lists only the ones the person may send.
+- **One WhatsApp reply for several things** (`voiceTellParts`). The
+  things in one voice note are read in order without a message each;
+  then one message lists them, *3 things in your voice note:* and a line
+  each, numbered as said, with a list (*Undo or send*) holding each one's
+  *Undo 1*, *Send 2*, *Don't send 2* or *Nothing to do 3* (ten rows at
+  most; the rest are undone in Voice). A thing that asks something says
+  *asked below* and is asked after, in its own message (*2 of 3: …*), so a
+  reply quoting it answers it. A tap answers with that thing's own line,
+  as before. A part read again later (answered, changed) is told alone.
+- **Change the words on one thing** reads that one again, as typed, not
+  the whole recording: the others may already be recorded, and reading
+  them again would record them twice. The sheet says so: *Only this one
+  is read again; the others stay as they are.*
+- **Settings › Voice › Hearing › Languages** (phone and web, owner):
+  each language with its state (*Ready* when its words are checked,
+  *Beta: more waits for you to check* until then), English and the
+  operator's always on, the others switched on or off; *I answer in*, the
+  business's language (each person can still choose their own in their
+  chat); and *Voice notes on WhatsApp*, offered where a speech service
+  is set up. It is `GET`/`PUT /v1/languages`.
+- **Not done yet:** Yoruba, Hausa and Igbo numbers wait for native
+  speakers (§15).

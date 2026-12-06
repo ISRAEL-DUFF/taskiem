@@ -57714,7 +57714,7 @@ components:
     VoiceCommand:
       type: object
       description: A voice command (docs/spec/voice.md §6, §20).
-      required: [id, said_at, state, words, line, reason, where, seconds, by, can_undo, has_recording, twice, twice_seen]
+      required: [id, said_at, state, words, line, reason, where, seconds, by, can_undo, can_sort, has_recording, twice, twice_seen]
       properties:
         id:
           type: string
@@ -57753,7 +57753,10 @@ components:
               type: string
         can_undo:
           type: boolean
-          description: What it recorded can still be undone (POST …/undo).
+          description: What it recorded can still be undone (POST …/undo), by this person.
+        can_sort:
+          type: boolean
+          description: "This person may answer, send, keep, change or undo it: their own command, or anyone's for those who manage the business. Those who may only check the records see it and play it."
         has_recording:
           type: boolean
         twice:

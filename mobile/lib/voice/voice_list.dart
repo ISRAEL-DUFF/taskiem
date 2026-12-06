@@ -131,12 +131,14 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final open = widget.onOpenPath;
     final madeId = c.j['made_id'] as String?;
     final answers = <(String, VoidCallback)>[
-      if (c.answerable)
-        for (final ch in c.choices) (ch.label, () => unawaited(_tap(c, 'answer', {'value': ch.value}))),
-      if (c.state == 'held') ('Send', () => unawaited(_tap(c, 'send'))),
-      if (c.state == 'held') ("Don't send", () => unawaited(_tap(c, 'dont-send'))),
-      if (c.state == 'ready_to_pay' && madeId != null && open != null) ('Pay', () => open('/payments/$madeId')),
-      if (c.answerable) ('Just keep it', () => unawaited(_tap(c, 'keep'))),
+      if (c.canSort) ...[
+        if (c.answerable)
+          for (final ch in c.choices) (ch.label, () => unawaited(_tap(c, 'answer', {'value': ch.value}))),
+        if (c.state == 'held') ('Send', () => unawaited(_tap(c, 'send'))),
+        if (c.state == 'held') ("Don't send", () => unawaited(_tap(c, 'dont-send'))),
+        if (c.state == 'ready_to_pay' && madeId != null && open != null) ('Pay', () => open('/payments/$madeId')),
+        if (c.answerable) ('Just keep it', () => unawaited(_tap(c, 'keep'))),
+      ],
     ];
     final asked = c.question.isNotEmpty ? c.question : (c.reason.isNotEmpty ? c.reason : voiceStateWords(c));
     return Column(
@@ -190,7 +192,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final rows = _tab == VoiceTab.phone ? phone : (_list ?? const <VoiceCommand>[]);
     final held = [
       for (final c in rows)
-        if (c.state == 'held') c,
+        if (c.state == 'held' && c.canSort) c,
     ];
     final sendOrPay = rows.any((c) => const {'held', 'ready_to_pay'}.contains(c.state));
     return TkPageScreen(

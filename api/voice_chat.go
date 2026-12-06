@@ -244,19 +244,37 @@ func (s *Server) voiceAsked(ctx context.Context, tenant, id uuid.UUID, msg strin
 	})
 }
 
+// voiceFromChat is the chat a command came from, and its business's name;
+// ok false when it came from none.
+func (s *Server) voiceFromChat(ctx context.Context, tenant, id uuid.UUID) (ch chatChannel, addr, tname string, ok bool) {
+	var channel, a, name *string
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT v.chat_channel, v.chat_addr, t.name FROM voice_commands v JOIN tenants t ON t.id = v.tenant_id WHERE v.tenant_id = $1 AND v.id = $2`,
+			tenant, id).Scan(&channel, &a, &name)
+	})
+	if err != nil || channel == nil || a == nil {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			s.Logger.Warn("voice: finding its chat", "err", err)
+		}
+		return nil, "", "", false
+	}
+	ch, err = s.chatChannelFor(ctx, *channel, tenant)
+	if err != nil {
+		s.Logger.Warn("voice: its chat", "err", err)
+		return nil, "", "", false
+	}
+	if name != nil {
+		tname = *name
+	}
+	return ch, *a, tname, true
+}
+
 // voiceTellChat says, in the chat a command came from, what it came to
 // once read (called as its reading ends).
 func (s *Server) voiceTellChat(ctx context.Context, tenant, id uuid.UUID) {
 	ctx = context.WithoutCancel(ctx)
-	var channel, addr, name *string
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT v.chat_channel, v.chat_addr, t.name FROM voice_commands v JOIN tenants t ON t.id = v.tenant_id WHERE v.tenant_id = $1 AND v.id = $2`,
-			tenant, id).Scan(&channel, &addr, &name)
-	})
-	if err != nil || channel == nil || addr == nil {
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			s.Logger.Warn("voice: finding its chat", "err", err)
-		}
+	ch, addr, tname, ok := s.voiceFromChat(ctx, tenant, id)
+	if !ok {
 		return
 	}
 	v, err := s.voiceLoad(ctx, tenant, id)
@@ -264,26 +282,116 @@ func (s *Server) voiceTellChat(ctx context.Context, tenant, id uuid.UUID) {
 		s.Logger.Warn("voice: reading what it came to", "err", err)
 		return
 	}
-	ch, err := s.chatChannelFor(ctx, *channel, tenant)
-	if err != nil {
-		s.Logger.Warn("voice: its chat", "err", err)
-		return
-	}
-	tname := ""
-	if name != nil {
-		tname = *name
-	}
+	s.voiceTellOne(ctx, ch, tenant, addr, tname, v)
+}
+
+func (s *Server) voiceTellOne(ctx context.Context, ch chatChannel, tenant uuid.UUID, addr, tname string, v VoiceCommand) {
 	text, buttons, asks := s.voiceChatWords(v)
-	msg, err := ch.Send(ctx, *addr, whatsapp.Message{Text: ch.Prefix(tname) + text, Buttons: buttons, Tenant: tenant})
+	msg, err := ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(tname) + text, Buttons: buttons, Tenant: tenant})
 	if err != nil {
-		s.Logger.Warn("voice: saying what it came to", "channel", *channel, "err", err)
+		s.Logger.Warn("voice: saying what it came to", "channel", ch.Name(), "err", err)
 		return
 	}
 	if asks && msg != "" {
-		if err := s.voiceAsked(ctx, tenant, id, msg); err != nil {
+		if err := s.voiceAsked(ctx, tenant, v.ID, msg); err != nil {
 			s.Logger.Warn("voice: keeping the question's message", "err", err)
 		}
 	}
+}
+
+// voiceTellParts says what the things said in one voice note came to, in
+// one message (§27, V3): a line each, numbered as said, with each one's
+// Undo, Send or Nothing to do in its list. A thing that asks something is
+// asked in its own message after, for a reply to answer it.
+func (s *Server) voiceTellParts(ctx context.Context, tenant, first uuid.UUID) {
+	ctx = context.WithoutCancel(ctx)
+	ch, addr, tname, ok := s.voiceFromChat(ctx, tenant, first)
+	if !ok {
+		return
+	}
+	var ids []uuid.UUID
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id FROM voice_commands WHERE tenant_id = $1 AND (id = $2 OR part_of = $2) ORDER BY part, said_at`, tenant, first)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	})
+	if err != nil {
+		s.Logger.Warn("voice: the things said", "err", err)
+		return
+	}
+	var parts []VoiceCommand
+	for _, id := range ids {
+		v, err := s.voiceLoad(ctx, tenant, id)
+		if err != nil {
+			s.Logger.Warn("voice: reading what it came to", "err", err)
+			return
+		}
+		parts = append(parts, v)
+	}
+	if len(parts) == 1 {
+		s.voiceTellOne(ctx, ch, tenant, addr, tname, parts[0])
+		return
+	}
+	text, list, asking := s.voicePartsWords(parts)
+	if _, err := ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(tname) + text, List: list, Tenant: tenant}); err != nil {
+		s.Logger.Warn("voice: saying what it came to", "channel", ch.Name(), "err", err)
+		return
+	}
+	for _, v := range asking {
+		s.voiceTellOne(ctx, ch, tenant, addr, tname, v)
+	}
+}
+
+// voicePartsWords is the one message for several things said: its lines,
+// its list of what can be done with each, and those that ask something.
+func (s *Server) voicePartsWords(parts []VoiceCommand) (string, *whatsapp.List, []VoiceCommand) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d things in your voice note:\n", len(parts))
+	var rows []whatsapp.ListRow
+	var asking []VoiceCommand
+	for i, v := range parts {
+		n := i + 1
+		row := func(what, title string) {
+			rows = append(rows, whatsapp.ListRow{ID: voiceButtonPrefix + what + ":" + v.ID.String(), Title: voiceClip(fmt.Sprintf("%s %d", title, n), 24),
+				Description: voiceClip(v.Line, 72)})
+		}
+		line := v.Line
+		switch v.State {
+		case "recorded":
+			if v.CanUndo {
+				row("u", "Undo")
+			}
+		case "held":
+			row("s", "Send")
+			row("n", "Don't send")
+		case "ready_to_pay":
+			if v.MadeID != nil {
+				line += " Pay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
+			}
+			row("x", "Nothing to do")
+		case "unsorted", "waiting":
+			asking = append(asking, v)
+			line = "“" + voiceClip(v.Words, 120) + "”: asked below"
+		case "nothing":
+			line = "Kept, nothing to do: “" + voiceClip(v.Words, 120) + "”"
+		}
+		if strings.TrimSpace(line) == "" {
+			line = voiceStateWord(v.State)
+		}
+		fmt.Fprintf(&b, "\n%d. %s", n, strings.TrimSpace(line))
+	}
+	if len(rows) == 0 {
+		return b.String(), nil, asking
+	}
+	// A list holds ten rows; the rest are in Voice in Taskiem.
+	if len(rows) > 10 {
+		rows = rows[:10]
+		b.WriteString("\n\nThe rest can be undone in Voice in Taskiem.")
+	}
+	return b.String(), &whatsapp.List{Button: "Undo or send", Sections: []whatsapp.ListSection{{Title: "In this voice note", Rows: rows}}}, asking
 }
 
 // voiceLoad is one command of a tenant's, as the app shows it.

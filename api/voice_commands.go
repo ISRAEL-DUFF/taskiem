@@ -157,17 +157,21 @@ func (s *Server) voiceRoutes(r chi.Router) {
 
 // VoiceCommand is a voice command as the app shows it.
 type VoiceCommand struct {
-	ID           uuid.UUID  `json:"id"`
-	SaidAt       time.Time  `json:"said_at"`
-	State        string     `json:"state"`
-	Words        string     `json:"words"`
-	Line         string     `json:"line"`
-	Reason       string     `json:"reason"`
-	Where        string     `json:"where"`
-	Action       string     `json:"action,omitempty"`
-	Seconds      int        `json:"seconds"`
-	By           voiceBy    `json:"by"`
-	CanUndo      bool       `json:"can_undo"`
+	ID      uuid.UUID `json:"id"`
+	SaidAt  time.Time `json:"said_at"`
+	State   string    `json:"state"`
+	Words   string    `json:"words"`
+	Line    string    `json:"line"`
+	Reason  string    `json:"reason"`
+	Where   string    `json:"where"`
+	Action  string    `json:"action,omitempty"`
+	Seconds int       `json:"seconds"`
+	By      voiceBy   `json:"by"`
+	CanUndo bool      `json:"can_undo"`
+	// CanSort: the person may answer, send, keep or undo it: their own, or
+	// anyone's for those who manage the business (D11); those who may only
+	// check the records see it and play it, nothing more.
+	CanSort      bool       `json:"can_sort"`
 	HasRecording bool       `json:"has_recording"`
 	Twice        bool       `json:"twice"`
 	TwiceSeen    bool       `json:"twice_seen"`
@@ -457,6 +461,22 @@ func voiceVisible(p *Principal) (string, []any) {
 	return `v.tenant_id = $1 AND v.user_id = $2`, []any{p.TenantID, p.UserID}
 }
 
+// voiceMaySort reports whether p may sort a command said by user (D11):
+// their own, or anyone's for those who manage the business.
+func voiceMaySort(p *Principal, user uuid.UUID) bool {
+	return user == p.UserID || p.Can(PermMemberManage)
+}
+
+// voiceMayFor sets what p may do with each command: sort it, and undo
+// what it made only with the right to make that kind of record.
+func voiceMayFor(p *Principal, vs []VoiceCommand) {
+	for i := range vs {
+		v := &vs[i]
+		v.CanSort = voiceMaySort(p, v.By.ID)
+		v.CanUndo = v.CanUndo && v.CanSort && p.Can(voiceUndoPerm[v.MadeKind])
+	}
+}
+
 // voiceHearing limits a query to the commands p may play (D10): those
 // voiceVisible lets them see, and the ones that made a record they can
 // see (a sale, for whoever can see the business's sales).
@@ -487,6 +507,7 @@ func (s *Server) voiceGet(r *http.Request, id uuid.UUID) (VoiceCommand, error) {
 			return err
 		}
 		err = s.voiceWithUndo(r.Context(), tx, p.TenantID, one)
+		voiceMayFor(p, one)
 		out = one[0]
 		return err
 	})
@@ -652,7 +673,11 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 				out.Commands = append(out.Commands, v)
 			}
 		}
-		return s.voiceWithUndo(r.Context(), tx, p.TenantID, out.Commands)
+		if err := s.voiceWithUndo(r.Context(), tx, p.TenantID, out.Commands); err != nil {
+			return err
+		}
+		voiceMayFor(p, out.Commands)
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -752,6 +777,9 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 		` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`, args...).Scan(&j.id, &j.tenant, &j.user, &state, &words, &j.saidAt)
 	if err != nil {
 		return j, err
+	}
+	if !voiceMaySort(p, j.user) {
+		return j, fmt.Errorf("%w: only who said it, or who manages the business, sorts it", errForbidden)
 	}
 	if !slices.Contains(states, state) {
 		return j, fmt.Errorf("%w: it is %s, not waiting for this", errConflict, strings.ReplaceAll(state, "_", " "))
@@ -1017,6 +1045,9 @@ type voiceJob struct {
 	answered bool
 	// part of parts: one of several things said in one recording (§27).
 	part, parts int
+	// quiet: a part read as first heard; its chat is told of all the
+	// parts at once, in one message (voiceTellParts).
+	quiet bool
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -1155,7 +1186,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 	}
 	// Read as sent, from a chat: said back there (voice_chat.go). Sorted
 	// by hand, whoever sorted it is told where they did.
-	if j.by == uuid.Nil {
+	if j.by == uuid.Nil && !j.quiet {
 		s.voiceTellChat(ctx, j.tenant, j.id)
 	}
 }
@@ -1239,7 +1270,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			jobs, err := s.voiceMakeParts(ctx, j, segs)
 			if err == nil {
 				for _, pj := range jobs {
+					pj.quiet = true
 					s.voiceReadWords(ctx, pj)
+				}
+				if j.by == uuid.Nil {
+					s.voiceTellParts(ctx, j.tenant, j.id)
 				}
 				return
 			}

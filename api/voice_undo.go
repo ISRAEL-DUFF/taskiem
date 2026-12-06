@@ -29,6 +29,10 @@ import (
 // voiceUndoKinds are the records a voice command's Undo puts back.
 var voiceUndoKinds = map[string]bool{"sale": true, "money": true, "debt": true, "debt_payment": true, "stock": true, "invoice": true}
 
+// voiceUndoPerm is the right to undo each kind: the one that makes it.
+var voiceUndoPerm = map[string]string{"sale": PermTableEdit, "stock": PermTableEdit, "money": PermInvoiceManage, "debt": PermInvoiceManage,
+	"debt_payment": PermInvoiceManage, "invoice": PermInvoiceManage}
+
 // voiceUndoStates are the states a command's record is undone from: made
 // (recorded, sent), or an invoice made and held, or not sent.
 var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send"}
@@ -176,6 +180,9 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 		}
 		if kind == nil || made == nil || !voiceUndoKinds[*kind] {
 			return fmt.Errorf("%w: nothing it made can be undone here; change it where it is kept", errConflict)
+		}
+		if !p.Can(voiceUndoPerm[*kind]) {
+			return fmt.Errorf("%w: undoing this needs %s", errForbidden, voiceUndoPerm[*kind])
 		}
 		err := s.voiceUndoTx(r.Context(), tx, p.TenantID, *kind, *made, p.Actor())
 		switch {

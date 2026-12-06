@@ -14,6 +14,9 @@ export interface VoiceCommand {
   seconds: number;
   by: { id: string; name: string };
   can_undo?: boolean;
+  /** This person may answer, send, keep, change or undo it (D11): their
+   * own, or anyone's for who manages the business. */
+  can_sort?: boolean;
   has_recording: boolean;
   twice: boolean;
   twice_seen: boolean;
@@ -45,7 +48,15 @@ export interface VoiceCommand {
 export interface VoiceAnswer {
   figure?: string;
   lines?: string[];
-  see?: "money" | "stock" | "orders" | "owing" | "bookings" | "riders" | "bills" | "invoices";
+  see?:
+    | "money"
+    | "stock"
+    | "orders"
+    | "owing"
+    | "bookings"
+    | "riders"
+    | "bills"
+    | "invoices";
 }
 
 /** The names sent with each recording (D16, §27). */
@@ -57,10 +68,12 @@ export interface VoiceNames {
 }
 
 /** The command a recording is kept on: the first of its things. */
-export const voiceFirstOf = (c: Pick<VoiceCommand, "id" | "part_of">) => c.part_of ?? c.id;
+export const voiceFirstOf = (c: Pick<VoiceCommand, "id" | "part_of">) =>
+  c.part_of ?? c.id;
 
 /** "2 of 3", for one of several things said at once; "" for one. */
-export const voicePartWords = (c: Pick<VoiceCommand, "part" | "parts">) => ((c.parts ?? 1) > 1 ? `${c.part ?? 1} of ${c.parts}` : "");
+export const voicePartWords = (c: Pick<VoiceCommand, "part" | "parts">) =>
+  (c.parts ?? 1) > 1 ? `${c.part ?? 1} of ${c.parts}` : "";
 
 /** The page an answer is from. */
 export function voiceSeePath(see: VoiceAnswer["see"]): string {
@@ -116,7 +129,9 @@ export interface VoiceLink {
 export interface VoiceList {
   commands: VoiceCommand[];
   to_sort: number;
-  to_sort_by?: Partial<Record<"held" | "ready_to_pay" | "unsorted" | "waiting" | "twice", number>>;
+  to_sort_by?: Partial<
+    Record<"held" | "ready_to_pay" | "unsorted" | "waiting" | "twice", number>
+  >;
   sales_by_voice_today?: number;
 }
 
@@ -130,25 +145,35 @@ export interface VoiceSettings {
   remind_evening: boolean;
   /** Bring notes back on their day (§25.2): on by default. */
   bring_back?: boolean;
-  month: { seconds: number; commands: number; people: number; limit_minutes?: number };
+  month: {
+    seconds: number;
+    commands: number;
+    people: number;
+    limit_minutes?: number;
+  };
 }
 
 export const VOICE_API = "/v1/voice/commands";
 
 /** Answered by a tap, by voice or in words. */
-export const answerable = (c: Pick<VoiceCommand, "state">) => c.state === "unsorted" || c.state === "waiting";
+export const answerable = (c: Pick<VoiceCommand, "state">) =>
+  c.state === "unsorted" || c.state === "waiting";
 
 /** States a command waits in for someone to sort it. */
 export const TO_SORT = new Set(["held", "ready_to_pay", "unsorted", "waiting"]);
 
 /** Still being read: not yet anything to show. */
-export const reading = (c: Pick<VoiceCommand, "state">) => c.state === "received" || c.state === "heard";
+export const reading = (c: Pick<VoiceCommand, "state">) =>
+  c.state === "received" || c.state === "heard";
 
 /** Said twice, and nobody has said that is fine. */
-export const saidTwice = (c: Pick<VoiceCommand, "twice" | "twice_seen">) => c.twice && !c.twice_seen;
+export const saidTwice = (c: Pick<VoiceCommand, "twice" | "twice_seen">) =>
+  c.twice && !c.twice_seen;
 
 /** Waits for someone: a state to sort, or said twice. */
-export const toSort = (c: Pick<VoiceCommand, "state" | "twice" | "twice_seen">) => TO_SORT.has(c.state) || saidTwice(c);
+export const toSort = (
+  c: Pick<VoiceCommand, "state" | "twice" | "twice_seen">,
+) => TO_SORT.has(c.state) || saidTwice(c);
 
 /** What became of a command, in a few words. */
 export function voiceStateWords(c: Pick<VoiceCommand, "state">): string {
@@ -181,11 +206,15 @@ export function voiceStateWords(c: Pick<VoiceCommand, "state">): string {
 }
 
 /** A command's page title: what it waits for, or what became of it. */
-export function voiceTitle(c: Pick<VoiceCommand, "state" | "reason" | "twice" | "twice_seen">): string {
+export function voiceTitle(
+  c: Pick<VoiceCommand, "state" | "reason" | "twice" | "twice_seen">,
+): string {
   if (saidTwice(c) && !TO_SORT.has(c.state)) return "Said twice?";
   switch (c.state) {
     case "unsorted":
-      return c.reason === "Nothing was heard" ? "I didn't catch that one" : "I have a question";
+      return c.reason === "Nothing was heard"
+        ? "I didn't catch that one"
+        : "I have a question";
     case "note":
       return "Note";
     case "held":
@@ -214,27 +243,55 @@ export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
 }
 
 /** A recording's length: 0:07, 1:02. */
-export const voiceClock = (secs: number) => `${Math.floor(secs / 60)}:${String(Math.max(0, Math.round(secs)) % 60).padStart(2, "0")}`;
+export const voiceClock = (secs: number) =>
+  `${Math.floor(secs / 60)}:${String(Math.max(0, Math.round(secs)) % 60).padStart(2, "0")}`;
 
 /** What a just-read command shows in the quiet line: its line, or what
  * waits, with where to go. */
-export function voiceNotice(c: VoiceCommand): { text: string; kind: "success" | "info"; linkText: string } {
-  if (c.state === "unsorted") return { text: c.words ? `A question about “${c.words}”` : "I didn't catch that one", kind: "info", linkText: "Answer" };
+export function voiceNotice(c: VoiceCommand): {
+  text: string;
+  kind: "success" | "info";
+  linkText: string;
+} {
+  if (c.state === "unsorted")
+    return {
+      text: c.words
+        ? `A question about “${c.words}”`
+        : "I didn't catch that one",
+      kind: "info",
+      linkText: "Answer",
+    };
   if (toSort(c)) {
     const text = c.reason || voiceTitle(c);
-    return { text: c.words ? `${text}: “${c.words}”` : text, kind: "info", linkText: "Check" };
+    return {
+      text: c.words ? `${text}: “${c.words}”` : text,
+      kind: "info",
+      linkText: "Check",
+    };
   }
-  if (c.state === "note") return { text: c.words ? `Kept as a note: ${c.words}` : c.line, kind: "success", linkText: "See it" };
-  return { text: c.line || voiceStateWords(c), kind: "success", linkText: "See it" };
+  if (c.state === "note")
+    return {
+      text: c.words ? `Kept as a note: ${c.words}` : c.line,
+      kind: "success",
+      linkText: "See it",
+    };
+  return {
+    text: c.line || voiceStateWords(c),
+    kind: "success",
+    linkText: "See it",
+  };
 }
 
 /** Minutes used, rounded up, as the settings show them. */
 export const voiceMinutes = (seconds: number) => Math.ceil(seconds / 60);
 
 /** The page a command's record opens on, when there is one. */
-export function voiceMadePath(c: Pick<VoiceCommand, "made_kind" | "made_id" | "state">): string | null {
+export function voiceMadePath(
+  c: Pick<VoiceCommand, "made_kind" | "made_id" | "state">,
+): string | null {
   if (!c.made_id) return null;
-  if (c.state === "ready_to_pay" || c.made_kind === "payment") return `/payments/${c.made_id}`;
+  if (c.state === "ready_to_pay" || c.made_kind === "payment")
+    return `/payments/${c.made_id}`;
   switch (c.made_kind) {
     case "sale":
     case "stock":
@@ -289,7 +346,8 @@ export function voiceUndoBody(c: Pick<VoiceCommand, "made_kind">): string {
 /** Where Fill it in opens: the page a command's kind of record is made on. */
 export function voiceFillPath(c: Pick<VoiceCommand, "action">): string {
   const a = c.action ?? "";
-  if (a.startsWith("sales.") || a.startsWith("stock.")) return "/storefront/stock";
+  if (a.startsWith("sales.") || a.startsWith("stock."))
+    return "/storefront/stock";
   if (a === "money.invoice" || a.startsWith("owe.")) return "/invoices/new";
   if (a.startsWith("pay.")) return "/payments";
   if (a.startsWith("money.")) return "/money/entries";
@@ -303,18 +361,31 @@ export function voiceMonthWords(m: VoiceSettings["month"]): string {
 }
 
 /** The month's voice used up: recordings are kept to fill in by hand. */
-export const voiceMonthOver = (m: VoiceSettings["month"]) => !!m.limit_minutes && m.seconds >= m.limit_minutes * 60;
+export const voiceMonthOver = (m: VoiceSettings["month"]) =>
+  !!m.limit_minutes && m.seconds >= m.limit_minutes * 60;
 
 /** A day as notes say it: "Friday 11 December". */
 export function voiceDayWords(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
   if (Number.isNaN(d.getTime())) return day;
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "");
+  return d
+    .toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    })
+    .replace(",", "");
 }
 
 /** What a note is about, in words: "Ada Obi · Friday 11 December". */
 export const voiceAboutWords = (c: Pick<VoiceCommand, "links" | "about_on">) =>
-  [...(c.links ?? []).map((l) => l.name), c.about_on ? voiceDayWords(c.about_on) : ""].filter(Boolean).join(" · ");
+  [
+    ...(c.links ?? []).map((l) => l.name),
+    c.about_on ? voiceDayWords(c.about_on) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** What a link is, under its name. */
 export function voiceLinkWords(kind: string): string {
@@ -338,38 +409,79 @@ export const voiceAboutPath = (l: Pick<VoiceLink, "kind" | "id" | "name">) =>
 /** Notes back on their day, and on Mondays last week's notes (§25.2). */
 export interface VoiceToday {
   back: VoiceCommand[];
-  last_week?: { notes: number; about: Partial<Record<VoiceLink["kind"], number>> };
+  last_week?: {
+    notes: number;
+    about: Partial<Record<VoiceLink["kind"], number>>;
+  };
 }
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 /** When a note was said, as it comes back: "Your note on Tuesday · Ada
  * Obi", "Your note on 3 March", "Your note yesterday". */
-export function voiceNoteOnWords(c: Pick<VoiceCommand, "said_at" | "links">, now: Date = new Date()): string {
+export function voiceNoteOnWords(
+  c: Pick<VoiceCommand, "said_at" | "links">,
+  now: Date = new Date(),
+): string {
   const d = new Date(c.said_at);
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const day = (x: Date) =>
+    new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ago = Math.round((day(now) - day(d)) / 86400000);
   const when =
-    ago <= 0 ? "Your note today" : ago === 1 ? "Your note yesterday" : ago < 7 ? `Your note on ${DAYS[d.getDay()]}` : `Your note on ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+    ago <= 0
+      ? "Your note today"
+      : ago === 1
+        ? "Your note yesterday"
+        : ago < 7
+          ? `Your note on ${DAYS[d.getDay()]}`
+          : `Your note on ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   return [when, ...(c.links ?? []).map((l) => l.name)].join(" · ");
 }
 
 /** What last week's notes were about: "3 about customers · 2 about products". */
-export function voiceWeekWords(about: NonNullable<VoiceToday["last_week"]>["about"]): string {
+export function voiceWeekWords(
+  about: NonNullable<VoiceToday["last_week"]>["about"],
+): string {
   const kinds: [VoiceLink["kind"], string][] = [
     ["customer", "customers"],
     ["product", "products"],
     ["supplier", "suppliers"],
     ["staff", "staff"],
   ];
-  const parts = kinds.filter(([k]) => (about?.[k] ?? 0) > 0).map(([k, w]) => `${about[k] ?? 0} about ${w}`);
+  const parts = kinds
+    .filter(([k]) => (about?.[k] ?? 0) > 0)
+    .map(([k, w]) => `${about[k] ?? 0} about ${w}`);
   return parts.length ? parts.join(" · ") : "Your notes, kept";
 }
 
 /** The words a note is made into something with, to be put as they
  * should be read: "Ada Obi owes ", "Task: …", "Remind me to …". */
-export function voiceMakeStart(what: "debt" | "task" | "reminder", note: Pick<VoiceCommand, "words" | "links" | "about_on">): string {
+export function voiceMakeStart(
+  what: "debt" | "task" | "reminder",
+  note: Pick<VoiceCommand, "words" | "links" | "about_on">,
+): string {
   const who = (note.links ?? []).find((l) => l.kind === "customer")?.name;
   if (what === "debt") return who ? `${who} owes ` : "Owes me ";
   if (what === "task") return `Task: ${note.words}`;

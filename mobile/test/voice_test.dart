@@ -38,6 +38,18 @@ class _Server {
   final lines = <String, String>{};
   final posts = <String>[];
   final puts = <Map<String, dynamic>>[];
+  Map<String, dynamic> languages = {
+    'operator': ['en'],
+    'languages': ['pcm'],
+    'on': ['en', 'pcm'],
+    'default_language': 'en',
+    'voice_notes': true,
+    'voice_available': true,
+    'catalogues': [
+      {'language': 'pcm', 'reviewed': true, 'entries': 10, 'reviewed_entries': 10},
+      {'language': 'yo', 'reviewed': false, 'entries': 10, 'reviewed_entries': 4},
+    ],
+  };
   final asked = <String>[];
   final answers = <Object?>[];
   List<Map<String, dynamic>> notes = [];
@@ -98,9 +110,24 @@ class _Server {
     if (req.method == 'GET' && u.path == '/v1/voice/commands' && u.queryParameters['parts_of'] != null) {
       final first = u.queryParameters['parts_of']!;
       return _json({
-        'commands': [...(partsOf[first] ?? const []).reversed, if (words.containsKey(first)) {...cmd(first), 'part': 1, 'parts': (partsOf[first]?.length ?? 0) + 1}],
+        'commands': [
+          ...(partsOf[first] ?? const []).reversed,
+          if (words.containsKey(first)) {...cmd(first), 'part': 1, 'parts': (partsOf[first]?.length ?? 0) + 1},
+        ],
         'to_sort': (partsOf[first] ?? const []).where((p) => p['state'] == 'unsorted').length,
       });
+    }
+    if (u.path == '/v1/languages') {
+      if (req.method == 'PUT') {
+        final body = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+        puts.add(body);
+        languages = {
+          ...languages,
+          ...body,
+          'on': ['en', ...(body['languages'] as List)],
+        };
+      }
+      return _json(languages);
     }
     if (req.method == 'GET' && u.path == '/v1/voice/names') {
       return _json({
@@ -151,7 +178,11 @@ class _Server {
             ];
       return _json({
         'commands': [
-          for (final id in list) {...cmd(id), if (partsOf[id] != null) ...{'part': 1, 'parts': partsOf[id]!.length + 1}},
+          for (final id in list)
+            {
+              ...cmd(id),
+              if (partsOf[id] != null) ...{'part': 1, 'parts': partsOf[id]!.length + 1},
+            },
         ],
         'to_sort': states.values.where((s) => s == 'unsorted').length,
       });
@@ -631,6 +662,37 @@ void main() {
     q.dispose();
   });
 
+  testWidgets('someone else\'s, seen by who checks the records: played, nothing to sort (voice.md D11)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '33333333-3333-4333-8333-333333333334';
+    final c = VoiceCommand({
+      ...s.cmd(id),
+      'state': 'held',
+      'words': 'invoice acme 25k',
+      'line': 'Invoice to Acme Ltd, ₦25,000: made, not sent',
+      'made_kind': 'invoice',
+      'made_id': 'x1',
+      'by': {'id': 'u2', 'name': 'Bola'},
+      'can_undo': false,
+      'can_sort': false,
+    });
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: VoiceCommandPage(auth: q.auth, command: c),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Send'), findsNothing);
+    expect(find.text("Don't send"), findsNothing);
+    expect(find.text('Delete the recording'), findsNothing);
+    expect(find.textContaining('Bola said it'), findsOneWidget);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('a question: Do it myself opens its place; I did it myself answers it', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
@@ -930,7 +992,16 @@ void main() {
       await q.add(_rec(1), where: 'today', seconds: 9);
       final first = s.sent.single;
       s.partsOf[first] = [
-        {...s.cmd('a2a2a2a2-0000-4000-8000-000000000002'), 'state': 'recorded', 'words': 'Ada paid 5k cash', 'line': 'Recorded: Ada paid ₦5,000 cash', 'can_undo': true, 'part': 2, 'parts': 3, 'part_of': first},
+        {
+          ...s.cmd('a2a2a2a2-0000-4000-8000-000000000002'),
+          'state': 'recorded',
+          'words': 'Ada paid 5k cash',
+          'line': 'Recorded: Ada paid ₦5,000 cash',
+          'can_undo': true,
+          'part': 2,
+          'parts': 3,
+          'part_of': first,
+        },
         {
           ...s.cmd('a3a3a3a3-0000-4000-8000-000000000003'),
           'state': 'unsorted',
@@ -958,7 +1029,9 @@ void main() {
     const first = 'a1a1a1a1-0000-4000-8000-000000000001';
     s.words[first] = 'sold 1 rice';
     s.states[first] = 'recorded';
-    s.partsOf[first] = [for (final p in s.partsOf[s.sent.single]!) {...p, 'part_of': first}];
+    s.partsOf[first] = [
+      for (final p in s.partsOf[s.sent.single]!) {...p, 'part_of': first},
+    ];
     final page = VoiceCommand({...s.cmd(first), 'part': 1, 'parts': 3});
     await t.pumpWidget(
       TaskiemApp(
@@ -1044,6 +1117,32 @@ void main() {
     q.dispose();
   });
 
+  testWidgets('Settings › Voice › Hearing › Languages: each on or off with its state, the one I answer in, voice notes (voice.md §15, V3)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: VoiceSettingsPage(auth: q.auth),
+      ),
+    );
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Languages'));
+    await t.tap(find.text('Languages'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Ready · Always on'), findsOneWidget);
+    expect(find.text('Pidgin'), findsOneWidget);
+    expect(find.text('Beta: more waits for you to check'), findsNWidgets(3));
+    await looks(t, 'voice-languages');
+    await t.tap(find.bySemanticsLabel('Yoruba'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.puts.last['languages'], ['pcm', 'yo']);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
 }
 
 /// Three held messages in the stand-in's To sort.
@@ -1059,5 +1158,4 @@ class _HeldList {
     }
   }
   final ids = <String>[];
-
 }

@@ -236,3 +236,77 @@ func waitParts(t *testing.T, c *client, first uuid.UUID, n int) []map[string]any
 	t.Fatalf("parts of %s: %v", first, parts)
 	return nil
 }
+
+// Voice V3 (D11): staff. Those who check the records see everyone's
+// commands and play them, but sort only their own; those who manage the
+// business sort anyone's; undoing a record needs the right to make it.
+func TestVoiceStaff(t *testing.T) {
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	withStock(w.world)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@voicev3.test")
+	var mu sync.Mutex
+	words := map[string]string{}
+	recording := func(n int, said string) []byte {
+		data := voice.TestOgg(2, 150+n)
+		mu.Lock()
+		words[string(data)] = said
+		mu.Unlock()
+		return data
+	}
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(a voice.Audio) (voice.Transcript, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return voice.Transcript{Text: words[string(a.Data)]}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice", "quantity": 40, "unit": "bag", "price_kobo": 250000}, "Idempotency-Key", "rice")
+	say := func(who *client, n int, said string) string {
+		t.Helper()
+		id := uuid.New()
+		if code, got := who.voiceSay(t, id, recording(n, said), time.Now()); code != 202 {
+			t.Fatalf("%q: %d %v", said, code, got)
+		}
+		who.voiceEnded(t, id)
+		return id.String()
+	}
+	spent := say(owner, 1, "spent 12k on diesel")
+	waiting := say(owner, 2, "spent four thousand five hundred on diesel")
+
+	aud := w.member(t, owner, "aud@voicev3.test", "auditor")
+	got := aud.voiceEnded(t, uuid.MustParse(spent))
+	if got["can_sort"] != false || got["can_undo"] != false {
+		t.Fatalf("an auditor's view: %v", got)
+	}
+	if code, _ := aud.do("GET", "/v1/voice/commands/"+spent+"/recording", nil); code != 200 {
+		t.Errorf("an auditor plays it: %d", code)
+	}
+	aud.must(403, "POST", "/v1/voice/commands/"+spent+"/undo", nil)
+	aud.must(403, "POST", "/v1/voice/commands/"+waiting+"/nothing", nil)
+	note := say(owner, 5, "note Ada said she will pay on Friday")
+	aud.must(403, "POST", "/v1/voice/commands/"+note+"/make", map[string]any{"words": "Ada owes 5k"})
+	aud.must(404, "DELETE", "/v1/voice/commands/"+note, nil)
+	if mine := owner.voiceEnded(t, uuid.MustParse(spent)); mine["can_sort"] != true || mine["can_undo"] != true {
+		t.Errorf("the owner's view: %v", mine)
+	}
+
+	// A cashier records a sale and may undo it, but not money spent.
+	cash := w.member(t, owner, "cash@voicev3.test", "cashier")
+	sold := say(cash, 3, "sold 1 rice 2500 cash")
+	cs := cash.voiceEnded(t, uuid.MustParse(sold))
+	if cs["state"] != "recorded" || cs["can_sort"] != true || cs["can_undo"] != true {
+		t.Fatalf("a cashier's sale: %v", cs)
+	}
+	money := say(cash, 4, "spent 3k on water")
+	if cm := cash.voiceEnded(t, uuid.MustParse(money)); cm["state"] == "recorded" && cm["can_undo"] == true {
+		t.Errorf("a cashier may undo money: %v", cm)
+	}
+
+	// Who manages the business sorts anyone's.
+	adm := w.member(t, owner, "adm@voicev3.test", "admin")
+	if v := adm.voiceEnded(t, uuid.MustParse(sold)); v["can_sort"] != true || v["can_undo"] != true {
+		t.Errorf("an admin's view: %v", v)
+	}
+	adm.must(200, "POST", "/v1/voice/commands/"+sold+"/undo", nil)
+	adm.must(200, "POST", "/v1/voice/commands/"+waiting+"/nothing", nil)
+}

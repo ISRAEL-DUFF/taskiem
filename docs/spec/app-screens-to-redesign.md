@@ -258,5 +258,6 @@ Built calm from the start, drawn light and dark in `mobile/test/looks/`.
 | Screen | File | Reached from | Holds | Look today |
 | --- | --- | --- | --- | --- |
 | Names I listen for | `voice/voice_settings.dart` `VoiceNamesPage` | Settings › Voice › Hearing | The products and the team's and riders' first names as `TkPills` (with "+N"), each as the person may see them; what is never sent; numbers | [done] pictures `voice-names` |
+| Languages | `voice/voice_settings.dart` `VoiceLanguagesPage` | Settings › Voice › Hearing (V3) | Each language with its state and a switch, English always on; *I answer in*; *Voice notes on WhatsApp* | [done] pictures `voice-languages` |
 | A voice note's things | `voice/voice_command.dart` `VoiceCommandPage` | A voice note said with other things | "N things in this voice note": this one, the others opening | [done] pictures `voice-parts` |
 | A question answered | `voice/voice_command.dart` `VoiceCommandPage` | A question said to Taskiem | The answer's figure (`TkTopCard`, `TkEyebrow`, `tkFigure`), In it, See your money, nothing recorded | [done] pictures `voice-answer` |

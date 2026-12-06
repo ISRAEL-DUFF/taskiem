@@ -377,9 +377,13 @@ func (s *Server) voiceMakeFromNote(w http.ResponseWriter, r *http.Request) {
 		where, args := voiceVisible(p)
 		args = append(args, id)
 		var state, channel string
-		if err := tx.QueryRow(r.Context(), `SELECT v.state, v.channel FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`,
-			args...).Scan(&state, &channel); err != nil {
+		var by uuid.UUID
+		if err := tx.QueryRow(r.Context(), `SELECT v.state, v.channel, v.user_id FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`,
+			args...).Scan(&state, &channel, &by); err != nil {
 			return err
+		}
+		if !voiceMaySort(p, by) {
+			return fmt.Errorf("%w: only who said it, or who manages the business, makes something of it", errForbidden)
 		}
 		if state != "note" && state != "nothing" {
 			return fmt.Errorf("%w: only a note is made into something", errConflict)
