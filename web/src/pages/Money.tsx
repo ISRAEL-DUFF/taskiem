@@ -299,7 +299,7 @@ export function MoneyOverview() {
               <span className="grow">
                 <span className="title">See issues</span>
                 <span className="sub">
-                  Open now: {counted(s.leaks_open, "leak")}, {naira(s.leaks_open_kobo)} · opened in the period: {counted(s.leaks_opened, "leak")}
+                  Open now: {counted(s.leaks_open, "issue")}, {naira(s.leaks_open_kobo)} · opened in the period: {counted(s.leaks_opened, "issue")}
                   {s.leaks_opened ? `, ${naira(s.leaks_opened_kobo)}` : ""} · recovered so far: {naira(s.recovered_kobo)}
                 </span>
               </span>
@@ -311,7 +311,7 @@ export function MoneyOverview() {
               </span>
               <span className="grow">
                 <span className="title">Fees paid: {naira(s.fees_kobo)}</span>
-                <span className="sub">{rate ? `${rate} of the money they were taken on` : "What each payments account charges"}</span>
+                <span className="sub">{rate ? `${rate} of payments` : "What each payments account charges"}</span>
               </span>
               <Icon name="chevron" className="go" />
             </Link>

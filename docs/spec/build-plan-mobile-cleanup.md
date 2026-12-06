@@ -1,6 +1,6 @@
 # Build plan: the phone app, cleaned up (fewer words, then the money screens)
 
-Status: **building**, decisions answered (5 December 2026). W0, W1 and W2 (with P1–P4 and P6) are built. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
+Status: **building**, decisions answered (5 December 2026). W0, W1 and W2 (with P1–P4 and P6) are built, and P7. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
 
 ## 1. What the review found
 
@@ -136,7 +136,7 @@ Last: `TkListRow`'s line is one line by default (`subLines: 1`, moved here from 
 | P4 | **PIN:** its own number pad with dots (as `pin_pad.dart` does for paying), on Set PIN and Change PIN too; no system keyboard, no paragraph | **Done (W2):** `PinEntry` in `pin_pad.dart`, used by Set PIN and Change PIN (enter, again, confirm). |
 | P5 | **Person info, as WhatsApp's:** a row of round actions under the name (Message, **Pay**, Search), then Media, links and docs, Mute, then Block and Report; the privacy paragraph → Learn more | Pay opens the existing Send money page for that person |
 | P6 | **Wallet actions:** Send never looks disabled. If it can't be used yet, tapping it says why in one line, or it is hidden | **Done (W2):** Send is always tappable; without the right to pay it says "Ask an owner to let you send money." |
-| P7 | **Money page, shorter:** Today's figure, In/Out, Recent, and a Go to list; the hour chart, sources bar and spending legend move to their own pages (Spending, Sources) | Follows "Simple pages": one figure on top |
+| P7 | **Money page, shorter:** Today's figure, In/Out, Recent, and a Go to list; the hour chart, sources bar and spending legend move to their own pages (Spending, Sources) | Follows "Simple pages": one figure on top **Done (6 December 2026), phone only:** Money is the net, In and out, Needs attention, Recent and a Go to list. Go to opens In and out (the bars and the period’s fees, invoices paid, issues found, collected on behalf), Sources (the split and By channel) and Spending (a row with the total and the label spent on most, opening the Spending page). Riders and Labels stay. The web’s Money page is wide enough to keep them all. |
 | P8 | **Lists load as you scroll** (Transactions, chats) instead of a Show more button, with the tests moved to scroll (`TkLoadMore`'s auto-loading; `mobile/CLAUDE.md` changes) | |
 | P9 | **No text under 12 px** (Ledger, legends, chart labels); `sizes_test` checks it | |
 

@@ -40,7 +40,7 @@ import 'attachments.dart' show handOffFile;
 import 'bills_page.dart' show BillsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'labels_page.dart' show LabelsPage;
-import 'spending.dart' show SpendingCard;
+import 'spending.dart' show SpendingRow;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_sheets.dart' show dateLabel;
@@ -418,8 +418,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     final s = problem == null ? _sum : null;
     final channels = s == null ? const <Map<String, dynamic>>[] : _maps(s['channels']);
     final riders = s == null ? const <Map<String, dynamic>>[] : _maps(s['riders']);
-    final buckets = s == null ? const <Map<String, dynamic>>[] : _maps(s['buckets']);
-    final rate = feeRatePercent(s?['fee_rate_bp']);
     final inPending = _int(s?['in_pending_kobo']);
     final outPending = _int(s?['out_pending_kobo']);
     final unmatched = _waiting.fold(0, (n, w) => n + (w['left_kobo'] is num ? _int(w['left_kobo']) : _int(w['amount_kobo'])));
@@ -485,24 +483,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         // Money pages (docs/spec/mobile-app-look.md): in and out on two soft
         // panels, money in green, each figure whole (smaller, never cut).
         if (s != null) txInOut(context, inFigure: naira(_int(s['in_settled_kobo'])), outFigure: naira(_int(s['out_settled_kobo'])), apart: true),
-        if (s != null)
-          TkTopCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow(
-                  'In and out',
-                  color: t.muted,
-                  icon: 'b-bars',
-                  trailing: _str(s['unit']).isEmpty || buckets.length < 2 ? null : (_str(s['unit']) == 'hour' ? 'Hour by hour' : 'Day by day'),
-                ),
-                if (_str(s['unit']).isNotEmpty && buckets.length > 1) ...[
-                  const SizedBox(height: 12),
-                  MoneyBars(key: ValueKey('${p.from} ${p.to}'), buckets: buckets, unit: _str(s['unit']), now: _now),
-                ],
-              ],
-            ),
-          ),
         TkSection(
           title: 'Needs attention',
           inset: 56,
@@ -533,35 +513,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             ),
           ],
         ),
-        if (s != null && _int(s['in_settled_kobo']) > 0 && channels.any((c) => _int(c['in_settled_kobo']) > 0))
-          () {
-            final total = _int(s['in_settled_kobo']);
-            final by = channels.where((c) => _int(c['in_settled_kobo']) > 0).toList()
-              ..sort((x, y) => _int(y['in_settled_kobo']).compareTo(_int(x['in_settled_kobo'])));
-            final colours = [look.lime, look.teal, look.orange, look.blue];
-            final top = by.take(3).toList();
-            final rest = by.skip(3).fold(0, (n, c) => n + _int(c['in_settled_kobo']));
-            int share(int k) => (100 * k / total).round();
-            return Semantics(
-              container: true,
-              label: 'Where the money came from',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 8),
-                    child: Text('Source', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
-                  ),
-                  TkSplitBar(
-                    parts: [
-                      for (var i = 0; i < top.length; i++) (label: channelWords(_str(top[i]['channel'])), share: share(_int(top[i]['in_settled_kobo'])), color: colours[i]),
-                      if (rest > 0) (label: 'Other', share: share(rest), color: colours[3]),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }(),
         // Recent, as a bank app's home: the period's last few, All
         // transactions for the rest (the same period).
         if (s != null && (_recent ?? const []).isNotEmpty)
@@ -575,10 +526,29 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             },
             children: [for (final m in _recent!) txRow(context, m, now: _now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
           ),
+        // P7: one figure on top, then what to look at, Recent and where to
+        // go; the chart, the sources and spending each on its own page.
         TkSection(
-          title: 'Shortcuts',
+          title: 'Go to',
           inset: 56,
           children: [
+            if (s != null)
+              TkListRow(
+                title: 'In and out',
+                sub: _str(s['unit']) == 'day' ? 'Day by day, and fees' : 'Hour by hour, and fees',
+                icon: 'b-bars',
+                square: look.lime,
+                onTap: () => _push(context, MoneyChartPage(auth: widget.auth, period: p, summary: s, now: _now)),
+              ),
+            if (s != null)
+              TkListRow(
+                title: 'Sources',
+                sub: _topSource(channels) ?? 'Where money came from',
+                icon: 'b-card',
+                square: look.teal,
+                onTap: () => _push(context, MoneySourcesPage(period: p, summary: s)),
+              ),
+            if (s != null && widget.auth.can('invoice.read')) SpendingRow(auth: widget.auth, from: p.from, to: p.to, now: widget.now),
             TkListRow(title: 'Invoices', sub: 'What customers owe you', icon: 'b-receipt', square: look.blue, onTap: () => _push(context, InvoicesPage(auth: widget.auth, backLabel: 'Back to Money'))),
             TkListRow(title: 'Bills', sub: 'What you owe linked suppliers', icon: 'b-receipt', square: look.orange, onTap: () => _push(context, BillsPage(auth: widget.auth, backLabel: 'Back to Money', now: widget.now))),
             TkListRow(title: 'Bank statement', sub: 'Upload one, see what waits', icon: 'b-bank', square: look.violet, onTap: () => _push(context, MoneyStatementsPage(auth: widget.auth))),
@@ -588,69 +558,6 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               TkListRow(title: 'Assets', sub: 'What you bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
           ],
         ),
-        if (s != null)
-          TkSection(
-            title: 'In this period',
-            children: [
-              TkListRow(
-                title: 'Fees paid',
-                sub: rate.isNotEmpty ? '$rate of the money they were taken on' : 'What each payments account charges',
-                icon: 'card',
-                amountKobo: _int(s['fees_kobo']),
-                summary: true,
-                onTap: () => _push(context, MoneyFeesPage(auth: widget.auth)),
-              ),
-              TkListRow(
-                title: 'Invoices paid',
-                sub: counted(_int(s['invoices_paid']), 'invoice'),
-                icon: 'invoices',
-                amountKobo: _int(s['invoices_paid_kobo']),
-                summary: true,
-                onTap: () => _push(context, InvoicesPage(auth: widget.auth)),
-              ),
-              if (_int(s['leaks_opened']) > 0)
-                TkListRow(
-                  title: 'Issues found',
-                  sub: counted(_int(s['leaks_opened']), 'leak'),
-                  icon: 'alerts',
-                  amountKobo: _int(s['leaks_opened_kobo']),
-                  summary: true,
-                  onTap: () => _push(context, MoneyLeaksPage(auth: widget.auth)),
-                ),
-              if (_int(s['collected_for_others_kobo']) > 0)
-                TkListRow(
-                  title: 'Collected on behalf',
-                  sub: '${collectedForLine(s)}. Your own: ${naira(_int(s['own_in_settled_kobo']))}',
-                  icon: 'schools',
-                  amountKobo: _int(s['collected_for_others_kobo']),
-                  summary: true,
-                ),
-            ],
-          ),
-        // Spending by label for the period (what a business buys §5.4).
-        if (s != null && widget.auth.can('invoice.read')) SpendingCard(auth: widget.auth, from: p.from, to: p.to, now: widget.now),
-        if (s != null)
-          TkSection(
-            title: 'By channel',
-            empty: 'No money moved in this period.',
-            children: [
-              for (final c in channels)
-                TkListRow(
-                  title: channelWords(_str(c['channel'])),
-                  letters: channelWords(_str(c['channel'])),
-                  semanticsLabel: '${channelWords(_str(c['channel']))}, ${c['channel']}',
-                  sub: [
-                    'Out ${naira(_int(c['out_settled_kobo']))}',
-                    'fees ${naira(_int(c['fees_kobo']))}',
-                    counted(_int(c['movements']), 'movement'),
-                  ].join(' · '),
-                  amountKobo: _int(c['in_settled_kobo']),
-                  summary: true,
-                  status: _int(c['in_pending_kobo']) > 0 ? '${naira(_int(c['in_pending_kobo']))} pending' : null,
-                  statusTone: CardTone.warn,
-                ),
-            ],
-          ),
         // Money's settings: the labels spending is grouped by, renamed and
         // merged by those who manage money (what a business buys §5.4).
         if (widget.auth.can('invoice.manage'))
@@ -707,6 +614,161 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
           ),
         ),
         if (vs != null || notes.isNotEmpty) Text([?vs?.words, ...notes].join(' · '), style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+      ],
+    );
+  }
+}
+
+/// The source most money came in by, and its share ("Paystack (main)
+/// 80%"); null when nothing came in.
+String? _topSource(List<Map<String, dynamic>> channels) {
+  final total = channels.fold(0, (n, c) => n + _int(c['in_settled_kobo']));
+  if (total <= 0) return null;
+  final top = channels.reduce((x, y) => _int(y['in_settled_kobo']) > _int(x['in_settled_kobo']) ? y : x);
+  return '${channelWords(_str(top['channel']))} ${(100 * _int(top['in_settled_kobo']) / total).round()}%';
+}
+
+/// Money's In and out (P7): the period's bars, then its figures as rows
+/// (fees, invoices paid, issues found, collected on behalf), from the
+/// summary Money read.
+class MoneyChartPage extends StatelessWidget {
+  const MoneyChartPage({super.key, required this.auth, required this.period, required this.summary, required this.now});
+  final Auth auth;
+  final Period period;
+  final Map<String, dynamic> summary;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final s = summary;
+    final buckets = _maps(s['buckets']);
+    final unit = _str(s['unit']);
+    final rate = feeRatePercent(s['fee_rate_bp']);
+    return TkPageScreen(
+      title: 'In and out',
+      backLabel: 'Back to Money',
+      children: [
+        TkTopCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkEyebrow(
+                periodWords(period),
+                color: t.muted,
+                icon: 'b-bars',
+                trailing: unit.isEmpty || buckets.length < 2 ? null : (unit == 'hour' ? 'Hour by hour' : 'Day by day'),
+              ),
+              if (unit.isNotEmpty && buckets.length > 1) ...[
+                const SizedBox(height: 12),
+                MoneyBars(key: ValueKey('${period.from} ${period.to}'), buckets: buckets, unit: unit, now: now),
+              ] else ...[
+                const SizedBox(height: 8),
+                Text('Too short a period for bars.', style: tkText(size: 14, color: t.muted)),
+              ],
+            ],
+          ),
+        ),
+        TkSection(
+          title: 'In this period',
+          children: [
+            TkListRow(
+              title: 'Fees paid',
+              sub: rate.isNotEmpty ? '$rate of payments' : 'What each payments account charges',
+              icon: 'card',
+              amountKobo: _int(s['fees_kobo']),
+              summary: true,
+              onTap: () => _push(context, MoneyFeesPage(auth: auth)),
+            ),
+            TkListRow(
+              title: 'Invoices paid',
+              sub: counted(_int(s['invoices_paid']), 'invoice'),
+              icon: 'invoices',
+              amountKobo: _int(s['invoices_paid_kobo']),
+              summary: true,
+              onTap: () => _push(context, InvoicesPage(auth: auth)),
+            ),
+            if (_int(s['leaks_opened']) > 0)
+              TkListRow(
+                title: 'Issues found',
+                sub: counted(_int(s['leaks_opened']), 'issue'),
+                icon: 'alerts',
+                amountKobo: _int(s['leaks_opened_kobo']),
+                summary: true,
+                onTap: () => _push(context, MoneyLeaksPage(auth: auth)),
+              ),
+            if (_int(s['collected_for_others_kobo']) > 0)
+              TkListRow(
+                title: 'Collected on behalf',
+                sub: '${collectedForLine(s)}. Your own: ${naira(_int(s['own_in_settled_kobo']))}',
+                icon: 'schools',
+                amountKobo: _int(s['collected_for_others_kobo']),
+                summary: true,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Money's Sources (P7): the split of money in, then each channel's in,
+/// out, fees and count, from the summary Money read.
+class MoneySourcesPage extends StatelessWidget {
+  const MoneySourcesPage({super.key, required this.period, required this.summary});
+  final Period period;
+  final Map<String, dynamic> summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final s = summary;
+    final channels = _maps(s['channels']);
+    final total = _int(s['in_settled_kobo']);
+    final by = channels.where((c) => _int(c['in_settled_kobo']) > 0).toList()..sort((x, y) => _int(y['in_settled_kobo']).compareTo(_int(x['in_settled_kobo'])));
+    final colours = [look.lime, look.teal, look.orange, look.blue];
+    final top = by.take(3).toList();
+    final rest = by.skip(3).fold(0, (n, c) => n + _int(c['in_settled_kobo']));
+    int share(int k) => (100 * k / total).round();
+    return TkPageScreen(
+      title: 'Sources',
+      backLabel: 'Back to Money',
+      children: [
+        Text(periodWords(period), style: tkText(size: 13.5, weight: 500, color: t.muted)),
+        if (total > 0 && by.isNotEmpty)
+          Semantics(
+            container: true,
+            label: 'Where the money came from',
+            child: TkSplitBar(
+              parts: [
+                for (var i = 0; i < top.length; i++) (label: channelWords(_str(top[i]['channel'])), share: share(_int(top[i]['in_settled_kobo'])), color: colours[i]),
+                if (rest > 0) (label: 'Other', share: share(rest), color: colours[3]),
+              ],
+            ),
+          ),
+        TkSection(
+          title: 'By channel',
+          empty: 'No money moved in this period.',
+          children: [
+            for (final c in channels)
+              TkListRow(
+                title: channelWords(_str(c['channel'])),
+                letters: channelWords(_str(c['channel'])),
+                semanticsLabel: '${channelWords(_str(c['channel']))}, ${c['channel']}',
+                // One line: what is ₦0 left out.
+                sub: [
+                  if (_int(c['out_settled_kobo']) > 0) 'Out ${naira(_int(c['out_settled_kobo']))}',
+                  if (_int(c['fees_kobo']) > 0) 'fees ${naira(_int(c['fees_kobo']))}',
+                  counted(_int(c['movements']), 'movement'),
+                ].join(' · '),
+                amountKobo: _int(c['in_settled_kobo']),
+                summary: true,
+                status: _int(c['in_pending_kobo']) > 0 ? '${naira(_int(c['in_pending_kobo']))} pending' : null,
+                statusTone: CardTone.warn,
+              ),
+          ],
+        ),
       ],
     );
   }

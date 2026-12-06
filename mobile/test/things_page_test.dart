@@ -268,12 +268,15 @@ void main() {
     await settle(t);
     expect(sent, contains('GET /v1/money/spending?month=2026-10'));
 
-    final sent2 = await open(t, (a) => SingleChildScrollView(child: SpendingCard(auth: a, from: '2026-11-01', to: '2026-11-22')));
+    // Money's row (P7): the period's total and the label spent on most.
+    final sent2 = await open(t, (a) => SingleChildScrollView(child: SpendingRow(auth: a, from: '2026-11-01', to: '2026-11-22')));
     expect(sent2, contains('GET /v1/money/spending?from=2026-11-01&to=2026-11-22'));
+    expect(find.text('Spending'), findsOneWidget);
+    expect(find.text('Most on Machines'), findsOneWidget);
+    expect(find.text('Diesel'), findsNothing, reason: 'the labels are on the Spending page');
+    await t.tap(find.text('Spending'));
+    await settle(t);
     expect(find.text('Spending by label'), findsOneWidget);
-    expect(find.text('Diesel'), findsOneWidget);
-    expect(find.text('Not labelled'), findsNothing, reason: 'the three spent on most');
-    await snap(t, 'spending-card');
   });
 
   // H2 g-thing-extra: search on the list.
