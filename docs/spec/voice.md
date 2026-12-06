@@ -1775,7 +1775,8 @@ recording is not kept.
    - It listens in the app's language: Pidgin, Yorùbá, Hausa and Igbo are
      beta.
    - It says what is kept: only the words you keep in the box.
-   - Its minutes count in the month's voice allowance.
+   - Its minutes count in the month's voice allowance, as D14 already
+     decided.
    - Voice off for the business turns it off too.
 
 **Questions for the founder.**
@@ -1784,9 +1785,6 @@ recording is not kept.
 - **Chats.** Chats keep the microphone for voice notes, with no typing by
   voice. The alternative is to type by voice when words are already in
   the composer.
-- **Counted.** Typing by voice counts in the month's voice minutes, as
-  voice commands do. The alternative is a separate allowance, or not
-  counting it.
 - **Over the limit.** The words go in whole and you shorten them, as with
   a paste. The alternative is to put in what fits and offer the rest to
   copy.
