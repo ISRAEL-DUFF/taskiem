@@ -2322,8 +2322,8 @@ class TaskiemApi {
   }
 
   /// The money log, newest first (`GET /v1/money/entries`)
-  Future<ListMoneyEntriesResponse> listMoneyEntries({String? limit, String? before, String? movements, String? direction, String? channel, String? from, String? to, String? matched, String? status, String? q, String? cursor}) async {
-    final j = await _t.send('GET', '/v1/money/entries', query: {'limit': ?limit, 'before': ?before, 'movements': ?movements, 'direction': ?direction, 'channel': ?channel, 'from': ?from, 'to': ?to, 'matched': ?matched, 'status': ?status, 'q': ?q, 'cursor': ?cursor});
+  Future<ListMoneyEntriesResponse> listMoneyEntries({String? limit, String? before, String? movements, String? direction, String? channel, String? from, String? to, String? matched, String? reason, String? status, String? q, String? cursor}) async {
+    final j = await _t.send('GET', '/v1/money/entries', query: {'limit': ?limit, 'before': ?before, 'movements': ?movements, 'direction': ?direction, 'channel': ?channel, 'from': ?from, 'to': ?to, 'matched': ?matched, 'reason': ?reason, 'status': ?status, 'q': ?q, 'cursor': ?cursor});
     return ListMoneyEntriesResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -22962,7 +22962,7 @@ class ListMoneyEntriesResponse {
 }
 
 class ListMoneyEntriesResponseEntriesItem {
-  const ListMoneyEntriesResponseEntriesItem({this.amountKobo, this.category, this.channel, this.currency, this.description, required this.direction, this.feeKobo, required this.id, required this.kind, this.leftKobo, this.movement, this.reference, required this.status, this.statuses, required this.toMatch, this.towards, this.vendor, required this.when});
+  const ListMoneyEntriesResponseEntriesItem({this.amountKobo, this.category, this.channel, this.currency, this.description, required this.direction, this.feeKobo, required this.id, required this.kind, this.leftKobo, this.movement, this.reference, required this.status, this.statuses, required this.toMatch, this.towards, this.vendor, this.whatItWas, required this.when});
 
   final int? amountKobo;
   final String? category;
@@ -22991,6 +22991,9 @@ class ListMoneyEntriesResponseEntriesItem {
   /// What it counts towards now, such as "invoice INV-0104".
   final String? towards;
   final String? vendor;
+  /// With movements. What it was said to be when not for an invoice, such as
+  /// "Owner's money" or "A loan: From Mama Bisi".
+  final String? whatItWas;
   final DateTime when;
 
   factory ListMoneyEntriesResponseEntriesItem.fromJson(Map<String, dynamic> j) => ListMoneyEntriesResponseEntriesItem(
@@ -23011,6 +23014,7 @@ class ListMoneyEntriesResponseEntriesItem {
         toMatch: j['to_match'] as bool,
         towards: j['towards'] == null ? null : j['towards'] as String,
         vendor: j['vendor'] == null ? null : j['vendor'] as String,
+        whatItWas: j['what_it_was'] == null ? null : j['what_it_was'] as String,
         when: DateTime.parse(j['when'] as String),
       );
 
@@ -23032,6 +23036,7 @@ class ListMoneyEntriesResponseEntriesItem {
         'to_match': toMatch,
         'towards': ?towards,
         'vendor': ?vendor,
+        'what_it_was': ?whatItWas,
         'when': when.toUtc().toIso8601String(),
       };
 }
@@ -23075,9 +23080,12 @@ class MoneyTotals {
 }
 
 class GetMoneyEntryResponse {
-  const GetMoneyEntryResponse({required this.entry, this.payer, this.payerAccount, required this.revealed});
+  const GetMoneyEntryResponse({required this.entry, required this.explanations, this.payer, this.payerAccount, required this.revealed});
 
   final GetMoneyEntryResponseEntry entry;
+  /// What its money was said to be when not for an invoice, undone ones too
+  /// (with undone_at), oldest first.
+  final List<MoneyExplanation> explanations;
   /// Who paid, as the rail said; masked unless revealed.
   final String? payer;
   /// The account they paid from; masked unless revealed.
@@ -23086,6 +23094,7 @@ class GetMoneyEntryResponse {
 
   factory GetMoneyEntryResponse.fromJson(Map<String, dynamic> j) => GetMoneyEntryResponse(
         entry: GetMoneyEntryResponseEntry.fromJson(j['entry'] as Map<String, dynamic>),
+        explanations: (j['explanations'] as List).map((e) => MoneyExplanation.fromJson(e as Map<String, dynamic>)).toList(),
         payer: j['payer'] == null ? null : j['payer'] as String,
         payerAccount: j['payer_account'] == null ? null : j['payer_account'] as String,
         revealed: j['revealed'] as bool,
@@ -23093,6 +23102,7 @@ class GetMoneyEntryResponse {
 
   Map<String, dynamic> toJson() => {
         'entry': entry.toJson(),
+        'explanations': explanations.map((e) => e.toJson()).toList(),
         'payer': ?payer,
         'payer_account': ?payerAccount,
         'revealed': revealed,
@@ -23100,7 +23110,7 @@ class GetMoneyEntryResponse {
 }
 
 class GetMoneyEntryResponseEntry {
-  const GetMoneyEntryResponseEntry({this.amountKobo, this.category, this.channel, required this.counts, this.currency, this.description, required this.direction, this.feeKobo, required this.history, required this.id, required this.kind, this.leftKobo, required this.movement, this.note, required this.recordedAt, this.reference, required this.source, required this.status, required this.statuses, required this.toMatch, this.towards, this.vendor, required this.when});
+  const GetMoneyEntryResponseEntry({this.amountKobo, this.category, this.channel, required this.counts, this.currency, this.description, required this.direction, this.feeKobo, required this.history, required this.id, required this.kind, this.leftKobo, required this.movement, this.note, required this.recordedAt, this.reference, required this.source, required this.status, required this.statuses, required this.toMatch, this.towards, this.vendor, this.whatItWas, required this.when});
 
   final int? amountKobo;
   final String? category;
@@ -23131,6 +23141,9 @@ class GetMoneyEntryResponseEntry {
   final bool toMatch;
   final String? towards;
   final String? vendor;
+  /// What it was said to be when not for an invoice, such as "A loan: From Mama
+  /// Bisi"; several joined by "; ".
+  final String? whatItWas;
   /// When the money moved, as the rail or the person said; else when Taskiem
   /// heard.
   final DateTime when;
@@ -23158,6 +23171,7 @@ class GetMoneyEntryResponseEntry {
         toMatch: j['to_match'] as bool,
         towards: j['towards'] == null ? null : j['towards'] as String,
         vendor: j['vendor'] == null ? null : j['vendor'] as String,
+        whatItWas: j['what_it_was'] == null ? null : j['what_it_was'] as String,
         when: DateTime.parse(j['when'] as String),
       );
 
@@ -23184,6 +23198,7 @@ class GetMoneyEntryResponseEntry {
         'to_match': toMatch,
         'towards': ?towards,
         'vendor': ?vendor,
+        'what_it_was': ?whatItWas,
         'when': when.toUtc().toIso8601String(),
       };
 }
@@ -23235,6 +23250,87 @@ class GetMoneyEntryResponseEntryHistoryItem {
         'kind': kind,
         'source': source,
         'status': status,
+      };
+}
+
+class MoneyExplanation {
+  const MoneyExplanation({required this.account, required this.amountKobo, required this.at, required this.by, required this.entryId, required this.how, required this.id, this.note, required this.reason, this.sentBack, this.undoneAt, this.undoneBy, required this.whatItWas, this.words});
+
+  /// The journal account it credits
+  final String account;
+  final int amountKobo;
+  final DateTime at;
+  final String by;
+  final String entryId;
+  final String how;
+  final String id;
+  final String? note;
+  final String reason;
+  /// Money to send back, sent back
+  final MoneyExplanationSentBack? sentBack;
+  final DateTime? undoneAt;
+  final String? undoneBy;
+  /// It in words, such as "A loan: From Mama Bisi"
+  final String whatItWas;
+  final String? words;
+
+  factory MoneyExplanation.fromJson(Map<String, dynamic> j) => MoneyExplanation(
+        account: j['account'] as String,
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        at: DateTime.parse(j['at'] as String),
+        by: j['by'] as String,
+        entryId: j['entry_id'] as String,
+        how: j['how'] as String,
+        id: j['id'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        reason: j['reason'] as String,
+        sentBack: j['sent_back'] == null ? null : MoneyExplanationSentBack.fromJson(j['sent_back'] as Map<String, dynamic>),
+        undoneAt: j['undone_at'] == null ? null : DateTime.parse(j['undone_at'] as String),
+        undoneBy: j['undone_by'] == null ? null : j['undone_by'] as String,
+        whatItWas: j['what_it_was'] as String,
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account': account,
+        'amount_kobo': amountKobo,
+        'at': at.toUtc().toIso8601String(),
+        'by': by,
+        'entry_id': entryId,
+        'how': how,
+        'id': id,
+        'note': ?note,
+        'reason': reason,
+        'sent_back': ?sentBack?.toJson(),
+        'undone_at': ?undoneAt?.toUtc().toIso8601String(),
+        'undone_by': ?undoneBy,
+        'what_it_was': whatItWas,
+        'words': ?words,
+      };
+}
+
+/// Money to send back, sent back
+class MoneyExplanationSentBack {
+  const MoneyExplanationSentBack({required this.at, required this.by, this.entryId, this.note});
+
+  final DateTime at;
+  final String by;
+  /// The payout or refund that sent it back
+  final String? entryId;
+  final String? note;
+
+  factory MoneyExplanationSentBack.fromJson(Map<String, dynamic> j) => MoneyExplanationSentBack(
+        at: DateTime.parse(j['at'] as String),
+        by: j['by'] as String,
+        entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'by': by,
+        'entry_id': ?entryId,
+        'note': ?note,
       };
 }
 

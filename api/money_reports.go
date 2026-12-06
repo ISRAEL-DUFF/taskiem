@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 )
 
@@ -74,11 +75,18 @@ func (s *Server) moneySummary(w http.ResponseWriter, r *http.Request) {
 	var out struct {
 		moneyreport.Summary
 		Riders []dispatch.RiderDay `json:"riders,omitempty"`
+		// Money in To match that could not be owed, now (docs/spec/
+		// money-in-not-for-an-invoice.md 5.2): never a leak.
+		NotExplained     int   `json:"not_explained"`
+		NotExplainedKobo int64 `json:"not_explained_kobo"`
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		tenant := principalFrom(r.Context()).TenantID
 		var err error
 		if out.Summary, err = moneyreport.Summarise(r.Context(), tx, tenant, from, to); err != nil {
+			return err
+		}
+		if out.NotExplained, out.NotExplainedKobo, err = matching.NotExplained(r.Context(), tx, tenant); err != nil {
 			return err
 		}
 		if s.Dispatch != nil {
@@ -149,9 +157,10 @@ func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *sta
 	}
 	var f moneyreport.Filter
 	if kind == "log" {
-		f = moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status")}
+		f = moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status"),
+			Reason: q.Get("reason")}
 	} else {
-		for _, k := range []string{"direction", "channel", "matched", "q", "status"} {
+		for _, k := range []string{"direction", "channel", "matched", "q", "status", "reason"} {
 			if q.Has(k) {
 				s.fail(w, r, fmt.Errorf("%w: %s is for the log", errBadRequest, k))
 				return
@@ -212,7 +221,7 @@ func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *sta
 		}
 		if f.Narrowed() {
 			// What narrowed it, never the words searched (they may name someone).
-			detail["filtered"] = map[string]any{"direction": f.Direction, "channel": f.Channel, "status": f.Status, "matched": f.Matched, "search": strings.TrimSpace(f.Search) != ""}
+			detail["filtered"] = map[string]any{"direction": f.Direction, "channel": f.Channel, "status": f.Status, "matched": f.Matched, "reason": f.Reason, "search": strings.TrimSpace(f.Search) != ""}
 		}
 		return auditTx(r, tx, "money.export", kind, detail)
 	}); err != nil {

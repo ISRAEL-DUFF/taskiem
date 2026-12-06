@@ -11,6 +11,8 @@ import (
 // listUnmatched serves GET /v1/money/unmatched: money received that
 // matching left for a person, to match by hand, and the storefront orders
 // it can be matched to (customers masked unless revealed, as suggestions).
+// Each payment says whether it could be owed, and why; money explained as
+// not ours and not yet sent back is listed apart (to_send_back).
 func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
@@ -23,9 +25,15 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	var list []matching.Payment
 	var orders []matching.OpenOrder
 	var claims []matching.Claim
+	var back []matching.ToSendBack
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if list, err = matching.Unmatched(r.Context(), tx, tenant, 100); err != nil {
+			return err
+		}
+		// Money that was not ours, to send back (docs/spec/
+		// money-in-not-for-an-invoice.md 3.2).
+		if back, err = matching.ToSendBackList(r.Context(), tx, tenant, 100); err != nil {
 			return err
 		}
 		if orders, err = s.matcher().OpenOrders(r.Context(), tx, tenant, 100); err != nil {
@@ -48,5 +56,5 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 			claims[i].Name = schoolName(claims[i].Name)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"payments": list, "orders": orders, "claims": claims, "revealed": reveal})
+	writeJSON(w, http.StatusOK, map[string]any{"payments": list, "orders": orders, "claims": claims, "to_send_back": back, "revealed": reveal})
 }

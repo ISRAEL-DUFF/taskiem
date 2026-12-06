@@ -2188,7 +2188,7 @@ paths:
       tags:
       - Invoices
       summary: Money received that matching left for a person
-      description: "Payments with no open suggestion that count towards no invoice or order, newest first, to match by hand, and the storefront orders they can be matched to (docs/matching.md). Customers' names are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited."
+      description: "Payments with no open suggestion that count towards no invoice or order, newest first, to match by hand, and the storefront orders they can be matched to (docs/matching.md). Each says whether it could be owed, and why (docs/spec/money-in-not-for-an-invoice.md 5.1); the rest is Not explained yet, never a leak. Money said not to be ours and not yet sent back is listed apart. Customers' names are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited."
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -2222,6 +2222,11 @@ paths:
                     description: A school's open "I have paid" claims, oldest first (docs/schools.md#the-family-page)
                     items:
                       $ref: '#/components/schemas/MoneyClaim'
+                  to_send_back:
+                    type: array
+                    description: Money said not to be ours and not yet sent back, oldest first (docs/spec/money-in-not-for-an-invoice.md 3.2)
+                    items:
+                      $ref: '#/components/schemas/MoneyToSendBack'
                   revealed:
                     type: boolean
         default:
@@ -2232,7 +2237,7 @@ paths:
       tags:
       - Invoices
       summary: Match a payment to the invoice or order suggested
-      description: "With no body, what is left of the payment (all of it, unless part of it counts elsewhere) counts towards the invoice or storefront order; the payment's other suggestions close, and the payer is remembered for the invoice's customer. With parts, the payment is split: each part counts towards its invoice or order (the suggested one among them, or not), never more in all than is left of the payment; credit_rest leaves what the parts do not count as the customer's credit (every part must then be for one customer's invoices), else it waits in To match. split: true splits it as the suggestion's split offers (the customer's open invoices oldest first, the rest as their credit). Undo each part as any payment of its invoice, or with /v1/money/order-payments/{id}/undo (docs/matching.md#split-payments). Where the business runs Schools with a cash threshold, money a person entered (cash, or a statement line uploaded) counted towards an invoice when it is at or above the threshold is recorded for a second person instead (202, code needs_approval, with the request, kind cash_match): nothing is counted until someone with school.approve who is not the requester approves it."
+      description: "With no body, what is left of the payment (all of it, unless part of it counts elsewhere) counts towards the invoice or storefront order; the payment's other suggestions close, and the payer is remembered for the invoice's customer. With parts, the payment is split: each part counts towards its invoice or order (the suggested one among them, or not), never more in all than is left of the payment; credit_rest leaves what the parts do not count as the customer's credit (every part must then be for one customer's invoices), else it waits in To match. split: true splits it as the suggestion's split offers (the customer's open invoices oldest first, the rest as their credit). rest says what the rest of the payment is when it is not for an invoice (docs/spec/money-in-not-for-an-invoice.md 6.1): what the parts, or the suggested invoice or order, do not take is explained under the same lock, in one go (not with credit_rest or split); refused like /v1/money/entries/{id}/explain (409 with its code), and then nothing is counted. Undo each part as any payment of its invoice, or with /v1/money/order-payments/{id}/undo (docs/matching.md#split-payments). Where the business runs Schools with a cash threshold, money a person entered (cash, or a statement line uploaded) counted towards an invoice when it is at or above the threshold is recorded for a second person instead (202, code needs_approval, with the request, kind cash_match): nothing is counted until someone with school.approve who is not the requester approves it."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2264,9 +2269,11 @@ paths:
                   type: boolean
                 split:
                   type: boolean
+                rest:
+                  $ref: '#/components/schemas/MoneyExplain'
       responses:
         '200':
-          description: The invoice, or the order; with parts or split, each part
+          description: The invoice, or the order; with parts, split or rest, each part (and what the rest was said to be)
           content:
             application/json:
               schema:
@@ -2276,6 +2283,158 @@ paths:
                 - $ref: '#/components/schemas/MoneySplit'
         '202':
           $ref: '#/components/responses/SchoolApprovalNeeded'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/reasons:
+    get:
+      operationId: listMoneyReasons
+      tags:
+      - Invoices
+      summary: What money in can be when it is not for an invoice
+      description: "The five reasons and Other (docs/spec/money-in-not-for-an-invoice.md 1), each with its words, its line of meaning and the journal account it credits, and the business's own words for Other, most used first, offered as quick choices."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The reasons and the business's words
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reasons, words]
+                properties:
+                  reasons:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyReason'
+                  words:
+                    type: array
+                    items:
+                      type: object
+                      required: [words, uses, last_used_at]
+                      properties:
+                        words:
+                          type: string
+                        uses:
+                          type: integer
+                        last_used_at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/entries/{id}/explain:
+    post:
+      operationId: explainMoneyEntry
+      tags:
+      - Invoices
+      summary: Say a payment was not for an invoice
+      description: "What is left of the money in (or amount_kobo of it, no more than is left) was one of the reasons, or Other in the business's own words (docs/spec/money-in-not-for-an-invoice.md 3.1). It leaves To match (or what is left of it stays), its suggestions close, and an open leak about it closes as resolved; it is never a leak. Refused with 409 and a code: nothing_left (nothing is left of it: undo what it counts towards first), reversed (it went back or never arrived), not_settled (not arrived yet), customer_credit (paid into a customer's own number: their credit), not_money_in (money out, or not a payment), too_much (more than is left). always (future money from this payer treated the same way) is an owner's: 403 for anyone else, and 409 not_yet until Taskiem recognises money on its own. Audited (money.explain)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoneyExplain'
+      responses:
+        '200':
+          description: What it was said to be
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyExplanation'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/explanations/{id}/undo:
+    post:
+      operationId: undoMoneyExplanation
+      tags:
+      - Invoices
+      summary: Undo what a payment was said to be
+      description: "The money is back in To match as it was: its suggestions are offered again when nothing else counts it, and it is a leak again only if the leak rule says so. Both the explanation and its undoing stay in the record. Refused with 409: undone (undone already), sent_back (money to send back that was sent back). Audited (money.explain.undo)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The explanation, undone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyExplanation'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/explanations/{id}/sent-back:
+    post:
+      operationId: sentBackMoney
+      tags:
+      - Invoices
+      summary: Money that was not ours was sent back
+      description: "For money said to be Not ours: to send back (docs/spec/money-in-not-for-an-invoice.md 3.2): payout names the payout or refund in the money log that sent it (the journal then debits Money to send back), or note says how (\"sent from my bank\"). Once. Refused with 409: not_to_send_back (another reason), undone, sent_back (sent back already), not_a_payout (payout is not money that went out). Audited (money.explain.sent_back)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              oneOf:
+              - required: [payout]
+              - required: [note]
+              properties:
+                payout:
+                  type: string
+                  format: uuid
+                note:
+                  type: string
+                  maxLength: 120
+      responses:
+        '200':
+          description: The explanation, sent back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyExplanation'
         default:
           $ref: '#/components/responses/Error'
   /v1/money/suggestions/{id}/reject:
@@ -2346,10 +2505,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [entry, revealed]
+                required: [entry, explanations, revealed]
                 properties:
                   revealed:
                     type: boolean
+                  explanations:
+                    type: array
+                    description: What its money was said to be when not for an invoice, undone ones too (with undone_at), oldest first.
+                    items:
+                      $ref: '#/components/schemas/MoneyExplanation'
                   payer:
                     type: string
                     description: Who paid, as the rail said; masked unless revealed.
@@ -2409,6 +2573,9 @@ paths:
                         type: string
                       to_match:
                         type: boolean
+                      what_it_was:
+                        type: string
+                        description: "What it was said to be when not for an invoice, such as \"A loan: From Mama Bisi\"; several joined by \"; \"."
                       currency:
                         type: string
                       statuses:
@@ -2457,7 +2624,7 @@ paths:
       tags:
       - Invoices
       summary: Match a payment to an invoice or order by hand
-      description: "For money in that no suggestion fits. {id} is the money log entry. Give invoice or order, not both, and what is left of the payment counts towards it (a void invoice takes no new payment: 409); or give parts to split the payment across invoices and orders (credit_rest leaves the rest as the customer's credit). The parts of a payment never add up to more than it; an order takes one payment of at least what is due. The payer is remembered for the invoices' customers. Where the business runs Schools with a cash threshold, money a person entered (cash, or a statement line uploaded) counted towards an invoice when it is at or above the threshold is recorded for a second person instead (202, code needs_approval, with the request, kind cash_match): nothing is counted until someone with school.approve who is not the requester approves it."
+      description: "For money in that no suggestion fits. {id} is the money log entry. Give invoice or order, not both, and what is left of the payment counts towards it (a void invoice takes no new payment: 409); or give parts to split the payment across invoices and orders (credit_rest leaves the rest as the customer's credit; rest, with parts, says what the rest is when it is not for an invoice, under the same lock, refused like /v1/money/entries/{id}/explain). The parts of a payment never add up to more than it; an order takes one payment of at least what is due. The payer is remembered for the invoices' customers. Where the business runs Schools with a cash threshold, money a person entered (cash, or a statement line uploaded) counted towards an invoice when it is at or above the threshold is recorded for a second person instead (202, code needs_approval, with the request, kind cash_match): nothing is counted until someone with school.approve who is not the requester approves it."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2497,9 +2664,11 @@ paths:
                     $ref: '#/components/schemas/MoneyPart'
                 credit_rest:
                   type: boolean
+                rest:
+                  $ref: '#/components/schemas/MoneyExplain'
       responses:
         '200':
-          description: The invoice, or the order; with parts, each part
+          description: The invoice, or the order; with parts, each part (and what the rest was said to be)
           content:
             application/json:
               schema:
@@ -2873,7 +3042,7 @@ paths:
       tags:
       - Invoices
       summary: Close a leak
-      description: "As recovered (with the amount got back), written_off or not_a_leak."
+      description: "As recovered (with the amount got back), written_off or not_a_leak. A leak about money in closed as not_a_leak may say what the money was (explain): it then leaves To match too, in one go, and the answer carries the explanation; refused like /v1/money/entries/{id}/explain (409 with its code). Without it, the money stays in To match (I don't know yet)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2905,13 +3074,20 @@ paths:
                 note:
                   type: string
                   maxLength: 500
+                explain:
+                  $ref: '#/components/schemas/MoneyExplain'
       responses:
         '200':
-          description: The leak
+          description: The leak, and with explain what the money was said to be
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MoneyLeak'
+                allOf:
+                - $ref: '#/components/schemas/MoneyLeak'
+                - type: object
+                  properties:
+                    explanation:
+                      $ref: '#/components/schemas/MoneyExplanation'
         default:
           $ref: '#/components/responses/Error'
   /v1/money/fee-rates:
@@ -3201,10 +3377,17 @@ paths:
       - name: matched
         in: query
         required: false
-        description: "With movements. yes: counted towards an invoice, order or sale; no: settled naira money in counted towards none yet."
+        description: "With movements. yes: counted towards an invoice, order or sale; no: settled naira money in counted towards none and not explained; explained: money in said not to be for an invoice."
         schema:
           type: string
-          enum: ["yes", "no"]
+          enum: ["yes", "no", explained]
+      - name: reason
+        in: query
+        required: false
+        description: "With movements. Money in said to be this when not for an invoice."
+        schema:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
       - name: status
         in: query
         required: false
@@ -3288,6 +3471,9 @@ paths:
                         to_match:
                           type: boolean
                           description: Matching left it for a person (as /v1/money/unmatched).
+                        what_it_was:
+                          type: string
+                          description: "With movements. What it was said to be when not for an invoice, such as \"Owner's money\" or \"A loan: From Mama Bisi\"."
                         currency:
                           type: string
                           description: The money's currency when it is not naira, such as "USD". Its amounts are then in that currency's smallest unit, nothing counts it towards an invoice or order, and it is in no naira total.
@@ -3634,7 +3820,7 @@ paths:
       tags:
       - Invoices
       summary: Export the money log, invoices or a journal
-      description: "A CSV of the period: log (one line per movement, its latest status), invoices (sent in the period; customers named only with reveal), or journal (double-entry postings, debits equal to credits). The log takes the Transactions page's filters (direction, channel, status, matched, q, as GET /v1/money/entries?movements=true; refused for the others), and with format=pdf it is a statement: the business, the period and the filters, money in, out, net and fees, then each movement oldest first, at most 2,000 (400 beyond, to choose a shorter period or take the CSV). Who paid is on neither. Audited (money.export, with the filters used but not the words searched)."
+      description: "A CSV of the period: log (one line per movement, its latest status), invoices (sent in the period; customers named only with reveal), or journal (double-entry postings, debits equal to credits). The log has a column what_it_was (what money in was said to be when not for an invoice, and the note). The log takes the Transactions page's filters (direction, channel, status, matched, reason, q, as GET /v1/money/entries?movements=true; refused for the others), and with format=pdf it is a statement: the business, the period and the filters, money in, out, net and fees, then each movement oldest first, at most 2,000 (400 beyond, to choose a shorter period or take the CSV). Who paid is on neither. Audited (money.export, with the filters used but not the words searched)."
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -3691,8 +3877,14 @@ paths:
         in: query
         schema:
           type: string
-          enum: ["yes", "no"]
-        description: log only - counted towards an invoice, order or sale, or settled naira money in counted towards none
+          enum: ["yes", "no", explained]
+        description: log only - counted towards an invoice, order or sale, settled naira money in counted towards none and not explained, or money in said not to be for an invoice
+      - name: reason
+        in: query
+        schema:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+        description: log only - money in said to be this when not for an invoice
       - name: q
         in: query
         schema:
@@ -64579,6 +64771,8 @@ components:
         credit_kobo:
           type: integer
           description: What was left as the customer's credit
+        rest:
+          $ref: '#/components/schemas/MoneyExplanation'
     MoneySplitProposal:
       type: object
       required: [parts, credit_kobo]
@@ -64845,6 +65039,151 @@ components:
         created_at:
           type: string
           format: date-time
+    MoneyReason:
+      type: object
+      required: [reason, label, meaning, account]
+      properties:
+        reason:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+        label:
+          type: string
+          description: How a page names it, such as "Owner's money"
+        meaning:
+          type: string
+          description: The line under it
+        account:
+          type: string
+          description: The journal account it credits
+    MoneyExplain:
+      type: object
+      required: [reason]
+      description: What money in was, when not for an invoice
+      properties:
+        reason:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+        words:
+          type: string
+          maxLength: 60
+          description: Other's only, and required for it - what it was in the business's own words, such as "Money back from a supplier"
+        note:
+          type: string
+          maxLength: 120
+          description: Any reason's, such as "Loan from Mama Bisi"
+        amount_kobo:
+          type: integer
+          minimum: 1
+          description: How much of it; all that is left when left out
+        always:
+          type: boolean
+          description: Future money from this payer treated the same way; an owner's, and not yet available (409 not_yet)
+    MoneyExplanation:
+      type: object
+      required: [id, entry_id, reason, amount_kobo, what_it_was, account, how, by, at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        entry_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+        words:
+          type: string
+        note:
+          type: string
+        amount_kobo:
+          type: integer
+        what_it_was:
+          type: string
+          description: "It in words, such as \"A loan: From Mama Bisi\""
+        account:
+          type: string
+          description: The journal account it credits
+        how:
+          type: string
+          enum: [person, recognised, rule]
+        by:
+          type: string
+        at:
+          type: string
+          format: date-time
+        undone_by:
+          type: string
+        undone_at:
+          type: string
+          format: date-time
+        sent_back:
+          type: object
+          required: [by, at]
+          description: Money to send back, sent back
+          properties:
+            entry_id:
+              type: string
+              format: uuid
+              description: The payout or refund that sent it back
+            note:
+              type: string
+            by:
+              type: string
+            at:
+              type: string
+              format: date-time
+    MoneyToSendBack:
+      allOf:
+      - $ref: '#/components/schemas/MoneyExplanation'
+      - type: object
+        required: [channel, reference, received_at]
+        properties:
+          channel:
+            type: string
+          reference:
+            type: string
+          received_at:
+            type: string
+            format: date-time
+          offered_payout:
+            type: string
+            format: uuid
+            description: A payout or refund of the same amount within 14 days after it came, not named for other money; offered as the one that sent it back
+    MoneyInByKind:
+      type: object
+      description: "The period's settled naira money in by what it was (docs/spec/money-in-not-for-an-invoice.md 8.3); the parts add up to in_settled_kobo. A payment's money is shared in this order, never beyond it: invoices and orders, counter sales, each reason said of it, then what is left (a customer's credit; POS and cash takings as sales; else not explained yet)."
+      required: [invoices_and_orders_kobo, sales_kobo, owner_money_kobo, loans_kobo, own_transfers_kobo, other_kobo, other_by_words, to_send_back_kobo, customer_credit_kobo, not_explained_kobo]
+      properties:
+        invoices_and_orders_kobo:
+          type: integer
+        sales_kobo:
+          type: integer
+          description: POS sales, cash takings, counter sales and sales with no invoice
+        owner_money_kobo:
+          type: integer
+        loans_kobo:
+          type: integer
+        own_transfers_kobo:
+          type: integer
+        other_kobo:
+          type: integer
+        other_by_words:
+          type: array
+          description: Other by the business's own words, the most first
+          items:
+            type: object
+            required: [words, kobo]
+            properties:
+              words:
+                type: string
+              kobo:
+                type: integer
+        to_send_back_kobo:
+          type: integer
+        customer_credit_kobo:
+          type: integer
+        not_explained_kobo:
+          type: integer
     UnmatchedMoney:
       type: object
       required: [entry_id, amount_kobo, channel, reference, received_at, kind]
@@ -64876,6 +65215,12 @@ components:
         currency:
           type: string
           description: The money's currency when it is not naira, such as "USD". Its amounts are then in that currency's smallest unit, and it cannot be matched to an invoice or order.
+        could_be_owed:
+          type: boolean
+          description: "It may be for an invoice or order: matching suggested one, one is due for exactly what is left, the payer paid for a customer who owes, or matching held it. To match lists it under Could be owed; else Not explained yet."
+        owed_why:
+          type: string
+          description: Why it could be owed, in words, such as "It could be for INV-0104 (the same amount is due)."
     MoneyLeak:
       type: object
       required: [id, kind, amount_kobo, detail, status, opened_at]
@@ -65074,6 +65419,17 @@ components:
       type: object
       required: [from, to, in_settled_kobo, in_pending_kobo, out_settled_kobo, out_pending_kobo, fees_kobo, channels, invoices_paid, invoices_paid_kobo, leaks_opened, leaks_opened_kobo, leaks_open, leaks_open_kobo, recovered_kobo]
       properties:
+        in_by_kind:
+          $ref: '#/components/schemas/MoneyInByKind'
+        income_kobo:
+          type: integer
+          description: Money in (in_settled_kobo) less the owner's money, loans, transfers from the business's own accounts and money to send back
+        not_explained:
+          type: integer
+          description: Payments in To match now that could not be owed (Not explained yet), whenever they came; never leaks
+        not_explained_kobo:
+          type: integer
+          description: What is left of them
         from:
           type: string
           format: date-time

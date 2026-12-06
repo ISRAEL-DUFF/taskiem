@@ -1,0 +1,196 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/matching"
+)
+
+// Money in that is not for an invoice (docs/spec/
+// money-in-not-for-an-invoice.md, phase 1): the reasons, saying what
+// money in was, undoing it, and money to send back, sent back. Anyone who
+// may match money (invoice.manage) explains one payment; standing rules
+// for a payer are an owner's, and come with recognition (phase 4).
+
+func (s *Server) moneyExplainRoutes(r chi.Router) {
+	read, manage := s.need(PermInvoiceRead), s.need(PermInvoiceManage)
+	r.With(read).Get("/money/reasons", s.listMoneyReasons)
+	r.With(manage, s.tenantWide).Post("/money/entries/{id}/explain", s.explainMoney)
+	r.With(manage, s.tenantWide).Post("/money/explanations/{id}/undo", s.undoMoneyExplanation)
+	r.With(manage, s.tenantWide).Post("/money/explanations/{id}/sent-back", s.sentBackMoney)
+}
+
+// explainRefused answers an explanation refused with its code (409), or
+// says false for other errors.
+func explainRefused(w http.ResponseWriter, err error) bool {
+	var ref *matching.Refusal
+	if !errors.As(err, &ref) {
+		return false
+	}
+	writeJSON(w, http.StatusConflict, map[string]string{"error": ref.Message, "code": ref.Code})
+	return true
+}
+
+// explainBody is what a person says money in was, and, from an owner,
+// always: future money from the payer treated the same way (phase 4).
+type explainBody struct {
+	matching.Explain
+	Always bool `json:"always"`
+}
+
+// explainAlways refuses always: standing rules for a payer are an
+// owner's (Q5), and money is not marked by them before recognition is
+// built (phase 4).
+func explainAlways(w http.ResponseWriter, r *http.Request, always bool) bool {
+	if !always {
+		return true
+	}
+	if !principalFrom(r.Context()).HasRole("owner") {
+		writeErr(w, http.StatusForbidden, "only an owner may say to always treat a payer's money this way")
+		return false
+	}
+	writeJSON(w, http.StatusConflict, map[string]string{"code": "not_yet",
+		"error": "Treating a payer's money the same way every time is coming soon; this payment was not explained. Explain it without always for now."})
+	return false
+}
+
+// listMoneyReasons serves GET /v1/money/reasons: the five reasons and
+// Other, each with its words and journal account, and the business's own
+// words for Other, most used first.
+func (s *Server) listMoneyReasons(w http.ResponseWriter, r *http.Request) {
+	var words []matching.Words
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		words, err = matching.QuickWords(r.Context(), tx, principalFrom(r.Context()).TenantID, 20)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reasons": matching.Reasons, "words": words})
+}
+
+// explainMoney serves POST /v1/money/entries/{id}/explain: what is left of
+// the payment (or amount_kobo of it) was not for an invoice. Audited
+// (money.explain).
+func (s *Server) explainMoney(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var req explainBody
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !explainAlways(w, r, req.Always) {
+		return
+	}
+	p := principalFrom(r.Context())
+	var x matching.Explanation
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = matching.ExplainTx(r.Context(), tx, p.TenantID, id, req.Explain, p.Actor(), time.Now()); err != nil {
+			return err
+		}
+		return auditExplained(r, tx, x)
+	})
+	if explainRefused(w, err) {
+		return
+	}
+	if err != nil {
+		s.fail(w, r, invoiceErr(err))
+		return
+	}
+	s.diaryChange(r.Context(), p, "Said a payment was not for an invoice: "+x.WhatItWas)
+	writeJSON(w, http.StatusOK, x)
+}
+
+// auditExplained records an explanation in the audit log: the reason and
+// amount, never the words or note (they may name someone).
+func auditExplained(r *http.Request, tx pgx.Tx, x matching.Explanation) error {
+	return auditTx(r, tx, "money.explain", x.ID.String(), map[string]any{"entry": x.EntryID.String(), "reason": x.Reason, "amount_kobo": x.AmountKobo, "how": "person"})
+}
+
+// undoMoneyExplanation serves POST /v1/money/explanations/{id}/undo: the
+// money is back in To match as it was. Audited (money.explain.undo).
+func (s *Server) undoMoneyExplanation(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	var x matching.Explanation
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = matching.UndoExplanationTx(r.Context(), tx, p.TenantID, id, p.Actor(), time.Now()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "money.explain.undo", x.ID.String(), map[string]any{"entry": x.EntryID.String(), "reason": x.Reason, "amount_kobo": x.AmountKobo})
+	})
+	if explainRefused(w, err) {
+		return
+	}
+	if err != nil {
+		s.fail(w, r, invoiceErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
+
+// sentBackMoney serves POST /v1/money/explanations/{id}/sent-back
+// {"payout": entry id} or {"note": "sent from my bank"}: money that was
+// not ours was sent back. Audited (money.explain.sent_back).
+func (s *Server) sentBackMoney(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var req struct {
+		Payout *uuid.UUID `json:"payout"`
+		Note   string     `json:"note"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var x matching.Explanation
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = matching.SentBackTx(r.Context(), tx, p.TenantID, id, req.Payout, req.Note, p.Actor(), time.Now()); err != nil {
+			return err
+		}
+		detail := map[string]any{"entry": x.EntryID.String(), "amount_kobo": x.AmountKobo}
+		if req.Payout != nil {
+			detail["payout"] = req.Payout.String()
+		}
+		return auditTx(r, tx, "money.explain.sent_back", x.ID.String(), detail)
+	})
+	if explainRefused(w, err) {
+		return
+	}
+	if err != nil {
+		s.fail(w, r, invoiceErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
+}
