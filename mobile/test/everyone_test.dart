@@ -123,17 +123,17 @@ void main() {
     expect(find.text('We sent a 6-digit code to WhatsApp on +234 803 123 0000.'), findsOneWidget);
     // A new code waits a minute, as on the web.
     expect(find.textContaining(RegExp(r'You can ask for a new code in [01]:[0-9]{2}\.')), findsOneWidget);
-    expect(find.text('Send a new code'), findsNothing);
+    expect(find.text('Resend code'), findsNothing);
     expect(find.text('We sent a new code.'), findsNothing);
 
     // By SMS instead.
     server.answers['POST /v1/auth/phone/start'] = () => _json({'sent_via': 'sms', 'expires_in': 600}, 202);
-    await press(t, 'Send by SMS instead');
+    await press(t, 'Use SMS instead');
     expect(server.calls.last.body, {'phone': '+2348031230000', 'via': 'sms'});
     expect(find.text('We sent a 6-digit code by SMS to +234 803 123 0000.'), findsOneWidget);
-    expect(find.text('Send by SMS instead'), findsNothing);
+    expect(find.text('Use SMS instead'), findsNothing);
     await t.pump(const Duration(seconds: 61));
-    expect(find.text('Send a new code'), findsOneWidget);
+    expect(find.text('Resend code'), findsOneWidget);
 
     // A wrong code, in plain words.
     server.answers['POST /v1/auth/phone/verify'] = () => _json({'error': 'That code is not right.', 'code_wrong': true}, 401);
@@ -238,19 +238,19 @@ void main() {
 
     await press(t, 'Mama’s Kitchen');
     expect(server.calls.last.body, {'tenant_id': 'b1'});
-    expect(find.text('Email me a link'), findsOneWidget);
+    expect(find.text('Email a link'), findsOneWidget);
     expect(find.text('Your password'), findsOneWidget);
     expect(find.textContaining('PIN'), findsNothing, reason: 'the PIN pays and approves only');
     await snap(t, 'switcher-proof');
     expect(auth.state, AuthState.signedIn, reason: 'asked for a step, still signed in');
 
     await typeIn(t, labelled('Your password'), 'not my password');
-    await press(t, 'Confirm with my password');
+    await press(t, 'Confirm');
     expect(find.text('That password is not right.'), findsOneWidget);
     expect(auth.state, AuthState.signedIn, reason: 'a wrong password signs nobody out');
 
     await typeIn(t, labelled('Your password'), 'my long password');
-    await press(t, 'Confirm with my password');
+    await press(t, 'Confirm');
     expect(auth.transport.token, 'tok-b');
   });
 
@@ -275,13 +275,13 @@ void main() {
     await t.tap(find.text('open'));
     await settle(t);
     await press(t, 'Mama’s Kitchen');
-    await press(t, 'Email me a link');
+    await press(t, 'Email a link');
     expect(find.text('We sent a link to t***@example.com'), findsOneWidget);
-    expect(find.text('Open it on this phone within 15 minutes, then come back here and say so.'), findsOneWidget);
-    await press(t, 'I’ve opened the link');
+    expect(find.text('Open it on this phone within 15 minutes.'), findsOneWidget);
+    await press(t, 'I opened it');
     expect(find.textContaining('The link has not been opened yet'), findsOneWidget);
     proved = true;
-    await press(t, 'I’ve opened the link');
+    await press(t, 'I opened it');
     expect(auth.transport.token, 'tok-b');
   });
 
@@ -381,8 +381,8 @@ void main() {
     expect(start, {'phone': '+2348039990000'}, reason: 'asked first, not guessed');
     // The server says the old number is needed: asked, as on the web.
     expect(find.text('To keep your account safe, we also check it\'s you. Do you still have your old number, +234 803 123 0000?'), findsOneWidget);
-    expect(find.text('No, prove it\'s me another way'), findsOneWidget);
-    await press(t, 'Yes, send it a code');
+    expect(find.text('No, another way'), findsOneWidget);
+    await press(t, 'Yes, send a code');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body, {'phone': '+2348039990000', 'confirm_old': true});
     expect(find.text('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.'), findsOneWidget);
     await snap(t, 'change-number');
@@ -391,14 +391,14 @@ void main() {
     server.answers['POST /v1/me/phone/verify'] = () => _json({'error': 'That code is not right.', 'code_wrong': true}, 401);
     await typeIn(t, find.byKey(const ValueKey('new-code')), '111111');
     await typeIn(t, find.byKey(const ValueKey('old-code')), '333333');
-    await t.tap(find.text('Confirm the new number').last);
+    await t.tap(find.text('Confirm number').last);
     await settle(t);
     expect(find.text('That code is not right. Check it, or ask for a new one.'), findsOneWidget);
     expect(auth.state, AuthState.signedIn, reason: 'a wrong code signs nobody out');
     expect(auth.transport.token, 'tok-p');
     server.answers['POST /v1/me/phone/verify'] = () => _json({'phone': '+2348039990000'});
     await typeIn(t, find.byKey(const ValueKey('new-code')), '222222');
-    await t.tap(find.text('Confirm the new number').last);
+    await t.tap(find.text('Confirm number').last);
     await settle(t);
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/phone/verify').body, {'code': '222222', 'old_code': '333333', 'phone': '+2348039990000'});
     await t.pump(const Duration(seconds: 5));
@@ -480,16 +480,16 @@ void main() {
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '+44 7700 900123');
     await press(t, 'Send a code');
     expect(server.calls.last.body, {'phone': '+447700900123'});
-    await press(t, 'No, prove it\'s me another way');
+    await press(t, 'No, another way');
     expect(find.text('Prove it\'s you'), findsOneWidget);
     await typeIn(t, labelled('Your password'), 'my long password');
-    await press(t, 'Confirm with my password');
+    await press(t, 'Confirm');
     expect(server.calls.any((c) => c.path == '/v1/auth/second-proof/password'), isTrue);
-    expect(find.text('Code sent to your new number'), findsOneWidget);
-    expect(find.text('Code sent to your old number'), findsNothing);
+    expect(find.text('New number’s code'), findsOneWidget);
+    expect(find.text('Old number’s code'), findsNothing);
     // The code ran out: back to the number, saying so; still signed in.
     await typeIn(t, find.byKey(const ValueKey('new-code')), '222222');
-    await t.tap(find.text('Confirm the new number').last);
+    await t.tap(find.text('Confirm number').last);
     await settle(t);
     expect(server.calls.last.body, {'code': '222222', 'phone': '+447700900123'});
     expect(find.text('That code has expired: ask for a new one.'), findsOneWidget);
@@ -549,14 +549,14 @@ void main() {
     await t.pumpWidget(TaskiemApp(home: YouHome(auth: auth)));
     await settle(t);
     // A new phone: the businesses wait for a proof, and they are listed.
-    expect(find.text('You signed in on a new device, so your businesses are locked until you prove it\'s you.'), findsOneWidget);
+    expect(find.text('New device. Prove it\'s you to open them.'), findsOneWidget);
     expect(find.text('Your businesses'), findsOneWidget);
     await press(t, 'Join');
     expect(auth.transport.token, 'tok-p', reason: 'not moved before the proof');
     expect(find.text('Prove it\'s you'), findsWidgets);
-    expect(find.textContaining('Before Bola Stores opens'), findsOneWidget);
+    expect(find.textContaining('before Bola Stores opens'), findsOneWidget);
     await typeIn(t, labelled('Your password'), 'my long password');
-    await press(t, 'Confirm with my password');
+    await press(t, 'Confirm');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/switch').body, {'tenant_id': 'b2'});
     expect(auth.transport.token, 'tok-b2');
   });

@@ -574,7 +574,7 @@ class PayConfirm extends ChangeNotifier {
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'A code from your authenticator app',
+                label: 'Authenticator code',
                 hint: 'No passkey on this phone? Add one in Settings.',
                 child: TkTextBox(controller: code, digits: 6),
               ),
@@ -599,7 +599,7 @@ class PayConfirm extends ChangeNotifier {
         if (way != PayWay.fingerprint && _can(PayWay.fingerprint)) TkLink(label: 'Use fingerprint instead', bold: true, onTap: () => pick(PayWay.fingerprint)),
         if (way != PayWay.pin && _can(PayWay.pin)) TkLink(label: 'Use PIN instead', bold: true, onTap: () => pick(PayWay.pin)),
         if (way != PayWay.passkey && _passkeyUsable && way != PayWay.none) TkLink(label: 'Use passkey instead', bold: true, onTap: () => pick(PayWay.passkey)),
-        if (fpKey == null && fpCan && onTurnOnFingerprint != null && !_listRow && !_changedAccount && _p.amountKobo <= fingerprintOneKobo) TkLink(label: 'Pay by fingerprint from now on', bold: true, onTap: onTurnOnFingerprint),
+        if (fpKey == null && fpCan && onTurnOnFingerprint != null && !_listRow && !_changedAccount && _p.amountKobo <= fingerprintOneKobo) TkLink(label: 'Use fingerprint next time', bold: true, onTap: onTurnOnFingerprint),
       ];
       if (links.isNotEmpty) out.add(Center(child: Wrap(alignment: WrapAlignment.center, spacing: 20, runSpacing: 4, children: links)));
     }

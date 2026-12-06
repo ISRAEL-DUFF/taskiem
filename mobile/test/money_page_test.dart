@@ -305,14 +305,14 @@ void main() {
     expect(find.text('Fee above the agreed rate assigned to you.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Close: Fee above the agreed rate'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Close leak'));
+    await t.tap(find.bySemanticsLabel('Close issue'));
     await t.pump();
     expect(find.text('Choose how it was closed.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Recovered. The money came back')));
     await t.pump();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Amount recovered')), matching: find.byType(EditableText)), '500');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Close leak'));
+    await t.tap(find.bySemanticsLabel('Close issue'));
     await settle(t);
     expect(sent.where((s) => !s.startsWith('GET')).last, 'POST /v1/money/leaks/K1/close {"status":"recovered","recovered_kobo":50000}');
     expect(find.text('Fee above the agreed rate closed: recovered ₦500.'), findsOneWidget);
@@ -385,14 +385,14 @@ void main() {
 
   testWidgets('cash and expenses: an expense added once', (t) async {
     final sent = await open(t, (c) => MoneyEntriesPage(auth: c.auth, now: () => _now));
-    await t.tap(find.bySemanticsLabel('Add to the money log'));
+    await t.tap(find.bySemanticsLabel('Add to log'));
     await t.pump();
     expect(find.text('Give the amount.'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Amount')), matching: find.byType(EditableText)), '12000');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Description')), matching: find.byType(EditableText)), 'Diesel');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Vendor')), matching: find.byType(EditableText)), 'Total');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Add to the money log'));
+    await t.tap(find.bySemanticsLabel('Add to log'));
     await settle(t);
     expect(
       sent.where((s) => !s.startsWith('GET')).last,

@@ -119,7 +119,7 @@ test("an expense is entered once, and a fee rate is set", async ({ page }) => {
   await axeBoth(page, "/money/entries");
 
   await page.getByRole("navigation", { name: "Money" }).getByRole("link", { name: "Fees" }).click();
-  await expect(page.getByText("A fee above the agreed rate becomes a leak")).toBeVisible();
+  await expect(page.getByText("A fee above the agreed rate is an issue")).toBeVisible();
   await page.getByLabel("Connection").fill("paystack/main");
   await page.getByLabel("Percent of the amount").fill("1.5");
   await page.getByLabel("Flat fee (₦)").fill("100");
@@ -159,7 +159,7 @@ test("the overview shows the period's money, and the journal downloads as CSV", 
   const row = page.getByTestId("channel-row").filter({ hasText: channel });
   await expect(row).toContainText("₦7,654");
   await expect(row.locator('[data-label="Movements"]')).toHaveText("1");
-  await expect(page.getByTestId("overview-leaks").getByRole("link", { name: "See the leaks" })).toHaveAttribute("href", "/money/leaks");
+  await expect(page.getByTestId("overview-leaks").getByRole("link", { name: "See issues" })).toHaveAttribute("href", "/money/leaks");
   await expect(page.getByTestId("exports")).toContainText("debits equal credits");
   await axeBoth(page, "/money");
 
@@ -207,14 +207,14 @@ test("a leak is assigned and closed as recovered", async ({ page }) => {
   await expect(card.getByTestId("assigned")).toHaveText("you");
 
   await card.getByRole("button", { name: "Close…" }).click();
-  await card.getByRole("button", { name: "Close leak" }).click();
+  await card.getByRole("button", { name: "Close issue" }).click();
   await expect(card.getByRole("alert")).toHaveText("Choose how it was closed.");
   await card.getByLabel(/^Recovered/).check();
   await card.getByLabel("Amount recovered (₦)").fill("20,000");
   await card.getByLabel("Note (optional)").fill("The customer paid it back.");
   await axeBoth(page, "/money/leaks (closing a leak)");
   const before = await (await page.request.get("/v1/money/leaks")).json();
-  await card.getByRole("button", { name: "Close leak" }).click();
+  await card.getByRole("button", { name: "Close issue" }).click();
   await expect(page.getByTestId("leak-status")).toHaveText("Money with no invoice closed: recovered ₦20,000.");
   await expect(card).toHaveCount(0);
   const after = await (await page.request.get("/v1/money/leaks")).json();

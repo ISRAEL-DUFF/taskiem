@@ -712,7 +712,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           title: 'To do',
           inset: 56,
           count: needs,
-          empty: _approvalsError == null ? 'Nothing needs you right now.' : null,
+          empty: _approvalsError == null ? 'Nothing to do.' : null,
           children: [
             if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
             for (final a in approvals.take(5))
@@ -724,8 +724,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   children: [
                     Expanded(
                       child: TkListRow(
-                        title: w.amount != null ? '$step ${w.amount}' : step,
-                        sub: '${firstPay ? 'First payment to this account' : _str(a['workflow'])} · asked ${shortWhen(_str(a['requested_at']), now)}',
+                        // The figure first on the line, so it is never the part cut (P1).
+                        title: step,
+                        sub: [?w.amount, firstPay ? 'New account' : _str(a['workflow']), shortWhen(_str(a['requested_at']), now)].join(' · '),
                         icon: 'b-receipt',
                         square: firstPay ? look.orange : look.violet,
                         onTap: () => _web('/approvals'),
@@ -750,7 +751,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
             for (final p in toMatch.take(3))
               TkListRow(
                 title: 'Match ${p['amount_kobo'] == null ? 'a payment' : naira(p['left_kobo'] is num ? _int(p['left_kobo']) : _int(p['amount_kobo']))}',
-                sub: '${channelWords(_str(p['channel']))} · ${shortWhen(_str(p['received_at']), now)} · no invoice found yet',
+                sub: '${channelWords(_str(p['channel']))} · ${shortWhen(_str(p['received_at']), now)}',
                 icon: 'b-cash',
                 square: look.orange,
                 onTap: () => _go(InvoiceMatchPage(auth: _auth)),
@@ -777,7 +778,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           inset: 56,
             onSeeAll: () => _web('/runs'),
             seeAllLabel: 'See all runs',
-            empty: _runs != null ? 'Nothing has run yet. Publish a workflow and its runs show here.' : null,
+            empty: _runs != null ? 'No runs yet.' : null,
             children: [
               if (_runsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_runsError!)),
               if (_runs == null && _runsError == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: TkLoading(rows: 3, label: 'Loading the latest runs…')),

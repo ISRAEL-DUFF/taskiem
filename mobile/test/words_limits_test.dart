@@ -18,14 +18,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The counts over each limit, as they were on 5 December 2026 (W0). These
-/// may only go down.
+/// The counts over each limit, as they were after W2 (6 December 2026; at
+/// W0 they were 65, 26, 18, 66 and 397). These may only go down.
 const _atMost = {
-  'long': 65,
-  'note line': 26,
-  'note title': 18,
-  'row line': 66,
-  'label': 397,
+  'long': 56,
+  'note line': 19,
+  'note title': 11,
+  'row line': 49,
+  'label': 283,
 };
 
 /// What each limit is, for the failure's message.

@@ -164,9 +164,9 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
     return TkFormSheet(
       title: payrollActionWords(widget.action),
       crumb: '${payrollPeriod(r.periodStart, r.periodEnd)} payroll',
-      action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Send a new code' : 'Send me a code')) : payrollActionWords(widget.action),
+      action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Resend code' : 'Send code')) : payrollActionWords(widget.action),
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
+      second: sent != null && !_needNew ? 'Resend code' : null,
       onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send()) : null,
       foot: '${peopleCount(r.employeeCount)} · ${naira(r.totalNetKobo)}',
       children: [

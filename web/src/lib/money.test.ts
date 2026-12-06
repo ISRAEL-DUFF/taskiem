@@ -106,7 +106,7 @@ describe("leaks", () => {
     expect(whoWords(undefined, names)).toBe("");
     expect(closedLine({ status: "recovered", recovered_kobo: 2000000, closed_by: "u-2" }, names)).toBe("Recovered ₦20,000, closed by Bola Ade");
     expect(closedLine({ status: "written_off", closed_by: "u-1" }, names, "u-1")).toBe("Written off, closed by you");
-    expect(closedLine({ status: "not_a_leak" }, names)).toBe("Not a leak");
+    expect(closedLine({ status: "not_a_leak" }, names)).toBe("Not an issue");
     expect(closedLine({ status: "resolved", closed_by: "system:leaks" }, names)).toMatch(/^Closed by itself/);
     expect(closedLine({ status: "open" }, names)).toBe("");
   });

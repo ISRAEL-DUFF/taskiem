@@ -270,7 +270,7 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Found with your number', color: t.muted, icon: 'b-phone'),
+                TkEyebrow('Found by number', color: t.muted, icon: 'b-phone'),
                 const SizedBox(height: 8),
                 Semantics(liveRegion: true, child: Text(waitingWords(_waiting), style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 const SizedBox(height: 4),
@@ -475,7 +475,7 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      '$earlierWords. It was made with your number before the number was on your account, so only this much of it shows, and it is not paid here. Ask ${o.business} about it in the chat.',
+                      '$earlierWords. Ask ${o.business} in the chat.',
                       style: tkText(size: 13.5, lineHeight: 1.4, color: t.text),
                     ),
                   ),
@@ -554,7 +554,7 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
             children: [
               if (d.fulfilment != null)
                 TkListRow(
-                  title: d.fulfilment == 'delivery' ? 'Delivered to you' : 'You pick it up',
+                  title: d.fulfilment == 'delivery' ? 'Delivered to you' : 'Pick-up',
                   sub: d.fulfilment == 'delivery' ? (d.zone ?? '') : '',
                   icon: d.fulfilment == 'delivery' ? 'b-bike' : 'b-store',
                   square: d.fulfilment == 'delivery' ? look.blue : look.teal,

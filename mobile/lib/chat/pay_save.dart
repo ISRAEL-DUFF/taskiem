@@ -157,7 +157,7 @@ class _PaySaveSheetState extends State<PaySaveSheet> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name to call them by', hint: 'Such as @chidi-rider: then Pay @chidi-rider', child: TkTextBox(controller: _name, max: 33, plain: true)),
+            TkKitField(label: 'Nickname', hint: 'Such as @chidi-rider', child: TkTextBox(controller: _name, max: 33, plain: true)),
             TkKitField(label: 'Title', hint: 'How it is shown, such as Chidi, rider', child: TkTextBox(controller: _title, max: 80)),
           ],
         ),

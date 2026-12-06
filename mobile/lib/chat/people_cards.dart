@@ -389,7 +389,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
             Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text('“${widget.what}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
             if (_error != null) TkErrorBox(_error!),
             if (chats == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats with people yet', line: 'Start one from New chat on your Chats.')]),
+            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats yet', line: 'Start one from New chat on your Chats.')]),
             if (chats != null && chats.isNotEmpty)
               TkPanel(
                 children: [
@@ -781,7 +781,7 @@ class _SplitFormState extends State<_SplitForm> {
                 ),
               ),
               TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10)),
-              TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name)),
+              TkKitField(label: 'Account name', child: TkTextBox(controller: _name)),
             ],
             Text('They pay you by their bank app. Taskiem moves no money and does not check the account.', style: tkHint(t)),
             if (_error != null) TkErrorBox(_error!),
@@ -922,7 +922,7 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
               ),
             ),
             TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10, size: 15, height: 46)),
-            TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name, size: 15, height: 46)),
+            TkKitField(label: 'Account name', child: TkTextBox(controller: _name, size: 15, height: 46)),
           ],
         ),
         if (_error != null) TkErrorBox(_error!),

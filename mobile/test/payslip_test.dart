@@ -246,7 +246,7 @@ void main() {
     await t.tap(find.text('Pay the failed ones again'));
     await settle(t);
     expect(find.byKey(const ValueKey('payroll-retry-note')), findsOneWidget);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(api.sent('POST', '/v1/payroll/runs/$_run/confirmations').single['action'], 'retry_failed');
     await snap(t, 'payroll-retry-sheet');
@@ -282,7 +282,7 @@ void main() {
     await t.tap(find.text('Pay now'));
     await settle(t);
     expect(find.byKey(const ValueKey('payroll-pay-now-warning')), findsOneWidget);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '482910');
     await t.pump();

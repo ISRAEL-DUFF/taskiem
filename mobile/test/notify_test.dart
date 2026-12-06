@@ -567,7 +567,7 @@ void main() {
       await t.runAsync(n.turnOn);
       await t.pump();
       expect(find.text('Show what the message says'), findsOneWidget);
-      expect(find.text('What this phone tells you'), findsOneWidget);
+      expect(find.text('What you hear about'), findsOneWidget);
       for (final k in pushKinds) {
         expect(find.text(kindWords[k]!.$1), findsOneWidget);
       }

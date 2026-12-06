@@ -14,7 +14,8 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
-import '../screens/settings_more.dart' show SettingsCard, SettingsNote, SettingsPage;
+import '../kit/page.dart' show TkLearnMoreLink;
+import '../screens/settings_more.dart' show SettingsCard, SettingsPage;
 import 'my_chat.dart' show sayFailure;
 import 'groups.dart' show pickOneOf;
 import 'people.dart';
@@ -218,14 +219,14 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
               ),
             ],
           ),
-          const SettingsNote(peopleKeptWords),
+          const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: TkLearnMoreLink(peopleKept, label: 'How chats are kept')),
           // Lawful requests are counted and published (§8.5).
           SettingsCard(
             title: 'Legal requests',
             children: [
               TkFormRow(
-                title: 'How many Taskiem received',
-                sub: 'Taskiem answers only proper legal process and publishes the count every half-year',
+                title: 'Requests received',
+                sub: 'Published every half-year',
                 trailing: TkSmallButton(label: 'See', semantics: 'See how many requests from the authorities Taskiem received', onPressed: () => openTransparency(context)),
               ),
             ],

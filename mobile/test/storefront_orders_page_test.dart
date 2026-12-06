@@ -174,7 +174,7 @@ void main() {
   testWidgets('the list: each order in words; filtered by status; one opened', (t) async {
     final r = await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now));
     expect(find.text('Ngozi'), findsOneWidget);
-    expect(find.text('•••4567 · OR-5K2Q · 2 × Jollof rice, 1 × Chapman · Pays when ordering · paid · 5 min ago'), findsOneWidget);
+    expect(find.text('•••4567 · OR-5K2Q · Pays when ordering · paid · 2 × Jollof rice, 1 × Chapman · 5 min ago'), findsOneWidget);
     expect(find.text('₦6,500'), findsOneWidget, reason: 'the amount at the row’s end');
     expect(r.sent.last, 'GET /v1/storefront/orders status=open');
     expect(find.bySemanticsLabel('Open'), findsWidgets);

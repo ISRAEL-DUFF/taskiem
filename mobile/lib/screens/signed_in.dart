@@ -389,7 +389,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
                 onTap: n.busy ? null : () => n.setPreview(!mine.preview),
               ),
               _line(context),
-              TkListRow(title: 'What this phone tells you', icon: 'b-bell', square: look.orange, onTap: () => _open(more)),
+              TkListRow(title: 'What you hear about', icon: 'b-bell', square: look.orange, onTap: () => _open(more)),
             ],
           ],
         );
@@ -572,7 +572,7 @@ class NotificationsCard extends StatelessWidget {
                 ),
                 if (offered.length > 1) ...[
                   const SizedBox(height: 16),
-                  Text('What this phone tells you', style: tkText(size: 14, weight: 600, color: t.text)),
+                  Text('What you hear about', style: tkText(size: 14, weight: 600, color: t.text)),
                   for (final k in offered)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),

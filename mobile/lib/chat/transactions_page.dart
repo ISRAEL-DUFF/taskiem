@@ -28,7 +28,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare, TkTopCard, tkFigure, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkRoute, TkSection, TkTick;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../kit/sheet.dart' show TkCta, TkKitField, TkLines, TkPickBox, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -489,7 +489,11 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
         title: 'Transactions',
         titleSize: 30,
         backLabel: widget.backLabel,
-        description: 'Every payment in and out of the business, newest first. Search by name, reference or amount; Filters narrows it by date, money in or out, status and account; Export shares exactly what is shown.',
+        description: 'Every payment in and out, newest first.',
+        learnMore: const TkLearnMore(
+          title: 'Search, filter and export',
+          paragraphs: ['Search by name, reference or amount. Filters narrows it by date, money in or out, status and account. Export shares exactly what is shown.'],
+        ),
         action: problem == null
             ? TkHeadButton(icon: 'b-download', label: 'Export these transactions', onTap: () => showTxExport(context, widget.auth, _f, now: now))
             : null,
@@ -527,7 +531,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
           if (rows != null && rows.isEmpty)
             TkEmpty(
               icon: 'money',
-              title: _f.narrowed || _f.period != 'all' ? 'No transactions match' : 'No money has moved yet',
+              title: _f.narrowed || _f.period != 'all' ? 'No transactions match' : 'No transactions yet',
               line: _f.narrowed || _f.period != 'all'
                   ? [
                       ...chips.map((c) => c.$2),
@@ -937,7 +941,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
           ),
         if (d != null)
           TkSection(
-            title: 'What it paid for',
+            title: 'Paid for',
             inset: 56,
             children: [
               if (d.counts.isEmpty)

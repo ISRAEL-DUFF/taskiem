@@ -296,7 +296,7 @@ void main() {
       api.routes['POST /v1/me/contacts/match'] = (_) => {'matches': <Object>[]};
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ContactsMatchScreen(auth: api.auth(), contacts: FakeContacts(contacts), onChat: (_) async {})));
       await settle(t);
-      await press(t, find.text('Agree and check my contacts'));
+      await press(t, find.text('Agree and check'));
       expect(find.textContaining('Checked 3 of your 5 numbers'), findsOneWidget);
       await drain(t);
     });

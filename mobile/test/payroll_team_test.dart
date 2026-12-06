@@ -282,7 +282,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Approve with a code'));
     await settle(t);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
     await t.enterText(find.byType(EditableText).last, '000000');
@@ -385,7 +385,7 @@ void main() {
     await t.tap(find.text('Yes, it’s mine'));
     await settle(t);
     expect(find.text('That code has expired.'), findsOneWidget);
-    await t.tap(find.text('Send a new code'));
+    await t.tap(find.text('Resend code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '731501');
     await t.pump();

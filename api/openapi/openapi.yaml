@@ -9826,6 +9826,12 @@ paths:
                   available_kobo: {type: [integer, 'null']}
                   wallet: {type: boolean}
                   quotes_fee: {type: boolean}
+                  fee_low_kobo:
+                    type: integer
+                    description: 'Its published fee, lowest, when it quotes none (with `fee_high_kobo`): "Fee: ₦10–₦50"; left out when it quotes one or publishes none'
+                  fee_high_kobo:
+                    type: integer
+                    description: Its published fee, highest (with `fee_low_kobo`)
                   add_money:
                     type: object
                     description: For a Taskiem wallet, the wallet's own account number, to add money to it; left out otherwise
@@ -56184,7 +56190,13 @@ components:
           description: 'Confirmed by you, and its run still waits for your own OK, which did not reach it: confirm it again (POST /v1/payments/{id}/confirm) to give it.'
         fee_quote_kobo:
           type: [integer, 'null']
-          description: 'The fee the payments account quoted before it was confirmed (the business pays it); null when it quotes none: the fee then shows once paid (`fee_kobo`).'
+          description: 'The fee the payments account quoted before it was confirmed (the business pays it); null when it quotes none: Confirm then says its published range (`fee_low_kobo`, `fee_high_kobo`), and the exact fee shows once paid (`fee_kobo`).'
+        fee_low_kobo:
+          type: integer
+          description: 'The payments account''s published fee, lowest, when it quotes none and it goes by bank: "Fee: ₦10–₦50". Left out when there is a quote, for the wallet route, or when the account publishes none.'
+        fee_high_kobo:
+          type: integer
+          description: The payments account's published fee, highest (with `fee_low_kobo`).
         route:
           type: string
           enum: [bank, wallet]

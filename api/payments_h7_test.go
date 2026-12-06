@@ -357,11 +357,15 @@ func TestPayOnePersonFinished(t *testing.T) {
 		t.Fatalf("wages: %v", wages)
 	}
 
-	// No fee quote: it still goes, and says the fee shows after paying.
+	// No fee quote: it still goes, and Confirm says Paystack's published
+	// range (pay_fees.go; the phone cleanup's P2), as the balance does.
 	rails.quotes = false
 	nq := owner.must(201, "POST", "/v1/payments", map[string]any{"rider_id": riderID, "amount_kobo": 200_000, "purpose": "delivery"})["payment"].(map[string]any)
-	if nq["fee_quote_kobo"] != nil {
+	if nq["fee_quote_kobo"] != nil || nq["fee_low_kobo"] != float64(1000) || nq["fee_high_kobo"] != float64(5000) {
 		t.Fatalf("no quote: %v", nq)
+	}
+	if wages["fee_low_kobo"] != nil {
+		t.Fatalf("a quote, so no range: %v", wages)
 	}
 	// The rail's answer heard before the payment knew its payout: that
 	// payout's line carries the fee, so the fee is not written again as a

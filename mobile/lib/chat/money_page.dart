@@ -658,7 +658,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             title: 'Settings',
             inset: 56,
             children: [
-              TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              TkListRow(title: 'Labels', sub: 'Rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
             ],
           ),
         if (riders.isNotEmpty)
@@ -669,6 +669,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 TkListRow(
                   title: _str(r['rider']),
                   sub: riderDayLine(r),
+                  // Figures, every one: wrapped, never cut (P1).
+                  subLines: 3,
                   status: _int(r['owed_kobo']) > 0 ? 'owes ${naira(_int(r['owed_kobo']))}' : null,
                   statusTone: CardTone.warn,
                 ),
@@ -932,7 +934,7 @@ String leakKindWords(String kind) => switch (kind) {
   'open' => (label: 'Open', tone: CardTone.warn),
   'recovered' => (label: 'Recovered', tone: CardTone.lime),
   'written_off' => (label: 'Written off', tone: CardTone.plain),
-  'not_a_leak' => (label: 'Not a leak', tone: CardTone.plain),
+  'not_a_leak' => (label: 'Not an issue', tone: CardTone.plain),
   'resolved' => (label: 'Resolved by itself', tone: CardTone.plain),
   _ => (label: s.replaceAll('_', ' '), tone: CardTone.plain),
 };
@@ -972,7 +974,7 @@ String? closeProblem(String status, String recovered, String note) {
 const closeChoices = [
   ('recovered', 'Recovered', 'The money came back. Say how much.'),
   ('written_off', 'Written off', 'It is lost, and you have stopped chasing it.'),
-  ('not_a_leak', 'Not a leak', 'Nothing was lost: Taskiem was wrong about this one.'),
+  ('not_a_leak', 'Not an issue', 'Nothing was lost: Taskiem was wrong about this one.'),
 ];
 
 /// The server's words as a sentence (invoices.ts plainMessage): its capital.
@@ -1039,7 +1041,8 @@ class _MoneyLeaksPageState extends State<MoneyLeaksPage> with Polling {
     return TkPageScreen(
       title: 'Issues',
       titleSize: 30,
-      description: 'Money your business may be losing, found by Taskiem: payments with no invoice, overdue invoices, money paid twice or too much, and fees above what you agreed.',
+      description: 'Money you may be losing, found by Taskiem.',
+      learnMore: const TkLearnMore(title: 'How issues are found', paragraphs: ['Taskiem looks for payments with no invoice, overdue invoices, money paid twice or too much, and fees above what you agreed.']),
       backLabel: 'Back to Money',
       onRefresh: _load,
       children: [
@@ -1069,12 +1072,12 @@ class _MoneyLeaksPageState extends State<MoneyLeaksPage> with Polling {
         ),
         if (_said.isNotEmpty) _notice(t, _said),
         if (_error != null) TkErrorBox(_error!),
-        if (leaks == null && _error == null) const TkLoading(rows: 3, label: 'Loading leaks…'),
+        if (leaks == null && _error == null) const TkLoading(rows: 3, label: 'Loading issues…'),
         if (leaks != null && leaks.isEmpty)
           TkEmpty(
             icon: 'money',
-            title: _status == 'open' ? 'No open leaks' : 'No leaks to show.',
-            line: _status == 'open' ? 'Taskiem looks every 15 minutes and lists here anything that may be costing you money.' : null,
+            title: _status == 'open' ? 'No open issues' : 'No issues',
+            line: _status == 'open' ? 'Checked every 15 minutes.' : null,
           ),
         if (leaks != null)
           for (final l in leaks)
@@ -1328,9 +1331,9 @@ class _CloseLeakState extends State<_CloseLeak> {
     final problem = closeProblem(_how, _recovered.text, _note.text);
     final squares = {'recovered': ('b-check', look.lime), 'written_off': ('b-x', look.blue), 'not_a_leak': ('b-query', look.teal)};
     return TkFormSheet(
-      title: 'How it was closed',
+      title: 'How it closed',
       crumb: '${naira(_int(l['amount_kobo']))} · ${widget.kind}',
-      action: 'Close leak',
+      action: 'Close issue',
       onAction: _busy ? null : _close,
       children: [
         TkSection(
@@ -1354,7 +1357,7 @@ class _CloseLeakState extends State<_CloseLeak> {
         if (_how == 'recovered')
           TkKitField(
             label: 'Amount recovered (₦)',
-            hint: 'The leak is ${naira(_int(l['amount_kobo']))}.',
+            hint: 'The issue is ${naira(_int(l['amount_kobo']))}.',
             child: TkTextBox(controller: _recovered, money: true),
           ),
         TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500)),
@@ -2094,7 +2097,7 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
               ],
             ),
           ),
-          TkSmallButton(label: 'Add to the money log', primary: true, onPressed: _busy ? null : _save),
+          TkSmallButton(label: 'Add to log', primary: true, onPressed: _busy ? null : _save),
         ],
       ],
     );
@@ -2205,7 +2208,7 @@ class _MoneyFeesPageState extends State<MoneyFeesPage> {
       children: [
         TkCallout(
           leading: TkSquare('b-bolt', color: look.orange),
-          title: 'Above the agreed rate becomes a leak',
+          title: 'Fees above the rate are issues',
           sub: 'So you can claim the difference back.',
           color: look.orange,
         ),
@@ -2213,7 +2216,7 @@ class _MoneyFeesPageState extends State<MoneyFeesPage> {
         if (_error != null) TkErrorBox(_error!),
         if (list == null && _error == null) const TkLoading(rows: 2, label: 'Loading the fees…'),
         if (list != null && list.isEmpty)
-          const TkEmpty(icon: 'money', title: 'No fees agreed yet', line: 'Add the rate from your agreement with each connection.'),
+          const TkEmpty(icon: 'money', title: 'No agreed fees', line: 'Add the rate you agreed.'),
         if (list != null && list.isNotEmpty)
           TkSection(
             children: [
@@ -2315,7 +2318,7 @@ class _FeeSheetState extends State<_FeeSheet> {
         ),
         if (!editing) KnownChannels(auth: widget.auth, controller: _channel),
         TkButtonRow([
-          TkKitField(label: 'Percent of the amount', child: TkTextBox(controller: _percent, money: true, hint: '1.5')),
+          TkKitField(label: 'Percent', child: TkTextBox(controller: _percent, money: true, hint: '1.5')),
           TkKitField(label: 'Flat fee (₦)', child: TkTextBox(controller: _flat, money: true)),
         ]),
         TkKitField(label: 'Cap (₦, optional)', hint: 'The most one payment’s fee can be.', child: TkTextBox(controller: _cap, money: true)),

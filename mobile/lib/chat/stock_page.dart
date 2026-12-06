@@ -1304,7 +1304,7 @@ class _CountsCardState extends State<_CountsCard> {
         if (_hasLimit) ...[
           const SizedBox(height: 14),
           TkKitField(
-            label: 'A count missing more than this is a leak (₦)',
+            label: 'A count missing more than this is an issue (₦)',
             hint: bad ? null : 'Valued at cost. Leave it empty for ₦5,000. Items with no cost price are always shown.',
             error: bad ? 'Enter an amount, like 5000.' : null,
             child: TkTextBox(controller: _limitBox, money: true, hint: '5000'),

@@ -374,7 +374,7 @@ void main() {
 
     await press(t, find.text('Their shop'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
-    expect(find.text('Mama’s Kitchen has nothing in their shop yet'), findsOneWidget, reason: 'the shop opened over the chat');
+    expect(find.text('Nothing for sale yet'), findsOneWidget, reason: 'the shop opened over the chat');
     await drain(t);
   });
 

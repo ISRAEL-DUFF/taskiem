@@ -312,8 +312,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
       AuthButton(label: busy ? 'Checking…' : 'Continue', enabled: !busy && _code.text.length == 6, onTap: _verify),
       const SizedBox(height: 6),
       if (_sentVia != 'sms' && !testModeVia(_sentVia))
-        Center(child: AuthLink(label: 'Send by SMS instead', onTap: busy ? null : () => _send(sms: true))),
-      if (_left <= 0) Center(child: AuthLink(label: 'Send a new code', onTap: busy ? null : () => _send(sms: _sentVia == 'sms'))),
+        Center(child: AuthLink(label: 'Use SMS instead', onTap: busy ? null : () => _send(sms: true))),
+      if (_left <= 0) Center(child: AuthLink(label: 'Resend code', onTap: busy ? null : () => _send(sms: _sentVia == 'sms'))),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Center(child: AuthLink(label: 'Use another number', onTap: _back)),

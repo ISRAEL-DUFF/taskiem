@@ -76,7 +76,7 @@ void main() {
     await settle(t);
     expect(find.text('Reset your password'), findsOneWidget);
     expect(find.text('ada@adaskitchen.ng'), findsOneWidget, reason: 'what was typed, to start from');
-    await t.tap(find.bySemanticsLabel('Email me a link'));
+    await t.tap(find.bySemanticsLabel('Email a link'));
     await settle(t);
     expect(server.calls.last.body, {'email': 'ada@adaskitchen.ng'});
     expect(find.text('Check your email'), findsOneWidget);

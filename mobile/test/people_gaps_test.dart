@@ -540,11 +540,11 @@ void main() {
       await settle(t);
       expect(scanner.asked, 0, reason: 'the camera is asked for only on tap');
       scanner.code = null;
-      await press(t, find.text('Scan their QR code'));
+      await press(t, find.text('Scan QR code'));
       expect(scanner.asked, 1);
       expect(find.text('Chat on Taskiem'), findsNothing, reason: 'put away: nothing opens');
       scanner.code = 'k7m2q9x4pz';
-      await press(t, find.text('Scan their QR code'));
+      await press(t, find.text('Scan QR code'));
       expect(find.text('Chat on Taskiem'), findsOneWidget);
       expect(find.text('Ada Obi'), findsOneWidget);
       t.state<NavigatorState>(find.byType(Navigator)).pop();
@@ -605,9 +605,9 @@ void main() {
       final c = GrantedContacts([(name: 'Ada', numbers: ['0803 123 4567'])]);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: () => at, presence: false, prefs: prefs, contacts: c)));
       await settle(t);
-      expect(find.text('1 of your contacts is on Taskiem'), findsOneWidget);
+      expect(find.text('1 contact on Taskiem'), findsOneWidget);
       expect(await keys.read('contacts-checked'), '2026-11-17', reason: 'only the day is kept');
-      await press(t, find.text('1 of your contacts is on Taskiem'));
+      await press(t, find.text('1 contact on Taskiem'));
       expect(find.text('On Taskiem as Ada Obi'), findsOneWidget, reason: 'the list already found, not checked again');
       expect(api.sent('POST', '/v1/me/contacts/match'), hasLength(1));
       await drain(t);
@@ -615,7 +615,7 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(key: const ValueKey('again'), auth: api.auth(), now: () => at, presence: false, prefs: prefs, contacts: c)));
       await settle(t);
       expect(api.sent('POST', '/v1/me/contacts/match'), hasLength(1), reason: 'not twice in a day');
-      expect(find.text('1 of your contacts is on Taskiem'), findsNothing);
+      expect(find.text('1 contact on Taskiem'), findsNothing);
       await drain(t);
     });
   });

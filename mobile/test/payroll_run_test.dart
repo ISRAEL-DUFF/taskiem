@@ -308,7 +308,7 @@ void main() {
     // Approve with the code: a wrong one, then the right one.
     await t.tap(find.text('Approve'));
     await settle(t);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
     await snap(t, 'payroll-code-sheet');
@@ -327,7 +327,7 @@ void main() {
     await t.tap(find.text('Lock and pay'));
     await settle(t);
     expect(find.text('Locking pays everyone on 28 Nov. A locked payroll can’t be unlocked.'), findsWidgets);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '482910');
     await t.pump();
@@ -350,7 +350,7 @@ void main() {
     await snap(t, 'payroll-run-prepare-dark');
     await t.tap(find.text('Approve'));
     await settle(t);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('You prepared this payroll, so someone else must approve it. Ask Musa Bello.'), findsOneWidget);
     await snap(t, 'payroll-code-refused');

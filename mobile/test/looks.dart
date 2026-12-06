@@ -23,7 +23,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/rendering.dart' show OffsetLayer, RenderObject, RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/main.dart';
@@ -48,6 +48,7 @@ Future<void> looks(WidgetTester t, String name) async {
   debugDisableShadows = false;
   try {
     await _settle(t);
+    _noFigureCut(t, name);
     await _check(t, '$name-${first.name}');
     await t.pumpWidget(_withMode(app, other));
     await _settle(t);
@@ -57,6 +58,21 @@ Future<void> looks(WidgetTester t, String name) async {
     await _settle(t);
     debugDisableShadows = shadows;
   }
+}
+
+/// A money figure is never cut with "…" (docs/spec/mobile-app-look.md,
+/// "Large figures"; the cleanup's P1): a line holding ₦ that did not fit.
+void _noFigureCut(WidgetTester t, String name) {
+  final cut = <String>[];
+  void visit(RenderObject o) {
+    if (o is RenderParagraph && o.didExceedMaxLines && o.text.toPlainText().contains('₦')) cut.add(o.text.toPlainText());
+    o.visitChildren(visit);
+  }
+
+  for (final v in t.binding.renderViews) {
+    visit(v);
+  }
+  if (cut.isNotEmpty) fail('$name: a money figure cut with "…": ${cut.join(' | ')}');
 }
 
 TaskiemApp _withMode(TaskiemApp a, TkMode mode) => TaskiemApp(

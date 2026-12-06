@@ -602,7 +602,7 @@ function SettingsFields({
       </label>
       <Field
         label="Cash a rider may owe (₦)"
-        hint="Above this, it shows under Money leaks."
+        hint="Above this, it shows under Issues."
       >
         <input
           value={f.oweLimit}

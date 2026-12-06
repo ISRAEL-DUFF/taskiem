@@ -604,7 +604,7 @@ class _YouHomeState extends State<YouHome> with Polling {
               child: TkCallout(
                 leading: TkSquare('b-lock', color: TkLook.of(context).orange),
                 title: 'Your businesses are locked',
-                sub: 'You signed in on a new device, so your businesses are locked until you prove it\'s you.',
+                sub: 'New device. Prove it\'s you to open them.',
                 subLines: 3,
                 color: TkLook.of(context).orange,
                 button: 'Prove it\'s you',
@@ -673,7 +673,7 @@ class _YouHomeState extends State<YouHome> with Polling {
                           ),
                         if (all && _fromContacts.isNotEmpty)
                           TkListRow(
-                            title: _fromContacts.length == 1 ? '1 of your contacts is on Taskiem' : '${_fromContacts.length} of your contacts are on Taskiem',
+                            title: _fromContacts.length == 1 ? '1 contact on Taskiem' : '${_fromContacts.length} contacts on Taskiem',
                             sub: 'Found from your phone’s contacts today',
                             icon: 'b-people',
                             onTap: () async {
@@ -699,7 +699,7 @@ class _YouHomeState extends State<YouHome> with Polling {
             children: [
               TkListRow(
                 title: 'Start something',
-                sub: 'A business, or workflows to automate your work',
+                sub: 'A business or automations',
                 icon: 'b-plus',
                 square: TkLook.of(context).lime,
                 onTap: () => tkPush<void>(context, StartSomethingScreen(auth: auth)),
@@ -911,7 +911,7 @@ class YouSettingsScreen extends StatelessWidget {
                   ),
                 ),
                 TkListRow(
-                  title: 'Your link and QR code',
+                  title: 'Your QR code',
                   icon: 'b-qr',
                   square: look.violet,
                   onTap: () => tkPush<void>(context, MyPersonLinkScreen(auth: auth)),
@@ -1119,8 +1119,8 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
           TkSection(
             inset: 56,
             children: [
-              TkListRow(title: 'Yes, send it a code', sub: old == null ? '' : showPhone(old), icon: 'b-phone', square: look.lime, onTap: _busy ? null : _yes),
-              TkListRow(title: 'No, prove it\'s me another way', sub: 'A passkey, an email link or your password', icon: 'b-shield', square: look.blue, onTap: _busy ? null : _no),
+              TkListRow(title: 'Yes, send a code', sub: old == null ? '' : showPhone(old), icon: 'b-phone', square: look.lime, onTap: _busy ? null : _yes),
+              TkListRow(title: 'No, another way', sub: 'Passkey, email link or password', icon: 'b-shield', square: look.blue, onTap: _busy ? null : _no),
             ],
           ),
         ],
@@ -1142,18 +1142,18 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
             TestCodeCallout(code: oldCode, which: 'for your old number', onFill: _busy ? null : () => setState(() => _old.text = oldCode)),
           TkFormGroup(
             children: [
-              TkKitField(label: 'Code sent to your new number', field: false, child: CodeBoxes(key: const ValueKey('new-code'), controller: _code)),
+              TkKitField(label: 'New number’s code', field: false, child: CodeBoxes(key: const ValueKey('new-code'), controller: _code)),
               if (_left > 0)
                 Text('You can ask for a new code in ${countdown(_left)}.', style: tkHint(t))
               else
-                Center(child: TkLink(bold: true, label: 'Send a new code', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld)))),
+                Center(child: TkLink(bold: true, label: 'Resend code', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld)))),
               if (sent?.sentVia != 'sms' && !testModeVia(sent?.sentVia))
-                Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld, sms: true)))),
+                Center(child: TkLink(bold: true, label: 'Use SMS instead', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld, sms: true)))),
             ],
           ),
           if (_needsOld)
-            TkFormGroup(children: [TkKitField(label: 'Code sent to your old number', field: false, child: CodeBoxes(key: const ValueKey('old-code'), controller: _old))]),
-          TkCta(label: _busy || _done ? 'Checking…' : 'Confirm the new number', onTap: _busy || _done ? null : _verify),
+            TkFormGroup(children: [TkKitField(label: 'Old number’s code', field: false, child: CodeBoxes(key: const ValueKey('old-code'), controller: _old))]),
+          TkCta(label: _busy || _done ? 'Checking…' : 'Confirm number', onTap: _busy || _done ? null : _verify),
         ],
     };
     return TkPageScreen(

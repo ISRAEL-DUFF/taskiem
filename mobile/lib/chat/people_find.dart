@@ -278,14 +278,14 @@ class _NewPeopleChatScreenState extends State<NewPeopleChatScreen> {
             if (widget.openGroup != null)
               TkListRow(
                 title: 'New group',
-                sub: 'Chat with up to $groupMost people at once',
+                sub: 'Up to $groupMost people',
                 icon: 'b-group',
                 square: look.lime,
                 onTap: () => tkPush<void>(context, NewGroupScreen(auth: widget.auth, openGroup: widget.openGroup!)),
               ),
             TkListRow(
               title: 'From your contacts',
-              sub: 'Only if you agree: see how it works first',
+              sub: 'Only if you agree',
               icon: 'b-people',
               square: look.teal,
               onTap: () => tkPush<void>(context, ContactsMatchScreen(auth: widget.auth, contacts: widget.contacts, onChat: _chat, onChecked: widget.onContactsChecked)),
@@ -297,10 +297,10 @@ class _NewPeopleChatScreenState extends State<NewPeopleChatScreen> {
               square: look.blue,
               onTap: () => tkPush<void>(context, PeopleContactsScreen(auth: widget.auth, onChat: _chat)),
             ),
-            TkListRow(title: 'Scan their QR code', sub: 'With your phone’s camera', icon: 'b-camera', square: look.orange, onTap: _busy ? null : _scan),
+            TkListRow(title: 'Scan QR code', sub: 'With your phone’s camera', icon: 'b-camera', square: look.orange, onTap: _busy ? null : _scan),
             TkListRow(
-              title: 'Your link and QR code',
-              sub: 'Share it, so people can chat with you without your number',
+              title: 'Your QR code',
+              sub: 'Chat without sharing your number',
               icon: 'b-qr',
               square: look.violet,
               onTap: () => tkPush<void>(context, MyPersonLinkScreen(auth: widget.auth)),
@@ -320,7 +320,7 @@ class _NewPeopleChatScreenState extends State<NewPeopleChatScreen> {
           TkCallout(
             leading: TkSquare('b-send', color: look.blue),
             title: 'Not on Taskiem yet',
-            sub: 'Invite them with your link. It goes from your phone, as your own message: Taskiem sends nothing.',
+            sub: 'Send your link from your phone.',
             subLines: 4,
             color: look.blue,
             button: f.invite == null ? null : 'Invite',

@@ -287,7 +287,8 @@ void main() {
     expect(find.text('1 waiting for you'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Jobs done this week: 12')), findsOneWidget);
     expect(find.text('1 needs a look'), findsOneWidget);
-    expect(find.text('Pay Bayo Rice Mills ₦156,000'), findsOneWidget);
+    expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
+    expect(find.text('₦156,000 · Pay suppliers · 11:30'), findsOneWidget, reason: 'the figure first on its line, never the part cut');
     expect(find.text('3'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order');
     expect(find.text('Match ₦7,000'), findsOneWidget);
     expect(find.text('Order from Tunde'), findsOneWidget);

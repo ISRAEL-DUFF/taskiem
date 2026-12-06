@@ -182,7 +182,7 @@ test("Assets, grouped by label, with those no longer had kept in the history", a
   await axeAt(page, "Assets");
   // The box follows the page's address, which changes a moment after the
   // click: click it, then wait for the address and the box.
-  const noLonger = page.getByLabel("Show those no longer had");
+  const noLonger = page.getByLabel("Show past assets");
   await noLonger.click();
   await expect(page).toHaveURL(/all=true/);
   await expect(noLonger).toBeChecked();

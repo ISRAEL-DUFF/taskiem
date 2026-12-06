@@ -390,7 +390,7 @@ class _PeopleSearchScreenState extends State<PeopleSearchScreen> {
                 children: [
                   TkListRow(
                     title: 'Starred messages',
-                    sub: 'Messages you starred, in every chat with people and group',
+                    sub: 'Starred in all chats',
                     icon: 'star',
                     square: look.orange,
                     onTap: () => tkPush<void>(context, PeopleStarredScreen(auth: widget.auth, openAt: widget.openAt ?? (_, _) async {}, openGroupAt: widget.openGroupAt, now: widget.now)),

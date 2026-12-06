@@ -625,9 +625,9 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> {
     return TkFormSheet(
       title: 'Approve the account change',
       crumb: c.employee,
-      action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Send a new code' : 'Send me a code')) : 'Approve',
+      action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Resend code' : 'Send code')) : 'Approve',
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _approve()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
+      second: sent != null && !_needNew ? 'Resend code' : null,
       onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send()) : null,
       children: [
         TkCallout(
@@ -852,9 +852,9 @@ class _MyPayAccountSheetState extends State<MyPayAccountSheet> {
     final sent = _sent;
     return TkFormSheet(
       title: 'Change my salary account',
-      action: sent == null || _needNew ? (_busy ? 'Checking…' : (_needNew ? 'Send a new code' : 'Continue')) : 'Yes, it’s mine',
+      action: sent == null || _needNew ? (_busy ? 'Checking…' : (_needNew ? 'Resend code' : 'Continue')) : 'Yes, it’s mine',
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
+      second: sent != null && !_needNew ? 'Resend code' : null,
       onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send()) : null,
       children: [
         if (sent == null) _AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => _bank = b), check: false),

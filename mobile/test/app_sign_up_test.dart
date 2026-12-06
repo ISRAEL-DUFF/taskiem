@@ -100,7 +100,7 @@ void main() {
     expect(find.text('Get started'), findsOneWidget);
     await t.enterText(find.byType(EditableText).first, '+2348031239901');
     await t.runAsync(() async {
-      await t.tap(find.text('Send me a code'));
+      await t.tap(find.text('Send code'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await t.pump();

@@ -163,9 +163,13 @@ type payBalanceView struct {
 	Available *int64 `json:"available_kobo"`
 	// Wallet: the business pays from its Taskiem wallet.
 	Wallet bool `json:"wallet"`
-	// QuotesFee: the fee is known before paying; else it shows after.
-	QuotesFee bool        `json:"quotes_fee"`
-	AddMoney  *addMoneyTo `json:"add_money,omitempty"`
+	// QuotesFee: the fee is known before paying; else its published range.
+	QuotesFee bool `json:"quotes_fee"`
+	// FeeLowKobo and FeeHighKobo: its published fee range when it quotes
+	// none (pay_fees.go), for "Fee: ₦10–₦50".
+	FeeLowKobo  *int64      `json:"fee_low_kobo,omitempty"`
+	FeeHighKobo *int64      `json:"fee_high_kobo,omitempty"`
+	AddMoney    *addMoneyTo `json:"add_money,omitempty"`
 }
 
 // addMoneyTo is the account to transfer to, to add money to the balance.
@@ -189,6 +193,9 @@ func (s *Server) getPayBalance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.From, out.Wallet, out.QuotesFee = railTitle(*rl), isTaskiemWallet(*rl), rl.Maps("quote_fee")
+	if f := feeRangeOf(rl.Channel()); f != nil && !out.QuotesFee && !out.Wallet {
+		out.FeeLowKobo, out.FeeHighKobo = &f.Low, &f.High
+	}
 	if n, ok := s.payBalance(ctx, p.TenantID, *rl); ok {
 		out.Available = &n
 	}

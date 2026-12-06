@@ -198,7 +198,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           onSubmitted: (_) => _send(),
         ),
         if (_error != null) ...[const SizedBox(height: 4), TkErrorBox(_error!)] else const SizedBox(height: 16),
-        AuthButton(label: _busy ? 'Sending…' : 'Email me a link', enabled: !_busy, onTap: _send),
+        AuthButton(label: _busy ? 'Sending…' : 'Email a link', enabled: !_busy, onTap: _send),
         const SizedBox(height: 6),
         Center(child: AuthLink(label: 'Back to sign in', onTap: widget.onBack)),
       ],

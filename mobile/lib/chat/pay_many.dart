@@ -716,7 +716,7 @@ class _PayManySheetState extends State<PayManySheet> {
           label: 'What for?',
           field: false,
           child: TkPickBox(
-            label: 'What ${r.who} is paid for',
+            label: 'Purpose',
             shown: r.purpose.isEmpty ? 'Choose' : _capital(purposeSaid(r.purpose).isEmpty ? r.purpose : purposeSaid(r.purpose)),
             onTap: () => unawaited(_pickFor(r)),
           ),
@@ -769,7 +769,7 @@ class _PayManySheetState extends State<PayManySheet> {
           TkCallout(
             leading: TkSquare('b-people', color: look.teal),
             title: 'Add the people to pay',
-            sub: 'Pick saved accounts, riders or staff, or paste a list or read one from a photo: one person a line.',
+            sub: 'Pick, paste or read from a photo.',
             color: look.teal,
           ),
         if (widget.note != null)
@@ -807,7 +807,7 @@ class _PayManySheetState extends State<PayManySheet> {
             TkSmallButton(label: 'Paste', icon: 'b-note', semantics: 'Paste a list', onPressed: _busy ? null : () => setState(() => _pasting = !_pasting)),
           ]),
           PhotoReadButton(
-            label: 'From a photo of a list',
+            label: 'From a photo',
             semantics: 'Add people from a photo of a list. Read on this phone, not sent',
             onPressed: _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo()),
           ),
@@ -822,7 +822,7 @@ class _PayManySheetState extends State<PayManySheet> {
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'One person a line',
+                label: 'One per line',
                 hint: 'Like: Chidi 0123456789 GTBank 45k',
                 child: TkTextBox(controller: _paste, lines: 5, size: 15, height: 46, plain: true),
               ),
@@ -849,7 +849,7 @@ class _PayManySheetState extends State<PayManySheet> {
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'What is it for? (for all)',
+                label: 'Purpose (for all)',
                 field: false,
                 child: TkChips<String>(
                   label: 'Purpose, for all',
@@ -882,17 +882,24 @@ class _PayManySheetState extends State<PayManySheet> {
 }
 
 /// A batch's fees and its balance after, as lines (web lib/batches.ts
-/// batchMoney): the fees quoted, those that show after paying.
+/// batchMoney): the fees quoted, and for those with none, each account's
+/// published range added in (the cleanup's P2).
 List<(String, String)> batchMoneyLines(PaymentBatch b) {
   final rows = b.payments.where((p) => p.status == 'prepared');
   final total = rows.fold(0, (n, p) => n + p.amountKobo);
   final fees = b.feesKobo ?? 0;
   final unknown = b.feesUnknown ?? 0;
-  final feeWords = unknown > 0 && fees == 0
-      ? 'The fees show after paying'
-      : unknown > 0
-      ? '${naira(fees)}, and the rest show after paying'
-      : naira(fees);
+  final open = rows.where((p) => p.route != 'wallet' && p.feeQuoteKobo == null);
+  final ranged = open.every((p) => p.feeLowKobo != null && p.feeHighKobo != null);
+  final low = fees + open.fold<int>(0, (n, p) => n + (p.feeLowKobo ?? 0));
+  final high = fees + open.fold<int>(0, (n, p) => n + (p.feeHighKobo ?? 0));
+  final feeWords = unknown == 0
+      ? naira(fees)
+      : ranged && open.isNotEmpty
+      ? (low == high ? naira(low) : '${naira(low)}–${naira(high)}')
+      : fees == 0
+      ? 'On the receipt'
+      : '${naira(fees)} + more on the receipt';
   final balance = b.balanceKobo is num ? (b.balanceKobo as num).toInt() : null;
   return [
     ('Fees', feeWords),
@@ -1274,7 +1281,7 @@ class _BatchSheetState extends State<BatchSheet> {
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           child: TkCallout(
             leading: TkSquare('b-refund', color: look.orange),
-            title: on ? 'Paying again' : 'Paid the same in the last day',
+            title: on ? 'Paying again' : 'Same payment in the last day',
             sub: on ? 'It goes with the rest.' : 'Pay again only if this is a second payment.',
             color: look.orange,
             button: on ? 'Leave it' : 'Pay again',
@@ -1374,7 +1381,7 @@ class _BatchSheetState extends State<BatchSheet> {
             : TkCallout(
                 leading: TkSquare('b-key', color: look.orange),
                 title: 'Pay this list from the web',
-                sub: '$severalNeedPasskey This phone can’t use one: pay the list from the web, or pay each person on their own with your fingerprint or PIN.',
+                sub: 'This phone has no passkey. Pay from the web, or one by one.',
                 subLines: 4,
                 color: look.orange,
               ),
@@ -1392,7 +1399,7 @@ class _BatchSheetState extends State<BatchSheet> {
       final again = prepared.where((p) => _again.contains(p.id)).length;
       final partly = b.payments.any((p) => p.status != 'prepared' && p.status != 'cancelled');
       return TkFormSheet(
-        title: 'Check before you pay',
+        title: 'Check and pay',
         crumb: 'Pay several people',
         overlay: overlay,
         foot: [

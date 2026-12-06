@@ -45,9 +45,11 @@ const x = (over: Partial<Payment> = {}): Payment => ({
 });
 
 describe("the fee and the balance before paying", () => {
-  it("says the fee quoted, or that it shows after, or the wallet's route", () => {
+  it("says the fee quoted, or the account's published range, or the wallet's route", () => {
     expect(feeWords(x({ fee_quote_kobo: 2500 }))).toBe("₦45,000 + ₦25 fee");
-    expect(feeWords(x({ fee_quote_kobo: null }))).toBe("The fee shows after paying");
+    expect(feeWords(x({ fee_quote_kobo: null, fee_low_kobo: 1000, fee_high_kobo: 5000 }))).toBe("₦10–₦50");
+    expect(feeWords(x({ fee_quote_kobo: null, fee_low_kobo: 2500, fee_high_kobo: 2500 }))).toBe("₦25");
+    expect(feeWords(x({ fee_quote_kobo: null }))).toBe("On the receipt");
     expect(feeWords(x({ route: "wallet", fee_quote_kobo: 0 }))).toBe("Taskiem wallet · arrives at once, no fee");
   });
   it("works out the balance after, with the fee", () => {
@@ -93,8 +95,12 @@ describe("the batch's foot", () => {
     expect(m.after).toBeNull();
     expect(m.short).toBe("Your balance is ₦25,000: ₦5,050 short for all 2 people. The first one fits: take some out, or add money first.");
   });
-  it("says when the fees show after paying", () => {
-    expect(batchMoney({ payments: rows, fees_kobo: 0, fees_unknown: 2, balance_kobo: null }).fees).toBe("The fees show after paying");
+  it("adds the published ranges of those with no quote, else says the receipt has them", () => {
+    expect(batchMoney({ payments: rows, fees_kobo: 0, fees_unknown: 2, balance_kobo: null }).fees).toBe("On the receipt");
+    const ranged = rows.map((r) => ({ ...r, fee_low_kobo: 1000, fee_high_kobo: 5000 }));
+    expect(batchMoney({ payments: ranged, fees_kobo: 0, fees_unknown: 2, balance_kobo: null }).fees).toBe("₦20–₦100");
+    const one = [x({ id: "a", amount_kobo: 1_000_000, fee_quote_kobo: 2500 }), x({ id: "b", amount_kobo: 2_000_000, fee_low_kobo: 1000, fee_high_kobo: 5000 })];
+    expect(batchMoney({ payments: one, fees_kobo: 2500, fees_unknown: 1, balance_kobo: null }).fees).toBe("₦35–₦75");
   });
 });
 

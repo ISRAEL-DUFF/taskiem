@@ -25,6 +25,7 @@ import '../app/phone.dart' show contactE164;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
+import '../kit/page.dart' show TkLearnMore, TkLearnMoreLink;
 import '../kit/look.dart';
 import '../kit/modal.dart';
 import '../kit/sheet.dart' show TkCta;
@@ -176,6 +177,10 @@ const contactsAskWords = [
   'When you tap Add, that person and the name you give them are kept in your contacts on Taskiem, which only you see.',
 ];
 
+/// [contactsAskWords] as its own page: on the ask, two short lines and
+/// How it works (the cleanup: no paragraph on a screen).
+const contactsHow = TkLearnMore(title: 'How contacts are matched', paragraphs: contactsAskWords);
+
 /// A day as kept for the daily re-check: `2026-11-18`, in Lagos time.
 String contactsDay(DateTime at) {
   final l = at.toUtc().add(const Duration(hours: 1));
@@ -280,17 +285,21 @@ class _ContactsMatchScreenState extends State<ContactsMatchScreen> {
               children: [
                 Semantics(header: true, child: Text(contactsAskTitle, style: tkDisplay(size: 20, color: t.text))),
                 const SizedBox(height: 10),
-                for (final w in contactsAskWords) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(w, style: tkText(size: 14, lineHeight: 1.45, color: t.text))),
+                Text('See which of your contacts are on Taskiem.', style: tkText(size: 14, lineHeight: 1.45, color: t.text)),
+                const SizedBox(height: 6),
+                Text('Numbers are scrambled first. Nothing is kept.', style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
+                const SizedBox(height: 10),
+                const Align(alignment: Alignment.centerLeft, child: TkLearnMoreLink(contactsHow, label: 'How it works')),
               ],
             ),
           ),
-          TkCta(label: 'Agree and check my contacts', onTap: _agree),
+          TkCta(label: 'Agree and check', onTap: _agree),
           Center(child: TkLink(label: 'Not now', bold: true, onTap: () => Navigator.of(context).maybePop())),
           if (_error != null) TkErrorBox(_error!),
         ],
         _Step.checking => [const TkLoading(label: 'Checking your contacts…')],
         _Step.refused => [
-          const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'Contacts not allowed', line: 'The phone did not let Taskiem read your contacts. You can still find people by their number or their link.')]),
+          const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'Contacts not allowed', line: 'Find people by number or link.')]),
         ],
         _Step.found => [
           if (_stopped != null)
@@ -299,13 +308,13 @@ class _ContactsMatchScreenState extends State<ContactsMatchScreen> {
               child: TkCallout(
                 leading: TkSquare('b-clock', color: TkLook.of(context).orange),
                 title: 'Checked ${_stopped!.checked} of your ${_stopped!.total} numbers',
-                sub: 'That is as many as can be checked in a day. Try again tomorrow for the rest.',
+                sub: 'Try again tomorrow for the rest.',
                 subLines: 3,
                 color: TkLook.of(context).orange,
               ),
             ),
           if (_found.isEmpty)
-            const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No one found yet', line: 'None of your contacts can be found on Taskiem now. Share your link to invite them.')])
+            const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No one found', line: 'Share your link to invite them.')])
           else
             TkSection(
               title: 'On Taskiem',

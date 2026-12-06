@@ -2451,7 +2451,7 @@ class _Bubble extends StatelessWidget {
               alignment: WrapAlignment.end,
               children: [
                 TkSmallButton(label: 'Delete', danger: true, onPressed: onDiscard),
-                TkSmallButton(label: 'Send as a new message', primary: true, onPressed: onRetry),
+                TkSmallButton(label: 'Send as new', primary: true, onPressed: onRetry),
               ],
             ),
           ),

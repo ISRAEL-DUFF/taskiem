@@ -357,7 +357,7 @@ function Sent({ x: first, where }: { x: Payment; where?: string }) {
       </span>
       <p>{outcomeWords(x)}</p>
       {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
-        <p className="pay-foot-hint">The fee shows after paying.</p>
+        <p className="pay-foot-hint">The exact fee is on the receipt.</p>
       )}
       {x.status === "paid" && <ReceiptActions x={x} where={where} />}
       <Link to={`/payments/${encodeURIComponent(x.id)}`}>See the payment</Link>

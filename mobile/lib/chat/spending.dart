@@ -12,7 +12,7 @@ import '../app/auth.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkCallout, TkEyebrow, TkHighlight, TkHighlights, TkSplitBar, TkSquare, TkTopCard, tkFigure;
 import '../kit/mobile.dart' show TkChips, TkListRow, TkRoute, TkSection;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'words.dart' show naira;
@@ -173,8 +173,11 @@ class _SpendingPageState extends State<SpendingPage> {
       title: 'Spending by label',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description:
-          'What the business spent in a month, under its own labels. What went to stock is Stock & materials; what is in Assets is Equipment, and it is left out of profit, since the business still has it.',
+      description: 'What the business spent each month, by label.',
+      learnMore: const TkLearnMore(
+        title: 'How spending is counted',
+        paragraphs: ['What went to stock is Stock & materials; what is in Assets is Equipment, and it is left out of profit, since the business still has it.'],
+      ),
       under: TkChips<String>(
         label: 'Month',
         chips: _choices,

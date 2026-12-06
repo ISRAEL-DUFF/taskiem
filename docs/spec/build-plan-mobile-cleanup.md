@@ -1,6 +1,6 @@
 # Build plan: the phone app, cleaned up (fewer words, then the money screens)
 
-Status: **plan**, decisions answered (5 December 2026). Nothing here is built. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
+Status: **building**, decisions answered (5 December 2026). W0, W1 and W2 (with P1–P4 and P6) are built. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
 
 ## 1. What the review found
 
@@ -102,7 +102,7 @@ One PR that renames every glossary term in the app, the web and both sets of tes
 
 **As built:** [the renames](mobile-cleanup-renames.md), in the phone app, the web app, the server's words that reach a screen (the "too many to track" refusal, the moderators' refusal), the public invoice and family pages, the guides in `docs/guide`, and every test that finds them (Flutter, vitest, Playwright, Go). Five words differ from the proposal and four things wait, each said with its reason at the top of the renames. The screenshots in `mobile/test/looks/` that show a renamed word were drawn again and looked at.
 
-### W2: the most-seen screens (chats, Today, wallet, paying)
+### W2: the most-seen screens (chats, Today, wallet, paying) — built 6 December 2026
 
 For each screen: cut paragraphs to the rules, move explanations to About / Learn more, and shorten row subs and callouts.
 
@@ -113,6 +113,8 @@ For each screen: cut paragraphs to the rules, move explanations to About / Learn
 | Wallet and money | Wallet, Transactions, Transaction, Money, Spending, Assets | Wallet description (356 characters) → About, one line; transaction row's second line ≤ 6 words, never cut |
 | Paying | Pay pages, Confirm, Receipt, Withdraw, PIN step, Pay by transfer, pay many | The PIN step's paragraph → one line + Learn more |
 | Signing in | Welcome, sign in, second proof, sign-in ways | One line under each title at most |
+
+**As built:** the screens above cut to the rules: labels of one to three words, row lines near six, notes a short title and one line. The long About text of Wallet, Transactions, Spending and Assets, the PIN step's paragraph, and the privacy paragraphs of chats, groups and contacts moved to Learn more pages; person info and group info show them as one Privacy row. "Leak" is "issue" on the Money page, phone and web. The code words are one set everywhere: Send code, Resend code, Email a link, Use SMS instead. Today's To do row puts the step first and the amount on the line under it. With W2 came P1, P2, P3, P4 and P6 (below). Left for later: Today's chart legend (P7 moves the chart), and the web's sign-in words ("Send by SMS instead"), which wait for the web's own pass.
 
 ### W3: business screens
 
@@ -128,12 +130,12 @@ Last: `TkListRow`'s line is one line by default (`subLines: 1`, moved here from 
 
 | # | Task | Notes |
 | --- | --- | --- |
-| P1 | No money figure cut with "…" anywhere (Today's Needs you rows first); a test that looks for "₦…" cut | Look's rule already says so |
-| P2 | **The fee before paying.** Show the fee on Confirm whenever the payments account quotes one (`quotes_fee`, `fee_quote_kobo`). When it can't, show a range from the provider's published prices (e.g. "Fee: ₦10–₦50"); the receipt shows the exact fee | D3. Server: each provider's fee table, and a fee range (lowest, highest) in the pay-from answer beside `quotes_fee`; web's Confirm the same (D2) |
-| P3 | **Amount entry:** Withdraw (and Send, Add money) with a large centred amount, thousands separators as you type (₦50,000), quick amounts (₦1,000 · ₦5,000 · ₦10,000 · All), Available under it; no empty half page | A kit part, `TkAmountField`, used by all three |
-| P4 | **PIN:** its own number pad with dots (as `pin_pad.dart` does for paying), on Set PIN and Change PIN too; no system keyboard, no paragraph | |
+| P1 | No money figure cut with "…" anywhere (Today's Needs you rows first); a test that looks for "₦…" cut | Look’s rule already says so. **Done (W2):** every `looks()` picture fails if a paragraph with ₦ in it is cut (`test/looks.dart`). |
+| P2 | **The fee before paying.** Show the fee on Confirm whenever the payments account quotes one (`quotes_fee`, `fee_quote_kobo`). When it can't, show a range from the provider's published prices (e.g. "Fee: ₦10–₦50"); the receipt shows the exact fee | D3. Server: each provider's fee table, and a fee range (lowest, highest) in the pay-from answer beside `quotes_fee`; web's Confirm the same (D2) **Done (W2):** `api/pay_fees.go` (Paystack ₦10–₦50, Flutterwave ₦10.75–₦53.75, for the founder to check against the providers' current prices), `fee_low_kobo`/`fee_high_kobo` on a payment and on pay-from; phone and web show the quote, else the range, else "On the receipt"; pay many adds them up. |
+| P3 | **Amount entry:** Withdraw (and Send, Add money) with a large centred amount, thousands separators as you type (₦50,000), quick amounts (₦1,000 · ₦5,000 · ₦10,000 · All), Available under it; no empty half page | A kit part, `TkAmountField`, used by all three **Done (W2) for Withdraw and Send:** `kit/amount.dart`. Add money has no amount to type (it shows the account to pay into). |
+| P4 | **PIN:** its own number pad with dots (as `pin_pad.dart` does for paying), on Set PIN and Change PIN too; no system keyboard, no paragraph | **Done (W2):** `PinEntry` in `pin_pad.dart`, used by Set PIN and Change PIN (enter, again, confirm). |
 | P5 | **Person info, as WhatsApp's:** a row of round actions under the name (Message, **Pay**, Search), then Media, links and docs, Mute, then Block and Report; the privacy paragraph → Learn more | Pay opens the existing Send money page for that person |
-| P6 | **Wallet actions:** Send never looks disabled. If it can't be used yet, tapping it says why in one line, or it is hidden | |
+| P6 | **Wallet actions:** Send never looks disabled. If it can't be used yet, tapping it says why in one line, or it is hidden | **Done (W2):** Send is always tappable; without the right to pay it says "Ask an owner to let you send money." |
 | P7 | **Money page, shorter:** Today's figure, In/Out, Recent, and a Go to list; the hour chart, sources bar and spending legend move to their own pages (Spending, Sources) | Follows "Simple pages": one figure on top |
 | P8 | **Lists load as you scroll** (Transactions, chats) instead of a Show more button, with the tests moved to scroll (`TkLoadMore`'s auto-loading; `mobile/CLAUDE.md` changes) | |
 | P9 | **No text under 12 px** (Ledger, legends, chart labels); `sizes_test` checks it | |
@@ -165,7 +167,7 @@ Done when:
 
 ## 7. The strings over the limits, by file (5 December 2026)
 
-From `words_limits_test` (`--dart-define=WORDS_CSV=…` gives each string). The phase is where the file is cleaned: W2 the screens seen most, W3 business screens, W4 settings and the school. A file moves between phases if it fits better with the screens beside it.
+From `words_limits_test` (`--dart-define=WORDS_CSV=…` gives each string). After W2 (6 December 2026) the totals are long 56, note line 19, note title 11, row line 49, label 283 (from 65, 26, 18, 66, 397), and the test's ceilings were lowered to them. Of W2's files, 37 strings are left over: mostly four-word labels that read better whole ("Use fingerprint next time", "Who has your number"), and the long paragraphs that are now the Learn more pages themselves. `you_fingerprint.dart` (11) moves to W4 with the other You settings. The phase is where the file is cleaned: W2 the screens seen most, W3 business screens, W4 settings and the school. A file moves between phases if it fits better with the screens beside it.
 
 | File | Phase | Total | Long | Note line | Note title | Row line | Label |
 | --- | --- | --- | --- | --- | --- | --- | --- |

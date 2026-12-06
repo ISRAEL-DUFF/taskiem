@@ -333,9 +333,9 @@ class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
     return TkFormSheet(
       title: 'Link your Payrolla account',
       crumb: who,
-      action: sent == null ? (_busy ? 'Sending…' : 'Send me a code') : (_needNew ? 'Send a new code' : 'Link my account'),
+      action: sent == null ? (_busy ? 'Sending…' : 'Send code') : (_needNew ? 'Resend code' : 'Link my account'),
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send(again: _needNew) : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
+      second: sent != null && !_needNew ? 'Resend code' : null,
       onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send(again: true)) : null,
       children: [
         if (sent == null)

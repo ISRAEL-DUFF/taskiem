@@ -20,6 +20,7 @@ import 'package:share_plus/share_plus.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../kit/amount.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
 import '../kit/icon.dart' show TkIcon;
@@ -80,13 +81,21 @@ String purposeWords(Payment p) {
 int? _koboOf(Object? v) => v is num ? v.toInt() : null;
 
 /// The fee before paying, in words (paying people H7, Settled 4 and 7):
-/// "₦45,000 + ₦25 fee", that the fee shows after paying, or the wallet's
-/// route (lib/payments.ts feeWords).
+/// "₦45,000 + ₦25 fee"; with no quote, the account's published range
+/// ("₦10–₦50" in the Fee row, the cleanup's P2), else that the receipt says it; or
+/// the wallet's route (lib/payments.ts feeWords).
 String payFeeWords(Payment p) {
   if (p.route == 'wallet') return 'Taskiem wallet · arrives at once, no fee';
   final fee = _koboOf(p.feeQuoteKobo);
-  if (fee == null) return 'The fee shows after paying';
-  return '${naira(p.amountKobo)} + ${naira(fee)} fee';
+  if (fee != null) return '${naira(p.amountKobo)} + ${naira(fee)} fee';
+  return feeRangeWords(p.feeLowKobo, p.feeHighKobo);
+}
+
+/// The Fee row's words: "₦10–₦50" (one figure when both are the same), or
+/// "On the receipt" with no range (lib/payments.ts feeRangeWords).
+String feeRangeWords(int? low, int? high) {
+  if (low == null || high == null) return 'On the receipt';
+  return low == high ? naira(low) : '${naira(low)}–${naira(high)}';
 }
 
 /// The balance once a payment and its fee are paid; null when not known.
@@ -180,13 +189,13 @@ class _PayBalanceRowState extends State<PayBalanceRow> {
         if (_open && add != null) ...[
           const SizedBox(height: 8),
           TkFormGroup(
-            title: 'Send money from your bank to it',
+            title: 'Pay in from your bank',
             children: [
               TkLines([('Bank', add.bankName), ('Account number', add.accountNumber), ('Name', add.accountName)]),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TkLink(
-                  label: 'Copy the account number',
+                  label: 'Copy number',
                   bold: true,
                   onTap: () async {
                     await Clipboard.setData(ClipboardData(text: add.accountNumber));
@@ -249,8 +258,8 @@ Widget? nameDiffers(BuildContext context, String said, String bank, {String said
   final look = TkLook.of(context);
   return TkCallout(
     leading: TkSquare('b-alert', color: look.orange),
-    title: 'The $saidIn says ${said.trim()}; the bank says ${bank.trim()}.',
-    sub: 'Check with them before you pay.',
+    title: 'Names don’t match',
+    sub: 'The $saidIn says ${said.trim()}; the bank says ${bank.trim()}.',
     subLines: 3,
     color: look.orange,
   );
@@ -358,7 +367,7 @@ class _PayBankPageState extends State<PayBankPage> {
       children: [
         if (likely.isNotEmpty) TkSection(title: n == null ? 'Likely for this number' : 'Likely for $n', inset: 56, children: [for (final b in likely) _row(b, likely: true)]),
         if (all.isEmpty)
-          TkEmpty(icon: 'search', title: 'No bank called that', line: 'Try the start of its name: guaranty, kuda…')
+          TkEmpty(icon: 'search', title: 'No bank found', line: 'Try the start of its name.')
         else
           TkSection(title: likely.isEmpty ? null : 'All banks', inset: 56, children: [for (final b in all) _row(b)]),
       ],
@@ -890,6 +899,13 @@ class _PaySheetState extends State<PaySheet> {
           field: false,
           child: name == null ? pick : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [pick, const SizedBox(height: 10), Padding(padding: const EdgeInsets.only(left: 4), child: name)]),
         );
+      case 'money':
+        // As a bank app asks how much (P3): large, grouped as typed, quick
+        // amounts; the balance is on the row above.
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: TkAmountField(controller: _boxes[f.key]!, label: f.label),
+        );
       case 'text':
         return TkKitField(
           label: 'Narration (optional)',
@@ -1282,19 +1298,19 @@ class _PaymentSheetState extends State<PaymentSheet> {
               children: [
                 if (p.mayTell == true)
                   TkSwitchRow(
-                    label: 'Tell them in the chat',
+                    label: 'Tell them in chat',
                     hint: 'Once the bank has it: the amount, what for and the day. Never your balance or the fee.',
                     on: _tell,
                     onChanged: (v) => setState(() => _tell = v),
                   )
                 else
                   TkSwitchRow(
-                    label: 'Send them a receipt',
+                    label: 'Send receipt',
                     hint: 'For someone not on Taskiem: a receipt to send them once it is paid.',
                     on: _receipt,
                     onChanged: (v) => setState(() => _receipt = v),
                   ),
-                if (widget.saveNumber != null) TkSwitchRow(label: 'Save as a beneficiary', on: _saveAs, onChanged: (v) => setState(() => _saveAs = v)),
+                if (widget.saveNumber != null) TkSwitchRow(label: 'Save beneficiary', on: _saveAs, onChanged: (v) => setState(() => _saveAs = v)),
                 if (widget.saveNumber != null && _saveAs)
                   TkKitField(
                     label: 'Call them',

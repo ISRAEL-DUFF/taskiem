@@ -479,7 +479,8 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     if (o['status'] == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty) 'Expires ${timeLeft(_str(o['expires_at']), now)}',
                     if (o['status'] == 'price_changed' && o['price_change'] != null) priceChangeLine(_map(o['price_change'])),
                     if (_str(o['note']).isNotEmpty) _str(o['note']),
-                    if (o['status'] == 'refund_due') refundLine(_int(o['total_kobo']), o['paid_by'] as String?),
+                    // The list says it short; the order's page says how (P1).
+                    if (o['status'] == 'refund_due') '${naira(_int(o['total_kobo']))} to refund',
                   ];
                   return TkListRow(
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
@@ -488,8 +489,10 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     sub: [
                       if (_str(c['name']).isNotEmpty && _str(c['phone']).isNotEmpty) _str(c['phone']),
                       _str(o['reference']),
-                      if (what.isNotEmpty) what,
+                      // How it is paid before what it is: a long list of
+                      // things may be cut, a money figure never (P1).
                       ...extra.where((x) => x.isNotEmpty),
+                      if (what.isNotEmpty) what,
                       relativeAge(_str(o['created_at']), now),
                     ].join(' · '),
                     // Each order's whole line: who, what, how it is paid, when.
@@ -1860,7 +1863,7 @@ class _DispatchSettingsState extends State<_DispatchSettings> {
         box('Minutes to pick up', _pickup, hint: 'After this, you are told the rider has not picked it up.'),
         box('Minutes to get to the customer', _arrive, hint: 'After this, you are told the rider has not arrived.'),
         TkSwitchRow(label: 'Ask riders for a photo at the door', on: _proof, onChanged: (v) => setState(() => _proof = v)),
-        box('Cash a rider may owe (₦)', _owe, hint: 'Above this, it shows under Money leaks.', money: true),
+        box('Cash a rider may owe (₦)', _owe, hint: 'Above this, it shows under Issues.', money: true),
         TkKitField(label: 'Tell me when a rider’s rating falls below (1 to 5)', child: TkTextBox(controller: _mark, money: true)),
       ],
     );

@@ -488,7 +488,7 @@ void main() {
     );
     final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), stub: stub);
     expect(find.text('Where it is delivered'), findsOneWidget);
-    expect(find.text('You pick it up'), findsOneWidget);
+    expect(find.text('Pick-up'), findsOneWidget);
     await t.tap(find.text('Deliver to a saved place'));
     await t.pumpAndSettle();
     await t.tap(find.text('Warehouse'));

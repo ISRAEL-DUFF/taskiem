@@ -162,10 +162,10 @@ void main() {
       await snap(t, 'sign-in-way-sent-${mode.name}');
 
       // Not opened yet: said so.
-      await press(t, 'I’ve opened the link');
+      await press(t, 'I opened it');
       expect(find.text('The link has not been opened yet. Open it from the email, then try again.'), findsOneWidget);
       confirmed = true;
-      await press(t, 'I’ve opened the link');
+      await press(t, 'I opened it');
       expect(find.byType(SignInWayScreen), findsNothing, reason: 'done: back where it was');
       expect(needsSignInWay(auth), isFalse);
       await t.pump(const Duration(seconds: 5));

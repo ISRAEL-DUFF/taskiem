@@ -175,7 +175,7 @@ void main() {
     await t.tap(find.text('Link'));
     await settle(t);
     expect(find.text('Link your Payrolla account'), findsOneWidget);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
     expect(find.text('A code from an authenticator app is safer: set one up in Payrolla.'), findsOneWidget);
@@ -191,7 +191,7 @@ void main() {
     await t.tap(find.text('Link my account'));
     await settle(t);
     expect(find.text('That code has expired.'), findsOneWidget);
-    await t.tap(find.text('Send a new code'));
+    await t.tap(find.text('Resend code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '482910');
     await t.pump();

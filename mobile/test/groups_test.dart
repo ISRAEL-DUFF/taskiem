@@ -489,10 +489,10 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('^You, admin')), findsOneWidget);
       expect(find.text('Waiting to join'), findsOneWidget);
       expect(find.text('Invited'), findsOneWidget);
-      expect(find.textContaining('not end-to-end encrypted'), findsOneWidget);
+      expect(find.text('Not end-to-end encrypted'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Let Femi in'));
       expect(api.sent('POST', '/v1/me/groups/g1/joins/p8/approve'), hasLength(1));
-      await press(t, find.text('Who can send messages'));
+      await press(t, find.text('Send messages'));
       await press(t, find.text('Only admins').last);
       expect(api.body(api.sent('PUT', '/v1/me/groups/g1').single), {'admins_only_post': true});
       await press(t, find.text('Ada Obi'));
@@ -603,7 +603,7 @@ void main() {
       await t.runAsync(d.open);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupLinkScreen(data: d)));
       await settle(t);
-      await press(t, find.text('Turn on the link'));
+      await press(t, find.text('Turn link on'));
       expect(find.text('https://taskiem.app/g/code1'), findsOneWidget);
       expect(find.bySemanticsLabel('QR code for the group’s link'), findsOneWidget);
       await press(t, find.text('Replace the link'));
@@ -624,8 +624,8 @@ void main() {
       await t.runAsync(d.open);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupLinkScreen(data: d)));
       await settle(t);
-      expect(find.text('Taskiem’s moderators turned this group’s link off.'), findsOneWidget);
-      expect(find.text('Turn on the link'), findsNothing);
+      expect(find.text('Link turned off by moderators'), findsOneWidget);
+      expect(find.text('Turn link on'), findsNothing);
       await drain(t);
     });
 
@@ -684,8 +684,8 @@ void main() {
       expect(find.text('Book club'), findsOneWidget);
       expect(find.text('Group · 12 members'), findsOneWidget);
       await press(t, find.text('Join the group'));
-      expect(find.text('Waiting for an admin to let you in'), findsOneWidget);
-      await press(t, find.text('Take back my request'));
+      expect(find.text('Waiting for an admin'), findsOneWidget);
+      await press(t, find.text('Cancel request'));
       expect(api.sent('DELETE', '/v1/me/group-links/k7m2/join'), hasLength(1));
       expect(find.text('Join the group'), findsOneWidget);
       await drain(t);

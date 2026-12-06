@@ -98,7 +98,7 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
                     child: Text('With the country code, e.g. +2348012345678', style: tkText(size: 12.5, color: t.muted)),
                   ),
                   if (_s.error != null) TkErrorBox(_s.error!),
-                  AuthButton(label: _s.busy ? 'Sending…' : 'Send me a code', enabled: !_s.busy, onTap: () => _s.sendCode(_phone.text)),
+                  AuthButton(label: _s.busy ? 'Sending…' : 'Send code', enabled: !_s.busy, onTap: () => _s.sendCode(_phone.text)),
                 ] else if (_s.step == AppSignupStep.code) ...[
                   Text(_s.sent ?? 'We sent a code to your WhatsApp.', style: _lede(t)),
                   const SizedBox(height: 12),

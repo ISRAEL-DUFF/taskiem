@@ -14,6 +14,7 @@ import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart' show YouHome, YouSettingsScreen;
+import 'package:taskiem/chat/pin_pad.dart' show PinEntry;
 import 'package:taskiem/screens/you_pin.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -21,7 +22,7 @@ import 'guidelines.dart';
 import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, at, drain, phone, press, settle, typeIn;
 import 'passkey_test.dart' show FakePasskeys;
-import 'support.dart' show loadFonts, snap;
+import 'support.dart' show loadFonts, snap, typePin;
 import 'you_stage3_test.dart' show you;
 
 Map<String, dynamic> _me({bool passkey = false}) => {
@@ -54,8 +55,9 @@ Map<String, dynamic> _sentCode() => {'sent_via': 'whatsapp', 'expires_in': 600, 
 Map<String, dynamic> _body(Api api, String method, String path) => jsonDecode(api.sent(method, path).last.body) as Map<String, dynamic>;
 
 Future<void> _pin(WidgetTester t, String first, String again) async {
-  await typeIn(t, find.byKey(const ValueKey('pin-new')), first);
-  await typeIn(t, find.byKey(const ValueKey('pin-again')), again);
+  await typePin(t, first);
+  await typePin(t, again);
+  await settle(t);
 }
 
 Future<void> _page(WidgetTester t, Api api, {bool passkey = false, TkMode mode = TkMode.light}) async {
@@ -101,9 +103,10 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: a, now: () => at));
     await settle(t);
     expect(find.text('Set your PIN'), findsWidgets);
-    expect(find.textContaining('It can pay as soon as it is set.'), findsOneWidget);
-    expect(find.textContaining('We send a code to $_codeTo'), findsOneWidget);
-    expect(find.text('Send me a code'), findsOneWidget);
+    // The app's own pad (P4): no paragraph, no phone keyboard.
+    expect(find.text('Choose a 4-digit PIN'), findsOneWidget);
+    expect(find.text(pinLine), findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
     expect(find.text('Not now'), findsOneWidget);
     await snap(t, 'pin-step');
     await looks(t, 'pin-step');
@@ -140,28 +143,30 @@ void main() {
     final a = api.auth()..offerPin = true;
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: a, now: () => at));
     await settle(t);
-    await _pin(t, '4027', '4028');
-    await press(t, find.bySemanticsLabel('Send me a code').last);
-    expect(find.text('The two PINs are not the same. Type them again.'), findsOneWidget);
-    await _pin(t, '1111', '1111');
-    await press(t, find.bySemanticsLabel('Send me a code').last);
-    expect(find.text('Choose a PIN that is not one digit repeated or a run like 1234.'), findsOneWidget);
+    await typePin(t, '4027');
+    expect(find.text('Enter it again'), findsOneWidget);
+    await typePin(t, '4028');
+    expect(find.text('PINs don’t match. Try again.'), findsOneWidget);
+    expect(find.text('Choose a 4-digit PIN'), findsOneWidget, reason: 'back to the first');
+    await typePin(t, '1111');
+    expect(find.text('Too easy to guess. Try another.'), findsOneWidget);
+    expect(find.text('Choose a 4-digit PIN'), findsOneWidget);
     expect(api.sent('POST', '/v1/me/pin/code'), isEmpty);
-    // The digits are dots, never shown: four boxes each.
     await _pin(t, '4027', '4027');
-    expect(find.text('4'), findsNothing);
-    expect(find.text('•'), findsNWidgets(8));
-    await press(t, find.bySemanticsLabel('Send me a code').last);
+    expect(find.text('PIN typed twice'), findsOneWidget);
+    expect(find.text('We send a code to $_codeTo.'), findsOneWidget);
+    expect(find.byType(PinEntry), findsNothing, reason: 'the digits are never shown again');
+    await press(t, find.bySemanticsLabel('Send code').last);
     expect(api.sent('POST', '/v1/me/pin/code'), hasLength(1));
     expect(find.textContaining('Sent to $_codeTo on WhatsApp'), findsOneWidget);
     await snap(t, 'pin-step-code');
     // A wrong code: said, typed again.
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '111111');
-    await press(t, find.bySemanticsLabel('Set your PIN').last);
+    await press(t, find.bySemanticsLabel('Set PIN').last);
     expect(find.text('That code is not right. Check it, or ask for a new one.'), findsOneWidget);
     expect(find.byType(YouHome), findsNothing);
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '482913');
-    await press(t, find.bySemanticsLabel('Set your PIN').last);
+    await press(t, find.bySemanticsLabel('Set PIN').last);
     expect(_body(api, 'PUT', '/v1/me/pin'), {'pin': '4027', 'code': '482913'});
     expect(find.text('Your PIN is set. It can pay now.'), findsOneWidget);
     expect(find.byType(YouHome), findsOneWidget);
@@ -174,7 +179,7 @@ void main() {
     api.routes['GET /v1/me/pin'] = (_) => pin(set: false, ways: const []);
     await _page(t, api);
     expect(find.text('Add your phone first'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pin-new')), findsNothing);
+    expect(find.byType(PinEntry), findsNothing);
     await snap(t, 'pin-no-way');
     await drain(t);
   });
@@ -185,7 +190,7 @@ void main() {
     api.routes['GET /v1/me/pin'] = (_) => pin(set: false, renew: true);
     await _page(t, api);
     expect(find.text('PINs are now 4 digits'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pin-new')), findsOneWidget);
+    expect(find.byType(PinEntry), findsOneWidget);
     await snap(t, 'pin-renew');
     await drain(t);
   });
@@ -198,7 +203,7 @@ void main() {
     await _page(t, api);
     expect(find.text('Set your PIN'), findsWidgets);
     await _pin(t, '4027', '4027');
-    await press(t, find.bySemanticsLabel('Send me a code').last);
+    await press(t, find.bySemanticsLabel('Send code').last);
     expect(find.text('choose a PIN that is not one digit repeated or a run like 1234'), findsOneWidget);
     await drain(t);
   });
@@ -234,7 +239,7 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('Remove my PIN, asked first, sends DELETE and shows Set your PIN', (t) async {
+  testWidgets('Remove PIN, asked first, sends DELETE and shows Set your PIN', (t) async {
     phone(t);
     final api = you();
     var set = true;
@@ -244,7 +249,7 @@ void main() {
       return null;
     };
     await _page(t, api);
-    await press(t, find.text('Remove my PIN'));
+    await press(t, find.text('Remove PIN'));
     expect(find.text('Remove your PIN?'), findsOneWidget);
     await press(t, find.text('Remove'));
     expect(api.sent('DELETE', '/v1/me/pin'), hasLength(1));
@@ -260,13 +265,13 @@ void main() {
     api.routes['PUT /v1/me/pin'] = (_) => pin(ways: const ['code', 'passkey']);
     await _page(t, api, passkey: true);
     await press(t, find.text('Change PIN'));
-    expect(find.text('Use my passkey instead'), findsNothing);
-    expect(find.bySemanticsLabel('Confirm with your passkey and save'), findsNothing);
+    expect(find.text('Use passkey instead'), findsNothing);
+    expect(find.bySemanticsLabel('Confirm with passkey'), findsNothing);
     await _pin(t, '4027', '4027');
     await snap(t, 'pin-change');
-    await press(t, find.bySemanticsLabel('Send me a code'));
+    await press(t, find.bySemanticsLabel('Send code'));
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '482913');
-    await press(t, find.bySemanticsLabel('Save the new PIN'));
+    await press(t, find.bySemanticsLabel('Save PIN'));
     expect(_body(api, 'PUT', '/v1/me/pin'), {'pin': '4027', 'code': '482913'});
     expect(keys.asked, isEmpty);
     expect(find.text('Your new PIN is saved. It can pay now.'), findsOneWidget);
@@ -281,7 +286,7 @@ void main() {
     expect(find.text('Add your phone first'), findsOneWidget);
     expect(find.bySemanticsLabel('Add my phone'), findsWidgets);
     await snap(t, 'pin-add-phone');
-    expect(find.bySemanticsLabel('Confirm with your passkey and save'), findsNothing);
+    expect(find.bySemanticsLabel('Confirm with passkey'), findsNothing);
     await drain(t);
   });
 
@@ -294,12 +299,12 @@ void main() {
     // The account has a passkey, but not on this phone.
     await _page(t, api);
     await press(t, find.text('Change PIN'));
-    expect(find.text('Use a code to my phone instead'), findsNothing);
-    expect(find.text('Use my passkey instead'), findsNothing);
+    expect(find.text('Use a code instead'), findsNothing);
+    expect(find.text('Use passkey instead'), findsNothing);
     await _pin(t, '4027', '4027');
-    await press(t, find.bySemanticsLabel('Send me a code'));
+    await press(t, find.bySemanticsLabel('Send code'));
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '482913');
-    await press(t, find.bySemanticsLabel('Save the new PIN'));
+    await press(t, find.bySemanticsLabel('Save PIN'));
     expect(_body(api, 'PUT', '/v1/me/pin'), {'pin': '4027', 'code': '482913'});
     expect(keys.asked, isEmpty);
     expect(find.text('Your new PIN is saved. It can pay now.'), findsOneWidget);

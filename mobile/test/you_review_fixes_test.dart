@@ -354,7 +354,7 @@ void main() {
       expect(find.text('Hire · 2 × Canopy, 3 days · $when'), findsOneWidget);
       await press(t, find.text('Ada Foods'));
       expect(find.text('Order OLD-1'), findsOneWidget);
-      expect(find.textContaining('so only this much of it shows'), findsOneWidget);
+      expect(find.text('Made before this number was yours. Ask Ada Foods in the chat.'), findsOneWidget);
       expect(find.textContaining('Pay'), findsNothing);
       expect(api.sent('GET', '/v1/me/orders/b4/OLD-1'), isEmpty, reason: 'its row is all there is');
       await press(t, find.text('Chat about this'));

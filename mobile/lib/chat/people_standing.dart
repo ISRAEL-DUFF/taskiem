@@ -157,7 +157,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('How you message people', color: s.state == 'ok' ? look.limeInk : look.redInk),
+                TkEyebrow('Messaging', color: s.state == 'ok' ? look.limeInk : look.redInk),
                 const SizedBox(height: 6),
                 Semantics(header: true, child: Text(standingTitle(s.state), style: tkDisplay(size: 22, letterSpacing: -0.5, color: s.state == 'ok' ? t.text : look.redInk))),
                 const SizedBox(height: 6),
@@ -192,7 +192,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             children: [
               TkListRow(
                 title: 'Legal requests',
-                sub: 'How many Taskiem received, published every half-year',
+                sub: 'Published every half-year',
                 icon: 'info',
                 square: look.blue,
                 onTap: () => openTransparency(context),
@@ -285,7 +285,7 @@ class _AppealSheetState extends State<_AppealSheet> {
       TkFormGroup(
         children: [
           TkKitField(
-            label: 'Why you think this decision is wrong',
+            label: 'Why it is wrong',
             hint: 'You can appeal each decision once.',
             child: TkTextBox(key: const ValueKey('appeal-text'), controller: _text, lines: 5, max: 2000),
           ),

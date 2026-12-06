@@ -102,7 +102,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('₦770,000'), findsOneWidget, reason: 'Machines together');
     expect(find.text('Not labelled'), findsWidgets);
-    await t.tap(find.text('Show those no longer had'));
+    await t.tap(find.text('Show past assets'));
     await settle(t);
     expect(sent, contains('GET /v1/things?all=true&group=label'));
     expect(find.text('Disposed'), findsOneWidget);
@@ -224,7 +224,7 @@ void main() {
 
   testWidgets('seen, not changed, without table.edit', (t) async {
     final sent = await open(t, (a) => ThingPage(auth: a, thing: _of('th-2')), perms: const ['table.read']);
-    expect(find.text('You can see this, not change it'), findsOneWidget);
+    expect(find.text('View only'), findsOneWidget);
     await t.tap(find.text('Broken'));
     await settle(t);
     expect(sent.where((s) => s.startsWith('PATCH')), isEmpty);

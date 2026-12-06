@@ -162,7 +162,7 @@ export function ThingsPage() {
                       setParams(next, { replace: true });
                     }}
                   />
-                  Show those no longer had
+                  Show past assets
                 </label>
               )}
               {rows.length > 0 && (

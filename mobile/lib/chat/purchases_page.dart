@@ -583,7 +583,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
       inset: 56,
       children: [
         TkListRow(
-          title: address.isEmpty ? 'You pick it up' : address,
+          title: address.isEmpty ? 'Pick-up' : address,
           sub: [
             d['own'] == true ? 'This order’s own place' : 'Where your orders are delivered',
             if (_str(d['phone']).isNotEmpty) 'the rider calls ${_str(d['phone'])}',

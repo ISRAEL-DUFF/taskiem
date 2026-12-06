@@ -22,7 +22,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkEyebrow, TkSplitBar, TkSquare, TkTopCard, tkFigure;
 import '../kit/mobile.dart' show TkCountUp, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkRoute, TkSection, TkChips, TkTick;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -182,8 +182,11 @@ class _ThingsPageState extends State<ThingsPage> {
       title: 'Assets',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description:
-          'What the business bought to keep, one row each: machines, tools, furniture. Each keeps its cost, when it came and from whom. Sold, broken, given away or gone, it leaves the totals and stays in the history.',
+      description: 'What the business bought to keep: machines, tools, furniture.',
+      learnMore: const TkLearnMore(
+        title: 'How assets are kept',
+        paragraphs: ['Each keeps its cost, when it came and from whom. Sold, broken, given away or gone, it leaves the totals and stays in the history.'],
+      ),
       action: edit && order == null ? TkHeadButton(icon: 'b-plus', label: 'Add an asset', primary: true, onTap: _add) : null,
       under: order == null
           ? TkChips<String>(
@@ -231,7 +234,7 @@ class _ThingsPageState extends State<ThingsPage> {
         if (list != null && list.isEmpty && order == null)
           TkEmpty(
             icon: 'tag',
-            title: _all ? 'Nothing in Assets yet' : 'Nothing kept track of yet',
+            title: _all ? 'No assets yet' : 'No current assets',
             line: 'Order something with Keep track of it, or add what you already have.',
           ),
         if (list != null && list.isNotEmpty && q.isNotEmpty && found!.isEmpty)
@@ -252,7 +255,7 @@ class _ThingsPageState extends State<ThingsPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: TkSmallButton(
-              label: _all ? 'Hide those no longer had' : 'Show those no longer had',
+              label: _all ? 'Hide past assets' : 'Show past assets',
               onPressed: () {
                 setState(() => _all = !_all);
                 _load();
@@ -507,7 +510,7 @@ class _ThingPageState extends State<ThingPage> {
           if (!edit)
             TkCallout(
               leading: TkSquare('b-lock', color: look.blue),
-              title: 'You can see this, not change it',
+              title: 'View only',
               sub: 'Someone who may change stock can mark it sold, broken or gone.',
               color: look.blue,
             ),
@@ -515,14 +518,14 @@ class _ThingPageState extends State<ThingPage> {
             title: 'Status',
             children: [
               _choice('have', 'Still with the business', edit),
-              _choice('sold', 'Sold, with its price as money in, or without', edit),
+              _choice('sold', 'With or without a price', edit),
               _choice('broken', 'Out of use', edit),
               _choice('given', 'Given to someone', edit),
               _choice('gone', 'Lost, stolen or thrown away', edit),
               if (_canPrice)
                 TkListRow(
                   title: 'Record sale price',
-                  sub: 'Sold without a price; with one, it is money in',
+                  sub: 'Counts as money in',
                   icon: 'b-cash',
                   square: look.lime,
                   onTap: _busy ? null : _addPrice,
@@ -729,7 +732,7 @@ class _SoldSheetState extends State<SoldSheet> {
           TkCallout(
             leading: TkSquare('b-lock', color: look.blue),
             title: 'Marked sold without a price',
-            sub: 'A price is money in, so only someone who manages money can record it. Ask them to, or record the sale in Cash and expenses.',
+            sub: 'Someone who manages money adds its price.',
             color: look.blue,
             subLines: 4,
           ),
@@ -925,7 +928,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
           ],
         ),
         TkFormGroup(
-          title: 'If you have them',
+          title: 'Optional',
           children: [
             TkKitField(label: 'Serial number', child: TkTextBox(controller: _serial, max: 100, size: 15, height: 46)),
             TkKitField(

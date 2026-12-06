@@ -164,7 +164,7 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
     final t = TkTheme.tokens(context);
     final ways = widget.ways;
     final sent = _sentTo;
-    final what = widget.business == null ? 'First' : 'Before ${widget.business} opens';
+    final what = widget.business == null ? 'Prove it’s you to carry on.' : 'Prove it’s you before ${widget.business} opens.';
     final look = TkLook.of(context);
     // The app's own look: what to do as a callout, the ways in as rows of
     // a section, a password in a form group with its button.
@@ -175,17 +175,17 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
               child: TkCallout(
                 leading: TkSquare('b-mail', color: look.teal),
                 title: 'We sent a link to $sent',
-                sub: 'Open it on this phone within 15 minutes, then come back here and say so.',
+                sub: 'Open it on this phone within 15 minutes.',
                 subLines: 3,
                 color: look.teal,
               ),
             ),
-            TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', onTap: _busy ? null : _opened),
+            TkCta(label: _busy ? 'Checking…' : 'I opened it', onTap: _busy ? null : _opened),
             Center(child: TkLink(bold: true, label: 'Send it again', onTap: _busy ? null : _emailLink)),
           ]
         : [
             Text(
-              'This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.',
+              'New device. $what',
               style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
             ),
             if (ways.passkey || ways.email)
@@ -193,14 +193,14 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
                 inset: 56,
                 children: [
                   if (ways.passkey)
-                    TkListRow(title: 'Use your passkey', sub: 'Your fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _passkey),
+                    TkListRow(title: 'Use your passkey', sub: 'Fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _passkey),
                   if (ways.email)
-                    TkListRow(title: 'Email me a link', sub: 'To the email on your account', icon: 'b-mail', square: look.teal, onTap: _busy ? null : _emailLink),
+                    TkListRow(title: 'Email a link', sub: 'To the email on your account', icon: 'b-mail', square: look.teal, onTap: _busy ? null : _emailLink),
                 ],
               ),
             if (ways.password) ...[
               TkFormGroup(children: [TkKitField(label: 'Your password', child: TkTextBox(key: const ValueKey('proof-password'), controller: _password, secret: true))]),
-              TkCta(label: _busy ? 'Checking…' : 'Confirm with my password', onTap: _busy ? null : _usePassword),
+              TkCta(label: _busy ? 'Checking…' : 'Confirm', onTap: _busy ? null : _usePassword),
             ],
             if (ways.none)
               TkCallout(

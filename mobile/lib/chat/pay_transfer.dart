@@ -262,7 +262,7 @@ class TransferCard extends StatelessWidget {
           if (onNext != null) ...[
             const SizedBox(height: 4),
             CardActionRows(
-              children: [CardButton(label: 'Pay the next one', primary: true, busy: busy, onTap: onNext)],
+              children: [CardButton(label: 'Pay next', primary: true, busy: busy, onTap: onNext)],
             ),
           ],
         ],
@@ -295,7 +295,7 @@ class TransferCard extends StatelessWidget {
           if (onAgain != null) ...[
             const SizedBox(height: 4),
             CardActionRows(
-              children: [CardButton(label: 'Get a new number', primary: true, busy: busy, onTap: onAgain)],
+              children: [CardButton(label: 'New number', primary: true, busy: busy, onTap: onAgain)],
             ),
           ],
         ],

@@ -137,8 +137,13 @@ void main() {
     expect(find.text('Every Friday at 18:00'), findsOneWidget);
     expect(find.textContaining('on the web'), findsNothing);
     expect(find.text('Withdraw'), findsOneWidget, reason: 'Withdraw on the card');
-    expect(find.bySemanticsLabel('Send money: only for those who may pay people'), findsOneWidget, reason: 'the fixture’s person may not pay people');
     await looks(t, 'wallet');
+    // Send never looks off (P6): the fixture's person may not pay people,
+    // and tapping it says why.
+    await t.tap(find.bySemanticsLabel('Send money'));
+    await t.pump();
+    expect(find.text('Ask an owner to let you send money.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
 
     await t.tap(find.bySemanticsLabel('Copy the account number'));
     await t.pump();
@@ -151,7 +156,7 @@ void main() {
     // Add money: the number to transfer to.
     await t.tap(find.bySemanticsLabel('Add money: your account number'));
     await t.pumpAndSettle();
-    expect(find.text('Transfer to it from any bank'), findsOneWidget);
+    expect(find.text('Add from any bank'), findsOneWidget);
     await t.tap(find.text('Share details'));
     await t.pump();
     expect(words.length, 2);
@@ -314,7 +319,7 @@ void main() {
     await open(t, wallet: false);
     expect(find.text('Open a Taskiem wallet'), findsOneWidget);
     expect(find.text('Open a wallet'), findsOneWidget);
-    expect(find.text('No money has moved yet. It shows here as it comes in and goes out.'), findsOneWidget);
+    expect(find.text('No transactions yet.'), findsOneWidget);
     await snap(t, 'wallet-none');
   });
 

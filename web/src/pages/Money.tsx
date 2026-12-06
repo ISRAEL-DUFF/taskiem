@@ -193,7 +193,7 @@ export function MoneyOverview() {
   const waiting = unmatched.data?.payments ?? [];
   return (
     <>
-      <PageHeader title="Money" description="Your business's money for a period: what came in and went out, settled and pending, the fees taken, invoices paid and leaks." />
+      <PageHeader title="Money" description="Your business's money for a period: what came in and went out, settled and pending, the fees taken, invoices paid and issues." />
       <MoneyTabs />
       <ReceiveMoneyCard />
       <div className="period-bar">
@@ -297,7 +297,7 @@ export function MoneyOverview() {
                 <Icon name="alerts" />
               </span>
               <span className="grow">
-                <span className="title">See the leaks</span>
+                <span className="title">See issues</span>
                 <span className="sub">
                   Open now: {counted(s.leaks_open, "leak")}, {naira(s.leaks_open_kobo)} · opened in the period: {counted(s.leaks_opened, "leak")}
                   {s.leaks_opened ? `, ${naira(s.leaks_opened_kobo)}` : ""} · recovered so far: {naira(s.recovered_kobo)}
@@ -474,7 +474,7 @@ export function MoneyLeaks() {
           </div>
         </section>
       )}
-      <div className="filters" role="search" aria-label="Filter leaks">
+      <div className="filters" role="search" aria-label="Filter issues">
         <label>
           Show{" "}
           <select value={status} onChange={(e) => setParams(e.target.value === "open" ? {} : { status: e.target.value }, { replace: true })}>
@@ -493,10 +493,10 @@ export function MoneyLeaks() {
         {said && <div className="notice">{said}</div>}
       </div>
       <ErrorBox error={list.error} />
-      {leaks === undefined && !list.error && <Skeleton rows={3} label="Loading leaks…" />}
+      {leaks === undefined && !list.error && <Skeleton rows={3} label="Loading issues…" />}
       {leaks && leaks.length === 0 && (
         <EmptyState icon="money">
-          {status === "open" ? "No open leaks. Taskiem looks every 15 minutes and lists here anything that may be costing you money." : "No leaks to show."}
+          {status === "open" ? "No open issues. Checked every 15 minutes." : "No issues"}
         </EmptyState>
       )}
       {leaks?.map((l) => (
@@ -648,7 +648,7 @@ function LeakCard({
                 ))}
               </fieldset>
               {form.status === "recovered" && (
-                <Field label="Amount recovered (₦)" hint={`The leak is ${naira(l.amount_kobo)}.`}>
+                <Field label="Amount recovered (₦)" hint={`The issue is ${naira(l.amount_kobo)}.`}>
                   <input inputMode="decimal" value={form.recovered} onChange={(e) => setForm((f) => ({ ...f, recovered: e.target.value }))} />
                 </Field>
               )}
@@ -658,7 +658,7 @@ function LeakCard({
               <Problem shown={tried} problem={problem} />
               <div className="toolbar">
                 <button type="submit" className="primary" disabled={act.busy}>
-                  Close leak
+                  Close issue
                 </button>
                 <button
                   type="button"
@@ -1046,7 +1046,7 @@ export function MoneyFees() {
     <>
       <PageHeader title="Fees" description="The fee you agreed with each payments connection: a percent of the amount, a flat fee, or both, up to a cap." />
       <MoneyTabs />
-      <p className="notice">A fee above the agreed rate becomes a leak, so you can claim the difference back.</p>
+      <p className="notice">A fee above the agreed rate is an issue, so you can claim the difference back.</p>
       <div role="status" data-testid="fee-status">
         {said && <div className="notice">{said}</div>}
       </div>

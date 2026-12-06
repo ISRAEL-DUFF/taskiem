@@ -31,6 +31,7 @@ import '../app/notify.dart' show PhoneNotifications;
 import '../app/phone.dart' show showPhone;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/page.dart' show openLearnMore;
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart';
@@ -1721,13 +1722,13 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                 inset: 56,
                 children: [
                   if (p.inContacts)
-                    TkListRow(title: own ? 'Rename' : 'Give them a name', sub: 'Only you see the name you give them', icon: 'b-people', square: look.teal, onTap: () => _rename(p))
+                    TkListRow(title: own ? 'Rename' : 'Name them', sub: 'Only you see it', icon: 'b-people', square: look.teal, onTap: () => _rename(p))
                   else
-                    TkListRow(title: 'Not in your contacts', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people', square: look.teal),
+                    TkListRow(title: 'Not a contact', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people', square: look.teal),
                 ],
               ),
-            // As Group info says it: a quiet note under the sections.
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(peopleKeptWords, style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
+            // As WhatsApp's Encryption row: one line, the rest on its own page.
+            TkSection(inset: 56, children: [TkListRow(title: 'Privacy', sub: 'Not end-to-end encrypted', icon: 'b-lock', square: look.teal, onTap: () => openLearnMore(context, peopleKept))]),
             if (c != null && !c.gone)
               TkSection(
                 inset: 56,
@@ -1736,7 +1737,7 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                     TkListRow(title: 'Block ${d.name}', icon: 'b-x-ring', square: look.red, onTap: widget.onBlock)
                   else if (widget.onUnblock != null)
                     TkListRow(title: 'Unblock ${d.name}', sub: 'They can message you again', icon: 'b-x-ring', square: look.teal, onTap: widget.onUnblock),
-                  TkListRow(title: 'Report ${d.name}', sub: 'The last 20 messages go to Taskiem’s moderators, if you agree', icon: 'b-alert', square: look.red, onTap: widget.onReport),
+                  TkListRow(title: 'Report ${d.name}', sub: 'Last 20 messages, if you agree', icon: 'b-alert', square: look.red, onTap: widget.onReport),
                 ],
               ),
           ],
