@@ -404,7 +404,7 @@ class _PromiseSheetState extends State<PromiseSheet> {
       onSecond: () => Navigator.of(context).pop(),
       children: [
         Text('${naira(widget.balance)} is owed. If it is not paid by the day, the promise is marked missed and reminders carry on.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-        Text('PROMISED TO PAY BY', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted)),
+        Text('PROMISED TO PAY BY', style: tkText(size: 12, weight: 700, letterSpacing: 0.6, color: t.muted)),
         Wrap(
           spacing: 8,
           runSpacing: 8,

@@ -1203,7 +1203,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                               children: [
                                 if (m.line == 'whatsapp') LineMark(line: m.line, color: meta),
                                 ...editedMark(m.editedAt, meta),
-                                Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+                                Text(clock(m.createdAt), style: tkText(size: 12, lineHeight: 16 / 12, color: meta)),
                                 if (m.mine) ...[const SizedBox(width: 4), DoorTicks(sending: x.local, read: m.readAt != null, meta: meta)],
                               ],
                             ),

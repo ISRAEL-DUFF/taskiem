@@ -49,6 +49,7 @@ Future<void> looks(WidgetTester t, String name) async {
   try {
     await _settle(t);
     _noFigureCut(t, name);
+    _noSmallText(t, name);
     await _check(t, '$name-${first.name}');
     await t.pumpWidget(_withMode(app, other));
     await _settle(t);
@@ -62,6 +63,38 @@ Future<void> looks(WidgetTester t, String name) async {
 
 /// A money figure is never cut with "…" (docs/spec/mobile-app-look.md,
 /// "Large figures"; the cleanup's P1): a line holding ₦ that did not fit.
+/// P9 (docs/spec/build-plan-mobile-cleanup.md): no words under 12 px. A
+/// face's initials (one or two capitals in a small round mark) and icons
+/// (drawn from an icon font) are marks, not words, and are left out.
+void _noSmallText(WidgetTester t, String name) {
+  final small = <String>{};
+  void span(InlineSpan s, TextStyle? up) {
+    final style = up?.merge(s.style) ?? s.style;
+    if (s is TextSpan) {
+      final words = s.text?.trim() ?? '';
+      final size = style?.fontSize ?? 14;
+      final family = style?.fontFamily ?? '';
+      // A face's initials ("AO", "R5"), an icon font's glyph, and a field
+      // kept invisible at 1 px (the code boxes' own) are not words to read.
+      final mark = RegExp(r'^[A-Z0-9]{1,2}$').hasMatch(words) || (family.isNotEmpty && !family.contains('Inter')) || size <= 1;
+      if (words.isNotEmpty && size < 12 && !mark) small.add('"$words" at $size');
+      for (final c in s.children ?? const <InlineSpan>[]) {
+        span(c, style);
+      }
+    }
+  }
+
+  void visit(RenderObject o) {
+    if (o is RenderParagraph) span(o.text, null);
+    o.visitChildren(visit);
+  }
+
+  for (final v in t.binding.renderViews) {
+    visit(v);
+  }
+  if (small.isNotEmpty) fail('$name: words under 12 px: ${small.join(' | ')}');
+}
+
 void _noFigureCut(WidgetTester t, String name) {
   final cut = <String>[];
   void visit(RenderObject o) {

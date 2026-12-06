@@ -1425,7 +1425,7 @@ class LinkSection extends StatelessWidget {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                                       decoration: BoxDecoration(color: ink(r.badgeTone).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
-                                      child: Text(r.badge!, style: tkText(size: 11.5, weight: 700, color: r.badgeTone == Tone.warn ? TkLook.of(context).orangeInk : ink(r.badgeTone))),
+                                      child: Text(r.badge!, style: tkText(size: 12, weight: 700, color: r.badgeTone == Tone.warn ? TkLook.of(context).orangeInk : ink(r.badgeTone))),
                                     ),
                                   ],
                                 ],

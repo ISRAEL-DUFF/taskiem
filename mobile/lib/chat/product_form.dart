@@ -738,7 +738,7 @@ class PendingPhotos extends StatelessWidget {
                               child: Text(
                                 pickName(picks[i]),
                                 textAlign: TextAlign.center,
-                                style: tkText(size: 11, weight: 600, color: t.text),
+                                style: tkText(size: 12, weight: 600, color: t.text),
                               ),
                             ),
                     ),

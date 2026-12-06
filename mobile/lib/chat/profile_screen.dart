@@ -980,7 +980,7 @@ class _PhotoTileState extends State<_PhotoTile> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(999)),
-                      child: Text('First', style: tkText(size: 11.5, weight: 600, color: t.text)),
+                      child: Text('First', style: tkText(size: 12, weight: 600, color: t.text)),
                     ),
                   ),
                 if (refused)

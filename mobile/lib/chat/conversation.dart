@@ -2168,7 +2168,7 @@ class _Bubble extends StatelessWidget {
         ...editedMark(msg.editedAt, meta),
         Text(
           clock(msg.createdAt),
-          style: tkText(size: 11, lineHeight: 16 / 11, color: meta),
+          style: tkText(size: 12, lineHeight: 16 / 12, color: meta),
         ),
         if (out != null && !failed) ...[
           const SizedBox(width: 4),
@@ -2183,7 +2183,7 @@ class _Bubble extends StatelessWidget {
             label: 'Not sent',
             child: Text(
               '!',
-              style: tkText(size: 11, weight: 700, lineHeight: 16 / 11, color: t.danger),
+              style: tkText(size: 12, weight: 700, lineHeight: 16 / 12, color: t.danger),
             ),
           ),
         ],

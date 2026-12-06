@@ -253,7 +253,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                     ),
                 ],
               ),
-            GroupMediaSection(data: d, onJump: _jump),
+            MediaSection(source: MediaSource.group(d), onJump: _jump),
             if (!g.left)
               TkSection(
                 title: 'Notifications',

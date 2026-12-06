@@ -971,7 +971,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                       children: [
                                         if (marked) LineMark(line: line, color: meta),
                                         ...editedMark(m.m.editedAt, meta),
-                                        Text(clock(m.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+                                        Text(clock(m.m.createdAt), style: tkText(size: 12, lineHeight: 16 / 12, color: meta)),
                                         if (m.m.mine) ...[const SizedBox(width: 4), _Delivery(x: m, meta: meta)],
                                       ],
                                     ),
@@ -1071,20 +1071,22 @@ class _CustomerBubble extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final m = x.m;
     final meta = m.mine ? t.chatOutMeta : t.muted;
-    final stamp = Row(
-      mainAxisSize: MainAxisSize.min,
+    // A Wrap, not a Row: at large text the line, the time and the ticks
+    // go onto a second line rather than off the bubble.
+    final stamp = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (line != null) LineMark(line: line, color: meta),
         if (m.mine && m.sentAs == 'template') ...[
           Semantics(
             label: 'Sent as a WhatsApp message they answer to carry on, more than a day after they last wrote',
             excludeSemantics: true,
-            child: Text('as a message to answer ·', style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+            child: Text('as a message to answer ·', style: tkText(size: 12, lineHeight: 16 / 12, color: meta)),
           ),
           const SizedBox(width: 4),
         ],
         ...editedMark(m.editedAt, meta),
-        Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+        Text(clock(m.createdAt), style: tkText(size: 12, lineHeight: 16 / 12, color: meta)),
         if (m.mine) ...[const SizedBox(width: 4), _Delivery(x: x, meta: meta)],
       ],
     );
@@ -1128,7 +1130,7 @@ class _Delivery extends StatelessWidget {
     final d = x.m.delivery;
     if (x.local || d == 'sending') return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
     return switch (d) {
-      'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 11, weight: 700, color: t.danger))),
+      'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 12, weight: 700, color: t.danger))),
       'delivered' => Semantics(label: 'Delivered', child: TkIcon('tick-double', size: 16, stroke: 2, color: meta)),
       'read' => Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: t.chatTickRead)),
       _ => Semantics(label: 'Sent', child: TkIcon('tick', size: 16, stroke: 2, color: meta)),

@@ -62,7 +62,7 @@ class CardFrame extends StatelessWidget {
               semanticsLabel: cardKicker(card),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+              style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
             ),
           ),
           const SizedBox(width: 8),
@@ -682,7 +682,7 @@ class CardProgress extends StatelessWidget {
                       Text(
                         steps[i],
                         textAlign: TextAlign.center,
-                        style: tkText(size: 10.5, weight: i == step ? 700 : 500, lineHeight: 1.2, color: i <= step ? t.text : t.muted),
+                        style: tkText(size: 12, weight: i == step ? 700 : 500, lineHeight: 1.2, color: i <= step ? t.text : t.muted),
                       ),
                     ],
                   ),

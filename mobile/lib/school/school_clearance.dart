@@ -422,7 +422,7 @@ class _GateScreenState extends State<GateScreen> {
         ),
       if (_checked.isNotEmpty) ...[
         const SizedBox(height: 14),
-        Text('JUST CHECKED', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted)),
+        Text('JUST CHECKED', style: tkText(size: 12, weight: 700, letterSpacing: 0.6, color: t.muted)),
         const SizedBox(height: 8),
         TkSection(
           children: [

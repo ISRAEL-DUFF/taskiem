@@ -1289,7 +1289,7 @@ class PageTick extends StatelessWidget {
             opacity: onTap == null ? 0.6 : 1,
             child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
               TkCheckbox(checked: on),
-              if (word != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(word!, maxLines: 1, style: tkHint(t).copyWith(fontSize: 11))),
+              if (word != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(word!, maxLines: 1, style: tkHint(t).copyWith(fontSize: 12))),
             ]),
           ),
         ),

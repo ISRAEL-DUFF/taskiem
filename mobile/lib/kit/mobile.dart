@@ -1251,7 +1251,7 @@ class TkTiles extends StatelessWidget {
                           child: Text(
                             '${x.badge}',
                             textScaler: TextScaler.noScaling,
-                            style: tkText(size: 11, weight: 800, color: const Color(0xFFFFFFFF)),
+                            style: tkText(size: 12, weight: 800, color: const Color(0xFFFFFFFF)),
                           ),
                         ),
                       ),

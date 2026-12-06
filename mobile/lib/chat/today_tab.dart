@@ -565,13 +565,13 @@ class _TodayTabState extends State<TodayTab> with Polling {
               today: line,
               usual: usual,
               nowHour: hour,
-              semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday',
+              semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday (the last 4 weeks)',
             ),
             const SizedBox(height: 8),
             TkChartKey(
               items: [
                 (words: 'Today', color: tkLookOnPine.lime, dashed: false),
-                if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: const Color(0xBDFFFFFF), dashed: true),
+                if (usual != null) (words: 'Usual $weekday', color: const Color(0xBDFFFFFF), dashed: true),
               ],
             ),
           ],

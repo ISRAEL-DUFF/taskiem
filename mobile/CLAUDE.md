@@ -22,6 +22,7 @@ from the web-matched chat is built in it:
   button (`TkCta`), other actions green words (`TkTextButton`), states as
   words (colour only when there is something to do), no chevrons, and
   **nothing a page shows left out** ("Simple pages");
+- no words under 12 px (`looks()` fails on them; a face's initials excepted);
 - large figures: a summary row short only when it does not fit
   (`amountKobo:` + `summary: true`), a record always whole
   (`amountKobo:`), never a money figure cut with "…" ("Large figures");
@@ -79,6 +80,8 @@ render and compare.
 | A choice of a few inside a filters sheet (a date range, a status) | `TkChoiceChips` (`kit/filters.dart`): pills that wrap, not a row that scrolls |
 | How much (Withdraw, Send money) | `TkAmountField` (`kit/amount.dart`): the amount large and centred, grouped as typed (₦50,000), quick amounts and All, Available under it; never a small ₦ box for the page's one amount |
 | A PIN (paying, Set PIN, Change PIN) | `PinEntry` (`chat/pin_pad.dart`): four dots and the app's own pad, never the phone's keyboard; `askPin` for the sheet when paying; tests type on it with `typePin` |
+| Round actions under a name (person info: Message, Pay, Search; a business's Search, Pin) | `TkRoundAction(icon:, label:, semantics:, onTap:)` (`kit/kit.dart`) |
+| A chat's media (photos, voice notes, files) on its info | `MediaSection(source: MediaSource.group(d) / MediaSource.person(d), onJump:)` (`chat/group_media.dart`), See all opening `MediaScreen` |
 | A wallet's balance (the Wallet tab) | `TkBalanceCard` (`kit/balance.dart`): pine, the figure with an eye, the account number with Copy and Share, round actions; `WalletCard` (`chat/wallet_page.dart`) reads and fills it |
 | A list of money movements | `txRow` (`chat/transactions_page.dart`, on `TkMoneyRow`): a round tinted icon, who, time and reference, the signed amount (money in green once settled), the state in coloured words only when not plain success; one run, no day headings (each row says its own day). Never a `TkListRow` for a transaction (docs/spec/mobile-app-look.md, "Money pages") |
 | Paying or withdrawing (Send money, a payment, Withdraw) | Its own pages, never a sheet: `openPay(context, (_) => PaySheet(...))`, with the page's button fixed at the bottom (`TkPageScreen(foot:)`); the PIN only when Pay is tapped, on its sheet (`askPin`, `chat/pin_pad.dart`; `PayConfirm.pinPad`); the bank's name right under the bank, in the accent; Narration and Label optional, nothing chosen for them (docs/spec/mobile-app-look.md, "Paying a person") |

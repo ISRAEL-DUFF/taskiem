@@ -30,6 +30,7 @@ import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/phone.dart' show showPhone;
 import '../kit/icon.dart';
+import '../kit/forms.dart' show TkSwitch;
 import '../kit/kit.dart';
 import '../kit/page.dart' show openLearnMore;
 import '../kit/mobile.dart';
@@ -53,7 +54,10 @@ import 'basket.dart';
 import 'people_cards.dart';
 import 'people_live.dart';
 import 'people_place.dart';
+import 'group_media.dart' show MediaSection, MediaSource;
+import 'pay_chip.dart' show mayHoldAccount, mayPayFromMessages, payFromTheirWords;
 import 'people_search.dart';
+import 'wallet_page.dart' show walletSend;
 import 'people_standing.dart';
 import 'saved_card.dart';
 import 'thread.dart';
@@ -927,7 +931,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
 
   Future<void> _info() => tkPush<void>(
     context,
-    PersonInfoScreen(data: d, onBlock: () => _block(report: false), onUnblock: _unblock, onReport: () => _block(report: true, blockToo: false)),
+    PersonInfoScreen(data: d, onBlock: () => _block(report: false), onUnblock: _unblock, onReport: () => _block(report: true, blockToo: false), onSearch: () => unawaited(_search())),
   );
 
   Future<void> _unblock() async => _say(await d.unblock(), 'Unblocked ${d.name}');
@@ -1406,7 +1410,7 @@ class PeopleBubble extends StatelessWidget {
       children: [
         if (m.starred == true) ...[Semantics(label: 'Starred', child: TkIcon('star', size: 12, stroke: 2, color: meta)), const SizedBox(width: 3)],
         ...editedMark(deleted ? null : m.editedAt, meta),
-        Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+        Text(clock(m.createdAt), style: tkText(size: 12, lineHeight: 16 / 12, color: meta)),
         if (mine) ...[const SizedBox(width: 4), PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
       ],
     );
@@ -1652,16 +1656,20 @@ class _Note extends StatelessWidget {
 
 // --- About the person ---
 
-/// The person's card (§5.4): the name you gave them (and theirs), their
-/// photo by their setting, last seen, their number only if they show it;
-/// add them to your contacts or rename them; where the chat is kept; Block
-/// and Report.
+/// The person's card (§5.4), as WhatsApp's (P5): the name you gave them
+/// (and theirs), their photo by their setting, last seen, their number
+/// only if they show it; round actions under it (Message, Pay for those
+/// who may pay, Search); Media and docs; Mute; add them to your contacts
+/// or rename them; where the chat is kept; Block and Report.
 class PersonInfoScreen extends StatefulWidget {
-  const PersonInfoScreen({super.key, required this.data, required this.onBlock, required this.onReport, this.onUnblock});
+  const PersonInfoScreen({super.key, required this.data, required this.onBlock, required this.onReport, this.onUnblock, this.onSearch});
   final PeopleChatData data;
   final VoidCallback onBlock;
   final VoidCallback? onUnblock;
   final VoidCallback onReport;
+
+  /// Search this chat, once back in it.
+  final VoidCallback? onSearch;
 
   @override
   State<PersonInfoScreen> createState() => _PersonInfoScreenState();
@@ -1669,6 +1677,34 @@ class PersonInfoScreen extends StatefulWidget {
 
 class _PersonInfoScreenState extends State<PersonInfoScreen> {
   PeopleChatData get d => widget.data;
+  bool _paying = false;
+
+  /// Back past this info (and a media list over it) to the chat.
+  void _back() {
+    final nav = Navigator.of(context);
+    final info = ModalRoute.of(context);
+    if (info != null) nav.popUntil((r) => r == info);
+    unawaited(nav.maybePop());
+  }
+
+  void _jump(String message) {
+    _back();
+    unawaited(d.jump(message));
+  }
+
+  /// Pay: the newest account number they sent, filled in; else Send
+  /// money, empty.
+  Future<void> _pay() async {
+    if (_paying) return;
+    _paying = true;
+    try {
+      final theirs = (d.messages ?? const <PeopleLine>[]).reversed.map((l) => l.m).where((m) => !m.mine && m.deleted != true && mayHoldAccount(m.body)).firstOrNull;
+      if (theirs != null && await payFromTheirWords(context, d.auth, theirs.id, theirs.body)) return;
+      if (mounted) await walletSend(context, d.auth);
+    } finally {
+      _paying = false;
+    }
+  }
 
   Future<void> _rename(PersonCard p) async {
     final name = await askContactName(context, initial: p.contactName is String ? p.contactName as String : '', theirs: p.name);
@@ -1713,10 +1749,52 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                     else if (seen != null)
                       Text(seen, style: tkHint(t)),
                     if (phone != null) ...[const SizedBox(height: 4), Text(showPhone(phone), style: tkText(size: 15, weight: 500, color: t.text))],
+                    if (c != null && !c.gone) ...[
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TkRoundAction(icon: 'b-chat', label: 'Message', semantics: 'Message ${d.name}', onTap: _back),
+                          if (mayPayFromMessages(d.auth)) ...[const SizedBox(width: 28), TkRoundAction(icon: 'b-send', label: 'Pay', semantics: 'Pay ${d.name}', onTap: _pay)],
+                          if (widget.onSearch != null) ...[
+                            const SizedBox(width: 28),
+                            TkRoundAction(
+                              icon: 'b-search',
+                              label: 'Search',
+                              semantics: 'Search this chat',
+                              onTap: () {
+                                _back();
+                                widget.onSearch!();
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ],
             ),
+            if (c != null && !c.gone) MediaSection(source: MediaSource.person(d), onJump: _jump),
+            if (c != null && !c.gone && !c.request)
+              TkSection(
+                children: [
+                  TkListRow(
+                    title: 'Mute',
+                    sub: 'No notifications',
+                    icon: 'b-bell',
+                    square: look.teal,
+                    trailing: TkSwitch(
+                      label: 'Mute',
+                      on: c.muted,
+                      onChanged: (v) async {
+                        final ok = await d.put(muted: v);
+                        if (mounted) showTkToast(this.context, ok ? (v ? 'Muted' : 'Notifications on') : (d.actionError ?? 'Something went wrong. Try again.'), error: !ok);
+                      },
+                    ),
+                  ),
+                ],
+              ),
             if (p != null && c?.gone != true)
               TkSection(
                 inset: 56,

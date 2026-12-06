@@ -1508,7 +1508,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                       decoration: BoxDecoration(color: pillFill.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-                      child: Text(badge.text, style: tkText(size: 11.5, weight: 700, color: pillInk)),
+                      child: Text(badge.text, style: tkText(size: 12, weight: 700, color: pillInk)),
                     ),
                   if (badge != null && !done && button != null) const SizedBox(height: 6),
                   ?button,

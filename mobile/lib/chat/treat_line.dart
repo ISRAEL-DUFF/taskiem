@@ -901,7 +901,7 @@ class LineMark extends StatelessWidget {
         children: [
           TkIcon(icon, size: 12, stroke: 2.2, color: ink),
           const SizedBox(width: 4),
-          Text(words, maxLines: 1, style: tkText(size: 11.5, weight: 700, color: ink)),
+          Text(words, maxLines: 1, style: tkText(size: 12, weight: 700, color: ink)),
         ],
       ),
     );

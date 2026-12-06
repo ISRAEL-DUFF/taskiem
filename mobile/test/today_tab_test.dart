@@ -278,7 +278,8 @@ void main() {
       expect(asked, contains('GET /v1/money/summary?from=$d&to=$d'), reason: 'a usual Thursday: the last four');
     }
     expect(find.textContaining('₦25,000 ahead of a usual Thursday'), findsOneWidget);
-    expect(find.text('A usual Thursday, last 4 weeks'), findsOneWidget);
+    expect(find.text('Usual Thursday'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'against a usual Thursday \(the last 4 weeks\)')), findsOneWidget);
     expect(find.textContaining('Good afternoon'), findsOneWidget);
     expect(find.text('₦45,000'), findsNWidgets(2), reason: 'money in today, and its best hour: all of it came in one');
     expect(find.text('Best hour, 9 am'), findsOneWidget);

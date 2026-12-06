@@ -1603,7 +1603,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                       : TkFace(tkInitials(name), size: 44, colors: tkFaceFor(name)),
                 ),
                 const SizedBox(height: 4),
-                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11.5, weight: on ? 700 : 500, color: on ? t.text : t.muted)),
+                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: on ? 700 : 500, color: on ? t.text : t.muted)),
               ],
             ),
           ),

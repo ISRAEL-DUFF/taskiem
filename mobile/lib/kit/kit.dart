@@ -666,9 +666,54 @@ class TkSmallButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             boxShadow: primary ? const [BoxShadow(offset: Offset(0, 1), blurRadius: 0.87, color: Color(0x1F0E0F0C))] : t.shadow,
           ),
-          child: Text(label, style: tkText(size: 11.9, weight: 500, lineHeight: 1.2, color: primary ? t.primaryText : (danger ? t.danger : t.text))),
+          child: Text(label, style: tkText(size: 12, weight: 500, lineHeight: 1.2, color: primary ? t.primaryText : (danger ? t.danger : t.text))),
         ),
       ),
     ));
+  }
+}
+
+
+/// A round action under a name, as WhatsApp's contact info (Message, Pay,
+/// Search; a business's Search and Pin): its icon in a 48 px circle over a
+/// word. [on] for one that is set (Pinned).
+class TkRoundAction extends StatelessWidget {
+  const TkRoundAction({super.key, required this.icon, required this.label, this.on = false, this.semantics, this.onTap});
+  final String icon;
+  final String label;
+  final bool on;
+
+  /// What a screen reader hears, when more than [label].
+  final String? semantics;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      button: true,
+      toggled: icon == 'pin' ? on : null,
+      label: semantics ?? label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: on ? t.tint : t.panel2, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: TkIcon(icon, size: 22, color: on ? t.tintText : t.text),
+            ),
+            const SizedBox(height: 6),
+            Text(label, style: tkText(size: 13, lineHeight: 1.2, color: t.text)),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -1124,8 +1124,8 @@ class TaskiemApi {
   }
 
   /// Messages of a chat with a person (`GET /v1/me/people/{id}/messages`)
-  Future<PeopleMessagesResponse> peopleMessages({required String id, String? before, String? starred}) async {
-    final j = await _t.send('GET', '/v1/me/people/${Uri.encodeComponent(id)}/messages', query: {'before': ?before, 'starred': ?starred});
+  Future<PeopleMessagesResponse> peopleMessages({required String id, String? before, String? starred, String? media}) async {
+    final j = await _t.send('GET', '/v1/me/people/${Uri.encodeComponent(id)}/messages', query: {'before': ?before, 'starred': ?starred, 'media': ?media});
     return PeopleMessagesResponse.fromJson(j as Map<String, dynamic>);
   }
 

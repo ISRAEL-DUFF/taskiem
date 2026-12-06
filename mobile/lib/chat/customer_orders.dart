@@ -334,7 +334,7 @@ class _Frame extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(kicker.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted)),
+                    child: Text(kicker.toUpperCase(), style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted)),
                   ),
                   TkPill(pill.word, tone: pill.tone),
                   ?fold,
@@ -1060,7 +1060,7 @@ class StartOrderButton extends StatelessWidget {
               children: [
                 TkIcon('plus', size: 14, color: t.text),
                 const SizedBox(width: 6),
-                Text('Start an order', style: tkText(size: 11.9, weight: 500, lineHeight: 1.2, color: t.text)),
+                Text('Start an order', style: tkText(size: 12, weight: 500, lineHeight: 1.2, color: t.text)),
               ],
             ),
           ),

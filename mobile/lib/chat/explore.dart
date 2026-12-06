@@ -1182,7 +1182,7 @@ class _Card extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(color: TkLook.of(context).card, width: 2),
                                 ),
-                                child: Text('${c.links}+', style: tkText(size: 10, weight: 700, color: TkLook.of(context).lime)),
+                                child: Text('${c.links}+', style: tkText(size: 12, weight: 700, color: TkLook.of(context).lime)),
                               ),
                             ),
                           ),
@@ -1209,7 +1209,7 @@ class _Card extends StatelessWidget {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                   decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                                  child: Text(k, style: tkText(size: 11, weight: 600, color: t.muted)),
+                                  child: Text(k, style: tkText(size: 12, weight: 600, color: t.muted)),
                                 ),
                             ],
                           ),

@@ -369,7 +369,7 @@ class _MenuCardState extends State<MenuCard> {
             alignment: Alignment.center,
             child: TkIcon(icon, size: size * 0.48, stroke: 2.2, color: const Color(0xFFFFFFFF)),
           );
-    final tileWords = widget.shortcuts ? tkText(size: 13, weight: 500, color: t.text, lineHeight: 1.2) : tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2);
+    final tileWords = widget.shortcuts ? tkText(size: 13, weight: 500, color: t.text, lineHeight: 1.2) : tkText(size: 12, weight: 500, color: t.text, lineHeight: 1.2);
     Widget head(String title, String? line, Widget lead) => Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 4, 8),
       child: Row(

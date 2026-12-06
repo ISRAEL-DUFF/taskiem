@@ -1,5 +1,6 @@
-// A group's media and files (docs/spec/people-chatting-5b.md A, "Group
-// info screen: … media"; GET /v1/me/groups/{id}/media), in the app's own
+// A chat's media and files: a group's (docs/spec/people-chatting-5b.md A,
+// "Group info screen: … media"; GET /v1/me/groups/{id}/media) and, since
+// P5, a person's (GET /v1/me/people/{id}/messages?media=1), in the app's own
 // look (docs/spec/mobile-app-look.md): on the group's info, a section with
 // the latest four as tiles and "See all"; behind it, every photo three to a
 // row and every video, voice note and file a row, the newest first, older
@@ -17,15 +18,56 @@ import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'attachments.dart' show fileSize;
+import 'attachments.dart' show ChatFiles, fileSize;
 import 'door.dart' show doorFileMessage;
 import 'group_chat.dart';
+import 'people_chat.dart' show PeopleChatData;
 import 'words.dart';
+
+/// One photo, video, voice note or file, whichever chat it is in.
+typedef MediaItem = ({String id, bool mine, String sender, ChatAttachment attachment, DateTime createdAt});
+
+/// A page of a chat's media: null when it could not be read.
+typedef MediaPage = ({List<MediaItem> items, bool more});
+
+/// Where a chat's media comes from: its pages, its files, its clock.
+class MediaSource {
+  const MediaSource({required this.page, required this.files, required this.now});
+  final Future<MediaPage?> Function({String? before}) page;
+  final ChatFiles files;
+  final DateTime Function() now;
+
+  /// A group's media.
+  factory MediaSource.group(GroupChatData d) => MediaSource(
+    files: d.files,
+    now: d.now,
+    page: ({String? before}) async {
+      final p = await d.media(before: before);
+      return p == null ? null : (items: [for (final m in p.messages) (id: m.id, mine: m.mine, sender: m.sender, attachment: m.attachment!, createdAt: m.createdAt)], more: p.more);
+    },
+  );
+
+  /// A person's media (the person info's, P5), the newest first.
+  factory MediaSource.person(PeopleChatData d) => MediaSource(
+    files: d.files,
+    now: d.now,
+    page: ({String? before}) async {
+      try {
+        final p = await d.api.peopleMessages(id: d.id, before: before, media: '1');
+        return (
+          items: [for (final m in p.messages.reversed) if (m.attachment != null) (id: m.id, mine: m.mine, sender: d.name, attachment: m.attachment!, createdAt: m.createdAt)],
+          more: p.more,
+        );
+      } on Object {
+        return null;
+      }
+    },
+  );
+}
 
 /// What the item is, in words: a photo, a video, a voice note, or the
 /// file's name.
-String groupMediaWords(GroupMessage m) {
-  final a = m.attachment!;
+String mediaWords(ChatAttachment a) {
   if (a.kind == 'photo') return 'Photo';
   if (a.kind == 'voice') return 'Voice note';
   if (a.type.startsWith('video/')) return 'Video';
@@ -35,33 +77,33 @@ String groupMediaWords(GroupMessage m) {
 
 String _icon(ChatAttachment a) => a.kind == 'voice' ? 'mic' : 'file';
 
-/// The section on the group's info: the latest four, and "See all".
-class GroupMediaSection extends StatefulWidget {
-  const GroupMediaSection({super.key, required this.data, required this.onJump});
-  final GroupChatData data;
+/// The section on a chat's info: the latest four, and "See all".
+class MediaSection extends StatefulWidget {
+  const MediaSection({super.key, required this.source, required this.onJump});
+  final MediaSource source;
   final ValueChanged<String> onJump;
 
   @override
-  State<GroupMediaSection> createState() => _GroupMediaSectionState();
+  State<MediaSection> createState() => _MediaSectionState();
 }
 
-class _GroupMediaSectionState extends State<GroupMediaSection> {
-  GroupMediaResponse? _page;
+class _MediaSectionState extends State<MediaSection> {
+  MediaPage? _page;
 
   @override
   void initState() {
     super.initState();
-    unawaited(widget.data.media().then((p) => mounted ? setState(() => _page = p) : null));
+    unawaited(widget.source.page().then((p) => mounted ? setState(() => _page = p) : null));
   }
 
   @override
   Widget build(BuildContext context) {
     final p = _page;
-    if (p == null || p.messages.isEmpty) return const SizedBox.shrink();
-    final latest = p.messages.take(4).toList();
+    if (p == null || p.items.isEmpty) return const SizedBox.shrink();
+    final latest = p.items.take(4).toList();
     return TkSection(
       title: 'Media and docs',
-      onSeeAll: () => tkPush<void>(context, GroupMediaScreen(data: widget.data, first: p, onJump: widget.onJump)),
+      onSeeAll: () => tkPush<void>(context, MediaScreen(source: widget.source, first: p, onJump: widget.onJump)),
       seeAllLabel: 'See all media and files',
       children: [
         Padding(
@@ -73,7 +115,7 @@ class _GroupMediaSectionState extends State<GroupMediaSection> {
                 children: [
                   for (var i = 0; i < latest.length; i++) ...[
                     if (i > 0) const SizedBox(width: 8),
-                    GroupMediaTile(m: latest[i], data: widget.data, side: side, onTap: () => widget.onJump(latest[i].id)),
+                    MediaTile(m: latest[i], files: widget.source.files, side: side, onTap: () => widget.onJump(latest[i].id)),
                   ],
                 ],
               );
@@ -87,21 +129,20 @@ class _GroupMediaSectionState extends State<GroupMediaSection> {
 
 /// One item as a square: a photo cropped to fill it, or its icon and what
 /// it is on the card's grey.
-class GroupMediaTile extends StatelessWidget {
-  const GroupMediaTile({super.key, required this.m, required this.data, required this.side, required this.onTap});
-  final GroupMessage m;
-  final GroupChatData data;
+class MediaTile extends StatelessWidget {
+  const MediaTile({super.key, required this.m, required this.files, required this.side, required this.onTap});
+  final MediaItem m;
+  final ChatFiles files;
   final double side;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final a = m.attachment!;
+    final a = m.attachment;
     final who = m.mine ? 'you' : m.sender;
     final Widget inner;
     if (a.kind == 'photo') {
-      final files = data.files;
       inner = ListenableBuilder(
         listenable: files,
         builder: (context, _) {
@@ -119,7 +160,7 @@ class GroupMediaTile extends StatelessWidget {
             children: [
               TkIcon(_icon(a), size: 22, color: t.text),
               const SizedBox(height: 4),
-              Text(groupMediaWords(m), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 11.5, weight: 600, color: t.muted)),
+              Text(mediaWords(a), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 12, weight: 600, color: t.muted)),
             ],
           ),
         ),
@@ -127,7 +168,7 @@ class GroupMediaTile extends StatelessWidget {
     }
     return Semantics(
       button: true,
-      label: '${groupMediaWords(m)} from $who, open in the chat',
+      label: '${mediaWords(a)} from $who, open in the chat',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
@@ -138,21 +179,21 @@ class GroupMediaTile extends StatelessWidget {
   }
 }
 
-/// Every photo, video, voice note and file of the group, the newest first.
-class GroupMediaScreen extends StatefulWidget {
-  const GroupMediaScreen({super.key, required this.data, required this.onJump, this.first});
-  final GroupChatData data;
+/// Every photo, video, voice note and file of the chat, the newest first.
+class MediaScreen extends StatefulWidget {
+  const MediaScreen({super.key, required this.source, required this.onJump, this.first});
+  final MediaSource source;
   final ValueChanged<String> onJump;
 
   /// The first page, when already read.
-  final GroupMediaResponse? first;
+  final MediaPage? first;
 
   @override
-  State<GroupMediaScreen> createState() => _GroupMediaScreenState();
+  State<MediaScreen> createState() => _MediaScreenState();
 }
 
-class _GroupMediaScreenState extends State<GroupMediaScreen> {
-  List<GroupMessage>? _items;
+class _MediaScreenState extends State<MediaScreen> {
+  List<MediaItem>? _items;
   bool _more = false;
   bool _loading = false;
   bool _failed = false;
@@ -162,7 +203,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
     super.initState();
     final f = widget.first;
     if (f != null) {
-      _items = [...f.messages];
+      _items = [...f.items];
       _more = f.more;
     } else {
       unawaited(_reload());
@@ -170,12 +211,12 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
   }
 
   Future<void> _reload() async {
-    final p = await widget.data.media();
+    final p = await widget.source.page();
     if (!mounted) return;
     setState(() {
       _failed = p == null;
       if (p != null) {
-        _items = [...p.messages];
+        _items = [...p.items];
         _more = p.more;
       }
     });
@@ -185,13 +226,13 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
     final items = _items;
     if (_loading || items == null || items.isEmpty) return;
     setState(() => _loading = true);
-    final p = await widget.data.media(before: items.last.id);
+    final p = await widget.source.page(before: items.last.id);
     if (!mounted) return;
     setState(() {
       _loading = false;
       _failed = p == null;
       if (p != null) {
-        _items = [...items, ...p.messages];
+        _items = [...items, ...p.items];
         _more = p.more;
       }
     });
@@ -201,9 +242,9 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final items = _items;
-    final photos = [...?items?.where((m) => m.attachment!.kind == 'photo')];
-    final rest = [...?items?.where((m) => m.attachment!.kind != 'photo')];
-    final now = widget.data.now();
+    final photos = [...?items?.where((m) => m.attachment.kind == 'photo')];
+    final rest = [...?items?.where((m) => m.attachment.kind != 'photo')];
+    final now = widget.source.now();
     return TkScreen(
       title: 'Media and docs',
       onRefresh: _reload,
@@ -223,7 +264,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
                     return Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: [for (final m in photos) GroupMediaTile(m: m, data: widget.data, side: side, onTap: () => widget.onJump(m.id))],
+                      children: [for (final m in photos) MediaTile(m: m, files: widget.source.files, side: side, onTap: () => widget.onJump(m.id))],
                     );
                   },
                 ),
@@ -237,11 +278,11 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
             children: [
               for (final m in rest)
                 TkListRow(
-                  title: groupMediaWords(m),
-                  sub: [m.mine ? 'You' : m.sender, fileSize(m.attachment!.size), listTime(m.createdAt, now)].join(' · '),
-                  icon: _icon(m.attachment!),
-                  square: m.attachment!.kind == 'voice' ? look.teal : look.blue,
-                  semanticsLabel: '${groupMediaWords(m)} from ${m.mine ? 'you' : m.sender}, open in the chat',
+                  title: mediaWords(m.attachment),
+                  sub: [m.mine ? 'You' : m.sender, fileSize(m.attachment.size), listTime(m.createdAt, now)].join(' · '),
+                  icon: _icon(m.attachment),
+                  square: m.attachment.kind == 'voice' ? look.teal : look.blue,
+                  semanticsLabel: '${mediaWords(m.attachment)} from ${m.mine ? 'you' : m.sender}, open in the chat',
                   onTap: () => widget.onJump(m.id),
                 ),
             ],

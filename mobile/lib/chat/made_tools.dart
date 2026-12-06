@@ -154,7 +154,7 @@ class MadeToolChip extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(kicker.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, weight: 700, color: t.muted).copyWith(letterSpacing: 0.9)),
+                        Text(kicker.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: 700, color: t.muted).copyWith(letterSpacing: 0.9)),
                         Text(shown, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
                       ],
                     ),
@@ -1379,7 +1379,7 @@ class MadeAnswerCard extends StatelessWidget {
             semanticsLabel: words,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+            style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
           ),
         ),
         if (p.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: CardPill(p, tone ?? answerTone(st?.tone)))],

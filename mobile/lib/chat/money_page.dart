@@ -912,7 +912,7 @@ class _MoneyBarsState extends State<MoneyBars> {
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.clip,
-                    style: tkText(size: 11, weight: i == _picked && pressable ? 700 : 500, color: i == _picked && pressable ? t.text : t.muted),
+                    style: tkText(size: 12, weight: i == _picked && pressable ? 700 : 500, color: i == _picked && pressable ? t.text : t.muted),
                   ),
                 ),
             ],

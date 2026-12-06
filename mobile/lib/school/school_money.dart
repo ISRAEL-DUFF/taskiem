@@ -116,7 +116,7 @@ class _CashSheetState extends State<CashSheet> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('AMOUNT', style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted))),
+                  Expanded(child: Text('AMOUNT', style: tkText(size: 12, weight: 700, letterSpacing: 0.6, color: t.muted))),
                   // As drawn: the day as a small pill; Yesterday for money
                   // counted late.
                   Semantics(

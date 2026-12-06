@@ -32568,7 +32568,7 @@ paths:
       tags:
       - People
       summary: Messages of a chat with a person
-      description: Your copy, opened, 50 a page, the latest last; `before` a message for the page before it; `starred=1` your starred messages only.
+      description: Your copy, opened, 50 a page, the latest last; `before` a message for the page before it; `starred=1` your starred messages only; `media=1` only photos, videos, voice notes and files (the person info's Media and docs), never one deleted.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -32586,6 +32586,11 @@ paths:
           type: string
           format: uuid
       - name: starred
+        in: query
+        schema:
+          type: string
+          enum: ['1']
+      - name: media
         in: query
         schema:
           type: string

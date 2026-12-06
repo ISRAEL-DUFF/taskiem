@@ -141,7 +141,7 @@ class DoorCard extends StatelessWidget {
                   semanticsLabel: kicker,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+                  style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
                 ),
               ),
               if ((c.status ?? '').isNotEmpty) ...[const SizedBox(width: 8), CardPill(cardStatus(c), doorTone(c.status!))],
@@ -460,7 +460,7 @@ class LineMark extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (line == 'whatsapp') ...[TkIcon('b-whatsapp', size: 12, stroke: 2, color: color), const SizedBox(width: 3)],
-          Text('${lineWords(line)} ·', style: tkText(size: 11, lineHeight: 16 / 11, color: color)),
+          Text('${lineWords(line)} ·', style: tkText(size: 12, lineHeight: 16 / 12, color: color)),
         ],
       ),
     ),

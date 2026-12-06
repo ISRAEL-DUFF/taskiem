@@ -483,7 +483,7 @@ class _ShopScreenState extends State<ShopScreen> {
                                     children: [
                                       ShopPhoto(item: i, size: 64, radius: 14, api: src.photos),
                                       const SizedBox(height: 6),
-                                      Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11.5, lineHeight: 1.3, color: t.muted)),
+                                      Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, lineHeight: 1.3, color: t.muted)),
                                     ],
                                   ),
                                 ),
@@ -563,7 +563,7 @@ class _BagButton extends StatelessWidget {
                 height: 17,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: look.lime, borderRadius: BorderRadius.circular(9)),
-                child: Text('$count', style: tkText(size: 10.5, weight: 700, lineHeight: 1, color: const Color(0xFF0D3B2E))),
+                child: Text('$count', style: tkText(size: 12, weight: 700, lineHeight: 1, color: const Color(0xFF0D3B2E))),
               ),
             ),
           ),
@@ -708,7 +708,7 @@ class _PhotoMark extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(999)),
-    child: Text(words, style: tkText(size: 11, weight: 700, lineHeight: 1.3, color: danger ? const Color(0xFFB42318) : const Color(0xFFB54708))),
+    child: Text(words, style: tkText(size: 12, weight: 700, lineHeight: 1.3, color: danger ? const Color(0xFFB42318) : const Color(0xFFB54708))),
   );
 }
 
