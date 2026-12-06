@@ -25,6 +25,27 @@ func TestPersonWords(t *testing.T) {
 		{"Home", "", ""},
 		{"GTB 2", "", ""},
 		{"Office (Lekki)", "", ""}, // a place, not a person
+		// Relationship and role words: about someone related, never the
+		// person (the founder's word, 6 December 2026).
+		{"Chidi's wife", "chidi ~wife", "Chidi wife"},
+		{"Chidi's wife GTB", "chidi ~wife", "Chidi wife"},
+		{"Tunde driver", "tunde ~driver", "Tunde driver"},
+		{"Mama Chi", "chi ~mama", "Mama Chi"},
+		{"Iya Bisi Opay", "bisi ~iya", "Iya Bisi"},
+		{"Uncle Tunde", "tunde ~uncle", "Uncle Tunde"},
+		{"Mama", "mama", "Mama"},
+		{"Landlord", "landlord", "Landlord"},
+		{"Mr. & Mrs. Bello", "bello ~couple", "Bello"},
+		{"Tunde and Bisi", "tunde bisi ~couple", "Tunde Bisi"},
+		{"Alhaji Bello", "bello", "Bello"}, // an honorific: the person
+		// Banks' names that are also given names.
+		{"Taj Bello", "taj bello", "Taj Bello"},
+		{"Kuda Musa", "kuda musa", "Kuda Musa"},
+		{"Kuda Bank Musa", "musa", "Musa"},
+		{"Kuda", "", ""},
+		{"Musa Kuda", "musa", "Musa"},
+		{"O'Brien", "obrien", "O'Brien"},
+		{"Sean O'Brien's GTB", "sean obrien", "Sean O'Brien"},
 	} {
 		k, s := PersonWords(c.title)
 		if got := strings.Join(k, " "); got != c.want || s != c.shown {
@@ -79,6 +100,44 @@ func TestSuggest(t *testing.T) {
 			t.Errorf("%v", ids(got))
 		}
 	})
+	t.Run("relationship words make different people", func(t *testing.T) {
+		for _, pair := range [][2]string{{"Chidi", "Chidi's wife"}, {"Tunde", "Tunde driver"}, {"Mama", "Mama Chi"}, {"Bello", "Mr. & Mrs. Bello"}, {"Chi", "Mama Chi"}, {"Baba", "Baba Tunde GTB"}} {
+			got := Suggest([]Thing{
+				{ID: "1", Name: "a", Title: pair[0], Kind: KindBankAccount},
+				{ID: "2", Name: "b", Title: pair[1], Kind: KindPerson},
+			})
+			if len(got) != 0 {
+				t.Errorf("%q and %q offered: %v", pair[0], pair[1], ids(got))
+			}
+		}
+		// The same relation twice is one person.
+		got := Suggest([]Thing{
+			{ID: "1", Name: "chidi-wife", Title: "Chidi's wife", Kind: KindPerson},
+			{ID: "2", Name: "cw-gtb", Title: "Chidi's wife GTB", Kind: KindBankAccount},
+			{ID: "3", Name: "chidi", Title: "Chidi", Kind: KindBankAccount},
+		})
+		if len(got) != 1 || got[0].Name != "chidi-wife" || !slices.Equal(got[0].Things, []string{"1", "2"}) {
+			t.Errorf("%v", ids(got))
+		}
+	})
+	t.Run("a longer name joins the only one it starts", func(t *testing.T) {
+		got := Suggest([]Thing{
+			{ID: "1", Name: "ab", Title: "Adeyemi Bello", Kind: KindPerson},
+			{ID: "2", Name: "abj", Title: "Adeyemi Bello John GTB", Kind: KindBankAccount},
+			{ID: "3", Name: "adeyemi", Title: "Adeyemi", Kind: KindPlace},
+		})
+		if len(got) != 1 || len(got[0].Things) != 3 {
+			t.Errorf("%v", ids(got))
+		}
+		got = Suggest([]Thing{
+			{ID: "1", Name: "ab", Title: "Adeyemi Bello", Kind: KindPerson},
+			{ID: "2", Name: "abj", Title: "Adeyemi Bello John GTB", Kind: KindBankAccount},
+			{ID: "3", Name: "abk", Title: "Adeyemi Bello Kola", Kind: KindBankAccount},
+		})
+		if len(got) != 0 {
+			t.Errorf("two longer ones, offered: %v", ids(got))
+		}
+	})
 	t.Run("into a Smarto", func(t *testing.T) {
 		got := Suggest([]Thing{
 			{ID: "s", Name: "adeyemi", Title: "Adeyemi", Kind: KindSmart, PartKinds: []string{KindBankAccount}},
@@ -131,6 +190,11 @@ func TestSamePerson(t *testing.T) {
 		{"adeyemi bello", "BELLO ADEYEMI JOHN", true},
 		{"adeyemi bello", "ADEYEMI OKAFOR", false},
 		{"mum", "FOLAKE ADEBAYO", false},
+		{"mama", "MAMA CHI KITCHEN", false},    // a relation word alone
+		{"chi", "MAMA CHI KITCHEN", false},     // one word, not first or last
+		{"john", "JOHN OKAFOR", true},          // one word, the first
+		{"okafor", "JOHN OKAFOR", true},        // or the last
+		{"chidi ~wife", "CHIDI OKAFOR", false}, // about someone related
 		{"", "ADEYEMI", false},
 	} {
 		if got := SamePerson(strings.Fields(c.saved), c.paid); got != c.want {
