@@ -340,3 +340,31 @@ String voiceDayWords(DateTime d) {
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
 }
+
+/// When a note was said, as Today brings it back: "Your note on Tuesday ·
+/// Ada Obi" (this week), "Your note on 3 March", "Your note yesterday".
+String voiceNoteOnWords(VoiceCommand c, DateTime now) {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  final d = c.saidAt;
+  final ago = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+  final when = switch (ago) {
+    <= 0 => 'Your note today',
+    1 => 'Your note yesterday',
+    < 7 => 'Your note on ${days[d.weekday - 1]}',
+    _ => 'Your note on ${d.day} ${months[d.month - 1]}',
+  };
+  return [when, for (final l in c.links) l.name].join(' · ');
+}
+
+/// What last week's notes were about, for Monday's line on Today: "3 about
+/// customers · 2 about products".
+String voiceWeekWords(Object? about) {
+  if (about is! Map) return 'Your notes, kept';
+  const kinds = {'customer': 'customers', 'product': 'products', 'supplier': 'suppliers', 'staff': 'staff'};
+  final parts = [
+    for (final k in kinds.keys)
+      if (((about[k] as num?) ?? 0) > 0) '${(about[k] as num).toInt()} about ${kinds[k]}',
+  ];
+  return parts.isEmpty ? 'Your notes, kept' : parts.join(' · ');
+}

@@ -13,7 +13,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
-import '../chat/groups.dart' show askSure;
+import '../chat/groups.dart' show askSure, pickAction;
 import '../chat/words.dart' show whenWords;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
@@ -26,7 +26,7 @@ import '../kit/icon.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'voice_list.dart' show voiceDayWords, voiceStateWords;
+import 'voice_list.dart' show voiceDayWords, voiceNoteOnWords, voiceStateWords;
 import 'voice_mic.dart';
 import 'voice_notes.dart';
 import 'voice_player.dart';
@@ -129,6 +129,92 @@ class VoiceCommandPage extends StatefulWidget {
 class _VoiceCommandPageState extends State<VoiceCommandPage> {
   late VoiceCommand _c = widget.command;
   bool _busy = false;
+
+  // The notes an answer came from, and what was made from a note
+  // (docs/spec/voice.md §25.2).
+  List<VoiceCommand> _fromNotes = const [];
+  List<VoiceCommand> _made = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadUsed());
+  }
+
+  Future<List<VoiceCommand>> _list(Map<String, String> q) async {
+    final res = await widget.auth.transport.send('GET', voiceApi, query: q);
+    final items = res is Map ? res['commands'] : null;
+    return [
+      for (final m in (items is List ? items : const []))
+        if (m is Map) VoiceCommand(m.cast<String, dynamic>()),
+    ];
+  }
+
+  Future<void> _loadUsed() async {
+    final c = _c;
+    try {
+      final from = c.fromNotes.isEmpty ? const <VoiceCommand>[] : await _list({'ids': c.fromNotes.join(',')});
+      final made = c.state == 'note' || c.state == 'nothing' ? await _list({'from_note': c.id}) : const <VoiceCommand>[];
+      if (!mounted) return;
+      // Kept in the order the answer gave them.
+      final order = {for (final (i, id) in c.fromNotes.indexed) id: i};
+      setState(() {
+        _fromNotes = [...from]..sort((a, b) => (order[a.id] ?? 0).compareTo(order[b.id] ?? 0));
+        _made = made;
+      });
+    } on Object {
+      // Not shown: the page is whole without them.
+    }
+  }
+
+  Future<void> _open(VoiceCommand c) async {
+    await tkPush<void>(context, VoiceCommandPage(auth: widget.auth, command: c, onOpenPath: widget.onOpenPath, now: widget.now, recorder: widget.recorder));
+    await _loadUsed();
+  }
+
+  /// Make it into something (§25.2): a debt, a task or a reminder, from
+  /// what was said. The words open to be put as they should be read; the
+  /// note stays, joined to what it made.
+  Future<void> _makeInto() async {
+    final c = _c;
+    final what = await pickAction(
+      context,
+      title: 'Make it into something',
+      note: 'The note stays, joined to what it makes.',
+      actions: const [('debt', 'A debt', 'b-money', false), ('task', 'A task', 'b-checkbox', false), ('reminder', 'A reminder', 'b-clock', false)],
+    );
+    if (what == null || !mounted) return;
+    final words = await showTkSheet<String>(
+      context,
+      (_) => VoiceWordsSheet(
+        words: voiceMakeStart(what, c),
+        title: switch (what) {
+          'debt' => 'Make it a debt',
+          'task' => 'Make it a task',
+          _ => 'Make it a reminder',
+        },
+        crumb: '“${c.words}”',
+        action: 'Make it',
+        label: 'Say it as I should read it',
+      ),
+    );
+    if (words == null || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final res = await widget.auth.transport.send('POST', '$voiceApi/${c.id}/make', body: {'words': words});
+      if (!mounted) return;
+      if (res is Map) {
+        final made = VoiceCommand(res.cast<String, dynamic>());
+        setState(() => _made = [made, ..._made]);
+        showTkToast(context, made.line.isNotEmpty ? made.line : 'Being read');
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    unawaited(_loadUsed());
+  }
 
   Future<void> _post(String what, [Map<String, dynamic>? body]) async {
     if (_busy) return;
@@ -305,11 +391,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       if (c.state == 'answered') TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
       if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
       if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
-      if (c.state == 'note' || c.state == 'nothing') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
       if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
     ];
     final note = switch (c.state) {
-      'note' => 'Change the words and I read them again: a sale said is recorded.',
       'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
       'ready_to_pay' => 'Paying asks for your PIN.',
@@ -389,6 +473,22 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                 ),
               ],
             ),
+          if (_fromNotes.isNotEmpty)
+            TkSection(
+              title: 'From your notes',
+              inset: 56,
+              children: [
+                for (final n in _fromNotes)
+                  TkListRow(
+                    title: '“${n.words}”',
+                    titleLines: 3,
+                    sub: voiceNoteOnWords(n, widget.now()),
+                    icon: 'b-note',
+                    semanticsLabel: 'Your note: ${n.words}. Open it to play',
+                    onTap: () => unawaited(_open(n)),
+                  ),
+              ],
+            ),
           if (cta != null) ...[const SizedBox(height: 20), TkCta(label: cta.$1, onTap: _busy ? null : cta.$2)],
           if (words.isNotEmpty) ...[const SizedBox(height: 8), Wrap(alignment: WrapAlignment.center, spacing: 24, children: words)],
           if (note != null)
@@ -401,18 +501,51 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
               ),
             ),
         ],
-        if (c.hasRecording || c.state == 'note' || c.state == 'nothing')
+        if (c.state == 'note' || c.state == 'nothing')
           TkSection(
+            title: 'Do something with it',
             inset: 56,
             children: [
-              if (c.hasRecording) TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording),
-              if (c.state == 'note' || c.state == 'nothing')
-                TkListRow(title: c.state == 'note' ? 'Delete the note' : 'Delete it', sub: 'Its words and recording go', icon: 'b-trash', chevron: false, danger: true, onTap: _deleteNote),
+              TkListRow(title: 'Make it into something', sub: 'A debt, a task or a reminder, with what you said', subLines: 2, icon: 'b-note', onTap: _busy ? null : () => unawaited(_makeInto())),
+              TkListRow(title: 'Change the words', sub: 'Read again as you put them', icon: 'b-swap', onTap: _busy ? null : () => unawaited(_changeWords())),
+              TkListRow(title: c.state == 'note' ? 'Delete the note' : 'Delete it', sub: 'Its words and recording go', icon: 'b-trash', chevron: false, danger: true, onTap: _deleteNote),
             ],
+          ),
+        if (_made.isNotEmpty)
+          TkSection(
+            title: 'Made from this note',
+            inset: 56,
+            children: [
+              for (final m in _made)
+                TkListRow(
+                  title: m.line.isNotEmpty ? m.line : '“${m.words}”',
+                  titleLines: 2,
+                  sub: [whenWords(m.saidAt, widget.now()), voiceStateWords(m)].join(' · '),
+                  icon: m.state == 'recorded' ? 'b-check' : 'b-mic',
+                  onTap: () => unawaited(_open(m)),
+                ),
+            ],
+          ),
+        if (c.hasRecording)
+          TkSection(
+            inset: 56,
+            children: [TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording)],
           ),
       ],
     );
   }
+}
+
+/// The words a note is made into something with (§25.2), to be put as
+/// they should be read: "Ada Obi owes ", "Task: …", "Remind me to …".
+String voiceMakeStart(String what, VoiceCommand note) {
+  final who = note.links.where((l) => l.kind == 'customer').map((l) => l.name).firstOrNull;
+  final day = note.aboutOn == null ? '' : ' on ${voiceDayWords(note.aboutOn!)}';
+  return switch (what) {
+    'debt' => who == null ? 'Owes me ' : '$who owes ',
+    'task' => 'Task: ${note.words}',
+    _ => 'Remind me$day to ${note.words}',
+  };
 }
 
 /// Change the words: typed as they should have been heard, read again.

@@ -61,6 +61,17 @@ const command = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+/** Nothing scrolls sideways at 390 and 360 px wide (web/AGENTS.md). */
+async function narrow(page: Page, where: string) {
+  const was = page.viewportSize();
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over, `${where} at ${width}px`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize(was ?? { width: 1280, height: 800 });
+}
+
 test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await signUp(page, `Bola Bakery ${letters()}`);
 
@@ -85,7 +96,12 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   const note = "0192e2e0-0000-7000-8000-00000000e0e1";
   read.set(note, command({ id: note, state: "note", words: "Ada said she will pay on Friday", line: "Kept as a note · about Ada Obi · Friday 11 December", links: [{ kind: "customer", id: "key:book:1", name: "Ada Obi" }], about_on: "2026-12-11", made_kind: undefined, made_id: undefined }));
   read.set("0192e2e0-0000-7000-8000-00000000e0e2", command({ id: "0192e2e0-0000-7000-8000-00000000e0e2", state: "note", words: "remember to fix the shelf", line: "Kept as a note", made_kind: undefined, made_id: undefined }));
+  // Asked about the notes (§25.2): answered from them.
+  const asked = "0192e2e0-0000-7000-8000-00000000f0f1";
   const toSortOf = (c: Record<string, unknown>) => c.state === "waiting" || c.state === "held";
+  const makes: unknown[] = [];
+  // Notes back on their day, and last week's (the phone's Today).
+  await page.route("**/v1/voice/today**", (route) => route.fulfill({ json: { back: [read.get(note)], last_week: { notes: 6, about: { customer: 3, product: 2 } } } }));
   await page.route("**/v1/voice/commands**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -129,6 +145,15 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
       );
       return route.fulfill({ json: { commands: notes, to_sort: 0, to_sort_by: {} } });
     }
+    if (req.method() === "POST" && url.pathname.endsWith("/make")) {
+      makes.push(req.postDataJSON());
+      const id = "0192e2e0-0000-7000-8000-00000000f0f9";
+      const made = command({ id, state: "recorded", words: "Ada Obi owes 5000", line: "Debt recorded: Ada Obi owes ₦5,000", from_note: url.pathname.split("/")[4], made_kind: undefined, made_id: undefined });
+      read.set(id, made);
+      return route.fulfill({ status: 201, json: made });
+    }
+    const fromNote = url.searchParams.get("from_note");
+    if (fromNote) return route.fulfill({ json: { commands: [...read.values()].filter((c) => c.from_note === fromNote), to_sort: 0, to_sort_by: {} } });
     const ids = url.searchParams.get("ids");
     const all = [...read.values()];
     if (url.searchParams.get("made")) return route.fulfill({ json: { commands: [], to_sort: 0, to_sort_by: {} } });
@@ -163,7 +188,13 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await page.getByRole("link", { name: "Back to Voice" }).click();
   await expect(page.getByRole("button", { name: "Questions (3)" })).toBeVisible();
   await expect(page.getByTestId("voice-sort-words")).toHaveText("2 messages · 1 waiting for a tap");
+  // A note back on its day, and last week's notes in a line (§25.2).
+  await expect(page.getByTestId("voice-back")).toContainText("“Ada said she will pay on Friday”");
+  await expect(page.getByTestId("voice-back")).toContainText("Ada Obi");
+  await expect(page.getByTestId("voice-last-week")).toContainText("6 notes last week");
+  await expect(page.getByTestId("voice-last-week")).toContainText("3 about customers · 2 about products");
   await axeBoth(page, "Voice");
+  await narrow(page, "Voice");
   await page.getByRole("button", { name: "Send the messages (2)" }).click();
   const sendAll = page.getByRole("dialog", { name: "Send the messages" });
   await expect(sendAll.getByRole("checkbox")).toHaveCount(2);
@@ -187,7 +218,7 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
 
   // Notes (§25.2): kept, about Ada, found by a search, opened, deleted.
   await page.getByRole("link", { name: "Back to Voice" }).click();
-  await page.getByRole("button", { name: "Notes" }).click();
+  await page.getByRole("group", { name: "Which voice notes" }).getByRole("button", { name: "Notes" }).click();
   await expect(page.getByTestId("voice-row")).toHaveCount(2);
   await expect(page.getByTestId("voice-row").first()).toContainText("Ada Obi · Friday 11 December");
   await axeBoth(page, "Voice › Notes");
@@ -199,6 +230,19 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Note", exact: true })).toBeVisible();
   await expect(page.getByTestId("voice-about")).toContainText("Friday 11 December");
   await axeBoth(page, "a note");
+  // Make it into something: a debt, its words put as they should be read;
+  // the note stays, and shows what it made.
+  await page.getByRole("button", { name: "Make it into something" }).click();
+  const make = page.getByRole("dialog", { name: "Make it into something" });
+  await expect(make.getByRole("button", { name: "A debt" })).toHaveAttribute("aria-pressed", "true");
+  await expect(make.getByLabel("Say it as I should read it")).toHaveValue("Ada Obi owes ");
+  await axeBoth(page, "make it into something");
+  await make.getByLabel("Say it as I should read it").fill("Ada Obi owes 5000");
+  await make.getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByTestId("voice-made-from")).toContainText("Debt recorded: Ada Obi owes ₦5,000");
+  expect(makes).toEqual([{ words: "Ada Obi owes 5000" }]);
+  await narrow(page, "a note");
+  await expect(page.getByRole("heading", { name: "Note", exact: true })).toBeVisible();
   await page.getByTestId("voice-about").getByRole("link", { name: "Ada Obi" }).click();
   await expect(page.getByRole("heading", { name: "Notes about Ada Obi" })).toBeVisible();
   await expect(page.getByTestId("voice-row")).toHaveCount(1);
@@ -207,4 +251,17 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await page.getByRole("button", { name: "Delete the note" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page).toHaveURL(/\/voice$/);
+
+  // A question about the notes, answered from them (§25.2).
+  read.set(note, command({ id: note, state: "note", words: "Ada said she will pay on Friday", line: "Kept as a note", links: [{ kind: "customer", id: "key:book:1", name: "Ada Obi" }], said_at: new Date(Date.now() - 3 * 86400000).toISOString(), made_kind: undefined, made_id: undefined }));
+  read.set(asked, command({ id: asked, state: "answered", words: "what did Ada say about paying?", line: "You noted on Tuesday: “Ada said she will pay on Friday”", from_notes: [note], made_kind: undefined, made_id: undefined }));
+  await page.goto(`/voice/${asked}`);
+  await expect(page.getByTestId("voice-from-notes")).toContainText("“Ada said she will pay on Friday”");
+  await expect(page.getByTestId("voice-from-notes")).toContainText("Ada Obi");
+  await axeBoth(page, "answered from the notes");
+  await narrow(page, "answered from the notes");
+
+  // Settings › Voice: Bring notes back on their day, on.
+  await page.goto("/settings/voice");
+  await expect(page.getByTestId("voice-bring-back").getByLabel("Bring notes back on their day")).toBeChecked();
 });

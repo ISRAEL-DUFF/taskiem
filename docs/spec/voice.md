@@ -1135,6 +1135,40 @@ The phases (§22) take it in this order, each drawn first:
   or did you pay Tunde?") and *Someone new* for a customer; questions on
   WhatsApp (B4).
 
+**B3, as built (6 December 2026).**
+
+- **The server** (migration 00918, `api/voice_used.go`):
+  - A question asked of the notes ("what did Ada say about paying?",
+    "what did I note about rice this month?") is answered from them,
+    never read as a record: *You noted on Tuesday: "Ada said she will
+    pay on Friday"*, or *3 notes about Ada Obi, the newest: …*, or *I
+    have no notes that say that.* The notes it came from are kept on the
+    answer (`from_notes`, up to ten) to show and play.
+  - `GET /v1/voice/today` gives the notes about today when *Bring notes
+    back on their day* is on (`bring_back`, on by default), and on
+    Mondays (Lagos time) last week's notes: how many, and how many were
+    about customers, products, suppliers and staff.
+  - `POST …/{id}/make {words}` makes something from a note or from *Kept,
+    nothing to do*: the words are read as if said (said where: a note),
+    and what it made keeps the note (`from_note`); the note stays.
+    `GET …?from_note=` lists what a note made.
+- **The phone** (drawings 2, 6 and 8): Today's *Needs you* has each note
+  back on its day ("Ada said she will pay today", *Your note on Tuesday ·
+  Ada Obi*); Today's *Today* has *6 notes last week*, opening the Notes.
+  An answer from the notes shows **From your notes**, each opening the
+  note to play. A note's page has **Do something with it**: *Make it into
+  something* (a debt, a task or a reminder, its words begun for you:
+  "Ada Obi owes ", "Task: …", "Remind me on Friday 11 December to …"),
+  *Change the words*, *Delete the note*; and **Made from this note**.
+  Settings › Voice: **Bring notes back on their day**.
+- **The web**: the same on the voice pages; the notes back today and the
+  Monday line are at the top of Voice (the web has no Today).
+- **Simpler than drawn:** notes are matched to a question by their names
+  and words (stems, not meaning); the Monday line counts by what the
+  notes are joined to, so not "about prices"; the answer's notes open to
+  play rather than playing in the row; a note is made into something by
+  its words, read as said, not by opening the debt or task form.
+
 ## 26. The listening buddy's drawings
 
 Drawn on 5 December 2026 for the founder's review: ten phone screens in the

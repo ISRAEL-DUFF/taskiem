@@ -59,7 +59,15 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
   Future<void> _save(Map<String, dynamic> change) async {
     final s = _s;
     if (s == null || _busy) return;
-    final next = {'on': s['on'], 'at_once': s['at_once'], 'keep_days': s['keep_days'], 'big_figure_kobo': s['big_figure_kobo'], 'remind_evening': s['remind_evening'] != false, ...change};
+    final next = {
+      'on': s['on'],
+      'at_once': s['at_once'],
+      'keep_days': s['keep_days'],
+      'big_figure_kobo': s['big_figure_kobo'],
+      'remind_evening': s['remind_evening'] != false,
+      'bring_back': s['bring_back'] != false,
+      ...change,
+    };
     setState(() => (_busy = true, _s = {...s, ...change}));
     try {
       await widget.auth.transport.send('PUT', voiceSettingsApi, body: next);
@@ -102,7 +110,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final on = s?['on'] == true, atOnce = s?['at_once'] != false, evening = s?['remind_evening'] != false;
+    final on = s?['on'] == true, atOnce = s?['at_once'] != false, evening = s?['remind_evening'] != false, back = s?['bring_back'] != false;
     final keep = _int(s?['keep_days']);
     final own = s?['big_figure_kobo'] == null ? null : _int(s?['big_figure_kobo']);
     final month = (s?['month'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -144,20 +152,20 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 chevron: false,
                 trailing: TkSwitch(label: 'Remind me in the evening', on: evening, onChanged: edit && on ? (v) => unawaited(_save({'remind_evening': v})) : null),
               ),
+              TkListRow(
+                title: 'Bring notes back on their day',
+                sub: 'A note about a day shows on Today that morning',
+                icon: 'b-note',
+                chevron: false,
+                trailing: TkSwitch(label: 'Bring notes back on their day', on: back, onChanged: edit && on ? (v) => unawaited(_save({'bring_back': v})) : null),
+              ),
             ],
           ),
           TkSection(
             title: 'Recordings',
             inset: 56,
             children: [
-              TkListRow(
-                title: 'Keep recordings',
-                sub: 'The words stay with the record',
-                icon: 'b-clock',
-                amount: keep == 365 ? 'A year' : '$keep days',
-                chevron: false,
-                onTap: edit ? _keep : null,
-              ),
+              TkListRow(title: 'Keep recordings', sub: 'The words stay with the record', icon: 'b-clock', amount: keep == 365 ? 'A year' : '$keep days', chevron: false, onTap: edit ? _keep : null),
               TkListRow(
                 title: 'A big figure waits',
                 sub: own == null ? 'Ten times your usual sale · now ${naira(_int(s['big_figure_learnt_kobo']))}' : 'Your own amount',
@@ -237,7 +245,14 @@ class _AmountSheetState extends State<_AmountSheet> {
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Amount', child: TkTextBox(controller: _amount, money: true))]),
+      TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'Amount',
+            child: TkTextBox(controller: _amount, money: true),
+          ),
+        ],
+      ),
     ],
   );
 }

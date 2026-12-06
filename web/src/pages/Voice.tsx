@@ -14,6 +14,9 @@ import {
   voiceClock,
   voiceDayWords,
   voiceLinkWords,
+  voiceMakeStart,
+  voiceNoteOnWords,
+  voiceWeekWords,
   voiceFillPath,
   voiceMadePath,
   voiceMonthOver,
@@ -26,6 +29,7 @@ import {
   type VoiceCommand,
   type VoiceList,
   type VoiceSettings,
+  type VoiceToday,
 } from "../lib/voice";
 import { EmptyState, ErrorBox, Field, Items, Item, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { useVoice } from "../voice";
@@ -71,6 +75,11 @@ export function VoiceCommands() {
     [tab, q],
   );
   const voice = useVoice();
+  // Notes back on their day, and on Mondays last week's (§25.2): the
+  // phone shows these on Today.
+  const today = useLoad(() => get<VoiceToday>("/v1/voice/today").catch(() => null), []);
+  const back = today.data?.back ?? [];
+  const lastWeek = today.data?.last_week;
   const rows = list.data?.commands ?? [];
   const sortWords = voiceSortWords(list.data?.to_sort_by);
   const held = rows.filter((c) => c.state === "held");
@@ -86,6 +95,23 @@ export function VoiceCommands() {
           </Link>
         }
       />
+      {(back.length > 0 || (lastWeek && lastWeek.notes > 0)) && (
+        <section aria-label="Today" data-testid="voice-today">
+          <h2>Today</h2>
+          <Items label="Notes for today">
+            {back.map((n) => (
+              <Item key={n.id} to={`/voice/${n.id}`} icon="note" title={`“${n.words}”`} sub={voiceNoteOnWords(n)} testid="voice-back" />
+            ))}
+            {lastWeek && lastWeek.notes > 0 && (
+              <Row icon="note" title={lastWeek.notes === 1 ? "1 note last week" : `${lastWeek.notes} notes last week`} sub={<span className="sub">{voiceWeekWords(lastWeek.about)}</span>} testid="voice-last-week">
+                <button type="button" className="small" onClick={() => setTab("notes")}>
+                  See<span className="sr-only"> your notes</span>
+                </button>
+              </Row>
+            )}
+          </Items>
+        </section>
+      )}
       <div className="segmented" role="group" aria-label="Which voice notes">
         <button type="button" aria-pressed={tab === "to_sort"} onClick={() => setTab("to_sort")}>
           {list.data && list.data.to_sort > 0 ? `Questions (${list.data.to_sort})` : "Questions"}
@@ -157,7 +183,13 @@ export function VoiceCommandPage() {
   const [now, setNow] = useState<VoiceCommand | null>(null);
   const [changing, setChanging] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [making, setMaking] = useState(false);
   const act = useAction();
+  // The notes an answer came from, and what a note was made into (§25.2).
+  const [madeNow, setMadeNow] = useState<VoiceCommand[]>([]);
+  const fromIds = (now ?? load.data)?.from_notes?.join(",") ?? "";
+  const fromNotes = useLoad(() => (fromIds ? get<VoiceList>(`${VOICE_API}?ids=${fromIds}`).then((r) => r.commands) : Promise.resolve([])), [fromIds]);
+  const madeFrom = useLoad(() => get<VoiceList>(`${VOICE_API}?from_note=${id}`).then((r) => r.commands).catch(() => []), [id]);
   // Answer by voice: its own recording, sent as the answer, never as a new
   // command (§25.3).
   const answerNote = useVoiceNote(
@@ -232,9 +264,7 @@ export function VoiceCommandPage() {
       ? c.state === "waiting"
         ? "Nothing is recorded until you answer. No rush: I keep it and its recording until then."
         : "I’ll finish it when you answer. No rush: I keep it and its recording until then."
-      : c.state === "note"
-        ? "Change the words and I read them again: a sale said is recorded."
-        : c.state === "held"
+      : c.state === "held"
         ? c.made_id
           ? "It is made; nothing is sent until you send it. Don't send keeps it, unsent."
           : "Nothing is made or sent until you send it. Don't send makes nothing."
@@ -392,11 +422,6 @@ export function VoiceCommandPage() {
               Keep it as a note
             </button>
           )}
-          {(c.state === "note" || c.state === "nothing") && (
-            <button type="button" className="link" disabled={busy} onClick={() => setChanging(true)}>
-              Change the words
-            </button>
-          )}
           {c.can_undo && (
             <button type="button" className="link danger" disabled={busy} onClick={() => void undo()}>
               {voiceUndoWords(c)}
@@ -414,14 +439,61 @@ export function VoiceCommandPage() {
           </Row>
         </Items>
       )}
+      {(fromNotes.data ?? []).length > 0 && (
+        <section aria-label="From your notes" data-testid="voice-from-notes">
+          <h2>From your notes</h2>
+          <Items label="From your notes">
+            {(fromNotes.data ?? []).map((n) => (
+              <Item key={n.id} to={`/voice/${n.id}`} icon="note" title={`“${n.words}”`} sub={voiceNoteOnWords(n)} />
+            ))}
+          </Items>
+        </section>
+      )}
       {(c.state === "note" || c.state === "nothing") && (
-        <Items label="Delete">
-          <Row icon="trash" title={c.state === "note" ? "Delete the note" : "Delete it"} sub={<span className="sub">Its words and recording go</span>}>
-            <button type="button" className="small danger" disabled={busy} onClick={() => void deleteNote()}>
-              Delete<span className="sr-only">{c.state === "note" ? " the note" : " it"}</span>
-            </button>
-          </Row>
-        </Items>
+        <section aria-label="Do something with it">
+          <h2>Do something with it</h2>
+          <Items label="Do something with it">
+            <Row icon="note" title="Make it into something" sub={<span className="sub">A debt, a task or a reminder, with what you said</span>} testid="voice-make">
+              <button type="button" className="small" disabled={busy} onClick={() => setMaking(true)}>
+                Make<span className="sr-only"> it into something</span>
+              </button>
+            </Row>
+            <Row icon="pencil" title="Change the words" sub={<span className="sub">Read again as you put them</span>}>
+              <button type="button" className="small" disabled={busy} onClick={() => setChanging(true)}>
+                Change<span className="sr-only"> the words</span>
+              </button>
+            </Row>
+            <Row icon="trash" title={c.state === "note" ? "Delete the note" : "Delete it"} sub={<span className="sub">Its words and recording go</span>}>
+              <button type="button" className="small danger" disabled={busy} onClick={() => void deleteNote()}>
+                Delete<span className="sr-only">{c.state === "note" ? " the note" : " it"}</span>
+              </button>
+            </Row>
+          </Items>
+        </section>
+      )}
+      {[...madeNow, ...(madeFrom.data ?? []).filter((m) => !madeNow.some((x) => x.id === m.id))].length > 0 && (
+        <section aria-label="Made from this note" data-testid="voice-made-from">
+          <h2>Made from this note</h2>
+          <Items label="Made from this note">
+            {[...madeNow, ...(madeFrom.data ?? []).filter((m) => !madeNow.some((x) => x.id === m.id))].map((m) => (
+              <Item key={m.id} to={`/voice/${m.id}`} icon={m.state === "recorded" ? "check" : "mic"} title={m.line || `“${m.words}”`} sub={[fmtTime(m.said_at), voiceStateWords(m)].join(" · ")} />
+            ))}
+          </Items>
+        </section>
+      )}
+      {making && (
+        <MakeModal
+          note={c}
+          onClose={() => setMaking(false)}
+          onMake={(words) => {
+            setMaking(false);
+            void act.run(async () => {
+              const res = await post<VoiceCommand>(`${VOICE_API}/${id}/make`, { words });
+              setMadeNow((m) => [res, ...m]);
+              toast(res.line || voiceStateWords(res));
+            }, false);
+          }}
+        />
       )}
       {typing && (
         <WordsModal
@@ -524,6 +596,53 @@ export function VoiceOrigin({ made }: { made: string | undefined }) {
 }
 
 /** Change the words: typed as they should have been heard, read again. */
+/** Make it into something (§25.2): a debt, a task or a reminder, its
+ * words put as they should be read. The note stays. */
+function MakeModal({ note, onClose, onMake }: { note: VoiceCommand; onClose: () => void; onMake: (w: string) => void }) {
+  const [what, setWhat] = useState<"debt" | "task" | "reminder">("debt");
+  const [w, setW] = useState(voiceMakeStart("debt", note));
+  const pick = (x: typeof what) => {
+    setWhat(x);
+    setW(voiceMakeStart(x, note));
+  };
+  return (
+    <Modal title="Make it into something" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (w.trim()) onMake(w.trim());
+        }}
+      >
+        <p className="hint">“{note.words}”</p>
+        <div className="segmented" role="group" aria-label="Make it into">
+          {(
+            [
+              ["debt", "A debt"],
+              ["task", "A task"],
+              ["reminder", "A reminder"],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={what === k} onClick={() => pick(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <Field label="Say it as I should read it" hint="The note stays, joined to what it makes.">
+          <textarea rows={3} value={w} onChange={(e) => setW(e.target.value)} autoFocus />
+        </Field>
+        <div className="row-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!w.trim()}>
+            Make it
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function WordsModal({ words, onClose, onSave, title = "Change the words", label = "What was said", action = "Read it" }: {
   words: string;
   onClose: () => void;
@@ -571,7 +690,7 @@ export function VoiceSettingsPage() {
     if (!s) return;
     const next = { ...s, ...change };
     void act.run(async () => {
-      await put("/v1/voice/settings", { on: next.on, at_once: next.at_once, keep_days: next.keep_days, big_figure_kobo: next.big_figure_kobo, remind_evening: next.remind_evening !== false });
+      await put("/v1/voice/settings", { on: next.on, at_once: next.at_once, keep_days: next.keep_days, big_figure_kobo: next.big_figure_kobo, remind_evening: next.remind_evening !== false, bring_back: next.bring_back !== false });
       setSaved(next);
       voice?.refresh();
     }, "Saved");
@@ -615,6 +734,12 @@ export function VoiceSettingsPage() {
                 <label className="switch-line">
                   <input type="checkbox" checked={s.remind_evening !== false} disabled={!manages || !s.on || act.busy} onChange={(e) => save({ remind_evening: e.target.checked })} />
                   <span>Remind me in the evening</span>
+                </label>
+              </Row>
+              <Row icon="note" title="Bring notes back on their day" sub={<span className="sub">A note about a day shows on Today that morning</span>} testid="voice-bring-back">
+                <label className="switch-line">
+                  <input type="checkbox" checked={s.bring_back !== false} disabled={!manages || !s.on || act.busy} onChange={(e) => save({ bring_back: e.target.checked })} />
+                  <span>Bring notes back on their day</span>
                 </label>
               </Row>
             </Items>

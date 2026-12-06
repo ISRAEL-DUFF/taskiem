@@ -60,6 +60,15 @@ class VoiceCommand {
   /// Answered by a tap, by voice or in words: unsorted or waiting.
   bool get answerable => state == 'unsorted' || state == 'waiting';
 
+  /// The notes an answer came from ("what did Ada say about paying?").
+  List<String> get fromNotes => [
+    for (final x in (j['from_notes'] as List? ?? const []))
+      if (x is String) x,
+  ];
+
+  /// The note this was made from (Make it into something).
+  String? get fromNote => j['from_note'] as String?;
+
   /// What a note is about (a customer, a product, a supplier, staff).
   List<VoiceLink> get links => [
     for (final l in (j['links'] as List? ?? const []))

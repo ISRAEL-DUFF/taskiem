@@ -211,6 +211,29 @@ void main() {
               'to_sort_by': {'unsorted': 2, 'held': 1, 'ready_to_pay': 1},
               'sales_by_voice_today': 9,
             }),
+            // A note back on its day, and last week's notes in a line
+            // (voice.md §25.2; the server sends that one on Mondays).
+            '/v1/voice/today' => ok({
+              'back': [
+                {
+                  'id': '66666666-6666-4666-8666-666666666666',
+                  'said_at': '2026-11-10T11:57:00Z',
+                  'state': 'note',
+                  'words': 'Ada said she will pay today',
+                  'line': 'Kept as a note',
+                  'links': [
+                    {'kind': 'customer', 'id': 'key:book:1', 'name': 'Ada Obi'},
+                  ],
+                  'about_on': '2026-11-12',
+                  'seconds': 4,
+                  'has_recording': true,
+                },
+              ],
+              'last_week': {
+                'notes': 6,
+                'about': {'customer': 3, 'product': 2},
+              },
+            }),
             '/v1/onboarding' => ok({
               'items': [
                 {'id': 'chat', 'done': true},
@@ -323,12 +346,21 @@ void main() {
     expect(asked, contains('GET /v1/voice/commands?tab=to_sort&limit=1'));
     expect(find.text('Taskiem has 4 questions'), findsOneWidget);
     expect(find.text('2 to answer · 1 message · 1 to pay'), findsOneWidget);
-    expect(find.text('4'), findsNWidgets(2), reason: 'the voice notes, and needs you: an approval, a payment to match, an order, the voice notes');
+    expect(find.text('5'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order, the questions, a note back on its day');
     expect(find.text('Sales by voice'), findsOneWidget);
+    // A note back on its day, and last week's notes (voice.md §25.2).
+    expect(asked, contains('GET /v1/voice/today?day=2026-11-12'));
+    expect(find.text('“Ada said she will pay today”'), findsOneWidget);
+    expect(find.text('Your note on Tuesday · Ada Obi'), findsOneWidget);
+    expect(find.text('6 notes last week'), findsOneWidget);
+    expect(find.text('3 about customers · 2 about products'), findsOneWidget);
     await looks(t, 'today-voice');
     await t.tap(find.text('Taskiem has 4 questions'));
+    await t.ensureVisible(find.text('Sales by voice'));
     await t.tap(find.text('Sales by voice'));
-    expect(opened, [VoiceTab.toSort, VoiceTab.all]);
+    await t.ensureVisible(find.text('6 notes last week'));
+    await t.tap(find.text('6 notes last week'));
+    expect(opened, [VoiceTab.toSort, VoiceTab.all, VoiceTab.notes]);
   });
 
   testWidgets("Today's shortcuts: the four topics used most, More for the rest; a tile's rows in a sheet; a row's answer in a sheet", (t) async {

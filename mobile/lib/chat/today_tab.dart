@@ -6,9 +6,11 @@
 // the set-up still to finish; the workflows running for them. Workflows,
 // runs and forms are the web's pages: they open in the browser (§3.5).
 
-import '../voice/voice_list.dart' show VoiceTab;
-import '../voice/voice_queue.dart' show voiceApi;
+import '../voice/voice_command.dart' show VoiceCommandPage;
+import '../voice/voice_list.dart' show VoiceTab, voiceNoteOnWords, voiceWeekWords;
+import '../voice/voice_queue.dart' show VoiceCommand, voiceApi;
 import '../screens/sign_in_way.dart' show SignInWayCallout, needsSignInWay;
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -211,8 +213,7 @@ List<double> hourTotals(List<Map<String, dynamic>> buckets) {
 /// the hour it was paid.
 List<double> paidHourTotals(List<Map<String, dynamic>> orders, DateTime now) => hourTotals([
   for (final o in orders)
-    if (_str(o['paid_at']).isNotEmpty && o['status'] != 'refunded' && _sameLagosDay(_str(o['paid_at']), now))
-      {'from': o['paid_at'], 'in_settled_kobo': o['total_kobo']},
+    if (_str(o['paid_at']).isNotEmpty && o['status'] != 'refunded' && _sameLagosDay(_str(o['paid_at']), now)) {'from': o['paid_at'], 'in_settled_kobo': o['total_kobo']},
 ]);
 
 /// A usual day: the days' running totals averaged, hour by hour; null when
@@ -295,6 +296,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
   List<Map<String, dynamic>>? _tasks;
   // What waits among the voice notes, and the sales by voice today.
   Map<String, dynamic>? _voice;
+  // Notes back on their day, and on Mondays last week's notes in a line
+  // (docs/spec/voice.md §25.2).
+  Map<String, dynamic>? _voiceToday;
   // The business's own pages (pages_page.dart): pinned ones, and All pages.
   List<PageSummary> _pages = const [];
   String? _runsError;
@@ -314,8 +318,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
     startPolling(const Duration(seconds: 30), _load);
   }
 
-  Future<Map<String, dynamic>?> _get(String path, [Map<String, String>? query]) async =>
-      (await _auth.transport.send('GET', path, query: query) as Map).cast<String, dynamic>();
+  Future<Map<String, dynamic>?> _get(String path, [Map<String, String>? query]) async => (await _auth.transport.send('GET', path, query: query) as Map).cast<String, dynamic>();
 
   Future<void> _load() async {
     final today = lagosDate(_now);
@@ -433,6 +436,15 @@ class _TodayTabState extends State<TodayTab> with Polling {
             // Not shown.
           }
         }(),
+      if (widget.onVoice != null)
+        () async {
+          try {
+            final v = await _get('/v1/voice/today', {'day': lagosDate(_now)});
+            if (mounted) setState(() => _voiceToday = v);
+          } on Object {
+            // Not shown.
+          }
+        }(),
     ]);
   }
 
@@ -545,11 +557,11 @@ class _TodayTabState extends State<TodayTab> with Polling {
     final toMatch = _toMatch ?? const <Map<String, dynamic>>[];
     final approvals = _approvals ?? const <Map<String, dynamic>>[];
     final voiceToSort = _int(_voice?['to_sort']);
-    final needs = approvals.length + _forms.length + waitingOrders.length + toMatch.length + (voiceToSort > 0 ? 1 : 0);
+    final back = [for (final m in _maps(_voiceToday?['back'])) VoiceCommand(m)];
+    final lastWeek = _voiceToday?['last_week'] as Map<String, dynamic>?;
+    final needs = back.length + approvals.length + _forms.length + waitingOrders.length + toMatch.length + (voiceToSort > 0 ? 1 : 0);
     final payments = day == null ? 0 : _maps(day['buckets']).fold(0, (n, b) => n + _int(b['payments']));
-    final live = (_workflows ?? const <Map<String, dynamic>>[])
-        .where((w) => w['active_version'] != null && w['active_version'] != '' && w['active_version'] != 0)
-        .toList();
+    final live = (_workflows ?? const <Map<String, dynamic>>[]).where((w) => w['active_version'] != null && w['active_version'] != '' && w['active_version'] != 0).toList();
     final setup = _toSetUp;
     final week = _week;
     final hour = lagosHour(now);
@@ -580,19 +592,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
             ),
             if (vs != null) ...[const SizedBox(height: 6), TkTrend(usualWords(vs, now), up: vs.up)],
             const SizedBox(height: 12),
-            TkDayLine(
-              today: line,
-              usual: usual,
-              nowHour: hour,
-              semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday',
-            ),
+            TkDayLine(today: line, usual: usual, nowHour: hour, semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday'),
             const SizedBox(height: 8),
-            TkChartKey(
-              items: [
-                (words: 'Today', color: tkLookOnPine.lime, dashed: false),
-                if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: const Color(0xBDFFFFFF), dashed: true),
-              ],
-            ),
+            TkChartKey(items: [(words: 'Today', color: tkLookOnPine.lime, dashed: false), if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: const Color(0xBDFFFFFF), dashed: true)]),
           ],
         ),
       );
@@ -635,9 +637,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
       if (week != null)
         TkListRow(
           title: 'Jobs this week',
-          sub: _int(week['failed']) > 0
-              ? (_int(week['failed']) == 1 ? '1 needs a look' : '${_int(week['failed'])} need a look')
-              : (_int(week['total']) > 0 ? 'All went well' : 'Nothing yet'),
+          sub: _int(week['failed']) > 0 ? (_int(week['failed']) == 1 ? '1 needs a look' : '${_int(week['failed'])} need a look') : (_int(week['total']) > 0 ? 'All went well' : 'Nothing yet'),
           icon: 'b-bolt',
           square: _int(week['failed']) > 0 ? look.red : look.blue,
           amount: '${_int(week['total'])}',
@@ -663,6 +663,15 @@ class _TodayTabState extends State<TodayTab> with Polling {
           amount: '${_int(_voice?['sales_by_voice_today'])}',
           semanticsLabel: 'Sales by voice today: ${_int(_voice?['sales_by_voice_today'])}. Open voice commands',
           onTap: () => widget.onVoice!(VoiceTab.all),
+        ),
+      if (lastWeek != null && _int(lastWeek['notes']) > 0)
+        TkListRow(
+          title: _int(lastWeek['notes']) == 1 ? '1 note last week' : '${_int(lastWeek['notes'])} notes last week',
+          sub: voiceWeekWords(lastWeek['about']),
+          icon: 'b-note',
+          square: look.lime,
+          semanticsLabel: '${_int(lastWeek['notes'])} notes last week. Open your notes',
+          onTap: () => widget.onVoice!(VoiceTab.notes),
         ),
       // The wallet and its transactions, one press from Today (founder,
       // 1 December 2026), for those who see the money.
@@ -753,6 +762,15 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 semanticsLabel: 'Taskiem has $voiceToSort ${voiceToSort == 1 ? 'question' : 'questions'}. Open them',
                 onTap: () => widget.onVoice!(VoiceTab.toSort),
               ),
+            for (final n in back)
+              TkListRow(
+                title: '“${n.words}”',
+                sub: voiceNoteOnWords(n, now),
+                icon: 'b-note',
+                square: look.lime,
+                semanticsLabel: 'Your note: ${n.words}. Open it',
+                onTap: () => _go(VoiceCommandPage(auth: _auth, command: n, now: widget.now ?? DateTime.now)),
+              ),
             if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
             for (final a in approvals.take(5))
               () {
@@ -813,13 +831,17 @@ class _TodayTabState extends State<TodayTab> with Polling {
         if (_runsOK)
           TkSection(
             title: 'Activity',
-          inset: 56,
+            inset: 56,
             onSeeAll: () => _web('/runs'),
             seeAllLabel: 'See all runs',
             empty: _runs != null ? 'Nothing has run yet. Publish a workflow and its runs show here.' : null,
             children: [
               if (_runsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_runsError!)),
-              if (_runs == null && _runsError == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: TkLoading(rows: 3, label: 'Loading the latest runs…')),
+              if (_runs == null && _runsError == null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: TkLoading(rows: 3, label: 'Loading the latest runs…'),
+                ),
               for (final r in _runs ?? const <Map<String, dynamic>>[])
                 TkListRow(
                   title: '${r['workflow']} ${runWords(_str(r['status']))}',
@@ -830,11 +852,16 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 ),
             ],
           ),
-        if (_pages.isNotEmpty) TkSection(title: 'Your pages', inset: 56, children: pinnedPageRows(context, _auth, _pages, backLabel: 'Back to Today')),
+        if (_pages.isNotEmpty)
+          TkSection(
+            title: 'Your pages',
+            inset: 56,
+            children: pinnedPageRows(context, _auth, _pages, backLabel: 'Back to Today'),
+          ),
         if (_clock != null || (_tasks != null && _tasks!.any((x) => x['state'] == 'open')))
           TkSection(
             title: 'Your team',
-          inset: 56,
+            inset: 56,
             children: [
               if (_clock case final c?)
                 () {
@@ -864,7 +891,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
         if (setup != null)
           TkSection(
             title: 'Finish setting up',
-          inset: 56,
+            inset: 56,
             trailing: Padding(
               padding: const EdgeInsets.only(right: 6),
               child: Text('${setup.done} of ${setup.total}', style: tkHint(t)),
@@ -899,7 +926,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
         if (_workflows != null)
           TkSection(
             title: 'Running for you',
-          inset: 56,
+            inset: 56,
             onSeeAll: () => _web('/workflows'),
             seeAllLabel: 'See all workflows',
             empty: 'Nothing yet. Pick a template on the web to get started.',
@@ -909,8 +936,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   final n = ((w['recent'] as List?) ?? const []).whereType<num>().fold<num>(0, (a, b) => a + b).toInt();
                   return TkListRow(
                     title: _str(w['name']),
-                    sub:
-                        '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? 'ran once in 2 weeks' : 'ran $n times in 2 weeks')}',
+                    sub: '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? 'ran once in 2 weeks' : 'ran $n times in 2 weeks')}',
                     icon: 'b-flow',
                     square: look.teal,
                     onTap: () => _web('/workflows/${Uri.encodeComponent(_str(w['id']))}'),
@@ -918,8 +944,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 }(),
             ],
           ),
-        if (!_shop && !_money && !_runsOK && !_decides && _forms.isEmpty)
-          const TkEmpty(icon: 'home', title: 'Your day', line: 'What needs you shows here as it comes.'),
+        if (!_shop && !_money && !_runsOK && !_decides && _forms.isEmpty) const TkEmpty(icon: 'home', title: 'Your day', line: 'What needs you shows here as it comes.'),
       ],
     );
   }

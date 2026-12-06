@@ -29,6 +29,10 @@ export interface VoiceCommand {
   ask?: "amount" | "customer" | "confirm" | "again" | "words";
   question?: string;
   choices?: { label: string; value: string }[];
+  /** The notes an answer came from ("what did Ada say about paying?"). */
+  from_notes?: string[];
+  /** The note this was made from (Make it into something). */
+  from_note?: string;
 }
 
 export interface VoiceLink {
@@ -52,6 +56,8 @@ export interface VoiceSettings {
   big_figure_learnt_kobo: number;
   /** One line after closing when Taskiem has a question (§25.5). */
   remind_evening: boolean;
+  /** Bring notes back on their day (§25.2): on by default. */
+  bring_back?: boolean;
   month: { seconds: number; commands: number; people: number; limit_minutes?: number };
 }
 
@@ -256,3 +262,44 @@ export function voiceLinkWords(kind: string): string {
 /** The page of notes about one thing. */
 export const voiceAboutPath = (l: Pick<VoiceLink, "kind" | "id" | "name">) =>
   `/voice/about?${new URLSearchParams({ about: `${l.kind}:${l.id}`, name: l.name })}`;
+
+/** Notes back on their day, and on Mondays last week's notes (§25.2). */
+export interface VoiceToday {
+  back: VoiceCommand[];
+  last_week?: { notes: number; about: Partial<Record<VoiceLink["kind"], number>> };
+}
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** When a note was said, as it comes back: "Your note on Tuesday · Ada
+ * Obi", "Your note on 3 March", "Your note yesterday". */
+export function voiceNoteOnWords(c: Pick<VoiceCommand, "said_at" | "links">, now: Date = new Date()): string {
+  const d = new Date(c.said_at);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ago = Math.round((day(now) - day(d)) / 86400000);
+  const when =
+    ago <= 0 ? "Your note today" : ago === 1 ? "Your note yesterday" : ago < 7 ? `Your note on ${DAYS[d.getDay()]}` : `Your note on ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return [when, ...(c.links ?? []).map((l) => l.name)].join(" · ");
+}
+
+/** What last week's notes were about: "3 about customers · 2 about products". */
+export function voiceWeekWords(about: NonNullable<VoiceToday["last_week"]>["about"]): string {
+  const kinds: [VoiceLink["kind"], string][] = [
+    ["customer", "customers"],
+    ["product", "products"],
+    ["supplier", "suppliers"],
+    ["staff", "staff"],
+  ];
+  const parts = kinds.filter(([k]) => (about?.[k] ?? 0) > 0).map(([k, w]) => `${about[k] ?? 0} about ${w}`);
+  return parts.length ? parts.join(" · ") : "Your notes, kept";
+}
+
+/** The words a note is made into something with, to be put as they
+ * should be read: "Ada Obi owes ", "Task: …", "Remind me to …". */
+export function voiceMakeStart(what: "debt" | "task" | "reminder", note: Pick<VoiceCommand, "words" | "links" | "about_on">): string {
+  const who = (note.links ?? []).find((l) => l.kind === "customer")?.name;
+  if (what === "debt") return who ? `${who} owes ` : "Owes me ";
+  if (what === "task") return `Task: ${note.words}`;
+  return `Remind me${note.about_on ? ` on ${voiceDayWords(note.about_on)}` : ""} to ${note.words}`;
+}
