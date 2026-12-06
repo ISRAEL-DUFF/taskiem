@@ -10009,6 +10009,11 @@
       "reviewed": true,
       "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
+    "menu.pay.account.ask.note": {
+      "text": "A few words for their bank statement? Send skip for none.",
+      "reviewed": true,
+      "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
     "menu.pay.person.ask.who": {
       "text": "Who are you paying? One of your saved accounts, like @chidi.",
       "reviewed": true,

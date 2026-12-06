@@ -8416,6 +8416,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
+    "menu.pay.account.ask.note": {
+      "text": "Okwu ole na ole maka akwụkwọ bank ha? Zipu skip ma ọ bụrụ na ọ dịghị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
     "menu.pay.person.ask.who": {
       "text": "Onye ka ị na-akwụ? Otu n'ime akaụntụ ị chekwara, dịka @chidi.",
       "reviewed": false,

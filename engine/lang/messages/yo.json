@@ -8418,6 +8418,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
+    "menu.pay.account.ask.note": {
+      "text": "Ọ̀rọ̀ díẹ̀ fún statement báǹkì wọn? Fi skip ránṣẹ́ bí kò bá sí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
     "menu.pay.person.ask.who": {
       "text": "Ta ni ẹ ń sanwó fún? Ọ̀kan lára àwọn àkáǹtì tí ẹ fi pamọ́, bíi @chidi.",
       "reviewed": false,

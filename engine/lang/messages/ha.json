@@ -8417,6 +8417,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
+    "menu.pay.account.ask.note": {
+      "text": "'Yan kalmomi don bayanin bankinsu? Aika skip idan babu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
     "menu.pay.person.ask.who": {
       "text": "Wa kake biya? Ɗaya daga asusun da ka ajiye, kamar @chidi.",
       "reviewed": false,
