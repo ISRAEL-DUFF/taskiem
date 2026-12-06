@@ -86,6 +86,9 @@ func (s *Server) paymentRoutes(r chi.Router) {
 	r.With(pay, s.tenantWide).Post("/payments/{id}/cancel", s.cancelPayment)
 	r.With(pay).Get("/payments/{id}/choices", s.paymentChoices)
 	r.With(pay, s.tenantWide).Post("/payments/{id}/change", s.changePaymentPart)
+	// "Add this account to @adeyemi?" once paid (payments_add_to.go).
+	r.With(pay).Get("/payments/{id}/add-to-saved", s.getAddToSaved)
+	r.With(pay, s.tenantWide).Post("/payments/{id}/add-to-saved", s.answerAddToSaved)
 	r.With(pay).Get("/pay-limits", s.getPayLimits)
 	r.With(pay, s.tenantWide).Put("/pay-limits/{role}", s.putPayLimit)
 	// Collecting from several messages: the person's own list (pay_collect.go).

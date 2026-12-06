@@ -9966,6 +9966,26 @@
     "you.pays.share_back": {
       "text": "Banki ya mayar da {amount} da na biya daga walat ɗina na Taskiem: ba a biya wannan kason ba tukuna.",
       "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "A ƙara wannan asusun zuwa @{name}? Zai zama @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "An ƙara: @{name} yana riƙe da wannan asusun yanzu, a matsayin @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "To. Ba za a sake tambaya ba game da wannan asusun.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "Ba a ba da wannan kuma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
     }
   }
 }

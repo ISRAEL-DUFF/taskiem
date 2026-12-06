@@ -9666,6 +9666,88 @@ paths:
                     $ref: '#/components/schemas/Payment'
         default:
           $ref: '#/components/responses/Error'
+  /v1/payments/{id}/add-to-saved:
+    get:
+      operationId: getAddToSaved
+      tags:
+      - Payments
+      summary: '"Add this account to @adeyemi?" after paying a new account'
+      description: 'The business''s saved things, for one who manages them (saved.manage); else none. Smartos phase 4: once a payment to an account not saved has gone (sending or paid), and the bank''s name for it or the name it was paid by names one saved thing or Smarto, the offer to add the account to it; none (no offer key) when saved already, two that fit, said no before, a Smarto full).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The offer; none when nothing is offered
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  offer:
+                    $ref: '#/components/schemas/AddToSavedOffer'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: answerAddToSaved
+      tags:
+      - Payments
+      summary: Answer the offer
+      description: 'yes: the account is saved and added (a Smarto gains it as a part labelled by its bank; a single saved thing is grouped with it into a Smarto under its name). no: not offered again for that thing and that account. 409 `changed` when it is not offered any more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answer]
+              properties:
+                answer:
+                  type: string
+                  enum: ['yes', 'no']
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [saved, added]
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  added:
+                    $ref: '#/components/schemas/SavedObject'
+        '204':
+          description: No, remembered
+        default:
+          $ref: '#/components/responses/Error'
   /v1/payments/{id}/choices:
     get:
       operationId: paymentChoices
@@ -34576,6 +34658,85 @@ paths:
                     description: 'The chat card''s words, written again for the account now taken, in the language the person is spoken to in.'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/payments/{id}/add-to-saved:
+    get:
+      operationId: getYouAddToSaved
+      tags:
+      - Payments
+      summary: '"Add this account to @adeyemi?" after paying a new account'
+      description: 'On You (docs/spec/personal-money.md §5): the person''s own saved things (Mine). Smartos phase 4: once a payment to an account not saved has gone (sending or paid), and the bank''s name for it or the name it was paid by names one saved thing or Smarto, the offer to add the account to it; none (no offer key) when saved already, two that fit, said no before, a Smarto full).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The offer; none when nothing is offered
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  offer:
+                    $ref: '#/components/schemas/AddToSavedOffer'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: answerYouAddToSaved
+      tags:
+      - Payments
+      summary: Answer the offer
+      description: 'yes: the account is saved and added (a Smarto gains it as a part labelled by its bank; a single saved thing is grouped with it into a Smarto under its name). no: not offered again for that thing and that account. 409 `changed` when it is not offered any more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answer]
+              properties:
+                answer:
+                  type: string
+                  enum: ['yes', 'no']
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [saved, added]
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  added:
+                    $ref: '#/components/schemas/SavedObject'
+        '204':
+          description: No, remembered
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/payments/{id}/receipt:
     get:
       operationId: youPaymentReceipt
@@ -35994,6 +36155,100 @@ paths:
                     $ref: '#/components/schemas/SavedObject'
                   check_problem:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/saved/suggestions:
+    get:
+      operationId: listMySavedSuggestions
+      tags:
+      - Saved
+      summary: Saved things that look like one person's, offered for grouping
+      description: 'Smartos phase 4 (docs/spec/saved-smart-objects.md, "As built: phase 4"): the person''s own saved things (Mine) whose titles name the same person ("Adeyemi GTB", "Adeyemi"), offered to group under one Smarto, or to add to the Smarto there. Never grouped by themselves; one let go (Not now) is not offered again.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The groupings offered now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedSuggestion'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/saved/suggestions/group:
+    post:
+      operationId: groupMySavedSuggestion
+      tags:
+      - Saved
+      summary: Group what a suggestion offers
+      description: 'A new Smarto under its name (the thing that had the name renamed by its label, as §5.1), or its things added to the Smarto there; each thing added is called by the Smarto''s name and its label (@adeyemi-opay). 409 `changed` when it is not offered any more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  description: The suggestion's key, as listed
+      responses:
+        '201':
+          description: Grouped
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [saved]
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/saved/suggestions/dismiss:
+    post:
+      operationId: dismissMySavedSuggestion
+      tags:
+      - Saved
+      summary: Not now
+      description: 'Each pair of its things is remembered as let go: the same ones are not offered again; a suggestion with a new thing is.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  description: The suggestion's key, as listed
+      responses:
+        '204':
+          description: Let go
         default:
           $ref: '#/components/responses/Error'
   /v1/me/saved/{id}/parts:
@@ -44505,6 +44760,105 @@ paths:
                     $ref: '#/components/schemas/SavedObject'
                   check_problem:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/saved/suggestions:
+    get:
+      operationId: listSavedSuggestions
+      tags:
+      - Saved
+      summary: Saved things that look like one person's, offered for grouping
+      description: 'Smartos phase 4 (docs/spec/saved-smart-objects.md, "As built: phase 4"): the business''s saved things whose titles name the same person ("Adeyemi GTB", "Adeyemi"), offered to group under one Smarto, or to add to the Smarto there. Never grouped by themselves; one let go (Not now) is not offered again.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: saved.manage
+      responses:
+        '200':
+          description: The groupings offered now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedSuggestion'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/saved/suggestions/group:
+    post:
+      operationId: groupSavedSuggestion
+      tags:
+      - Saved
+      summary: Group what a suggestion offers
+      description: 'A new Smarto under its name (the thing that had the name renamed by its label, as §5.1), or its things added to the Smarto there; each thing added is called by the Smarto''s name and its label (@adeyemi-opay). 409 `changed` when it is not offered any more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: saved.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  description: The suggestion's key, as listed
+      responses:
+        '201':
+          description: Grouped
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [saved]
+                properties:
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/saved/suggestions/dismiss:
+    post:
+      operationId: dismissSavedSuggestion
+      tags:
+      - Saved
+      summary: Not now
+      description: 'Each pair of its things is remembered as let go: the same ones are not offered again; a suggestion with a new thing is.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: saved.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  description: The suggestion's key, as listed
+      responses:
+        '204':
+          description: Let go
         default:
           $ref: '#/components/responses/Error'
   /v1/saved/{id}/parts:
@@ -62086,6 +62440,72 @@ components:
         offers:
           type: boolean
           description: Offers from businesses they said yes to.
+    SavedSuggestThing:
+      type: object
+      additionalProperties: false
+      required: [id, name, title, kind, hint]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+        hint:
+          type: string
+          description: What a list shows, masked
+    SavedSuggestion:
+      type: object
+      additionalProperties: false
+      required: [key, name, title, things, words]
+      properties:
+        key:
+          type: string
+          description: Names it, to group or let go
+        name:
+          type: string
+          description: The Smarto's name (a new one's, or the one added to)
+        title:
+          type: string
+        into:
+          $ref: '#/components/schemas/SavedSuggestThing'
+        things:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedSuggestThing'
+        words:
+          type: string
+          description: '"Adeyemi GTB and Adeyemi look like the same person. Group them under @adeyemi?"'
+    AddToSavedOffer:
+      type: object
+      additionalProperties: false
+      required: [payment, into, smart, label, new_name, words, sub]
+      properties:
+        payment:
+          type: string
+          format: uuid
+        into:
+          $ref: '#/components/schemas/SavedSuggestThing'
+        smart:
+          type: boolean
+          description: It is a Smarto already, and gains the account; else the two are grouped under its name
+        label:
+          type: string
+          description: The account's label in it (its bank's short name)
+        new_name:
+          type: string
+          description: The account's own name once added (adeyemi-opay)
+        holder_name:
+          type: string
+          description: What the single saved thing is called once grouped (adeyemi-gtb)
+        words:
+          type: string
+          description: '"Add this account to @adeyemi?"'
+        sub:
+          type: string
     SavedObject:
       type: object
       additionalProperties: false

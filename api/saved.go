@@ -253,6 +253,11 @@ func (s *Server) savedRoutes(r chi.Router) {
 	r.With(s.need(PermSavedManage), s.tenantWide).Delete("/saved/{id}", s.savedHandler(false, s.removeSaved))
 	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/{id}/reveal", s.savedHandler(false, s.revealSaved))
 	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/group", s.savedHandler(false, s.groupSaved))
+	// Suggestions (Smartos phase 4, saved_suggest.go): offered to those who
+	// may group the business's saved things.
+	r.With(s.need(PermSavedManage)).Get("/saved/suggestions", s.savedHandler(false, s.listSavedSuggestions))
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/suggestions/group", s.savedHandler(false, s.groupSavedSuggestion))
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/suggestions/dismiss", s.savedHandler(false, s.dismissSavedSuggestion))
 	r.With(s.need(PermSavedManage), s.tenantWide).Put("/saved/{id}/parts", s.savedHandler(false, s.setParts))
 	r.With(s.need(PermSavedManage), s.tenantWide).Post("/saved/{id}/ungroup", s.savedHandler(false, s.ungroup))
 	r.With(s.need(PermSavedManage)).Get("/banks", s.listSavedBanks)
@@ -271,6 +276,9 @@ func (s *Server) personSavedRoutes(r chi.Router) {
 	r.Delete("/me/saved/{id}", s.savedHandler(true, s.removeSaved))
 	r.Post("/me/saved/{id}/reveal", s.savedHandler(true, s.revealSaved))
 	r.Post("/me/saved/group", s.savedHandler(true, s.groupSaved))
+	r.Get("/me/saved/suggestions", s.savedHandler(true, s.listSavedSuggestions))
+	r.Post("/me/saved/suggestions/group", s.savedHandler(true, s.groupSavedSuggestion))
+	r.Post("/me/saved/suggestions/dismiss", s.savedHandler(true, s.dismissSavedSuggestion))
 	r.Put("/me/saved/{id}/parts", s.savedHandler(true, s.setParts))
 	r.Post("/me/saved/{id}/ungroup", s.savedHandler(true, s.ungroup))
 	r.Get("/me/banks", s.listMyBanks)

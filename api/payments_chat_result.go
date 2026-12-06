@@ -261,10 +261,21 @@ func (s *Server) sendPayResultItem(ctx context.Context, it whatsapp.OutboxItem) 
 			}
 		}
 	}
+	// A new account whose name is a saved person's: "Add this account to
+	// @adeyemi?" with Yes and No (payments_add_to.go).
+	var buttons []whatsapp.Button
+	if it.Kind == outboxPayment && one.Status == "paid" {
+		if offer := s.addToForChat(ctx, it.Tenant, it.User, one.ID); offer != nil {
+			ask := tr(l, "wa.pay.result.add_to", "name", offer.Into.Name, "new_name", offer.NewName)
+			body = strings.TrimSpace(body + "\n\n" + ask)
+			buttons = addToButtons(l, one.ID)
+		}
+	}
 	// Outside WhatsApp's window the alert template carries the first line
 	// and the link.
 	m := whatsapp.AlertMessage(business, "payment", title, body, link, nil)
 	m.Text = strings.TrimRight(m.Text, "\n")
+	m.Buttons = buttons
 	m.Tenant = it.Tenant
 	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+business+"] ")

@@ -56,7 +56,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	`(GET|POST) /v1/me/payments|GET /v1/me/payments/(banks|balance)|POST /v1/me/payments/(name-check|read)|GET /v1/me/payments/[^/]+(/choices|/receipt|/receipt/pdf)?|` +
 	`POST /v1/me/payments/[^/]+/(confirm|fingerprint|fingerprint/confirm|cancel|again|change|share)|GET /v1/me/bills/billers(/[^/]+/products)?|POST /v1/me/bills/(validate|purchases)|` +
 	`(GET|POST) /v1/me/taskiem-chat|GET /v1/me/taskiem-chat/stream|POST /v1/me/taskiem-chat/menus/[^/]+/close|GET /v1/me/chat/actions(/[^/]+/choices)?|POST /v1/me/chat/actions/[^/]+/run|` +
-	`POST /v1/me/saved/group|PUT /v1/me/saved/[^/]+/parts|POST /v1/me/saved/[^/]+/ungroup|` +
+	`POST /v1/me/saved/group|PUT /v1/me/saved/[^/]+/parts|POST /v1/me/saved/[^/]+/ungroup|POST /v1/me/saved/suggestions/(group|dismiss)|(GET|POST) /v1/me/payments/[^/]+/add-to-saved|` +
 	`(GET|POST) /v1/me/fingerprint|POST /v1/me/fingerprint/code|DELETE /v1/me/fingerprint/[^/]+|` +
 
 	`GET /v1/me/storefront-orders|POST /v1/me/storefront-orders/confirm)$`)

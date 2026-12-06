@@ -870,6 +870,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
 		return err
 	}
+	// An account paid offered to a saved person: its buttons.
+	if done, err := s.waAddToReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
 	// A part chosen twice that is not the main one: offered as it, once
 	// the command is done.
 	defer func() {

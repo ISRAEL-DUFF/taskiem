@@ -133,6 +133,8 @@ func (s *Server) youPayRoutes(r chi.Router) {
 	r.Post("/me/payments/{id}/again", y(s.youPaysAgain(s.payAgain)))
 	r.Get("/me/payments/{id}/choices", y(s.paymentChoices))
 	r.Post("/me/payments/{id}/change", y(s.changePaymentPart))
+	r.Get("/me/payments/{id}/add-to-saved", y(s.getAddToSaved))
+	r.Post("/me/payments/{id}/add-to-saved", y(s.answerAddToSaved))
 	r.Get("/me/payments/{id}/receipt", y(s.getPaymentReceipt))
 	r.Get("/me/payments/{id}/receipt/pdf", y(s.getPaymentReceiptPDF))
 	r.Post("/me/payments/{id}/share", y(s.sharePaymentReceipt))

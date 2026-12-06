@@ -9965,6 +9965,26 @@
     "you.pays.share_back": {
       "text": "Ụlọ akụ zighachiri {amount} m kwụrụ site n'obere akpa Taskiem m: a kwụbeghị òkè a.",
       "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "Ka anyị tinye akaụntụ a na @{name}? Ọ ga-abụ @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "Etinyela ya: @{name} nwere akaụntụ a ugbu a, dị ka @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "Ọ dị mma. A gaghị ajụ ya ọzọ maka akaụntụ a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "A naghị enye nke ahụ ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
     }
   }
 }

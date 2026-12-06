@@ -367,6 +367,12 @@ ungroupSaved
 groupMySaved
 setPartsMySaved
 ungroupMySaved
+listSavedSuggestions
+groupSavedSuggestion
+dismissSavedSuggestion
+listMySavedSuggestions
+groupMySavedSuggestion
+dismissMySavedSuggestion
 saveOrderCustomer
 listMyBanks
 
@@ -382,6 +388,8 @@ cancelPayment
 # A payment to a Smarto: its accounts, and Change (saved-smart-objects §6.3)
 paymentChoices
 changePaymentPart
+getAddToSaved
+answerAddToSaved
 # Paying one person, finished (H7): the balance and Add money, the
 # receipt, Try again
 getPayBalance
@@ -584,6 +592,8 @@ youCancelPayment
 youPayAgain
 youPaymentChoices
 youChangePaymentPart
+getYouAddToSaved
+answerYouAddToSaved
 youPaymentReceipt
 youPaymentReceiptPDF
 youSharePaymentReceipt

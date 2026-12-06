@@ -11673,6 +11673,26 @@
       "text": "The {amount} I paid from my Taskiem wallet was sent back by the bank: this share is not paid yet.",
       "reviewed": true,
       "context": "On You, the line said in a people chat or group, from the person, when the bank sent back a share they paid from their wallet: the amount"
+    },
+    "wa.pay.result.add_to": {
+      "text": "Add this account to @{name}? It would be @{new_name}.",
+      "reviewed": true,
+      "context": "After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "Added: @{name} holds this account now, as @{new_name}.",
+      "reviewed": true,
+      "context": "The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "All right. It won't be offered again for this account.",
+      "reviewed": true,
+      "context": "The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "That is not offered any more.",
+      "reviewed": true,
+      "context": "The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
     }
   }
 }

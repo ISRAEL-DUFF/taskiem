@@ -1728,6 +1728,40 @@ class TaskiemApi {
     await _t.send('POST', '/v1/me/saved/${Uri.encodeComponent(id)}/ungroup', body: body.toJson());
   }
 
+  /// Saved things that look like one person's, offered for grouping (`GET /v1/saved/suggestions`)
+  Future<ListSavedSuggestionsResponse> listSavedSuggestions() async {
+    final j = await _t.send('GET', '/v1/saved/suggestions');
+    return ListSavedSuggestionsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Group what a suggestion offers (`POST /v1/saved/suggestions/group`)
+  Future<GroupSavedSuggestionResponse> groupSavedSuggestion({required GroupSavedSuggestionRequest body}) async {
+    final j = await _t.send('POST', '/v1/saved/suggestions/group', body: body.toJson());
+    return GroupSavedSuggestionResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Not now (`POST /v1/saved/suggestions/dismiss`)
+  Future<void> dismissSavedSuggestion({required DismissSavedSuggestionRequest body}) async {
+    await _t.send('POST', '/v1/saved/suggestions/dismiss', body: body.toJson());
+  }
+
+  /// Saved things that look like one person's, offered for grouping (`GET /v1/me/saved/suggestions`)
+  Future<ListMySavedSuggestionsResponse> listMySavedSuggestions() async {
+    final j = await _t.send('GET', '/v1/me/saved/suggestions');
+    return ListMySavedSuggestionsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Group what a suggestion offers (`POST /v1/me/saved/suggestions/group`)
+  Future<GroupMySavedSuggestionResponse> groupMySavedSuggestion({required GroupMySavedSuggestionRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/saved/suggestions/group', body: body.toJson());
+    return GroupMySavedSuggestionResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Not now (`POST /v1/me/saved/suggestions/dismiss`)
+  Future<void> dismissMySavedSuggestion({required DismissMySavedSuggestionRequest body}) async {
+    await _t.send('POST', '/v1/me/saved/suggestions/dismiss', body: body.toJson());
+  }
+
   /// Save an order's customer as a saved person (`POST /v1/storefront/orders/{reference}/save-customer`)
   Future<SaveOrderCustomerResponse> saveOrderCustomer({required SaveOrderCustomerRequest body, required String reference}) async {
     final j = await _t.send('POST', '/v1/storefront/orders/${Uri.encodeComponent(reference)}/save-customer', body: body.toJson());
@@ -1798,6 +1832,18 @@ class TaskiemApi {
   Future<ChangePaymentPartResponse> changePaymentPart({required ChangePaymentPartRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/payments/${Uri.encodeComponent(id)}/change', body: body.toJson());
     return ChangePaymentPartResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// "Add this account to @adeyemi?" after paying a new account (`GET /v1/payments/{id}/add-to-saved`)
+  Future<GetAddToSavedResponse> getAddToSaved({required String id}) async {
+    final j = await _t.send('GET', '/v1/payments/${Uri.encodeComponent(id)}/add-to-saved');
+    return GetAddToSavedResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Answer the offer (`POST /v1/payments/{id}/add-to-saved`)
+  Future<AnswerAddToSavedResponse?> answerAddToSaved({required AnswerAddToSavedRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/payments/${Uri.encodeComponent(id)}/add-to-saved', body: body.toJson());
+    return j == null ? null : AnswerAddToSavedResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// What people are paid from (`GET /v1/payments/balance`)
@@ -2709,6 +2755,18 @@ class TaskiemApi {
   Future<YouChangePaymentPartResponse> youChangePaymentPart({required YouChangePaymentPartRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/change', body: body.toJson());
     return YouChangePaymentPartResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// "Add this account to @adeyemi?" after paying a new account (`GET /v1/me/payments/{id}/add-to-saved`)
+  Future<GetYouAddToSavedResponse> getYouAddToSaved({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/payments/${Uri.encodeComponent(id)}/add-to-saved');
+    return GetYouAddToSavedResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Answer the offer (`POST /v1/me/payments/{id}/add-to-saved`)
+  Future<AnswerYouAddToSavedResponse?> answerYouAddToSaved({required AnswerYouAddToSavedRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/payments/${Uri.encodeComponent(id)}/add-to-saved', body: body.toJson());
+    return j == null ? null : AnswerYouAddToSavedResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// A paid payment's receipt (`GET /v1/me/payments/{id}/receipt`)
@@ -16405,6 +16463,182 @@ class UngroupMySavedRequest {
       };
 }
 
+class ListSavedSuggestionsResponse {
+  const ListSavedSuggestionsResponse({required this.suggestions});
+
+  final List<SavedSuggestion> suggestions;
+
+  factory ListSavedSuggestionsResponse.fromJson(Map<String, dynamic> j) => ListSavedSuggestionsResponse(
+        suggestions: (j['suggestions'] as List).map((e) => SavedSuggestion.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'suggestions': suggestions.map((e) => e.toJson()).toList(),
+      };
+}
+
+class SavedSuggestion {
+  const SavedSuggestion({this.into, required this.key, required this.name, required this.things, required this.title, required this.words});
+
+  final SavedSuggestThing? into;
+  /// Names it, to group or let go
+  final String key;
+  /// The Smarto's name (a new one's, or the one added to)
+  final String name;
+  final List<SavedSuggestThing> things;
+  final String title;
+  /// "Adeyemi GTB and Adeyemi look like the same person. Group them under
+  /// @adeyemi?"
+  final String words;
+
+  factory SavedSuggestion.fromJson(Map<String, dynamic> j) => SavedSuggestion(
+        into: j['into'] == null ? null : SavedSuggestThing.fromJson(j['into'] as Map<String, dynamic>),
+        key: j['key'] as String,
+        name: j['name'] as String,
+        things: (j['things'] as List).map((e) => SavedSuggestThing.fromJson(e as Map<String, dynamic>)).toList(),
+        title: j['title'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'into': ?into?.toJson(),
+        'key': key,
+        'name': name,
+        'things': things.map((e) => e.toJson()).toList(),
+        'title': title,
+        'words': words,
+      };
+}
+
+class SavedSuggestThing {
+  const SavedSuggestThing({required this.hint, required this.id, required this.kind, required this.name, required this.title});
+
+  /// What a list shows, masked
+  final String hint;
+  final String id;
+  final String kind;
+  final String name;
+  final String title;
+
+  factory SavedSuggestThing.fromJson(Map<String, dynamic> j) => SavedSuggestThing(
+        hint: j['hint'] as String,
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        name: j['name'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'hint': hint,
+        'id': id,
+        'kind': kind,
+        'name': name,
+        'title': title,
+      };
+}
+
+class GroupSavedSuggestionRequest {
+  const GroupSavedSuggestionRequest({required this.key});
+
+  /// The suggestion's key, as listed
+  final String key;
+
+  factory GroupSavedSuggestionRequest.fromJson(Map<String, dynamic> j) => GroupSavedSuggestionRequest(
+        key: j['key'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+      };
+}
+
+class GroupSavedSuggestionResponse {
+  const GroupSavedSuggestionResponse({required this.saved});
+
+  final SavedObject saved;
+
+  factory GroupSavedSuggestionResponse.fromJson(Map<String, dynamic> j) => GroupSavedSuggestionResponse(
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'saved': saved.toJson(),
+      };
+}
+
+class DismissSavedSuggestionRequest {
+  const DismissSavedSuggestionRequest({required this.key});
+
+  /// The suggestion's key, as listed
+  final String key;
+
+  factory DismissSavedSuggestionRequest.fromJson(Map<String, dynamic> j) => DismissSavedSuggestionRequest(
+        key: j['key'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+      };
+}
+
+class ListMySavedSuggestionsResponse {
+  const ListMySavedSuggestionsResponse({required this.suggestions});
+
+  final List<SavedSuggestion> suggestions;
+
+  factory ListMySavedSuggestionsResponse.fromJson(Map<String, dynamic> j) => ListMySavedSuggestionsResponse(
+        suggestions: (j['suggestions'] as List).map((e) => SavedSuggestion.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'suggestions': suggestions.map((e) => e.toJson()).toList(),
+      };
+}
+
+class GroupMySavedSuggestionRequest {
+  const GroupMySavedSuggestionRequest({required this.key});
+
+  /// The suggestion's key, as listed
+  final String key;
+
+  factory GroupMySavedSuggestionRequest.fromJson(Map<String, dynamic> j) => GroupMySavedSuggestionRequest(
+        key: j['key'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+      };
+}
+
+class GroupMySavedSuggestionResponse {
+  const GroupMySavedSuggestionResponse({required this.saved});
+
+  final SavedObject saved;
+
+  factory GroupMySavedSuggestionResponse.fromJson(Map<String, dynamic> j) => GroupMySavedSuggestionResponse(
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'saved': saved.toJson(),
+      };
+}
+
+class DismissMySavedSuggestionRequest {
+  const DismissMySavedSuggestionRequest({required this.key});
+
+  /// The suggestion's key, as listed
+  final String key;
+
+  factory DismissMySavedSuggestionRequest.fromJson(Map<String, dynamic> j) => DismissMySavedSuggestionRequest(
+        key: j['key'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+      };
+}
+
 class SaveOrderCustomerRequest {
   const SaveOrderCustomerRequest({this.name});
 
@@ -17244,6 +17478,92 @@ class ChangePaymentPartResponse {
   Map<String, dynamic> toJson() => {
         'card_text': ?cardText,
         'payment': payment.toJson(),
+      };
+}
+
+class GetAddToSavedResponse {
+  const GetAddToSavedResponse({this.offer});
+
+  final AddToSavedOffer? offer;
+
+  factory GetAddToSavedResponse.fromJson(Map<String, dynamic> j) => GetAddToSavedResponse(
+        offer: j['offer'] == null ? null : AddToSavedOffer.fromJson(j['offer'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'offer': ?offer?.toJson(),
+      };
+}
+
+class AddToSavedOffer {
+  const AddToSavedOffer({this.holderName, required this.into, required this.label, required this.newName, required this.payment, required this.smart, required this.sub, required this.words});
+
+  /// What the single saved thing is called once grouped (adeyemi-gtb)
+  final String? holderName;
+  final SavedSuggestThing into;
+  /// The account's label in it (its bank's short name)
+  final String label;
+  /// The account's own name once added (adeyemi-opay)
+  final String newName;
+  final String payment;
+  /// It is a Smarto already, and gains the account; else the two are grouped
+  /// under its name
+  final bool smart;
+  final String sub;
+  /// "Add this account to @adeyemi?"
+  final String words;
+
+  factory AddToSavedOffer.fromJson(Map<String, dynamic> j) => AddToSavedOffer(
+        holderName: j['holder_name'] == null ? null : j['holder_name'] as String,
+        into: SavedSuggestThing.fromJson(j['into'] as Map<String, dynamic>),
+        label: j['label'] as String,
+        newName: j['new_name'] as String,
+        payment: j['payment'] as String,
+        smart: j['smart'] as bool,
+        sub: j['sub'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'holder_name': ?holderName,
+        'into': into.toJson(),
+        'label': label,
+        'new_name': newName,
+        'payment': payment,
+        'smart': smart,
+        'sub': sub,
+        'words': words,
+      };
+}
+
+class AnswerAddToSavedRequest {
+  const AnswerAddToSavedRequest({required this.answer});
+
+  final String answer;
+
+  factory AnswerAddToSavedRequest.fromJson(Map<String, dynamic> j) => AnswerAddToSavedRequest(
+        answer: j['answer'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'answer': answer,
+      };
+}
+
+class AnswerAddToSavedResponse {
+  const AnswerAddToSavedResponse({required this.added, required this.saved});
+
+  final SavedObject added;
+  final SavedObject saved;
+
+  factory AnswerAddToSavedResponse.fromJson(Map<String, dynamic> j) => AnswerAddToSavedResponse(
+        added: SavedObject.fromJson(j['added'] as Map<String, dynamic>),
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added.toJson(),
+        'saved': saved.toJson(),
       };
 }
 
@@ -26227,6 +26547,51 @@ class YouChangePaymentPartResponse {
   Map<String, dynamic> toJson() => {
         'card_text': ?cardText,
         'payment': payment.toJson(),
+      };
+}
+
+class GetYouAddToSavedResponse {
+  const GetYouAddToSavedResponse({this.offer});
+
+  final AddToSavedOffer? offer;
+
+  factory GetYouAddToSavedResponse.fromJson(Map<String, dynamic> j) => GetYouAddToSavedResponse(
+        offer: j['offer'] == null ? null : AddToSavedOffer.fromJson(j['offer'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'offer': ?offer?.toJson(),
+      };
+}
+
+class AnswerYouAddToSavedRequest {
+  const AnswerYouAddToSavedRequest({required this.answer});
+
+  final String answer;
+
+  factory AnswerYouAddToSavedRequest.fromJson(Map<String, dynamic> j) => AnswerYouAddToSavedRequest(
+        answer: j['answer'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'answer': answer,
+      };
+}
+
+class AnswerYouAddToSavedResponse {
+  const AnswerYouAddToSavedResponse({required this.added, required this.saved});
+
+  final SavedObject added;
+  final SavedObject saved;
+
+  factory AnswerYouAddToSavedResponse.fromJson(Map<String, dynamic> j) => AnswerYouAddToSavedResponse(
+        added: SavedObject.fromJson(j['added'] as Map<String, dynamic>),
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added.toJson(),
+        'saved': saved.toJson(),
       };
 }
 

@@ -9967,6 +9967,22 @@
     "you.pays.share_back": {
       "text": "Báńkì dá {amount} tí mo san láti inú àpamọ́wọ́ Taskiem mi padà: a kò tíì san ìpín yìí.",
       "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "Ṣé kí a fi àkáǹtì yìí kún @{name}? Yóò jẹ́ @{new_name}.",
+      "reviewed": false
+    },
+    "wa.pay.add_to.done": {
+      "text": "A ti fi kún un: @{name} ní àkáǹtì yìí báyìí, gẹ́gẹ́ bí @{new_name}.",
+      "reviewed": false
+    },
+    "wa.pay.add_to.no": {
+      "text": "Ó dáa. A kò ní béèrè rẹ̀ mọ́ fún àkáǹtì yìí.",
+      "reviewed": false
+    },
+    "wa.pay.add_to.gone": {
+      "text": "A kò fi ìyẹn lọ̀ mọ́.",
+      "reviewed": false
     }
   }
 }

@@ -10243,6 +10243,26 @@
     "you.pays.share_back": {
       "text": "The {amount} wey I pay from my Taskiem wallet, bank don send am back: this share never pay yet.",
       "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "Make we add dis account to @{name}? E go be @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "We don add am: @{name} don hold dis account now, as @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "No wahala. We no go ask am again for dis account.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "We no dey offer that one again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
     }
   }
 }

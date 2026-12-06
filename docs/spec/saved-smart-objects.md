@@ -1,6 +1,6 @@
 # Smartos: one name for everything you keep about someone
 
-Status: **plan, settled** (4 December 2026; §15). Settled with the founder: a new kind that only **refers to** other saved things (option A), and **only things of the same owner** grouped together.
+Status: **plan, settled** (4 December 2026; §15). Phase 4 (suggestions) built 6 December 2026: [As built: phase 4](#as-built-phase-4-suggestions-6-december-2026). Settled with the founder: a new kind that only **refers to** other saved things (option A), and **only things of the same owner** grouped together.
 
 Builds on: [saved objects](saved-objects.md) (the kinds, owners, names, sealing and the picker), [paying people from the chat](chat-pay-people.md) (a saved account paid, its checks), [understanding messages](understanding.md) (the chat's engine reading `@name`), [Taskiem for everyone](taskiem-for-everyone.md) (You, a person's own things).
 
@@ -291,3 +291,45 @@ The founder answered each question:
 | 6 | Workflows and several parts (§6.7) | **The main one at each run**; a run with none stops and tells the owner |
 | 7 | One detail from two parts (§6.2) | **Both offered**, labelled, by the usual order |
 | 8 | Ungrouping (§7) | **Parts stay**; the one left is offered the plain name back |
+
+## As built: phase 4, suggestions (6 December 2026)
+
+Suggestions are offers, never done by themselves. Migration `01030_saved_suggestions.sql` (`saved_dismissals`, its policies as `saved_parts`').
+
+### Which things are one person's (`engine/saved/suggest.go`)
+
+- **Whose a thing is** is its title's leading name words, folded (`lang.Fold`: lower case, tone marks gone, "Ádéyẹmí" is "adeyemi"), up to three, before the first word that says *what* rather than *whose*: a bank's name as people write it (understanding's bank directory and the short names, "GTB", "first bank"), a network (MTN, Airtel, Glo, 9mobile), a place word (home, office, shop…), a kind's word (account, phone, line, wallet, main…), or a number. "Adeyemi GTB", "Adeyemi", "adeyemi-opay" and "Mr Adeyemi MTN line" are all *adeyemi*; "Mum home" and "Mum" are *mum*. Fillers say nothing ("my", "the", "Mr", "Alhaji", "'s"). A title that says what first ("GTB Adeyemi") is read past it; a bank's name that is an everyday word ("Unity", "Sterling") is a name at the start. A title that starts with a place word ("Office (Lekki)") names a place, not a person, and is never grouped. A title naming nobody ("Home", "GTB 2") falls back to the thing's name; else it is left out.
+- **The same person** is the same words. One word ("Adeyemi") joins a longer one that starts with it ("Adeyemi Bello GTB") only when **no other** longer one does: with "Adeyemi Bello" and "Adeyemi Okafor" both saved, "Adeyemi" alone is nobody's for sure, and nothing is offered for it. "Adeyemi Bello" and "Adeyemi Okafor" are never one person (decided here: a shared first name is not enough unless the rest of the name agrees).
+- **What is offered:** among one owner's things (a business's, or a person's Mine: never across), a group holding **one Smarto** offers to add the rest to it; **two Smartos**, nothing (Smartos are not merged); **none**, two or more things are offered to group under a new one. Things already in a Smarto, and kinds a Smarto does not hold by a suggestion (a made-up kind), are never offered. The limits hold: what would go over 5 of a kind or 20 parts is left out of the offer.
+- **The name:** a new Smarto takes the shortest words' name (*adeyemi*), else all of them (*adeyemi-bello*), when free or one of the things' own; taken by something else, nothing is offered. Its title is the thing's that had the name, else those words as written.
+
+### On the Saved page (web and app)
+
+A quiet row above the list for each offer, in the server's words: "Adeyemi GTB and Adeyemi look like the same person. Group them under @adeyemi?" (two titles alike are said by @name), or "Adeyemi Opay looks like Adeyemi's. Add it to @adeyemi?", with **Group** (**Add** into a Smarto) and **Not now**. Only those who may manage the business's saved things see the business's; Mine on You.
+
+- **Group** does it as grouping on a taken name does (§5.1, settled 4): the one that had the name is renamed by its label first; each thing added is called by the Smarto's name and its label (`@adeyemi-access`), unless its name starts with the Smarto's already; labels as §5.4, two alike numbered. The Smarto counts as one saved thing (the owner's limit asked). An offer that changed since it was shown (grouped, renamed, removed) is answered 409 `changed`, "It changed while you were on it: look again."
+- **Not now** remembers each pair of the offer (`saved_dismissals`, `what = 'group'`, `a < b`): the same ones are not offered again; an offer with a new thing is (decided here: the new pair is news).
+
+### "Add this account to @adeyemi?" after paying (`api/payments_add_to.go`)
+
+- **When:** a payment to an account typed or read (not saved; no rider, staff member or owner's own account; a transfer, not a bill) that has gone (sending or paid), for the payer's own owner: the person's Mine on You; the business's for one who manages its saved things (`saved.manage`), else nothing.
+- **Matched by name:** every person word of a saved thing or Smarto is among the bank's name for the account ("BELLO ADEYEMI" for *adeyemi*, any order), or the name it was paid by. One Smarto that fits is taken; else the one thing that fits; two that fit as well are not guessed between (the Saved page offers to group them first). Never for an account saved already (under any name, its number compared), a Smarto with 5 accounts or 20 parts, or one the payer said No to for that account.
+- **Shown** on the payment's card after paying (the Pay sheet's Sent, the chat's diary line, the payment's page), as a quiet row: "Add this account to @adeyemi?", "As @adeyemi-access, beside Adeyemi's other things." (into a Smarto) or "Both go under @musa: this account as @musa-access, the one saved now as @musa-9mobile." (a single thing), with **Add it** and **No**. On the Pay sheet, a beneficiary name already taken by that person no longer fails: the offer shows instead.
+- **Yes** saves the account (its number from the payment, sealed again for the owner; a business's checked with its bank as any saved account) titled by the bank's name for it, and groups it exactly as `POST …/saved/group` does: a Smarto gains it labelled by its bank; a single thing and it become a Smarto under its name. **No** is remembered for that thing and that account (`what = 'add_account'`, the bank's code and the last four digits). Nothing is shown that the payment did not show: the account is masked as on its card.
+- **In the chat apps:** "Paid … Received by the bank." gains "Add this account to @adeyemi? It would be @adeyemi-access." with Yes and No (`addto:yes:<payment>`); Yes answers "Added: @adeyemi holds this account now, as @adeyemi-access.", No "All right. It won't be offered again for this account.", and a second answer "That is not offered any more." (`wa.pay.result.add_to`, `wa.pay.add_to.*`, drafts in Pidgin, Hausa, Igbo and Yoruba, not reviewed). On You, the Taskiem chat's diary line carries it.
+
+### Routes
+
+| Route | What |
+| --- | --- |
+| `GET /v1/saved/suggestions`, `/v1/me/saved/suggestions` | `{suggestions: [{key, name, title, into?, things: [{id, name, title, kind, hint}], words}]}` (the business's: `saved.manage`) |
+| `POST …/saved/suggestions/group {key}` | 201 `{saved}`: the Smarto with its parts; 409 `changed` |
+| `POST …/saved/suggestions/dismiss {key}` | 204, Not now |
+| `GET /v1/payments/{id}/add-to-saved`, `/v1/me/payments/{id}/add-to-saved` | `{offer: {payment, into, smart, label, new_name, holder_name?, words, sub}}`, `{}` for none |
+| `POST …/payments/{id}/add-to-saved {answer: yes \| no}` | yes 201 `{saved, added}`; no 204; 409 `changed` |
+
+The `/v1/me/` ones are on the personal allow-list. **Audit:** each grouping's renames (`saved.changed` with `was`) and the Smarto (`saved.changed`, `from: suggestion`, the names added); a business's Not now (`saved.suggestion_dismissed`), its No (`saved.add_account_declined`) and an account added from a payment (`saved.added_from_payment`, the payment); Mine in the person's own log as before.
+
+### Tests
+
+`engine/saved/suggest_test.go` (whose words, the offers, a shared first name, into a Smarto, two Smartos, limits, a name taken); `api/saved_suggest_test.go`: `TestSavedSuggestions` (found and not found, Mine kept apart, Not now remembered, Group renaming by labels and the old name still paying, into a Smarto, a stale offer, the audit, a viewer refused), `TestSavedSuggestionsMineAndLimits`, `TestAddPaidAccountToSmarto` (prepared, saved already, matched by the bank's name, a payer without `saved.manage`, Yes with its label, No remembered for the account, nobody's name, the chat's Yes and a second answer), `TestAddPaidAccountOnYou`. Web and app: the Saved page's row and the payment's offer, unit, accessibility and goldens.
