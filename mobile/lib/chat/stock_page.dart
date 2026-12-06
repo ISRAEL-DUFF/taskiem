@@ -1118,12 +1118,12 @@ class _SaleFormState extends State<_SaleForm> {
         if (widget.entry == null) ...[
           Semantics(
             container: true,
-            label: 'How it was paid',
+            label: 'Paid by',
             explicitChildNodes: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('How it was paid', style: tkText(size: 12.5, weight: 500, color: t.text)),
+                Text('Paid by', style: tkText(size: 12.5, weight: 500, color: t.text)),
                 const SizedBox(height: 6),
                 for (final h in const [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'Terminal')])
                   TkChoiceRow(

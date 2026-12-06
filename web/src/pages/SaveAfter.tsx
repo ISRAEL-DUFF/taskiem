@@ -154,7 +154,7 @@ export function SaveAfter({
             <p className="hint" role="status">
               {asking === "needed" ? "Give it a name to call it up by" : `${name ? `@${name} is taken` : "That name is taken"}: choose another.`}
             </p>
-            <Field label="Name to call it up by" hint='Letters and numbers, with "-" between words'>
+            <Field label="Short name" hint='Letters and numbers, with "-" between words'>
               <input
                 value={typed}
                 maxLength={33}

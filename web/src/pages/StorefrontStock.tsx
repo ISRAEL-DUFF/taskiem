@@ -692,7 +692,7 @@ function SaleModal({
         {!entry && (
           <>
             <fieldset className="sf-choices">
-              <legend>How it was paid</legend>
+              <legend>Paid by</legend>
               {(Object.keys(PAID_HOW) as PaidHow[]).map((h) => (
                 <label key={h} className="sf-radio">
                   <input

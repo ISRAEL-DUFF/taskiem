@@ -782,7 +782,7 @@ void main() {
     expect(find.text('Another name'), findsOneWidget);
     expect(find.text('@ngozi is taken'), findsOneWidget);
     expect(find.text('@ngozi'), findsOneWidget, reason: 'the field, filled in to change');
-    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Name to call it up by')), matching: find.byType(EditableText));
+    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Short name')), matching: find.byType(EditableText));
     await t.enterText(field, '@ngozi eze');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save').last);
@@ -818,7 +818,7 @@ void main() {
     expect(find.text('Give it a name to call\u00A0it\u00A0up\u00A0by'), findsOneWidget);
     expect(find.text('Another name'), findsNothing);
     expect(find.textContaining('is taken'), findsNothing);
-    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Name to call it up by')), matching: find.byType(EditableText));
+    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Short name')), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(field).controller.text, '');
     await t.enterText(field, 'ngozi lekki');
     await t.pump();

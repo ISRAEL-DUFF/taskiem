@@ -129,8 +129,10 @@ theme has.
   cleanup has renamed ([renames](../docs/spec/mobile-cleanup-renames.md))
   in their old form.
 - Underlined links: `TkLink(bold: true)`.
-- `TkLoadMore`'s auto-loading where the tests tap "Show more" themselves:
-  a `TkSmallButton` the person taps.
+- A Show more button under Transactions or a chats list: `TkLoadMore(quiet:
+  true)` loads as the list is scrolled (P8). Elsewhere, `TkLoadMore`'s
+  auto-loading only where no test taps "Show more" itself; otherwise a
+  `TkSmallButton` the person taps.
 - Material widgets (`ElevatedButton`, `ListTile`, `AlertDialog`…): the app
   does not use Material's look.
 

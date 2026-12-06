@@ -1,6 +1,6 @@
 # Build plan: the phone app, cleaned up (fewer words, then the money screens)
 
-Status: **building**, decisions answered (5 December 2026). W0, W1 and W2 (with P1–P4 and P6) are built, and P5, P7 and P9. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
+Status: **building**, decisions answered (5 December 2026). W0, W1 and W2 (with P1–P4 and P6) are built, and W3, W4 and every P task. Written from a review of every screen in `mobile/test/looks/` (418 pictures, light and dark), comparing the app with WhatsApp (the chat side) and OPay (the money side).
 
 ## 1. What the review found
 
@@ -116,15 +116,21 @@ For each screen: cut paragraphs to the rules, move explanations to About / Learn
 
 **As built:** the screens above cut to the rules: labels of one to three words, row lines near six, notes a short title and one line. The long About text of Wallet, Transactions, Spending and Assets, the PIN step's paragraph, and the privacy paragraphs of chats, groups and contacts moved to Learn more pages; person info and group info show them as one Privacy row. "Leak" is "issue" on the Money page, phone and web. The code words are one set everywhere: Send code, Resend code, Email a link, Use SMS instead. Today's To do row puts the step first and the amount on the line under it. With W2 came P1, P2, P3, P4 and P6 (below). Today's chart key was shortened afterwards ("Usual Thursday"; "the last 4 weeks" is in what a screen reader hears). Left for later: the web's sign-in words ("Send by SMS instead"), which wait for the web's own pass.
 
-### W3: business screens
+### W3: business screens — built 6 December 2026
 
 Invoices (36), invoice match (27), storefront orders, customer, bookings, trade orders, purchases, stock, riders, basket, things, price lists, chat link page, team, payroll and payroll run, sizes forms. The same cuts as W2, file by file, highest count first, until every file of W3 in §7 is at none over the limits, or each that is left has its reason written beside it.
 
-### W4: settings and the school
+**As built:** every W3 file cut to the rules on the phone, and the web's shared labels with it (D2); long descriptions to Learn more (Payroll, Bookings, Payments, How offers work, How matching works, How supplies work, How riders are paid and others). Four strings are left over, each with its reason: a database command (`app/store.dart`), "Issue one with {provider} ({connection})", which must name both, and "Stock item for {item}", which only a screen reader hears. The web's long explanations on its wide pages were left (the rules were written for the phone).
+
+### W4: settings and the school — built 6 December 2026
 
 Settings more (19, the Slack 260 and AI 213 paragraphs), You › account, privacy, fingerprint, PIN settings, saved accounts, group info; the school's results pages, results check (248), results setup and sheets (208), school setup. Help text moves to Learn more pages.
 
 Last: `TkListRow`'s line is one line by default (`subLines: 1`, moved here from W0), and every picture in `test/looks/` is looked at again.
+
+**As built:** every W4 file cut to the rules, phone and web; the Slack, Telegram and AI photo paragraphs behind Learn more; capitals labels in sentence case. One left on purpose: "Classes, terms and fees", the name of a page many lines point to. The names W3 and W4 both used now match: "Short name", "Paid by".
+
+**Not done: `TkListRow`'s one-line default.** Tried on 6 December 2026: with `subLines: 1`, 50 lines on 32 screens were cut with "…", nearly all of them facts (a class's subjects still waiting, a teacher's average and pass count, a term's dates and fees, an order's items and day, staff hours) and six of them money figures (a rider's rate, a stock item's cost, a statement's paid amount). Cutting them breaks "never cut a figure" and "nothing a page shows left out", so the default stays at two lines. What is left is row by row: each of those rows made to fit one line in fewer words, then the default changed. `looks()` lists every line cut when run with `--dart-define=CUT_LOG=<file>`.
 
 ### P: the screens that fall short of OPay and WhatsApp (after W2, beside W3)
 
@@ -137,7 +143,7 @@ Last: `TkListRow`'s line is one line by default (`subLines: 1`, moved here from 
 | P5 | **Person info, as WhatsApp's:** a row of round actions under the name (Message, **Pay**, Search), then Media, links and docs, Mute, then Block and Report; the privacy paragraph → Learn more | Pay opens the existing Send money page for that person **Done (6 December 2026):** round actions under the name (`TkRoundAction`, shared with a business’s contact info): Message, Pay (only for those who may pay), Search; then Media and docs (the group’s parts, now for any chat; the server’s `GET /v1/me/people/{id}/messages?media=1`), Mute, the name, Privacy, Block and Report. Pay opens Send money filled in with the newest account number the person sent, read as the chat’s Pay chip reads it, or empty when there is none: a person has no Taskiem account to pay directly. |
 | P6 | **Wallet actions:** Send never looks disabled. If it can't be used yet, tapping it says why in one line, or it is hidden | **Done (W2):** Send is always tappable; without the right to pay it says "Ask an owner to let you send money." |
 | P7 | **Money page, shorter:** Today's figure, In/Out, Recent, and a Go to list; the hour chart, sources bar and spending legend move to their own pages (Spending, Sources) | Follows "Simple pages": one figure on top **Done (6 December 2026), phone only:** Money is the net, In and out, Needs attention, Recent and a Go to list. Go to opens In and out (the bars and the period’s fees, invoices paid, issues found, collected on behalf), Sources (the split and By channel) and Spending (a row with the total and the label spent on most, opening the Spending page). Riders and Labels stay. The web’s Money page is wide enough to keep them all. |
-| P8 | **Lists load as you scroll** (Transactions, chats) instead of a Show more button, with the tests moved to scroll (`TkLoadMore`'s auto-loading; `mobile/CLAUDE.md` changes) | |
+| P8 | **Lists load as you scroll** (Transactions, chats) instead of a Show more button, with the tests moved to scroll (`TkLoadMore`'s auto-loading; `mobile/CLAUDE.md` changes) | **Done (6 December 2026):** `TkLoadMore(quiet: true)` loads the next page as the list nears its end (no button; "Loading…" only while it loads; a screen reader still has the action), on Transactions and the paged chat lists (archived, groups, people, You’s archived). The main Chats list has no pages; people search keeps its button (results, not chats). |
 | P9 | **No text under 12 px** (Ledger, legends, chart labels); `sizes_test` checks it | **Done (6 December 2026):** every style under 12 px raised to 12 (64 in 41 files: chart axes and keys, chat times, badges, the small capitals labels). The check is in `looks()` (`test/looks.dart`), so every picture fails if words are drawn under 12 px; a face’s one or two initials and icon fonts are marks, not words, and are left out. |
 
 ## 5. Decisions (answered by the founder, 5 December 2026)
@@ -167,7 +173,7 @@ Done when:
 
 ## 7. The strings over the limits, by file (5 December 2026)
 
-From `words_limits_test` (`--dart-define=WORDS_CSV=…` gives each string). After W2 (6 December 2026) the totals are long 56, note line 19, note title 11, row line 49, label 283 (from 65, 26, 18, 66, 397), and the test's ceilings were lowered to them. Of W2's files, 37 strings are left over: mostly four-word labels that read better whole ("Use fingerprint next time", "Who has your number"), and the long paragraphs that are now the Learn more pages themselves. `you_fingerprint.dart` (11) moves to W4 with the other You settings. The phase is where the file is cleaned: W2 the screens seen most, W3 business screens, W4 settings and the school. A file moves between phases if it fits better with the screens beside it.
+From `words_limits_test` (`--dart-define=WORDS_CSV=…` gives each string). After W2 (6 December 2026) the totals are long 56, note line 19, note title 11, row line 49, label 283 (from 65, 26, 18, 66, 397), and the test's ceilings were lowered to them. Of W2's files, 37 strings are left over: mostly four-word labels that read better whole ("Use fingerprint next time", "Who has your number"), and the long paragraphs that are now the Learn more pages themselves. `you_fingerprint.dart` (11) moves to W4 with the other You settings. After W3 and W4 the whole app has 23 strings over (long 6, note line 1, label 16; from 572 at W0), and the test's ceilings are those numbers. The long ones are the Learn more pages' own paragraphs and a database command; the labels are mostly four words that read better whole. The phase is where the file is cleaned: W2 the screens seen most, W3 business screens, W4 settings and the school. A file moves between phases if it fits better with the screens beside it.
 
 | File | Phase | Total | Long | Note line | Note title | Row line | Label |
 | --- | --- | --- | --- | --- | --- | --- | --- |

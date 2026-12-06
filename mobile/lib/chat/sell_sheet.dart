@@ -207,7 +207,7 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
                 // `.tk-hows`: three side by side, the one chosen in pine.
                 Semantics(
                   container: true,
-                  label: 'How it was paid',
+                  label: 'Paid by',
                   explicitChildNodes: true,
                   child: Row(
                     children: [

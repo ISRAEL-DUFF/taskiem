@@ -877,7 +877,7 @@ void main() {
     await settle(t);
     await t.pumpAndSettle();
     expect(find.text('@shop-4 is taken'), findsOneWidget);
-    await t.enterText(field('Name to call it up by'), '@ikota-shop');
+    await t.enterText(field('Short name'), '@ikota-shop');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save').last);
     await settle(t);
@@ -961,8 +961,8 @@ void main() {
     await settle(t);
     await t.pumpAndSettle();
     expect(find.text('Give it a name to call\u00A0it\u00A0up\u00A0by'), findsOneWidget);
-    expect((t.widget<EditableText>(field('Name to call it up by'))).controller.text, '');
-    await t.enterText(field('Name to call it up by'), '@ikota-shop');
+    expect((t.widget<EditableText>(field('Short name'))).controller.text, '');
+    await t.enterText(field('Short name'), '@ikota-shop');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save').last);
     await settle(t);

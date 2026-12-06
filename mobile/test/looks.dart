@@ -106,6 +106,19 @@ void _noFigureCut(WidgetTester t, String name) {
     visit(v);
   }
   if (cut.isNotEmpty) fail('$name: a money figure cut with "…": ${cut.join(' | ')}');
+  // A list of every line cut, when asked (the cleanup's last step).
+  const log = String.fromEnvironment('CUT_LOG');
+  if (log.isNotEmpty) {
+    final all = <String>[];
+    void each(RenderObject o) {
+      if (o is RenderParagraph && o.didExceedMaxLines) all.add(o.text.toPlainText().replaceAll('\n', ' '));
+      o.visitChildren(each);
+    }
+    for (final v in t.binding.renderViews) {
+      each(v);
+    }
+    if (all.isNotEmpty) File(log).writeAsStringSync(all.map((x) => '$name\t$x\n').join(), mode: FileMode.append);
+  }
 }
 
 TaskiemApp _withMode(TaskiemApp a, TkMode mode) => TaskiemApp(

@@ -108,7 +108,7 @@ for (const width of [390, 360]) {
     // Taken: another name, filled in to change.
     const list = card.getByRole("list", { name: "Save Bola Ade for next time" });
     await expect(list).toContainText("@bola-ade is taken: choose another.");
-    const field = list.getByLabel("Name to call it up by");
+    const field = list.getByLabel("Short name");
     await expect(field).toHaveValue("@bola-ade");
     await field.fill("@bola eze");
     await list.getByRole("button", { name: "Save", exact: true }).click();
@@ -175,7 +175,7 @@ for (const width of [390, 360]) {
     await offer.getByRole("button", { name: "Save as @shop-4" }).click();
     const list = card.getByRole("list", { name: "Save this place for next time?" });
     await expect(list).toContainText("@shop-4 is taken: choose another.");
-    await list.getByLabel("Name to call it up by").fill("@ikota-shop");
+    await list.getByLabel("Short name").fill("@ikota-shop");
     await axeBoth(page, "a typed place, another name", width);
     await list.getByRole("button", { name: "Save", exact: true }).click();
     await expect(card.getByTestId("save-place-done")).toContainText("Saved as @ikota-shop");
@@ -236,9 +236,9 @@ test("a customer's save refused: a name asked for, saved already, nothing to sav
   await card.getByTestId("save-customer").getByRole("button", { name: "Save for next time" }).click();
   const list = card.getByRole("list", { name: "Save this customer for next time" });
   await expect(list).toContainText("Give it a name to call it up by");
-  await expect(list.getByLabel("Name to call it up by")).toHaveValue("");
+  await expect(list.getByLabel("Short name")).toHaveValue("");
   await axeBoth(page, "a customer's name asked for", 390);
-  await list.getByLabel("Name to call it up by").fill("@bisi");
+  await list.getByLabel("Short name").fill("@bisi");
   await list.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card.getByTestId("save-customer-done")).toContainText("Saved as @bisi");
   expect(sent).toEqual([{}, { name: "bisi" }]);

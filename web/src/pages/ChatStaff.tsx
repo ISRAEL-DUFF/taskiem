@@ -271,7 +271,7 @@ export function SellSheet({
           <div
             className="tk-hows"
             role="radiogroup"
-            aria-label="How it was paid"
+            aria-label="Paid by"
           >
             {HOWS.map((h, i) => (
               <button
