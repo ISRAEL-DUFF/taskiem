@@ -220,6 +220,17 @@ for (const back of [false, true])
     await expect(offer).toContainText("@chidi-gtb");
     await noAxe(page, "the group offer after paying");
     await noSideways(page, 360);
+    // SCREENSHOT_DIR=... saves the offer, light and dark, for review.
+    if (process.env.SCREENSHOT_DIR && !back)
+      for (const scheme of ["light", "dark"] as const) {
+        await page.evaluate((t) => {
+          if (t === "dark") document.documentElement.dataset.theme = "dark";
+          else delete document.documentElement.dataset.theme;
+        }, scheme);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${process.env.SCREENSHOT_DIR}/pay-group-offer-${scheme}.png` });
+      }
+    if (process.env.SCREENSHOT_DIR) await page.evaluate(() => delete document.documentElement.dataset.theme);
     if (back) {
       await page.getByRole("button", { name: "Choose another name" }).click();
       await expect(page.getByText("Not saved: @chidi is taken.")).toBeVisible();

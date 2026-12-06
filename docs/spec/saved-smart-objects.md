@@ -1,6 +1,6 @@
 # Smartos: one name for everything you keep about someone
 
-Status: **plan, settled** (4 December 2026; §15). Phase 4 (suggestions) built 6 December 2026: [As built: phase 4](#as-built-phase-4-suggestions-6-december-2026). Settled with the founder: a new kind that only **refers to** other saved things (option A), and **only things of the same owner** grouped together.
+Status: **plan, settled** (4 December 2026; §15). Phase 4 (suggestions) built 6 December 2026: [As built: phase 4](#as-built-phase-4-suggestions-6-december-2026), with its [review fixes](#phase-4-review-fixes-6-december-2026). Settled with the founder: a new kind that only **refers to** other saved things (option A), and **only things of the same owner** grouped together.
 
 Builds on: [saved objects](saved-objects.md) (the kinds, owners, names, sealing and the picker), [paying people from the chat](chat-pay-people.md) (a saved account paid, its checks), [understanding messages](understanding.md) (the chat's engine reading `@name`), [Taskiem for everyone](taskiem-for-everyone.md) (You, a person's own things).
 
@@ -307,15 +307,15 @@ Suggestions are offers, never done by themselves. Migration `01030_saved_suggest
 
 A quiet row above the list for each offer, in the server's words: "Adeyemi GTB and Adeyemi look like the same person. Group them under @adeyemi?" (two titles alike are said by @name), or "Adeyemi Opay looks like one of Adeyemi's. Add it to @adeyemi?" (several: "… look like more of Adeyemi's. Add them to @adeyemi?"), with **Group** (**Add** into a Smarto) and **Not now** (in the app a quiet note, its first sentence the title and the question under it, the answers green words: the page keeps its one filled button). Only those who may manage the business's saved things see the business's; Mine on You.
 
-- **Group** does it as grouping on a taken name does (§5.1, settled 4): the one that had the name is renamed by its label first; each thing added is called by the Smarto's name and its label (`@adeyemi-access`), unless its name starts with the Smarto's already; labels as §5.4, two alike numbered. The Smarto counts as one saved thing (the owner's limit asked). An offer that changed since it was shown (grouped, renamed, removed) is answered 409 `changed`, "It changed while you were on it: look again."
+- **Group** does it as grouping on a taken name does (§5.1, settled 4): only the one that had the name is renamed, by its label (its old name passes to the Smarto); every other thing keeps its own name, so each `@name` said or written before still reaches what it did (review fix 1); labels as §5.4, two alike numbered. The Smarto counts as one saved thing (the owner's limit asked). An offer that changed since it was shown (grouped, renamed, removed) is answered 409 `changed`, "It changed while you were on it: look again."
 - **Not now** remembers each pair of the offer (`saved_dismissals`, `what = 'group'`, `a < b`): the same ones are not offered again; an offer with a new thing is (decided here: the new pair is news).
 
 ### "Add this account to @adeyemi?" after paying (`api/payments_add_to.go`)
 
-- **When:** a payment to an account typed or read (not saved; no rider, staff member or owner's own account; a transfer, not a bill) that has gone (sending or paid), for the payer's own owner: the person's Mine on You; the business's for one who manages its saved things (`saved.manage`), else nothing.
-- **Matched by name:** every person word of a saved thing or Smarto is among the bank's name for the account ("BELLO ADEYEMI" for *adeyemi*, any order), or the name it was paid by. One Smarto that fits is taken; else the one thing that fits; two that fit as well are not guessed between (the Saved page offers to group them first). Never for an account saved already (under any name, its number compared), a Smarto with 5 accounts or 20 parts, or one the payer said No to for that account.
+- **When:** a payment to an account typed or read (not saved; no rider, staff member or owner's own account; a transfer, not a bill; not an order, invoice or share paid from the wallet on You, nor wallet to wallet) once it is **paid** (never while sending: review fix 6), for the payer's own owner: the person's Mine on You; the business's for one who may pay and manage its saved things (`money.pay`, `saved.manage`) and who prepared it or is an owner, else nothing.
+- **Matched by name:** every person word of a saved thing or Smarto is among the bank's checked name for the account ("BELLO ADEYEMI" for *adeyemi-bello*, any order); never the name it was typed or said by (the founder's word). A saved name of one word must be the bank name's first or last word and no relationship word. One Smarto that fits is taken; else the one thing that fits; two that fit as well are not guessed between (the Saved page offers to group them first). Never for an account saved already (under any name: the same number at the same bank), a Smarto with 5 accounts or 20 parts, or one the payer said No to for that account (to it, a Smarto it is in, or a part of it).
 - **Shown** on the payment's card after paying (the Pay sheet's Sent, the chat's diary line, the payment's page), as a quiet row: "Add this account to @adeyemi?", "As @adeyemi-access, beside Adeyemi's other things." (into a Smarto) or "Both go under @musa: this account as @musa-access, the one saved now as @musa-9mobile." (a single thing), with **Add it** and **No**. On the Pay sheet, a beneficiary name already taken by that person no longer fails: the offer shows instead.
-- **Yes** saves the account (its number from the payment, sealed again for the owner; a business's checked with its bank as any saved account) titled by the bank's name for it, and groups it exactly as `POST …/saved/group` does: a Smarto gains it labelled by its bank; a single thing and it become a Smarto under its name. **No** is remembered for that thing and that account (`what = 'add_account'`, the bank's code and the last four digits). Nothing is shown that the payment did not show: the account is masked as on its card.
+- **Yes** saves the account (its number from the payment, sealed again for the owner; a business's checked with its bank as any saved account) titled by the bank's name for it, and groups it exactly as `POST …/saved/group` does: a Smarto gains it labelled by its bank; a single thing and it become a Smarto under its name. All in one transaction under the owner's lock, the offer read again inside: a second answer is 409 `changed`. **No** is remembered for that thing and that account (`what = 'add_account'`: the full number sealed, with the bank's code and last four to find the rows). Nothing is shown that the payment did not show: the account is masked as on its card.
 - **In the chat apps:** "Paid … Received by the bank." gains "Add this account to @adeyemi? It would be @adeyemi-access." with Yes and No (`addto:yes:<payment>`); Yes answers "Added: @adeyemi holds this account now, as @adeyemi-access.", No "All right. It won't be offered again for this account.", and a second answer "That is not offered any more." (`wa.pay.result.add_to`, `wa.pay.add_to.*`, drafts in Pidgin, Hausa, Igbo and Yoruba, not reviewed). On You, the Taskiem chat's diary line carries it.
 
 ### Routes
@@ -326,10 +326,123 @@ A quiet row above the list for each offer, in the server's words: "Adeyemi GTB a
 | `POST …/saved/suggestions/group {key}` | 201 `{saved}`: the Smarto with its parts; 409 `changed` |
 | `POST …/saved/suggestions/dismiss {key}` | 204, Not now |
 | `GET /v1/payments/{id}/add-to-saved`, `/v1/me/payments/{id}/add-to-saved` | `{offer: {payment, into, smart, label, new_name, holder_name?, words, sub}}`, `{}` for none |
-| `POST …/payments/{id}/add-to-saved {answer: yes \| no}` | yes 201 `{saved, added}`; no 204; 409 `changed` |
+| `POST …/payments/{id}/add-to-saved {answer: yes \| no}` | yes 201 `{saved, added, check_problem?}`; no 204; 409 `changed` |
 
 The `/v1/me/` ones are on the personal allow-list. **Audit:** each grouping's renames (`saved.changed` with `was`) and the Smarto (`saved.changed`, `from: suggestion`, the names added); a business's Not now (`saved.suggestion_dismissed`), its No (`saved.add_account_declined`) and an account added from a payment (`saved.added_from_payment`, the payment); Mine in the person's own log as before.
 
 ### Tests
 
 `engine/saved/suggest_test.go` (whose words, the offers, a shared first name, into a Smarto, two Smartos, limits, a name taken); `api/saved_suggest_test.go`: `TestSavedSuggestions` (found and not found, Mine kept apart, Not now remembered, Group renaming by labels and the old name still paying, into a Smarto, a stale offer, the audit, a viewer refused), `TestSavedSuggestionsMineAndLimits`, `TestAddPaidAccountToSmarto` (prepared, saved already, matched by the bank's name, a payer without `saved.manage`, Yes with its label, No remembered for the account, nobody's name, the chat's Yes and a second answer), `TestAddPaidAccountOnYou`. Web: `web/src/pages/SavedSuggest.test.ts`, `web/e2e/saved-suggest.spec.ts` (the Saved page's offers for the business's and Mine, Not now kept after a reload, Group; the offer on a paid payment's page, Add it; axe in both themes at 360 px). App: `mobile/test/saved_suggest_test.dart` (the Saved page's offers, Not now and Group, Mine, none for one who may not manage them; the payment's offer with Add it; No on its line in the chat), pictures `saved-suggestions`, `pay-add-to-saved`, `pay-add-to-saved-done`, `pay-diary-add-to`.
+
+## Phase 4 review fixes (6 December 2026)
+
+The review of phase 4 found eight bugs and seven gaps; each is fixed here.
+Migration `01040_saved_suggestions_review.sql`.
+
+**Decided with the founder:** relationship and role words break a name
+(they are about someone related, never the person); after paying, the
+offer matches the bank's checked name only.
+
+### Grouping and names (`engine/saved/suggest.go`, `api/saved_suggest.go`)
+
+1. **Old names keep paying.** Group renames only the thing that had the
+   chosen name, by its label, as §5.1 does; every other thing keeps its
+   own name. `@ade-opay` grouped under `@adeyemi` still pays, in the API
+   and in the chat (and so in a workflow's `saved.<name>`, which the same
+   resolver reads). The Saved page's "It stays saved under its own name
+   too." is now exactly true.
+2. **Relationship and role words.** Family words (wife, husband, brother,
+   sister, son, daughter, mum, mother, dad, father, uncle, aunty, cousin…
+   and iya, baba, mama, papa, nne, nna, egbon, aburo, nwanne, inna, kawu…)
+   and roles (friend, driver, landlord, landlady, tenant, tailor,
+   mechanic, boss, oga, madam, nanny, cook, gateman, security, plumber,
+   electrician, barber, mallam…) end a name and mark the key ("Chidi's
+   wife" is *chidi ~wife*, "Tunde driver" *tunde ~driver*, "Mama Chi"
+   *chi ~mama*, "Uncle Tunde" *tunde ~uncle*). A marked key is never the
+   plain name's, joins nothing, and never matches a bank's name. Alone
+   ("Mum", "Landlord", "Mama") the word is the key, and it never joins a
+   longer one. Honorifics (Mr, Mrs, Dr, Chief, Alhaji, Alhaja, Pastor)
+   stay fillers: "Alhaji Bello" is Bello. Two honorifics before a name
+   ("Mr. & Mrs. Bello"), or "and" between names ("Tunde and Bisi"), are a
+   couple (*~couple*), never the one person.
+3. **Banks that are names.** A bank's one-word name that is also a given
+   name (Taj, Kuda, Titan, Skye, Wema, Momo) at a title's start, followed
+   by another name word, with nothing else in the title saying bank (bank,
+   MFB, account, a number), is a name: "Taj Bello" is *taj bello*, "Kuda
+   Musa" *kuda musa*, "Kuda Bank Musa" *musa*. Decided here rather than in
+   understanding's directory, so the chat's bank reading is unchanged.
+   "O'Brien" and "Mc…" are one word.
+- **Prefix join (nit).** A key joins the only longer key it starts, longest
+  first ("Adeyemi" and "Adeyemi Bello" join "Adeyemi Bello John GTB");
+  with two longer ones, nothing.
+
+### "Add this account to @adeyemi?" (`api/payments_add_to.go`)
+
+5. **Not for You's pays or wallet to wallet:** a payment with a `you_pays`
+   row (an order, invoice or share paid from the wallet; its account is a
+   one-time collection account), or `route = 'wallet'`, is never offered.
+6. **Only once paid.** Never while sending; the clients let an offer go
+   when the payment leaves paid (fails, sent back), and Yes to a payment
+   not paid is 409 `changed`.
+7. **The chat's buttons** need what REST needs, and more for both: `money.pay`
+   and `saved.manage`, and the presser prepared the payment or is an owner.
+8. **Yes and No in one go:** the whole answer (the "saved already" check,
+   the offer read again, the account saved, the grouping, the audit) is
+   one transaction under `lockSavedTx`; the business's bank name check is
+   done before it, outside. Two Yeses at once: one saves, the other is
+   409 `changed` ("That is not offered any more." in the chat, in the five
+   languages).
+9. **The bank's checked name only:** typed "adeyemi", the bank's "BOLA
+   MUSA": nothing. A payment with no checked name is never offered.
+10. **One word, after paying:** a saved name of one word matches only the
+    bank name's first or last word, and never a relationship word ("Mama"
+    is not offered for "MAMA CHI KITCHEN"; "Chi" is not either). Decided:
+    a single "John" saved **is** offered for "JOHN OKAFOR" (first word);
+    it is only an offer, with No.
+11. **Saved already** compares the number **and** the bank (codes when
+    both come from the same list, else the bank's name, as understanding
+    reads it): one number at another bank is another account. Accounts in
+    a made-up kind's bank field are not counted: they are a detail of
+    something else, not an account saved to pay by name. **No** holds the
+    full number, sealed for the owner as saved accounts are (bound to the
+    row; `saved_dismissals.sealed`), so it hides that account only, not
+    every account at the bank with the same last four; rows from before
+    (none sealed) are read as before. No said to a thing holds for a Smarto
+    it is grouped into, and for its parts.
+- **check_problem (nit):** Yes passes on why the account's name was not
+  checked just now; the web and the app say "Name not checked yet: …" as
+  the normal save does.
+
+### Words, clients, docs
+
+4. **Web Pay sheet:** Save as a beneficiary under a taken name opens the
+   §5.1 group offer (as the app's `saveOrGroup` does); Choose another name
+   says "Not saved: @chidi is taken." Never a silent no-save.
+12. **REST words are English by design** (no REST answer is localised; the
+    web and the app are English): the offer's `words` and `sub` stay
+    English. The chat's words are in the five languages; the Yoruba drafts
+    gained their context notes.
+13. Tests: see below.
+14. `docs/spec/personal-money.md` lists the suggestion and add-to routes on
+    You.
+15. OpenAPI lists 400, 404 and 409 `changed` for group and answer, and 400
+    and 404 for dismiss (Not now on an offer gone is harmless: no 409).
+- **Accessibility (nit):** Add it and No (web diary line and row; the app's
+  note) and the app's Not now name the `@name` to screen readers.
+- **Web AddToSavedRow (nit)** reads the offer again after a 409.
+
+### Tests
+
+`engine/saved/suggest_test.go` (relationship words, couples, banks as
+names, O'Brien, prefix join, one word after paying);
+`api/saved_suggest_test.go` (old names pay after Group, by REST and in the
+chat); `api/payments_add_to_test.go` `TestAddPaidAccountReviewFixes` (the
+typed name not matched, sending then paid then failed, wallet and
+`you_pays`, two Yeses at once, the same number at another bank, No for the
+full number and kept once grouped, the chat's buttons for staff without
+`money.pay` and for one who did not prepare it). Web:
+`SavedSuggest.test.ts`, `e2e/saved-suggest.spec.ts` (no offer while
+sending, a refused answer, the name not checked),
+`e2e/pay-finished.spec.ts` (a taken beneficiary name, grouped or not).
+App: `test/saved_suggest_test.dart` (no offer while sending, let go once
+failed, screen-reader labels, a refused answer, the name not checked).

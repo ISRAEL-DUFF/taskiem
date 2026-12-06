@@ -47,9 +47,9 @@ func partNames(v map[string]any) []string {
 // Smartos phase 4, suggestions (docs/spec/saved-smart-objects.md, "As
 // built: phase 4"): a business's saved things whose titles name the same
 // person are offered for grouping; two people of one first name are not;
-// Not now is remembered; Group makes the Smarto (renamed by labels, as
-// §5.1) or adds to the one there; a stale offer is refused; each is in
-// the business's audit.
+// Not now is remembered; Group makes the Smarto (only the one that had the
+// name renamed, as §5.1; every old @name still pays) or adds to the one
+// there; a stale offer is refused; each is in the business's audit.
 func TestSavedSuggestions(t *testing.T) {
 	ctx := context.Background()
 	w := newWAWorld(t)
