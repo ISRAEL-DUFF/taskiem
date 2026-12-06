@@ -1,6 +1,6 @@
 # Money in that is not for an invoice
 
-Status: **plan, settled with the founder** (6 December 2026). Nothing here is built yet. The answers to its questions are in §11.
+Status: **settled with the founder** (6 December 2026); **phase 1, the server, is built** ([as built](#as-built-phase-1)). The answers to its questions are in §11.
 
 The founder: "Why does all money received into the business wallet or bank account have to be matched to an order or invoice?" It does not have to. Today Taskiem treats every payment in as money that should pay something, and calls it a leak when it pays nothing. This plan lets a business say what money was when it was not for an invoice, has Taskiem recognise the obvious cases on its own, and calls money a leak only when it may really be owed.
 
@@ -255,3 +255,54 @@ Each phase ends with its tests passing and CI green; 2 and 3 can run side by sid
 | Q7 | Should money nobody explained ever become a leak? | (a) Never. (b) After 30 days. (c) Above an amount | **Settled (founder, 6 December 2026): as recommended.** **(a)**: it stays **Not explained yet**, counted in the morning summary and on Money. A leak means money may be lost, and money that fits no invoice is not that |
 | Q8 | Does "Money in" on Money still count owner's money, loans and own transfers? | (a) Yes, it is what moved. (b) No | **Settled (founder, 6 December 2026): as recommended.** **(a)**, so it equals Transactions and the bank, with **Income** beside it for what the business earned |
 | Q9 | A sale with no invoice, where the business keeps stock | (a) Just the reason. (b) Offer **Record it as a sale** (what was sold, so stock goes down), matched to this money | **Settled (founder, 6 December 2026): as recommended.** **(b)** where the stock area is on, (a) otherwise |
+
+## As built: phase 1
+
+The server (§9, phase 1), 6 December 2026. No pages, chat or recognition yet.
+
+**Tables** (migration `01050_money_in_reasons.sql`):
+
+- `money_entry_reasons` as §7.1, append-only: an undoing is a row naming it (`undoes`, once: a unique index). A trigger (`taskiem_money_entry_reason_kept`) refuses any change but being copied (`mirrored_at`, once) and, for **Not ours**, being sent back once (`sent_back_entry` or `sent_back_note`, `sent_back_by`, `sent_back_at`, then `sent_back_mirrored_at`). Row-level security forced; the 00213 part trigger runs on every new explanation under the payment's lock.
+- `money_in_words` (`folded` unique per business, `words` as last typed, `uses`, `hidden`, `last_used_at`).
+- `money_in_rules` as §7.1, with no route yet (phase 4); `rule_id` can name one.
+- `money_match_state.state` gains `explained`; `payer_customers` keeps the customers the payer was remembered for when matching looked (payer memory is sealed, so the leak rule reads it here).
+- `taskiem_money_entry_counted` adds explanations not undone, so `taskiem_money_entry_left`, To match, the part check and splits follow. The dispatch role reads the explanation columns that function and the copy to `money_matches` need (`dispatch_columns.txt`).
+- `taskiem_money_could_be_owed(entry)` (not a definer): why money could be owed, or NULL.
+
+**Routes** (`api/money_explain.go`, `api/matching.go`, `api/money.go`):
+
+| Route | Who | Shape |
+| --- | --- | --- |
+| `GET /v1/money/reasons` | `invoice.read` | `{reasons: [{reason, label, meaning, account}], words: [{words, uses, last_used_at}]}`, words most used first |
+| `POST /v1/money/entries/{id}/explain` | `invoice.manage` | `{reason, words?, note?, amount_kobo?, always?}` → the explanation `{id, entry_id, reason, words, note, amount_kobo, what_it_was, account, how, by, at, undone_by?, undone_at?, sent_back?}` |
+| `POST /v1/money/explanations/{id}/undo` | `invoice.manage` | → the explanation, undone |
+| `POST /v1/money/explanations/{id}/sent-back` | `invoice.manage` | `{payout}` or `{note}` → the explanation, `sent_back` set |
+| `POST /v1/money/entries/{id}/match`, `/v1/money/suggestions/{id}/confirm` | `invoice.manage` | take `rest` (as explain's body); the answer is the split with `rest` |
+| `POST /v1/money/leaks/{id}/close` | `invoice.manage` | `explain` with `not_a_leak` → the leak and `explanation` |
+| `GET /v1/money/unmatched` | `invoice.read` | each payment `could_be_owed`, `owed_why`; `to_send_back: [explanation + channel, reference, received_at, offered_payout?]` |
+| `GET /v1/money/entries?movements=true` | `invoice.read` | rows `what_it_was`; `matched=explained`; `reason=` |
+| `GET /v1/money/entries/{id}` | `invoice.read` | `explanations` (undone ones too); the entry's `what_it_was` |
+| `GET /v1/money/summary` | `invoice.read` | `in_by_kind` (§8.3, its parts add up to `in_settled_kobo`), `income_kobo`, `not_explained`, `not_explained_kobo` |
+| `GET /v1/money/exports/log` | `invoice.read` | a last column `what_it_was`; the `reason` and `matched=explained` filters |
+
+Refusals are 409 with a `code`: explaining `nothing_left`, `reversed` (went back or failed), `not_settled` (pending), `customer_credit`, `not_money_in`, `too_much`; undoing `undone`, `sent_back`; sending back `not_to_send_back`, `undone`, `sent_back`, `not_a_payout`. Bad words (no reason, Other without words, words on another reason, over 60 or 120 characters) are 400. `always` is 403 for anyone but an owner, and 409 `not_yet` for an owner until phase 4 (nothing is explained then). Audit: `money.explain` (also for a split's rest and a leak's reason), `money.explain.undo`, `money.explain.sent_back`, with the reason and amount, never the words or note.
+
+**The leak rule as built.** A `payment`, `account_credit` or `statement` in, settled, in naira, recorded over a day ago, matching's state `unmatched` or `suggested`, not a customer's money, with something left (`taskiem_money_entry_left` > 0), is a leak when `taskiem_money_could_be_owed` gives a reason, first of: matching held it (a held reason that is not money going back nor another currency) "Matching held it: …"; an open suggestion "It could be for INV-0104 (Taskiem suggested it)."; an invoice `sent`, `part_paid` or `overdue`, sent before the money came, with exactly what is left due ("(the same amount is due)") or, taking part payments, more ("(it takes part payments)"); an order waiting for money, placed before, asking exactly what is left; a customer in `payer_customers` with an open invoice or an order awaiting payment ("The payer paid before for a customer who still owes."). The leak's amount is what is left. Open `unmatched` leaks whose money no longer passes close as resolved: with the explainer as `closed_by` and "Said it was the owner's money" when someone explained it (explaining all that is left also closes it at once), else "No longer looks owed" while money is left (the switch-over of Q6, on the detector's next run), else as before.
+
+**Decisions where the spec was silent.**
+
+- An explanation is a part of its payment like a match: one function counts both, and the existing part trigger refuses more than the payment under the payment's lock, for matches and explanations alike.
+- `explained` is the state only when nothing is left and an explanation counts; a payment matched in part and explained for the rest is `explained`, one fully matched stays `matched`.
+- Explaining money matching has not looked at yet marks it looked at, so an exact match never takes it from under a person's word.
+- Undoing re-decides the payment as undoing a match does (`invoicing.ReopenEntry`): with nothing else counting it, its closed suggestions open again.
+- Money that went back undoes every explanation of the payment with its matches (`system:reversal`), Not ours included: the refund is what sent it back.
+- Money to send back, sent back by a payout: the journal debits **Money to send back** for that payout instead of **Payouts**. The offered payout is a `payout` or `refund` of the same amount within 14 days after the money came, not named for other money; comparing the account it went to waits for own-account pseudonyms (phase 4).
+- A rest with nothing left after the parts is refused (`nothing_left`) and nothing is counted.
+- Cash and POS money can be explained (the chat's `cash in 50,000 loan` will use it, phase 3); explained cash credits the reason's account, not **Owner's cash movements**.
+- Money in by kind shares out each payment in order (invoices and orders, counter sales and riders' cash, each reason, then the rest as the customer's credit, POS and cash as sales, else not explained yet), capped at the amount, so a payment settled net of its fee never counts twice. `customer_credit_kobo` is a part of its own so the parts add up to money in.
+- `not_explained` on the summary is now, whatever the period: To match's Not explained yet.
+- Old payments the matcher looked at before 01050 have no `payer_customers`, so case 3 cannot catch them; cases 1, 2 and 4 do.
+
+**Tests.** `engine/matching/explain_db_test.go` (whole and part, refusals, quick choices by use, undo, suggestions closed and reopened, the database refusing more than the payment and an explanation racing a match, a split's rest by hand and on a suggestion, reversed and part-refunded money, customer and student credit refused, pending and money out refused, to send back and sent back); `engine/leaks/owed_db_test.go` (each of 5.1's cases with its words, money fitting none and the owner's wallet-to-wallet line not leaks, not explained yet totals, explaining closing as resolved, Not a leak with a reason, the Q6 switch-over) and `leaks_db_test.go` updated; `engine/moneyreport/explained_db_test.go` (each reason's account, sent back, debits equal credits, the export column, the Transactions filters, `in_by_kind` adding up to money in, income); `engine/moneylog/mirror_db_test.go` (explanation, undoing and sent-back rows in `money_matches`, a sent-back row never changed); `api/money_explain_test.go` (permissions for staff, viewer and owner, refusal codes, to send back, the transaction's page, a match with a rest, a leak closed with a reason, the summary, audit lines; every answer checked against the OpenAPI document).
+
+**Left for later phases.** The pages (phase 2: To match's two headings and the sheet, the transaction's **What it was**, the Transactions filter, Money in by kind, To send back, Not a leak asking the reason, a family's claim showing money someone explained; **Record it as a sale** where stock is on uses the stock plan's existing sale matching). The chat (phase 3: the third button, the morning summary's lines for staff explanations and Not explained yet, `cash in … loan`, replies). Recognition (phase 4: the owner's wallet, own accounts and `ours` on saved bank accounts, paired transfers, payer rules and `always`, `PUT /v1/money/settings`, the in-rules routes, hiding quick words, suggestions of a reason in To match, and journal pairing of own transfers' payouts). The books templates (phase 5). Billing is unchanged.
