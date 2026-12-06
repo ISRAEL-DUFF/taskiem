@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../chat/words.dart' show whenWords;
+import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
@@ -56,6 +57,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
   late VoiceTab _tab = widget.tab;
   List<VoiceCommand>? _list;
   String? _error;
+  bool _busy = false;
   final _search = TextEditingController();
   Timer? _typing;
 
@@ -85,12 +87,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
       final res = await widget.queue.auth.transport.send(
         'GET',
         voiceApi,
-        query: {
-          if (_tab == VoiceTab.toSort) 'tab': 'to_sort',
-          if (_tab == VoiceTab.notes) 'tab': 'notes',
-          if (_tab == VoiceTab.notes && q.isNotEmpty) 'q': q,
-          'limit': '100',
-        },
+        query: {if (_tab == VoiceTab.toSort) 'tab': 'to_sort', if (_tab == VoiceTab.notes) 'tab': 'notes', if (_tab == VoiceTab.notes && q.isNotEmpty) 'q': q, 'limit': '100'},
       );
       if (!mounted || res is! Map) return;
       widget.queue.toSort = (res['to_sort'] as num?)?.toInt() ?? widget.queue.toSort;
@@ -108,6 +105,61 @@ class _VoiceListPageState extends State<VoiceListPage> {
     if (mounted) await _load();
   }
 
+  /// A tap on a question's answer, or Send, Don't send, Just keep it,
+  /// from the list itself.
+  Future<void> _tap(VoiceCommand c, String what, [Map<String, dynamic>? body]) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final res = await widget.queue.auth.transport.send('POST', '$voiceApi/${c.id}/$what', body: body ?? const {});
+      if (!mounted) return;
+      if (res is Map) {
+        final now = VoiceCommand(res.cast<String, dynamic>());
+        showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted) await _load();
+  }
+
+  /// One question in the Questions tab (drawing 3): its sentence, what
+  /// was said and when, and its likely answers as taps.
+  Widget _question(VoiceCommand c, DateTime now) {
+    final open = widget.onOpenPath;
+    final madeId = c.j['made_id'] as String?;
+    final answers = <(String, VoidCallback)>[
+      if (c.answerable)
+        for (final ch in c.choices) (ch.label, () => unawaited(_tap(c, 'answer', {'value': ch.value}))),
+      if (c.state == 'held') ('Send', () => unawaited(_tap(c, 'send'))),
+      if (c.state == 'held') ("Don't send", () => unawaited(_tap(c, 'dont-send'))),
+      if (c.state == 'ready_to_pay' && madeId != null && open != null) ('Pay', () => open('/payments/$madeId')),
+      if (c.answerable) ('Just keep it', () => unawaited(_tap(c, 'keep'))),
+    ];
+    final asked = c.question.isNotEmpty ? c.question : (c.reason.isNotEmpty ? c.reason : voiceStateWords(c));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkListRow(
+          title: asked,
+          titleLines: 3,
+          sub: [if (c.words.isNotEmpty) '“${c.words}”', whenWords(c.saidAt, now), if (c.byName.isNotEmpty) c.byName].join(' · '),
+          subLines: 2,
+          icon: c.state == 'held' ? 'b-send' : (c.state == 'ready_to_pay' ? 'b-money-out' : 'b-query'),
+          chevron: false,
+          onTap: () => _open(c),
+        ),
+        if (answers.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+            child: TkAnswers(label: 'Answers to: $asked', enabled: !_busy, answers: answers),
+          ),
+      ],
+    );
+  }
+
   /// Send all checked (§7): the held messages, each checked, sent at once.
   Future<void> _sendAll(List<VoiceCommand> held) async {
     final ids = await showTkSheet<List<String>>(context, (_) => VoiceSendAllSheet(held: held));
@@ -117,12 +169,11 @@ class _VoiceListPageState extends State<VoiceListPage> {
       if (!mounted) return;
       final results = res is Map ? (res['results'] as List? ?? const []) : const [];
       final sent = res is Map ? (res['sent'] as num?)?.toInt() ?? 0 : 0;
-      final failed = [for (final x in results) if (x is Map && x['sent'] != true) x['error'] as String? ?? 'Not sent'];
-      showTkToast(
-        context,
-        failed.isEmpty ? (sent == 1 ? '1 message sent' : '$sent messages sent') : '$sent sent · ${failed.length} not: ${failed.first}',
-        error: failed.isNotEmpty,
-      );
+      final failed = [
+        for (final x in results)
+          if (x is Map && x['sent'] != true) x['error'] as String? ?? 'Not sent',
+      ];
+      showTkToast(context, failed.isEmpty ? (sent == 1 ? '1 message sent' : '$sent messages sent') : '$sent sent · ${failed.length} not: ${failed.first}', error: failed.isNotEmpty);
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
@@ -137,7 +188,11 @@ class _VoiceListPageState extends State<VoiceListPage> {
       for (final v in q.waiting.reversed) VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds']}),
     ];
     final rows = _tab == VoiceTab.phone ? phone : (_list ?? const <VoiceCommand>[]);
-    final held = [for (final c in rows) if (c.state == 'held') c];
+    final held = [
+      for (final c in rows)
+        if (c.state == 'held') c,
+    ];
+    final sendOrPay = rows.any((c) => const {'held', 'ready_to_pay'}.contains(c.state));
     return TkPageScreen(
       title: 'Voice',
       backLabel: 'Back',
@@ -168,22 +223,36 @@ class _VoiceListPageState extends State<VoiceListPage> {
             },
           ),
         if (_error != null) TkErrorBox(_error!),
-        TkSection(
-          inset: 56,
-          empty: _list == null && _tab != VoiceTab.phone
-              ? 'Loading…'
-              : switch (_tab) {
-                  VoiceTab.toSort => 'Nothing waiting for you.',
-                  VoiceTab.notes => _search.text.trim().isNotEmpty ? 'No note has that.' : 'No notes yet. Say “note…”, or anything you want me to remember.',
-                  VoiceTab.all => 'Nothing said yet. Tap the microphone and say a sale.',
-                  VoiceTab.phone => 'Nothing waiting to send.',
-                },
-          children: [for (final c in rows) voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c))],
-        ),
-        if (_tab == VoiceTab.toSort && held.length > 1) ...[
-          const SizedBox(height: 20),
-          TkCta(label: 'Send the messages (${held.length})', onTap: () => unawaited(_sendAll(held))),
-        ],
+        if (_tab != VoiceTab.toSort || rows.isEmpty || sendOrPay)
+          TkSection(
+            title: _tab == VoiceTab.toSort && sendOrPay ? 'Send or pay' : null,
+            inset: 56,
+            empty: _list == null && _tab != VoiceTab.phone
+                ? 'Loading…'
+                : switch (_tab) {
+                    VoiceTab.toSort => 'Nothing waiting for you.',
+                    VoiceTab.notes => _search.text.trim().isNotEmpty ? 'No note has that.' : 'No notes yet. Say “note…”, or anything you want me to remember.',
+                    VoiceTab.all => 'Nothing said yet. Tap the microphone and say a sale.',
+                    VoiceTab.phone => 'Nothing waiting to send.',
+                  },
+            children: [
+              if (_tab != VoiceTab.toSort)
+                for (final c in rows) voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c)),
+              if (_tab == VoiceTab.toSort)
+                for (final c in rows)
+                  if (const {'held', 'ready_to_pay'}.contains(c.state)) _question(c, now),
+            ],
+          ),
+        if (_tab == VoiceTab.toSort && rows.any((c) => !const {'held', 'ready_to_pay'}.contains(c.state)))
+          TkSection(
+            title: sendOrPay ? 'Questions' : null,
+            inset: 56,
+            children: [
+              for (final c in rows)
+                if (!const {'held', 'ready_to_pay'}.contains(c.state)) c.answerable ? _question(c, now) : voiceRow(c, now, onTap: () => _open(c)),
+            ],
+          ),
+        if (_tab == VoiceTab.toSort && held.length > 1) ...[const SizedBox(height: 20), TkCta(label: 'Send the messages (${held.length})', onTap: () => unawaited(_sendAll(held)))],
       ],
     );
   }
@@ -206,7 +275,12 @@ class _VoiceSendAllSheetState extends State<VoiceSendAllSheet> {
     title: 'Send the messages',
     crumb: 'Each checked one is sent now',
     action: _on.length == 1 ? 'Send 1' : 'Send ${_on.length}',
-    onAction: _on.isEmpty ? null : () => Navigator.of(context).pop([for (final c in widget.held) if (_on.contains(c.id)) c.id]),
+    onAction: _on.isEmpty
+        ? null
+        : () => Navigator.of(context).pop([
+            for (final c in widget.held)
+              if (_on.contains(c.id)) c.id,
+          ]),
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
@@ -258,10 +332,7 @@ Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap}) {
 }
 
 /// What a note is about, in words: "Ada Obi · Friday 13 March".
-String voiceAboutWords(VoiceCommand c) => [
-  for (final l in c.links) l.name,
-  if (c.aboutOn != null) voiceDayWords(c.aboutOn!),
-].join(' · ');
+String voiceAboutWords(VoiceCommand c) => [for (final l in c.links) l.name, if (c.aboutOn != null) voiceDayWords(c.aboutOn!)].join(' · ');
 
 /// A day as notes say it: "Friday 13 March".
 String voiceDayWords(DateTime d) {

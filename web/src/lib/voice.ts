@@ -24,6 +24,11 @@ export interface VoiceCommand {
   about_on?: string;
   /** What a note is about. */
   links?: VoiceLink[];
+  /** What Taskiem asks, when it waits (§25.3): what the question wants,
+   * its sentence, and the likely answers as taps. */
+  ask?: "amount" | "customer" | "confirm" | "again" | "words";
+  question?: string;
+  choices?: { label: string; value: string }[];
 }
 
 export interface VoiceLink {
@@ -45,10 +50,15 @@ export interface VoiceSettings {
   keep_days: number;
   big_figure_kobo: number | null;
   big_figure_learnt_kobo: number;
+  /** One line after closing when Taskiem has a question (§25.5). */
+  remind_evening: boolean;
   month: { seconds: number; commands: number; people: number; limit_minutes?: number };
 }
 
 export const VOICE_API = "/v1/voice/commands";
+
+/** Answered by a tap, by voice or in words. */
+export const answerable = (c: Pick<VoiceCommand, "state">) => c.state === "unsorted" || c.state === "waiting";
 
 /** States a command waits in for someone to sort it. */
 export const TO_SORT = new Set(["held", "ready_to_pay", "unsorted", "waiting"]);

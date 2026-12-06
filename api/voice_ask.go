@@ -1,0 +1,501 @@
+package api
+
+// Asking, not sorting (docs/spec/voice.md §25.3): what Taskiem could not
+// finish it asks about in a sentence, one question each, the smallest
+// thing needed, with likely answers as taps where there are some:
+//
+//   - amount: "How much were the 3 Indomie?" (the usual price as a tap);
+//   - customer: "Who is Bisi?" (the closest names);
+//   - confirm: "₦150,000 for 2 bags of rice: is that right?" (Yes, It was
+//     ₦15,000); a held message, "Send Kemi her invoice for ₦18,500?"; a
+//     payment, "Pay Chidi Okeke ₦45,000?";
+//   - again: "I didn't catch that one. Play it and tell me?";
+//   - words: what the chat itself asked, answered in words.
+//
+// POST …/{id}/answer {value | words}, or a recording (Answer by voice),
+// finishes what was said: the answer is put in the place of what was
+// missing, and the whole is read again, as if said so.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/voice"
+)
+
+// VoiceChoice is one of a question's taps: its words, and the answer it
+// gives.
+type VoiceChoice struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// voiceReading is what the reader made of the words: the action, its
+// values, what is missing or in doubt.
+type voiceReading struct {
+	er engineReading
+	a  chatAction
+	ok bool
+}
+
+// voiceQuestion is what is asked, its kind and its taps.
+type voiceQuestion struct {
+	ask, text string
+	choices   []VoiceChoice
+}
+
+const (
+	voiceAskAgainHeard = "I didn't catch that one. Play it and tell me?"
+	voiceAskAgainOver  = "I kept this but couldn't read it this month. Play it and tell me what to do?"
+	voiceAskAgainDay   = "I kept this but couldn't read more today. Play it and tell me what to do?"
+	voiceAskAgain      = "I couldn't read this one. Play it and tell me what you said?"
+)
+
+// voiceAgain asks for a recording with no words read.
+func voiceAgain(reason string) voiceQuestion {
+	switch reason {
+	case "Nothing was heard":
+		return voiceQuestion{ask: "again", text: voiceAskAgainHeard}
+	case voiceOverMonth:
+		return voiceQuestion{ask: "again", text: voiceAskAgainOver}
+	case voiceOverDay:
+		return voiceQuestion{ask: "again", text: voiceAskAgainDay}
+	}
+	return voiceQuestion{ask: "again", text: voiceAskAgain}
+}
+
+// voiceMoneyField is an action's money field: the one an amount fills.
+func voiceMoneyField(a chatAction) string {
+	for _, f := range a.Fields {
+		if f.Kind == "money" {
+			return f.Key
+		}
+	}
+	return ""
+}
+
+// voiceUms are the sounds said while thinking: never a thing sold.
+var voiceUms = regexp.MustCompile(`(?i)[\s,]*\b(?:uh+|um+|er+m?|ehm|hmm+)\b[,]?`)
+
+// voiceUnUm takes the ums out of what was said.
+func voiceUnUm(s string) string {
+	return strings.Join(strings.Fields(voiceUms.ReplaceAllString(s, " ")), " ")
+}
+
+// voiceAskFor is the question a command that waits asks, from what the
+// reader made of its words.
+func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voiceReading) voiceQuestion {
+	v := map[string]string{}
+	if rd.ok {
+		for k, x := range rd.er.Values {
+			v[k] = strings.Trim(voiceUnUm(x), " ,.")
+		}
+	}
+	money := ""
+	if rd.ok {
+		money = voiceMoneyField(rd.a)
+	}
+	amount := func() string {
+		if k, ok := parseKobo(v[money]); ok && money != "" {
+			return naira(k)
+		}
+		return ""
+	}
+	switch e.state {
+	case "held":
+		who, much := strings.TrimSpace(v["who"]), amount()
+		switch {
+		case rd.a.ID == "money.invoice" && who != "" && much != "":
+			return voiceQuestion{ask: "confirm", text: "Send " + who + " the invoice for " + much + "?"}
+		case who != "":
+			return voiceQuestion{ask: "confirm", text: "Send it to " + who + "?"}
+		}
+		return voiceQuestion{ask: "confirm", text: "Send this?"}
+	case "ready_to_pay":
+		who, much := strings.TrimSpace(v["who"]), amount()
+		if who != "" && much != "" {
+			return voiceQuestion{ask: "confirm", text: "Pay " + who + " " + much + "?"}
+		}
+		return voiceQuestion{ask: "confirm", text: "Pay this?"}
+	case "waiting":
+		q := voiceQuestion{ask: "confirm", choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
+		k, _ := parseKobo(v[money])
+		what := strings.TrimSpace(v["what"])
+		switch {
+		case k > 0 && what != "":
+			q.text = naira(k) + " for " + what + ": is that right?"
+		case k > 0:
+			q.text = naira(k) + ": is that right?"
+		default:
+			q.text = "Shall I do it?"
+		}
+		// A big figure is most often a nought too many.
+		if k >= 1000 && strings.Contains(e.reason, "big amount") {
+			q.choices = append(q.choices, VoiceChoice{Label: "It was " + naira(k/10), Value: strconv.FormatInt(k/10, 10)})
+		}
+		return q
+	case "unsorted":
+	default:
+		return voiceQuestion{}
+	}
+	if j.words == "" {
+		return voiceAgain(e.reason)
+	}
+	if rd.ok {
+		missing := append(slices.Clone(rd.er.Missing), rd.er.Unsure...)
+		for _, f := range rd.a.Fields {
+			if !slices.Contains(missing, f.Key) {
+				continue
+			}
+			switch {
+			case f.Kind == "money":
+				q := voiceQuestion{ask: "amount", text: f.Ask}
+				if what := strings.TrimSpace(v["what"]); what != "" && rd.a.ID == "sales.sell" {
+					q.text = "How much " + voiceWasWere(what) + " " + voiceThe(what) + "?"
+					q.choices = s.voiceUsualPrices(ctx, j.tenant, what)
+				}
+				return q
+			case f.Key == "who":
+				name := strings.TrimSpace(v["who"])
+				if name == "" {
+					return voiceQuestion{ask: "customer", text: f.Ask}
+				}
+				return voiceQuestion{ask: "customer", text: "Who is " + name + "?", choices: s.voiceCloseNames(ctx, j, name)}
+			default:
+				return voiceQuestion{ask: "words", text: f.Ask}
+			}
+		}
+	}
+	// What the chat itself asked, answered in words.
+	if q := strings.TrimSpace(e.reason); strings.HasSuffix(q, "?") {
+		return voiceQuestion{ask: "words", text: q}
+	}
+	return voiceQuestion{ask: "words", text: "I wasn't sure what to do with this. What did you mean?"}
+}
+
+// voiceWasWere: "How much was the rice?", "How much were the 3 Indomie?".
+func voiceWasWere(what string) string {
+	if n, _ := voiceQuantity(what); n > 1 {
+		return "were"
+	}
+	return "was"
+}
+
+// voiceThe puts "the" before what was sold, as said.
+func voiceThe(what string) string {
+	if strings.HasPrefix(strings.ToLower(what), "the ") {
+		return what
+	}
+	return "the " + what
+}
+
+var voiceSmallNumbers = map[string]int64{"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+	"eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20}
+
+// voiceQuantity reads the count at the start of what was sold: 3, or
+// three; and the rest, the thing.
+func voiceQuantity(what string) (int64, string) {
+	f := strings.Fields(what)
+	if len(f) == 0 {
+		return 0, ""
+	}
+	if n, err := strconv.ParseInt(f[0], 10, 64); err == nil && n > 0 {
+		return n, strings.Join(f[1:], " ")
+	}
+	if n, ok := voiceSmallNumbers[strings.ToLower(f[0])]; ok {
+		return n, strings.Join(f[1:], " ")
+	}
+	return 1, what
+}
+
+// voiceUsualPrices are the taps for how much: the catalogue's price for
+// what was sold, times how many.
+func (s *Server) voiceUsualPrices(ctx context.Context, tenant uuid.UUID, what string) []VoiceChoice {
+	n, thing := voiceQuantity(what)
+	thing = strings.ToLower(strings.TrimSpace(thing))
+	if thing == "" {
+		return nil
+	}
+	var price int64
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		items, err := storefront.Catalogue(ctx, tx, tenant)
+		for _, it := range items {
+			name := strings.ToLower(it.Name)
+			if it.PriceKobo == nil || *it.PriceKobo <= 0 || name == "" {
+				continue
+			}
+			if name == thing || strings.Contains(thing, name) || strings.Contains(name, strings.TrimSuffix(thing, "s")) {
+				price = *it.PriceKobo
+				break
+			}
+		}
+		return err
+	})
+	if price <= 0 {
+		return nil
+	}
+	out := []VoiceChoice{{Label: naira(price * n), Value: strconv.FormatInt(price*n, 10)}}
+	if n > 1 {
+		out[0].Label = naira(price*n) + " (" + strconv.FormatInt(n, 10) + " at " + naira(price) + ")"
+	}
+	return out
+}
+
+// voiceCloseNames are the business's customers whose names are closest
+// to the one said, three at most.
+func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) []VoiceChoice {
+	said = strings.ToLower(said)
+	type near struct {
+		name string
+		d    int
+	}
+	var all []near
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)' LIMIT 2000`, j.tenant)
+		if err != nil {
+			return err
+		}
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, n := range names {
+			lower := strings.ToLower(n)
+			first := strings.Fields(lower)
+			d := voiceDistance(said, lower)
+			if len(first) > 0 {
+				d = min(d, voiceDistance(said, first[0]))
+			}
+			if strings.HasPrefix(lower, said) || len(said) >= 3 && strings.HasPrefix(first[0], said[:3]) {
+				d = min(d, 1)
+			}
+			if d <= 2 {
+				all = append(all, near{voiceTitle(n), d})
+			}
+		}
+		return err
+	})
+	slices.SortStableFunc(all, func(a, b near) int { return a.d - b.d })
+	var out []VoiceChoice
+	for _, n := range all {
+		if len(out) == 3 {
+			break
+		}
+		out = append(out, VoiceChoice{Label: n.name, Value: n.name})
+	}
+	return out
+}
+
+// voiceDistance is the edit distance between two short words.
+func voiceDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for i := range prev {
+		prev[i] = i
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for k := 1; k <= len(rb); k++ {
+			cost := 1
+			if ra[i-1] == rb[k-1] {
+				cost = 0
+			}
+			cur[k] = min(prev[k]+1, cur[k-1]+1, prev[k-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
+}
+
+// voiceFiller is what trails half-said words: "for", "uh", a comma.
+var voiceFiller = regexp.MustCompile(`(?i)(?:[\s,.]+|\b(?:for|at|to|uh|um|er|and)\b)+$`)
+
+// voiceAnswered is the words read again once a question is answered: the
+// answer in the place of what was missing. yes: a Yes, for the person.
+func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, words string) (string, bool, error) {
+	answer := strings.TrimSpace(value)
+	if answer == "" {
+		answer = strings.TrimSpace(words)
+	}
+	if answer == "" {
+		return "", false, fmt.Errorf("%w: answer with a choice, words or a recording", errBadRequest)
+	}
+	if ask == "again" || j.words == "" {
+		return answer, false, nil
+	}
+	if ask == "confirm" && strings.EqualFold(answer, "yes") {
+		return j.words, true, nil
+	}
+	_, _, _, rd := s.voiceKind(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
+	set := func(key, to string) (string, bool) {
+		if !rd.ok || rd.a.Make == nil || key == "" {
+			return "", false
+		}
+		v := map[string]string{}
+		for k, x := range rd.er.Values {
+			v[k] = strings.Trim(voiceUnUm(x), " ,.")
+		}
+		v[key] = to
+		out := strings.TrimSpace(rd.a.Make(v))
+		return out, out != ""
+	}
+	// An amount: a tap's kobo, or one said or typed.
+	kobo := func() (int64, bool) {
+		if value != "" {
+			k, err := strconv.ParseInt(value, 10, 64)
+			return k, err == nil && k > 0
+		}
+		for _, en := range understanding.Read(answer, understanding.Options{}).Entities {
+			if en.Kind == understanding.KindAmount {
+				k, err := strconv.ParseInt(en.Value, 10, 64)
+				return k, err == nil && k > 0
+			}
+		}
+		if k, ok := parseKobo(answer); ok && k > 0 {
+			return k, true
+		}
+		return 0, false
+	}
+	switch ask {
+	case "amount", "confirm":
+		if k, ok := kobo(); ok {
+			naira := strconv.FormatInt(k/100, 10)
+			if k%100 != 0 {
+				naira = fmt.Sprintf("%d.%02d", k/100, k%100)
+			}
+			if out, ok := set(voiceMoneyField(rd.a), naira); ok {
+				return out, ask == "confirm", nil
+			}
+			return voiceFiller.ReplaceAllString(j.words, "") + " for " + naira, false, nil
+		}
+	case "customer":
+		if out, ok := set("who", answer); ok {
+			return out, false, nil
+		}
+		if said := strings.TrimSpace(rd.er.Values["who"]); said != "" {
+			if i := strings.Index(strings.ToLower(j.words), strings.ToLower(said)); i >= 0 {
+				return j.words[:i] + answer + j.words[i+len(said):], false, nil
+			}
+		}
+	}
+	// The first thing still missing, filled with the words given.
+	if rd.ok {
+		for _, f := range rd.a.Fields {
+			if slices.Contains(rd.er.Missing, f.Key) {
+				if out, ok := set(f.Key, answer); ok {
+					return out, false, nil
+				}
+				break
+			}
+		}
+	}
+	return voiceFiller.ReplaceAllString(j.words, "") + " " + answer, false, nil
+}
+
+// voiceAnswer is POST …/{id}/answer: {value} (a tap), {words} (typed),
+// or a multipart form with a file (Answer by voice; its own microphone, so
+// the answer is never taken for a new command).
+func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in struct {
+		Value string `json:"value"`
+		Words string `json:"words"`
+	}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		words, err := s.voiceAnswerHeard(w, r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		in.Words = words
+	} else if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if utf8.RuneCountInString(in.Words) > voiceMaxTranscript || len(in.Value) > 200 {
+		s.fail(w, r, fmt.Errorf("%w: an answer is %d characters at most", errBadRequest, voiceMaxTranscript))
+		return
+	}
+	var j voiceJob
+	var ask string
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting"); err != nil {
+			return err
+		}
+		return tx.QueryRow(r.Context(), `SELECT coalesce(ask, '') FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&ask)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	j.user = p.UserID
+	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if utf8.RuneCountInString(words) > voiceMaxTranscript {
+		words = string([]rune(words)[:voiceMaxTranscript])
+	}
+	s.voiceSortAndReadAs(w, r, words, yes, true, "unsorted", "waiting")
+}
+
+// voiceAnswerHeard puts a spoken answer in words.
+func (s *Server) voiceAnswerHeard(w http.ResponseWriter, r *http.Request) (string, error) {
+	p := principalFrom(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, voiceMaxBytes+(64<<10))
+	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // bounded by MaxBytesReader above
+		return "", fmt.Errorf("%w: send the answer as a multipart form with a file field", errBadRequest)
+	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		return "", fmt.Errorf("%w: the form has no file", errBadRequest)
+	}
+	data, err := io.ReadAll(f)
+	_ = f.Close()
+	if err != nil || len(data) == 0 {
+		return "", fmt.Errorf("%w: the recording could not be read", errBadRequest)
+	}
+	mime := media.AudioType(data)
+	if mime == "" {
+		return "", fmt.Errorf("%w: send a recording (M4A, WebM, Ogg or MP3)", errBadRequest)
+	}
+	dur, err := voice.Check(voice.Audio{Data: data, MimeType: mime}, voice.Limits{MaxBytes: voiceMaxBytes, MaxDuration: 60 * time.Second})
+	if errors.Is(err, voice.ErrTooLong) {
+		return "", fmt.Errorf("%w: an answer is a minute at most", errBadRequest)
+	}
+	_, over, err := s.voiceAllowance(r, int((dur+time.Second-1)/time.Second))
+	if err != nil {
+		return "", err
+	}
+	if over != "" {
+		return "", fmt.Errorf("%w: no more voice can be read this month: type your answer", errConflict)
+	}
+	words, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, data, mime)
+	if words == "" {
+		return "", fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:])
+	}
+	return words, nil
+}

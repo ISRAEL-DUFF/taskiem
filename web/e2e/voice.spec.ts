@@ -76,7 +76,8 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   const sent: string[] = [];
   const waiting = "0192e2e0-0000-7000-8000-00000000a0a2";
   const read = new Map<string, Record<string, unknown>>();
-  read.set(waiting, command({ id: waiting, state: "waiting", words: "sold one cake 90 thousand", reason: "A big figure: check it first", line: "Sale: 1 Cake, ₦90,000 cash" }));
+  read.set(waiting, command({ id: waiting, state: "waiting", words: "sold one cake 90 thousand", reason: "A big figure: check it first", line: "Sale: 1 Cake, ₦90,000 cash", ask: "confirm", question: "₦90,000 for 1 cake: is that right?", choices: [{ label: "Yes", value: "yes" }, { label: "It was ₦9,000", value: "900000" }] }));
+  const answers: unknown[] = [];
   const heldIds = ["0192e2e0-0000-7000-8000-00000000c0c1", "0192e2e0-0000-7000-8000-00000000c0c2"];
   heldIds.forEach((id, i) =>
     read.set(id, command({ id, state: "held", words: `invoice acme ${i + 2}0k`, reason: "Not sent yet: Send, or Don't send", line: `Invoice INV-000${i + 1}, Acme Ltd, ₦${i + 2}0,000: made, not sent`, made_kind: "invoice", made_id: `0192e2e0-0000-7000-8000-00000000d0d${i}`, can_undo: true })),
@@ -103,6 +104,12 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
       const id = url.pathname.split("/")[4] ?? "";
       const done = { ...read.get(id), state: "undone", can_undo: false };
       read.set(id, done);
+      return route.fulfill({ json: done });
+    }
+    if (req.method() === "POST" && url.pathname.endsWith("/answer")) {
+      answers.push(req.postDataJSON());
+      const done = { ...read.get(waiting), state: "recorded", reason: "", question: "", choices: null, line: "Sale recorded: 1 Cake, ₦9,000 cash" };
+      read.set(waiting, done);
       return route.fulfill({ json: done });
     }
     if (req.method() === "POST" && url.pathname.endsWith("/send")) {
@@ -165,13 +172,18 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await sendAll.getByRole("button", { name: "Send 1" }).click();
   await expect(page.getByRole("button", { name: "Questions (2)" })).toBeVisible();
   await expect(page.getByTestId("voice-sort-words")).toHaveText("1 message · 1 waiting for a tap");
-  await page.getByTestId("voice-row").filter({ hasText: "cake" }).click();
+  // A question (§25.3): its sentence in the list and on its page, its
+  // likely answers as taps; a tap answers it.
+  await page.getByTestId("voice-row").filter({ hasText: "is that right?" }).click();
   await expect(page.getByRole("heading", { name: "Waiting for your tap" })).toBeVisible();
-  await expect(page.getByTestId("voice-reason")).toContainText("A big figure: check it first");
-  await axeBoth(page, "a voice command waiting for a tap");
-  await page.getByRole("button", { name: "Do it" }).click();
+  await expect(page.getByTestId("voice-question")).toHaveText("₦90,000 for 1 cake: is that right?");
+  await expect(page.getByRole("button", { name: "Type it" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Just keep it" })).toBeVisible();
+  await axeBoth(page, "a question");
+  await page.getByTestId("voice-answers").getByRole("button", { name: "It was ₦9,000" }).click();
   await expect(page.getByRole("heading", { name: "Recorded" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Do it" })).toHaveCount(0);
+  expect(answers).toEqual([{ value: "900000" }]);
+  await expect(page.getByTestId("voice-answers")).toHaveCount(0);
 
   // Notes (§25.2): kept, about Ada, found by a search, opened, deleted.
   await page.getByRole("link", { name: "Back to Voice" }).click();

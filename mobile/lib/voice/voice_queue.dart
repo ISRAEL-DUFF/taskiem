@@ -47,6 +47,19 @@ class VoiceCommand {
   /// Waits for someone: the To sort tab.
   bool get toSort => const {'held', 'ready_to_pay', 'unsorted', 'waiting'}.contains(state) || j['twice'] == true && j['twice_seen'] != true;
 
+  /// What Taskiem asks, when it waits for the person (§25.3): what the
+  /// question wants (amount, customer, confirm, again, words), its
+  /// sentence, and the likely answers as taps.
+  String get ask => j['ask'] as String? ?? '';
+  String get question => j['question'] as String? ?? '';
+  List<({String label, String value})> get choices => [
+    for (final c in (j['choices'] as List? ?? const []))
+      if (c is Map) (label: c['label'] as String? ?? '', value: c['value'] as String? ?? ''),
+  ];
+
+  /// Answered by a tap, by voice or in words: unsorted or waiting.
+  bool get answerable => state == 'unsorted' || state == 'waiting';
+
   /// What a note is about (a customer, a product, a supplier, staff).
   List<VoiceLink> get links => [
     for (final l in (j['links'] as List? ?? const []))
@@ -57,10 +70,7 @@ class VoiceCommand {
   DateTime? get aboutOn => DateTime.tryParse(j['about_on'] as String? ?? '');
 
   /// The values read, as spans of [words]: drawn in the accent.
-  List<({int start, int end})> get marks => [
-    for (final m in (j['marks'] as List? ?? const []))
-      (start: ((m as Map)['start'] as num).toInt(), end: (m['end'] as num).toInt()),
-  ];
+  List<({int start, int end})> get marks => [for (final m in (j['marks'] as List? ?? const [])) (start: ((m as Map)['start'] as num).toInt(), end: (m['end'] as num).toInt())];
 }
 
 /// What a note is about: its kind, id and name.

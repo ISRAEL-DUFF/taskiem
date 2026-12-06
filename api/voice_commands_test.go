@@ -378,11 +378,12 @@ func TestVoiceCommands(t *testing.T) {
 	for _, n := range bell {
 		n := n.(map[string]any)
 		kinds[n["kind"].(string)] += int(n["count"].(float64))
-		if n["kind"] == "voice_to_sort" && (n["title"] != "1 voice command to sort" || n["body"] != "1 not understood" || n["link"] != "/voice?tab=to_sort") {
+		if n["kind"] == "voice_to_sort" && (n["title"] != "Taskiem has a question when you have a minute" || n["body"] != "1 to answer" || n["link"] != "/voice?tab=to_sort") {
 			t.Errorf("evening notice: %v", n)
 		}
 	}
-	if kinds["voice_to_sort"] != 1 || kinds["voice_deleting"] != 1 {
+	// Patient (§25.5): no warning that a waiting recording goes.
+	if kinds["voice_to_sort"] != 1 || kinds["voice_deleting"] != 0 {
 		t.Errorf("bell: %v", bell)
 	}
 
@@ -468,5 +469,102 @@ func TestVoiceCommands(t *testing.T) {
 	owner.must(204, "DELETE", "/v1/voice/commands/"+big.String()+"/recording", nil)
 	if v := owner.voiceEnded(t, big); v["has_recording"] != false {
 		t.Errorf("deleted: %v", v)
+	}
+
+	// Asking (§25.3): one question each, in a sentence, with likely answers
+	// as taps; the answer finishes what was said.
+	ask := func(n int, said string) (uuid.UUID, map[string]any) {
+		t.Helper()
+		id := uuid.New()
+		owner.voiceSay(t, id, recording(n, said), time.Now())
+		return id, owner.voiceEnded(t, id)
+	}
+	// A big figure: is that right? Yes, or it was a nought less.
+	gen, v := ask(80, "spent 2,500,000 on a generator")
+	if v["state"] != "waiting" || v["ask"] != "confirm" || !strings.HasPrefix(v["question"].(string), "₦2,500,000") || !strings.HasSuffix(v["question"].(string), "is that right?") {
+		t.Fatalf("big figure asked: %v", v)
+	}
+	choices := v["choices"].([]any)
+	if len(choices) != 2 || choices[0].(map[string]any)["value"] != "yes" || choices[1].(map[string]any)["label"] != "It was ₦250,000" {
+		t.Fatalf("big figure taps: %v", choices)
+	}
+	before := entries()
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+gen.String()+"/answer", map[string]any{"value": choices[1].(map[string]any)["value"]}); v["state"] != "recorded" || v["ask"] != nil {
+		t.Fatalf("it was ₦250,000: %v", v)
+	}
+	var kobo int64
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT e.amount_kobo FROM money_entries e JOIN voice_commands v ON e.id = v.made_id WHERE v.id = $1`, gen).Scan(&kobo); err != nil || kobo != 25000000 || entries() != before+1 {
+		t.Errorf("recorded as answered: %d %v", kobo, err)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+gen.String()+"/answer", map[string]any{"value": "yes"})
+	// Said yes to: recorded as said.
+	gen2, _ := ask(81, "spent 900,000 on a freezer")
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+gen2.String()+"/answer", map[string]any{"value": "yes"}); v["state"] != "recorded" {
+		t.Fatalf("yes: %v", v)
+	}
+	// A sale with no amount: how much, in a sentence; the answer records it.
+	indomie, v := ask(87, "sold three Indomie, uh, for")
+	if v["state"] != "unsorted" || v["ask"] != "amount" || v["question"] != "How much were the 3 Indomie?" || v["line"] != "" {
+		t.Fatalf("a sale with no price, not recorded but asked: %v", v)
+	}
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+indomie.String()+"/answer", map[string]any{"words": "4,500"}); v["state"] != "recorded" || v["made_kind"] != "sale" ||
+		!strings.Contains(v["line"].(string), "3 Indomie, ₦4,500") {
+		t.Fatalf("how much, answered: %v", v)
+	}
+	// Half said: the chat's question, answered in words.
+	half, v := ask(82, "spent on diesel")
+	if v["state"] != "unsorted" || v["ask"] == nil || v["question"] == "" {
+		t.Fatalf("half said asked: %v", v)
+	}
+	owner.must(400, "POST", "/v1/voice/commands/"+half.String()+"/answer", map[string]any{})
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+half.String()+"/answer", map[string]any{"words": "5k"}); v["state"] != "recorded" {
+		t.Fatalf("answered in words: %v", v)
+	}
+	// Answered by voice: its own recording, never a new command.
+	half2, _ := ask(83, "spent on gas")
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("file", "answer.ogg")
+	_, _ = fw.Write(recording(84, "3,000 naira"))
+	_ = mw.Close()
+	var commands int
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_commands`).Scan(&commands)
+	code, got = owner.rawPost(t, "/v1/voice/commands/"+half2.String()+"/answer", mw.FormDataContentType(), body.Bytes())
+	if code != 200 || got["state"] != "recorded" {
+		t.Fatalf("answered by voice: %d %v", code, got)
+	}
+	var after int
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_commands`).Scan(&after)
+	if after != commands {
+		t.Errorf("an answer by voice made a command: %d → %d", commands, after)
+	}
+	// Nothing heard: asked again, in the buddy's words.
+	_, v = ask(85, "")
+	if v["state"] != "unsorted" || v["ask"] != "again" || v["question"] != "I didn't catch that one. Play it and tell me?" {
+		t.Fatalf("nothing heard: %v", v)
+	}
+	// Patient (§25.5): a recording waiting for an answer is never deleted;
+	// once answered, it is kept its time (30 days here) from then.
+	wait, _ := ask(86, "spent on bread")
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() - interval '1 minute' WHERE id = $1`, wait); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.srv.WhatsAppTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v := owner.voiceEnded(t, wait); v["has_recording"] != true {
+		t.Fatalf("a waiting recording deleted: %v", v)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+wait.String()+"/keep", nil)
+	var until time.Time
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT audio_until FROM voice_commands WHERE id = $1`, wait).Scan(&until); err != nil || until.Before(time.Now().Add(29*24*time.Hour)) {
+		t.Errorf("kept from when it was answered: %v %v", until, err)
+	}
+	// The evening line is a setting.
+	if got := owner.must(200, "GET", "/v1/voice/settings", nil); got["remind_evening"] != true {
+		t.Errorf("remind on by default: %v", got)
+	}
+	if got := owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90, "remind_evening": false}); got["remind_evening"] != false {
+		t.Errorf("remind off: %v", got)
 	}
 }

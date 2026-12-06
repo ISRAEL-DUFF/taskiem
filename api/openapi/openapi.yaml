@@ -13619,6 +13619,55 @@ paths:
                 $ref: '#/components/schemas/VoiceCommand'
         default:
           $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/answer:
+    post:
+      operationId: answerVoiceCommand
+      tags:
+      - Voice
+      summary: Answer Taskiem's question
+      description: 'Finishes what was said (docs/spec/voice.md §25.3): the answer is put in the place of what was missing (an amount, a customer) and the whole is read again; a Yes to a question that confirms is said for the person. A tap sends its value, typing its words, Answer by voice a recording as a multipart form (file). From Waiting for you or Waiting for a tap.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  type: string
+                  maxLength: 200
+                words:
+                  type: string
+                  maxLength: 1000
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}:
     delete:
       operationId: deleteVoiceNote
@@ -57608,6 +57657,24 @@ components:
                 type: string
               name:
                 type: string
+        ask:
+          type: string
+          enum: [amount, customer, confirm, again, words]
+          description: What Taskiem asks about one that waits (docs/spec/voice.md §25.3).
+        question:
+          type: string
+          description: The question, in a sentence ("How much were the 3 Indomie?").
+        choices:
+          type: array
+          description: Likely answers as taps; each value is POSTed to answer.
+          items:
+            type: object
+            required: [label, value]
+            properties:
+              label:
+                type: string
+              value:
+                type: string
     VoiceSettings:
       type: object
       required: ['on', keep_days]
@@ -57623,6 +57690,9 @@ components:
         big_figure_kobo:
           type: [integer, 'null']
           format: int64
+        remind_evening:
+          type: boolean
+          description: One line after closing when Taskiem has a question (§25.5). True when left out.
         big_figure_learnt_kobo:
           type: integer
           format: int64

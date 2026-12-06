@@ -1023,13 +1023,15 @@ The server keeps `voice_commands`; what changes:
   "remember", "keep this", or about the business and asking nothing. Talk
   not about the business stays `nothing`, shown as *Kept, nothing to do*
   (no new state was needed).
-- **`unsorted` becomes `asking`**, with the question: its words, what it
-  asks for (`amount`, `customer`, `confirm`, `which`, `again`), the
-  likely answers. `POST …/{id}/answer {value | words | audio}` finishes
-  it; *Just keep it* is `POST …/{id}/keep`. Change the words and Fill it
-  in stay.
+- **A question on what waits**: the state stays `unsorted` (no rename;
+  the screens call it a question), and the question is three new
+  columns: `ask` (what it asks for: `amount`, `customer`, `confirm`,
+  `again`, `words`; `which` is not built yet), `question` (its sentence)
+  and `choices` (the likely answers). `POST …/{id}/answer {value | words
+  | audio}` finishes it; *Just keep it* is `POST …/{id}/keep`. Change the
+  words and Fill it in stay.
 - **The keeping time** counts from `sorted_at` for what waited; the
-  sweep skips `asking`, `held` and `ready_to_pay`.
+  sweep skips `unsorted`, `waiting`, `held` and `ready_to_pay`.
 - **The notices**: the evening one only with a question, in the new
   words, behind the setting; the seven-day warning removed; *Bring notes
   back on their day* and the Monday line on Today.
@@ -1089,6 +1091,49 @@ The phases (§22) take it in this order, each drawn first:
   - **The record lines in the buddy's words** (*Recorded: 2 rice,
     ₦5,000*). These lines are the chat's own replies, and change with
     the chat.
+
+**B2, as built (6 December 2026).**
+
+- **The server** (migration 00917, `api/voice_ask.go`):
+  - What waits has a question in a sentence, built from what the reader
+    understood:
+    - a sale or money said with no amount: "How much were the 3
+      Indomie?", with the usual prices (the catalogue's price, times how
+      many) as taps;
+    - a customer not found: "Who is Bisi?", with the closest names;
+    - a big figure: "₦250,000 for diesel: is that right?" *Yes*, and
+      *It was ₦25,000* when ten times less is likely;
+    - half said ("spent on diesel"): the field's own question;
+    - nothing heard: "I didn't catch that one. Play it and tell me?";
+    - over the month: in §25.3's words.
+    Held messages and payments ask too: "Send Kemi the invoice for
+    ₦18,500?", "Pay Chidi Okeke ₦45,000?".
+  - `POST …/{id}/answer` takes `{value}` (a tap), `{words}` (Type it) or
+    a recording (`file`, Answer by voice: heard, counted in the month,
+    never a new command). The answer is put into what was read and read
+    again; an answer is sure, so a record made at once is not asked
+    about again (a big figure still is; held messages and payments still
+    wait for Send and Pay).
+  - A record said half ("sold three Indomie, uh, for") is a question,
+    never *Recorded* with nothing made.
+  - Patience: the sweep skips what waits; once answered, kept or sorted,
+    the recording's keeping time starts again from then. The seven-day
+    warning is gone.
+  - The evening reminder is a setting, `remind_evening` (on), in the
+    buddy's words: *Taskiem has 2 questions when you have a minute*.
+- **The phone and the web:**
+  - A question's page (drawing 4): what was said, the question, its taps,
+    **Answer by voice** (its own microphone), **Type it**, and under
+    *Or*: Change what I heard, Do it myself, I did it myself, Just keep
+    it.
+  - **Questions** (drawing 3): messages and payments first (*Send or
+    pay*: Send, Don't send, Pay), then the questions, each its sentence
+    with what was said, and its taps with *Just keep it*. On the web the
+    list rows are the sentences; the taps are on the question's page.
+  - Settings › Voice: **Remind me in the evening**.
+- **Not built yet:** *Which* (two actions as likely: "Did Tunde pay you,
+  or did you pay Tunde?") and *Someone new* for a customer; questions on
+  WhatsApp (B4).
 
 ## 26. The listening buddy's drawings
 

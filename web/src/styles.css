@@ -3020,3 +3020,11 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .voice-origin p { margin: 0; }
 .voice-command .voice-acts { flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
 .notice.warn { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+/* A question (voice.md §25.3): its sentence, its likely answers as taps,
+   Answer by voice and Type it. */
+.voice-command .voice-question { font-size: 20px; font-weight: 600; line-height: 1.3; margin: 12px 0 0; overflow-wrap: anywhere; }
+.voice-command .voice-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-command .voice-answer { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: 15px; font-weight: 500; }
+.voice-command .voice-answer:hover:not(:disabled) { border-color: var(--brand); }
+.voice-command .voice-answer-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
+.voice-command .voice-answer-by .primary { flex: 1 1 220px; }

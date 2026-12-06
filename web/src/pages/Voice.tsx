@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { del, get, post, put } from "../api";
+import { del, get, post, put, upload } from "../api";
 import { useAuth } from "../auth";
 import { naira } from "../lib/invoices";
 import {
   TO_SORT,
   VOICE_API,
+  answerable,
   saidTwice,
   toSort,
   voiceAboutPath,
@@ -30,6 +31,7 @@ import { EmptyState, ErrorBox, Field, Items, Item, Modal, PageHeader, Row, Skele
 import { useVoice } from "../voice";
 import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
+import { RecordingBar, useVoiceNote } from "./VoiceNote";
 
 // Voice on the web (docs/spec/voice.md §7, §14, §19, §25): everything said
 // to Taskiem, with its questions first and the notes it kept; one voice
@@ -39,15 +41,18 @@ import { useConfirm } from "./ConfirmSheet";
 /** One voice note as a row: a note says what it is about. */
 function VoiceRow({ c }: { c: VoiceCommand }) {
   const note = c.state === "note";
+  // A question is its sentence, with what was said under it (§25.3).
+  const asks = toSort(c) && !!c.question;
   const sub = note
     ? [voiceAboutWords(c), fmtTime(c.said_at), c.by.name]
-    : [fmtTime(c.said_at), c.by.name, voiceStateWords(c), c.reason || (c.state === "nothing" ? "" : c.line)];
+    : asks
+      ? [c.words && `“${c.words}”`, fmtTime(c.said_at), c.by.name]
+      : [fmtTime(c.said_at), c.by.name, voiceStateWords(c), c.reason || (c.state === "nothing" ? "" : c.line)];
   return (
     <Item
       to={`/voice/${c.id}`}
       icon={note ? "note" : toSort(c) ? "inbox" : "mic"}
-      tone={toSort(c) ? "warn" : undefined}
-      title={c.words ? (note ? `“${c.words}”` : c.words) : "Voice note"}
+      title={asks ? c.question : c.words ? (note ? `“${c.words}”` : c.words) : "Voice note"}
       sub={sub.filter(Boolean).join(" · ")}
       testid="voice-row"
     />
@@ -151,7 +156,22 @@ export function VoiceCommandPage() {
   const load = useLoad(() => get<VoiceList>(`${VOICE_API}?ids=${id}`).then((r) => r.commands[0] ?? null), [id]);
   const [now, setNow] = useState<VoiceCommand | null>(null);
   const [changing, setChanging] = useState(false);
+  const [typing, setTyping] = useState(false);
   const act = useAction();
+  // Answer by voice: its own recording, sent as the answer, never as a new
+  // command (§25.3).
+  const answerNote = useVoiceNote(
+    (file) =>
+      void act.run(async () => {
+        const form = new FormData();
+        form.append("file", file, file.name);
+        const res = await upload<VoiceCommand>(`${VOICE_API}/${id}/answer`, form);
+        setNow(res);
+        voice?.refresh();
+        toast(res.line || voiceStateWords(res));
+      }, false),
+    (e) => toast(String(e instanceof Error ? e.message : e)),
+  );
   const { confirm, node } = useConfirm();
   const c = now ?? load.data ?? null;
   const doIt = (what: string, body?: unknown) =>
@@ -202,17 +222,16 @@ export function VoiceCommandPage() {
       </>
     );
   const twice = saidTwice(c);
+  const asking = answerable(c);
   const made = voiceMadePath(c);
   const waits = TO_SORT.has(c.state);
   const why =
-    c.state === "unsorted"
-      ? "Play it, then tell me what you said, or just keep it as a note."
-      : c.state === "waiting"
-        ? "Check it was heard right, then press Do it."
-        : null;
+    c.state === "unsorted" ? "Play it, then tell me what you said, or just keep it as a note." : null;
   const note =
-    c.state === "unsorted"
-      ? "What you change is read again, as if said. Just keep it keeps it as a note."
+    asking
+      ? c.state === "waiting"
+        ? "Nothing is recorded until you answer. No rush: I keep it and its recording until then."
+        : "I’ll finish it when you answer. No rush: I keep it and its recording until then."
       : c.state === "note"
         ? "Change the words and I read them again: a sale said is recorded."
         : c.state === "held"
@@ -221,9 +240,7 @@ export function VoiceCommandPage() {
           : "Nothing is made or sent until you send it. Don't send makes nothing."
         : c.state === "ready_to_pay"
           ? "Paying asks for your PIN."
-          : c.state === "waiting"
-            ? "Nothing is recorded until you press Do it."
-            : twice
+          : twice
               ? "Both were recorded. If one is wrong, change it where it was recorded."
               : null;
   const busy = act.busy;
@@ -244,9 +261,42 @@ export function VoiceCommandPage() {
         ) : (
           <p className="hint">The recording is no longer kept.</p>
         )}
-        <h2 className="voice-heard-label">{c.state === "note" ? "What you said" : "What I heard"}</h2>
-        <p className="voice-heard">{c.words ? `“${c.words}”` : "Nothing"}</p>
-        {c.reason && waits && (
+        <h2 className="voice-heard-label">{asking ? "You said" : c.state === "note" ? "What you said" : "What I heard"}</h2>
+        <p className="voice-heard">{c.words ? `“${c.words}”` : asking ? "Nothing I could hear" : "Nothing"}</p>
+        {waits && c.question && (
+          <h2 className="voice-question" data-testid="voice-question">
+            {c.question}
+          </h2>
+        )}
+        {asking && (c.choices ?? []).length > 0 && (
+          <div className="voice-answers" role="group" aria-label="Answers" data-testid="voice-answers">
+            {(c.choices ?? []).map((ch) => (
+              <button key={ch.value} type="button" className="voice-answer" disabled={busy} onClick={() => doIt("answer", { value: ch.value })}>
+                {ch.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {asking && (
+          <div className="voice-answer-by">
+            {answerNote.secs !== undefined ? (
+              <RecordingBar voice={answerNote} />
+            ) : (
+              <>
+                {answerNote.can && (
+                  <button type="button" className="primary" disabled={busy} onClick={() => void answerNote.start()}>
+                    Answer by voice
+                  </button>
+                )}
+                <button type="button" className={answerNote.can ? "link" : "primary"} disabled={busy} onClick={() => setTyping(true)}>
+                  Type it
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {asking && <h2 className="voice-heard-label">Or</h2>}
+        {c.reason && waits && !c.question && (
           <div className="notice warn" data-testid="voice-reason">
             <strong>{c.reason}</strong>
             {why && <div className="hint">{why}</div>}
@@ -272,7 +322,7 @@ export function VoiceCommandPage() {
         )}
         {c.line && c.state !== "note" && (
           <>
-            <h2 className="voice-heard-label">{c.state === "held" ? (c.made_id ? "Made, waiting to be sent" : "Will be made when you send") : c.state === "waiting" ? "Will be recorded when you press Do it" : c.state === "ready_to_pay" ? "Ready, for you to pay" : "What I did"}</h2>
+            <h2 className="voice-heard-label">{c.state === "held" ? (c.made_id ? "Made, waiting to be sent" : "Will be made when you send") : c.state === "waiting" ? "Will be recorded when you answer" : c.state === "ready_to_pay" ? "Ready, for you to pay" : "What I did"}</h2>
             <p data-testid="voice-line-done">{c.line}</p>
           </>
         )}
@@ -282,20 +332,15 @@ export function VoiceCommandPage() {
           </p>
         )}
         <div className="toolbar voice-acts">
-          {c.state === "unsorted" && (
-            <button type="button" className="primary" disabled={busy} onClick={() => setChanging(true)}>
+          {asking && (
+            <button type="button" className="link" disabled={busy} onClick={() => setChanging(true)}>
               Change what I heard
             </button>
           )}
-          {c.state === "unsorted" && (
-            <Link className="button" to={voiceFillPath(c)} data-testid="voice-fill">
+          {asking && (
+            <Link className="link" to={voiceFillPath(c)} data-testid="voice-fill">
               Do it myself
             </Link>
-          )}
-          {c.state === "waiting" && (
-            <button type="button" className="primary" disabled={busy} onClick={() => doIt("send")}>
-              Do it
-            </button>
           )}
           {c.state === "held" && (
             <button type="button" className="primary" disabled={busy} onClick={() => doIt("send")}>
@@ -312,7 +357,7 @@ export function VoiceCommandPage() {
               It was said twice: fine
             </button>
           )}
-          {(c.state === "waiting" || c.state === "ready_to_pay") && (
+          {c.state === "ready_to_pay" && (
             <button type="button" className="link" disabled={busy} onClick={() => setChanging(true)}>
               Change the words
             </button>
@@ -327,7 +372,7 @@ export function VoiceCommandPage() {
               Don't send
             </button>
           )}
-          {c.state === "unsorted" && (
+          {asking && (
             <button type="button" className="link" disabled={busy} onClick={() => doIt("filled")}>
               I did it myself
             </button>
@@ -377,6 +422,19 @@ export function VoiceCommandPage() {
             </button>
           </Row>
         </Items>
+      )}
+      {typing && (
+        <WordsModal
+          words=""
+          title="Type it"
+          label={c.question || "Your answer"}
+          action="Answer"
+          onClose={() => setTyping(false)}
+          onSave={(words) => {
+            setTyping(false);
+            doIt("answer", { words });
+          }}
+        />
       )}
       {changing && (
         <WordsModal
@@ -466,17 +524,24 @@ export function VoiceOrigin({ made }: { made: string | undefined }) {
 }
 
 /** Change the words: typed as they should have been heard, read again. */
-function WordsModal({ words, onClose, onSave }: { words: string; onClose: () => void; onSave: (w: string) => void }) {
+function WordsModal({ words, onClose, onSave, title = "Change the words", label = "What was said", action = "Read it" }: {
+  words: string;
+  onClose: () => void;
+  onSave: (w: string) => void;
+  title?: string;
+  label?: string;
+  action?: string;
+}) {
   const [w, setW] = useState(words);
   return (
-    <Modal title="Change the words" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           if (w.trim()) onSave(w.trim());
         }}
       >
-        <Field label="What was said" hint="Read again as you put them.">
+        <Field label={label} hint={action === "Read it" ? "Read again as you put them." : undefined}>
           <textarea rows={3} value={w} onChange={(e) => setW(e.target.value)} autoFocus />
         </Field>
         <div className="row-actions">
@@ -484,7 +549,7 @@ function WordsModal({ words, onClose, onSave }: { words: string; onClose: () => 
             Cancel
           </button>
           <button type="submit" className="primary" disabled={!w.trim()}>
-            Read it
+            {action}
           </button>
         </div>
       </form>
@@ -506,7 +571,7 @@ export function VoiceSettingsPage() {
     if (!s) return;
     const next = { ...s, ...change };
     void act.run(async () => {
-      await put("/v1/voice/settings", { on: next.on, at_once: next.at_once, keep_days: next.keep_days, big_figure_kobo: next.big_figure_kobo });
+      await put("/v1/voice/settings", { on: next.on, at_once: next.at_once, keep_days: next.keep_days, big_figure_kobo: next.big_figure_kobo, remind_evening: next.remind_evening !== false });
       setSaved(next);
       voice?.refresh();
     }, "Saved");
@@ -544,6 +609,12 @@ export function VoiceSettingsPage() {
                 <label className="switch-line">
                   <input type="checkbox" checked={s.at_once} disabled={!manages || !s.on || act.busy} onChange={(e) => save({ at_once: e.target.checked })} />
                   <span>Record at once</span>
+                </label>
+              </Row>
+              <Row icon="bell" title="Remind me in the evening" sub={<span className="sub">Once, after closing, only when I have a question</span>} testid="voice-evening">
+                <label className="switch-line">
+                  <input type="checkbox" checked={s.remind_evening !== false} disabled={!manages || !s.on || act.busy} onChange={(e) => save({ remind_evening: e.target.checked })} />
+                  <span>Remind me in the evening</span>
                 </label>
               </Row>
             </Items>

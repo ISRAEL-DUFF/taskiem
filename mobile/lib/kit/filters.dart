@@ -36,10 +36,7 @@ Future<Set<String>?> pickFilters(
   String section = 'Categories',
   String action = 'Show businesses',
   TkFilterLook? look,
-}) => showTkSheet<Set<String>>(
-  context,
-  (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look),
-);
+}) => showTkSheet<Set<String>>(context, (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look));
 
 class _FiltersSheet extends StatefulWidget {
   const _FiltersSheet({required this.choices, required this.chosen, required this.title, required this.section, required this.action, this.look});
@@ -69,7 +66,10 @@ class _FiltersSheetState extends State<_FiltersSheet> {
       onSecond: n == 0 ? null : () => setState(_picked.clear),
       action: widget.action,
       // In the order of the list, whatever order they were ticked in.
-      onAction: () => Navigator.of(context).pop({for (final c in widget.choices) if (_picked.contains(c.key)) c.key}),
+      onAction: () => Navigator.of(context).pop({
+        for (final c in widget.choices)
+          if (_picked.contains(c.key)) c.key,
+      }),
       children: [
         TkSection(
           title: widget.section,
@@ -102,15 +102,7 @@ class _FiltersSheetState extends State<_FiltersSheet> {
 /// is given (it puts back everything: the words and the area too where the
 /// page has them). Drawn in the app's own look wherever it is.
 class TkFilterBar extends StatelessWidget {
-  const TkFilterBar({
-    super.key,
-    required this.chosen,
-    required this.onOpen,
-    required this.onRemove,
-    this.onClear,
-    this.padding = EdgeInsets.zero,
-    this.allWords = 'all categories',
-  });
+  const TkFilterBar({super.key, required this.chosen, required this.onOpen, required this.onRemove, this.onClear, this.padding = EdgeInsets.zero, this.allWords = 'all categories'});
 
   /// What "Filters" is said as when none is on ("Filters: all categories").
   final String allWords;
@@ -133,16 +125,16 @@ class TkFilterBar extends StatelessWidget {
           children: [
             Row(
               children: [
-                TkSmallButton(
-                  label: 'Filters',
-                  icon: 'b-filter',
-                  badge: n,
-                  raised: true,
-                  semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on',
-                  onPressed: onOpen,
-                ),
+                TkSmallButton(label: 'Filters', icon: 'b-filter', badge: n, raised: true, semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on', onPressed: onOpen),
                 const Spacer(),
-                if (onClear != null) Semantics(label: 'Clear the search and filters', excludeSemantics: true, link: true, onTap: onClear, child: TkLink(label: 'Clear', bold: true, onTap: onClear)),
+                if (onClear != null)
+                  Semantics(
+                    label: 'Clear the search and filters',
+                    excludeSemantics: true,
+                    link: true,
+                    onTap: onClear,
+                    child: TkLink(label: 'Clear', bold: true, onTap: onClear),
+                  ),
               ],
             ),
             if (n > 0) ...[
@@ -192,7 +184,9 @@ class TkFilterChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(child: Text(label, style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text))),
+                Flexible(
+                  child: Text(label, style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text)),
+                ),
                 const SizedBox(width: 6),
                 TkIcon('b-x', size: 14, stroke: 2.4, color: dark ? t.brandDark : t.brand),
               ],
@@ -243,6 +237,56 @@ class TkChoiceChips<T> extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(color: v == on ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
                     child: Text(words, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: v == on ? t.primaryText : t.text)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Likely answers to a question, as taps (docs/spec/voice.md §25.3):
+/// grey pills that wrap, each answering at once ("₦1,500", "Yes",
+/// "Someone new"). Not a choice that stays chosen: [TkChoiceChips] is that.
+class TkAnswers extends StatelessWidget {
+  const TkAnswers({super.key, required this.answers, this.label = 'Answers', this.enabled = true});
+
+  /// Each answer's words, and what tapping it does.
+  final List<(String, VoidCallback)> answers;
+
+  /// What a screen reader hears the group as.
+  final String label;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      container: true,
+      label: label,
+      explicitChildNodes: true,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (words, onTap) in answers)
+            TapArea(
+              child: Semantics(
+                button: true,
+                enabled: enabled,
+                label: words,
+                excludeSemantics: true,
+                onTap: enabled ? onTap : null,
+                child: TkPress(
+                  onTap: enabled ? onTap : null,
+                  scale: 0.95,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(words, style: tkText(size: 15, weight: 500, lineHeight: 1.2, color: enabled ? t.text : t.muted)),
                   ),
                 ),
               ),

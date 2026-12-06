@@ -147,8 +147,16 @@ Future<T?> _panel<T>(BuildContext context, WidgetBuilder builder) {
         final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
         return Stack(
           children: [
-            Positioned.fill(child: FadeTransition(opacity: c, child: ColoredBox(color: TkTheme.tokens(context).text.withValues(alpha: 0.4)))),
-            SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(c), child: child),
+            Positioned.fill(
+              child: FadeTransition(
+                opacity: c,
+                child: ColoredBox(color: TkTheme.tokens(context).text.withValues(alpha: 0.4)),
+              ),
+            ),
+            SlideTransition(
+              position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(c),
+              child: child,
+            ),
           ],
         );
       },
@@ -168,13 +176,20 @@ class _PanelBody extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + pad),
-        decoration: BoxDecoration(color: look.card, borderRadius: const BorderRadius.vertical(top: Radius.circular(22))),
+        decoration: BoxDecoration(
+          color: look.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(
-              child: Container(width: 36, height: 4, decoration: BoxDecoration(color: look.line, borderRadius: BorderRadius.circular(2))),
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(color: look.line, borderRadius: BorderRadius.circular(2)),
+              ),
             ),
             const SizedBox(height: 16),
             ...children,
@@ -196,7 +211,9 @@ Future<bool?> showVoiceIntro(BuildContext context) => _panel<bool>(context, (con
       children: [
         TkIcon(icon, size: 20, color: look.icon),
         const SizedBox(width: 12),
-        Expanded(child: Text(words, style: tkText(size: 14.5, lineHeight: 1.45, color: t.text))),
+        Expanded(
+          child: Text(words, style: tkText(size: 14.5, lineHeight: 1.45, color: t.text)),
+        ),
       ],
     ),
   );
@@ -222,7 +239,9 @@ Future<bool?> showVoiceIntro(BuildContext context) => _panel<bool>(context, (con
       const SizedBox(height: 22),
       TkCta(label: 'Start talking', onTap: () => Navigator.of(context).pop(true)),
       const SizedBox(height: 6),
-      Center(child: TkTextButton(label: 'Not now', onTap: () => Navigator.of(context).pop(false))),
+      Center(
+        child: TkTextButton(label: 'Not now', onTap: () => Navigator.of(context).pop(false)),
+      ),
     ],
   );
 });
@@ -231,11 +250,21 @@ Future<bool?> showVoiceIntro(BuildContext context) => _panel<bool>(context, (con
 Future<void> showListening(BuildContext context, {required VoiceQueue queue, required String where, required VoiceRecorder recorder}) =>
     _panel<void>(context, (_) => _Listening(queue: queue, where: where, recorder: recorder));
 
+/// Opens the listening sheet for an answer to Taskiem's [question]
+/// (§25.3): the recording goes to [onKept], never to the queue, so it is
+/// never taken for a new command.
+Future<void> showAnswering(BuildContext context, {required String question, required VoiceRecorder recorder, required void Function(Uint8List bytes, int seconds) onKept}) =>
+    _panel<void>(context, (_) => _Listening(recorder: recorder, question: question, onKept: onKept));
+
 class _Listening extends StatefulWidget {
-  const _Listening({required this.queue, required this.where, required this.recorder});
-  final VoiceQueue queue;
+  const _Listening({this.queue, this.where = '', required this.recorder, this.question, this.onKept});
+  final VoiceQueue? queue;
   final String where;
   final VoiceRecorder recorder;
+
+  /// Answering a question: what it asked, and where the answer goes.
+  final String? question;
+  final void Function(Uint8List bytes, int seconds)? onKept;
 
   @override
   State<_Listening> createState() => _ListeningState();
@@ -312,7 +341,12 @@ class _ListeningState extends State<_Listening> {
     if (mounted) Navigator.of(context).pop();
     // Nothing was said: not a command, nothing kept (§14).
     if (keep && bytes != null && bytes.isNotEmpty && (_heard || secs >= 1)) {
-      unawaited(widget.queue.add(bytes, where: widget.where, seconds: max(secs, 1)));
+      final kept = widget.onKept;
+      if (kept != null) {
+        kept(bytes, max(secs, 1));
+      } else {
+        unawaited(widget.queue?.add(bytes, where: widget.where, seconds: max(secs, 1)));
+      }
     }
   }
 
@@ -333,7 +367,8 @@ class _ListeningState extends State<_Listening> {
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final (bg, ink) = dark ? (t.brandDark, t.brandDarkText) : (t.brand, TkLook.of(context).ground);
     final s = _clock.elapsed.inSeconds;
-    final busy = widget.queue.readingCount + widget.queue.waitingCount;
+    final q = widget.queue;
+    final busy = q == null ? 0 : q.readingCount + q.waitingCount;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
@@ -353,11 +388,13 @@ class _ListeningState extends State<_Listening> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(_refused ?? 'Say a sale, stock, a payment or a question', style: tkText(size: 14, color: t.muted)),
+          Text(_refused ?? widget.question ?? 'Say a sale, stock, a payment or a question', style: tkText(size: 14, color: t.muted)),
           const SizedBox(height: 26),
           Row(
             children: [
-              Expanded(child: SizedBox(height: 40, child: CustomPaint(painter: _Wave(_levels, look.accent)))),
+              Expanded(
+                child: SizedBox(height: 40, child: CustomPaint(painter: _Wave(_levels, look.accent))),
+              ),
               const SizedBox(width: 14),
               Text('0:${s.toString().padLeft(2, '0')}', style: tkText(size: 15, weight: 500, color: t.muted)),
             ],
@@ -393,7 +430,9 @@ class _ListeningState extends State<_Listening> {
             ],
           ),
           const SizedBox(height: 10),
-          Center(child: Text('Stops by itself when you stop talking', style: tkText(size: 13, color: t.muted))),
+          Center(
+            child: Text('Stops by itself when you stop talking', style: tkText(size: 13, color: t.muted)),
+          ),
         ],
       ),
     );

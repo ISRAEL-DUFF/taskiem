@@ -7,6 +7,7 @@
 // here; its words stay.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -14,6 +15,7 @@ import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show whenWords;
+import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/look.dart';
@@ -25,6 +27,7 @@ import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_list.dart' show voiceDayWords, voiceStateWords;
+import 'voice_mic.dart';
 import 'voice_notes.dart';
 import 'voice_player.dart';
 import 'voice_queue.dart';
@@ -73,6 +76,27 @@ String voiceFillPath(String? action) {
   return '/home';
 }
 
+/// What Do it myself opens, in words.
+String voiceFillWords(String? action) {
+  final a = action ?? '';
+  if (a.startsWith('sales.')) return 'The sale, with what I read';
+  if (a.startsWith('stock.')) return 'The stock, with what I read';
+  if (a == 'money.invoice') return 'The invoice, with what I read';
+  if (a.startsWith('owe.')) return 'The debt, with what I read';
+  if (a.startsWith('pay.')) return 'The payment, with what I read';
+  if (a.startsWith('money.')) return 'The money, with what I read';
+  return 'Where it is done by hand';
+}
+
+String voiceFillIcon(String? action) {
+  final a = action ?? '';
+  if (a.startsWith('sales.')) return 'b-cart';
+  if (a.startsWith('stock.')) return 'b-box';
+  if (a == 'money.invoice' || a.startsWith('owe.')) return 'b-receipt';
+  if (a.startsWith('pay.') || a.startsWith('money.')) return 'b-money';
+  return 'b-hand';
+}
+
 /// The page a made record opens on the phone, or null.
 String? voiceMadePath(String? kind, String? id) => switch (kind) {
   _ when id == null => null,
@@ -87,13 +111,16 @@ extension on VoiceCommand {
 }
 
 class VoiceCommandPage extends StatefulWidget {
-  const VoiceCommandPage({super.key, required this.auth, required this.command, this.onOpenPath, this.now = DateTime.now});
+  const VoiceCommandPage({super.key, required this.auth, required this.command, this.onOpenPath, this.now = DateTime.now, this.recorder});
   final Auth auth;
   final VoiceCommand command;
 
   /// Opens a path in the app (a payment to pay).
   final void Function(String path)? onOpenPath;
   final DateTime Function() now;
+
+  /// The microphone for Answer by voice (a stand-in in tests).
+  final VoiceRecorder Function()? recorder;
 
   @override
   State<VoiceCommandPage> createState() => _VoiceCommandPageState();
@@ -119,6 +146,34 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Answer by voice: its own recording, sent as the answer, never as a
+  /// new command (§25.3).
+  Future<void> _answerByVoice() async {
+    Uint8List? bytes;
+    await showAnswering(context, question: _c.question, recorder: (widget.recorder ?? PhoneRecorder.new)(), onKept: (b, _) => bytes = b);
+    final b = bytes;
+    if (b == null || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4');
+      if (!mounted) return;
+      if (res is Map) {
+        final now = VoiceCommand(res.cast<String, dynamic>());
+        setState(() => _c = now);
+        showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _typeIt() async {
+    final words = await showTkSheet<String>(context, (_) => VoiceWordsSheet(words: '', title: 'Type it', crumb: _c.question, action: 'Answer', label: 'Your answer'));
+    if (words != null && mounted) await _post('answer', {'words': words});
   }
 
   Future<void> _changeWords() async {
@@ -159,6 +214,70 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     }
   }
 
+  /// A question's page (§25.3, drawing 4): what was said, the question,
+  /// its taps, Answer by voice, Type it, and the quieter ways out.
+  List<Widget> _asking(VoiceCommand c) {
+    final t = TkTheme.tokens(context);
+    final open = widget.onOpenPath;
+    final question = c.question.isNotEmpty ? c.question : (c.reason.isNotEmpty ? c.reason : 'What did you say?');
+    final action = c.j['action'] as String? ?? '';
+    return [
+      const SizedBox(height: 18),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('You said', style: tkText(size: 13, color: t.muted)),
+            const SizedBox(height: 4),
+            Text(c.words.isEmpty ? 'Nothing I could hear' : '“${c.words}”', style: tkText(size: 16.5, lineHeight: 1.35, color: t.text)),
+            const SizedBox(height: 18),
+            Semantics(
+              header: true,
+              child: Text(question, style: tkText(size: 20, weight: 600, lineHeight: 1.3, color: t.text)),
+            ),
+            if (c.choices.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              TkAnswers(
+                label: 'Answers',
+                enabled: !_busy,
+                answers: [
+                  for (final ch in c.choices) (ch.label, () => unawaited(_post('answer', {'value': ch.value}))),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      TkCta(label: 'Answer by voice', icon: 'b-mic', onTap: _busy ? null : () => unawaited(_answerByVoice())),
+      const SizedBox(height: 4),
+      Center(
+        child: TkTextButton(label: 'Type it', onTap: _busy ? null : () => unawaited(_typeIt())),
+      ),
+      TkSection(
+        title: 'Or',
+        inset: 56,
+        children: [
+          TkListRow(title: 'Change what I heard', sub: 'Read again as you put it', icon: 'b-swap', chevron: false, onTap: _busy ? null : _changeWords),
+          if (open != null) TkListRow(title: 'Do it myself', sub: voiceFillWords(action), icon: voiceFillIcon(action), chevron: false, onTap: () => open(voiceFillPath(action))),
+          TkListRow(title: 'I did it myself', sub: 'Nothing more to do', icon: 'b-check', chevron: false, onTap: _busy ? null : () => unawaited(_post('filled'))),
+          TkListRow(title: 'Just keep it', sub: 'As a note, nothing recorded', icon: 'b-note', chevron: false, onTap: _busy ? null : () => unawaited(_post('keep'))),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+        child: Text(
+          c.state == 'waiting'
+              ? 'Nothing is recorded until you answer. No rush: I keep it and its recording until then.'
+              : 'I’ll finish it when you answer. No rush: I keep it and its recording until then.',
+          textAlign: TextAlign.center,
+          style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -170,49 +289,33 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final made = madeId != null && madeKind != null && madeKind != 'payment';
     final open = widget.onOpenPath;
     final madePath = voiceMadePath(madeKind, madeId);
-    final crumb = [
-      whenWords(c.saidAt, widget.now()),
-      if (c.byName.isNotEmpty) c.byName,
-      if (c.seconds > 0) '0:${c.seconds.toString().padLeft(2, '0')}',
-    ].join(' · ');
+    final crumb = [whenWords(c.saidAt, widget.now()), if (c.byName.isNotEmpty) c.byName, if (c.seconds > 0) '0:${c.seconds.toString().padLeft(2, '0')}'].join(' · ');
 
     // The one thing to do next, and the others in words.
     final (String, VoidCallback)? cta = switch (c.state) {
-      'unsorted' => ('Change what I heard', _changeWords),
-      'waiting' => ('Do it', () => unawaited(_post('send'))),
       'held' => ('Send', () => unawaited(_post('send'))),
       'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
       _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
       _ => null,
     };
     final words = <TkTextButton>[
-      if (c.state == 'waiting' || c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
+      if (c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
       if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
       if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
-      if (c.state == 'unsorted' && open != null) TkTextButton(label: 'Do it myself', onTap: () => open(voiceFillPath(c.j['action'] as String?))),
-      if (c.state == 'unsorted' || c.state == 'waiting') TkTextButton(label: 'I did it myself', onTap: _busy ? null : () => unawaited(_post('filled'))),
-      if (const {'unsorted', 'waiting', 'answered'}.contains(c.state)) TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
+      if (c.state == 'answered') TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
       if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
       if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
       if (c.state == 'note' || c.state == 'nothing') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
       if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
     ];
     final note = switch (c.state) {
-      'unsorted' => 'What you change is read again, as if said. Just keep it keeps it as a note.',
       'note' => 'Change the words and I read them again: a sale said is recorded.',
       'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
       'ready_to_pay' => 'Paying asks for your PIN.',
-      'waiting' => 'Nothing is recorded until you tap.',
       _ when twice => 'Both were recorded. If one is wrong, change it where it was recorded.',
       _ => null,
     };
-    final why = switch (c.state) {
-      'unsorted' => 'Play it, then tell me what you said, or just keep it as a note.',
-      'waiting' => 'Check it was heard right, then tap Do it.',
-      _ => null,
-    };
-
     return TkPageScreen(
       title: voiceTitle(c),
       backLabel: 'Back to voice',
@@ -229,60 +332,75 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text('The recording is no longer kept.', style: tkText(size: 14, color: t.muted)),
           ),
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(c.state == 'note' ? 'What you said' : 'What I heard', style: tkText(size: 13, color: t.muted)),
-              const SizedBox(height: 4),
-              Text(c.words.isEmpty ? 'Nothing' : '“${c.words}”', style: tkText(size: 16.5, lineHeight: 1.35, color: t.text)),
-            ],
-          ),
-        ),
-        if (c.reason.isNotEmpty && c.toSortState) ...[
-          const SizedBox(height: 14),
-          TkCallout(leading: TkIcon('b-alert', size: 20, color: look.orangeInk), title: c.reason, sub: why, subLines: 3, color: look.orange),
-        ],
-        if (c.state == 'note')
-          TkSection(
-            title: 'About',
-            inset: 56,
-            empty: 'Nothing in particular. Notes still turn up in a search.',
-            children: [
-              for (final l in c.links)
-                TkListRow(title: l.name, sub: voiceLinkWords(l.kind), icon: voiceLinkIcon(l.kind), onTap: () => unawaited(_about(l))),
-              if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar', chevron: false),
-            ],
-          )
-        else if (c.line.isNotEmpty)
-          TkSection(
-            title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
-            inset: 56,
-            children: [
-              TkListRow(
-                title: c.line,
-                titleLines: 3,
-                icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : 'b-check')),
-                chevron: false,
-                onTap: madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null,
-              ),
-            ],
-          ),
-        if (cta != null) ...[
-          const SizedBox(height: 20),
-          TkCta(label: cta.$1, onTap: _busy ? null : cta.$2),
-        ],
-        if (words.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(alignment: WrapAlignment.center, spacing: 24, children: words),
-        ],
-        if (note != null)
+        if (c.answerable)
+          ..._asking(c)
+        else ...[
+          const SizedBox(height: 18),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: Text(note, textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.state == 'note' ? 'What you said' : 'What I heard', style: tkText(size: 13, color: t.muted)),
+                const SizedBox(height: 4),
+                Text(c.words.isEmpty ? 'Nothing' : '“${c.words}”', style: tkText(size: 16.5, lineHeight: 1.35, color: t.text)),
+              ],
+            ),
           ),
+          if (c.question.isNotEmpty && c.toSortState) ...[
+            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Semantics(
+                header: true,
+                child: Text(c.question, style: tkText(size: 20, weight: 600, lineHeight: 1.3, color: t.text)),
+              ),
+            ),
+          ] else if (c.reason.isNotEmpty && c.toSortState) ...[
+            const SizedBox(height: 14),
+            TkCallout(
+              leading: TkIcon('b-alert', size: 20, color: look.orangeInk),
+              title: c.reason,
+              subLines: 3,
+              color: look.orange,
+            ),
+          ],
+          if (c.state == 'note')
+            TkSection(
+              title: 'About',
+              inset: 56,
+              empty: 'Nothing in particular. Notes still turn up in a search.',
+              children: [
+                for (final l in c.links) TkListRow(title: l.name, sub: voiceLinkWords(l.kind), icon: voiceLinkIcon(l.kind), onTap: () => unawaited(_about(l))),
+                if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar', chevron: false),
+              ],
+            )
+          else if (c.line.isNotEmpty)
+            TkSection(
+              title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
+              inset: 56,
+              children: [
+                TkListRow(
+                  title: c.line,
+                  titleLines: 3,
+                  icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : 'b-check')),
+                  chevron: false,
+                  onTap: madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null,
+                ),
+              ],
+            ),
+          if (cta != null) ...[const SizedBox(height: 20), TkCta(label: cta.$1, onTap: _busy ? null : cta.$2)],
+          if (words.isNotEmpty) ...[const SizedBox(height: 8), Wrap(alignment: WrapAlignment.center, spacing: 24, children: words)],
+          if (note != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Text(
+                note,
+                textAlign: TextAlign.center,
+                style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+              ),
+            ),
+        ],
         if (c.hasRecording || c.state == 'note' || c.state == 'nothing')
           TkSection(
             inset: 56,
@@ -299,8 +417,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
 
 /// Change the words: typed as they should have been heard, read again.
 class VoiceWordsSheet extends StatefulWidget {
-  const VoiceWordsSheet({super.key, required this.words});
+  const VoiceWordsSheet({super.key, required this.words, this.title = 'Change the words', this.crumb = 'Read again as you put them', this.action = 'Read it', this.label = 'What was said'});
   final String words;
+  final String title, crumb, action, label;
 
   @override
   State<VoiceWordsSheet> createState() => _VoiceWordsSheetState();
@@ -323,14 +442,21 @@ class _VoiceWordsSheetState extends State<VoiceWordsSheet> {
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Change the words',
-    crumb: 'Read again as you put them',
-    action: 'Read it',
+    title: widget.title,
+    crumb: widget.crumb,
+    action: widget.action,
     onAction: _words.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_words.text.trim()),
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'What was said', child: TkTextBox(controller: _words, lines: 3, height: 92, size: 15))]),
+      TkFormGroup(
+        children: [
+          TkKitField(
+            label: widget.label,
+            child: TkTextBox(controller: _words, lines: 3, height: 92, size: 15),
+          ),
+        ],
+      ),
     ],
   );
 }

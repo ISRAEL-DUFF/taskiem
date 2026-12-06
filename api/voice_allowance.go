@@ -132,26 +132,12 @@ func voiceTellTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, now tim
 		}
 		return n, rows.Err()
 	}
-	// The warning: recordings to sort that go within seven days, once.
-	var going int
-	var first *time.Time
-	if err := tx.QueryRow(ctx, `WITH w AS (UPDATE voice_commands SET warned_at = now()
-			WHERE tenant_id = $1 AND user_id = $2 AND warned_at IS NULL AND audio_path IS NOT NULL AND audio_until <= now() + interval '7 days'
-			  AND (state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR twice AND NOT twice_seen)
-			RETURNING audio_until)
-		SELECT count(*), min(audio_until) FROM w`, tenant, user).Scan(&going, &first); err != nil {
+	// Patient (§25.5): no warning that a recording goes; what waits keeps
+	// its sound. The evening line only when asked for, and only with a
+	// question.
+	set, err := voiceSettingsTx(ctx, tx, tenant)
+	if err != nil || !set.RemindEvening || !set.On {
 		return err
-	}
-	if going > 0 && first != nil {
-		title := "1 recording to sort is deleted soon"
-		if going > 1 {
-			title = strconv.Itoa(going) + " recordings to sort are deleted soon"
-		}
-		if err := notices.AddTx(ctx, tx, tenant, []uuid.UUID{user}, notices.Notice{Kind: "voice_deleting", Level: notices.Warning, Title: title,
-			Body: "Play them and sort them before " + first.In(storefront.Lagos).Format("2 January") + ", when their recordings are deleted; the words stay.",
-			Link: "/voice?tab=to_sort", Group: "voice_deleting"}); err != nil {
-			return err
-		}
 	}
 	// The evening notice: after closing, once a day.
 	sf, err := storefront.Get(ctx, tx, tenant)
@@ -170,15 +156,16 @@ func voiceTellTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, now tim
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	title := "1 voice command to sort"
+	title := "Taskiem has a question when you have a minute"
 	if n > 1 {
-		title = strconv.Itoa(n) + " voice commands to sort"
+		title = "Taskiem has " + strconv.Itoa(n) + " questions when you have a minute"
 	}
 	return notices.AddTx(ctx, tx, tenant, []uuid.UUID{user}, notices.Notice{Kind: "voice_to_sort", Title: title,
 		Body: voiceSortBody(by), Link: "/voice?tab=to_sort", Group: "voice_to_sort"})
 }
 
-// voiceSortBody says what waits: "2 not understood · 1 message · 1 to pay".
+// voiceSortBody says what the questions are: "2 to answer · 1 message ·
+// 1 to pay".
 func voiceSortBody(by map[string]int) string {
 	var parts []string
 	add := func(k, one, many string) {
@@ -189,7 +176,7 @@ func voiceSortBody(by map[string]int) string {
 			parts = append(parts, strconv.Itoa(n)+" "+many)
 		}
 	}
-	add("unsorted", "1 not understood", "not understood")
+	add("unsorted", "1 to answer", "to answer")
 	add("held", "1 message", "messages")
 	add("ready_to_pay", "1 to pay", "to pay")
 	add("waiting", "1 waiting for a tap", "waiting for a tap")

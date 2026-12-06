@@ -59,7 +59,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
   Future<void> _save(Map<String, dynamic> change) async {
     final s = _s;
     if (s == null || _busy) return;
-    final next = {'on': s['on'], 'at_once': s['at_once'], 'keep_days': s['keep_days'], 'big_figure_kobo': s['big_figure_kobo'], ...change};
+    final next = {'on': s['on'], 'at_once': s['at_once'], 'keep_days': s['keep_days'], 'big_figure_kobo': s['big_figure_kobo'], 'remind_evening': s['remind_evening'] != false, ...change};
     setState(() => (_busy = true, _s = {...s, ...change}));
     try {
       await widget.auth.transport.send('PUT', voiceSettingsApi, body: next);
@@ -102,7 +102,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final on = s?['on'] == true, atOnce = s?['at_once'] != false;
+    final on = s?['on'] == true, atOnce = s?['at_once'] != false, evening = s?['remind_evening'] != false;
     final keep = _int(s?['keep_days']);
     final own = s?['big_figure_kobo'] == null ? null : _int(s?['big_figure_kobo']);
     final month = (s?['month'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -136,6 +136,13 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 icon: 'b-bolt',
                 chevron: false,
                 trailing: TkSwitch(label: 'Record at once', on: atOnce, onChanged: edit && on ? (v) => unawaited(_save({'at_once': v})) : null),
+              ),
+              TkListRow(
+                title: 'Remind me in the evening',
+                sub: 'Once, after closing, only when I have a question',
+                icon: 'b-bell',
+                chevron: false,
+                trailing: TkSwitch(label: 'Remind me in the evening', on: evening, onChanged: edit && on ? (v) => unawaited(_save({'remind_evening': v})) : null),
               ),
             ],
           ),

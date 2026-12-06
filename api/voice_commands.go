@@ -86,6 +86,10 @@ var (
 	// Held whose record is made at once, only its message held (D12); the
 	// others wait whole, record and message, for Send.
 	voiceHeldMakes = map[string]bool{"money.invoice": true}
+	// Records made at once that say what they made: one that made nothing
+	// asks, never says it recorded.
+	voiceReports = map[string]bool{"sales.sell": true, "money.cash": true, "money.spent": true, "owe.add": true, "owe.paid": true,
+		"stock.add": true, "stock.adjust": true}
 	// Money out: filled in, then the PIN (D3).
 	voicePay = map[string]bool{"pay.person": true, "pay.account": true, "pay.payroll": true, "buying.pay": true}
 )
@@ -141,6 +145,7 @@ func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands/{id}/undo", s.voiceUndo)
 	r.Post("/voice/commands/{id}/filled", s.voiceFilled)
 	r.Post("/voice/commands/{id}/keep", s.voiceKeepNote)
+	r.Post("/voice/commands/{id}/answer", s.voiceAnswer)
 	r.Delete("/voice/commands/{id}", s.voiceDeleteNote)
 	r.Post("/voice/commands/send", s.voiceSendAll)
 	r.Get("/voice/settings", s.voiceSettingsGet)
@@ -171,6 +176,12 @@ type VoiceCommand struct {
 	// Links are what a note is about: a customer, a product, a supplier,
 	// a staff member.
 	Links []VoiceLink `json:"links,omitempty"`
+	// Ask is what Taskiem asks about one that waits (§25.3): amount,
+	// customer, confirm, again or words; Question its words, Choices the
+	// likely answers as taps.
+	Ask      string        `json:"ask,omitempty"`
+	Question string        `json:"question,omitempty"`
+	Choices  []VoiceChoice `json:"choices,omitempty"`
 }
 
 type voiceBy struct {
@@ -188,6 +199,9 @@ type voiceSettings struct {
 	AtOnce        bool   `json:"at_once"`
 	KeepDays      int    `json:"keep_days"`
 	BigFigureKobo *int64 `json:"big_figure_kobo"`
+	// RemindEvening: one line after closing when Taskiem has a question
+	// (§25.5); on by default.
+	RemindEvening bool `json:"remind_evening"`
 }
 
 // voiceSettingsOut is the settings as Settings › Voice shows them: with
@@ -207,9 +221,9 @@ type voiceMonth struct {
 }
 
 func voiceSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (voiceSettings, error) {
-	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90}
-	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
-		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo)
+	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90, RemindEvening: true}
+	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo, remind_evening FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
+		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo, &v.RemindEvening)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, nil
 	}
@@ -333,10 +347,15 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 		if over != "" {
 			state = "unsorted"
 		}
-		_, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, seconds, bytes, audio_path, audio_type, audio_until, state, reason)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $11) END, $12, $13)
+		var ask, question *string
+		if over != "" {
+			q := voiceAgain(over)
+			ask, question = &q.ask, &q.text
+		}
+		_, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, seconds, bytes, audio_path, audio_type, audio_until, state, reason, ask, question)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $11) END, $12, $13, $14, $15)
 			ON CONFLICT (id) DO NOTHING`,
-			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), path, ctype, set.KeepDays, state, over)
+			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), path, ctype, set.KeepDays, state, over, ask, question)
 		return err
 	})
 	if err != nil {
@@ -367,7 +386,8 @@ type voiceHeldAudio struct {
 }
 
 const voiceCols = `v.id, v.said_at, v.state, v.words, v.line, v.reason, v.said_where, coalesce(v.action, ''), v.seconds,
-	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at, v.about_on`
+	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at, v.about_on,
+	coalesce(v.ask, ''), coalesce(v.question, ''), v.choices`
 
 // scanVoice reads a command's row; its words are opened after
 // (openVoice), once the rows are closed.
@@ -376,7 +396,8 @@ func scanVoice(row pgx.Row) (VoiceCommand, map[string]any, error) {
 	var words map[string]any
 	var about *time.Time
 	err := row.Scan(&v.ID, &v.SaidAt, &v.State, &words, &v.Line, &v.Reason, &v.Where, &v.Action, &v.Seconds,
-		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt, &about)
+		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt, &about,
+		&v.Ask, &v.Question, &v.Choices)
 	v.AboutOn = voiceAboutDay(about)
 	return v, words, err
 }
@@ -549,9 +570,14 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 			args = append(args, who)
 			where += ` AND v.user_id = ` + n()
 		}
+		// Questions: messages to send and payments first (§25.3).
+		order := `v.said_at DESC, v.id DESC`
+		if q.Get("tab") == "to_sort" {
+			order = `v.state NOT IN ('held', 'ready_to_pay'), ` + order
+		}
 		args = append(args, take)
 		rows, err = tx.Query(r.Context(), `SELECT `+voiceCols+` FROM voice_commands v LEFT JOIN users u ON u.id = v.user_id
-			WHERE `+where+` ORDER BY v.said_at DESC, v.id DESC LIMIT `+n(), args...)
+			WHERE `+where+` ORDER BY `+order+` LIMIT `+n(), args...)
 		if err != nil {
 			return err
 		}
@@ -707,6 +733,10 @@ func (s *Server) voiceChangeWords(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) voiceSortAndRead(w http.ResponseWriter, r *http.Request, words string, yes bool, states ...string) {
+	s.voiceSortAndReadAs(w, r, words, yes, false, states...)
+}
+
+func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, words string, yes, answered bool, states ...string) {
 	p := principalFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -734,7 +764,7 @@ func (s *Server) voiceSortAndRead(w http.ResponseWriter, r *http.Request, words 
 		return
 	}
 	// Read as the person who sorts it: their rights decide what is made.
-	j.user, j.by, j.yes = p.UserID, p.UserID, yes
+	j.user, j.by, j.yes, j.answered = p.UserID, p.UserID, yes, answered
 	j.changed = words != ""
 	s.voiceReadWords(r.Context(), j)
 	got, err := s.voiceGet(r, id)
@@ -876,12 +906,14 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		AtOnce        *bool  `json:"at_once"`
 		KeepDays      int    `json:"keep_days"`
 		BigFigureKobo *int64 `json:"big_figure_kobo"`
+		RemindEvening *bool  `json:"remind_evening"`
 	}
 	if err := decodeBody(r, &body); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	in := voiceSettings{On: body.On, AtOnce: body.AtOnce == nil || *body.AtOnce, KeepDays: body.KeepDays, BigFigureKobo: body.BigFigureKobo}
+	in := voiceSettings{On: body.On, AtOnce: body.AtOnce == nil || *body.AtOnce, KeepDays: body.KeepDays, BigFigureKobo: body.BigFigureKobo,
+		RemindEvening: body.RemindEvening == nil || *body.RemindEvening}
 	if in.KeepDays != 30 && in.KeepDays != 90 && in.KeepDays != 365 {
 		s.fail(w, r, fmt.Errorf("%w: recordings are kept 30, 90 or 365 days", errBadRequest))
 		return
@@ -891,17 +923,19 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo) VALUES ($1, $2, $3, $4, $5)
+		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo, remind_evening) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, at_once = EXCLUDED.at_once, keep_days = EXCLUDED.keep_days,
-			  big_figure_kobo = EXCLUDED.big_figure_kobo, updated_at = now()`, p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo); err != nil {
+			  big_figure_kobo = EXCLUDED.big_figure_kobo, remind_evening = EXCLUDED.remind_evening, updated_at = now()`,
+			p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo, in.RemindEvening); err != nil {
 			return err
 		}
-		// Recordings still kept follow the new keeping time.
-		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_until = received_at + make_interval(days => $2)
+		// Recordings still kept follow the new keeping time, from when they
+		// were answered or sorted, when they waited (§25.5).
+		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_until = greatest(received_at, coalesce(sorted_at, received_at)) + make_interval(days => $2)
 			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil})
+		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening})
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -925,6 +959,9 @@ type voiceJob struct {
 	by      uuid.UUID
 	yes     bool
 	changed bool
+	// answered: read again with the answer to its question (§25.3); a
+	// record made at once is not asked about again, unless a big figure.
+	answered bool
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -1003,6 +1040,8 @@ type voiceEnd struct {
 	links   []VoiceLink
 	aboutOn *time.Time
 	note    bool
+	// What is asked, when it waits (§25.3).
+	q voiceQuestion
 }
 
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
@@ -1020,13 +1059,19 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 		if j.by != uuid.Nil {
 			sortedBy = j.by
 		}
+		var choices any
+		if len(e.q.choices) > 0 {
+			choices = e.q.choices
+		}
 		_, err := tx.Exec(ctx, `UPDATE voice_commands SET state = $3, line = $4, reason = $5, action = nullif($6, ''), made_kind = nullif($7, ''), made_id = $8,
+			ask = nullif($12, ''), question = nullif($13, ''), choices = $14,
 			words = coalesce($9, words), language = coalesce(nullif($10, ''), language), sorted_by = coalesce($11, sorted_by),
 			sorted_at = CASE WHEN $11::uuid IS NULL THEN sorted_at ELSE now() END, claimed_at = NULL, updated_at = now(),
 			twice = $3 = 'recorded' AND EXISTS (SELECT 1 FROM voice_commands o WHERE o.tenant_id = $1 AND o.user_id = voice_commands.user_id AND o.id <> $2
 			  AND o.state = 'recorded' AND o.line = $4 AND o.said_at BETWEEN voice_commands.said_at - interval '1 minute' AND voice_commands.said_at)
 			WHERE tenant_id = $1 AND id = $2`,
-			j.tenant, j.id, e.state, e.line, e.reason, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy)
+			j.tenant, j.id, e.state, e.line, e.reason, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy,
+			e.q.ask, voiceLine(e.q.text), choices)
 		if err != nil {
 			return err
 		}
@@ -1048,7 +1093,7 @@ func (s *Server) voiceRead(ctx context.Context, j voiceJob) {
 	if j.words == "" {
 		words, reason := s.voiceHear(ctx, j)
 		if words == "" {
-			s.voiceFinish(ctx, j, voiceEnd{state: "unsorted", reason: reason})
+			s.voiceFinish(ctx, j, voiceEnd{state: "unsorted", reason: reason, q: voiceAgain(reason)})
 			return
 		}
 		j.words = words
@@ -1077,9 +1122,17 @@ func (s *Server) voiceHear(ctx context.Context, j voiceJob) (string, string) {
 	if len(data) == 0 {
 		return "", "The recording was lost before it was read"
 	}
+	return s.voiceTranscribe(ctx, j.tenant, j.user, data, mime)
+}
+
+// voiceTranscribe puts a recording in words: its words, or why none.
+func (s *Server) voiceTranscribe(ctx context.Context, tenant, user uuid.UUID, data []byte, mime string) (string, string) {
+	if s.Voice == nil || s.Voice.Provider == nil {
+		return "", "Voice isn't set up here yet: play it and fill it in"
+	}
 	audio := voice.Audio{Data: data, MimeType: mime}
 	// The person's language in their Taskiem chat, as a hint.
-	if info, ok := lang.Lookup(s.chooseLang(ctx, j.tenant, webAddr(j.user), "").Tag); ok {
+	if info, ok := lang.Lookup(s.chooseLang(ctx, tenant, webAddr(user), "").Tag); ok {
 		audio.Language = info.Speech
 	}
 	tctx, cancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
@@ -1120,7 +1173,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// What the words say, as the engine reads them, before anything is
 	// done: it decides whether a Yes may be said for the person.
-	kind, action, amount := s.voiceKind(ctx, j, ch, addr)
+	kind, action, amount, rd := s.voiceKind(ctx, j, ch, addr)
 	end.action = action
 	// Said to be kept ("note…"), or no action read and nothing asked: a
 	// note, or talk not meant for Taskiem (§25.2); never not understood.
@@ -1136,6 +1189,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if err != nil {
 		s.Logger.Warn("voice: reading a command", "err", err)
 		end.state, end.reason = "unsorted", "Could not be read just now: try Change the words"
+		end.q = voiceQuestion{ask: "words", text: "I couldn't read this just now. Tell me again what you said?"}
 		s.voiceFinish(ctx, j, end)
 		return
 	}
@@ -1149,6 +1203,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	notUnderstood := func() bool {
 		nu := strings.TrimSpace(tr(c.lang.Tag, "wa.not_understood"))
 		return slices.ContainsFunc(said, func(x string) bool { return nu != "" && strings.Contains(x, nu) })
+	}
+	// What a question was answered with is sure.
+	if kind == "unsure" && j.answered {
+		kind = "at_once"
 	}
 	// A big figure is not sure (D21): it waits for a tap.
 	if kind == "at_once" && !j.yes {
@@ -1228,6 +1286,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			id := uuid.MustParse(m[1])
 			end.state, end.madeKind, end.madeID = "ready_to_pay", "payment", &id
 		}
+	case kind == "at_once" && voiceReports[action] && madeID == nil:
+		// Said to record, but nothing was: the chat said what it needs
+		// ("not in your products yet, so it has no price"). A question,
+		// never "recorded".
+		end.state, end.reason = "unsorted", last()
 	case kind == "at_once" || kind == "held" && j.yes:
 		end.state, end.line = "recorded", last()
 	case kind == "" && voiceHalfRecord(j.words):
@@ -1240,24 +1303,25 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if madeID != nil && end.madeID == nil && (end.state == "recorded" || end.state == "sent") {
 		end.madeKind, end.madeID = madeKind, madeID
 	}
+	end.q = s.voiceAskFor(ctx, j, end, rd)
 	s.voiceFinish(ctx, j, end)
 }
 
 // voiceKind reads what the words say before anything is done: at_once,
 // held, pay, waiting (a change that waits for a tap), read, or "" (no
 // action read); the action, and its amount in kobo when it has one.
-func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr string) (string, string, int64) {
+func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr string) (string, string, int64, voiceReading) {
 	p, err := s.principalOf(ctx, j.tenant, j.user)
 	if err != nil {
-		return "", "", 0
+		return "", "", 0, voiceReading{}
 	}
 	tenants, err := s.tenantsOf(ctx, j.user)
 	if err != nil {
-		return "", "", 0
+		return "", "", 0, voiceReading{}
 	}
 	i := slices.IndexFunc(tenants, func(t tenantRef) bool { return t.ID == j.tenant })
 	if i < 0 {
-		return "", "", 0
+		return "", "", 0, voiceReading{}
 	}
 	c := &chat{ch: ch, addr: addr, p: p, tenant: tenants[i], tenants: tenants, in: whatsapp.Inbound{Type: "text", Text: j.words}}
 	c.lang = s.chooseLang(ctx, j.tenant, addr, j.words)
@@ -1265,13 +1329,32 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	plain := understanding.Read(j.words, understanding.Options{})
 	said := engineSaid(plain, actions)
 	if len(said) == 0 {
-		return "", "", 0
+		return "", "", 0, voiceReading{}
 	}
 	er := engineRead(j.words, actions, understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(said))})
 	a, ok := chatActionByID(er.Action)
 	if !ok {
-		return "", "", 0
+		// Half said ("spent on diesel"): no action done, but the one it
+		// says, with what it lacks, so the question asks for just that.
+		if len(said) == 1 {
+			values, miss, unsure, _ := engineValues(plain, said[0])
+			for _, n := range chatIntents[said[0].ID].Needs {
+				if values[n] == "" && !slices.Contains(miss, n) {
+					miss = append(miss, n)
+				}
+			}
+			half := engineReading{Action: said[0].ID, Values: values, Missing: miss, Unsure: unsure}
+			if len(miss) > 0 || !j.answered {
+				return "", "", 0, voiceReading{er: half, a: said[0], ok: true}
+			}
+			// Answered whole: what it says is read as said.
+			er, a, ok = half, said[0], true
+		}
+		if !ok {
+			return "", "", 0, voiceReading{er: er}
+		}
 	}
+	rd := voiceReading{er: er, a: a, ok: true}
 	var amount int64
 	for _, f := range a.Fields {
 		if f.Kind == "money" && er.Values[f.Key] != "" {
@@ -1282,19 +1365,19 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	}
 	switch {
 	case a.Does == doesShow:
-		return "read", a.ID, amount
+		return "read", a.ID, amount, rd
 	case voiceAtOnce[a.ID] && len(er.Unsure) == 0 && !er.forwarded:
 		// A value missing is asked by the chat, which leaves it to sort;
 		// one read in doubt is not said Yes to.
-		return "at_once", a.ID, amount
+		return "at_once", a.ID, amount, rd
 	case voiceAtOnce[a.ID]:
-		return "unsure", a.ID, amount
+		return "unsure", a.ID, amount, rd
 	case voiceHeld[a.ID]:
-		return "held", a.ID, amount
+		return "held", a.ID, amount, rd
 	case voicePay[a.ID]:
-		return "pay", a.ID, amount
+		return "pay", a.ID, amount, rd
 	}
-	return "waiting", a.ID, amount
+	return "waiting", a.ID, amount, rd
 }
 
 // voiceBigFigure is the amount over which a voice record waits for a tap
