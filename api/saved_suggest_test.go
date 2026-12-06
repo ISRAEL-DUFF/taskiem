@@ -125,7 +125,7 @@ func TestSavedSuggestions(t *testing.T) {
 	// A new one of his: offered into the Smarto there.
 	save(map[string]any{"name": "yemi-wema", "title": "Adeyemi Wema", "bank_name": "Wema Bank", "account_number": "6666666666"})
 	sg = suggestionsOf(t, owner, "/v1/saved/suggestions")
-	if len(sg) != 1 || sg[0]["into"] == nil || sg[0]["words"] != "Adeyemi Wema looks like Adeyemi's. Add it to @adeyemi?" {
+	if len(sg) != 1 || sg[0]["into"] == nil || sg[0]["words"] != "Adeyemi Wema looks like one of Adeyemi's. Add it to @adeyemi?" {
 		t.Fatalf("into: %v", sg)
 	}
 	g = owner.must(201, "POST", "/v1/saved/suggestions/group", map[string]any{"key": sg[0]["key"]})["saved"].(map[string]any)

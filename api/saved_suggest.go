@@ -210,9 +210,9 @@ func suggestWords(v savedSuggestion) string {
 	}
 	if v.Into != nil {
 		if len(names) == 1 {
-			return list + " looks like " + v.Into.Title + "'s. Add it to @" + v.Name + "?"
+			return list + " looks like one of " + v.Into.Title + "'s. Add it to @" + v.Name + "?"
 		}
-		return list + " look like " + v.Into.Title + "'s. Add them to @" + v.Name + "?"
+		return list + " look like more of " + v.Into.Title + "'s. Add them to @" + v.Name + "?"
 	}
 	return list + " look like the same person. Group them under @" + v.Name + "?"
 }

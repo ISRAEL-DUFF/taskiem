@@ -40,7 +40,7 @@ final _mumInto = {
   'title': 'Mum',
   'into': thing('s1', 'mum', 'Mum', 'smart', 'MTN · home'),
   'things': [thing('m1', 'mum-opay', 'Mum Opay', 'bank_account', 'Opay ••5485')],
-  'words': 'Mum Opay looks like Mum’s. Add it to @mum?',
+  'words': 'Mum Opay looks like one of Mum’s. Add it to @mum?',
 };
 
 /// A Saved page (the business's, or the person's own) with two offers.
@@ -84,7 +84,7 @@ void main() {
       // Each a quiet note: the server's words, in two lines.
       expect(find.text('Adeyemi GTB and Adeyemi look like the same person.'), findsOneWidget);
       expect(find.text('Group them under @adeyemi?'), findsOneWidget);
-      expect(find.text('Mum Opay looks like Mum’s.'), findsOneWidget);
+      expect(find.text('Mum Opay looks like one of Mum’s.'), findsOneWidget);
       expect(find.text('Add it to @mum?'), findsOneWidget);
       expect(find.text('Group'), findsOneWidget);
       expect(find.text('Add'), findsOneWidget);
