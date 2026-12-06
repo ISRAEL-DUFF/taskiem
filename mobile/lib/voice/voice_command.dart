@@ -1,8 +1,10 @@
-// One voice command, to sort it (docs/spec/voice.md §7; drawings 8 and 9):
-// when and who, its recording to play, what was heard, why it waits, what
-// Taskiem did, and the one thing to do next: Change the words, Do it,
-// Send, Pay, or It was said twice: fine; Nothing to do and Don't send in
-// words. The recording can be deleted here; its words stay.
+// One voice note (docs/spec/voice.md §7, §25; the buddy's drawings 4 and
+// 6): when and who, its recording to play, what was heard, what Taskiem
+// asks or did, and the one thing to do next: Change what I heard, Do it,
+// Send, Pay, or It was said twice: fine; Do it myself, Just keep it and
+// Don't send in words. A note says what it is about (each opens the notes
+// about it) and can be changed or deleted. The recording can be deleted
+// here; its words stay.
 
 import 'dart:async';
 
@@ -22,7 +24,8 @@ import '../kit/icon.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'voice_list.dart' show voiceStateWords;
+import 'voice_list.dart' show voiceDayWords, voiceStateWords;
+import 'voice_notes.dart';
 import 'voice_player.dart';
 import 'voice_queue.dart';
 
@@ -30,7 +33,8 @@ import 'voice_queue.dart';
 String voiceTitle(VoiceCommand c) {
   if (c.j['twice'] == true && c.j['twice_seen'] != true && !c.toSortState) return 'Said twice?';
   return switch (c.state) {
-    'unsorted' => c.reason == 'Nothing was heard' ? 'Nothing heard' : 'Not understood',
+    'unsorted' => c.reason == 'Nothing was heard' ? 'I didn’t catch that one' : 'I have a question',
+    'note' => 'Note',
     'held' => 'Message to check',
     'ready_to_pay' => 'Ready to pay',
     'waiting' => 'Waiting for your tap',
@@ -128,6 +132,21 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     await _post('undo');
   }
 
+  Future<void> _deleteNote() async {
+    final what = _c.state == 'note' ? 'the note' : 'it';
+    if (!await askSure(context, title: 'Delete $what?', body: 'Its words and its recording go, for everyone.', ok: 'Delete', danger: true)) return;
+    try {
+      await widget.auth.transport.send('DELETE', '$voiceApi/${_c.id}');
+      if (!mounted) return;
+      showTkToast(context, 'Deleted');
+      Navigator.of(context).pop();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  Future<void> _about(VoiceLink l) => tkPush<void>(context, VoiceAboutPage(auth: widget.auth, link: l, onOpenPath: widget.onOpenPath, now: widget.now));
+
   Future<void> _deleteRecording() async {
     if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete', danger: true)) return;
     try {
@@ -159,7 +178,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
 
     // The one thing to do next, and the others in words.
     final (String, VoidCallback)? cta = switch (c.state) {
-      'unsorted' => ('Change the words', _changeWords),
+      'unsorted' => ('Change what I heard', _changeWords),
       'waiting' => ('Do it', () => unawaited(_post('send'))),
       'held' => ('Send', () => unawaited(_post('send'))),
       'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
@@ -170,14 +189,17 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       if (c.state == 'waiting' || c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
       if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
       if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
-      if (c.state == 'unsorted' && open != null) TkTextButton(label: 'Fill it in', onTap: () => open(voiceFillPath(c.j['action'] as String?))),
-      if (c.state == 'unsorted' || c.state == 'waiting') TkTextButton(label: 'I filled it in', onTap: _busy ? null : () => unawaited(_post('filled'))),
-      if (const {'unsorted', 'waiting', 'ready_to_pay', 'answered'}.contains(c.state))
-        TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
+      if (c.state == 'unsorted' && open != null) TkTextButton(label: 'Do it myself', onTap: () => open(voiceFillPath(c.j['action'] as String?))),
+      if (c.state == 'unsorted' || c.state == 'waiting') TkTextButton(label: 'I did it myself', onTap: _busy ? null : () => unawaited(_post('filled'))),
+      if (const {'unsorted', 'waiting', 'answered'}.contains(c.state)) TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
+      if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
+      if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
+      if (c.state == 'note' || c.state == 'nothing') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
       if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
     ];
     final note = switch (c.state) {
-      'unsorted' => 'Changed words are read again, as if said. Filled in by hand? Tap I filled it in.',
+      'unsorted' => 'What you change is read again, as if said. Just keep it keeps it as a note.',
+      'note' => 'Change the words and I read them again: a sale said is recorded.',
       'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
       'ready_to_pay' => 'Paying asks for your PIN.',
@@ -186,15 +208,15 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       _ => null,
     };
     final why = switch (c.state) {
-      'unsorted' => 'Listen, then change the words, or leave it with Nothing to do.',
+      'unsorted' => 'Play it, then tell me what you said, or just keep it as a note.',
       'waiting' => 'Check it was heard right, then tap Do it.',
       _ => null,
     };
 
     return TkPageScreen(
       title: voiceTitle(c),
-      backLabel: 'Back to voice commands',
-      description: 'A voice command: what was said, and what became of it. The recording is kept for the business\'s keeping time; its words stay.',
+      backLabel: 'Back to voice',
+      description: 'What you said to Taskiem, and what I did with it. The recording is kept for the business\'s keeping time; its words stay.',
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
@@ -213,7 +235,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('What was heard', style: tkText(size: 13, color: t.muted)),
+              Text(c.state == 'note' ? 'What you said' : 'What I heard', style: tkText(size: 13, color: t.muted)),
               const SizedBox(height: 4),
               Text(c.words.isEmpty ? 'Nothing' : '“${c.words}”', style: tkText(size: 16.5, lineHeight: 1.35, color: t.text)),
             ],
@@ -223,15 +245,26 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
           const SizedBox(height: 14),
           TkCallout(leading: TkIcon('b-alert', size: 20, color: look.orangeInk), title: c.reason, sub: why, subLines: 3, color: look.orange),
         ],
-        if (c.line.isNotEmpty)
+        if (c.state == 'note')
           TkSection(
-            title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What Taskiem did',
+            title: 'About',
+            inset: 56,
+            empty: 'Nothing in particular. Notes still turn up in a search.',
+            children: [
+              for (final l in c.links)
+                TkListRow(title: l.name, sub: voiceLinkWords(l.kind), icon: voiceLinkIcon(l.kind), onTap: () => unawaited(_about(l))),
+              if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar', chevron: false),
+            ],
+          )
+        else if (c.line.isNotEmpty)
+          TkSection(
+            title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
             inset: 56,
             children: [
               TkListRow(
                 title: c.line,
                 titleLines: 3,
-                icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : 'b-check'),
+                icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : 'b-check')),
                 chevron: false,
                 onTap: madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null,
               ),
@@ -250,11 +283,13 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             child: Text(note, textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
           ),
-        if (c.hasRecording)
+        if (c.hasRecording || c.state == 'note' || c.state == 'nothing')
           TkSection(
             inset: 56,
             children: [
-              TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording),
+              if (c.hasRecording) TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording),
+              if (c.state == 'note' || c.state == 'nothing')
+                TkListRow(title: c.state == 'note' ? 'Delete the note' : 'Delete it', sub: 'Its words and recording go', icon: 'b-trash', chevron: false, danger: true, onTap: _deleteNote),
             ],
           ),
       ],

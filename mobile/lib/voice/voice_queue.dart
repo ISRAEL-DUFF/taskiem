@@ -47,12 +47,24 @@ class VoiceCommand {
   /// Waits for someone: the To sort tab.
   bool get toSort => const {'held', 'ready_to_pay', 'unsorted', 'waiting'}.contains(state) || j['twice'] == true && j['twice_seen'] != true;
 
+  /// What a note is about (a customer, a product, a supplier, staff).
+  List<VoiceLink> get links => [
+    for (final l in (j['links'] as List? ?? const []))
+      if (l is Map) (kind: l['kind'] as String? ?? '', id: l['id'] as String? ?? '', name: l['name'] as String? ?? ''),
+  ];
+
+  /// The day a note is about ("on Friday"), when it says one.
+  DateTime? get aboutOn => DateTime.tryParse(j['about_on'] as String? ?? '');
+
   /// The values read, as spans of [words]: drawn in the accent.
   List<({int start, int end})> get marks => [
     for (final m in (j['marks'] as List? ?? const []))
       (start: ((m as Map)['start'] as num).toInt(), end: (m['end'] as num).toInt()),
   ];
 }
+
+/// What a note is about: its kind, id and name.
+typedef VoiceLink = ({String kind, String id, String name});
 
 /// A short line to show for a moment: what a command came to, and its one
 /// action (Undo, Sort, See).
@@ -198,12 +210,17 @@ class VoiceQueue extends ChangeNotifier {
     if (_disposed) return;
     final action = switch (c.state) {
       'recorded' when c.canUndo => 'Undo',
-      'held' || 'unsorted' || 'waiting' => 'Sort',
+      'held' || 'waiting' => 'Check',
+      'unsorted' => 'Answer',
       'ready_to_pay' => 'Pay',
-      'answered' => 'See',
+      'answered' || 'note' => 'See',
       _ => '',
     };
-    final text = c.line.isNotEmpty ? c.line : (c.words.isNotEmpty ? '“${c.words}”' : 'Voice note');
+    final text = switch (c.state) {
+      'unsorted' => c.words.isNotEmpty ? 'A question about “${c.words}”' : 'I didn’t catch that one',
+      'note' => c.words.isNotEmpty ? 'Kept as a note: ${c.words}' : c.line,
+      _ => c.line.isNotEmpty ? c.line : (c.words.isNotEmpty ? '“${c.words}”' : 'Voice note'),
+    };
     if (c.toSort && !counted) toSort++;
     news.add((command: c, text: text, action: action));
   }

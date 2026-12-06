@@ -81,6 +81,9 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   heldIds.forEach((id, i) =>
     read.set(id, command({ id, state: "held", words: `invoice acme ${i + 2}0k`, reason: "Not sent yet: Send, or Don't send", line: `Invoice INV-000${i + 1}, Acme Ltd, ₦${i + 2}0,000: made, not sent`, made_kind: "invoice", made_id: `0192e2e0-0000-7000-8000-00000000d0d${i}`, can_undo: true })),
   );
+  const note = "0192e2e0-0000-7000-8000-00000000e0e1";
+  read.set(note, command({ id: note, state: "note", words: "Ada said she will pay on Friday", line: "Kept as a note · about Ada Obi · Friday 11 December", links: [{ kind: "customer", id: "key:book:1", name: "Ada Obi" }], about_on: "2026-12-11", made_kind: undefined, made_id: undefined }));
+  read.set("0192e2e0-0000-7000-8000-00000000e0e2", command({ id: "0192e2e0-0000-7000-8000-00000000e0e2", state: "note", words: "remember to fix the shelf", line: "Kept as a note", made_kind: undefined, made_id: undefined }));
   const toSortOf = (c: Record<string, unknown>) => c.state === "waiting" || c.state === "held";
   await page.route("**/v1/voice/commands**", async (route) => {
     const req = route.request();
@@ -106,6 +109,18 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
       const done = { ...read.get(waiting), state: "recorded", reason: "" };
       read.set(waiting, done);
       return route.fulfill({ json: done });
+    }
+    if (req.method() === "DELETE" && url.pathname.split("/").length === 5) {
+      read.delete(url.pathname.split("/")[4] ?? "");
+      return route.fulfill({ status: 204 });
+    }
+    if (url.searchParams.get("tab") === "notes" || url.searchParams.get("about")) {
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const about = url.searchParams.get("about");
+      const notes = [...read.values()].filter(
+        (c) => c.state === "note" && String(c.words).toLowerCase().includes(q) && (!about || ((c.links as { kind: string; id: string }[] | undefined) ?? []).some((l) => `${l.kind}:${l.id}` === about)),
+      );
+      return route.fulfill({ json: { commands: notes, to_sort: 0, to_sort_by: {} } });
     }
     const ids = url.searchParams.get("ids");
     const all = [...read.values()];
@@ -138,17 +153,17 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Undo this sale" })).toHaveCount(0);
 
   // The list: what waits first, in words; the held messages sent at once.
-  await page.getByRole("link", { name: "Back to Voice commands" }).click();
-  await expect(page.getByRole("button", { name: "To sort (3)" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to Voice" }).click();
+  await expect(page.getByRole("button", { name: "Questions (3)" })).toBeVisible();
   await expect(page.getByTestId("voice-sort-words")).toHaveText("2 messages · 1 waiting for a tap");
-  await axeBoth(page, "Voice commands");
+  await axeBoth(page, "Voice");
   await page.getByRole("button", { name: "Send the messages (2)" }).click();
   const sendAll = page.getByRole("dialog", { name: "Send the messages" });
   await expect(sendAll.getByRole("checkbox")).toHaveCount(2);
   await axeBoth(page, "Send the messages");
   await sendAll.getByRole("checkbox").first().uncheck();
   await sendAll.getByRole("button", { name: "Send 1" }).click();
-  await expect(page.getByRole("button", { name: "To sort (2)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Questions (2)" })).toBeVisible();
   await expect(page.getByTestId("voice-sort-words")).toHaveText("1 message · 1 waiting for a tap");
   await page.getByTestId("voice-row").filter({ hasText: "cake" }).click();
   await expect(page.getByRole("heading", { name: "Waiting for your tap" })).toBeVisible();
@@ -157,4 +172,27 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await page.getByRole("button", { name: "Do it" }).click();
   await expect(page.getByRole("heading", { name: "Recorded" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Do it" })).toHaveCount(0);
+
+  // Notes (§25.2): kept, about Ada, found by a search, opened, deleted.
+  await page.getByRole("link", { name: "Back to Voice" }).click();
+  await page.getByRole("button", { name: "Notes" }).click();
+  await expect(page.getByTestId("voice-row")).toHaveCount(2);
+  await expect(page.getByTestId("voice-row").first()).toContainText("Ada Obi · Friday 11 December");
+  await axeBoth(page, "Voice › Notes");
+  await page.getByTestId("voice-notes-search").fill("shelf");
+  await expect(page.getByTestId("voice-row")).toHaveCount(1);
+  await expect(page.getByTestId("voice-row")).toContainText("remember to fix the shelf");
+  await page.getByTestId("voice-notes-search").fill("");
+  await page.getByTestId("voice-row").filter({ hasText: "Ada said" }).click();
+  await expect(page.getByRole("heading", { name: "Note", exact: true })).toBeVisible();
+  await expect(page.getByTestId("voice-about")).toContainText("Friday 11 December");
+  await axeBoth(page, "a note");
+  await page.getByTestId("voice-about").getByRole("link", { name: "Ada Obi" }).click();
+  await expect(page.getByRole("heading", { name: "Notes about Ada Obi" })).toBeVisible();
+  await expect(page.getByTestId("voice-row")).toHaveCount(1);
+  await axeBoth(page, "notes about a customer");
+  await page.getByTestId("voice-row").click();
+  await page.getByRole("button", { name: "Delete the note" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\/voice$/);
 });

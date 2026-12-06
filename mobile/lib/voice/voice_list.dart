@@ -1,7 +1,9 @@
-// The voice list (docs/spec/voice.md §7; drawing 3): every voice command,
-// newest first, with what became of it. To sort is the work after the
-// rush: not sorted yet, held, ready to pay, waiting for a tap, said twice.
-// Each row opens its own page (voice_command.dart) to play and sort it. Waiting to send is what is still on this phone.
+// The voice page (docs/spec/voice.md §7, §25; the buddy's drawings 3, 5
+// and 9): everything said to Taskiem, newest first, with what became of
+// it. Questions is what waits for the person: messages to send, payments,
+// what Taskiem could not finish. Notes is what was said to be kept, with
+// a search. Everything is all of it. Each row opens its own page
+// (voice_command.dart). Waiting to send is what is still on this phone.
 
 import 'dart:async';
 
@@ -12,12 +14,13 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/list.dart' show TkSearchBox;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, showTkSheet;
 import 'voice_command.dart';
 import 'voice_queue.dart';
 
-enum VoiceTab { toSort, all, phone }
+enum VoiceTab { toSort, notes, all, phone }
 
 /// What a state is called in the list.
 String voiceStateWords(VoiceCommand c) => switch (c.state) {
@@ -25,9 +28,10 @@ String voiceStateWords(VoiceCommand c) => switch (c.state) {
   'held' => 'Held: not sent yet',
   'ready_to_pay' => 'Ready to pay',
   'answered' => 'Answered',
-  'unsorted' => 'Not sorted yet',
+  'unsorted' => 'Waiting for you',
   'waiting' => 'Waiting for your tap',
-  'nothing' => 'Nothing to do',
+  'nothing' => 'Kept, nothing to do',
+  'note' => 'Kept as a note',
   'undone' => 'Undone',
   'sent' => 'Sent',
   'dont_send' => 'Not sent',
@@ -36,9 +40,10 @@ String voiceStateWords(VoiceCommand c) => switch (c.state) {
 };
 
 class VoiceListPage extends StatefulWidget {
-  const VoiceListPage({super.key, required this.queue, this.tab = VoiceTab.toSort, this.onOpenPath});
+  const VoiceListPage({super.key, required this.queue, this.tab = VoiceTab.toSort, this.onOpenPath, this.now = DateTime.now});
   final VoiceQueue queue;
   final VoiceTab tab;
+  final DateTime Function() now;
 
   /// Opens a path in the app (a payment to pay).
   final void Function(String path)? onOpenPath;
@@ -51,6 +56,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
   late VoiceTab _tab = widget.tab;
   List<VoiceCommand>? _list;
   String? _error;
+  final _search = TextEditingController();
+  Timer? _typing;
 
   @override
   void initState() {
@@ -62,6 +69,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
   @override
   void dispose() {
     widget.queue.removeListener(_queueChanged);
+    _typing?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -72,7 +81,17 @@ class _VoiceListPageState extends State<VoiceListPage> {
   Future<void> _load() async {
     if (_tab == VoiceTab.phone) return;
     try {
-      final res = await widget.queue.auth.transport.send('GET', voiceApi, query: {if (_tab == VoiceTab.toSort) 'tab': 'to_sort', 'limit': '100'});
+      final q = _search.text.trim();
+      final res = await widget.queue.auth.transport.send(
+        'GET',
+        voiceApi,
+        query: {
+          if (_tab == VoiceTab.toSort) 'tab': 'to_sort',
+          if (_tab == VoiceTab.notes) 'tab': 'notes',
+          if (_tab == VoiceTab.notes && q.isNotEmpty) 'q': q,
+          'limit': '100',
+        },
+      );
       if (!mounted || res is! Map) return;
       widget.queue.toSort = (res['to_sort'] as num?)?.toInt() ?? widget.queue.toSort;
       setState(() {
@@ -85,7 +104,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
   }
 
   Future<void> _open(VoiceCommand c) async {
-    await tkPush<void>(context, VoiceCommandPage(auth: widget.queue.auth, command: c, onOpenPath: widget.onOpenPath));
+    await tkPush<void>(context, VoiceCommandPage(auth: widget.queue.auth, command: c, onOpenPath: widget.onOpenPath, now: widget.now));
     if (mounted) await _load();
   }
 
@@ -112,7 +131,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = widget.now();
     final q = widget.queue;
     final phone = [
       for (final v in q.waiting.reversed) VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds']}),
@@ -120,15 +139,16 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final rows = _tab == VoiceTab.phone ? phone : (_list ?? const <VoiceCommand>[]);
     final held = [for (final c in rows) if (c.state == 'held') c];
     return TkPageScreen(
-      title: 'Voice commands',
+      title: 'Voice',
       backLabel: 'Back',
-      description: 'Everything said to Taskiem: what it recorded, and what waits for you. Recordings are kept for the business\'s keeping time.',
+      description: 'Everything you said to Taskiem: what I recorded, the notes I kept for you, and what I am waiting on you for. Recordings are kept for the business\'s keeping time.',
       onRefresh: _load,
       children: [
         TkChips<VoiceTab>(
           chips: [
-            (VoiceTab.toSort, q.toSort > 0 ? 'To sort (${q.toSort})' : 'To sort'),
-            (VoiceTab.all, 'All'),
+            (VoiceTab.toSort, q.toSort > 0 ? 'Questions (${q.toSort})' : 'Questions'),
+            (VoiceTab.notes, 'Notes'),
+            (VoiceTab.all, 'Everything'),
             if (phone.isNotEmpty) (VoiceTab.phone, 'Waiting to send (${phone.length})'),
           ],
           on: _tab,
@@ -137,32 +157,28 @@ class _VoiceListPageState extends State<VoiceListPage> {
             unawaited(_load());
           },
         ),
+        if (_tab == VoiceTab.notes)
+          TkSearchBox(
+            controller: _search,
+            hint: 'Search your notes',
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            onChanged: (_) {
+              _typing?.cancel();
+              _typing = Timer(const Duration(milliseconds: 350), () => unawaited(_load()));
+            },
+          ),
         if (_error != null) TkErrorBox(_error!),
         TkSection(
           inset: 56,
           empty: _list == null && _tab != VoiceTab.phone
               ? 'Loading…'
               : switch (_tab) {
-                  VoiceTab.toSort => 'Nothing to sort.',
+                  VoiceTab.toSort => 'Nothing waiting for you.',
+                  VoiceTab.notes => _search.text.trim().isNotEmpty ? 'No note has that.' : 'No notes yet. Say “note…”, or anything you want me to remember.',
                   VoiceTab.all => 'Nothing said yet. Tap the microphone and say a sale.',
                   VoiceTab.phone => 'Nothing waiting to send.',
                 },
-          children: [
-            for (final c in rows)
-              TkListRow(
-                title: c.words.isNotEmpty ? c.words : (c.onPhone ? 'Recorded on this phone' : 'Voice command'),
-                titleLines: 2,
-                sub: [
-                  whenWords(c.saidAt, now),
-                  if (c.byName.isNotEmpty) c.byName,
-                  voiceStateWords(c),
-                  if (c.reason.isNotEmpty) c.reason else if (c.line.isNotEmpty) c.line,
-                ].join(' · '),
-                icon: c.onPhone ? 'b-cloud-off' : (c.toSort ? 'b-inbox' : 'b-mic'),
-                chevron: false,
-                onTap: c.onPhone ? null : () => _open(c),
-              ),
-          ],
+          children: [for (final c in rows) voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c))],
         ),
         if (_tab == VoiceTab.toSort && held.length > 1) ...[
           const SizedBox(height: 20),
@@ -214,4 +230,42 @@ class _VoiceSendAllSheetState extends State<VoiceSendAllSheet> {
       ),
     ],
   );
+}
+
+/// One voice note as a row: its words, when and who, and what became of
+/// it; a note says what it is about.
+Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap}) {
+  final note = c.state == 'note';
+  return TkListRow(
+    title: c.words.isNotEmpty ? (note ? '“${c.words}”' : c.words) : (c.onPhone ? 'Recorded on this phone' : 'Voice note'),
+    titleLines: note ? 3 : 2,
+    sub: [
+      if (note) ...[
+        if (voiceAboutWords(c).isNotEmpty) voiceAboutWords(c),
+        whenWords(c.saidAt, now),
+        if (c.byName.isNotEmpty) c.byName,
+      ] else ...[
+        whenWords(c.saidAt, now),
+        if (c.byName.isNotEmpty) c.byName,
+        voiceStateWords(c),
+        if (c.reason.isNotEmpty) c.reason else if (c.line.isNotEmpty && c.state != 'nothing') c.line,
+      ],
+    ].join(' · '),
+    icon: c.onPhone ? 'b-cloud-off' : (note ? 'b-note' : (c.toSort ? 'b-inbox' : 'b-mic')),
+    chevron: false,
+    onTap: onTap,
+  );
+}
+
+/// What a note is about, in words: "Ada Obi · Friday 13 March".
+String voiceAboutWords(VoiceCommand c) => [
+  for (final l in c.links) l.name,
+  if (c.aboutOn != null) voiceDayWords(c.aboutOn!),
+].join(' · ');
+
+/// A day as notes say it: "Friday 13 March".
+String voiceDayWords(DateTime d) {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
 }

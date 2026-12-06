@@ -1021,7 +1021,8 @@ The server keeps `voice_commands`; what changes:
   product, supplier, staff, by id) and the day it is about (`about_on`).
   The reader learns notes as an intent (`note.keep`): said with "note",
   "remember", "keep this", or about the business and asking nothing. Talk
-  not about the business is `kept` (was `nothing`).
+  not about the business stays `nothing`, shown as *Kept, nothing to do*
+  (no new state was needed).
 - **`unsorted` becomes `asking`**, with the question: its words, what it
   asks for (`amount`, `customer`, `confirm`, `which`, `again`), the
   likely answers. `POST …/{id}/answer {value | words | audio}` finishes
@@ -1043,6 +1044,51 @@ The phases (§22) take it in this order, each drawn first:
 | **B2** | Asking: questions with their taps, Answer by voice, Just keep it; held messages and payments as questions; patience (§25.5). |
 | **B3** | Notes used: questions answered from notes, notes back on their day, the Monday line, Make it into something. |
 | **B4** | On WhatsApp: questions as messages with buttons, replies as answers. |
+
+**B1, as built (6 December 2026).**
+
+- **The server** (migration 00916, `api/voice_notes.go`):
+  - Words are a note when they start with a note word (note, remember,
+    keep this, make a note…), or when no action was read, they ask
+    nothing and they are not a record half-said ("spent on diesel",
+    which is asked about, unsorted, with the chat's own line).
+  - A note needs a note word, a link, a day, a business word or a
+    figure. Otherwise it is *Kept, nothing to do*.
+  - Links are matched by the whole name, or by a first name that only
+    one record has. They cover:
+    - invoice customers, and only for those who may manage invoices;
+    - staff;
+    - suppliers;
+    - products.
+    Their names are stored sealed, as personal data.
+  - The day is read in Lagos time: today, tomorrow, a weekday, next
+    week, next month, the end of the month.
+  - The API:
+    - `GET ?tab=notes` with `q=`, a search over the opened words;
+    - `?about=kind:id`;
+    - `POST …/{id}/keep` (*Just keep it*);
+    - `DELETE …/{id}`, for a note or *Kept, nothing to do*;
+    - Change the words, now also on a note.
+- **The phone and the web:**
+  - The voice page is **Voice**, with Questions, Notes (with a search)
+    and Everything.
+  - A note's page shows its About: each link opens **Notes about** it,
+    and the day it is about. It has Change the words and Delete the
+    note.
+  - A question has *Change what I heard*, *Do it myself*, *I did it
+    myself* and *Just keep it*.
+  - Today says *Taskiem has N questions*.
+  - The moment's lines: *Check*, *Answer*, *See*.
+  - The first time is in the buddy's words.
+- **Not built yet:**
+  - **A customer's or a product's page.** Neither app has one yet, so
+    for now:
+    - a customer's notes open from an invoice (*Notes about Ada Obi*);
+    - any link's notes open from a note's About.
+    Notes go under each page as it is built.
+  - **The record lines in the buddy's words** (*Recorded: 2 rice,
+    ₦5,000*). These lines are the chat's own replies, and change with
+    the chat.
 
 ## 26. The listening buddy's drawings
 

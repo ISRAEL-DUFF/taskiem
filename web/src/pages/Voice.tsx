@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { naira } from "../lib/invoices";
@@ -8,7 +8,11 @@ import {
   VOICE_API,
   saidTwice,
   toSort,
+  voiceAboutPath,
+  voiceAboutWords,
   voiceClock,
+  voiceDayWords,
+  voiceLinkWords,
   voiceFillPath,
   voiceMadePath,
   voiceMonthOver,
@@ -27,14 +31,40 @@ import { useVoice } from "../voice";
 import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 
-// Voice commands on the web (docs/spec/voice.md §7, §14, §19): the list of
-// what was said with what waits to be sorted first, one command to sort,
-// and Settings › Voice. The phone has the same pages (mobile/lib/voice/).
+// Voice on the web (docs/spec/voice.md §7, §14, §19, §25): everything said
+// to Taskiem, with its questions first and the notes it kept; one voice
+// note; the notes about one thing; and Settings › Voice. The phone has the
+// same pages (mobile/lib/voice/).
 
-/** Voice commands: To sort, or All. */
+/** One voice note as a row: a note says what it is about. */
+function VoiceRow({ c }: { c: VoiceCommand }) {
+  const note = c.state === "note";
+  const sub = note
+    ? [voiceAboutWords(c), fmtTime(c.said_at), c.by.name]
+    : [fmtTime(c.said_at), c.by.name, voiceStateWords(c), c.reason || (c.state === "nothing" ? "" : c.line)];
+  return (
+    <Item
+      to={`/voice/${c.id}`}
+      icon={note ? "note" : toSort(c) ? "inbox" : "mic"}
+      tone={toSort(c) ? "warn" : undefined}
+      title={c.words ? (note ? `“${c.words}”` : c.words) : "Voice note"}
+      sub={sub.filter(Boolean).join(" · ")}
+      testid="voice-row"
+    />
+  );
+}
+
+/** Voice: Questions, Notes (with a search), or Everything. */
 export function VoiceCommands() {
-  const [tab, setTab] = useState<"to_sort" | "all">("to_sort");
-  const list = useLoad(() => get<VoiceList>(`${VOICE_API}?limit=100${tab === "to_sort" ? "&tab=to_sort" : ""}`), [tab]);
+  const [tab, setTab] = useState<"to_sort" | "notes" | "all">("to_sort");
+  const [q, setQ] = useState("");
+  const list = useLoad(
+    () =>
+      get<VoiceList>(
+        `${VOICE_API}?limit=100${tab === "to_sort" ? "&tab=to_sort" : tab === "notes" ? `&tab=notes${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` : ""}`,
+      ),
+    [tab, q],
+  );
   const voice = useVoice();
   const rows = list.data?.commands ?? [];
   const sortWords = voiceSortWords(list.data?.to_sort_by);
@@ -43,22 +73,30 @@ export function VoiceCommands() {
   return (
     <>
       <PageHeader
-        title="Voice commands"
-        description="Everything said to Taskiem: what it recorded, and what waits for you. Recordings are kept for the business's keeping time; the words stay."
+        title="Voice"
+        description="Everything you said to Taskiem: what I recorded, the notes I kept for you, and what I am waiting on you for. Recordings are kept for the business's keeping time; the words stay."
         actions={
           <Link className="button" to="/settings/voice">
             Voice settings
           </Link>
         }
       />
-      <div className="segmented" role="group" aria-label="Which voice commands">
+      <div className="segmented" role="group" aria-label="Which voice notes">
         <button type="button" aria-pressed={tab === "to_sort"} onClick={() => setTab("to_sort")}>
-          {list.data && list.data.to_sort > 0 ? `To sort (${list.data.to_sort})` : "To sort"}
+          {list.data && list.data.to_sort > 0 ? `Questions (${list.data.to_sort})` : "Questions"}
+        </button>
+        <button type="button" aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>
+          Notes
         </button>
         <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>
-          All
+          Everything
         </button>
       </div>
+      {tab === "notes" && (
+        <div className="toolbar">
+          <input type="search" aria-label="Search your notes" placeholder="Search your notes" value={q} onChange={(e) => setQ(e.target.value)} data-testid="voice-notes-search" />
+        </div>
+      )}
       {tab === "to_sort" && sortWords && <p className="hint" data-testid="voice-sort-words">{sortWords}</p>}
       {tab === "to_sort" && held.length > 1 && (
         <div className="toolbar">
@@ -81,26 +119,22 @@ export function VoiceCommands() {
       <ErrorBox error={list.error} />
       {!list.data && !list.error && <Skeleton rows={4} />}
       {list.data && rows.length === 0 && (
-        <EmptyState icon={tab === "to_sort" ? "inbox" : "mic"}>
+        <EmptyState icon={tab === "to_sort" ? "inbox" : tab === "notes" ? "note" : "mic"}>
           {tab === "to_sort"
-            ? "Nothing to sort."
-            : voice?.on
+            ? "Nothing waiting for you."
+            : tab === "notes"
+              ? q.trim()
+                ? "No note has that."
+                : "No notes yet. Say “note…”, or anything you want me to remember."
+              : voice?.on
               ? "Nothing said yet. Press Say it and say a sale."
               : "Nothing said yet. Turn voice on in Voice settings, then say a sale."}
         </EmptyState>
       )}
       {rows.length > 0 && (
-        <Items label="Voice commands">
+        <Items label={tab === "notes" ? "Notes" : "Voice notes"}>
           {rows.map((c) => (
-            <Item
-              key={c.id}
-              to={`/voice/${c.id}`}
-              icon={toSort(c) ? "inbox" : "mic"}
-              tone={toSort(c) ? "warn" : undefined}
-              title={c.words || "Voice command"}
-              sub={[fmtTime(c.said_at), c.by.name, voiceStateWords(c), c.reason || c.line].filter(Boolean).join(" · ")}
-              testid="voice-row"
-            />
+            <VoiceRow key={c.id} c={c} />
           ))}
         </Items>
       )}
@@ -138,10 +172,17 @@ export function VoiceCommandPage() {
       setNow({ ...c, has_recording: false });
     }, "Recording deleted");
   };
+  const deleteNote = async () => {
+    if (!c || !(await confirm({ title: c.state === "note" ? "Delete the note?" : "Delete it?", body: "Its words and its recording go, for everyone.", ok: "Delete", danger: true }))) return;
+    void act.run(async () => {
+      await del(`${VOICE_API}/${id}`);
+      navigate("/voice");
+    }, "Deleted");
+  };
   const crumbs = (
     <p className="crumbs">
-      <Link to="/voice" aria-label="Back to Voice commands">
-        Voice commands
+      <Link to="/voice" aria-label="Back to Voice">
+        Voice
       </Link>
     </p>
   );
@@ -149,8 +190,8 @@ export function VoiceCommandPage() {
     return (
       <>
         {crumbs}
-        <PageHeader title="Voice command" />
-        {load.error ? <ErrorBox error={load.error} /> : <EmptyState icon="mic">This voice command is not here: it may be someone else's.</EmptyState>}
+        <PageHeader title="Voice note" />
+        {load.error ? <ErrorBox error={load.error} /> : <EmptyState icon="mic">This voice note is not here: it may be someone else's, or deleted.</EmptyState>}
       </>
     );
   if (!c)
@@ -165,14 +206,16 @@ export function VoiceCommandPage() {
   const waits = TO_SORT.has(c.state);
   const why =
     c.state === "unsorted"
-      ? "Listen, then change the words, or fill it in yourself, or leave it with Nothing to do."
+      ? "Play it, then tell me what you said, or just keep it as a note."
       : c.state === "waiting"
         ? "Check it was heard right, then press Do it."
         : null;
   const note =
     c.state === "unsorted"
-      ? "Changed words are read again, as if said."
-      : c.state === "held"
+      ? "What you change is read again, as if said. Just keep it keeps it as a note."
+      : c.state === "note"
+        ? "Change the words and I read them again: a sale said is recorded."
+        : c.state === "held"
         ? c.made_id
           ? "It is made; nothing is sent until you send it. Don't send keeps it, unsent."
           : "Nothing is made or sent until you send it. Don't send makes nothing."
@@ -189,7 +232,7 @@ export function VoiceCommandPage() {
       {crumbs}
       <PageHeader
         title={voiceTitle(c)}
-        description="A voice command: what was said, and what became of it. The recording is kept for the business's keeping time; its words stay."
+        description="What you said to Taskiem, and what I did with it. The recording is kept for the business's keeping time; its words stay."
       />
       <p className="hint" data-testid="voice-crumb">
         {[fmtTime(c.said_at), c.by.name, c.seconds > 0 && voiceClock(c.seconds)].filter(Boolean).join(" · ")}
@@ -201,7 +244,7 @@ export function VoiceCommandPage() {
         ) : (
           <p className="hint">The recording is no longer kept.</p>
         )}
-        <h2 className="voice-heard-label">What was heard</h2>
+        <h2 className="voice-heard-label">{c.state === "note" ? "What you said" : "What I heard"}</h2>
         <p className="voice-heard">{c.words ? `“${c.words}”` : "Nothing"}</p>
         {c.reason && waits && (
           <div className="notice warn" data-testid="voice-reason">
@@ -209,9 +252,27 @@ export function VoiceCommandPage() {
             {why && <div className="hint">{why}</div>}
           </div>
         )}
-        {c.line && (
+        {c.state === "note" && (
           <>
-            <h2 className="voice-heard-label">{c.state === "held" ? (c.made_id ? "Made, waiting to be sent" : "Will be made when you send") : c.state === "waiting" ? "Will be recorded when you press Do it" : c.state === "ready_to_pay" ? "Ready, for you to pay" : "What Taskiem did"}</h2>
+            <h2 className="voice-heard-label">About</h2>
+            {(c.links ?? []).length === 0 && !c.about_on && <p className="hint">Nothing in particular. Notes still turn up in a search.</p>}
+            <ul className="voice-about" data-testid="voice-about">
+              {(c.links ?? []).map((l) => (
+                <li key={`${l.kind}:${l.id}`}>
+                  <Link to={voiceAboutPath(l)}>{l.name}</Link> <span className="hint">{voiceLinkWords(l.kind)}</span>
+                </li>
+              ))}
+              {c.about_on && (
+                <li>
+                  {voiceDayWords(c.about_on)} <span className="hint">The day it is about</span>
+                </li>
+              )}
+            </ul>
+          </>
+        )}
+        {c.line && c.state !== "note" && (
+          <>
+            <h2 className="voice-heard-label">{c.state === "held" ? (c.made_id ? "Made, waiting to be sent" : "Will be made when you send") : c.state === "waiting" ? "Will be recorded when you press Do it" : c.state === "ready_to_pay" ? "Ready, for you to pay" : "What I did"}</h2>
             <p data-testid="voice-line-done">{c.line}</p>
           </>
         )}
@@ -223,12 +284,12 @@ export function VoiceCommandPage() {
         <div className="toolbar voice-acts">
           {c.state === "unsorted" && (
             <button type="button" className="primary" disabled={busy} onClick={() => setChanging(true)}>
-              Change the words
+              Change what I heard
             </button>
           )}
           {c.state === "unsorted" && (
             <Link className="button" to={voiceFillPath(c)} data-testid="voice-fill">
-              Fill it in
+              Do it myself
             </Link>
           )}
           {c.state === "waiting" && (
@@ -268,12 +329,27 @@ export function VoiceCommandPage() {
           )}
           {c.state === "unsorted" && (
             <button type="button" className="link" disabled={busy} onClick={() => doIt("filled")}>
-              I filled it in
+              I did it myself
             </button>
           )}
-          {["unsorted", "waiting", "ready_to_pay", "answered"].includes(c.state) && (
+          {["unsorted", "waiting", "answered"].includes(c.state) && (
+            <button type="button" className="link" disabled={busy} onClick={() => doIt("keep")}>
+              Just keep it
+            </button>
+          )}
+          {c.state === "ready_to_pay" && (
             <button type="button" className="link" disabled={busy} onClick={() => doIt("nothing")}>
               Nothing to do
+            </button>
+          )}
+          {c.state === "nothing" && (
+            <button type="button" className="link" disabled={busy} onClick={() => doIt("keep")}>
+              Keep it as a note
+            </button>
+          )}
+          {(c.state === "note" || c.state === "nothing") && (
+            <button type="button" className="link" disabled={busy} onClick={() => setChanging(true)}>
+              Change the words
             </button>
           )}
           {c.can_undo && (
@@ -289,6 +365,15 @@ export function VoiceCommandPage() {
           <Row icon="trash" title="Delete the recording" sub={<span className="sub">Its words stay</span>}>
             <button type="button" className="small danger" disabled={busy} onClick={() => void deleteRecording()}>
               Delete<span className="sr-only"> the recording</span>
+            </button>
+          </Row>
+        </Items>
+      )}
+      {(c.state === "note" || c.state === "nothing") && (
+        <Items label="Delete">
+          <Row icon="trash" title={c.state === "note" ? "Delete the note" : "Delete it"} sub={<span className="sub">Its words and recording go</span>}>
+            <button type="button" className="small danger" disabled={busy} onClick={() => void deleteNote()}>
+              Delete<span className="sr-only">{c.state === "note" ? " the note" : " it"}</span>
             </button>
           </Row>
         </Items>
@@ -545,6 +630,37 @@ export function VoiceSettingsPage() {
             )}
           </section>
         </>
+      )}
+    </>
+  );
+}
+
+/** The notes about one thing (§25.2): a customer, a product, a supplier or
+ * someone on the team, newest first. Opened from a note's About, and from
+ * an invoice's customer. */
+export function VoiceAbout() {
+  const [params] = useSearchParams();
+  const about = params.get("about") ?? "";
+  const name = params.get("name") || "this";
+  const list = useLoad(() => get<VoiceList>(`${VOICE_API}?limit=100&about=${encodeURIComponent(about)}`), [about]);
+  const rows = list.data?.commands ?? [];
+  return (
+    <>
+      <p className="crumbs">
+        <Link to="/voice" aria-label="Back to Voice">
+          Voice
+        </Link>
+      </p>
+      <PageHeader title={`Notes about ${name}`} description={`Everything you said to Taskiem about ${name}, newest first.`} />
+      <ErrorBox error={list.error} />
+      {!list.data && !list.error && <Skeleton rows={3} />}
+      {list.data && rows.length === 0 && <EmptyState icon="note">Nothing said about {name} yet.</EmptyState>}
+      {rows.length > 0 && (
+        <Items label={`Notes about ${name}`}>
+          {rows.map((c) => (
+            <VoiceRow key={c.id} c={c} />
+          ))}
+        </Items>
       )}
     </>
   );

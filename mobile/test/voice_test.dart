@@ -21,6 +21,7 @@ import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_settings.dart';
 import 'package:taskiem/voice/voice_news.dart';
+import 'package:taskiem/voice/voice_notes.dart';
 import 'package:taskiem/voice/voice_queue.dart';
 
 import 'looks.dart';
@@ -35,6 +36,8 @@ class _Server {
   final lines = <String, String>{};
   final posts = <String>[];
   final puts = <Map<String, dynamic>>[];
+  final asked = <String>[];
+  List<Map<String, dynamic>> notes = [];
   Map<String, dynamic> settings = {
     'on': true,
     'at_once': true,
@@ -70,7 +73,11 @@ class _Server {
       states[id] = 'received';
       return _json(cmd(id), 202);
     }
-    if (req.method == 'GET' && u.path == '/v1/voice/commands') {
+    if (req.method == 'DELETE' && u.path.split('/').length == 5) {
+      posts.add('${u.path.split('/')[4]} deleted');
+      return http.Response('', 204);
+    }
+    if (req.method == 'GET' && u.path == '/v1/voice/commands' && u.queryParameters['tab'] != 'notes' && u.queryParameters['about'] == null) {
       final ids = (u.queryParameters['ids'] ?? '').split(',').where((x) => x.isNotEmpty).toList();
       // Read by the time it is asked after.
       for (final id in ids) {
@@ -95,6 +102,17 @@ class _Server {
     if (req.method == 'GET' && u.queryParameters['made'] != null) {
       return _json({'commands': [for (final id in sent) if (states[id] == 'sale') cmd(id)], 'to_sort': 0});
     }
+    if (req.method == 'GET' && u.path == '/v1/voice/commands' && (u.queryParameters['tab'] == 'notes' || u.queryParameters['about'] != null)) {
+      asked.add(u.query);
+      final q = u.queryParameters['q'] ?? '';
+      return _json({
+        'commands': [
+          for (final n in notes)
+            if (n['words'].toString().toLowerCase().contains(q.toLowerCase())) n,
+        ],
+        'to_sort': 0,
+      });
+    }
     if (req.method == 'DELETE' && u.path.endsWith('/recording')) {
       posts.add('${u.path.split('/')[4]} delete');
       return http.Response('', 204);
@@ -112,6 +130,7 @@ class _Server {
       posts.add('${parts[4]} ${parts[5]}');
       states[parts[4]] = switch (parts[5]) {
         'nothing' => 'nothing',
+        'keep' => 'note',
         'undo' => 'undone',
         _ => 'recorded',
       };
@@ -163,7 +182,8 @@ void main() {
     expect(q.readingCount, 0);
     expect([for (final n in told) n.command.state], ['recorded', 'unsorted', 'recorded']);
     expect(told[0].text, 'Sale recorded: sold 1 rice');
-    expect(told[1].action, 'Sort');
+    expect(told[1].action, 'Answer');
+    expect(told[1].text, 'A question about “sold 2 rice”');
     expect(q.toSort, 1);
     await t.runAsync(sub.cancel);
     q.dispose();
@@ -208,21 +228,22 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(find.text('sold 2 rice'), findsOneWidget);
-    expect(find.textContaining('Not sorted yet · No amount heard'), findsOneWidget);
-    expect(find.text('sold 1 rice'), findsNothing, reason: 'recorded: not in To sort');
-    expect(find.text('To sort (1)'), findsOneWidget);
+    expect(find.textContaining('Waiting for you · No amount heard'), findsOneWidget);
+    expect(find.text('sold 1 rice'), findsNothing, reason: 'recorded: not in Questions');
+    expect(find.text('Questions (1)'), findsOneWidget);
     await t.tap(find.text('sold 2 rice'));
     await t.pumpAndSettle();
-    expect(find.text('Change the words'), findsOneWidget);
-    expect(find.text('Not understood'), findsOneWidget, reason: 'its own page');
-    await t.tap(find.text('Nothing to do'));
+    expect(find.text('Change what I heard'), findsOneWidget);
+    expect(find.text('I have a question'), findsOneWidget, reason: 'its own page');
+    await t.tap(find.text('Just keep it'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(s.posts, ['${s.sent[1]} nothing']);
-    await t.tap(find.bySemanticsLabel('Back to voice commands'));
+    expect(s.posts, ['${s.sent[1]} keep']);
+    expect(find.text('Note'), findsOneWidget, reason: 'kept as a note, not a failure');
+    await t.tap(find.bySemanticsLabel('Back to voice'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    await t.tap(find.text('All'));
+    await t.tap(find.text('Everything'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(find.text('sold 1 rice'), findsOneWidget);
@@ -244,16 +265,16 @@ void main() {
     });
     await t.pump();
     expect(find.text('Sale recorded: sold 1 rice'), findsOneWidget);
-    expect(find.text('“sold 2 rice”'), findsOneWidget);
-    expect(find.text('Sort'), findsOneWidget);
-    await t.tap(find.text('Sort'));
-    expect(pressed, ['Sort']);
+    expect(find.text('A question about “sold 2 rice”'), findsOneWidget);
+    expect(find.text('Answer'), findsOneWidget);
+    await t.tap(find.text('Answer'));
+    expect(pressed, ['Answer']);
     await t.pump(const Duration(seconds: 6));
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
 
-  testWidgets('one not understood, to sort: played, its words, why, Change the words', (t) async {
+  testWidgets('a question: played, its words, why, Change what I heard, Just keep it', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
     final c = VoiceCommand({
@@ -265,10 +286,11 @@ void main() {
     });
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c, now: () => DateTime.utc(2026, 12, 5))));
     await t.pumpAndSettle();
-    expect(find.text('Not understood'), findsOneWidget);
+    expect(find.text('I have a question'), findsOneWidget);
     expect(find.text('“sold three Indomie, uh, for”'), findsOneWidget);
     expect(find.text('No amount heard'), findsOneWidget);
-    expect(find.text('Change the words'), findsOneWidget);
+    expect(find.text('Change what I heard'), findsOneWidget);
+    expect(find.text('Just keep it'), findsOneWidget);
     expect(find.bySemanticsLabel('What was said, 0:06'), findsOneWidget);
     await looks(t, 'voice-command');
     await t.pumpWidget(const SizedBox());
@@ -370,7 +392,7 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('not understood: Fill it in opens its place; I filled it in sorts it', (t) async {
+  testWidgets('a question: Do it myself opens its place; I did it myself answers it', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
     const id = '44444444-4444-4444-8444-444444444444';
@@ -378,9 +400,9 @@ void main() {
     final c = VoiceCommand({...s.cmd(id), 'state': 'unsorted', 'words': 'pay Musa', 'reason': 'Over this month\'s voice: play it and fill it in', 'action': 'pay.person'});
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c, onOpenPath: opened.add)));
     await t.pumpAndSettle();
-    await t.tap(find.text('Fill it in'));
+    await t.tap(find.text('Do it myself'));
     expect(opened, ['/payments']);
-    await t.tap(find.text('I filled it in'));
+    await t.tap(find.text('I did it myself'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(s.posts, ['$id filled']);
@@ -446,6 +468,62 @@ void main() {
     expect(find.text('This month\'s voice is used up'), findsOneWidget);
     await looks(t, 'voice-settings-over');
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('notes: kept, about a customer, found by a search, opened, deleted (voice.md §25.2)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '66666666-6666-4666-8666-666666666666';
+    final ada = {'kind': 'customer', 'id': 'key:book:1', 'name': 'Ada Obi'};
+    s.notes = [
+      {...s.cmd(id), 'state': 'note', 'words': 'Ada said she will pay on Friday', 'line': 'Kept as a note · about Ada Obi · Friday 11 December', 'links': [ada], 'about_on': '2026-12-11'},
+      {...s.cmd('77777777-7777-4777-8777-777777777777'), 'state': 'note', 'words': 'the bread supplier is raising prices next month', 'line': 'Kept as a note', 'links': [{'kind': 'product', 'id': 'p1', 'name': 'Bread'}]},
+      {...s.cmd('88888888-8888-4888-8888-888888888888'), 'state': 'note', 'words': 'remember to fix the shelf', 'line': 'Kept as a note'},
+    ];
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.notes, now: () => DateTime.utc(2026, 12, 6, 12))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('“Ada said she will pay on Friday”'), findsOneWidget);
+    expect(find.textContaining('Ada Obi · Friday 11 December'), findsOneWidget);
+    expect(find.textContaining('Bread'), findsOneWidget);
+    expect(find.textContaining('Kept, nothing'), findsNothing);
+    await looks(t, 'voice-notes');
+    // A search, asked of the server.
+    await t.enterText(find.byType(EditableText), 'shelf');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.asked.last, contains('q=shelf'));
+    expect(find.text('“remember to fix the shelf”'), findsOneWidget);
+    expect(find.text('“Ada said she will pay on Friday”'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    // One note: what it is about, each opening the notes about it.
+    final c = VoiceCommand(s.notes.first);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: c, now: () => DateTime.utc(2026, 12, 6, 12))));
+    await t.pumpAndSettle();
+    expect(find.text('Note'), findsOneWidget);
+    expect(find.text('What you said'), findsOneWidget);
+    expect(find.text('Ada Obi'), findsOneWidget);
+    expect(find.text('Friday 11 December'), findsOneWidget);
+    await looks(t, 'voice-note');
+    await t.tap(find.text('Ada Obi'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.byType(VoiceAboutPage), findsOneWidget);
+    expect(find.text('Notes about Ada Obi'), findsOneWidget);
+    expect(s.asked.last, contains('about=customer%3Akey%3Abook%3A1'));
+    await t.tap(find.bySemanticsLabel('Back'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Delete the note'));
+    await t.tap(find.text('Delete the note'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete').last);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['$id deleted']);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
   });
 }
 

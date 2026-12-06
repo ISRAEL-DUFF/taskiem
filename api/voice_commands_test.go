@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -141,11 +144,11 @@ func TestVoiceCommands(t *testing.T) {
 		t.Fatalf("entries after Send: %d", n)
 	}
 
-	// Not understood: kept to sort, nothing made; the words put right by
-	// hand are read again.
+	// Talk not meant for Taskiem: kept, nothing to do, never "not
+	// understood" (§25.2); the words put right by hand are read again.
 	odd := uuid.New()
 	owner.voiceSay(t, odd, recording(3, "zzkq blorp wibble"), time.Now())
-	if v := owner.voiceEnded(t, odd); v["state"] != "unsorted" {
+	if v := owner.voiceEnded(t, odd); v["state"] != "nothing" || v["line"] != "Kept, nothing to do" {
 		t.Fatalf("odd: %v", v)
 	}
 	if v := owner.must(200, "POST", "/v1/voice/commands/"+odd.String()+"/text", map[string]any{"words": "spent 3k on water"}); v["state"] != "recorded" || v["words"] != "spent 3k on water" {
@@ -354,7 +357,7 @@ func TestVoiceCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	stuck := uuid.New()
-	owner.voiceSay(t, stuck, recording(60, "zzkq again"), time.Now())
+	owner.voiceSay(t, stuck, recording(60, "spent on diesel"), time.Now())
 	if v := owner.voiceEnded(t, stuck); v["state"] != "unsorted" {
 		t.Fatalf("stuck: %v", v)
 	}
@@ -382,6 +385,64 @@ func TestVoiceCommands(t *testing.T) {
 	if kinds["voice_to_sort"] != 1 || kinds["voice_deleting"] != 1 {
 		t.Errorf("bell: %v", bell)
 	}
+
+	// Notes (§25.2): kept at once, joined to what they are about, dated by
+	// the day they are about; never a failure, never in the evening's
+	// count. Talk not about the business is kept, nothing to do.
+	note := func(n int, said string) map[string]any {
+		t.Helper()
+		id := uuid.New()
+		owner.voiceSay(t, id, recording(n, said), time.Now())
+		return owner.voiceEnded(t, id)
+	}
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := w.srv.Invoices.NewBookCustomer(ctx, tx, tenant, "Acme Ltd", "", "test")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	acme := note(70, "Acme Ltd said they will pay on Friday")
+	links, _ := acme["links"].([]any)
+	if acme["state"] != "note" || len(links) != 1 || links[0].(map[string]any)["kind"] != "customer" || links[0].(map[string]any)["name"] != "Acme Ltd" ||
+		acme["about_on"] == nil || !strings.HasPrefix(acme["line"].(string), "Kept as a note · about Acme Ltd · Friday") {
+		t.Fatalf("a note about a customer: %v", acme)
+	}
+	bread := note(71, "bread is going up next week")
+	links, _ = bread["links"].([]any)
+	if bread["state"] != "note" || len(links) != 1 || links[0].(map[string]any)["kind"] != "product" || links[0].(map[string]any)["name"] != "Bread" {
+		t.Fatalf("a note about a product: %v", bread)
+	}
+	self := note(72, "note to self, call the landlord")
+	if self["state"] != "note" || self["line"] != "Kept as a note" {
+		t.Fatalf("a note said as one: %v", self)
+	}
+	if v := note(73, "okay okay I go call you back"); v["state"] != "nothing" {
+		t.Fatalf("talk: %v", v)
+	}
+	var sealedNames int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_note_links WHERE name::text LIKE '%Acme%'`).Scan(&sealedNames); err != nil || sealedNames != 0 {
+		t.Errorf("the names are sealed: %d %v", sealedNames, err)
+	}
+	if got := owner.must(200, "GET", "/v1/voice/commands?tab=notes", nil); len(got["commands"].([]any)) != 3 || got["to_sort"].(float64) != 1 {
+		t.Fatalf("notes: %v", got)
+	}
+	product := links[0].(map[string]any)["id"].(string)
+	if got := owner.must(200, "GET", "/v1/voice/commands?about=product:"+product, nil)["commands"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != bread["id"] {
+		t.Fatalf("notes about bread: %v", got)
+	}
+	owner.must(400, "GET", "/v1/voice/commands?about=lunch:1", nil)
+	if got := owner.must(200, "GET", "/v1/voice/commands?tab=notes&q=LANDLORD", nil)["commands"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != self["id"] {
+		t.Fatalf("notes found: %v", got)
+	}
+	// Just keep it: one waiting to be sorted kept as a note.
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+stuck.String()+"/keep", nil); v["state"] != "note" {
+		t.Fatalf("kept: %v", v)
+	}
+	// A note is deleted, with its recording; a record's command is not.
+	owner.must(204, "DELETE", "/v1/voice/commands/"+self["id"].(string), nil)
+	owner.must(404, "POST", "/v1/voice/commands/"+self["id"].(string)+"/keep", nil)
+	owner.must(409, "DELETE", "/v1/voice/commands/"+spent.String(), nil)
+	viewer.must(404, "DELETE", "/v1/voice/commands/"+bread["id"].(string), nil)
 
 	// Past its keeping time, the recording is deleted; the words stay.
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() - interval '1 minute' WHERE id = $1`, spent); err != nil {

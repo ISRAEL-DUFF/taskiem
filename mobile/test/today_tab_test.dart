@@ -317,16 +317,16 @@ void main() {
     expect(find.byType(InvoiceMatchPage), findsOneWidget);
   });
 
-  testWidgets('voice notes to sort, in Needs you; the sales by voice, in Today (docs/spec/voice.md §7)', (t) async {
+  testWidgets('Taskiem\'s questions, in Needs you; the sales by voice, in Today (docs/spec/voice.md §7)', (t) async {
     final opened = <VoiceTab>[];
     final asked = await open(t, onVoice: opened.add);
     expect(asked, contains('GET /v1/voice/commands?tab=to_sort&limit=1'));
-    expect(find.text('4 voice notes to sort'), findsOneWidget);
-    expect(find.text('2 not understood · 1 message · 1 to pay'), findsOneWidget);
+    expect(find.text('Taskiem has 4 questions'), findsOneWidget);
+    expect(find.text('2 to answer · 1 message · 1 to pay'), findsOneWidget);
     expect(find.text('4'), findsNWidgets(2), reason: 'the voice notes, and needs you: an approval, a payment to match, an order, the voice notes');
     expect(find.text('Sales by voice'), findsOneWidget);
     await looks(t, 'today-voice');
-    await t.tap(find.text('4 voice notes to sort'));
+    await t.tap(find.text('Taskiem has 4 questions'));
     await t.tap(find.text('Sales by voice'));
     expect(opened, [VoiceTab.toSort, VoiceTab.all]);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSort, voiceClock, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, type VoiceCommand } from "./voice";
+import { toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, type VoiceCommand } from "./voice";
 import { VoiceQueue, refusedForGood } from "./voiceQueue";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
@@ -25,14 +25,14 @@ describe("voice words", () => {
     expect(voiceStateWords(cmd({ state: "heard" }))).toBe("Being read");
   });
   it("titles a command by what it waits for", () => {
-    expect(voiceTitle(cmd({ state: "unsorted", reason: "Nothing was heard" }))).toBe("Nothing heard");
-    expect(voiceTitle(cmd({ state: "unsorted", reason: "No item called Brd" }))).toBe("Not understood");
+    expect(voiceTitle(cmd({ state: "unsorted", reason: "Nothing was heard" }))).toBe("I didn't catch that one");
+    expect(voiceTitle(cmd({ state: "unsorted", reason: "No item called Brd" }))).toBe("I have a question");
     expect(voiceTitle(cmd({ state: "held" }))).toBe("Message to check");
     expect(voiceTitle(cmd({ twice: true }))).toBe("Said twice?");
     expect(voiceTitle(cmd({ twice: true, twice_seen: true }))).toBe("Recorded");
   });
   it("says what waits to be sorted", () => {
-    expect(voiceSortWords({ unsorted: 2, held: 1, ready_to_pay: 1 })).toBe("2 not understood · 1 message · 1 to pay");
+    expect(voiceSortWords({ unsorted: 2, held: 1, ready_to_pay: 1 })).toBe("2 to answer · 1 message · 1 to pay");
     expect(voiceSortWords({ held: 3, waiting: 1, twice: 1 })).toBe("3 messages · 1 waiting for a tap · 1 said twice?");
     expect(voiceSortWords(undefined)).toBe("");
   });
@@ -44,10 +44,20 @@ describe("voice words", () => {
   it("tells a read command in a quiet line", () => {
     expect(voiceNotice(cmd())).toEqual({ text: "Sale recorded: 2 Bread, ₦1,000 cash", kind: "success", linkText: "See it" });
     expect(voiceNotice(cmd({ state: "unsorted", reason: "No item called Brd", words: "sold brd" }))).toEqual({
-      text: "No item called Brd: “sold brd”",
+      text: "A question about “sold brd”",
       kind: "info",
-      linkText: "Sort it",
+      linkText: "Answer",
     });
+    expect(voiceNotice(cmd({ state: "held", reason: "Not sent yet", words: "invoice acme" })).linkText).toBe("Check");
+    expect(voiceNotice(cmd({ state: "note", words: "Ada will pay on Friday" }))).toEqual({ text: "Kept as a note: Ada will pay on Friday", kind: "success", linkText: "See it" });
+  });
+  it("says what a note is about, and what is kept is not a failure (§25)", () => {
+    expect(voiceStateWords(cmd({ state: "nothing" }))).toBe("Kept, nothing to do");
+    expect(voiceStateWords(cmd({ state: "note" }))).toBe("Kept as a note");
+    expect(voiceTitle(cmd({ state: "note" }))).toBe("Note");
+    expect(voiceDayWords("2026-12-11")).toBe("Friday 11 December");
+    expect(voiceAboutWords({ links: [{ kind: "customer", id: "key:book:1", name: "Ada Obi" }], about_on: "2026-12-11" })).toBe("Ada Obi · Friday 11 December");
+    expect(voiceAboutPath({ kind: "customer", id: "key:book:1", name: "Ada Obi" })).toBe("/voice/about?about=customer%3Akey%3Abook%3A1&name=Ada+Obi");
   });
   it("shows lengths, minutes and where a record is", () => {
     expect(voiceClock(7)).toBe("0:07");

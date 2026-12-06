@@ -745,12 +745,12 @@ class _TodayTabState extends State<TodayTab> with Polling {
           children: [
             if (voiceToSort > 0)
               TkListRow(
-                title: voiceToSort == 1 ? '1 voice note to sort' : '$voiceToSort voice notes to sort',
+                title: voiceToSort == 1 ? 'Taskiem has 1 question' : 'Taskiem has $voiceToSort questions',
                 sub: voiceSortWords(_voice?['to_sort_by']),
                 icon: 'b-inbox',
                 square: look.orange,
                 amount: '$voiceToSort',
-                semanticsLabel: '$voiceToSort voice notes to sort. Open them',
+                semanticsLabel: 'Taskiem has $voiceToSort ${voiceToSort == 1 ? 'question' : 'questions'}. Open them',
                 onTap: () => widget.onVoice!(VoiceTab.toSort),
               ),
             if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
@@ -925,13 +925,13 @@ class _TodayTabState extends State<TodayTab> with Polling {
   }
 }
 
-/// What the voice notes to sort wait for, in words: "2 not understood ·
-/// 1 message · 1 to pay".
+/// What Taskiem's questions are, in words: "2 to answer · 1 message ·
+/// 1 to pay".
 String voiceSortWords(Object? by) {
   final m = (by as Map?)?.cast<String, dynamic>() ?? const {};
   int n(String k) => (m[k] as num?)?.toInt() ?? 0;
   return [
-    if (n('unsorted') > 0) '${n('unsorted')} not understood',
+    if (n('unsorted') > 0) '${n('unsorted')} to answer',
     if (n('held') > 0) n('held') == 1 ? '1 message' : '${n('held')} messages',
     if (n('ready_to_pay') > 0) '${n('ready_to_pay')} to pay',
     if (n('waiting') > 0) '${n('waiting')} waiting for a tap',

@@ -1,5 +1,6 @@
-// Voice commands on the web (docs/spec/voice.md): what one is called, what
-// became of it, and the words for what waits to be sorted. The phone has
+// Voice on the web (docs/spec/voice.md, §25 the listening buddy): what one
+// is called, what became of it, notes and what they are about, and the
+// words for Taskiem's questions. The phone has
 // the same words (mobile/lib/voice/voice_list.dart, voice_command.dart).
 
 export interface VoiceCommand {
@@ -19,6 +20,16 @@ export interface VoiceCommand {
   made_kind?: string;
   made_id?: string;
   action?: string;
+  /** A note's day ("Friday"), YYYY-MM-DD. */
+  about_on?: string;
+  /** What a note is about. */
+  links?: VoiceLink[];
+}
+
+export interface VoiceLink {
+  kind: "customer" | "product" | "supplier" | "staff";
+  id: string;
+  name: string;
 }
 
 export interface VoiceList {
@@ -63,11 +74,13 @@ export function voiceStateWords(c: Pick<VoiceCommand, "state">): string {
     case "answered":
       return "Answered";
     case "unsorted":
-      return "Not sorted yet";
+      return "Waiting for you";
     case "waiting":
       return "Waiting for your tap";
     case "nothing":
-      return "Nothing to do";
+      return "Kept, nothing to do";
+    case "note":
+      return "Kept as a note";
     case "undone":
       return "Undone";
     case "sent":
@@ -84,7 +97,9 @@ export function voiceTitle(c: Pick<VoiceCommand, "state" | "reason" | "twice" | 
   if (saidTwice(c) && !TO_SORT.has(c.state)) return "Said twice?";
   switch (c.state) {
     case "unsorted":
-      return c.reason === "Nothing was heard" ? "Nothing heard" : "Not understood";
+      return c.reason === "Nothing was heard" ? "I didn't catch that one" : "I have a question";
+    case "note":
+      return "Note";
     case "held":
       return "Message to check";
     case "ready_to_pay":
@@ -96,11 +111,11 @@ export function voiceTitle(c: Pick<VoiceCommand, "state" | "reason" | "twice" | 
   }
 }
 
-/** What waits to be sorted: "2 not understood · 1 message · 1 to pay". */
+/** What Taskiem's questions are: "2 to answer · 1 message · 1 to pay". */
 export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
   const n = (k: keyof NonNullable<VoiceList["to_sort_by"]>) => by?.[k] ?? 0;
   return [
-    n("unsorted") > 0 && `${n("unsorted")} not understood`,
+    n("unsorted") > 0 && `${n("unsorted")} to answer`,
     n("held") > 0 && (n("held") === 1 ? "1 message" : `${n("held")} messages`),
     n("ready_to_pay") > 0 && `${n("ready_to_pay")} to pay`,
     n("waiting") > 0 && `${n("waiting")} waiting for a tap`,
@@ -116,10 +131,12 @@ export const voiceClock = (secs: number) => `${Math.floor(secs / 60)}:${String(M
 /** What a just-read command shows in the quiet line: its line, or what
  * waits, with where to go. */
 export function voiceNotice(c: VoiceCommand): { text: string; kind: "success" | "info"; linkText: string } {
+  if (c.state === "unsorted") return { text: c.words ? `A question about “${c.words}”` : "I didn't catch that one", kind: "info", linkText: "Answer" };
   if (toSort(c)) {
     const text = c.reason || voiceTitle(c);
-    return { text: c.words ? `${text}: “${c.words}”` : text, kind: "info", linkText: "Sort it" };
+    return { text: c.words ? `${text}: “${c.words}”` : text, kind: "info", linkText: "Check" };
   }
+  if (c.state === "note") return { text: c.words ? `Kept as a note: ${c.words}` : c.line, kind: "success", linkText: "See it" };
   return { text: c.line || voiceStateWords(c), kind: "success", linkText: "See it" };
 }
 
@@ -199,3 +216,33 @@ export function voiceMonthWords(m: VoiceSettings["month"]): string {
 
 /** The month's voice used up: recordings are kept to fill in by hand. */
 export const voiceMonthOver = (m: VoiceSettings["month"]) => !!m.limit_minutes && m.seconds >= m.limit_minutes * 60;
+
+/** A day as notes say it: "Friday 11 December". */
+export function voiceDayWords(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "");
+}
+
+/** What a note is about, in words: "Ada Obi · Friday 11 December". */
+export const voiceAboutWords = (c: Pick<VoiceCommand, "links" | "about_on">) =>
+  [...(c.links ?? []).map((l) => l.name), c.about_on ? voiceDayWords(c.about_on) : ""].filter(Boolean).join(" · ");
+
+/** What a link is, under its name. */
+export function voiceLinkWords(kind: string): string {
+  switch (kind) {
+    case "customer":
+      return "Customer";
+    case "product":
+      return "Product";
+    case "supplier":
+      return "Supplier";
+    case "staff":
+      return "On the team";
+  }
+  return "";
+}
+
+/** The page of notes about one thing. */
+export const voiceAboutPath = (l: Pick<VoiceLink, "kind" | "id" | "name">) =>
+  `/voice/about?${new URLSearchParams({ about: `${l.kind}:${l.id}`, name: l.name })}`;

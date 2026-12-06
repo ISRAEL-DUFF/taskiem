@@ -1,3 +1,4 @@
+import { voiceAboutPath } from "../lib/voice";
 import { Fragment, useState } from "react";
 import { VoiceOrigin } from "./Voice";
 import {
@@ -1595,6 +1596,13 @@ export function InvoicePage() {
           {x.disputed && <SettleQuery number={x.number} onDone={reload} />}
           {x.customer.key?.startsWith("link:") && (
             <DocThread doc="invoice" reference={x.number} />
+          )}
+          {x.customer.key && (
+            <p data-testid="invoice-customer-notes">
+              <Link to={voiceAboutPath({ kind: "customer", id: `key:${x.customer.key}`, name: x.customer.name && !x.customer.name.includes("•") ? x.customer.name : "the customer" })}>
+                Notes about {x.customer.name && !x.customer.name.includes("•") ? x.customer.name : "the customer"}
+              </Link>
+            </p>
           )}
           {x.kind === "credit" && (
             <p className="hint" data-testid="notebook-debt">

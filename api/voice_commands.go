@@ -140,6 +140,8 @@ func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands/{id}/seen", s.voiceSeen)
 	r.Post("/voice/commands/{id}/undo", s.voiceUndo)
 	r.Post("/voice/commands/{id}/filled", s.voiceFilled)
+	r.Post("/voice/commands/{id}/keep", s.voiceKeepNote)
+	r.Delete("/voice/commands/{id}", s.voiceDeleteNote)
 	r.Post("/voice/commands/send", s.voiceSendAll)
 	r.Get("/voice/settings", s.voiceSettingsGet)
 	r.With(s.need(PermMemberManage), s.tenantWide).Put("/voice/settings", s.voiceSettingsPut)
@@ -164,6 +166,11 @@ type VoiceCommand struct {
 	MadeKind     string     `json:"made_kind,omitempty"`
 	MadeID       *uuid.UUID `json:"made_id,omitempty"`
 	SortedAt     *time.Time `json:"sorted_at,omitempty"`
+	// AboutOn is the day a note is about ("on Friday"), when it says one.
+	AboutOn *string `json:"about_on,omitempty"`
+	// Links are what a note is about: a customer, a product, a supplier,
+	// a staff member.
+	Links []VoiceLink `json:"links,omitempty"`
 }
 
 type voiceBy struct {
@@ -360,15 +367,17 @@ type voiceHeldAudio struct {
 }
 
 const voiceCols = `v.id, v.said_at, v.state, v.words, v.line, v.reason, v.said_where, coalesce(v.action, ''), v.seconds,
-	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at`
+	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at, v.about_on`
 
 // scanVoice reads a command's row; its words are opened after
 // (openVoice), once the rows are closed.
 func scanVoice(row pgx.Row) (VoiceCommand, map[string]any, error) {
 	var v VoiceCommand
 	var words map[string]any
+	var about *time.Time
 	err := row.Scan(&v.ID, &v.SaidAt, &v.State, &words, &v.Line, &v.Reason, &v.Where, &v.Action, &v.Seconds,
-		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt)
+		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt, &about)
+	v.AboutOn = voiceAboutDay(about)
 	return v, words, err
 }
 
@@ -424,6 +433,9 @@ func (s *Server) voiceGet(r *http.Request, id uuid.UUID) (VoiceCommand, error) {
 			return err
 		}
 		one := []VoiceCommand{out}
+		if err := s.voiceWithNotes(r.Context(), tx, p.TenantID, one); err != nil {
+			return err
+		}
 		err = s.voiceWithUndo(r.Context(), tx, p.TenantID, one)
 		out = one[0]
 		return err
@@ -512,6 +524,22 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		case q.Get("tab") == "to_sort":
 			args = append(args, voiceToSort)
 			where += ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
+		case q.Get("tab") == "notes":
+			where += ` AND v.state = 'note'`
+		}
+		if about := q.Get("about"); about != "" {
+			and, err := voiceNoteFilter(about, &args)
+			if err != nil {
+				return err
+			}
+			where += ` AND v.state = 'note'` + and
+		}
+		// A search reads further back: the words are sealed, and matched
+		// once they are open.
+		search := strings.TrimSpace(q.Get("q"))
+		take := limit
+		if search != "" {
+			take = 500
 		}
 		if b, err := time.Parse(time.RFC3339Nano, q.Get("before")); err == nil {
 			args = append(args, b)
@@ -521,7 +549,7 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 			args = append(args, who)
 			where += ` AND v.user_id = ` + n()
 		}
-		args = append(args, limit)
+		args = append(args, take)
 		rows, err = tx.Query(r.Context(), `SELECT `+voiceCols+` FROM voice_commands v LEFT JOIN users u ON u.id = v.user_id
 			WHERE `+where+` ORDER BY v.said_at DESC, v.id DESC LIMIT `+n(), args...)
 		if err != nil {
@@ -538,11 +566,20 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		var all []VoiceCommand
 		for _, x := range got {
 			if err := s.openVoice(r.Context(), tx, p.TenantID, &x.v, x.words); err != nil {
 				return err
 			}
-			out.Commands = append(out.Commands, x.v)
+			all = append(all, x.v)
+		}
+		if err := s.voiceWithNotes(r.Context(), tx, p.TenantID, all); err != nil {
+			return err
+		}
+		for _, v := range all {
+			if len(out.Commands) < limit && voiceMatches(v, search) {
+				out.Commands = append(out.Commands, v)
+			}
 		}
 		return s.voiceWithUndo(r.Context(), tx, p.TenantID, out.Commands)
 	})
@@ -666,7 +703,7 @@ func (s *Server) voiceChangeWords(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: words are 1 to %d characters", errBadRequest, voiceMaxTranscript))
 		return
 	}
-	s.voiceSortAndRead(w, r, in.Words, false, "unsorted", "waiting", "held", "ready_to_pay")
+	s.voiceSortAndRead(w, r, in.Words, false, "unsorted", "waiting", "held", "ready_to_pay", "nothing", "note")
 }
 
 func (s *Server) voiceSortAndRead(w http.ResponseWriter, r *http.Request, words string, yes bool, states ...string) {
@@ -962,6 +999,10 @@ type voiceEnd struct {
 	madeID                                *uuid.UUID
 	words                                 string
 	lang                                  lang.Tag
+	// A note's links and day (§25.2); note, that it is one.
+	links   []VoiceLink
+	aboutOn *time.Time
+	note    bool
 }
 
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
@@ -987,6 +1028,9 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			WHERE tenant_id = $1 AND id = $2`,
 			j.tenant, j.id, e.state, e.line, e.reason, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy)
 		if err != nil {
+			return err
+		}
+		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
 			return err
 		}
 		// The command's own conversation is done with: a Send reads the
@@ -1078,6 +1122,15 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// done: it decides whether a Yes may be said for the person.
 	kind, action, amount := s.voiceKind(ctx, j, ch, addr)
 	end.action = action
+	// Said to be kept ("note…"), or no action read and nothing asked: a
+	// note, or talk not meant for Taskiem (§25.2); never not understood.
+	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) {
+		if said {
+			end.action = ""
+		}
+		s.voiceFinish(ctx, j, s.voiceKeep(ctx, j, end, said))
+		return
+	}
 	c, err := say(j.words)
 	end.lang = c.lang.Tag
 	if err != nil {
@@ -1177,6 +1230,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		}
 	case kind == "at_once" || kind == "held" && j.yes:
 		end.state, end.line = "recorded", last()
+	case kind == "" && voiceHalfRecord(j.words):
+		// A record half said ("spent on diesel"): what the chat said it
+		// needs is why it waits, never an answer.
+		end.state, end.reason = "unsorted", last()
 	default:
 		end.state, end.line = "answered", last()
 	}

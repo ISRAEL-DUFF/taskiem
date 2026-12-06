@@ -834,7 +834,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // The microphone in the middle of the bar (D19), and what each
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
-      above: VoiceNewsLines(queue: _voice, onAction: (n) => _voiceList(n.action == 'See' ? VoiceTab.all : VoiceTab.toSort, n)),
+      above: VoiceNewsLines(queue: _voice, onAction: (n) => _voiceList(n.action == 'See' ? (n.command.state == 'note' ? VoiceTab.notes : VoiceTab.all) : VoiceTab.toSort, n)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

@@ -13252,7 +13252,7 @@ paths:
       tags:
       - Voice
       summary: The voice list
-      description: 'Newest first: the person''s own commands, or everyone''s for those who may check the business''s records. `ids` (comma-separated) follows the ones just sent; `tab=to_sort` those waiting for someone (held, ready to pay, not sorted yet, waiting for a tap, said twice); `before` and `limit` page; `by` one person''s. With how many wait to be sorted.'
+      description: 'Newest first: the person''s own commands, or everyone''s for those who may check the business''s records. `ids` (comma-separated) follows the ones just sent; `tab=to_sort` those waiting for someone (held, ready to pay, not sorted yet, waiting for a tap, said twice); `tab=notes` the notes (docs/spec/voice.md §25.2), `about=kind:id` the notes about one customer, product, supplier or staff member, `q` the ones whose words or names have it; `before` and `limit` page; `by` one person''s. With how many wait to be sorted.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -13266,7 +13266,16 @@ paths:
         in: query
         schema:
           type: string
-          enum: [to_sort, all]
+          enum: [to_sort, notes, all]
+      - name: about
+        in: query
+        schema:
+          type: string
+          maxLength: 90
+      - name: q
+        in: query
+        schema:
+          type: string
       - name: before
         in: query
         schema:
@@ -13580,6 +13589,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/keep:
+    post:
+      operationId: keepVoiceCommand
+      tags:
+      - Voice
+      summary: Just keep it
+      description: 'What was said kept as a note (docs/spec/voice.md §25.2, §25.3), joined to the customers, products, suppliers and staff it names and dated by the day it is about. From Not sorted yet, Waiting for a tap, Answered or Kept, nothing to do.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}:
+    delete:
+      operationId: deleteVoiceNote
+      tags:
+      - Voice
+      summary: Delete a note
+      description: 'A note (or something kept with nothing to do) deleted, its words, links and recording with it; by the one who said it, or one who manages the business. 409 for a command that did anything else.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
         default:
           $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}/filled:
@@ -57483,7 +57544,8 @@ components:
           format: date-time
         state:
           type: string
-          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send]
+          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send, note]
+          description: 'note: kept as a note (docs/spec/voice.md §25.2); nothing: kept, nothing to do.'
         words:
           type: string
           description: What was heard (or put right by hand); empty until heard.
@@ -57528,6 +57590,24 @@ components:
         sorted_at:
           type: string
           format: date-time
+        about_on:
+          type: string
+          format: date
+          description: The day a note is about ("on Friday"), when it says one.
+        links:
+          type: array
+          description: What a note is about.
+          items:
+            type: object
+            required: [kind, id, name]
+            properties:
+              kind:
+                type: string
+                enum: [customer, product, supplier, staff]
+              id:
+                type: string
+              name:
+                type: string
     VoiceSettings:
       type: object
       required: ['on', keep_days]

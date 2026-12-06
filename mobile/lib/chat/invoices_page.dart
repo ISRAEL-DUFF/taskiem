@@ -26,6 +26,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
 import 'doc_thread.dart' show DocThread;
+import '../voice/voice_notes.dart' show VoiceAboutPage;
 import 'invoice_match.dart' show CustomerMatching, InvoiceMatchPage, groupSuggestions, suggestionsPath;
 import 'money_sheets.dart' show InvoiceActions, dateLabel, invoiceActions, invoicePath, invoiceStatus, owing;
 import 'product_form.dart' show SaveKey, formKey;
@@ -730,6 +731,18 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
               // customer's details as shown here, revealed only once shown.
               const SizedBox(height: 12),
               TkSmallButton(label: 'Open the PDF', icon: 'b-receipt', onPressed: _busy ? null : () => _invoicePdf(x)),
+              // What was said to Taskiem about this customer (voice.md §25.2).
+              if (key.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                TkSmallButton(
+                  label: 'Notes about ${_str(c['name']).isEmpty || isMasked(_str(c['name'])) ? 'the customer' : _str(c['name'])}',
+                  icon: 'b-note',
+                  onPressed: () => tkPush<void>(
+                    context,
+                    VoiceAboutPage(auth: _auth, link: (kind: 'customer', id: 'key:$key', name: _str(c['name']))),
+                  ),
+                ),
+              ],
             ],
           ),
         ],
