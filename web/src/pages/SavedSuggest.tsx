@@ -5,7 +5,8 @@
 //     "Adeyemi GTB and Adeyemi look like the same person. Group them under
 //     @adeyemi?" with Group (Add, into a Smarto there) and Not now, which
 //     the server remembers.
-//   - After paying a new account whose bank's name is a saved person's:
+//   - After paying a new account whose bank's checked name is a saved
+//     person's (once paid, never while it is on its way):
 //     "Add this account to @adeyemi?" with Add it and No, on the Pay
 //     sheet once sent, the payment's page and its line in the chat.
 //
@@ -13,7 +14,7 @@
 // saved_suggest.dart).
 
 import { useEffect, useState } from "react";
-import { get, post } from "../api";
+import { ApiError, get, post } from "../api";
 import { ErrorBox, Items, Row, useAction, useLoad } from "../ui";
 import { toast } from "../toast";
 import { savedBase, SMART_WORDS, type SavedThing } from "../lib/saved";
@@ -112,59 +113,87 @@ export function SavedSuggestions({ mine, onGrouped, seen }: { mine: boolean; onG
   );
 }
 
-/** Reads the offer on a payment; null for none (or not yet read). */
+/** What saving as a beneficiary says: where it went, and when its name
+ * could not be checked with the bank just now, why. */
+export const savedToast = (name: string, problem?: string) =>
+  problem ? `Saved as @${name}. Name not checked yet: ${problem}` : `Saved as @${name}.`;
+
+/** Where an account added went, as the done row says it: its own name,
+ * and why its name is not checked yet when the bank could not say. */
+export const addedSub = (part: string, problem?: string) =>
+  problem ? `As @${part}. Name not checked yet: ${problem}` : `As @${part}, for next time`;
+
+/** Reads the offer on a payment; null for none, not yet read, or while
+ * it is not wanted (the payment not paid, or no longer: an offer shown is
+ * let go when it fails or is sent back). reload reads it again. */
 export function useAddToOffer(payment: string | undefined, wanted = true) {
-  const [offer, setOffer] = useState<AddToOffer | null>(null);
+  const [offer, setOffer] = useState<{ payment: string; offer: AddToOffer | null } | null>(null);
+  const [read, setRead] = useState(0);
   useEffect(() => {
     if (!payment || !wanted) return;
     let live = true;
     get<{ offer?: AddToOffer }>(`/v1/payments/${encodeURIComponent(payment)}/add-to-saved`).then(
-      (r) => live && setOffer(r.offer ?? null),
+      (r) => live && setOffer({ payment, offer: r.offer ?? null }),
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [payment, wanted]);
-  return offer;
+  }, [payment, wanted, read]);
+  return {
+    offer: wanted && offer && offer.payment === payment ? offer.offer : null,
+    reload: () => setRead((n) => n + 1),
+  };
 }
 
-/** Answers the offer: the Smarto's name and the account's once added;
- * null after No. */
-async function answer(o: AddToOffer, yes: boolean): Promise<{ name: string; part: string } | null> {
-  const r = await post<{ saved: SavedThing; added: SavedThing } | undefined>(`/v1/payments/${encodeURIComponent(o.payment)}/add-to-saved`, {
+/** The answer a Yes gives: the Smarto's name, the account's, and why the
+ * account's name is not checked yet, if it is not. */
+type Added = { name: string; part: string; problem?: string };
+
+/** Answers the offer; null after No. */
+async function answer(o: AddToOffer, yes: boolean): Promise<Added | null> {
+  const r = await post<{ saved: SavedThing; added: SavedThing; check_problem?: string } | undefined>(`/v1/payments/${encodeURIComponent(o.payment)}/add-to-saved`, {
     answer: yes ? "yes" : "no",
   });
-  return yes && r ? { name: r.saved.name, part: r.added.name } : null;
+  return yes && r ? { name: r.saved.name, part: r.added.name, problem: r.check_problem } : null;
 }
 
-/** The offer as a quiet row, under a payment that was sent: the Pay
+/** Not offered any more (answered elsewhere, saved since, no longer
+ * paid): 409 changed. */
+const gone = (e: unknown) => e instanceof ApiError && e.status === 409;
+
+/** The offer as a quiet row, under a payment that was paid: the Pay
  * sheet's Sent, the payment's page. */
 export function AddToSavedRow({ payment, wanted = true }: { payment: string; wanted?: boolean }) {
-  const offer = useAddToOffer(payment, wanted);
+  const { offer, reload } = useAddToOffer(payment, wanted);
   const act = useAction();
-  const [done, setDone] = useState<{ name: string; part: string } | "no">();
-  if (!offer || done === "no") return null;
-  if (done)
+  const [done, setDone] = useState<Added | "no">();
+  if (done && done !== "no")
     return (
       <Items label="Added">
-        <Row icon="check" tone="ok" title={`Added to @${done.name}`} sub={<span className="sub">As @{done.part}, for next time</span>} testid="add-to-saved-done" />
+        <Row icon="check" tone="ok" title={`Added to @${done.name}`} sub={<span className="sub">{addedSub(done.part, done.problem)}</span>} testid="add-to-saved-done" />
       </Items>
     );
+  if (!offer || done === "no") return null;
   const go = (yes: boolean) =>
-    void act.run(async () => {
-      const r = await answer(offer, yes);
-      setDone(r ?? "no");
-    }, false);
+    void act
+      .run(async () => {
+        const r = await answer(offer, yes);
+        setDone(r ?? "no");
+      }, false)
+      // Refused (changed since it was shown): the offer as it is now.
+      .then((ok) => {
+        if (!ok) reload();
+      });
   return (
     <>
       <Items label="Add to a saved person">
         <Row icon={SMART_WORDS.icon} tone="info" title={offer.words} sub={<span className="sub">{offer.sub}</span>} testid="add-to-saved">
           <button type="button" className="small primary" disabled={act.busy} onClick={() => go(true)} data-testid="add-to-saved-yes">
-            Add it
+            Add it<span className="sr-only"> to @{offer.into.name}</span>
           </button>
           <button type="button" className="small" disabled={act.busy} onClick={() => go(false)} data-testid="add-to-saved-no">
-            No
+            No<span className="sr-only">, not to @{offer.into.name}</span>
           </button>
         </Row>
       </Items>
@@ -176,24 +205,26 @@ export function AddToSavedRow({ payment, wanted = true }: { payment: string; wan
 /** The offer in a payment's line in the chat: its words and two small
  * buttons, after how the payment stands. */
 export function AddToSavedInline({ payment, wanted }: { payment: string; wanted: boolean }) {
-  const offer = useAddToOffer(payment, wanted);
+  const { offer, reload } = useAddToOffer(payment, wanted);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | "no">();
-  if (!offer || done === "no") return null;
-  if (done)
+  const [done, setDone] = useState<Added | "no">();
+  if (done && done !== "no")
     return (
       <span className="pay-diary-offer ok" data-testid="add-to-saved-done">
         {" "}
-        · Added to @{offer.into.name} as @{done}
+        · Added to @{done.name} as @{done.part}
+        {done.problem ? ` (name not checked yet: ${done.problem})` : ""}
       </span>
     );
+  if (!offer || done === "no") return null;
   const go = async (yes: boolean) => {
     setBusy(true);
     try {
       const r = await answer(offer, yes);
-      setDone(r ? r.part : "no");
+      setDone(r ?? "no");
     } catch (e) {
       toast(e instanceof Error ? e.message : "That did not go through. Try again.", "error");
+      if (gone(e)) reload();
     } finally {
       setBusy(false);
     }
@@ -203,10 +234,10 @@ export function AddToSavedInline({ payment, wanted }: { payment: string; wanted:
       {" "}
       · {offer.words}
       <button type="button" className="tk-btn soft pay-diary-again" disabled={busy} onClick={() => void go(true)} data-testid="add-to-saved-yes">
-        Add it
+        Add it<span className="sr-only"> to @{offer.into.name}</span>
       </button>
       <button type="button" className="tk-btn soft pay-diary-again" disabled={busy} onClick={() => void go(false)} data-testid="add-to-saved-no">
-        No
+        No<span className="sr-only">, not to @{offer.into.name}</span>
       </button>
     </span>
   );

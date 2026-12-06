@@ -21,7 +21,7 @@ import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox } from "../ui";
 import { PIN_DIGITS } from "../lib/pin";
 import { naira } from "../lib/invoices";
-import { BANK_SEARCH_FROM, filterBanks, type BankList } from "../lib/saved";
+import { BANK_SEARCH_FROM, filterBanks, groupOfferOf, type BankList, type GroupOffer } from "../lib/saved";
 import {
   answerWords,
   askToSave,
@@ -37,7 +37,8 @@ import { toast } from "../toast";
 import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
-import { AddToSavedRow } from "./SavedSuggest";
+import { AddToSavedRow, savedToast } from "./SavedSuggest";
+import { GroupOfferSheet } from "./SavedSmart";
 import { BillCheck, BillToken } from "./BillCard";
 import { billOutcome, isBill } from "../lib/billbuy";
 import {
@@ -368,11 +369,12 @@ export const payWords = (x: Payment, again: boolean) =>
   again ? `Pay ${naira(x.amount_kobo)} again` : `Pay ${naira(x.amount_kobo)}`;
 
 /** Where it went, in a few words, after it was confirmed. */
-export function Sent({ x: first, where }: { x: Payment; where?: string }) {
+export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string; /** Told how it stands each time it is read. */ onStatus?: (status: string) => void }) {
   // Followed while it is on its way, so it turns to "Received by the
   // bank" here, with its receipt.
   const [x, setX] = useState(first);
   useEffect(() => setX(first), [first]);
+  useEffect(() => onStatus?.(x.status), [x.status, onStatus]);
   useEffect(() => {
     if (!["sending", "unknown"].includes(x.status)) return;
     const t = window.setTimeout(() => {
@@ -987,6 +989,13 @@ export function PaySheet({
   // Sent to a new account and not saved as a beneficiary: the offer to add
   // it to a saved person may show.
   const [offerAdd, setOfferAdd] = useState(false);
+  // Save as a beneficiary under a name already taken: the offer to group
+  // them under it (§5.1), as the app's saveOrGroup does; never a silent
+  // no-save.
+  const [groupAsk, setGroupAsk] = useState<{ offer: GroupOffer; body: Record<string, unknown>; name: string }>();
+  // How the payment sent stands now, as Sent follows it: the offer to add
+  // the account to a saved person only once it is paid.
+  const [sentStatus, setSentStatus] = useState("");
   const tickRef = useRef({ tell, receipt });
   tickRef.current = { tell, receipt };
   const [values, setValues] = useState<Record<string, string>>(initial);
@@ -1043,20 +1052,24 @@ export function PaySheet({
       // so next time it is one tap.
       // A name taken by a saved person: "Add this account to @adeyemi?"
       // is offered instead (Smartos phase 4), once it has settled.
-      if (newAccount && saveAs && saveName.trim())
-        void post("/v1/saved", {
+      if (newAccount && saveAs && saveName.trim()) {
+        const name = saveName.trim().replace(/^@/, "");
+        const body = {
           kind: "bank_account",
-          name: saveName.trim().replace(/^@/, ""),
+          name,
           title: x.account_name || x.payee,
           bank_name: (values.bank ?? "").trim() || x.bank_name,
           account_number: accountDigits(values.number ?? ""),
-        }).then(
-          () => toast(`Saved as @${saveName.trim().replace(/^@/, "")}.`, "success"),
+        };
+        void post<{ check_problem?: string }>("/v1/saved", body).then(
+          (out) => toast(savedToast(name, out?.check_problem), out?.check_problem ? "info" : "success"),
           (e: unknown) => {
-            if (e instanceof ApiError && e.status === 409 && e.body?.name_taken) setOfferAdd(true);
+            const offer = groupOfferOf(e);
+            if (offer) setGroupAsk({ offer, body, name });
             else toast(e instanceof Error ? `Not saved: ${e.message}` : "Not saved.", "error");
           },
         );
+      }
       else setOfferAdd(true);
     },
     // Only a tick changed from how it was prepared goes with it.
@@ -1190,13 +1203,30 @@ export function PaySheet({
         </div>
       </Sheet>
     );
+  if (sent && groupAsk)
+    return (
+      <GroupOfferSheet
+        mine={false}
+        offer={groupAsk.offer}
+        body={groupAsk.body}
+        title={String(groupAsk.body.title ?? "")}
+        onBack={() => {
+          setGroupAsk(undefined);
+          toast(`Not saved: @${groupAsk.name} is taken.`, "error");
+        }}
+        onGrouped={(out) => {
+          setGroupAsk(undefined);
+          if (out.check_problem) toast(`Name not checked yet: ${out.check_problem}`, "info");
+        }}
+      />
+    );
   if (sent)
     return (
       <Sheet title={title} from={rect} onClose={onClose} testid="pay-sheet">
         <div className="tk-form-body">
           <PayCheck x={sent} />
-          <Sent x={sent} where={where} />
-          {offerAdd && <AddToSavedRow payment={sent.id} />}
+          <Sent x={sent} where={where} onStatus={setSentStatus} />
+          {offerAdd && <AddToSavedRow payment={sent.id} wanted={(sentStatus || sent.status) === "paid"} />}
         </div>
         <div className="tk-sheet-foot">
           <button type="button" className="tk-cta" onClick={onClose}>

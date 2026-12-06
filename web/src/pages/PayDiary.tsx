@@ -102,7 +102,7 @@ export function PayDiaryState({
         · {st.words}
       </span>
       {/* Paid to a new account whose bank's name is a saved person's. */}
-      {!isBill(x) && <AddToSavedInline payment={x.id} wanted={x.status === "paid" || x.status === "sending"} />}
+      {!isBill(x) && <AddToSavedInline payment={x.id} wanted={x.status === "paid"} />}
       {st.again && (
         <button
           type="button"

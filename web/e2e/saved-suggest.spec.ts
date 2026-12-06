@@ -74,13 +74,15 @@ for (const mine of [false, true]) {
     await page.reload();
     await expect(card.getByTestId("saved-suggestion")).toHaveCount(1);
 
-    // Group: @adeyemi is a Smarto holding both, renamed by their banks.
+    // Group: @adeyemi is a Smarto holding both; only the one that had the
+    // name is renamed (@adeyemi-gtb), the other keeps its own.
     await card.getByTestId("saved-suggestion").getByRole("button", { name: /^Group/ }).click();
     await expect(card.getByTestId("saved-suggestion")).toHaveCount(0);
     const smart = card.locator('[data-testid="saved-row"][data-kind="smart"]');
     await expect(smart).toHaveCount(1);
     await expect(smart).toContainText("GTB · Access");
-    await expect(card.locator('[data-testid="saved-row"][data-name="adeyemi-access"]')).toHaveCount(1);
+    await expect(card.locator('[data-testid="saved-row"][data-name="ade-access"]')).toHaveCount(1);
+    await expect(card.locator('[data-testid="saved-row"][data-name="adeyemi-gtb"]')).toHaveCount(1);
   });
 }
 
@@ -158,4 +160,52 @@ test("a paid payment to a new account offers to add it to @adeyemi; Add it, at 3
   expect(answered).toBe("yes");
   await page.getByTestId("add-to-saved-done").scrollIntoViewIfNeeded();
   await axeBoth(page, "added", width, "add-to-saved-done");
+});
+
+// Phase 4 review fixes: never offered while it is on its way (it may
+// fail); an answer refused as changed reads the offer again, and the row
+// goes; a name the bank could not check just now is said once added.
+test("no offer while sending; a refused answer reads the offer again; the name not checked is said", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signUp(page);
+  let status = "sending";
+  let asked = 0;
+  let refuse = true;
+  await page.route(`**/v1/payments/${ID}`, (r) => json(r, 200, { payment: { ...paid, status } }));
+  await page.route(`**/v1/payments/${ID}/receipt`, (r) => json(r, 404, { error: "not found" }));
+  await page.route(`**/v1/payments/${ID}/add-to-saved`, (r) => {
+    if (r.request().method() === "GET") {
+      asked++;
+      return json(r, 200, refuse && asked > 1 ? {} : { offer });
+    }
+    if (refuse) return json(r, 409, { error: "That is not offered any more: look again.", code: "changed" });
+    return json(r, 201, {
+      saved: { id: offer.into.id, name: "adeyemi", title: "Adeyemi", kind: "smart" },
+      added: { id: "x", name: "adeyemi-access", title: "BELLO ADEYEMI", kind: "bank_account" },
+      check_problem: "the bank did not answer",
+    });
+  });
+  await page.goto(`/payments/${ID}`);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1000);
+  await expect(page.getByTestId("add-to-saved")).toHaveCount(0);
+  expect(asked).toBe(0);
+
+  // Paid: offered; Add it refused as changed: read again, and gone.
+  status = "paid";
+  await page.reload();
+  const row = page.getByTestId("add-to-saved");
+  await expect(row).toContainText("Add this account to @adeyemi?");
+  await expect(row.getByTestId("add-to-saved-yes")).toHaveAccessibleName("Add it to @adeyemi");
+  await row.getByTestId("add-to-saved-yes").click();
+  await expect(page.getByTestId("add-to-saved")).toHaveCount(0);
+  expect(asked).toBe(2);
+
+  // Offered again and added: the name not checked yet is said.
+  refuse = false;
+  asked = 0;
+  await page.reload();
+  await page.getByTestId("add-to-saved-yes").click();
+  await expect(page.getByTestId("add-to-saved-done")).toContainText("Name not checked yet: the bank did not answer");
 });

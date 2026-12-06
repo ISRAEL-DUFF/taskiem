@@ -375,7 +375,7 @@ export function PaymentPage() {
             {/* Paid: its receipt to send them; failed or sent back: Try again. */}
             {x.status === "paid" && <ReceiptActions x={x} pdfOnly={bill} />}
             {/* A new account whose bank's name is a saved person's: "Add this account to @adeyemi?" */}
-            {!bill && (x.status === "paid" || x.status === "sending") && <AddToSavedRow key={x.id} payment={x.id} />}
+            {!bill && <AddToSavedRow key={x.id} payment={x.id} wanted={x.status === "paid"} />}
             {(x.status === "failed" || x.status === "reversed") && (
               <div className="toolbar">
                 <button
