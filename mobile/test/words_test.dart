@@ -53,7 +53,7 @@ void main() {
     expect(roleLine('supplier'), 'They supply you');
     expect(roleLine('customer'), 'They buy from you');
     expect(roleLine('both'), 'They supply you and buy from you');
-    expect(stateWords('asked_us')!.label, 'Link requests');
+    expect(stateWords('asked_us')!.label, 'Link request');
     expect(stateWords('asked_us')!.tone, Tone.warn);
     expect(stateWords('whatever'), isNull);
   });

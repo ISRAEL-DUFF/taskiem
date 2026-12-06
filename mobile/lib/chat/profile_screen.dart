@@ -359,11 +359,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         inset: 56,
         children: [
           TkListRow(
-            title: 'Explore listing',
+            title: 'Show in Explore',
             sub: _settings == null ? 'Checking…' : foundLine(_settings!),
             icon: 'b-eye',
             square: TkLook.of(context).teal,
-            trailing: TkSwitch(label: 'Explore listing', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
+            trailing: TkSwitch(label: 'Show in Explore', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
           ),
         ],
       ),

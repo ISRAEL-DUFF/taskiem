@@ -105,7 +105,7 @@ test("an approval is decided from Home in a confirm sheet", async ({ page }) => 
   const run = await api("POST", `/v1/workflows/${String(wf.id)}/runs`, { input: { amount: 4500000 } });
 
   await page.goto("/home");
-  const needs = page.getByRole("region", { name: "To do" });
+  const needs = page.getByRole("region", { name: "To do", exact: true });
   await needs.getByRole("button", { name: "Approve Pay Kunle Supplies" }).click();
   const sheet = page.getByRole("dialog", { name: "Approve" });
   await expect(sheet).toBeVisible();
@@ -142,7 +142,7 @@ test("an approval to pay a new account says it is the first payment", async ({ p
   await expect(page.getByTestId("approval").filter({ hasText: "Pay Tola Fabrics" })).toContainText("First payment to this account");
 
   await page.goto("/home");
-  const needs = page.getByRole("region", { name: "To do" });
+  const needs = page.getByRole("region", { name: "To do", exact: true });
   await expect(needs).toContainText("First payment to this account");
   await needs.getByRole("button", { name: "Approve Pay Tola Fabrics" }).click();
   const sheet = page.getByRole("dialog", { name: "Approve" });

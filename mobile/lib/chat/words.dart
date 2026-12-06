@@ -201,7 +201,7 @@ enum Tone { ok, warn, info, muted, danger }
 /// links.ts stateWords: a link's state in a word or two, with its tone.
 ({String label, Tone tone})? stateWords(String state) => switch (state) {
   'active' => (label: 'Linked', tone: Tone.ok),
-  'asked_us' => (label: 'Link requests', tone: Tone.warn),
+  'asked_us' => (label: 'Link request', tone: Tone.warn),
   'requested' => (label: 'Asked', tone: Tone.info),
   'sent' => (label: 'Request sent', tone: Tone.info),
   'not_accepted' => (label: 'Not accepted', tone: Tone.muted),

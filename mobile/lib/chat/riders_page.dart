@@ -378,7 +378,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                   TextSpan(
                     children: [
                       TextSpan(text: '$free', style: tkFigure(context, size: 30)),
-                      TextSpan(text: ' free${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
+                      TextSpan(text: ' available${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
                 ),
@@ -390,7 +390,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                         name: _str(r['name']),
                         dot: state(r) == 'leave' || state(r) == 'off' ? t.muted.withValues(alpha: 0.5) : accent(r).fill,
                         under: switch (state(r)) {
-                          'free' => 'free',
+                          'free' => 'available',
                           'busy' => _str((r['presence'] as Map?)?['until']).isNotEmpty ? 'till ${lagosTime(_str((r['presence'] as Map)['until']))}' : 'busy',
                           'leave' => 'on leave',
                           _ => 'off',

@@ -30,7 +30,7 @@ const link = (over: Partial<BusinessLink>): BusinessLink => ({
 describe("links", () => {
   it("say a state and a role in plain words", () => {
     expect(stateWords("active")).toEqual({ label: "Linked", tone: "ok" });
-    expect(stateWords("asked_us")).toEqual({ label: "Link requests", tone: "warn" });
+    expect(stateWords("asked_us")).toEqual({ label: "Link request", tone: "warn" });
     expect(stateWords("requested")?.label).toBe("Asked");
     expect(stateWords("sent")?.label).toBe("Request sent");
     expect(stateWords("not_accepted")).toEqual({ label: "Not accepted", tone: "muted" });

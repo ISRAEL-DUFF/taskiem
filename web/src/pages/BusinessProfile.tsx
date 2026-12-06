@@ -292,7 +292,7 @@ export function BusinessProfilePage() {
             data-testid="profile-found"
           >
             <label className="tk-p-found-words" htmlFor="profile-findable">
-              <span className="tk-p-found-title">Explore listing</span>
+              <span className="tk-p-found-title">Show in Explore</span>
               <span className="tk-p-found-line">
                 {settings.data ? foundLine(settings.data) : "Checking…"}
               </span>
