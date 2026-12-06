@@ -42,8 +42,8 @@ List<String> rolesOf(String typed) => [
 List<String> recipeWords(TemplateTool t) => [
   t.for_ == 'customers' ? 'Your customers use it' : 'Your team uses it',
   switch (t.care) {
-    'answers' => 'Answers at once: it only reads',
-    'step_up' => 'Asks yes and a passkey first',
+    'answers' => 'Only reads',
+    'step_up' => 'Asks yes and a passkey',
     _ => 'Asks yes first',
   },
   switch (t.answer) {

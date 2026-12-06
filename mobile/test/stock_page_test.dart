@@ -56,9 +56,9 @@ void main() {
   test('what a stock item is sold as, in words; a product’s sizes under it', () {
     final rows = ListStockItemsResponse.fromJson(stockItems).items;
     String sub(String id) => stockItemSub(rows.firstWhere((r) => r.id == id));
-    expect(sub('si-indomie'), 'Cost ₦8,500 · low at 10 · Dangote · order 46 cartons', reason: 'its own name not said again');
-    expect(sub('si-malt'), 'Sold as Malt, pack of 6 (6 a sale)', reason: 'uses said when more than one; its own name not said again');
-    expect(sub('si-nylon'), 'Not sold · low at 50');
+    expect(sub('si-indomie'), 'Cost ₦8,500 · order 46 cartons', reason: 'its own name not said again');
+    expect(sub('si-malt'), 'Sold as Malt, pack of 6', reason: 'its own name not said again; how many a sale is on its page');
+    expect(sub('si-nylon'), 'Not sold');
     expect(soldAsLine(rows.firstWhere((r) => r.id == 'si-shirt-l')), 'Sold as Ankara shirt, L', reason: 'a size with its product');
     final grouped = stockRows(rows);
     expect([for (final x in grouped) x.item?.name ?? '${x.group!.name}: ${x.of.map((r) => r.name).join(', ')}'], [
@@ -439,9 +439,9 @@ void main() {
     final items = find.byKey(const ValueKey('items'));
     Finder inItems(String s) => find.descendant(of: items, matching: find.text(s));
     expect(find.text('Stock items'), findsOneWidget);
-    expect(inItems('Cost ₦8,500 · low at 10 · Dangote · order 46 cartons'), findsOneWidget);
-    expect(inItems('Sold as Malt, pack of 6 (6 a sale)'), findsOneWidget);
-    expect(inItems('Not sold · low at 50'), findsOneWidget);
+    expect(inItems('Cost ₦8,500 · order 46 cartons'), findsOneWidget);
+    expect(inItems('Sold as Malt, pack of 6'), findsOneWidget);
+    expect(inItems('Not sold'), findsWidgets, reason: 'materials, each Not sold');
     expect(inItems('200 bags'), findsOneWidget);
     // A product's sizes, grouped under it.
     expect(inItems('Ankara shirt'), findsOneWidget);

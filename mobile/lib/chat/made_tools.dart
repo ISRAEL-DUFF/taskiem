@@ -1555,7 +1555,7 @@ class MadeListPage extends StatelessWidget {
                   ];
                   return TkListRow(
                     title: r.title,
-                    sub: [r.sub ?? '', if (acts.isNotEmpty) acts.map((a) => a.$2.label).join(' · ')].where((s) => s.isNotEmpty).join('\n'),
+                    sub: [r.sub ?? '', if (acts.isNotEmpty) acts.map((a) => a.$2.label).join(' · ')].where((s) => s.isNotEmpty).join(' · '),
                     icon: madeIconFor(run),
                     square: acts.isEmpty ? look.blue : look.teal,
                     status: (r.state?.text ?? '').isEmpty ? null : r.state!.text,

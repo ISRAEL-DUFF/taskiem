@@ -339,7 +339,8 @@ class _StockPageState extends State<StockPage> {
                 if (c != null)
                   TkListRow(
                     title: 'Last count',
-                    sub: '${whenLabel(c['counted_at'] as String? ?? '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'} counted${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+                    // The day only ("10 Nov"), so the reason fits the line.
+                    sub: '${whenLabel(c['counted_at'] as String? ?? '').replaceFirst(RegExp(r'^[A-Z][a-z]{2} '), '').replaceFirst(RegExp(r', \d\d:\d\d$'), '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
                     icon: 'b-check',
                     square: lost > 0 ? look.red : look.lime,
                     amountKobo: lost > 0 ? lost : null,

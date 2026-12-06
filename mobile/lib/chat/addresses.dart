@@ -85,7 +85,7 @@ class _SavedAddressesPageState extends State<SavedAddressesPage> {
                 TkListRow(
                   key: ValueKey('address ${a.id}'),
                   title: a.label,
-                  sub: [addressLine(a), if (a.landmark.isNotEmpty) a.landmark].join(' · '),
+                  sub: addressLine(a),
                   icon: 'b-pin',
                   square: a.default_ ? look.lime : look.orange,
                   trailing: a.default_ ? Text('Default', style: tkText(size: 14, color: t.muted)) : null,

@@ -360,7 +360,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPayPage(auth: api.auth())));
     await settle(t);
     expect(find.text('ZAINAB A. BELLO'), findsOneWidget);
-    expect(find.text('+2348011117801 · your employer changes it'), findsOneWidget);
+    expect(find.text('+2348011117801'), findsOneWidget);
     await looks(t, 'payroll-my-pay');
     await snap(t, 'payroll-my-pay');
 

@@ -81,17 +81,13 @@ String riderSub(Map<String, dynamic> r) {
 }
 
 /// A rider on one line: their areas, fee, how Taskiem reaches them and
-/// their rating ("Lekki · ₦1,000 a trip · WhatsApp · ★ 4.5").
+/// their rating ("Lekki · ₦1,000/trip · ★ 4.5"); how they are reached is on
+/// their page.
 String riderLine(Map<String, dynamic> r) {
   final zones = ((r['zones'] as List?) ?? const []).whereType<String>().toList();
   return [
     zones.isNotEmpty ? zones.join(', ') : 'All areas',
-    if (_int(r['fee_kobo']) > 0) '${naira(_int(r['fee_kobo']))} a trip',
-    switch (r['reached']) {
-      'whatsapp' => 'WhatsApp',
-      'telegram' => 'Telegram',
-      _ => 'text',
-    },
+    if (_int(r['fee_kobo']) > 0) '${naira(_int(r['fee_kobo']))}/trip',
     if (r['rating'] is num && _int(r['ratings']) > 0) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
     if (r['not_answering'] == true) 'not answering today',
   ].join(' · ');

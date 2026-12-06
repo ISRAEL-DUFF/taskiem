@@ -191,9 +191,9 @@ const roleChoices = [('supplier', 'They supply us'), ('customer', 'They buy from
 
 /// links.ts roleLine.
 String roleLine(String role) => switch (role) {
-  'supplier' => 'They supply you',
-  'customer' => 'They buy from you',
-  _ => 'They supply you and buy from you',
+  'supplier' => 'Supplier',
+  'customer' => 'Customer',
+  _ => 'Supplier and customer',
 };
 
 enum Tone { ok, warn, info, muted, danger }
@@ -555,3 +555,12 @@ String monthLabel(DateTime d) => '${_longMonths[d.month - 1]} ${d.year}';
 
 /// "Wednesday 4 November 2026", for a day button's name.
 String calendarDayLabel(DateTime d) => '${_longDays[d.weekday % 7]} ${d.day} ${_longMonths[d.month - 1]} ${d.year}';
+
+/// A list in a row's one line: its first and how many more, "2 × Jollof
+/// rice +1" for "2 × Jollof rice, 1 × Chapman". [lines] when each comma
+/// parts a line ("2 bags Rice 50kg, 5 Beans"); else only before "N ×", so
+/// "2 × Canopy, 3 days" stays whole.
+String firstAndMore(String list, {bool lines = false}) {
+  final parts = list.split(lines ? ', ' : RegExp(r', (?=\d+ × )'));
+  return parts.length < 2 ? list : '${parts.first} +${parts.length - 1}';
+}

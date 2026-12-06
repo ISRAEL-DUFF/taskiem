@@ -19,7 +19,7 @@ import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'invoices_page.dart' show fmtTime, openInvoice;
+import 'invoices_page.dart' show openInvoice, shortTime;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'words.dart' show CardTone, naira;
@@ -607,12 +607,10 @@ class _WaitingCardState extends State<_WaitingCard> {
           inset: 56,
           children: [
             TkListRow(
-              title: kindWords(_p.kind),
+              title: [kindWords(_p.kind), if (channelWords(_p.channel) != kindWords(_p.kind)) channelWords(_p.channel)].join(' · '),
               icon: 'b-money-in',
               sub: [
-                fmtTime(_p.received),
-                // Not said twice: cash is its own channel.
-                if (channelWords(_p.channel) != kindWords(_p.kind)) channelWords(_p.channel),
+                shortTime(_p.received),
                 _p.reference.isEmpty ? 'no reference' : _p.reference,
               ].join(' · '),
               amountKobo: _p.amount,

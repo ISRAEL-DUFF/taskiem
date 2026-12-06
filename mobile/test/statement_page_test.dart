@@ -85,7 +85,7 @@ void main() {
     expect(find.text('Over the limit'), findsOneWidget);
     expect(find.textContaining('14 days to pay'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Left to use[\s\S]*₦0')), findsOneWidget);
-    expect(find.textContaining('Was due 1 Nov 2026 · ₦10,000 of ₦30,000 paid'), findsOneWidget);
+    expect(find.textContaining('Overdue · ₦10,000 paid'), findsOneWidget);
     expect(find.textContaining('No due date · queried'), findsOneWidget);
     await looks(t, 'statement');
     await t.tap(find.text('INV-0007'));

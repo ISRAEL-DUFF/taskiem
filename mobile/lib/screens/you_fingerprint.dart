@@ -405,8 +405,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
                 title: d.name,
                 sub: [
                   d.id == here ? 'This phone' : (d.platform == 'ios' ? 'iPhone' : 'Android'),
-                  'turned on ${_when(d.createdAt)}',
-                  if (d.lastUsedAt != null) 'paid ${_when(d.lastUsedAt!)}',
+                  d.lastUsedAt != null ? 'used ${_when(d.lastUsedAt!)}' : 'added ${_when(d.createdAt)}',
                 ].join(' · '),
                 icon: 'b-device',
                 square: look.teal,

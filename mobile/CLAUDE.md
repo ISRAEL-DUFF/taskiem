@@ -26,7 +26,7 @@ from the web-matched chat is built in it:
 - large figures: a summary row short only when it does not fit
   (`amountKobo:` + `summary: true`), a record always whole
   (`amountKobo:`), never a money figure cut with "…" ("Large figures");
-- **few words** ("Words"): a label 1–3 words, a row's line one line of
+- **few words** ("Words"): a label 1–3 words, a row's line one line (`TkListRow`'s default, `subLines: 1`) of
   about 6, a note a short title and one line; no paragraph on a screen:
   About this page for two short sentences, **Learn more** (`TkLearnMore`)
   for anything longer; the words people know from WhatsApp and a bank app.

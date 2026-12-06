@@ -77,7 +77,7 @@ void main() {
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
     expect(runWords('needs_reconciliation'), 'needs checking');
-    expect(scheduleWords('0 9 * * 1-5'), 'Every weekday (Monday to Friday) at 09:00');
+    expect(scheduleWords('0 9 * * 1-5'), 'Weekdays at 09:00');
     expect(scheduleWords('30 10 * * 5'), 'Every Friday at 10:30');
     expect(scheduleWords('0 * * * *'), 'Every hour, on the hour');
     expect(
@@ -296,7 +296,7 @@ void main() {
     expect(find.text('Chase overdue invoices failed'), findsOneWidget);
     expect(find.text('Invite a teammate'), findsOneWidget);
     expect(find.text('Link WhatsApp or Telegram'), findsNothing, reason: 'done');
-    expect(find.textContaining('Every weekday (Monday to Friday) at 09:00 · ran 2 times in 2 weeks'), findsOneWidget);
+    expect(find.textContaining('Weekdays at 09:00 · 2 runs in 2 weeks'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab of its own');
 
     await t.tap(find.text('Chase overdue invoices failed'));

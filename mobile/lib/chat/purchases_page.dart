@@ -71,6 +71,25 @@ void openSuppliers(BuildContext context, Auth auth) => _push(context, SuppliersP
   _ => (label: s, tone: CardTone.plain),
 };
 
+/// The seller's side in a few words, for a row already titled with the
+/// seller's name (Orders' purchases).
+String sellerShort(Map<String, dynamic> p) {
+  if (_str(p['link_id']).isEmpty) return '';
+  final cancel = _str(p['cancel_asked_at']).isNotEmpty;
+  return switch (_str(p['seller_status'])) {
+    '' => 'Sent on Taskiem',
+    'proposed' => 'Drafted for you',
+    'received' => cancel ? '' : 'Not answered yet',
+    'changed' => 'Asks to change it',
+    'accepted' => cancel ? 'You asked to cancel' : 'Accepted',
+    'ready' => 'Ready',
+    'dispatched' => 'On its way',
+    'delivered' => 'Delivered',
+    'declined' => 'Declined',
+    _ => 'Cancelled',
+  };
+}
+
 /// tradeorders.ts sellerLine: the seller's side, in words.
 String sellerLine(Map<String, dynamic> p) {
   if (_str(p['link_id']).isEmpty) return '';
@@ -159,8 +178,8 @@ String? supplierProblem(String name, String phone, bool adding) {
 String reachedLine(Map<String, dynamic> s) => switch (s['reached']) {
   'whatsapp' => 'Gets orders on WhatsApp',
   'telegram' => 'Gets orders on Telegram',
-  'link' => 'Linked on Taskiem: orders go straight to their business',
-  _ => 'Gets orders by text message until they tap the link',
+  'link' => 'Linked on Taskiem',
+  _ => 'Gets orders by SMS',
 };
 
 /// purchases.ts supplierSub.

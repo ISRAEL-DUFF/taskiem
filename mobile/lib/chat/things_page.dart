@@ -57,7 +57,7 @@ CardTone thingTone(String s) => switch (s) {
 String thingDay(Thing t) => dateLabel(lagosDay((t.receivedAt ?? t.createdAt).toUtc().toIso8601String()));
 
 /// A row's line: its label, from whom, when it came.
-String thingSub(Thing t) => [(t.label ?? '').isEmpty ? 'Not labelled' : t.label!, if ((t.supplier ?? '').isNotEmpty) t.supplier!, thingDay(t)].join(' · ');
+String thingSub(Thing t) => [(t.label ?? '').isEmpty ? 'Not labelled' : t.label!, thingDay(t)].join(' · ');
 
 /// "1 thing", "3 things".
 String thingsCount(int n) => n == 1 ? '1 thing' : '$n things';

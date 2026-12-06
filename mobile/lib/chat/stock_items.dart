@@ -55,9 +55,15 @@ String stockItemFacts(StockItemRow r) => [
 String stockItemSub(StockItemRow r) {
   final others = r.groupOf.isNotEmpty
       ? const <String>[]
-      : [for (final x in r.soldAs) if (soldAsName(x).toLowerCase() != r.name.toLowerCase()) soldAsName(x)];
+      // Without "(6 a sale)": the pack's own name says it, and the line fits.
+      : [for (final x in r.soldAs) if (soldAsName(x).toLowerCase() != r.name.toLowerCase()) soldAsName(x).replaceFirst(RegExp(r' \(\d+ a sale\)$'), '')];
   final first = r.soldAs.isEmpty ? 'Not sold' : (others.isEmpty ? null : 'Sold as ${others.join(', ')}');
-  final facts = stockItemFacts(r);
+  // The row's one line: the cost, and what to order when low; levels and
+  // the supplier on the item's own page.
+  final facts = [
+    if (_int(r.costKobo) != null) 'cost ${naira(_int(r.costKobo)!)}',
+    if (r.low && (_int(r.suggest) ?? 0) > 0) 'order ${stockQuantity(_int(r.suggest)!, r.unit)}',
+  ].join(' · ');
   final line = [?first, if (facts.isNotEmpty) facts].join(' · ');
   return line.isEmpty ? 'Sold' : (first == null ? '${line[0].toUpperCase()}${line.substring(1)}' : line);
 }

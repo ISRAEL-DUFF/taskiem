@@ -338,7 +338,7 @@ class _LinksScreenState extends State<LinksScreen> {
     final row = TkListRow(
       title: l.name,
       letters: l.name,
-      sub: '${roleLine(l.role)} · ${l.state == 'active' && l.answeredAt != null ? 'Linked ${whenWords(l.answeredAt!, _d.now())}' : 'Asked ${whenWords(l.requestedAt, _d.now())}'}',
+      sub: '${roleLine(l.role)} · ${l.state == 'active' && l.answeredAt != null ? 'linked ${_lower(whenWords(l.answeredAt!, _d.now()))}' : 'asked ${_lower(whenWords(l.requestedAt, _d.now()))}'}',
       status: l.state == 'active' ? null : st?.label,
       statusAccent: accent,
       onTap: manage && more.isNotEmpty ? () => _more(l.name, more) : null,
@@ -480,3 +480,6 @@ class _CodeCardState extends State<_CodeCard> {
       ]);
   }
 }
+
+/// "Today, 12:13" inside a line: "today, 12:13".
+String _lower(String w) => RegExp(r'^(Today|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;

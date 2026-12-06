@@ -260,7 +260,7 @@ void main() {
     await press(t, find.text('Discover').first);
     expect(api.body(api.sent('POST', '/v1/discover/search').first), <String, dynamic>{});
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
-    expect(find.text('Food and drinks · Yaba\nCloses at 18:00'), findsOneWidget, reason: 'the hours line under the category and area, Open now at the end');
+    expect(find.text('Food and drinks · Yaba'), findsWidgets, reason: 'the category and area on one line, Open now at the end');
     expect(find.text('Open now'), findsOneWidget);
     expect(find.text('Closed now'), findsOneWidget);
     expect(find.bySemanticsLabel('Chat with Bola Stores'), findsNothing, reason: 'not taking chats');

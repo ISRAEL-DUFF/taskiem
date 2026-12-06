@@ -114,7 +114,7 @@ class _TermsPageState extends State<TermsPage> {
               for (final term in maps(x['terms']))
                 TkListRow(
                   title: str(term['name']),
-                  sub: '${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}${kobo(term['enrolled']) > 0 ? ' · ${kobo(term['enrolled'])} enrolled' : ''}${term['last_of_session'] == true ? ' · ends the session' : ''}',
+                  sub: '${dayWords(str(term['starts_on']), weekday: false)} – ${dayWords(str(term['ends_on']), weekday: false)}${kobo(term['enrolled']) > 0 ? ' · ${kobo(term['enrolled'])} students' : ' · fees ${dayWords(str(term['fees_due_on']), weekday: false)}'}${term['last_of_session'] == true ? ' · ends the session' : ''}',
                   icon: 'b-term',
                   square: look.violet,
                   status: str(term['state']) == 'current' ? 'Current' : (str(term['state']) == 'planned' ? 'Planned' : 'Past'),
@@ -218,9 +218,9 @@ class _EndsSessionState extends State<_EndsSession> {
       title: 'Ends the session',
       icon: 'b-calendar',
       sub: switch (chosen) {
-        true => 'Session averages and positions come with it',
-        false => 'You chose that it doesn’t; the session ends at its last term',
-        _ => last ? 'The session’s last term, so session averages come with it' : 'Switch on if the session ends with this term',
+        true => 'Session averages come with it',
+        false => 'Off: the session ends later',
+        _ => last ? 'Last term: session averages too' : 'On if the session ends here',
       },
       chevron: false,
       trailing: TkSwitch(label: 'Ends the session', on: last, onChanged: widget.auth.schoolManage && !_busy ? _save : null),
@@ -1406,7 +1406,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
             children: [
               TkListRow(
                 title: 'Schools',
-                sub: s['enabled'] == true ? 'On: students, fees, clearance, the gate' : 'Off',
+                sub: s['enabled'] == true ? 'On' : 'Off',
                 icon: 'b-school',
                 square: look.violet,
                 trailing: TkSwitch(label: 'Schools', on: s['enabled'] == true, onChanged: owner ? (v) => _put({'enabled': v}, v ? 'Schools is on' : 'Schools is off') : null),

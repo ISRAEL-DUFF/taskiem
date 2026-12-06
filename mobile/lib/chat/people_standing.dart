@@ -174,7 +174,9 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
                 TkListRow(
                   key: ValueKey('standing ${a.id}'),
                   title: actionName(a.action),
+                  // The reason is the server's sentence, read whole.
                   sub: '${_when(a.at, now)} · ${a.reason}',
+                  subLines: 2,
                   icon: 'b-shield',
                   square: a.inForce ? look.red : look.teal,
                   status: a.inForce ? 'In force' : 'Lifted',

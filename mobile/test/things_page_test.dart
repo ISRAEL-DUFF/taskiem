@@ -94,7 +94,7 @@ void main() {
     expect(find.text('Assets'), findsWidgets);
     expect(find.text('at what they cost'), findsOneWidget);
     expect(find.text('Sewing machine'), findsOneWidget);
-    expect(find.text('Machines · Singer Ltd · 3 Nov 2026'), findsOneWidget);
+    expect(find.text('Machines · 3 Nov 2026'), findsOneWidget);
     expect(find.text('Not labelled · 2 Sep 2026'), findsOneWidget);
     expect(find.text('Old freezer'), findsNothing);
     await looks(t, 'things');
@@ -262,7 +262,7 @@ void main() {
     expect(find.text('in Assets, left out of profit'), findsOneWidget);
     expect(find.text('Machines'), findsOneWidget);
     expect(find.text('Not labelled'), findsOneWidget);
-    expect(find.text('₦300,000 to sell or make with · 3 entries'), findsOneWidget);
+    expect(find.text('₦300,000 for stock · 3 entries'), findsOneWidget);
     await looks(t, 'spending');
     await t.tap(find.bySemanticsLabel('October'));
     await settle(t);

@@ -106,7 +106,7 @@ void main() {
     expect(supplierProblem('Dayo', '', false), isNull);
     expect(
       supplierSub({'phone': '0803', 'reached': 'link', 'open': 2}, 50000),
-      '0803 · Linked on Taskiem: orders go straight to their business · 2 open orders · you owe ₦500',
+      '0803 · Linked on Taskiem · 2 open orders · you owe ₦500',
     );
   });
 

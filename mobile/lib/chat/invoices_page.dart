@@ -170,6 +170,9 @@ String howMatched(String how, String by) => switch (how) {
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// ui.tsx fmtTime, in Lagos: "12 Nov 2026, 14:05".
+/// "12 Nov, 09:00": [fmtTime] without the year, for a row's one line.
+String shortTime(String iso) => fmtTime(iso).replaceFirst(RegExp(r' \d{4},'), ',');
+
 String fmtTime(String iso) {
   final t = DateTime.tryParse(iso);
   if (t == null) return '';

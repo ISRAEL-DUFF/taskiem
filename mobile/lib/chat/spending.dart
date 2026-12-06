@@ -24,7 +24,7 @@ const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
 /// A label's line: what of it was bought to sell or to keep, and how many
 /// entries.
 String spendingLine(MoneySpendingLabelsItem l) => [
-  if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} to sell or make with',
+  if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} for stock',
   if (l.boughtToKeepKobo > 0) '${naira(l.boughtToKeepKobo)} to keep',
   if (l.runningCostsKobo > 0 && (l.boughtToSellKobo > 0 || l.boughtToKeepKobo > 0)) '${naira(l.runningCostsKobo)} running',
   l.entries == 1 ? '1 entry' : '${l.entries} entries',

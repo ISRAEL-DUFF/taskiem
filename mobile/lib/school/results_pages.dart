@@ -512,7 +512,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
             for (final k in corrections)
               TkListRow(
                 title: correctionTitle(k),
-                sub: '${str(k['asked_by'])} asks · ${summaryWords(mapOf(k['summary']) ?? const {})}',
+                sub: summaryWords(mapOf(k['summary']) ?? const {}),
                 icon: 'b-note',
                 subColor: null,
                 trailing: k['may_decide'] == true
@@ -674,7 +674,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
           children: [
             TkListRow(
               title: 'Every card',
-              sub: [count(kobo(cards['made']), 'card'), if (kobo(cards['remade']) > 0) '${kobo(cards['remade'])} remade after corrections'].join(' · '),
+              sub: [count(kobo(cards['made']), 'card'), if (kobo(cards['remade']) > 0) '${kobo(cards['remade'])} remade'].join(' · '),
               icon: 'b-receipt',
               trailing: TkTextButton(label: 'Download', semantics: 'Download every report card', onTap: () => _cards(c)),
             ),
@@ -783,13 +783,13 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
                 if (inn) ...[
                   if (s['in_class_sheet'] == true) 'from the class sheet',
                   str(s['by']),
-                  if (str(s['at']).isNotEmpty) 'in ${dayShort(str(s['at']))}',
+
                 ] else ...[
                   'Waiting',
                   teacher.isNotEmpty ? teacher : 'No teacher yet',
                 ],
-                if (sum != null && sum['average'] != null) 'average ${avg(sum['average'])}',
-                if (sum != null && kobo(sum['students']) > 0) '${kobo(sum['passed'])} of ${kobo(sum['students'])} passed',
+                if (sum != null && sum['average'] != null) 'avg ${avg(sum['average'])}',
+                if (sum != null && kobo(sum['students']) > 0) '${kobo(sum['passed'])}/${kobo(sum['students'])} passed',
                 if (session != null && sessionAvg[str(s['subject_id'])] is num) 'session ${avg(sessionAvg[str(s['subject_id'])])}',
               ].where((x) => x.isNotEmpty).join(' · '),
               subColor: null,

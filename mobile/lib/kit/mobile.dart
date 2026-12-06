@@ -804,7 +804,7 @@ class TkListRow extends StatelessWidget {
     this.face,
     this.chevron = true,
     this.leading,
-    this.subLines = 2,
+    this.subLines = 1,
     this.titleLines,
     this.amountColor,
     this.subColor,

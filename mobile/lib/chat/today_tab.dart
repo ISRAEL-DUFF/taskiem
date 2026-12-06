@@ -126,7 +126,7 @@ String? scheduleWords(String cron) {
   if (hour == null) return null;
   final time = '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
   if (f[2] == '*' && f[4] == '*') return 'Every day at $time';
-  if (f[2] == '*' && f[4] == '1-5') return 'Every weekday (Monday to Friday) at $time';
+  if (f[2] == '*' && f[4] == '1-5') return 'Weekdays at $time';
   if (f[2] == '*') {
     final w = n(f[4], 0, 7);
     return w == null ? null : 'Every ${_days[w % 7]} at $time';
@@ -872,7 +872,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   return TkListRow(
                     title: _str(w['name']),
                     sub:
-                        '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? 'ran once in 2 weeks' : 'ran $n times in 2 weeks')}',
+                        '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? '1 run in 2 weeks' : '$n runs in 2 weeks')}',
                     icon: 'b-flow',
                     square: look.teal,
                     onTap: () => _web('/workflows/${Uri.encodeComponent(_str(w['id']))}'),

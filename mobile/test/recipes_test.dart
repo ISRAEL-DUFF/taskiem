@@ -139,7 +139,7 @@ void main() {
     await settle(t);
     expect(find.text('Tool library'), findsWidgets);
     expect(find.text('Look something up from the chat'), findsOneWidget);
-    expect(find.text('/find-customer · Answers at once: it only reads'), findsOneWidget);
+    expect(find.text('/find-customer · Only reads'), findsOneWidget);
     expect(find.text('/add-sale · Asks yes first'), findsOneWidget);
     await looks(t, 'recipes');
 

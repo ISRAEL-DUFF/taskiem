@@ -259,7 +259,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 title: 'Notifications',
                 children: [
                   toggle('Mute', 'No notifications for new messages', g.muted, (v) async => _say(await d.put(muted: v), v ? 'Muted' : 'Notifications on')),
-                  toggle('Mentions while muted', 'Tell me when I’m mentioned, even when muted', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
+                  toggle('Mentions while muted', 'Even when the group is muted', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
                 ],
               ),
             if (admin && open)

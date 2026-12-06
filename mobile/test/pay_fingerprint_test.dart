@@ -476,8 +476,8 @@ void main() {
       await settle(t);
       expect(find.text('On · up to ₦500,000 a payment'), findsOneWidget);
       expect(find.text('₦700,000'), findsOneWidget);
-      expect(find.textContaining('This phone · turned on'), findsOneWidget);
-      expect(find.textContaining('paid today'), findsOneWidget);
+      expect(find.textContaining('This phone · '), findsOneWidget);
+      expect(find.textContaining('used today'), findsOneWidget);
       if (mode == TkMode.light) await looks(t, 'fingerprint-settings');
       await snap(t, 'fingerprint-settings-${mode.name}');
       if (mode == TkMode.dark) return;

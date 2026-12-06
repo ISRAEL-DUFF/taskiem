@@ -133,7 +133,7 @@ String rotaWords(List<Map<String, dynamic>> rota) {
       runs.add((from: _str(r['day']), to: _str(r['day']), start: _str(r['start']), end: _str(r['end'])));
     }
   }
-  return runs.map((r) => '${r.from == r.to ? _short[r.from] : '${_short[r.from]} to ${_short[r.to]}'}, ${r.start} to ${r.end}').join('; ');
+  return runs.map((r) => '${r.from == r.to ? _short[r.from] : '${_short[r.from]}–${_short[r.to]}'} ${r.start}–${r.end}').join(', ');
 }
 
 const _per = {'hour': 'an hour', 'day': 'a day', 'week': 'a week', 'month': 'a month'};
@@ -483,7 +483,6 @@ class _StaffPageState extends State<StaffPage> with Polling {
                           letters: who,
                           sub: [
                             _strs(x['roles']).map(roleWords).join(', '),
-                            if (_str(x['inviter']).isNotEmpty) 'invited by ${x['inviter']}',
                             if (left != null && left >= 0) '${left == 1 ? '1 day' : '$left days'} left' else if (_str(x['sent_at']).isEmpty) 'not sent yet',
                           ].where((s) => s.isNotEmpty).join(' · '),
                           onTap: _busy ? null : () => _invite(x, who),

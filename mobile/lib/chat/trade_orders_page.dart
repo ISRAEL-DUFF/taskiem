@@ -23,7 +23,7 @@ import 'invoices_page.dart' show openInvoice;
 import 'statement_page.dart' show openStatement;
 import 'storefront_orders_page.dart' show OrderAct, openStorefrontOrder, openStorefrontOrders, orderActions;
 import 'tags.dart' show quantity;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show CardTone, firstAndMore, naira;
 import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
@@ -226,7 +226,7 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
               for (final o in orders)
                 TkListRow(
                   title: _str(o['buyer_name']),
-                  sub: '${_str(o['reference'])} · ${linesWords(_maps(o['lines']), _parents)}',
+                  sub: '${_str(o['reference'])} · ${firstAndMore(linesWords(_maps(o['lines']), _parents), lines: true)}',
                   amountKobo: _int(o['total_kobo']),
                   status: tradeStatus(_str(o['status'])).label,
                   statusTone: tradeStatus(_str(o['status'])).tone,
