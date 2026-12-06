@@ -1,6 +1,6 @@
 // node shot.cjs DIR [parts]: each DIR/<mode><part>.html to a picture, light
 // and dark; parts 1-3 are V1's (v1-N), 4-6 the listening buddy's (b-N),
-// 7-8 V2's (v2-N), 9-11 V4's (v4-N).
+// 7-8 V2's (v2-N), 9-11 V4's (v4-N), 12-13 V5's (v5-N).
 const { chromium } = require('playwright');
 (async () => {
   const dir = process.argv[2];
@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const pg = await b.newPage({ viewport: { width: 800, height: 900 }, deviceScaleFactor: 1 });
     await pg.goto('file://' + dir + '/' + m + p + '.html');
     await pg.waitForTimeout(300);
-    const name = +p <= 3 ? 'v1-' + p : +p <= 6 ? 'b-' + (p - 3) : +p <= 8 ? 'v2-' + (p - 6) : 'v4-' + (p - 8);
+    const name = +p <= 3 ? 'v1-' + p : +p <= 6 ? 'b-' + (p - 3) : +p <= 8 ? 'v2-' + (p - 6) : +p <= 11 ? 'v4-' + (p - 8) : 'v5-' + (p - 11);
     await pg.screenshot({ path: dir + '/' + name + '-' + m + '.png', fullPage: true });
     await pg.close();
   }

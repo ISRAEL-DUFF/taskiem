@@ -1,6 +1,7 @@
 # The voice drawings, as HTML in the app's calm look: V1 (docs/spec/voice.md
 # §23, parts 1 to 3), the listening buddy (§26, parts 4 to 6) and V2 (§27,
-# parts 7 and 8) and V4, schools (§29, parts 9 to 11).
+# parts 7 and 8) V4, schools (§29, parts 9 to 11) and V5, typing by voice (§31, parts 12
+# and 13).
 # python3 mock.py OUT.html light|dark 1..8, then: node shot.cjs DIR (Playwright; .cjs as the repository is ESM).
 import sys, random, os
 OUT, MODE, PART = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -625,6 +626,91 @@ def h_names():
         + row('hash','Said as you say them','“eight”, “seven and a half”, “ten over ten”, “absent”')
         + row('gauge','Over the column’s top mark is asked','12 for a CA out of 10: 1.2, 10, or type it',last=True), bar=None)
 
+# V5: typing by voice in long boxes (§31)
+def field(lbl, body, count='', state='', mic=True, rec=None, err=False, hint=''):
+    bd = T['red'] if err else (T['green'] if rec else T['line'])
+    m = (f'<span style="position:absolute;right:8px;bottom:8px;width:36px;height:36px;border-radius:50%;background:{T["soft"]};display:flex;align-items:center;justify-content:center">{ic("mic",T["icon"],19,2)}</span>' if mic and not rec else '')
+    r = ''
+    if rec:
+        r = (f'<div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid {T["line"]}">'
+             f'<span style="width:9px;height:9px;border-radius:50%;background:{T["red"]}"></span>{wave(26,rec,26,20)}'
+             f'<span style="font:500 13.5px Inter;color:{T["muted"]}">0:21 / 5:00</span>'
+             f'<span style="height:36px;padding:0 14px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 14.5px Inter;display:flex;align-items:center;gap:6px">{ic("tick",T["btnText"],16,2.4)}Done</span></div>')
+    c = f'<span style="color:{T["red"] if err else T["muted"]}">{count}</span>' if count else ''
+    return (f'<div style="padding:14px 16px 0"><div style="display:flex;justify-content:space-between;font:500 13.5px Inter;color:{T["muted"]};padding-bottom:6px"><span>{lbl}</span>{c}</div>'
+            f'<div style="position:relative;border:1.5px solid {bd};border-radius:12px;padding:11px 12px {50 if mic and not rec else 11}px;font:15.5px/1.45 Inter;min-height:{90 if mic else 46}px;box-sizing:border-box">{body}{m}{r}</div>'
+            + (f'<div style="font:13.5px Inter;color:{T["red"] if err else T["muted"]};padding-top:6px">{hint}</div>' if hint else '') + '</div>')
+def caret(): return f'<span style="display:inline-block;width:2px;height:19px;background:{T["green"]};vertical-align:-4px;margin:0 1px"></span>'
+def typed(t): return f'<span style="background:{T["greenSoft"]};border-radius:4px">{t}</span>'
+def gray(t): return f'<span style="color:{T["muted"]}">{t}</span>'
+def form(title, crumb, x, action, second='Save', over=''):
+    return phone(f'<div style="padding:44px 8px 0 6px;display:flex;align-items:center;gap:4px">{hb("x")}<div style="flex:1"><div style="font:600 20px Inter">{title}</div><div style="font:13.5px Inter;color:{T["muted"]}">{crumb}</div></div></div>'
+        + x + f'<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 26px;border-top:1px solid {T["line"]};background:{T["bg"]};display:flex;gap:12px;align-items:center">'
+        f'<span style="flex:1;text-align:center">{textbtn(second)}</span><div style="flex:2;height:48px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 15.5px Inter;display:flex;align-items:center;justify-content:center">{action}</div></div>{over}', bar=None)
+def days(): return field('Days present (of 62)','58',mic=False)
+def c_box():
+    return form('Amina Yusuf','JSS 1A · comments, attendance, ratings', days()
+        + field('Class teacher’s comment', caret(), '0 / 500')
+        + note('Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks.'),
+        'Save and next: Bola')
+def c_listen():
+    return form('Amina Yusuf','JSS 1A · comments, attendance, ratings', days()
+        + field('Class teacher’s comment', gray('Listening… the words go in when you finish.'), '0 / 500', rec=5)
+        + note('Up to five minutes. Nothing is kept but the words.'),
+        'Save and next: Bola')
+def c_in():
+    words = typed('Amina is a careful and hardworking pupil. She takes part in class and helps others.<br>She should read more at home over the holiday.')
+    over = lines(92, [('Typed by voice','Take it out')])
+    return form('Amina Yusuf','JSS 1A · comments, attendance, ratings', days()
+        + field('Class teacher’s comment', words + caret(), '147 / 500')
+        + note('The words go where the cursor is. Change them as you would typed ones.'),
+        'Save and next: Bola', over=over)
+def c_long():
+    w = 'Amina is a careful and hardworking pupil who takes part in every lesson, asks good questions and helps the others in her group… '
+    return form('Amina Yusuf','JSS 1A · comments, attendance, ratings', days()
+        + field('Class teacher’s comment', typed(w) + gray('(538 characters)'), '538 / 500', err=True, hint='38 over: shorten it to save, as you would a typed one.'),
+        'Save and next: Bola')
+def c_head():
+    def hrow(ini, ti, name, avg, text, last=False, on=False):
+        return srow(ini, ti, name, text if text else gray('from the template when you approve'), avg, None, last, on)
+    return phone(head('Head’s comments', '', sub='JSS 1A · 32 students')
+        + hrow('AY',0,'Amina Yusuf','74.2','A good term. Keep it up, Amina.')
+        + f'<div style="padding:0 16px">' + field('Bola Ade · 61.4', caret(), '0 / 500').replace('padding:14px 16px 0','padding:8px 0 0') + '</div>'
+        + f'<div style="display:flex;justify-content:space-between;padding:12px 16px 4px">{textbtn("Use the template")}{textbtn("Next: Chidinma")}</div>'
+        + hrow('CO',2,'Chidinma Okafor','58.0','')
+        + hrow('KU',3,'Kelechi Umeh','49.6','',last=True)
+        + cta('Save comments'), bar=None)
+def l_product():
+    return phone(head('New product', '')
+        + field('Name', 'Ankara fabric, 6 yards', mic=False)
+        + field('Price', '₦18,500', mic=False)
+        + field('Description', 'Bright wax print, cotton. Six yards, enough for a wrapper and blouse.' + caret(), '71 / 1,000')
+        + label('Long boxes with the microphone')
+        + row('doc','Comments and notes','report cards, a student, an order, a customer')
+        + row('note','Descriptions','a product, a service, the business')
+        + row('send','Reasons and messages','send back, decline, a reminder’s words, a broadcast',last=True)
+        + note('Short boxes (a name, an amount, a phone number) keep only the keyboard.'), bar=None)
+def l_chat():
+    bub = lambda t, me=False: f'<div style="display:flex;justify-content:{"flex-end" if me else "flex-start"};padding:3px 12px"><div style="max-width:75%;padding:8px 11px;border-radius:12px;background:{T["chipOn"] if me else T["soft"]};font:15px Inter">{t}</div></div>'
+    comp = (f'<div style="position:absolute;left:0;right:0;bottom:0;padding:8px 8px 26px;display:flex;gap:8px;align-items:center;background:{T["bg"]}">'
+            f'<div style="flex:1;min-height:44px;border-radius:22px;background:{T["soft"]};display:flex;align-items:center;padding:0 14px;font:15.5px Inter;color:{T["muted"]}">Message</div>'
+            f'<div style="width:46px;height:46px;border-radius:50%;background:{T["btn"]};display:flex;align-items:center;justify-content:center">{ic("mic",T["btnText"],22,2)}</div></div>')
+    return phone(head('Mrs Okafor', hb('more')) + bub('Good morning, is the uniform ready?') + bub('Yes ma, you can pick it up today.', True)
+        + f'<div style="margin:18px 16px 0">' + callout('mic','Chats keep the voice note','Hold the microphone to send your voice; they see its words under it. Typing by voice is for the long boxes.').replace('margin:12px 16px 0','margin:0') + '</div>', bar=None, over=comp)
+def l_off():
+    return form('Amina Yusuf','JSS 1A · comments, attendance, ratings', days()
+        + field('Class teacher’s comment', caret(), '0 / 500')
+        + callout('cloud','No network','Typing by voice needs it. Your keyboard’s own microphone works without it, in English.'),
+        'Save and next: Bola')
+def l_settings():
+    return phone(head('Voice', '')
+        + label('Typing by voice')
+        + row('mic','In long boxes','On · comments, notes, descriptions, reasons','On',T['green'])
+        + row('globe','Language','As the app: English · Pidgin, Yorùbá, Hausa, Igbo in beta')
+        + row('lock','Kept','Only the words you keep in the box. The recording is not kept.')
+        + row('gauge','Counted','In this month’s voice minutes · 41 of 300 used',last=True)
+        + note('Voice off for the business turns this off too.'), bar=None)
+
 def cap(t, x): return f'<div style="display:flex;flex-direction:column;gap:10px"><div style="font:600 15px Inter;color:{T["text"]}">{t}</div>{x}</div>'
 parts = {
  '1': [('1 · Today: the microphone in the bar', today()), ('2 · Listening (2 still being read)', listening()), ('3 · Results arrive as quiet lines', results()), ('4 · First time', firsttime())],
@@ -637,6 +723,8 @@ parts = {
  '9': [('1 · School: the microphone, a bursar’s lines', s_school()), ('2 · Cash and a reminder in one note', s_cash()), ('3 · “Who still owes in JSS2?”', s_owes()), ('4 · The reminder, held for Send', s_remind())],
  '10': [('5 · A subject: Read the scores', t_subject()), ('6 · Reading down the register', t_reading()), ('7 · Look at these, then Submit', t_check()), ('8 · In, kept as an upload', t_after())],
  '11': [('9 · The head: “approve JSS 1 results”', h_which()), ('10 · Opens the class to check', h_approve()), ('11 · Names: students never sent', h_names())],
+ '12': [('1 · A report card comment: the microphone in the box', c_box()), ('2 · Listening in the box', c_listen()), ('3 · The words go in at the cursor', c_in()), ('4 · Over the limit', c_long())],
+ '13': [('5 · Head’s comments down the class', c_head()), ('6 · Every long box', l_product()), ('7 · Chats keep the voice note', l_chat()), ('8 · No network', l_off()), ('9 · Settings › Voice', l_settings())],
  '8': [('4 · A question: the answer in the line', v2_answer_line()), ('5 · The answer, its own page', v2_answer()), ('6 · Asked what you can’t see', v2_not_yours()), ('7 · Names I listen for', v2_names()), ('8 · Settings › Voice', v2_settings())],
 }
 css = f'<style>@font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin.ttf); }} @font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin-ext.ttf); unicode-range: U+0100-024F, U+20A6; }} body {{ margin:0; padding:24px; display:flex; gap:28px; background:{"#050606" if D else "#eceff1"}; align-items:flex-start; width:max-content }}</style>'

@@ -1723,3 +1723,70 @@ names as never sent.
   marked unreviewed. Pidgin is a real draft.
 - The browser tests stand in for the speech service. Readings are tested
   end to end on the server (`api/schools_readings_test.go`).
+
+## 31. V5: typing by voice (drawings for review)
+
+Drawn on 6 December 2026 for the founder's review: nine phone screens,
+light and dark ([`voice/`](voice/): `v5-1`, `v5-2`; drawn by
+`voice/mock.py`, parts 12 and 13). The web has the same microphone in the
+corner of its long boxes. This is §11 drawn: the words go into the box and
+nothing more. Nothing is read as an action, nothing is recorded, and the
+recording is not kept.
+
+![A report card comment: the microphone, listening, the words in, over the limit](voice/v5-1-light.png)
+
+1. **The microphone sits in the box**, at its bottom-right corner, in the
+   class teacher's comment first. A line under the box says how: tap and
+   say it. "Full stop", "comma" and "new line" become marks.
+2. **Listening in the box.**
+   - The box turns green and shows the sound, the time out of five
+     minutes, and Done.
+   - The words go in when you finish, not as you speak, because the
+     speech service hears the whole recording at once.
+   - Nothing is kept but the words.
+3. **The words go in where the cursor is**, briefly marked. A quiet line
+   says *Typed by voice · Take it out*. They are then the box's own words,
+   changed as typed ones are.
+4. **Over the limit.** The words go in whole, as a paste does. The count
+   turns red and says how many are over, and Save waits until it is
+   shortened. No words are cut without asking.
+
+![Head's comments, every long box, chats, no network, settings](voice/v5-2-light.png)
+
+5. **Head's comments down the class.**
+   - Each student's box has the microphone.
+   - *Next: Chidinma* moves on, and *Use the template* keeps the
+     template.
+   - Saying it, tapping Next and saying the next one is the whole loop.
+6. **Every long box.**
+   - Comments and notes: report cards, a student, an order, a customer.
+   - Descriptions: a product, a service, the business.
+   - Reasons and messages: send back, decline, a reminder's words, a
+     broadcast.
+   - Short boxes (a name, an amount, a phone number) keep only the
+     keyboard.
+7. **Chats keep the voice note.** The composer's microphone still sends
+   your voice, with its words under it. Typing by voice is not added to
+   chats.
+8. **No network.** Typing by voice needs it. The keyboard's own microphone
+   still works without it, in English.
+9. **Settings › Voice.**
+   - Typing by voice can be turned on or off for yourself.
+   - It listens in the app's language: Pidgin, Yorùbá, Hausa and Igbo are
+     beta.
+   - It says what is kept: only the words you keep in the box.
+   - Its minutes count in the month's voice allowance.
+   - Voice off for the business turns it off too.
+
+**Questions for the founder.**
+- **Which boxes.** Every box of three lines or more (comments, notes,
+  descriptions, reasons, messages), and no short boxes. Is that right?
+- **Chats.** Chats keep the microphone for voice notes, with no typing by
+  voice. The alternative is to type by voice when words are already in
+  the composer.
+- **Counted.** Typing by voice counts in the month's voice minutes, as
+  voice commands do. The alternative is a separate allowance, or not
+  counting it.
+- **Over the limit.** The words go in whole and you shorten them, as with
+  a paste. The alternative is to put in what fits and offer the rest to
+  copy.
