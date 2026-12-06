@@ -281,6 +281,12 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("channel") == "web" {
 		channel = "web"
 	}
+	// A voice note in a chat (voice_chat.go): what it came to is said
+	// back there. Set only by voiceCall, never by a request from outside.
+	var chatChannel, chatAddr *string
+	if from, ok := r.Context().Value(voiceChatKey{}).(voiceChatFrom); ok {
+		channel, chatChannel, chatAddr = from.channel, &from.channel, &from.addr
+	}
 	// Already here: the same answer, nothing stored twice.
 	if got, err := s.voiceGet(r, id); err == nil {
 		writeJSON(w, http.StatusAccepted, got)
@@ -361,10 +367,10 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 			q := voiceAgain(over)
 			ask, question = &q.ask, &q.text
 		}
-		_, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, seconds, bytes, audio_path, audio_type, audio_until, state, reason, ask, question)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $11) END, $12, $13, $14, $15)
+		_, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, seconds, bytes, audio_path, audio_type, audio_until, state, reason, ask, question, chat_channel, chat_addr)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $11) END, $12, $13, $14, $15, $16, $17)
 			ON CONFLICT (id) DO NOTHING`,
-			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), path, ctype, set.KeepDays, state, over, ask, question)
+			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), path, ctype, set.KeepDays, state, over, ask, question, chatChannel, chatAddr)
 		return err
 	})
 	if err != nil {
@@ -1109,6 +1115,12 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 	})
 	if err != nil {
 		s.Logger.Error("voice: keeping what a command came to", "err", err)
+		return
+	}
+	// Read as sent, from a chat: said back there (voice_chat.go). Sorted
+	// by hand, whoever sorted it is told where they did.
+	if j.by == uuid.Nil {
+		s.voiceTellChat(ctx, j.tenant, j.id)
 	}
 }
 

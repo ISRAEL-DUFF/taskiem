@@ -1169,6 +1169,38 @@ The phases (§22) take it in this order, each drawn first:
   play rather than playing in the row; a note is made into something by
   its words, read as said, not by opening the debt or task form.
 
+**B4, as built (6 December 2026).**
+
+- **First, the base it needed.** WhatsApp voice notes were still the beta
+  of §12 (read as if typed, "I heard: …"); V3's WhatsApp half had not been
+  built. It is now: a voice note to the business's WhatsApp (or Telegram)
+  number is a voice command, kept like one said in the app (said where:
+  WhatsApp), read in order in the background, and said back when read:
+  *Recorded: diesel, ₦12,000* with **Undo**, *Kept as a note: …*, *Kept,
+  nothing to do: "…"*. Over the month's allowance it is kept unsorted and
+  said so at once.
+- **Questions with buttons** (migration 00919, `api/voice_chat.go`): a
+  question comes as a message with its words, the question, up to two
+  likely answers and **Just keep it** as buttons, and *Reply to this
+  message to answer, in words or a voice note.* A message held to send has
+  **Send** and **Don't send**; a payment ready has its link to pay in
+  Taskiem and **Nothing to do**. A tap answers it, Undo undoes it.
+- **Replies as answers**: a reply to the question (WhatsApp's quoted
+  message), typed or a voice note, is its answer, read as an answer is in
+  the app; a voice note replying to nothing is a new one. The reply says
+  what was done.
+- **Who and when**: only for the person who said it (another's button
+  says *That one is not here any more*); a tap on something already sorted
+  says so. It is on when the business turned on voice notes in Languages
+  and voice is on in Settings › Voice; otherwise voice notes stay the
+  beta, so a business that never turned them on sees no change.
+- **Simpler than drawn:** each voice note is answered on its own (no
+  *Recorded 3* gathered up); at most two likely answers as buttons (the
+  rest typed or said); a payment is paid by its link, not in the chat; a
+  reply that comes within a moment of the question, before its message is
+  kept, is read as a new voice note; Telegram works the same, its buttons
+  carrying the answer's place, not its words.
+
 ## 26. The listening buddy's drawings
 
 Drawn on 5 December 2026 for the founder's review: ten phone screens in the

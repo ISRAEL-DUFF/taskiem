@@ -531,6 +531,14 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if strings.HasPrefix(in.Reply, matchButtonPrefix) {
 		return s.matchPress(ctx, c, in.Reply)
 	}
+	// Taskiem's voice questions (voice_chat.go): a tapped answer, or a
+	// reply to the question in words or a voice note.
+	if strings.HasPrefix(in.Reply, voiceButtonPrefix) {
+		return s.waVoicePress(ctx, c, in.Reply)
+	}
+	if done, err := s.waVoiceQuoted(ctx, c); done || err != nil {
+		return err
+	}
 	if err := s.loadSession(ctx, c); err != nil {
 		return err
 	}
@@ -620,8 +628,12 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if in.Document != nil {
 		return s.waDocument(ctx, c)
 	}
-	// A voice note is transcribed (a beta) and then read as if typed.
+	// A voice note is a voice command where the business has voice on
+	// (voice_chat.go); else transcribed (a beta) and read as if typed.
 	if in.Media != nil {
+		if done, err := s.waVoiceCommand(ctx, c); done || err != nil {
+			return err
+		}
 		return s.waVoice(ctx, c)
 	}
 	return s.waCommand(ctx, c)
