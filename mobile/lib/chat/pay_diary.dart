@@ -22,6 +22,7 @@ import 'cards.dart' show DiaryLine;
 import 'pay_many.dart' show BatchSheet, batchStatus;
 import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState, payFeeWords;
 import 'words.dart' show naira;
+import 'saved_suggest.dart' show AddToSavedNote, addToOfferOf;
 import 'saved_smart.dart' show PartChange, changeSmartPayment, smartPartWords;
 import 'payments_page.dart' show openPayment;
 
@@ -43,6 +44,10 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
   Payment? _p;
   PaymentBatch? _b;
   Timer? _again;
+  // Gone to a new account whose bank's name is a saved person's: "Add
+  // this account to @adeyemi?" (Smartos phase 4), read once.
+  AddToSavedOffer? _offer;
+  bool _offerRead = false;
 
   @override
   void initState() {
@@ -62,6 +67,11 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
         final p = (await widget.auth.api.getPayment(id: widget.payment!)).payment;
         if (!mounted) return;
         setState(() => _p = p);
+        if (!_offerRead && p.kind != 'bill' && (p.status == 'paid' || p.status == 'sending')) {
+          _offerRead = true;
+          final o = await addToOfferOf(widget.auth, p.id);
+          if (mounted && o != null) setState(() => _offer = o);
+        }
         // Still on its way: asked again in a while.
         if (const {'sending', 'unknown', 'waiting_ok'}.contains(p.status)) _again = Timer(const Duration(seconds: 15), () => unawaited(_load()));
       } else if (widget.batch != null) {
@@ -87,6 +97,7 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
     final p = _p;
     final b = _b;
     final state = p == null ? null : payDiaryState(p.status, bill: p.kind == 'bill');
+    final offer = _offer;
     return DiaryLine(
       words: widget.words,
       sub: state != null ? '· ${state.words}' : (b != null ? '· ${batchStatus(b).words}' : null),
@@ -108,6 +119,11 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
                   }
                 },
               ),
+            )
+          : offer != null
+          ? Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: AddToSavedNote(key: ValueKey('add-to ${offer.payment}'), auth: widget.auth, offer: offer, onGone: () => setState(() => _offer = null)),
             )
           : null,
     );

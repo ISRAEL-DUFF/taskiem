@@ -36,6 +36,7 @@ import 'saved_import.dart' show SavedImportSheet;
 import 'saved_kinds.dart';
 import 'words.dart' show CardTone, initialsOf;
 import 'saved_runs.dart' show SavedRunsSection;
+import 'saved_suggest.dart' show SavedSuggestions, loadSuggestions;
 import 'saved_smart.dart';
 
 /// A name as typed, as the server keeps it: no @, lowercase, spaces as "-".
@@ -290,6 +291,9 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   String _kind = '';
   // Kinds the owner made (saved objects S1, part 5).
   SavedKindList? _kinds;
+  // Things that look like one person's, offered for grouping (Smartos
+  // phase 4): read with the list.
+  List<SavedSuggestion> _offers = const [];
 
   SavedKind? _kindOf(SavedObject x) => _kinds?.kinds.where((k) => k.id == x.kindId).firstOrNull;
 
@@ -315,6 +319,13 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       // What a passkey showed is let go whenever the list is read again.
       _shown.clear();
       setState(() => (_list = l.saved, _limit = l.limit, _provider = p, _kinds = kinds, _error = null));
+      // The offers, read with the list: shown only when there are some.
+      if (_manage && l.saved.length > 1) {
+        final offers = await loadSuggestions(widget.auth, widget.mine);
+        if (mounted) setState(() => _offers = offers);
+      } else if (_offers.isNotEmpty) {
+        setState(() => _offers = const []);
+      }
       // Accounts saved before a payments account was connected are checked
       // as soon as one is.
       if (l.canCheck && !_checked) {
@@ -577,6 +588,15 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
           ),
         ],
         if (list == null && _error == null) const TkLoading(label: 'Loading your saved things…'),
+        // Things that look like one person's, offered for grouping (Smartos phase 4).
+        if (_manage && _offers.isNotEmpty)
+          SavedSuggestions(
+            auth: widget.auth,
+            mine: widget.mine,
+            suggestions: _offers,
+            onChanged: (l) => setState(() => _offers = l),
+            onGrouped: () => unawaited(_load()),
+          ),
         if (every != null && every.isEmpty)
           const TkPanel(children: [TkEmpty(icon: 'b-bank', title: 'Nothing saved yet', line: 'Save an account, a person, a place or a text once, and call it up by its name, like @bayo.')]),
         if (held.length > 1)

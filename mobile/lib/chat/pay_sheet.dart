@@ -44,6 +44,7 @@ import 'pin_pad.dart' show askPin, openPinSettings;
 import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
+import 'saved_suggest.dart' show AddToSavedNote, addToOfferOf;
 import 'saved_smart.dart' show PartChange, changeSmartPayment, pickSmartAccount, saveOrGroup, smartPartWords, whichAccountChoices;
 
 /// What a payment is for: the catalogue's words ("a delivery") and the
@@ -1110,6 +1111,12 @@ class _PaymentSheetState extends State<PaymentSheet> {
   late bool _tell = widget.payment.tellPayee ?? true;
   late bool _receipt = widget.payment.sendReceipt ?? false;
   bool _saveAs = true;
+  // Saving it as a beneficiary, just now: the offer to add it to a saved
+  // person waits until that is settled (Smartos phase 4).
+  bool _saving = false;
+  // The offer, once read (once a payment has gone and nothing is saving).
+  AddToSavedOffer? _addTo;
+  String? _addToRead;
   late final _saveName = TextEditingController(text: beneficiaryName(widget.payment.accountName is String ? widget.payment.accountName as String : null));
   // A step of the sheet's own (cancelling, preparing again) under way.
   bool _working = false;
@@ -1179,6 +1186,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final number = widget.saveNumber;
     final name = _saveName.text.trim().replaceFirst(RegExp('^@'), '');
     if (number == null || !_saveAs || name.isEmpty) return;
+    setState(() => _saving = true);
     try {
       final r = await saveOrGroup(
         context,
@@ -1189,7 +1197,20 @@ class _PaymentSheetState extends State<PaymentSheet> {
       if (mounted && r.saved.parts == null) showTkToast(context, 'Saved as @$name');
     } on Object catch (e) {
       if (mounted) showTkToast(context, 'Not saved: ${errorWords(e)}', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Gone to a new account whose bank's name is a saved person's: the
+  /// offer to add it there, read once a payment has gone and nothing is
+  /// being saved as a beneficiary (Smartos phase 4).
+  void _readAddTo(Payment p, bool bill) {
+    if (bill || _saving || _addToRead == p.id || !(p.status == 'paid' || p.status == 'sending')) return;
+    _addToRead = p.id;
+    unawaited(addToOfferOf(_auth, p.id).then((o) {
+      if (mounted && o != null && _p.id == o.payment) setState(() => _addTo = o);
+    }));
   }
 
   /// The receipt's link, sent to them from the phone's share sheet.
@@ -1528,6 +1549,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     );
     final paid = p.status == 'paid';
     final failed = p.status == 'failed' || p.status == 'reversed';
+    _readAddTo(p, bill);
     return TkPageScreen(
       title: _sent ? (bill && p.status == 'paid' ? 'Bought' : 'Sent') : (bill ? 'Purchase' : 'Payment'),
       backLabel: 'Done',
@@ -1564,6 +1586,9 @@ class _PaymentSheetState extends State<PaymentSheet> {
             style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted),
           ),
         details,
+        // Gone to a new account whose bank's name is a saved person's:
+        // "Add this account to @adeyemi?" (Smartos phase 4).
+        if (_addTo != null && _addTo!.payment == p.id) AddToSavedNote(key: ValueKey('add-to ${p.id}'), auth: _auth, offer: _addTo!, onGone: () => setState(() => _addTo = null)),
         ..._c.parts(context),
       ],
     );

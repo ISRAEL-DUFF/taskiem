@@ -1,0 +1,247 @@
+// Smartos phase 4 (docs/spec/saved-smart-objects.md, "As built: phase 4";
+// web/src/pages/SavedSuggest.tsx): suggestions, offered, never done for
+// them.
+//
+//   - On the Saved page, a quiet note for each grouping the server offers:
+//     "Adeyemi GTB and Adeyemi look like the same person." "Group them
+//     under @adeyemi?" with Group (Add, into a Smarto there) and Not now,
+//     which the server remembers.
+//   - After paying a new account whose bank's name is a saved person's:
+//     "Add this account to @adeyemi?" with Add it and No, on the payment
+//     once sent (and opened again), and its line in the chat.
+//
+// The words are the server's.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart';
+import '../app/auth.dart';
+import '../kit/kit.dart';
+import '../kit/look.dart';
+import '../kit/modal.dart' show showTkToast;
+import '../theme/look.dart';
+import 'my_chat.dart' show sayFailure;
+
+/// An offer's words as a note shows them: the first sentence its title,
+/// the question under it ("Group them under @adeyemi?").
+(String, String) offerLines(String words) {
+  final i = words.indexOf('. ');
+  if (i < 0) return (words, '');
+  return (words.substring(0, i + 1), words.substring(i + 2));
+}
+
+/// What a suggestion's button says: Add into a Smarto there.
+String groupWord(SavedSuggestion s) => s.into != null ? 'Add' : 'Group';
+
+/// The toast once grouped.
+String groupedWords(SavedSuggestion s, String name) => s.into != null ? 'Added to @$name' : 'Grouped under @$name';
+
+/// The groupings offered now; none when they cannot be read (the page is
+/// as it was).
+Future<List<SavedSuggestion>> loadSuggestions(Auth auth, bool mine) async {
+  try {
+    return mine ? (await auth.api.listMySavedSuggestions()).suggestions : (await auth.api.listSavedSuggestions()).suggestions;
+  } on Object {
+    return const [];
+  }
+}
+
+/// The groupings offered on the Saved page, each a quiet note. The page
+/// reads them with its saved things ([loadSuggestions]) and shows this
+/// only when there are some; one let go is given back to it through
+/// [onChanged], and once one is grouped, [onGrouped] reads everything
+/// again.
+class SavedSuggestions extends StatefulWidget {
+  const SavedSuggestions({super.key, required this.auth, required this.mine, required this.suggestions, required this.onChanged, required this.onGrouped});
+  final Auth auth;
+  final bool mine;
+  final List<SavedSuggestion> suggestions;
+  final ValueChanged<List<SavedSuggestion>> onChanged;
+  final VoidCallback onGrouped;
+
+  @override
+  State<SavedSuggestions> createState() => _SavedSuggestionsState();
+}
+
+class _SavedSuggestionsState extends State<SavedSuggestions> {
+  bool _busy = false;
+
+  TaskiemApi get _a => widget.auth.api;
+  List<SavedSuggestion> get _list => widget.suggestions;
+
+  Future<void> _group(SavedSuggestion s) async {
+    setState(() => _busy = true);
+    try {
+      final saved = widget.mine
+          ? (await _a.groupMySavedSuggestion(body: GroupMySavedSuggestionRequest(key: s.key))).saved
+          : (await _a.groupSavedSuggestion(body: GroupSavedSuggestionRequest(key: s.key))).saved;
+      if (!mounted) return;
+      showTkToast(context, groupedWords(s, saved.name));
+      widget.onChanged([for (final x in _list) if (x.key != s.key) x]);
+      widget.onGrouped();
+    } on Object catch (e) {
+      // Changed since: the offers as they are now.
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+      widget.onGrouped();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _notNow(SavedSuggestion s) async {
+    setState(() => _busy = true);
+    try {
+      if (widget.mine) {
+        await _a.dismissMySavedSuggestion(body: DismissMySavedSuggestionRequest(key: s.key));
+      } else {
+        await _a.dismissSavedSuggestion(body: DismissSavedSuggestionRequest(key: s.key));
+      }
+      if (mounted) widget.onChanged([for (final x in _list) if (x.key != s.key) x]);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_list.isEmpty) return const SizedBox.shrink();
+    final look = TkLook.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, s) in _list.indexed) ...[
+          if (i > 0) const SizedBox(height: 8),
+          () {
+            final (title, ask) = offerLines(s.words);
+            return Semantics(
+              key: ValueKey('suggestion ${s.key}'),
+              container: true,
+              child: TkCallout(
+                leading: TkSquare('b-list', color: look.teal),
+                title: title,
+                sub: ask,
+                color: look.teal,
+                subLines: 3,
+                foot: _Answers(
+                  yes: groupWord(s),
+                  yesSemantics: '${groupWord(s)}: @${s.name}',
+                  no: 'Not now',
+                  busy: _busy,
+                  onYes: () => unawaited(_group(s)),
+                  onNo: () => unawaited(_notNow(s)),
+                ),
+              ),
+            );
+          }(),
+        ],
+      ],
+    );
+  }
+}
+
+/// An offer's two answers, under its words, the yes first.
+class _Answers extends StatelessWidget {
+  const _Answers({required this.yes, required this.no, required this.busy, required this.onYes, required this.onNo, this.yesSemantics});
+  final String yes;
+  final String? yesSemantics;
+  final String no;
+  final bool busy;
+  final VoidCallback onYes;
+  final VoidCallback onNo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          // Calm: actions in a note are green words; the page keeps its one
+          // filled button.
+          TkTextButton(label: yes, semantics: yesSemantics, onTap: busy ? null : onYes),
+          TkTextButton(label: no, onTap: busy ? null : onNo),
+        ],
+      ),
+    );
+  }
+}
+
+/// The offer on a payment that has gone; null for none (or when it
+/// cannot be read just now).
+Future<AddToSavedOffer?> addToOfferOf(Auth auth, String payment) async {
+  try {
+    return (await auth.api.getAddToSaved(id: payment)).offer;
+  } on Object {
+    return null;
+  }
+}
+
+/// "Add this account to @adeyemi?" under a payment that has gone
+/// ([addToOfferOf] read it): a quiet note with Add it and No; once added,
+/// where it went. After No, [onGone].
+class AddToSavedNote extends StatefulWidget {
+  const AddToSavedNote({super.key, required this.auth, required this.offer, this.onGone});
+  final Auth auth;
+  final AddToSavedOffer offer;
+  final VoidCallback? onGone;
+
+  @override
+  State<AddToSavedNote> createState() => _AddToSavedNoteState();
+}
+
+class _AddToSavedNoteState extends State<AddToSavedNote> {
+  // Answered yes: the account's name once added, and where.
+  String? _done;
+  String _into = '';
+  bool _busy = false;
+
+  Future<void> _answer(bool yes) async {
+    final x = widget.offer;
+    setState(() => _busy = true);
+    try {
+      final r = await widget.auth.api.answerAddToSaved(id: x.payment, body: AnswerAddToSavedRequest(answer: yes ? 'yes' : 'no'));
+      if (!mounted) return;
+      if (!yes) {
+        widget.onGone?.call();
+        return;
+      }
+      setState(() => (_done = r?.added.name ?? x.newName, _into = r?.saved.name ?? x.into.name));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final x = widget.offer;
+    final look = TkLook.of(context);
+    if (_done != null) {
+      return TkCallout(
+        key: const ValueKey('add-to-saved done'),
+        leading: TkSquare('b-check', color: look.lime),
+        title: 'Added to @$_into',
+        sub: 'As @$_done, for next time',
+        color: look.lime,
+      );
+    }
+    return Semantics(
+      container: true,
+      child: TkCallout(
+        key: const ValueKey('add-to-saved'),
+        leading: TkSquare('b-list', color: look.teal),
+        title: x.words,
+        sub: x.sub,
+        color: look.teal,
+        subLines: 3,
+        foot: _Answers(yes: 'Add it', no: 'No', busy: _busy, onYes: () => unawaited(_answer(true)), onNo: () => unawaited(_answer(false))),
+      ),
+    );
+  }
+}
