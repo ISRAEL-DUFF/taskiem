@@ -97,6 +97,114 @@ type Summary struct {
 	// OtherCurrencies is the period's money that is not naira, by
 	// currency: in the log, in none of the sums above.
 	OtherCurrencies []OtherCurrency `json:"other_currencies,omitempty"`
+	// InByKind splits the period's settled naira money in (InSettled) by
+	// what it was (docs/spec/money-in-not-for-an-invoice.md 8.3); its
+	// parts add up to InSettled. IncomeKobo is money in less the owner's
+	// money, loans, transfers from the business's own accounts and money
+	// to send back.
+	InByKind   InByKind `json:"in_by_kind"`
+	IncomeKobo int64    `json:"income_kobo"`
+}
+
+// InByKind is a period's money in by what it was. A movement's money is
+// shared out in this order, never beyond what it is: invoices and orders,
+// counter sales and riders' cash, each reason said of it, then what is
+// left (a customer's credit; POS and cash takings as sales; else not
+// explained yet).
+type InByKind struct {
+	InvoicesAndOrdersKobo int64 `json:"invoices_and_orders_kobo"`
+	// SalesKobo: POS sales, cash takings, counter sales and sales with no
+	// invoice.
+	SalesKobo        int64 `json:"sales_kobo"`
+	OwnerMoneyKobo   int64 `json:"owner_money_kobo"`
+	LoansKobo        int64 `json:"loans_kobo"`
+	OwnTransfersKobo int64 `json:"own_transfers_kobo"`
+	// OtherKobo is Other, in all; OtherByWords by the business's words,
+	// the most first.
+	OtherKobo          int64        `json:"other_kobo"`
+	OtherByWords       []WordsTotal `json:"other_by_words"`
+	ToSendBackKobo     int64        `json:"to_send_back_kobo"`
+	CustomerCreditKobo int64        `json:"customer_credit_kobo"`
+	NotExplainedKobo   int64        `json:"not_explained_kobo"`
+}
+
+// WordsTotal is what came in as Other in one of the business's words.
+type WordsTotal struct {
+	Words string `json:"words"`
+	Kobo  int64  `json:"kobo"`
+}
+
+// Sum is the parts added up: the period's settled naira money in.
+func (k InByKind) Sum() int64 {
+	return k.InvoicesAndOrdersKobo + k.SalesKobo + k.OwnerMoneyKobo + k.LoansKobo + k.OwnTransfersKobo + k.OtherKobo + k.ToSendBackKobo +
+		k.CustomerCreditKobo + k.NotExplainedKobo
+}
+
+// inByKind shares out the period's settled naira money in (InByKind).
+func inByKind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) (InByKind, error) {
+	k := InByKind{OtherByWords: []WordsTotal{}}
+	rows, err := tx.Query(ctx, `SELECT m.kind, m.amount, `+invoicedKobo+` + `+orderedKobo+`, `+soldKobo+`, `+explainedJSON+`, `+customersMoney+`
+		FROM (`+latest+`) m WHERE m.currency = 'NGN' AND m.direction = 'in' AND m.status = 'settled'`, tenant, from, to)
+	if err != nil {
+		return k, err
+	}
+	defer rows.Close()
+	words := map[string]int{}
+	for rows.Next() {
+		var kind string
+		var amount, matched, sold int64
+		var raw []byte
+		var customers bool
+		if err := rows.Scan(&kind, &amount, &matched, &sold, &raw, &customers); err != nil {
+			return k, err
+		}
+		var explained []explainedPart
+		if err := json.Unmarshal(raw, &explained); err != nil {
+			return k, err
+		}
+		left := amount
+		take := func(v int64) int64 {
+			v = max(min(v, left), 0)
+			left -= v
+			return v
+		}
+		k.InvoicesAndOrdersKobo += take(matched)
+		k.SalesKobo += take(sold)
+		for _, x := range explained {
+			v := take(x.Kobo)
+			switch x.Reason {
+			case "owner_money":
+				k.OwnerMoneyKobo += v
+			case "loan":
+				k.LoansKobo += v
+			case "own_transfer":
+				k.OwnTransfersKobo += v
+			case "sale":
+				k.SalesKobo += v
+			case "not_ours":
+				k.ToSendBackKobo += v
+			default:
+				k.OtherKobo += v
+				i, ok := words[x.Words]
+				if !ok {
+					i = len(k.OtherByWords)
+					words[x.Words] = i
+					k.OtherByWords = append(k.OtherByWords, WordsTotal{Words: x.Words})
+				}
+				k.OtherByWords[i].Kobo += v
+			}
+		}
+		switch {
+		case customers:
+			k.CustomerCreditKobo += take(left)
+		case kind == "pos_sale" || kind == "cash":
+			k.SalesKobo += take(left)
+		default:
+			k.NotExplainedKobo += take(left)
+		}
+	}
+	sort.SliceStable(k.OtherByWords, func(i, j int) bool { return k.OtherByWords[i].Kobo > k.OtherByWords[j].Kobo })
+	return k, rows.Err()
 }
 
 // OtherCurrency counts a period's movements in a currency other than
@@ -256,6 +364,10 @@ func Summarise(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.T
 	})
 	s.FeeRateBP = rate(s.FeesKobo, feeBase)
 	s.OwnInSettled = s.InSettled - s.CollectedForOthersKobo
+	if s.InByKind, err = inByKind(ctx, tx, tenant, from, to); err != nil {
+		return s, err
+	}
+	s.IncomeKobo = s.InSettled - s.InByKind.OwnerMoneyKobo - s.InByKind.LoansKobo - s.InByKind.OwnTransfersKobo - s.InByKind.ToSendBackKobo
 	if err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(paid_kobo), 0) FROM customer_invoices WHERE tenant_id = $1 AND status = 'paid' AND paid_at >= $2 AND paid_at < $3`,
 		tenant, from, to).Scan(&s.InvoicesPaid, &s.InvoicesPaidKobo); err != nil {
 		return s, err
@@ -311,7 +423,41 @@ const (
 	// Whether a movement is a customer's money (paid into their account,
 	// or left as their credit): what no invoice counts is their credit.
 	customersMoney = `EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = m.movement)`
+	// What a movement's money in was said to be, when not for an invoice
+	// (docs/spec/money-in-not-for-an-invoice.md): in words, joined by
+	// "; ", and as [{reason, words, kobo}] by reason and words.
+	activeReasons = `money_entry_reasons y WHERE y.entry_id = m.movement AND y.undoes IS NULL AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)`
+	whatItWas     = `COALESCE((SELECT string_agg(%s, '; ' ORDER BY y.created_at, y.id) FROM ` + activeReasons + `), '')`
+	explainedJSON = `COALESCE((SELECT jsonb_agg(jsonb_build_object('reason', g.reason, 'words', g.words, 'kobo', g.kobo) ORDER BY g.reason, g.words) FROM (
+			SELECT y.reason, y.words, sum(y.amount_kobo)::bigint AS kobo FROM ` + activeReasons + ` GROUP BY y.reason, y.words) g), '[]'::jsonb)`
+	// What of a movement counter sales and riders' parts count.
+	soldKobo = `(COALESCE((SELECT sum(x.amount_kobo) FROM stock_sales x WHERE x.entry_id = m.movement), 0)
+			+ COALESCE((SELECT sum(r.amount_kobo) FROM rider_remittance_parts r WHERE r.entry_id = m.movement), 0))::bigint`
 )
+
+// explainedPart is what of a movement was said to be one reason (Other in
+// each of its words).
+type explainedPart struct {
+	Reason string `json:"reason"`
+	Words  string `json:"words"`
+	Kobo   int64  `json:"kobo"`
+}
+
+// AccountToSendBack is money sent to the business by mistake: owed back,
+// credited when it came, debited again by the payout that sent it back.
+const AccountToSendBack = "Money to send back"
+
+// ReasonAccounts are the journal accounts money in said not to be for an
+// invoice credits, by reason (docs/spec/money-in-not-for-an-invoice.md
+// 3.3; matching.Reasons names the same).
+var ReasonAccounts = map[string]string{
+	"owner_money":  "Owner's money put in",
+	"loan":         "Loans received",
+	"own_transfer": "Transfers between own accounts",
+	"sale":         AccountSales,
+	"other":        "Other income",
+	"not_ours":     AccountToSendBack,
+}
 
 // passThroughByEntry is, for each money entry counted towards invoices
 // with pass-through lines, each body's share of it: an invoice's payments
@@ -391,26 +537,26 @@ func ExportLogOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time
 	}
 	rows, err := tx.Query(ctx, `SELECT m.movement, COALESCE(m.occurred_at, m.recorded_at), m.recorded_at, m.direction, m.kind, m.status, m.amount,
 			COALESCE(m.fee_kobo, 0), m.currency, m.channel, m.reference, COALESCE(m.description, m.note, ''), COALESCE(m.vendor, ''), COALESCE(m.category, ''), m.source,
-			`+matchedInvoices+`, `+matchedOrders+`
+			`+matchedInvoices+`, `+matchedOrders+`, `+fmt.Sprintf(whatItWas, WhatItWasSQL("y"))+`
 		FROM (`+latest+only+`) m ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"date", "entry_id", "direction", "kind", "status", "amount", "fee", "currency", "channel", "reference", "description", "vendor", "category", "source", "invoice", "order"})
+	_ = cw.Write([]string{"date", "entry_id", "direction", "kind", "status", "amount", "fee", "currency", "channel", "reference", "description", "vendor", "category", "source", "invoice", "order", "what_it_was"})
 	for rows.Next() {
 		var id uuid.UUID
 		var at, recorded time.Time
-		var dir, kind, status, currency, channel, ref, desc, vendor, category, source, invoice, order string
+		var dir, kind, status, currency, channel, ref, desc, vendor, category, source, invoice, order, what string
 		var amount, fee int64
-		if err := rows.Scan(&id, &at, &recorded, &dir, &kind, &status, &amount, &fee, &currency, &channel, &ref, &desc, &vendor, &category, &source, &invoice, &order); err != nil {
+		if err := rows.Scan(&id, &at, &recorded, &dir, &kind, &status, &amount, &fee, &currency, &channel, &ref, &desc, &vendor, &category, &source, &invoice, &order, &what); err != nil {
 			return err
 		}
 		if dir == "out" {
 			amount = -amount
 		}
-		_ = cw.Write([]string{day(at), id.String(), dir, kind, status, Naira(amount), Naira(fee), currency, text(channel), text(ref), text(desc), text(vendor), text(category), source, text(invoice), text(order)})
+		_ = cw.Write([]string{day(at), id.String(), dir, kind, status, Naira(amount), Naira(fee), currency, text(channel), text(ref), text(desc), text(vendor), text(category), source, text(invoice), text(order), text(what)})
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -555,7 +701,8 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 	}
 	rows, err := tx.Query(ctx, `SELECT m.movement, COALESCE(m.occurred_at, m.recorded_at), m.direction, m.kind, m.amount, COALESCE(m.fee_kobo, 0),
 			m.channel, m.reference, COALESCE(m.description, m.note, ''), COALESCE(m.category, ''),
-			`+matchedInvoices+`, `+matchedOrders+`, `+invoicedKobo+`, `+orderedKobo+`, m.net, `+customersMoney+`
+			`+matchedInvoices+`, `+matchedOrders+`, `+invoicedKobo+`, `+orderedKobo+`, m.net, `+customersMoney+`, `+explainedJSON+`,
+			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.sent_back_entry = m.movement)
 		FROM (`+latest+`) m WHERE m.status = 'settled' AND m.amount > 0 AND m.currency = 'NGN'
 		ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, tenant, from, to)
 	if err != nil {
@@ -582,8 +729,14 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 		var at time.Time
 		var dir, kind, channel, ref, desc, category, invoice, order string
 		var amount, fee, invoiced, ordered int64
-		var net, customers bool
-		if err := rows.Scan(&id, &at, &dir, &kind, &amount, &fee, &channel, &ref, &desc, &category, &invoice, &order, &invoiced, &ordered, &net, &customers); err != nil {
+		var net, customers, sentBack bool
+		var rawExplained []byte
+		if err := rows.Scan(&id, &at, &dir, &kind, &amount, &fee, &channel, &ref, &desc, &category, &invoice, &order, &invoiced, &ordered, &net, &customers,
+			&rawExplained, &sentBack); err != nil {
+			return err
+		}
+		var explained []explainedPart
+		if err := json.Unmarshal(rawExplained, &explained); err != nil {
 			return err
 		}
 		bank := Bank(channel)
@@ -605,7 +758,38 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 			if net && fee > 0 {
 				line(at, id, AccountFees, fee, 0, "Fee: "+desc, ref)
 			}
-			if invoiced+ordered == 0 {
+			if len(explained) > 0 {
+				// Said not to be for an invoice: each reason's account
+				// (Other's words kept on the line), after what invoices and
+				// orders count; what is left is the customer's credit or
+				// waits to be identified.
+				left := gross
+				receivable := min(invoiced, left)
+				left -= receivable
+				for _, b := range shares[id] {
+					k := min(b.Kobo, receivable)
+					receivable -= k
+					line(at, id, AccountCollectedFor+b.Body, 0, k, desc, ref)
+				}
+				line(at, id, AccountReceivable, 0, receivable, desc, ref)
+				sales := min(ordered, left)
+				line(at, id, AccountSales, 0, sales, desc, ref)
+				left -= sales
+				for _, x := range explained {
+					k := min(x.Kobo, left)
+					left -= k
+					d := desc
+					if x.Words != "" {
+						d = x.Words
+					}
+					line(at, id, ReasonAccounts[x.Reason], 0, k, d, ref)
+				}
+				if customers {
+					line(at, id, AccountCredit, 0, left, desc, ref)
+				} else {
+					line(at, id, AccountUnmatched, 0, left, desc, ref)
+				}
+			} else if invoiced+ordered == 0 {
 				other := AccountUnmatched
 				switch {
 				case customers:
@@ -660,6 +844,10 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 			other = AccountOwner
 		case "statement":
 			other = AccountUnmatched
+		}
+		if sentBack {
+			// It sent back money that was not ours: owed, now paid.
+			other = AccountToSendBack
 		}
 		line(at, id, other, amount, 0, desc, ref)
 		line(at, id, bank, 0, amount, desc, ref)
