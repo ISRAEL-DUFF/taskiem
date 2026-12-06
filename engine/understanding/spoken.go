@@ -149,9 +149,24 @@ func spokenDigitRun(lower func(int) string, between func(int, bool) bool, i, n i
 			break
 		}
 	}
+	// "one, two, three, four bags" is a list said, each with its comma,
+	// not digits: a run whose every gap has a comma.
+	gaps, commas := 0, 0
+	for k := i; k < end; k++ {
+		if spokenRepeat[lower(k)] > 0 {
+			continue
+		}
+		gaps++
+		if !between(k, false) {
+			commas++
+		}
+	}
 	// A repeat makes it digits however short ("double five" is 55); else
 	// four or more, so a phone, an account or a code, not "one two".
 	repeated := end > i && spokenRepeat[lower(i)] > 0
+	if !repeated && gaps > 0 && commas == gaps {
+		return "", 0, false
+	}
 	if len(d) >= 4 || repeated && len(d) >= 2 {
 		// Only when no tens or scale word follows ("one two thousand" is
 		// not digits).
@@ -172,6 +187,9 @@ func spokenDigitRun(lower func(int) string, between func(int, bool) bool, i, n i
 func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int) (string, int, bool) {
 	var total, group int64
 	seen, big := false, false
+	// scaled: the last word read was a scale ("five thousand thousand" is
+	// five million, never six thousand).
+	scaled := false
 	end := i - 1
 	frac := ""
 	for j := i; j < n; j++ {
@@ -215,6 +233,10 @@ func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int
 				return "", 0, false
 			}
 			s, ok := spokenScales[lower(k)]
+			if lower(k) == "k" {
+				// "one point five k": a thousand and a half.
+				s, ok = 1000, true
+			}
 			if !ok {
 				return "", 0, false
 			}
@@ -226,23 +248,38 @@ func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int
 				group = 1
 			}
 			group *= 100
-			big = true
+			big, scaled = true, false
 			end = j
 			continue
 		}
 		if s, ok := spokenScales[w]; ok && seen {
-			if group == 0 {
-				group = 1
+			switch {
+			case group == 0 && scaled:
+				// A scale said again ("five thousand thousand").
+				total *= s
+			case group == 0:
+				total += s
+			default:
+				total += group * s
 			}
-			total += group * s
 			group = 0
-			big = true
+			big, scaled = true, true
 			end = j
 			continue
 		}
 		v, ok := spokenValue(w)
 		if !ok {
 			break
+		}
+		// "two fifty k", "two fifty thousand": the hundreds left unsaid, as
+		// people say a price (250k), only before k or thousand.
+		if seen && j == i+1 && total == 0 && group >= 1 && group <= 9 && v >= 20 && j+1 < n && between(j, false) {
+			if nx := lower(j + 1); nx == "k" || nx == "thousand" {
+				group = group*100 + v
+				big, scaled = true, false
+				end = j
+				continue
+			}
 		}
 		// Two numbers side by side ("two five") are not one.
 		if seen && group%100 != 0 && !(group%10 == 0 && v < 10 && group%100 >= 20) {
@@ -252,7 +289,7 @@ func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int
 			break
 		}
 		group += v
-		seen = true
+		seen, scaled = true, false
 		end = j
 		// Thirteen and over, or a ten and a unit ("forty-five"): a number
 		// to write, as the engine reads some of these words as how many

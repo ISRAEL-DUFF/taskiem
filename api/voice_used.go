@@ -140,7 +140,7 @@ func voiceSaysAny(v VoiceCommand, keys []string) bool {
 // notes are kept with the answer, to play.
 func (s *Server) voiceFromNotes(ctx context.Context, j voiceJob, end voiceEnd) voiceEnd {
 	end.state, end.reason, end.action = "answered", "", ""
-	p, err := s.principalOf(ctx, j.tenant, j.user)
+	p, err := s.voicePrincipal(ctx, j)
 	if err != nil {
 		end.line = "I couldn't look at your notes just now."
 		return end
@@ -373,27 +373,33 @@ func (s *Server) voiceMakeFromNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saidAt := time.Now()
+	// Made as who said the note, with their rights, whoever makes it (they
+	// are kept as sorted_by).
+	j := voiceJob{id: made, tenant: p.TenantID, saidAt: saidAt, words: in.Words, by: p.UserID, changed: true, state: "heard", claim: uuid.New()}
 	err = s.tx(r, func(tx pgx.Tx) error {
 		where, args := voiceVisible(p)
 		args = append(args, id)
 		var state, channel string
-		var by uuid.UUID
-		if err := tx.QueryRow(r.Context(), `SELECT v.state, v.channel, v.user_id FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`,
-			args...).Scan(&state, &channel, &by); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT v.state, v.channel, v.user_id, v.own_app FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`,
+			args...).Scan(&state, &channel, &j.user, &j.ownApp); err != nil {
 			return err
 		}
-		if !voiceMaySort(p, by) {
+		if !voiceMaySort(p, j.user) {
 			return fmt.Errorf("%w: only who said it, or who manages the business, makes something of it", errForbidden)
 		}
 		if state != "note" && state != "nothing" {
 			return fmt.Errorf("%w: only a note is made into something", errConflict)
 		}
+		j.ownApp = j.ownApp || voiceFromOwnApp(r.Context())
+		if _, err := s.voiceSpeaker(r.Context(), j); err != nil {
+			return err
+		}
 		sealed, err := s.Store.PII.SealTx(r.Context(), tx, p.TenantID, "other", in.Words)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, state, claimed_at, words, from_note)
-			VALUES ($1, $2, $3, $4, 'note', $5, 'heard', now(), $6, $7)`, made, p.TenantID, p.UserID, channel, saidAt, sealed, id); err != nil {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, state, claimed_at, words, from_note, sorted_by, claim, own_app)
+			VALUES ($1, $2, $3, $4, 'note', $5, 'heard', now(), $6, $7, $8, $9, $10)`, made, p.TenantID, j.user, channel, saidAt, sealed, id, p.UserID, j.claim, j.ownApp); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "voice.make", made.String(), map[string]any{"from_note": id.String()})
@@ -402,7 +408,9 @@ func (s *Server) voiceMakeFromNote(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.voiceReadWords(r.Context(), voiceJob{id: made, tenant: p.TenantID, user: p.UserID, saidAt: saidAt, words: in.Words, by: p.UserID, changed: true})
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), voiceReadTimeout)
+	s.voiceReadWords(ctx, j)
+	cancel()
 	got, err := s.voiceGet(r, made)
 	if err != nil {
 		s.fail(w, r, err)

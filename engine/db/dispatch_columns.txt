@@ -1451,11 +1451,13 @@ voice_commands.audio_path
 voice_commands.audio_until
 voice_commands.claimed_at
 voice_commands.id
+voice_commands.part_of
 voice_commands.received_at
 voice_commands.state
 voice_commands.tenant_id
 voice_commands.twice
 voice_commands.twice_seen
+voice_commands.unsealed
 voice_commands.user_id
 voice_commands.warned_at
 voice_transcripts.expires_at

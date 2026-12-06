@@ -295,6 +295,41 @@ for (const scheme of ["light", "dark"] as const) {
     await open(page, `/money/things/${thing}`);
     await expect(page.getByTestId("thing-hero")).toBeVisible();
     await check("/money/things/:id");
+    // A voice note on its page, and the notes about one thing (voice.md
+    // §25.2): answered here, as the e2e server has nothing to hear with.
+    const voiceNote = {
+      id: "0192e2e0-0000-7000-8000-00000000a11a",
+      said_at: new Date().toISOString(),
+      state: "note",
+      words: "Ada will pay on Friday",
+      all_words: "Ada will pay on Friday and sold two bread",
+      line: "Kept as a note",
+      reason: "",
+      where: "web /home",
+      seconds: 3,
+      by: { id: "u1", name: "Owner" },
+      can_sort: true,
+      has_recording: false,
+      twice: false,
+      twice_seen: false,
+      part: 1,
+      parts: 2,
+      links: [{ kind: "customer", id: "key:book:a11y", name: "Ada Obi" }],
+      about_on: "2026-12-11",
+    };
+    await page.route("**/v1/voice/commands**", (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      const commands = q.get("from_note") ? [] : q.get("parts_of") ? [voiceNote, { ...voiceNote, id: "0192e2e0-0000-7000-8000-00000000a11b", part: 2, part_of: voiceNote.id, state: "recorded", words: "sold two bread", line: "Sale recorded: 2 Bread" }] : [voiceNote];
+      return r.fulfill({ json: { commands, to_sort: 0, to_sort_by: {} } });
+    });
+    await open(page, `/voice/${voiceNote.id}`);
+    await expect(page.getByTestId("voice-about")).toBeVisible();
+    await expect(page.getByTestId("voice-all-words")).toBeVisible();
+    await check("/voice/:id");
+    await open(page, `/voice/about?${new URLSearchParams({ about: "customer:key:book:a11y", name: "Ada Obi" })}`);
+    await expect(page.getByTestId("voice-row")).toHaveCount(1);
+    await check("/voice/about");
+    await page.unroute("**/v1/voice/commands**");
     // A run, live, on its canvas and its timeline.
     const run = await aRun(page);
     await open(page, `/runs/${run}`);

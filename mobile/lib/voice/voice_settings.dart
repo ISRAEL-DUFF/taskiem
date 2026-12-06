@@ -1,8 +1,9 @@
 // Settings › Voice (docs/spec/voice.md §19; drawing 11): voice on or off
 // for the business, recording at once on or off, how long recordings are
 // kept, the big figure that waits for a tap (learnt, or the owner's own),
-// and the month's use. Those who manage the business change them; anyone
-// else sees them.
+// and the month's use (shown to those who manage the team, when the server
+// gives it). Those who manage the business change them; anyone else sees
+// them. What is read or saved shows or hides the bar's microphone at once.
 
 import 'dart:async';
 
@@ -23,6 +24,7 @@ import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../theme/look.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import 'voice_queue.dart' show voiceSettingsSaved;
 
 const voiceSettingsApi = '/v1/voice/settings';
 
@@ -50,28 +52,22 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
   Future<void> _load() async {
     try {
       final res = await widget.auth.transport.send('GET', voiceSettingsApi);
+      if (res is Map) voiceSettingsSaved.add(res.cast<String, dynamic>());
       if (mounted && res is Map) setState(() => (_s = res.cast<String, dynamic>(), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
   }
 
-  /// Saves the settings with [change] made; the page shows them as saved.
+  /// Saves [change] (what is left out stays as it is, A4); the page shows
+  /// it as saved, and the bar's microphone follows.
   Future<void> _save(Map<String, dynamic> change) async {
     final s = _s;
     if (s == null || _busy) return;
-    final next = {
-      'on': s['on'],
-      'at_once': s['at_once'],
-      'keep_days': s['keep_days'],
-      'big_figure_kobo': s['big_figure_kobo'],
-      'remind_evening': s['remind_evening'] != false,
-      'bring_back': s['bring_back'] != false,
-      ...change,
-    };
     setState(() => (_busy = true, _s = {...s, ...change}));
     try {
-      await widget.auth.transport.send('PUT', voiceSettingsApi, body: next);
+      final res = await widget.auth.transport.send('PUT', voiceSettingsApi, body: change);
+      voiceSettingsSaved.add(res is Map ? {...s, ...change, ...res.cast<String, dynamic>()} : {...s, ...change});
     } on Object catch (e) {
       if (mounted) {
         setState(() => _s = s);
@@ -114,6 +110,8 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
     final on = s?['on'] == true, atOnce = s?['at_once'] != false, evening = s?['remind_evening'] != false, back = s?['bring_back'] != false;
     final keep = _int(s?['keep_days']);
     final own = s?['big_figure_kobo'] == null ? null : _int(s?['big_figure_kobo']);
+    // The month's use: only for who manages the team (A4), when given.
+    final shown = s?['month'] is Map;
     final month = (s?['month'] as Map?)?.cast<String, dynamic>() ?? const {};
     final minutes = (_int(month['seconds']) / 60).ceil();
     final limit = _int(month['limit_minutes']);
@@ -172,12 +170,14 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 icon: 'b-person',
                 onTap: () => unawaited(tkPush<void>(context, VoiceNamesPage(auth: widget.auth))),
               ),
-              TkListRow(
-                title: 'Languages',
-                sub: 'What I hear and answer in, and voice notes on WhatsApp',
-                icon: 'b-globe',
-                onTap: () => unawaited(tkPush<void>(context, VoiceLanguagesPage(auth: widget.auth))),
-              ),
+              // Languages need who may change the business's secrets (A4).
+              if (s['can_languages'] == true)
+                TkListRow(
+                  title: 'Languages',
+                  sub: 'What I hear and answer in, and voice notes on WhatsApp',
+                  icon: 'b-globe',
+                  onTap: () => unawaited(tkPush<void>(context, VoiceLanguagesPage(auth: widget.auth))),
+                ),
             ],
           ),
           TkSection(
@@ -195,6 +195,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               ),
             ],
           ),
+          if (shown)
           TkSection(
             title: 'This month',
             inset: 56,
@@ -211,7 +212,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               ),
             ],
           ),
-          if (over)
+          if (shown && over)
             TkCallout(
               leading: TkIcon('b-alert', size: 20, color: TkLook.of(context).orangeInk),
               title: 'This month\'s voice is used up',

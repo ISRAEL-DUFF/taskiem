@@ -194,3 +194,38 @@ func TestMP4Duration(t *testing.T) {
 		t.Fatalf("an M4A with no header: %v; want voice.ErrUnsupported", err)
 	}
 }
+
+// The length of a recording is read from the file, whatever its
+// container: a browser's WebM (no Duration, clusters of unknown size) by
+// its last block; an MP3 by its frames; Ogg and M4A as before. One whose
+// length cannot be read is not measured.
+func TestDuration(t *testing.T) {
+	for _, s := range []int{2, 45, 61, 75} {
+		d, ok := voice.Duration(voice.TestWebM(s, 10), "audio/webm")
+		if !ok || d != time.Duration(s)*time.Second {
+			t.Errorf("webm %ds: %v %v", s, d, ok)
+		}
+	}
+	if d, ok := voice.Duration(voice.TestOgg(7, 0), "audio/ogg"); !ok || d != 7*time.Second {
+		t.Errorf("ogg: %v %v", d, ok)
+	}
+	// MP3: 100 frames of MPEG 1 layer III at 128 kbit/s, 44.1 kHz (417 or
+	// 418 bytes, 1152 samples each): 2.6 seconds.
+	var mp3 []byte
+	for range 100 {
+		f := make([]byte, 417)
+		f[0], f[1], f[2] = 0xFF, 0xFB, 0x90
+		mp3 = append(mp3, f...)
+	}
+	if d, ok := voice.Duration(mp3, "audio/mpeg"); !ok || d < 2600*time.Millisecond || d > 2620*time.Millisecond {
+		t.Errorf("mp3: %v %v", d, ok)
+	}
+	for _, x := range []struct {
+		data []byte
+		mime string
+	}{{[]byte("not a recording"), "audio/webm"}, {[]byte{0x1A, 0x45, 0xDF, 0xA3, 0x80}, "audio/webm"}, {[]byte("xyz"), "audio/mpeg"}, {[]byte("abc"), "audio/wav"}} {
+		if _, ok := voice.Duration(x.data, x.mime); ok {
+			t.Errorf("%q measured", x.data)
+		}
+	}
+}

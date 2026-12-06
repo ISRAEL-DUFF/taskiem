@@ -42,48 +42,81 @@ func (s *Server) voiceHeldLine(ctx context.Context, tenant uuid.UUID, kind strin
 
 // voiceSendMade sends the message a held command's record waits with,
 // and marks the command sent. ok is false when it made nothing to send
-// (it waits whole: Send reads it again).
+// (it waits whole: Send reads it again). The command is claimed first
+// (held to sending), so two Sends never send it twice; it is sent only
+// when who said it may still send invoices, and goes back to held when
+// the sending fails.
 func (s *Server) voiceSendMade(r *http.Request, id uuid.UUID) (ok bool, err error) {
 	p := principalFrom(r.Context())
 	var invoice uuid.UUID
+	claim := uuid.New()
 	err = s.tx(r, func(tx pgx.Tx) error {
-		if _, err := s.voiceSortable(r, tx, id, "held"); err != nil {
+		j, err := s.voiceSortable(r, tx, id, "held")
+		if err != nil {
 			return err
 		}
-		var kind *string
-		var made *uuid.UUID
-		if err := tx.QueryRow(r.Context(), `SELECT made_kind, made_id FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&kind, &made); err != nil {
+		if j.madeKind != "invoice" || j.madeID == nil {
+			return nil
+		}
+		invoice, ok = *j.madeID, true
+		if !p.Can(PermInvoiceManage) {
+			return errForbidden
+		}
+		speaker, err := s.voiceSpeaker(r.Context(), j)
+		if err != nil {
 			return err
 		}
-		if kind != nil && *kind == "invoice" && made != nil {
-			invoice, ok = *made, true
+		if !speaker.Can(PermInvoiceManage) {
+			return fmt.Errorf("%w: who said it may no longer send invoices", errForbidden)
 		}
-		return nil
+		tag, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'sending', claim = $3, claimed_at = now(), updated_at = now()
+			WHERE tenant_id = $1 AND id = $2 AND state = 'held'`, p.TenantID, id, claim)
+		if err == nil && tag.RowsAffected() != 1 {
+			return fmt.Errorf("%w: it changed meanwhile: look at it again", errConflict)
+		}
+		return err
 	})
 	if err != nil || !ok {
 		return ok, err
 	}
-	if !p.Can(PermInvoiceManage) {
-		return true, errForbidden
+	// Finished even when the one who tapped goes.
+	ctx := context.WithoutCancel(r.Context())
+	back := func() {
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'held', claim = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2 AND state = 'sending' AND claim = $3`,
+				p.TenantID, id, claim)
+			return err
+		}); err != nil {
+			s.Logger.Error("voice: putting back a held command not sent", "command", id, "err", err)
+		}
 	}
-	sent, err := s.Invoices.Send(r.Context(), p.TenantID, invoice.String(), p.Actor(), "voice:"+id.String())
+	sent, err := s.Invoices.Send(ctx, p.TenantID, invoice.String(), p.Actor(), "voice:"+id.String())
 	switch {
 	case errors.Is(err, invoicing.ErrState):
+		back()
 		return true, fmt.Errorf("%w: the invoice can't be sent as it is now; open it", errConflict)
 	case err != nil:
+		back()
 		return true, err
 	}
 	line := fmt.Sprintf("Invoice %s sent to %s", sent.Invoice.Number, sent.Invoice.Customer.Name)
 	if len(sent.Queued) == 0 && sent.Invoice.Status != "sent" {
 		line = fmt.Sprintf("Invoice %s saved: messages to customers are not set up", sent.Invoice.Number)
 	}
-	return true, s.tx(r, func(tx pgx.Tx) error {
-		_, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'sent', line = $3, reason = '', sorted_by = $4, sorted_at = now(), updated_at = now()
-			WHERE tenant_id = $1 AND id = $2 AND state = 'held'`, p.TenantID, id, voiceLine(line), p.UserID)
+	return true, db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'sent', claim = NULL, sorted_by = $3, sorted_at = now(), updated_at = now()
+			WHERE tenant_id = $1 AND id = $2 AND state = 'sending' AND claim = $4`, p.TenantID, id, p.UserID, claim)
 		if err != nil {
 			return err
 		}
-		return auditTx(r, tx, "voice.send", id.String(), map[string]any{"invoice": invoice.String()})
+		if tag.RowsAffected() != 1 {
+			s.Logger.Warn("voice: a sent invoice's command was taken meanwhile", "command", id)
+			return nil
+		}
+		if err := s.voiceSetSaidTx(ctx, tx, p.TenantID, id, voiceSaid{Line: line}); err != nil {
+			return err
+		}
+		return auditTx(r.WithContext(ctx), tx, "voice.send", id.String(), map[string]any{"invoice": invoice.String()})
 	})
 }
 
@@ -169,17 +202,22 @@ func (s *Server) voiceSendWhole(r *http.Request, id uuid.UUID) error {
 		if j, err = s.voiceSortable(r, tx, id, "held"); err != nil {
 			return err
 		}
-		_, err = tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'heard', claimed_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`, p.TenantID, id)
-		return err
+		if j.words == "" {
+			return fmt.Errorf("%w: nothing was heard to read", errConflict)
+		}
+		if _, err := s.voiceSpeaker(r.Context(), j); err != nil {
+			return err
+		}
+		return voiceClaimTx(r.Context(), tx, &j)
 	})
 	if err != nil {
 		return err
 	}
-	if j.words == "" {
-		return fmt.Errorf("%w: nothing was heard to read", errConflict)
-	}
-	j.user, j.by, j.yes = p.UserID, p.UserID, true
-	s.voiceReadWords(r.Context(), j)
+	// Read as who said it, with their rights; who sent it is kept.
+	j.by, j.yes = p.UserID, true
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), voiceReadTimeout)
+	defer cancel()
+	s.voiceReadWords(ctx, j)
 	return nil
 }
 

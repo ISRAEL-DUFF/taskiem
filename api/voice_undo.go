@@ -46,9 +46,19 @@ func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		if err != nil || !can {
 			return false, err
 		}
-		var invoice *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT invoice_id FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&invoice); err != nil {
+		var invoice, entry *uuid.UUID
+		var status string
+		if err := tx.QueryRow(ctx, `SELECT invoice_id, entry_id, status FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&invoice, &entry, &status); err != nil {
 			return false, err
+		}
+		// A cash sale's takings are reversed with it: not once they were
+		// changed since (Undo would be refused).
+		if status == "recorded" && entry != nil {
+			var ok bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2 AND e.source = 'entered' AND e.corrects IS NULL
+				AND NOT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = e.id))`, tenant, *entry).Scan(&ok); err != nil || !ok {
+				return false, err
+			}
 		}
 		if invoice == nil {
 			return true, nil
@@ -98,11 +108,16 @@ func voiceEntryUndoable(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, co
 		return ok, err
 	}
 	// A payment of debts: none of it left over as the customer's credit
-	// spent on another debt since, nor counted by hand to something else.
+	// spent on another debt since (theirs, or a sibling's where a school
+	// shares family credit), nor counted by hand to something else.
 	var others bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.tenant_id = $1 AND p.entry_id = $2 AND p.undoes IS NULL
 		AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id))
-		OR EXISTS (SELECT 1 FROM stock_sales x WHERE x.tenant_id = $1 AND x.entry_id = $2)`, tenant, id).Scan(&others)
+		OR EXISTS (SELECT 1 FROM stock_sales x WHERE x.tenant_id = $1 AND x.entry_id = $2)
+		OR EXISTS (SELECT 1 FROM customer_invoice_payments p WHERE p.tenant_id = $1 AND p.entry_id = $2 AND p.undoes IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)
+		  AND (p.by = 'system:credit' OR p.created_at > (SELECT min(f.created_at) FROM customer_invoice_payments f WHERE f.tenant_id = $1 AND f.entry_id = $2)))`,
+		tenant, id).Scan(&others)
 	return !others, err
 }
 
@@ -160,6 +175,21 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 	return fmt.Errorf("%w: nothing it made can be undone", errConflict)
 }
 
+// voiceUndoErr says why a record could not be undone, as a refusal (409).
+func voiceUndoErr(err error) error {
+	switch {
+	case errors.Is(err, stock.ErrNotUndoable), errors.Is(err, moneylog.ErrNotUndoable):
+		reason := err.Error()
+		if i := strings.Index(reason, ": "); i >= 0 {
+			reason = reason[i+2:]
+		}
+		return fmt.Errorf("%w: %s", errConflict, reason)
+	case errors.Is(err, invoicing.ErrState):
+		return fmt.Errorf("%w: the debt was paid since; change it where it is kept", errConflict)
+	}
+	return err
+}
+
 // voiceUndo is POST /v1/voice/commands/{id}/undo: the record it made put
 // back; the command is Undone, its recording kept.
 func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
@@ -184,22 +214,16 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 		if !p.Can(voiceUndoPerm[*kind]) {
 			return fmt.Errorf("%w: undoing this needs %s", errForbidden, voiceUndoPerm[*kind])
 		}
-		err := s.voiceUndoTx(r.Context(), tx, p.TenantID, *kind, *made, p.Actor())
-		switch {
-		case errors.Is(err, stock.ErrNotUndoable), errors.Is(err, moneylog.ErrNotUndoable):
-			reason := err.Error()
-			if i := strings.Index(reason, ": "); i >= 0 {
-				reason = reason[i+2:]
-			}
-			return fmt.Errorf("%w: %s", errConflict, reason)
-		case errors.Is(err, invoicing.ErrState):
-			return fmt.Errorf("%w: the debt was paid since; change it where it is kept", errConflict)
-		case err != nil:
+		if err := voiceUndoErr(s.voiceUndoTx(r.Context(), tx, p.TenantID, *kind, *made, p.Actor())); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'undone', sorted_by = $3, sorted_at = now(), updated_at = now()
-			WHERE tenant_id = $1 AND id = $2`, p.TenantID, id, p.UserID); err != nil {
+		tag, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'undone', sorted_by = $3, sorted_at = now(), updated_at = now()
+			WHERE tenant_id = $1 AND id = $2 AND state = ANY ($4)`, p.TenantID, id, p.UserID, voiceUndoStates)
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("%w: it changed meanwhile: look at it again", errConflict)
 		}
 		return auditTx(r, tx, "voice.undo", id.String(), map[string]any{"made_kind": *kind, "made_id": made.String()})
 	})

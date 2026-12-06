@@ -9,7 +9,6 @@ package api
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -28,39 +27,60 @@ const (
 	voiceOverMonth = "Over this month's voice: play it and fill it in"
 )
 
-// voiceAllowance reads the business's voice settings and whether a
-// recording of seconds is over the person's day or the business's month:
-// the reason it is kept unread, or "".
-func (s *Server) voiceAllowance(r *http.Request, seconds int) (voiceSettings, string, error) {
-	p := principalFrom(r.Context())
-	limit, err := s.voiceMonthLimit(r.Context(), p.TenantID)
-	if err != nil {
-		return voiceSettings{}, "", err
+// voiceDay and voiceMonth are where the allowance's day and month start:
+// in Lagos, as the business's day is kept.
+const (
+	voiceDayStart   = `(date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos')`
+	voiceMonthStart = `(date_trunc('month', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos')`
+)
+
+// voiceUse is what the allowance counts: the person's recordings and
+// seconds today, the business's seconds this month (recordings and
+// answers said by voice; never those kept over the allowance, which were
+// not read), and the business's recordings kept over it today.
+type voiceUse struct {
+	today, todaySeconds, monthSeconds, overToday int
+}
+
+func voiceUseTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) (voiceUse, error) {
+	var u voiceUse
+	err := tx.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND part_of IS NULL AND NOT over AND received_at >= `+voiceDayStart+`),
+			(SELECT coalesce(sum(seconds), 0) FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND NOT over AND received_at >= `+voiceDayStart+`)
+			  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND user_id = $2 AND heard_at >= `+voiceDayStart+`),
+			(SELECT coalesce(sum(seconds), 0) FROM voice_commands WHERE tenant_id = $1 AND NOT over AND received_at >= `+voiceMonthStart+`)
+			  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND heard_at >= `+voiceMonthStart+`),
+			(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND over AND part_of IS NULL AND received_at >= `+voiceDayStart+`)`,
+		tenant, user).Scan(&u.today, &u.todaySeconds, &u.monthSeconds, &u.overToday)
+	return u, err
+}
+
+// voiceAllowanceTx reads the business's voice settings and whether a
+// recording of seconds is over the person's day or the business's month
+// (limit, its minutes; 0 for none): the reason it is kept unread, or "";
+// and how many the business has kept over it today. It holds the
+// business's allowance until tx ends, so what is counted and what is
+// kept after it are one: two recordings at once never both fit in what
+// one leaves.
+func voiceAllowanceTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, seconds, limit int) (voiceSettings, string, int, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('voice-allowance:' || $1::text, 0))`, tenant); err != nil {
+		return voiceSettings{}, "", 0, err
 	}
-	var set voiceSettings
-	var today, todaySeconds, monthSeconds int
-	err = s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		if set, err = voiceSettingsTx(r.Context(), tx, p.TenantID); err != nil {
-			return err
-		}
-		// A recording counts once, however many things were said in it.
-		return tx.QueryRow(r.Context(), `SELECT count(*) FILTER (WHERE user_id = $2 AND part_of IS NULL AND received_at >= date_trunc('day', now())),
-				coalesce(sum(seconds) FILTER (WHERE user_id = $2 AND received_at >= date_trunc('day', now())), 0),
-				coalesce(sum(seconds) FILTER (WHERE state <> 'unsorted' OR reason NOT LIKE 'Over %'), 0)
-			FROM voice_commands WHERE tenant_id = $1 AND received_at >= date_trunc('month', now())`, p.TenantID, p.UserID).
-			Scan(&today, &todaySeconds, &monthSeconds)
-	})
+	set, err := voiceSettingsTx(ctx, tx, tenant)
 	if err != nil {
-		return set, "", err
+		return set, "", 0, err
+	}
+	u, err := voiceUseTx(ctx, tx, tenant, user)
+	if err != nil {
+		return set, "", 0, err
 	}
 	switch {
-	case today >= voiceDayCommands || todaySeconds+seconds > voiceDaySeconds:
-		return set, voiceOverDay, nil
-	case limit > 0 && monthSeconds+seconds > limit*60:
-		return set, voiceOverMonth, nil
+	case u.today >= voiceDayCommands || u.todaySeconds+seconds > voiceDaySeconds:
+		return set, voiceOverDay, u.overToday, nil
+	case limit > 0 && u.monthSeconds+seconds > limit*60:
+		return set, voiceOverMonth, u.overToday, nil
 	}
-	return set, "", nil
+	return set, "", u.overToday, nil
 }
 
 // voiceMonthLimit is the business's voice minutes a month (0: no limit).
@@ -140,12 +160,17 @@ func voiceTellTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, now tim
 	if err != nil || !set.RemindEvening || !set.On {
 		return err
 	}
-	// The evening notice: after closing, once a day.
+	// The evening notice: after closing, once a day; with no shop page yet,
+	// after the usual evening hour.
+	var hours storefront.Hours
 	sf, err := storefront.Get(ctx, tx, tenant)
-	if err != nil {
+	switch {
+	case err == nil:
+		hours = sf.Draft.Hours
+	case !errors.Is(err, storefront.ErrNotFound):
 		return err
 	}
-	if now.Before(stock.Closes(sf.Draft.Hours, now)) {
+	if now.Before(stock.Closes(hours, now)) {
 		return nil
 	}
 	n, err := count()

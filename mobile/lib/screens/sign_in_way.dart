@@ -25,6 +25,7 @@ import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import 'second_proof.dart' show noWayHere;
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 /// The reminder's title and why, in plain words.
 const signInWayTitle = 'Add a way to sign in on a new phone';
@@ -247,7 +248,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
         ),
         ...body,
         if (_error != null) TkErrorBox(_error!),
-        if (widget.step) Center(child: TkLink(bold: true, label: 'Sign out', onTap: _busy ? null : () => unawaited(widget.auth.signOut()))),
+        if (widget.step) Center(child: TkLink(bold: true, label: 'Sign out', onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth)))),
       ],
     );
   }

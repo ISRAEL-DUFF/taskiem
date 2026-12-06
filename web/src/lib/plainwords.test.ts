@@ -40,6 +40,7 @@ const OWNER_FILES = [
   // Voice (docs/spec/voice.md): the microphone, its line, and its pages.
   "voice.tsx",
   "pages/Voice.tsx",
+  "lib/voice.ts",
   // Pages (decision 0072): the list, a page, the editor and their words.
   "pages/Pages.tsx",
   "pages/PageEditor.tsx",

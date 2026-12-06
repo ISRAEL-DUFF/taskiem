@@ -246,6 +246,10 @@ type chat struct {
 	// engine is the understanding engine's reading of a message no command
 	// recognised (chat_engine.go), for the model's answer to stand beside.
 	engine *engineReading
+	// ownApp: a voice command said (or sorted) on a business's own
+	// WhatsApp app, read in its own conversation: its rights are capped
+	// as they are on that number (capOwnAppPrincipal).
+	ownApp bool
 }
 
 // t is a message in the conversation's language.
@@ -449,7 +453,7 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	// chose, so the sender it names is only as sure as that secret (F2):
 	// nothing said there brings anyone in, makes a business, or changes
 	// who holds which rights.
-	ownApp := c.wa != nil && c.wa.OwnApp
+	ownApp := c.wa != nil && c.wa.OwnApp || c.ownApp
 	if !ownApp && (strings.HasPrefix(in.Reply, invPrefix) || normalizeCommand(text) == "join") {
 		if done, err := s.chatInviteMessage(ctx, &inviteChat{ch: ch, addr: number, user: user, lang: c.lang.Tag}, text, in.Reply); done || err != nil {
 			return err

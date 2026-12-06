@@ -17,6 +17,7 @@ import { useAuth } from "../auth";
 import { KitField, Sheet } from "../kit";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox } from "../ui";
+import { NoVoice } from "../voice";
 import { PIN_DIGITS } from "../lib/pin";
 import { naira } from "../lib/invoices";
 import { BANK_SEARCH_FROM, filterBanks, type BankList } from "../lib/saved";
@@ -254,6 +255,8 @@ export function usePayConfirm(
             void withPin();
           }}
         >
+          {/* No microphone while the PIN is asked. */}
+          <NoVoice />
           <KitField
             label="Your PIN"
             hint={

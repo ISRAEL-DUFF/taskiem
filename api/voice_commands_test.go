@@ -253,14 +253,21 @@ func TestVoiceCommands(t *testing.T) {
 		t.Errorf("to sort by: %v", by)
 	}
 	owner.must(200, "POST", "/v1/voice/commands/"+tap.String()+"/nothing", nil)
-	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90})
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"at_once": true})
 
 	// Each person sees their own; another business nothing.
 	viewer := addMember(t, w.world, owner, "vee", "viewer")
 	if got := viewer.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any); len(got) != 0 {
 		t.Errorf("another member's commands: %v", got)
 	}
-	viewer.must(404, "GET", "/v1/voice/commands/"+spent.String()+"/recording", nil)
+	// One who sees the business's money hears what made a money record
+	// (A11), nothing else of another's.
+	viewer.must(200, "GET", "/v1/voice/commands/"+spent.String()+"/recording", nil)
+	if got := viewer.must(200, "GET", "/v1/voice/commands?ids="+spent.String(), nil)["commands"].([]any); len(got) != 1 ||
+		got[0].(map[string]any)["can_sort"] != false || got[0].(map[string]any)["can_undo"] != false {
+		t.Errorf("heard only: %v", got)
+	}
+	viewer.must(404, "GET", "/v1/voice/commands/"+empty.String()+"/recording", nil)
 	other := w.tenant(t, "Bola Builders", "bola@voice.test")
 	if got := other.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any); len(got) != 0 {
 		t.Errorf("another business: %v", got)
@@ -271,6 +278,14 @@ func TestVoiceCommands(t *testing.T) {
 		s["big_figure_learnt_kobo"].(float64) != 10_000_000 || s["month"].(map[string]any)["commands"].(float64) != 9 || s["month"].(map[string]any)["people"].(float64) != 1 {
 		t.Fatalf("settings: %v", s)
 	}
+	// The month's figures only for who manages the business (A4); the
+	// languages' row only for who may change them.
+	if s := owner.must(200, "GET", "/v1/voice/settings", nil); s["available"] != true || s["can_languages"] != true {
+		t.Errorf("owner's settings: %v", s)
+	}
+	if s := viewer.must(200, "GET", "/v1/voice/settings", nil); s["month"] != nil || s["can_languages"] != false || s["available"] != true {
+		t.Errorf("viewer's settings: %v", s)
+	}
 	owner.must(400, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 45})
 	viewer.must(403, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 30})
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 30})
@@ -278,8 +293,8 @@ func TestVoiceCommands(t *testing.T) {
 		t.Errorf("voice off: %d", code)
 	}
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 30})
-	// Not audio: refused.
-	if code, _ := owner.voiceSay(t, uuid.New(), []byte("#!/bin/sh\necho\n"), time.Now()); code != 400 {
+	// Not audio: refused for good (415).
+	if code, _ := owner.voiceSay(t, uuid.New(), []byte("#!/bin/sh\necho\n"), time.Now()); code != 415 {
 		t.Errorf("a script: %d", code)
 	}
 

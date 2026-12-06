@@ -2,14 +2,19 @@
 // listens (docs/spec/voice.md §5, §8; drawings 1 to 4). A tap opens the
 // sheet and records; Done, a tap of the tick, or two seconds of quiet once
 // something was said ends it, and the recording goes to the queue at once:
-// the microphone is free again straight away. Cancel throws it away. The
-// first time, a short note says what voice does and what is kept.
+// the microphone is free again straight away. Holding the microphone
+// records while held and ends when let go. Cancel throws it away. A call,
+// another app taking the sound, or the app going to the background ends
+// it too, keeping what was said. The first time, a short note says what
+// voice does and what is kept. With 200 recordings waiting to be sent, the
+// microphone asks to connect first.
 
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -17,6 +22,7 @@ import 'package:record/record.dart';
 import '../app/prefs.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart' show TkCta;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -31,7 +37,14 @@ const voiceQuiet = Duration(milliseconds: 2000);
 
 /// The phone's microphone for voice commands: a test stands in for it.
 abstract class VoiceRecorder {
+  /// Starts recording: false when the microphone may not be used (the
+  /// person said no); throws when it cannot start (busy with a call or
+  /// another app).
   Future<bool> start();
+
+  /// Told when the phone takes the microphone away (a call, another app's
+  /// sound): what was said is kept.
+  Stream<void> get interrupted;
 
   /// How loud it is now, 0 (quiet) to 1, a few times a second.
   Stream<double> get level;
@@ -46,6 +59,9 @@ abstract class VoiceRecorder {
 class PhoneRecorder implements VoiceRecorder {
   final _rec = AudioRecorder();
   String? _path;
+
+  @override
+  Stream<void> get interrupted => _rec.onStateChanged().where((s) => s != RecordState.record).map((_) {});
 
   @override
   Future<bool> start() async {
@@ -78,8 +94,9 @@ class PhoneRecorder implements VoiceRecorder {
   void dispose() => unawaited(_rec.dispose());
 }
 
-/// The round microphone in the bar's middle.
-class VoiceMicButton extends StatelessWidget {
+/// The round microphone in the bar's middle: a tap records until Done,
+/// holding records until let go (§8).
+class VoiceMicButton extends StatefulWidget {
   const VoiceMicButton({super.key, required this.queue, required this.where, this.prefs, this.recorder});
   final VoiceQueue queue;
 
@@ -88,15 +105,36 @@ class VoiceMicButton extends StatelessWidget {
   final Prefs? prefs;
   final VoiceRecorder Function()? recorder;
 
-  Future<void> _open(BuildContext context) async {
-    final p = prefs;
+  @override
+  State<VoiceMicButton> createState() => _VoiceMicButtonState();
+}
+
+class _VoiceMicButtonState extends State<VoiceMicButton> {
+  /// Set while the microphone is held; let go, it says so.
+  ValueNotifier<bool>? _held;
+
+  Future<void> _open({ValueNotifier<bool>? held}) async {
+    // Never one thrown away: past 200 waiting, connect first (§13).
+    if (widget.queue.full) {
+      showTkToast(context, voiceFullWords, error: true);
+      return;
+    }
+    final p = widget.prefs;
     if (p != null && !p.voiceIntroSeen) {
       final go = await showVoiceIntro(context);
-      if (go != true || !context.mounted) return;
+      if (go != true || !mounted) return;
       await p.setVoiceIntroSeen();
-      if (!context.mounted) return;
+      if (!mounted) return;
+      // Held through the first-time note: a tap from here.
+      held = null;
     }
-    await showListening(context, queue: queue, where: where(), recorder: (recorder ?? PhoneRecorder.new)());
+    await showListening(context, queue: widget.queue, where: widget.where(), recorder: (widget.recorder ?? PhoneRecorder.new)(), held: held);
+  }
+
+  void _letGo() {
+    final h = _held;
+    _held = null;
+    if (h != null) h.value = false;
   }
 
   @override
@@ -108,10 +146,16 @@ class VoiceMicButton extends StatelessWidget {
       button: true,
       label: 'Talk to Taskiem',
       excludeSemantics: true,
-      onTap: () => _open(context),
+      onTap: () => unawaited(_open()),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _open(context),
+        onTap: () => unawaited(_open()),
+        onLongPressStart: (_) {
+          final h = _held = ValueNotifier<bool>(true);
+          unawaited(_open(held: h));
+        },
+        onLongPressEnd: (_) => _letGo(),
+        onLongPressCancel: _letGo,
         child: SizedBox(
           height: 64,
           child: Center(
@@ -246,9 +290,34 @@ Future<bool?> showVoiceIntro(BuildContext context) => _panel<bool>(context, (con
   );
 });
 
-/// Opens the listening sheet and records one command.
-Future<void> showListening(BuildContext context, {required VoiceQueue queue, required String where, required VoiceRecorder recorder}) =>
-    _panel<void>(context, (_) => _Listening(queue: queue, where: where, recorder: recorder));
+/// Opens the listening sheet and records one command. [held]: the
+/// microphone is held; when it turns false (let go) the recording ends.
+///
+/// Held, the sheet is laid over the app rather than pushed as a page: a
+/// page pushed would take the finger away (the navigator cancels the
+/// pointers on the screen as a page comes), and the hold would end at once.
+Future<void> showListening(BuildContext context, {required VoiceQueue queue, required String where, required VoiceRecorder recorder, ValueListenable<bool>? held}) {
+  if (held == null) return _panel<void>(context, (_) => _Listening(queue: queue, where: where, recorder: recorder));
+  final done = Completer<void>();
+  late final OverlayEntry entry;
+  void close() {
+    if (done.isCompleted) return;
+    entry.remove();
+    entry.dispose();
+    done.complete();
+  }
+
+  entry = OverlayEntry(
+    builder: (context) => Stack(
+      children: [
+        Positioned.fill(child: ColoredBox(color: TkTheme.tokens(context).text.withValues(alpha: 0.4))),
+        _Listening(queue: queue, where: where, recorder: recorder, held: held, onClose: close),
+      ],
+    ),
+  );
+  Overlay.of(context, rootOverlay: true).insert(entry);
+  return done.future;
+}
 
 /// Opens the listening sheet for an answer to Taskiem's [question]
 /// (§25.3): the recording goes to [onKept], never to the queue, so it is
@@ -257,10 +326,14 @@ Future<void> showAnswering(BuildContext context, {required String question, requ
     _panel<void>(context, (_) => _Listening(recorder: recorder, question: question, onKept: onKept));
 
 class _Listening extends StatefulWidget {
-  const _Listening({this.queue, this.where = '', required this.recorder, this.question, this.onKept});
+  const _Listening({this.queue, this.where = '', required this.recorder, this.question, this.onKept, this.held, this.onClose});
   final VoiceQueue? queue;
   final String where;
   final VoiceRecorder recorder;
+  final ValueListenable<bool>? held;
+
+  /// Closes the sheet when it is laid over the app (held), not a page.
+  final VoidCallback? onClose;
 
   /// Answering a question: what it asked, and where the answer goes.
   final String? question;
@@ -270,9 +343,10 @@ class _Listening extends StatefulWidget {
   State<_Listening> createState() => _ListeningState();
 }
 
-class _ListeningState extends State<_Listening> {
+class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   final _levels = <double>[];
   StreamSubscription<double>? _sub;
+  StreamSubscription<void>? _cut;
   Timer? _tick;
   final _clock = Stopwatch();
   bool _heard = false;
@@ -283,25 +357,46 @@ class _ListeningState extends State<_Listening> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.held?.addListener(_heldChanged);
     unawaited(_begin());
+  }
+
+  /// Let go of the microphone: the recording ends, kept.
+  void _heldChanged() {
+    if (widget.held?.value == false) unawaited(_end(keep: true));
+  }
+
+  /// The app went to the background (a call came, another app opened):
+  /// the recording ends, keeping what was said.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) unawaited(_end(keep: true));
   }
 
   Future<void> _begin() async {
     bool ok;
+    var busy = false;
     try {
       ok = await widget.recorder.start();
     } on Object {
       ok = false;
+      busy = true;
     }
-    if (!mounted) {
+    if (!mounted || _ending) {
       if (ok) await widget.recorder.stop(keep: false);
       return;
     }
     if (!ok) {
-      setState(() => _refused = 'Taskiem may not use the microphone. Allow it in the phone’s settings.');
+      setState(
+        () => _refused = busy
+            ? 'The microphone is busy: another app or a call has it. Try again in a moment.'
+            : 'Taskiem may not use the microphone. Allow it in the phone’s settings.',
+      );
       return;
     }
     _clock.start();
+    _cut = widget.recorder.interrupted.listen((_) => unawaited(_end(keep: true)));
     _sub = widget.recorder.level.listen(_heardLevel);
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
@@ -328,9 +423,10 @@ class _ListeningState extends State<_Listening> {
     if (_ending) return;
     _ending = true;
     _tick?.cancel();
-    await _sub?.cancel();
-    final secs = _clock.elapsed.inSeconds;
     _clock.stop();
+    final secs = min(_clock.elapsed.inSeconds, voiceMaxSeconds);
+    await _sub?.cancel();
+    await _cut?.cancel();
     Uint8List? bytes;
     try {
       bytes = await widget.recorder.stop(keep: keep);
@@ -338,7 +434,12 @@ class _ListeningState extends State<_Listening> {
       bytes = null;
     }
     widget.recorder.dispose();
-    if (mounted) Navigator.of(context).pop();
+    final close = widget.onClose;
+    if (close != null) {
+      close();
+    } else if (mounted) {
+      Navigator.of(context).pop();
+    }
     // Nothing was said: not a command, nothing kept (§14).
     if (keep && bytes != null && bytes.isNotEmpty && (_heard || secs >= 1)) {
       final kept = widget.onKept;
@@ -352,8 +453,12 @@ class _ListeningState extends State<_Listening> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.held?.removeListener(_heldChanged);
     _tick?.cancel();
+    _clock.stop();
     unawaited(_sub?.cancel());
+    unawaited(_cut?.cancel());
     if (!_ending) {
       unawaited(widget.recorder.stop(keep: false).then((_) => widget.recorder.dispose(), onError: (_) => widget.recorder.dispose()));
     }
@@ -369,6 +474,7 @@ class _ListeningState extends State<_Listening> {
     final s = _clock.elapsed.inSeconds;
     final q = widget.queue;
     final busy = q == null ? 0 : q.readingCount + q.waitingCount;
+    final holding = widget.held?.value == true;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
@@ -396,7 +502,7 @@ class _ListeningState extends State<_Listening> {
                 child: SizedBox(height: 40, child: CustomPaint(painter: _Wave(_levels, look.accent))),
               ),
               const SizedBox(width: 14),
-              Text('0:${s.toString().padLeft(2, '0')}', style: tkText(size: 15, weight: 500, color: t.muted)),
+              Text(voiceClock(min(s, voiceMaxSeconds)), style: tkText(size: 15, weight: 500, color: t.muted)),
             ],
           ),
           const SizedBox(height: 26),
@@ -431,7 +537,7 @@ class _ListeningState extends State<_Listening> {
           ),
           const SizedBox(height: 10),
           Center(
-            child: Text('Stops by itself when you stop talking', style: tkText(size: 13, color: t.muted)),
+            child: Text(holding ? 'Let go to send' : 'Stops by itself when you stop talking', style: tkText(size: 13, color: t.muted)),
           ),
         ],
       ),

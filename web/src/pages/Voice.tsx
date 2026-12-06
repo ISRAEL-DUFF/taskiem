@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -11,7 +11,9 @@ import { naira } from "../lib/invoices";
 import {
   TO_SORT,
   VOICE_API,
+  VOICE_MAX_SECONDS,
   answerable,
+  reading,
   saidTwice,
   toSort,
   voiceAboutPath,
@@ -36,8 +38,10 @@ import {
   voiceUndoBody,
   voiceUndoWords,
   type VoiceCommand,
+  type VoiceLink,
   type VoiceList,
   type VoiceNames,
+  type VoiceMonth,
   type VoiceSettings,
   type VoiceToday,
 } from "../lib/voice";
@@ -56,6 +60,7 @@ import {
   useLoad,
 } from "../ui";
 import { useVoice } from "../voice";
+import type { ChatRef } from "../lib/refs";
 import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 import { RecordingBar, useVoiceNote } from "./VoiceNote";
@@ -64,6 +69,9 @@ import { RecordingBar, useVoiceNote } from "./VoiceNote";
 // to Taskiem, with its questions first and the notes it kept; one voice
 // note; the notes about one thing; and Settings › Voice. The phone has the
 // same pages (mobile/lib/voice/).
+
+/** How many rows a list asks for at once. */
+const PAGE = 100;
 
 /** One voice note as a row: a note says what it is about. */
 function VoiceRow({ c }: { c: VoiceCommand }) {
@@ -104,14 +112,25 @@ function VoiceRow({ c }: { c: VoiceCommand }) {
 export function VoiceCommands() {
   const [tab, setTab] = useState<"to_sort" | "notes" | "all">("to_sort");
   const [q, setQ] = useState("");
-  const list = useLoad(
-    () =>
-      get<VoiceList>(
-        `${VOICE_API}?limit=100${tab === "to_sort" ? "&tab=to_sort" : tab === "notes" ? `&tab=notes${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` : ""}`,
-      ),
-    [tab, q],
-  );
   const voice = useVoice();
+  const query = `${VOICE_API}?limit=${PAGE}${tab === "to_sort" ? "&tab=to_sort" : tab === "notes" ? `&tab=notes${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` : ""}`;
+  // Asked again when a recording has been read; a tab's rows are shown
+  // only for that tab (the old ones go while the new ones load).
+  const loaded = useLoad(
+    () => get<VoiceList>(query).then((r) => ({ query, r })),
+    [query, voice?.heard],
+  );
+  const list = {
+    ...loaded,
+    data: loaded.data?.query === query ? loaded.data.r : undefined,
+  };
+  // Show older (A8): the page before the last row, added under it.
+  const [older, setOlder] = useState<{
+    query: string;
+    rows: VoiceCommand[];
+    full: boolean;
+  }>({ query: "", rows: [], full: false });
+  const olderAct = useAction();
   // Notes back on their day, and on Mondays last week's (§25.2): the
   // phone shows these on Today.
   const today = useLoad(
@@ -120,7 +139,27 @@ export function VoiceCommands() {
   );
   const back = today.data?.back ?? [];
   const lastWeek = today.data?.last_week;
-  const rows = list.data?.commands ?? [];
+  const first = list.data?.commands ?? [];
+  const more =
+    older.query === query ? older : { rows: [], full: first.length >= PAGE };
+  const rows = [
+    ...first,
+    ...more.rows.filter((o) => !first.some((c) => c.id === o.id)),
+  ];
+  const showOlder = () => {
+    const last = rows[rows.length - 1];
+    if (!last) return;
+    void olderAct.run(async () => {
+      const r = await get<VoiceList>(
+        `${query}&before=${encodeURIComponent(last.said_at)}`,
+      );
+      setOlder({
+        query,
+        rows: [...more.rows, ...r.commands],
+        full: r.commands.length >= PAGE,
+      });
+    }, false);
+  };
   const sortWords = voiceSortWords(list.data?.to_sort_by);
   const held = rows.filter((c) => c.state === "held" && c.can_sort !== false);
   const [sendAll, setSendAll] = useState(false);
@@ -262,6 +301,19 @@ export function VoiceCommands() {
           ))}
         </Items>
       )}
+      <ErrorBox error={olderAct.error} />
+      {list.data && more.full && (
+        <p>
+          <button
+            type="button"
+            disabled={olderAct.busy}
+            onClick={showOlder}
+            data-testid="voice-older"
+          >
+            Show older
+          </button>
+        </p>
+      )}
     </>
   );
 }
@@ -279,8 +331,12 @@ export function VoiceCommandPage() {
       ),
     [id],
   );
-  const [now, setNow] = useState<VoiceCommand | null>(null);
+  // What an action answered, for this command only (a part's link opens
+  // another on the same page).
+  const [nowOf, setNow] = useState<VoiceCommand | null>(null);
+  const now = nowOf?.id === id ? nowOf : null;
   const [changing, setChanging] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [typing, setTyping] = useState(false);
   const [making, setMaking] = useState(false);
   const act = useAction();
@@ -330,19 +386,60 @@ export function VoiceCommandPage() {
         toast(res.line || voiceStateWords(res));
       }, false),
     (e) => toast(String(e instanceof Error ? e.message : e)),
+    { maxSecs: VOICE_MAX_SECONDS },
   );
   const { confirm, node } = useConfirm();
   const c = now ?? load.data ?? null;
-  const doIt = (what: string, body?: unknown) =>
-    void act.run(async () => {
-      const res = await post<VoiceCommand>(
-        `${VOICE_API}/${id}/${what}`,
-        body ?? {},
+  // Being read: asked again until it has been, so the page shows it.
+  const beingRead = !!c && reading(c);
+  useEffect(() => {
+    if (!beingRead) return;
+    let live = true;
+    const t = setInterval(() => {
+      get<VoiceList>(`${VOICE_API}?ids=${id}`).then(
+        (r) => {
+          const x = r.commands[0];
+          if (live && x) setNow(x);
+        },
+        () => undefined,
       );
-      setNow(res);
-      voice?.refresh();
-      toast(res.line || voiceStateWords(res));
-    }, false);
+    }, 2000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [beingRead, id]);
+  const doIt = (what: string, body?: unknown) =>
+    void act
+      .run(async () => {
+        const res = await post<VoiceCommand>(
+          `${VOICE_API}/${id}/${what}`,
+          body ?? {},
+        );
+        setNow(res);
+        voice?.refresh();
+        toast(res.line || voiceStateWords(res));
+      }, false)
+      .then((ok) => {
+        // Refused (someone else sorted it first): read again, so what can
+        // no longer be done goes.
+        if (!ok) {
+          setNow(null);
+          load.reload();
+        }
+      });
+  const link = (l: Pick<VoiceLink, "kind" | "id">, remove: boolean) =>
+    void act.run(
+      async () => {
+        const res = await post<VoiceCommand>(`${VOICE_API}/${id}/links`, {
+          kind: l.kind,
+          id: l.id,
+          remove,
+        });
+        setNow(res);
+      },
+      remove ? "Taken off" : "Joined",
+    );
   const undo = async () => {
     if (
       !c ||
@@ -361,7 +458,10 @@ export function VoiceCommandPage() {
       !c ||
       !(await confirm({
         title: "Delete the recording?",
-        body: "Its words stay, and what it recorded.",
+        body:
+          (c.parts ?? 1) > 1
+            ? `The recording goes for all ${c.parts} things said in it. Their words stay, and what they recorded.`
+            : "Its words stay, and what it recorded.",
         ok: "Delete",
         danger: true,
       }))
@@ -377,7 +477,10 @@ export function VoiceCommandPage() {
       !c ||
       !(await confirm({
         title: c.state === "note" ? "Delete the note?" : "Delete it?",
-        body: "Its words and its recording go, for everyone.",
+        body:
+          (c.parts ?? 1) > 1 && (c.part ?? 1) === 1 && c.has_recording
+            ? `Its words go, for everyone. The recording goes for all ${c.parts} things said in it.`
+            : "Its words and its recording go, for everyone.",
         ok: "Delete",
         danger: true,
       }))
@@ -445,6 +548,9 @@ export function VoiceCommandPage() {
   const busy = act.busy;
   const answer = c.state === "answered" ? c.answer : undefined;
   const several = (c.parts ?? 1) > 1;
+  // Joined by hand to a customer or product (§25.2, A7).
+  const joins =
+    c.can_sort === true && (c.state === "note" || c.state === "nothing");
   return (
     <>
       {crumbs}
@@ -473,6 +579,14 @@ export function VoiceCommandPage() {
           />
         ) : (
           <p className="hint">The recording is no longer kept.</p>
+        )}
+        {several && c.all_words && (
+          <>
+            <h2 className="voice-heard-label">All that was said</h2>
+            <p className="voice-heard" data-testid="voice-all-words">
+              “{c.all_words}”
+            </p>
+          </>
         )}
         <h2 className="voice-heard-label">
           {asking
@@ -548,7 +662,8 @@ export function VoiceCommandPage() {
             {why && <div className="hint">{why}</div>}
           </div>
         )}
-        {c.state === "note" && (
+        {(c.state === "note" ||
+          (c.state === "nothing" && (joins || (c.links ?? []).length > 0))) && (
           <>
             <h2 className="voice-heard-label">About</h2>
             {(c.links ?? []).length === 0 && !c.about_on && (
@@ -561,12 +676,35 @@ export function VoiceCommandPage() {
                 <li key={`${l.kind}:${l.id}`}>
                   <Link to={voiceAboutPath(l)}>{l.name}</Link>{" "}
                   <span className="hint">{voiceLinkWords(l.kind)}</span>
+                  {joins && (l.kind === "customer" || l.kind === "product") && (
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      onClick={() => link(l, true)}
+                    >
+                      Take off<span className="sr-only"> {l.name}</span>
+                    </button>
+                  )}
                 </li>
               ))}
               {c.about_on && (
                 <li>
                   {voiceDayWords(c.about_on)}{" "}
                   <span className="hint">The day it is about</span>
+                </li>
+              )}
+              {joins && (
+                <li>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => setJoining(true)}
+                    data-testid="voice-join"
+                  >
+                    Join it to a customer or product
+                  </button>
                 </li>
               )}
             </ul>
@@ -644,7 +782,7 @@ export function VoiceCommandPage() {
                 Pay
               </button>
             )}
-            {!waits && twice && (
+            {!waits && twice && c.can_sort === true && (
               <button
                 type="button"
                 className="primary"
@@ -938,6 +1076,15 @@ export function VoiceCommandPage() {
           }}
         />
       )}
+      {joining && (
+        <JoinModal
+          onClose={() => setJoining(false)}
+          onPick={(l) => {
+            setJoining(false);
+            link(l, false);
+          }}
+        />
+      )}
       {changing && (
         <WordsModal
           words={c.words}
@@ -1081,7 +1228,108 @@ export function VoiceOrigin({ made }: { made: string | undefined }) {
   );
 }
 
-/** Change the words: typed as they should have been heard, read again. */
+/** Join a note to a customer or a product by hand (§25.2, A7): the
+ * customers found as the chat's picker finds them, the shop's products. */
+function JoinModal({
+  onClose,
+  onPick,
+}: {
+  onClose: () => void;
+  onPick: (l: Pick<VoiceLink, "kind" | "id" | "name">) => void;
+}) {
+  const [kind, setKind] = useState<"customer" | "product">("customer");
+  const [q, setQ] = useState("");
+  const words = q.trim();
+  const customers = useLoad(
+    () =>
+      kind === "customer" && words
+        ? get<{ refs: ChatRef[] }>(
+            `/v1/chat-refs?${new URLSearchParams({ q: words, kind: "customer", limit: "20" })}`,
+          ).then((r) =>
+            (r.refs ?? [])
+              .filter((x) => x.kind === "customer")
+              .map((x) => ({ id: x.id, name: x.name, sub: x.party ?? "" })),
+          )
+        : Promise.resolve([]),
+    [kind, words],
+  );
+  const stock = useLoad(
+    () =>
+      kind === "product"
+        ? get<{ items: { id: string; name: string; unit?: string }[] }>(
+            "/v1/stock",
+          ).then((r) => r.items ?? [])
+        : Promise.resolve([]),
+    [kind],
+  );
+  const found =
+    kind === "customer"
+      ? (customers.data ?? [])
+      : (stock.data ?? [])
+          .filter((p) => p.name.toLowerCase().includes(words.toLowerCase()))
+          .slice(0, 20)
+          .map((p) => ({ id: p.id, name: p.name, sub: p.unit ?? "" }));
+  const error = kind === "customer" ? customers.error : stock.error;
+  return (
+    <Modal title="Join it to a customer or product" onClose={onClose}>
+      <div className="segmented" role="group" aria-label="Join it to">
+        {(
+          [
+            ["customer", "A customer"],
+            ["product", "A product"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <Field label={kind === "customer" ? "Find a customer" : "Find a product"}>
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoFocus
+          data-testid="voice-join-search"
+        />
+      </Field>
+      <ErrorBox error={error} />
+      {kind === "customer" && !words ? (
+        <p className="hint">Type a name to find them.</p>
+      ) : found.length === 0 ? (
+        <p className="hint">Nothing found.</p>
+      ) : (
+        <ul className="voice-join-list" aria-label="Found">
+          {found.map((f) => (
+            <li key={f.id}>
+              <button
+                type="button"
+                className="switch-row"
+                onClick={() => onPick({ kind, id: f.id, name: f.name })}
+              >
+                <span className="grow">
+                  <span className="title">{f.name}</span>
+                  {f.sub && <span className="sub">{f.sub}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="row-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /** Make it into something (§25.2): a debt, a task or a reminder, its
  * words put as they should be read. The note stays. */
 function MakeModal({
@@ -1213,10 +1461,10 @@ export function VoiceSettingsPage() {
   const act = useAction();
   const voice = useVoice();
   const s = saved ?? load.data;
-  const save = (change: Partial<VoiceSettings>) => {
-    if (!s) return;
+  const save = (change: Partial<VoiceSettings>): Promise<boolean> => {
+    if (!s) return Promise.resolve(false);
     const next = { ...s, ...change };
-    void act.run(async () => {
+    return act.run(async () => {
       await put("/v1/voice/settings", {
         on: next.on,
         at_once: next.at_once,
@@ -1257,7 +1505,9 @@ export function VoiceSettingsPage() {
                 title="Use your voice"
                 sub={
                   <span className="sub">
-                    The microphone in the side bar, for everyone in the business
+                    {s.on && s.available === false
+                      ? "Not heard here yet: the microphone shows once it can be"
+                      : "The microphone in the side bar, for everyone in the business"}
                   </span>
                 }
                 testid="voice-on"
@@ -1267,7 +1517,7 @@ export function VoiceSettingsPage() {
                     type="checkbox"
                     checked={s.on}
                     disabled={!manages || act.busy}
-                    onChange={(e) => save({ on: e.target.checked })}
+                    onChange={(e) => void save({ on: e.target.checked })}
                   />
                   <span>Use your voice</span>
                 </label>
@@ -1288,7 +1538,7 @@ export function VoiceSettingsPage() {
                     type="checkbox"
                     checked={s.at_once}
                     disabled={!manages || !s.on || act.busy}
-                    onChange={(e) => save({ at_once: e.target.checked })}
+                    onChange={(e) => void save({ at_once: e.target.checked })}
                   />
                   <span>Record at once</span>
                 </label>
@@ -1308,7 +1558,9 @@ export function VoiceSettingsPage() {
                     type="checkbox"
                     checked={s.remind_evening !== false}
                     disabled={!manages || !s.on || act.busy}
-                    onChange={(e) => save({ remind_evening: e.target.checked })}
+                    onChange={(e) =>
+                      void save({ remind_evening: e.target.checked })
+                    }
                   />
                   <span>Remind me in the evening</span>
                 </label>
@@ -1328,7 +1580,9 @@ export function VoiceSettingsPage() {
                     type="checkbox"
                     checked={s.bring_back !== false}
                     disabled={!manages || !s.on || act.busy}
-                    onChange={(e) => save({ bring_back: e.target.checked })}
+                    onChange={(e) =>
+                      void save({ bring_back: e.target.checked })
+                    }
                   />
                   <span>Bring notes back on their day</span>
                 </label>
@@ -1345,13 +1599,15 @@ export function VoiceSettingsPage() {
                 sub="Your products and your team's first names, so I hear them right"
                 testid="voice-names"
               />
-              <Item
-                to="/settings/voice/languages"
-                icon="chat"
-                title="Languages"
-                sub="What I hear and answer in, and voice notes on WhatsApp"
-                testid="voice-languages"
-              />
+              {s.can_languages && (
+                <Item
+                  to="/settings/voice/languages"
+                  icon="chat"
+                  title="Languages"
+                  sub="What I hear and answer in, and voice notes on WhatsApp"
+                  testid="voice-languages"
+                />
+              )}
             </Items>
           </section>
           <section aria-label="Recordings">
@@ -1371,7 +1627,7 @@ export function VoiceSettingsPage() {
                     value={s.keep_days}
                     disabled={!manages || act.busy}
                     onChange={(e) =>
-                      save({ keep_days: Number(e.target.value) })
+                      void save({ keep_days: Number(e.target.value) })
                     }
                   >
                     <option value={30}>30 days</option>
@@ -1404,7 +1660,7 @@ export function VoiceSettingsPage() {
                     type="button"
                     className="small"
                     disabled={act.busy}
-                    onClick={() => save({ big_figure_kobo: null })}
+                    onClick={() => void save({ big_figure_kobo: null })}
                   >
                     Use the learnt figure
                   </button>
@@ -1437,8 +1693,10 @@ export function VoiceSettingsPage() {
                   e.preventDefault();
                   const n = Number(own.replace(/[,\s₦]/g, ""));
                   if (!(n > 0)) return;
-                  save({ big_figure_kobo: Math.round(n * 100) });
-                  setOwn(null);
+                  // What was typed stays until it is saved.
+                  void save({ big_figure_kobo: Math.round(n * 100) }).then(
+                    (ok) => ok && setOwn(null),
+                  );
                 }}
               >
                 <Field label="A big figure waits over (₦)">
@@ -1456,7 +1714,9 @@ export function VoiceSettingsPage() {
                   <button
                     type="submit"
                     className="primary"
-                    disabled={!(Number(own.replace(/[,\s₦]/g, "")) > 0)}
+                    disabled={
+                      act.busy || !(Number(own.replace(/[,\s₦]/g, "")) > 0)
+                    }
                   >
                     Save
                   </button>
@@ -1464,43 +1724,47 @@ export function VoiceSettingsPage() {
               </form>
             )}
           </section>
-          <section aria-label="This month">
-            <h2>This month</h2>
-            <Items label="This month">
-              <Row
-                icon="mic"
-                title="Minutes used"
-                side={
-                  <span className="item-figure" data-testid="voice-minutes">
-                    {voiceMonthWords(s.month)}
-                  </span>
-                }
-                sub={
-                  <span className="sub">
-                    {s.month.commands === 1
-                      ? "1 voice note"
-                      : `${s.month.commands} voice notes`}{" "}
-                    ·{" "}
-                    {s.month.people === 1
-                      ? "1 person"
-                      : `${s.month.people} people`}
-                    {s.month.limit_minutes
-                      ? ` · your plan has ${s.month.limit_minutes} minutes a month`
-                      : ""}
-                  </span>
-                }
-              />
-            </Items>
-            {voiceMonthOver(s.month) && (
-              <div className="notice warn" data-testid="voice-month-over">
-                This month's voice is used up. What is said is still kept: play
-                it and fill it in from Voice commands.
-              </div>
-            )}
-          </section>
+          {s.month && <MonthSection month={s.month} />}
         </>
       )}
     </>
+  );
+}
+
+/** Settings › Voice › This month: for who manages the business (A4). */
+function MonthSection({ month }: { month: VoiceMonth }) {
+  return (
+    <section aria-label="This month">
+      <h2>This month</h2>
+      <Items label="This month">
+        <Row
+          icon="mic"
+          title="Minutes used"
+          side={
+            <span className="item-figure" data-testid="voice-minutes">
+              {voiceMonthWords(month)}
+            </span>
+          }
+          sub={
+            <span className="sub">
+              {month.commands === 1
+                ? "1 voice note"
+                : `${month.commands} voice notes`}{" "}
+              · {month.people === 1 ? "1 person" : `${month.people} people`}
+              {month.limit_minutes
+                ? ` · your plan has ${month.limit_minutes} minutes a month`
+                : ""}
+            </span>
+          }
+        />
+      </Items>
+      {voiceMonthOver(month) && (
+        <div className="notice warn" data-testid="voice-month-over">
+          This month's voice is used up. What is said is still kept: play it and
+          fill it in from Voice commands.
+        </div>
+      )}
+    </section>
   );
 }
 

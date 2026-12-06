@@ -31,6 +31,28 @@ interface Auth {
 
 const Ctx = createContext<Auth | null>(null);
 
+/** Why the person is leaving what is open: signing out, or switching to
+ * another business (or You). */
+export type Leaving = "sign-out" | "switch";
+const leaveChecks = new Set<(why: Leaving) => Promise<boolean>>();
+
+/** Asked before signing out or switching (voice recordings not yet sent,
+ * voice.tsx): false stays. Returns what removes the check. */
+export function addLeaveCheck(
+  check: (why: Leaving) => Promise<boolean>,
+): () => void {
+  leaveChecks.add(check);
+  return () => {
+    leaveChecks.delete(check);
+  };
+}
+
+/** Whether every check lets the person leave. */
+export async function mayLeave(why: Leaving): Promise<boolean> {
+  for (const check of [...leaveChecks]) if (!(await check(why))) return false;
+  return true;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   // A sign-out the server has not answered yet: the session cookie may
@@ -87,6 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await refresh();
     },
     logout: async () => {
+      // Recordings not yet sent (and the like) ask first.
+      if (!(await mayLeave("sign-out"))) return;
       // This browser stops being notified for this person (it needs the session).
       await disablePush(true).catch(() => undefined);
       setAppBadge(0);

@@ -29,6 +29,16 @@ func TestSpokenNumbers(t *testing.T) {
 		"twenty-one, twenty-two":           "21, 22",
 		"three hundred thousand":           "300000",
 		"one million two hundred thousand": "1200000",
+		// Review fixes: a thousand and a half, the hundreds left unsaid
+		// before k, a list said with commas, a scale said twice.
+		"spent one point five k on fuel":       "spent 1500 on fuel",
+		"one point five k":                     "1500",
+		"rent is two fifty k":                  "rent is 250k",
+		"two fifty thousand":                   "250000",
+		"one, two, three, four bags":           "one, two, three, four bags",
+		"five thousand thousand":               "5000000",
+		"zero eight zero three five five five": "0803555",
+		"spent twelve k on diesel":             "spent 12k on diesel",
 	} {
 		if got := SpokenNumbers(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

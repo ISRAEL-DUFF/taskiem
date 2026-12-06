@@ -3,7 +3,10 @@
 // it. Questions is what waits for the person: messages to send, payments,
 // what Taskiem could not finish. Notes is what was said to be kept, with
 // a search. Everything is all of it. Each row opens its own page
-// (voice_command.dart). Waiting to send is what is still on this phone.
+// (voice_command.dart). Waiting to send is what is still on this phone,
+// with Try sending now (drawing 7). A full page ends in Show older. An
+// answer that comes after a newer ask (another tab, another search) is
+// not shown.
 
 import 'dart:async';
 
@@ -18,6 +21,10 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, showTkSheet;
+import '../kit/icon.dart';
+import '../kit/look.dart' show TkCallout;
+import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'voice_command.dart';
 import 'voice_queue.dart';
 
@@ -41,10 +48,13 @@ String voiceStateWords(VoiceCommand c) => switch (c.state) {
 };
 
 class VoiceListPage extends StatefulWidget {
-  const VoiceListPage({super.key, required this.queue, this.tab = VoiceTab.toSort, this.onOpenPath, this.now = DateTime.now});
+  const VoiceListPage({super.key, required this.queue, this.tab = VoiceTab.toSort, this.onOpenPath, this.now = DateTime.now, this.limit = 100});
   final VoiceQueue queue;
   final VoiceTab tab;
   final DateTime Function() now;
+
+  /// How many are asked at a time; a full page ends in Show older (A8).
+  final int limit;
 
   /// Opens a path in the app (a payment to pay).
   final void Function(String path)? onOpenPath;
@@ -60,6 +70,13 @@ class _VoiceListPageState extends State<VoiceListPage> {
   bool _busy = false;
   final _search = TextEditingController();
   Timer? _typing;
+
+  /// The newest ask: an answer to an older one is dropped.
+  int _ask = 0;
+
+  /// The last page was full: there may be older ones (A8).
+  bool _more = false;
+  bool _older = false;
 
   @override
   void initState() {
@@ -77,27 +94,63 @@ class _VoiceListPageState extends State<VoiceListPage> {
   }
 
   void _queueChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // All sent: Waiting to send is gone, and Everything shows them.
+    if (_tab == VoiceTab.phone && widget.queue.waitingCount == 0) return _pick(VoiceTab.all);
+    setState(() {});
   }
 
-  Future<void> _load() async {
+  void _pick(VoiceTab t) {
+    setState(() => (_tab = t, _list = null, _more = false, _error = null));
+    unawaited(_load());
+  }
+
+  /// Reads the tab; [older] adds the page before the last row (A8).
+  Future<void> _load({bool older = false}) async {
+    final ask = ++_ask;
     if (_tab == VoiceTab.phone) return;
+    final last = older ? _list?.lastOrNull?.j['said_at'] as String? : null;
+    if (older && last == null) return;
+    if (older) setState(() => _older = true);
     try {
       final q = _search.text.trim();
       final res = await widget.queue.auth.transport.send(
         'GET',
         voiceApi,
-        query: {if (_tab == VoiceTab.toSort) 'tab': 'to_sort', if (_tab == VoiceTab.notes) 'tab': 'notes', if (_tab == VoiceTab.notes && q.isNotEmpty) 'q': q, 'limit': '100'},
+        query: {
+          if (_tab == VoiceTab.toSort) 'tab': 'to_sort',
+          if (_tab == VoiceTab.notes) 'tab': 'notes',
+          if (_tab == VoiceTab.notes && q.isNotEmpty) 'q': q,
+          'limit': '${widget.limit}',
+          'before': ?last,
+        },
       );
-      if (!mounted || res is! Map) return;
+      if (!mounted || ask != _ask || res is! Map) return;
       widget.queue.toSort = (res['to_sort'] as num?)?.toInt() ?? widget.queue.toSort;
+      final got = [for (final c in (res['commands'] as List? ?? const [])) VoiceCommand((c as Map).cast<String, dynamic>())];
       setState(() {
-        _list = [for (final c in (res['commands'] as List? ?? const [])) VoiceCommand((c as Map).cast<String, dynamic>())];
+        _list = older ? [...?_list, ...got.where((c) => !(_list ?? const []).any((x) => x.id == c.id))] : got;
+        _more = got.length >= widget.limit;
         _error = null;
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && ask == _ask) setState(() => _error = errorWords(e));
+    } finally {
+      if (mounted && older) setState(() => _older = false);
     }
+  }
+
+  /// Try sending now (drawing 7): what is on the phone sent at once.
+  Future<void> _sendNow() async {
+    final before = widget.queue.waitingCount;
+    await widget.queue.send();
+    if (!mounted) return;
+    final left = widget.queue.waitingCount;
+    showTkToast(
+      context,
+      // Not an error: they are safe here and go by themselves.
+      left == 0 ? 'All sent' : (left < before ? '${before - left} sent, $left still waiting' : 'Not sent yet: they wait on this phone and go by themselves'),
+    );
   }
 
   Future<void> _open(VoiceCommand c) async {
@@ -209,10 +262,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
             if (phone.isNotEmpty) (VoiceTab.phone, 'Waiting to send (${phone.length})'),
           ],
           on: _tab,
-          onPick: (t) {
-            setState(() => (_tab = t, _list = null));
-            unawaited(_load());
-          },
+          onPick: _pick,
         ),
         if (_tab == VoiceTab.notes)
           TkSearchBox(
@@ -225,9 +275,20 @@ class _VoiceListPageState extends State<VoiceListPage> {
             },
           ),
         if (_error != null) TkErrorBox(_error!),
+        // Waiting to send (drawing 7): safe on the phone, sent by
+        // themselves, and Try sending now.
+        if (_tab == VoiceTab.phone && phone.isNotEmpty) ...[
+          TkCallout(
+            leading: TkIcon('b-cloud-off', size: 20, color: TkLook.of(context).orangeInk),
+            title: q.auth.transport.offline.value ? 'No network' : 'Not sent yet',
+            sub: '${phone.length == 1 ? '1 voice note is' : '${phone.length} voice notes are'} safe on this phone. They are sent by themselves when the network is back, and recorded at the time you said them.',
+            subLines: 4,
+            color: TkLook.of(context).soft,
+          ),
+        ],
         if (_tab != VoiceTab.toSort || rows.isEmpty || sendOrPay)
           TkSection(
-            title: _tab == VoiceTab.toSort && sendOrPay ? 'Send or pay' : null,
+            title: _tab == VoiceTab.phone && phone.isNotEmpty ? 'On this phone' : (_tab == VoiceTab.toSort && sendOrPay ? 'Send or pay' : null),
             inset: 56,
             empty: _list == null && _tab != VoiceTab.phone
                 ? 'Loading…'
@@ -255,6 +316,23 @@ class _VoiceListPageState extends State<VoiceListPage> {
             ],
           ),
         if (_tab == VoiceTab.toSort && held.length > 1) ...[const SizedBox(height: 20), TkCta(label: 'Send the messages (${held.length})', onTap: () => unawaited(_sendAll(held)))],
+        if (_tab == VoiceTab.phone && phone.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 14, 0, 0),
+            child: Text(
+              'Today’s figures show +${phone.length} waiting until they are read.',
+              style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'Try sending now', onTap: () => unawaited(_sendNow()))),
+          ),
+        ],
+        if (_tab != VoiceTab.phone && _more) ...[
+          const SizedBox(height: 12),
+          Center(child: TkSmallButton(label: _older ? 'Loading…' : 'Show older', onPressed: _older ? null : () => unawaited(_load(older: true)))),
+        ],
       ],
     );
   }

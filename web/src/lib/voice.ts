@@ -41,6 +41,9 @@ export interface VoiceCommand {
   part?: number;
   parts?: number;
   part_of?: string;
+  /** On each thing of a recording with several (parts > 1): the whole
+   * recording's words as heard (A5). */
+  all_words?: string;
   /** A question's answer (§27): its figure, its lines and its page. */
   answer?: VoiceAnswer;
 }
@@ -145,13 +148,28 @@ export interface VoiceSettings {
   remind_evening: boolean;
   /** Bring notes back on their day (§25.2): on by default. */
   bring_back?: boolean;
-  month: {
-    seconds: number;
-    commands: number;
-    people: number;
-    limit_minutes?: number;
-  };
+  /** A speech service is set up here: without one, no microphone (A4). */
+  available?: boolean;
+  /** This person may open Settings › Voice › Hearing › Languages. */
+  can_languages?: boolean;
+  /** The month's use: only for those who manage the business. */
+  month?: VoiceMonth;
 }
+
+export interface VoiceMonth {
+  seconds: number;
+  commands: number;
+  people: number;
+  limit_minutes?: number;
+}
+
+/** The longest recording, on the phone, the web and the server (A3). */
+export const VOICE_MAX_SECONDS = 60;
+
+/** The microphone shows only when voice is on and can be heard here (A4). */
+export const voiceMicShown = (
+  s: Pick<VoiceSettings, "on" | "available"> | null | undefined,
+) => !!s?.on && s.available === true;
 
 export const VOICE_API = "/v1/voice/commands";
 
@@ -355,13 +373,13 @@ export function voiceFillPath(c: Pick<VoiceCommand, "action">): string {
 }
 
 /** The month's minutes in words: "42 of 300", or "42". */
-export function voiceMonthWords(m: VoiceSettings["month"]): string {
+export function voiceMonthWords(m: VoiceMonth): string {
   const used = voiceMinutes(m.seconds);
   return m.limit_minutes ? `${used} of ${m.limit_minutes}` : String(used);
 }
 
 /** The month's voice used up: recordings are kept to fill in by hand. */
-export const voiceMonthOver = (m: VoiceSettings["month"]) =>
+export const voiceMonthOver = (m: VoiceMonth) =>
   !!m.limit_minutes && m.seconds >= m.limit_minutes * 60;
 
 /** A day as notes say it: "Friday 11 December". */
@@ -486,4 +504,70 @@ export function voiceMakeStart(
   if (what === "debt") return who ? `${who} owes ` : "Owes me ";
   if (what === "task") return `Task: ${note.words}`;
   return `Remind me${note.about_on ? ` on ${voiceDayWords(note.about_on)}` : ""} to ${note.words}`;
+}
+
+/** A quiet line after a recording was read (§8): what became of it, where
+ * to see it, and Undo on one recorded. */
+export interface VoiceLine {
+  id: string;
+  text: string;
+  link?: { to: string; text: string };
+  /** A command recorded that may be undone from the line. */
+  undo?: Pick<VoiceCommand, "id" | "made_kind">;
+  /** Not sent, or the microphone: stays until closed. */
+  error?: boolean;
+  at: number;
+}
+
+/** At most this many quiet lines at once (as the phone). */
+export const VOICE_LINES_MAX = 3;
+
+/** The lines one recording read gives: one for it, or one for each of the
+ * things said in it, up to three. */
+export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
+  const several = cs.length > 1;
+  const shown =
+    several && cs.length > VOICE_LINES_MAX
+      ? cs.slice(0, VOICE_LINES_MAX - 1)
+      : cs.slice(0, VOICE_LINES_MAX);
+  const lines: VoiceLine[] = shown.map((c) => {
+    const n = voiceNotice(c);
+    return {
+      id: c.id,
+      text: several
+        ? `From one voice note, ${voicePartWords(c) || `${c.part ?? 1} of ${cs.length}`}: ${n.text}`
+        : n.text,
+      link: { to: `/voice/${c.id}`, text: n.linkText },
+      undo:
+        c.state === "recorded" && c.can_undo && c.can_sort !== false
+          ? { id: c.id, made_kind: c.made_kind }
+          : undefined,
+      at,
+    };
+  });
+  const first = cs[0];
+  if (first && cs.length > shown.length)
+    lines.push({
+      id: `${first.id}:more`,
+      text: `From one voice note: ${cs.length - shown.length} more things`,
+      link: { to: `/voice/${voiceFirstOf(first)}`, text: "See them" },
+      at,
+    });
+  return lines;
+}
+
+/** The lines with these added: the same one replaced, the oldest that is
+ * not a problem going first when there are too many. A line that says
+ * something was not sent stays until it is closed. */
+export function withVoiceLines(
+  lines: VoiceLine[],
+  add: VoiceLine[],
+): VoiceLine[] {
+  const out = [...lines.filter((l) => !add.some((a) => a.id === l.id)), ...add];
+  while (out.length > VOICE_LINES_MAX) {
+    const i = out.findIndex((l) => !l.error);
+    if (i < 0) break;
+    out.splice(i, 1);
+  }
+  return out;
 }

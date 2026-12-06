@@ -139,8 +139,10 @@ Voice is there as a **beta** ([decision 0029](../decisions/0029-languages-and-vo
 - **Putting speech in words** (`engine/voice`): one small interface in front
   of a speech service; OpenAI's endpoint, or a self-hosted one speaking its
   API (`TASKIEM_TRANSCRIBE_*`). Audio is capped in size (1 MB) and length
-  (60 seconds, read from the stream for Ogg; other formats are held to the
-  size cap only). The person's language is sent as a hint.
+  (60 seconds, measured by the server from the stream for Ogg, M4A and
+  WebM; one it cannot measure is refused). The language the person uses
+  in their Taskiem chat is sent to the speech service as a hint (the
+  server looks it up; the phone and the web send none).
 - **Off unless switched on twice**: the deployment needs a provider, and the
   business turns voice notes on (Settings › Languages, `voice_notes`).
 - **To Taskiem on WhatsApp** (`api/whatsapp_voice.go`): a voice note is
@@ -597,8 +599,11 @@ be a main way in:
 
 - **`POST /v1/voice/commands`**: one recording (multipart), with its own
   number (a UUID the phone made), the time it was said, where it was said
-  (`today`, `money`, `school`, `orders`, `chat`, a page's search) and the
-  person's language. The server **stores it first** and answers `202` with
+  (`today`, `money`, `school`, `orders`, `chat`, a page's search), the
+  business it was made in (`tenant_id`: refused 409 `other_business` while
+  another business is the current one, and kept on the phone or the web
+  until it is) and, from the web, `channel=web`. The server **stores it
+  first** and answers `202` with
   its state, `received`, in well under a second; sending the same number
   again answers the same, storing nothing twice. Nothing else is done
   while the phone waits.
@@ -681,7 +686,10 @@ Built (5 December 2026):
 - **The server** (`api/voice_commands.go`, migration 00914):
   `POST /v1/voice/commands` stores the recording first (the business's
   private storage) and answers `202` at once; the same id twice stores
-  once; the day's allowance (D14) and Voice off (D13) answer 429 and 409.
+  once; Voice off (D13) answers 409. Over the day's or the month's
+  allowance (D14) a recording is still kept, unsorted, and asked about
+  (see below); past 200 a day for the business it answers 429
+  `voice_limit`.
   Each person's commands are read one at a time in the order said, by the
   Taskiem chat itself in a conversation of their own (`voice:<id>`), so the
   person's own chat is never touched. Sales, stock, cash, money spent,
@@ -1386,3 +1394,165 @@ buddy's words: what it hears better, and more of what is said is done.
   is set up. It is `GET`/`PUT /v1/languages`.
 - **Not done yet:** Yoruba, Hausa and Igbo numbers wait for native
   speakers (§15).
+
+## 28. Review of V1–V3: fixes, as built
+
+A review of V1 to V3 found gaps on the server, the phone and the web. All
+of them are fixed as below, each with a test; what is not done is said at
+the end.
+
+**What the app and the server agree.**
+- An upload names the business it was recorded in (`tenant_id`). A
+  recording for another business is refused with 409 `other_business`
+  and nothing is stored; the app keeps it for that business and sends it
+  when that business is open again, never to another one. The web sends
+  `channel=web`.
+- The app drops a waiting recording only when it is refused for good
+  (400, 413, 415). Anything else, a 401 included, keeps it and tries
+  again later, waiting longer each time.
+- A recording is 60 seconds at most everywhere. The server measures the
+  length itself (Ogg, M4A/MP4 and WebM); what the app says is only a
+  hint. A recording it cannot measure is refused with 400.
+- `GET /v1/voice/settings` says whether a speech service is set up
+  (`available`) and whether this person may open Languages
+  (`can_languages`). The month's use (`month`) is only for those who
+  manage the business. A `PUT` changes only the fields it sends. The
+  microphone shows only when voice is on and available, and the
+  Languages row only with `can_languages`.
+- Each part of a recording with several things carries the whole
+  recording's words (`all_words`), shown as "All that was said".
+- `POST …/seen` needs `can_sort`. `POST …/links` joins a note to a
+  customer or product by hand, or unjoins it. Lists page back with
+  `before=` and show "Show older". `?ids=` also serves a command the
+  person may only hear (a record they may see), with no buttons.
+
+**Server.**
+- **Own WhatsApp app.** A voice note to a business's own WhatsApp
+  number, and its buttons and replies, are read with the same capped
+  rights as typed messages there. Forwarded voice notes are never
+  recorded at once.
+- **Answer by voice.** The server checks that the person may answer
+  before the answer is put in words. The answer's seconds count in the
+  allowance, and answers are rate-limited like recordings.
+- **Hearing.** Hearing rules follow the kind of record. A recording with
+  several things plays only to whoever said it and to those who see
+  everyone's.
+- **Customer names.** The names a "Who is …?" question offers are shown
+  only to those who may see the customer book.
+- **Sealed.** What a command came to (its line, why it waits, its
+  question and the choices) is sealed like its words, and so are the
+  whole recording's words. Commands kept before this change are marked
+  `unsealed` and sealed by the sweep a few hundred at a time
+  (`taskiem_voice_unsealed`).
+- **Sorting someone else's command** reads it as the person who said it,
+  with their rights. The sorter is kept in `sorted_by`, and a speaker
+  who has left gives 409.
+- **Change the words, or "Nothing to do"** on something held or ready to
+  pay undoes what was made first (the invoice is voided, the payment
+  cancelled), or refuses and changes nothing.
+- **Undo of a payment of debts** is refused, and `can_undo` is false,
+  once the credit it left has paid another debt (the customer's own, or
+  a sibling's) or a cash sale's takings were changed. **Debts and debt
+  payments said by voice** ("Ada owes 500", "Ada paid 6,000 cash") are
+  now recorded at once: the chat's own "Reply yes or cancel" counts as
+  the read-back the voice reader says Yes to. Before, they stayed
+  unsorted with a vague question.
+- **WhatsApp answer buttons** pin the choice they answer
+  (`vc:a:<id>:<i>:<pin>`). A tap on a question that has changed since,
+  or on an older button without a pin, says "That question changed" and
+  does nothing.
+- **Sending held messages** claims the command (`sending`) in one
+  statement, so two Sends never send twice. A reading keeps what it came
+  to only while it still holds the command (`claim`). Each command has
+  its own time limit, and a request the client gave up on still
+  finishes.
+- **Numbers.** Answers keep amounts said in words. "one point five k" is
+  ₦1,500. "two fifty k" is ₦250,000. "one, two, three, four bags" stays
+  a list, and "five thousand thousand" is never 6,000.
+- **What is kept.** "Sales by voice today" leaves out undone sales. A
+  recording is kept while any of its things waits or is being read, and
+  one of them sorted keeps it for its full keeping time from then. The
+  same id sent again stores no second file, and another person's id is
+  refused. "Just keep it" claims the command like the other buttons.
+  Deleting a part renumbers the rest.
+- **The allowance** counts days and months in Lagos time. Its check and
+  its count are one step. Recordings over it are kept but capped at 200 a
+  day per business, then refused with 429 `voice_limit`. The figure in
+  Settings counts the same seconds. The "to sort" counts include only
+  what the person may sort.
+- **WhatsApp replies.**
+  - Undo is offered only where it would work.
+  - Buttons and quoted replies answer the command in its own business.
+  - A reply quoting a question already sorted goes on as a message.
+  - The gathered reply fits WhatsApp's 1,024 characters, keeps each
+    Send and Don't send together, and never cuts a figure on a button.
+  - Outside the 24 hours, the bell says what WhatsApp could not
+    (`untold_at`).
+- **Notes search** looks through all the notes, not only the newest
+  500.
+- **Evening reminder.** A business with no shop page yet now gets its
+  reminder after the usual evening hour. Before, the sweep failed for it
+  every time.
+
+**Phone.**
+- **Waiting recordings.** They are kept for their own business, sent
+  when the app opens or comes back and when the network returns, and
+  retried with growing waits. They are never cleared when the local
+  store expires or when the server answers 401 to an upload.
+- **Up to 200 wait.** Then the mic says "Connect first: 200 recordings
+  are waiting". The waiting list has "Try sending now", and Today shows
+  "+N waiting to send".
+- **Signing out or switching business** with recordings waiting asks
+  first, counting every business's. Each business keeps its own
+  recordings.
+- **Answer by voice** keeps the answer until it is sent and offers "Try
+  again".
+- **The quiet line's buttons** open the command itself, and its Undo
+  undoes.
+- **The command page** reloads after every action and after a refusal.
+  The list ignores late answers and pages back. Follow-ups stop for a
+  missing command and pause in the background.
+- **The mic.** It stops and keeps what was said on a call or when the app
+  goes to the background. It records while held, and a tap still works.
+  A busy mic says so.
+- **Notes.** Seen only with `can_sort`, "All that was said", and joining
+  a note to a customer or product.
+- **Small fixes.** 0:60 is shown as 1:00, and the player deletes its
+  temporary file. New pictures: voice-waiting, voice-answer-failed,
+  voice-join and voice-settings-staff.
+
+**Web.**
+- **Waiting recordings** are kept in the browser (IndexedDB), each for
+  its business, with the same drop rule, `channel=web` and 60 seconds
+  at most.
+- **The mic.** One recording at a time, and tapping again ends it. It
+  stops after a short silence, holding works on phones, focus moves to
+  Done, and "Listening" is announced once. It is hidden on pages that ask
+  for a PIN.
+- **Signing out or switching business** with recordings waiting asks
+  first.
+- **The quiet line.** Up to three lines, with errors kept until
+  dismissed. It has Undo, reports each part of a recording, and follows
+  each one for two minutes from when its reading started.
+- **The voice list** refreshes after a reading, the command page follows
+  "Being read", and the list has "Show older".
+- **Also on the web:**
+  - the first-time note;
+  - Seen only with `can_sort`;
+  - "All that was said";
+  - joining notes;
+  - the big-figure form keeps what was typed;
+  - deleting part 1 says the recording goes for all its things.
+- **Tests.** The accessibility checks cover a command's page and the
+  page about voice, and the plain-words test covers `lib/voice.ts`.
+
+**Not done.**
+- **Sending while the phone app is closed (§13).** It needs a
+  background-work package with its own Android and iOS set-up, which
+  cannot be built or checked here (no Android SDK or Xcode). The app
+  sends on opening, on coming back and when the network returns. The
+  hook for a background task is in `voice_background.dart`
+  (`voiceSendKept`).
+- **A session that ends** (signed out by the server, not one upload's
+  401) still clears what is kept on the phone, waiting recordings
+  included, as it always has for privacy. Signing out by hand asks first.

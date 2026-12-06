@@ -34,10 +34,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
-	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
-	"github.com/israel-duff/taskiem/engine/voice"
 )
 
 // VoiceChoice is one of a question's taps: its words, and the answer it
@@ -259,8 +257,18 @@ func (s *Server) voiceUsualPrices(ctx context.Context, tenant uuid.UUID, what st
 }
 
 // voiceCloseNames are the business's customers whose names are closest
-// to the one said, three at most.
+// to the one said, three at most: only for one who may see the customer
+// book (invoice.manage), who said it and who sorts it, else none.
 func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) []VoiceChoice {
+	if p, err := s.voicePrincipal(ctx, j); err != nil || !p.Can(PermInvoiceManage) {
+		return nil
+	}
+	if j.by != uuid.Nil && j.by != j.user {
+		by, err := s.principalOf(ctx, j.tenant, j.by)
+		if err != nil || !by.Can(PermInvoiceManage) {
+			return nil
+		}
+	}
 	said = strings.ToLower(said)
 	type near struct {
 		name string
@@ -338,6 +346,9 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	if ask == "again" || j.words == "" {
 		return answer, false, nil
 	}
+	// The words as kept, with the numbers said in words as figures, as
+	// when first read ("spent twelve k" is ₦12,000 once the rest is said).
+	j.words = understanding.SpokenNumbers(j.words)
 	if ask == "confirm" && strings.EqualFold(answer, "yes") {
 		return j.words, true, nil
 	}
@@ -409,7 +420,10 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 
 // voiceAnswer is POST …/{id}/answer: {value} (a tap), {words} (typed),
 // or a multipart form with a file (Answer by voice; its own microphone, so
-// the answer is never taken for a new command).
+// the answer is never taken for a new command). Only one who may sort the
+// command answers it, checked before any answer by voice is heard; its
+// seconds count in the allowance as a recording's do. The answer is read
+// as who said the command, with their rights.
 func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -421,13 +435,15 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		Value string `json:"value"`
 		Words string `json:"words"`
 	}
+	var heard *voiceHeldAudio
+	seconds := 0
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
-		words, err := s.voiceAnswerHeard(w, r)
+		a, n, err := s.voiceAnswerAudio(w, r)
 		if err != nil {
-			s.fail(w, r, err)
+			s.voiceFail(w, r, err)
 			return
 		}
-		in.Words = words
+		heard, seconds = &a, n
 	} else if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
@@ -436,6 +452,17 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: an answer is %d characters at most", errBadRequest, voiceMaxTranscript))
 		return
 	}
+	limit := 0
+	if heard != nil {
+		if !s.limiter("voice-answer:"+p.TenantID.String()+":"+p.UserID.String(), time.Minute, voiceAnswersAMinute).Allow() {
+			s.voiceFail(w, r, &voiceError{status: http.StatusTooManyRequests, code: "voice_limit", msg: "Too many answers by voice at once: wait a minute, or type it"})
+			return
+		}
+		if limit, err = s.voiceMonthLimit(r.Context(), p.TenantID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	var j voiceJob
 	var ask string
 	err = s.tx(r, func(tx pgx.Tx) error {
@@ -443,13 +470,41 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		if j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting"); err != nil {
 			return err
 		}
-		return tx.QueryRow(r.Context(), `SELECT coalesce(ask, '') FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&ask)
+		if err := tx.QueryRow(r.Context(), `SELECT coalesce(ask, '') FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&ask); err != nil {
+			return err
+		}
+		if heard == nil {
+			return nil
+		}
+		// Heard only within the allowance: the day's words when over the
+		// day, the month's when over the month.
+		set, over, _, err := voiceAllowanceTx(r.Context(), tx, p.TenantID, p.UserID, seconds, limit)
+		switch {
+		case err != nil:
+			return err
+		case !set.On:
+			return fmt.Errorf("%w: voice commands are off for this business (Settings, Voice): type your answer", errConflict)
+		case over == voiceOverDay:
+			return fmt.Errorf("%w: no more voice can be read today: type your answer", errConflict)
+		case over != "":
+			return fmt.Errorf("%w: no more voice can be read this month: type your answer", errConflict)
+		}
+		_, err = tx.Exec(r.Context(), `INSERT INTO voice_answers_heard (tenant_id, user_id, command_id, seconds) VALUES ($1, $2, $3, $4)`,
+			p.TenantID, p.UserID, id, seconds)
+		return err
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	j.user = p.UserID
+	if heard != nil {
+		words, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
+		if words == "" {
+			s.fail(w, r, fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:]))
+			return
+		}
+		in.Words = words
+	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
 	if err != nil {
 		s.fail(w, r, err)
@@ -461,41 +516,34 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	s.voiceSortAndReadAs(w, r, words, yes, true, "unsorted", "waiting")
 }
 
-// voiceAnswerHeard puts a spoken answer in words.
-func (s *Server) voiceAnswerHeard(w http.ResponseWriter, r *http.Request) (string, error) {
-	p := principalFrom(r.Context())
+// voiceAnswersAMinute is how many answers by voice one person has heard a
+// minute.
+const voiceAnswersAMinute = 10
+
+// voiceAnswerAudio takes a spoken answer's recording, checked as a voice
+// command's is (voiceMeasure), not yet heard: its seconds counted.
+func (s *Server) voiceAnswerAudio(w http.ResponseWriter, r *http.Request) (voiceHeldAudio, int, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, voiceMaxBytes+(64<<10))
 	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // bounded by MaxBytesReader above
-		return "", fmt.Errorf("%w: send the answer as a multipart form with a file field", errBadRequest)
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return voiceHeldAudio{}, 0, voiceTooBig
+		}
+		return voiceHeldAudio{}, 0, fmt.Errorf("%w: send the answer as a multipart form with a file field", errBadRequest)
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	f, _, err := r.FormFile("file")
 	if err != nil {
-		return "", fmt.Errorf("%w: the form has no file", errBadRequest)
+		return voiceHeldAudio{}, 0, fmt.Errorf("%w: the form has no file", errBadRequest)
 	}
-	data, err := io.ReadAll(f)
+	data, err := io.ReadAll(io.LimitReader(f, voiceMaxBytes+1))
 	_ = f.Close()
 	if err != nil || len(data) == 0 {
-		return "", fmt.Errorf("%w: the recording could not be read", errBadRequest)
+		return voiceHeldAudio{}, 0, fmt.Errorf("%w: the recording could not be read", errBadRequest)
 	}
-	mime := media.AudioType(data)
-	if mime == "" {
-		return "", fmt.Errorf("%w: send a recording (M4A, WebM, Ogg or MP3)", errBadRequest)
-	}
-	dur, err := voice.Check(voice.Audio{Data: data, MimeType: mime}, voice.Limits{MaxBytes: voiceMaxBytes, MaxDuration: 60 * time.Second})
-	if errors.Is(err, voice.ErrTooLong) {
-		return "", fmt.Errorf("%w: an answer is a minute at most", errBadRequest)
-	}
-	_, over, err := s.voiceAllowance(r, int((dur+time.Second-1)/time.Second))
+	mime, seconds, err := s.voiceMeasure(data, r.FormValue("seconds"))
 	if err != nil {
-		return "", err
+		return voiceHeldAudio{}, 0, err
 	}
-	if over != "" {
-		return "", fmt.Errorf("%w: no more voice can be read this month: type your answer", errConflict)
-	}
-	words, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, data, mime)
-	if words == "" {
-		return "", fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:])
-	}
-	return words, nil
+	return voiceHeldAudio{data: data, mime: mime}, seconds, nil
 }

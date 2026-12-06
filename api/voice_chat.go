@@ -3,11 +3,15 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -35,15 +40,21 @@ import (
 // handlers, as the person: their rights decide.
 
 // voiceButtonPrefix starts a voice command's button: vc:<what>:<id>,
-// and for an answer vc:a:<id>:<choice> (the choice's place, so the id
-// stays within Telegram's 64 bytes).
+// and for an answer vc:a:<id>:<choice>:<pin> (the choice's place, so the
+// id stays within Telegram's 64 bytes, and a pin of its value: a tap on a
+// question asked again since is not taken for the new one's answer).
 const voiceButtonPrefix = "vc:"
 
 // voiceChatKey carries, on a request voiceCall makes, the chat a voice
 // note came from: never set by a request from outside.
 type voiceChatKey struct{}
 
-type voiceChatFrom struct{ channel, addr string }
+// ownApp: said to a business's own WhatsApp app (its rights capped as
+// typed words there are); forwarded: sent on from someone else.
+type voiceChatFrom struct {
+	channel, addr     string
+	ownApp, forwarded bool
+}
 
 // voiceChatOn reports whether a voice note in c is a voice command: a
 // person's, on WhatsApp or Telegram, in a business that takes voice notes
@@ -90,7 +101,8 @@ func (s *Server) waVoiceCommand(ctx context.Context, c *chat) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	from := context.WithValue(ctx, voiceChatKey{}, voiceChatFrom{channel: c.ch.Name(), addr: c.addr})
+	from := context.WithValue(ctx, voiceChatKey{}, voiceChatFrom{channel: c.ch.Name(), addr: c.addr,
+		ownApp: c.wa != nil && c.wa.OwnApp || c.ownApp, forwarded: c.in.Forwarded})
 	v, err := s.voiceCall(from, c.p, s.voiceAdd, uuid.Nil, ctype, body)
 	if err != nil {
 		var ce *voiceCallError
@@ -108,7 +120,9 @@ func (s *Server) waVoiceCommand(ctx context.Context, c *chat) (bool, error) {
 }
 
 // waVoicePress is a voice command's button: an answer, Just keep it,
-// Send, Don't send, Nothing to do or Undo.
+// Send, Don't send, Nothing to do or Undo. The command is the person's in
+// whichever of their businesses it is in, not only the one the chat is
+// with now.
 func (s *Server) waVoicePress(ctx context.Context, c *chat, reply string) error {
 	parts := strings.Split(strings.TrimPrefix(reply, voiceButtonPrefix), ":")
 	if len(parts) < 2 || c.p == nil {
@@ -118,23 +132,36 @@ func (s *Server) waVoicePress(ctx context.Context, c *chat, reply string) error 
 	if err != nil {
 		return c.say(ctx, s, voiceGoneWords)
 	}
+	c, err = s.voiceChatFor(ctx, c, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c.say(ctx, s, voiceGoneWords)
+	}
+	if err != nil {
+		return err
+	}
 	var h http.HandlerFunc
 	body := []byte("{}")
 	switch parts[0] {
 	case "a":
-		if len(parts) != 3 {
-			return c.say(ctx, s, voiceGoneWords)
+		if len(parts) != 4 {
+			return c.say(ctx, s, voiceChangedWords)
 		}
 		i, err := strconv.Atoi(parts[2])
 		if err != nil {
 			return c.say(ctx, s, voiceGoneWords)
 		}
 		v, err := s.voiceLoad(ctx, c.tenant.ID, id)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && (i < 0 || i >= len(v.Choices)) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return c.say(ctx, s, voiceGoneWords)
 		}
 		if err != nil {
 			return err
+		}
+		if v.State != "unsorted" && v.State != "waiting" {
+			return c.say(ctx, s, voiceSortedWords)
+		}
+		if i < 0 || i >= len(v.Choices) || voicePin(v.Choices[i].Value) != parts[3] {
+			return c.say(ctx, s, voiceChangedWords)
 		}
 		h = s.voiceAnswer
 		body, _ = json.Marshal(map[string]string{"value": v.Choices[i].Value})
@@ -151,29 +178,103 @@ func (s *Server) waVoicePress(ctx context.Context, c *chat, reply string) error 
 	default:
 		return c.say(ctx, s, voiceGoneWords)
 	}
-	v, err := s.voiceCall(ctx, c.p, h, id, "application/json", body)
+	v, err := s.voiceCall(voiceChatCtx(ctx, c), c.p, h, id, "application/json", body)
 	if err != nil {
 		return s.voiceSayRefused(ctx, c, err)
 	}
 	return s.voiceSay(ctx, c, v)
 }
 
+// voicePin is the pin of a choice's value an answer's button carries.
+func voicePin(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:4])
+}
+
+// voiceChatCtx is ctx for a button or a reply on a business's own
+// WhatsApp app: what it sorts is read with the rights capped as there.
+func voiceChatCtx(ctx context.Context, c *chat) context.Context {
+	if c.wa != nil && c.wa.OwnApp || c.ownApp {
+		return context.WithValue(ctx, voiceOwnAppKey{}, true)
+	}
+	return ctx
+}
+
+// voiceChatFor is c with the business a command is in, of the person's
+// businesses (on a business's own number, only that one), as the person
+// is there; pgx.ErrNoRows when it is in none of them.
+func (s *Server) voiceChatFor(ctx context.Context, c *chat, id uuid.UUID) (*chat, error) {
+	var tenant uuid.UUID
+	err := db.InTenantTx(ctx, s.Store.Pool, voiceChatTenants(c), func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT tenant_id FROM voice_commands WHERE id = $1 AND tenant_id = ANY ($2)`, id, voiceChatTenants(c)).Scan(&tenant)
+	})
+	if err != nil {
+		return c, err
+	}
+	return s.voiceChatIn(ctx, c, tenant)
+}
+
+// voiceChatTenants are the businesses a chat's voice buttons and replies
+// may be of.
+func voiceChatTenants(c *chat) []uuid.UUID {
+	if c.wa != nil && c.wa.OwnApp || c.ownApp || len(c.tenants) == 0 {
+		return []uuid.UUID{c.tenant.ID}
+	}
+	ids := make([]uuid.UUID, 0, len(c.tenants))
+	for _, t := range c.tenants {
+		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+// voiceChatIn is c as with tenant, the person as they are there.
+func (s *Server) voiceChatIn(ctx context.Context, c *chat, tenant uuid.UUID) (*chat, error) {
+	if tenant == c.tenant.ID {
+		return c, nil
+	}
+	ref := tenantRef{ID: tenant}
+	for _, t := range c.tenants {
+		if t.ID == tenant {
+			ref = t
+		}
+	}
+	p, err := s.principalOf(ctx, tenant, c.p.UserID)
+	if errors.Is(err, errNotMember) {
+		return c, pgx.ErrNoRows
+	}
+	if err != nil {
+		return c, err
+	}
+	return &chat{ch: c.ch, wa: c.wa, addr: c.addr, in: c.in, p: p, tenant: ref, tenants: c.tenants, lang: c.lang, ownApp: c.ownApp}, nil
+}
+
 // waVoiceQuoted answers a voice command's question with a reply quoting
 // it: its words, or a voice note put in words. false when the message
-// replies to no question of Taskiem's.
+// replies to no question of Taskiem's, or to one already sorted: then it
+// is read as any other message.
 func (s *Server) waVoiceQuoted(ctx context.Context, c *chat) (bool, error) {
 	if c.in.Quoted == "" || c.in.Reply != "" || c.p == nil || c.p.UserID == uuid.Nil || c.tenant.ID == uuid.Nil {
 		return false, nil
 	}
-	var id uuid.UUID
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT id FROM voice_commands WHERE tenant_id = $1 AND asked_msg = $2 AND user_id = $3 ORDER BY said_at DESC LIMIT 1`,
-			c.tenant.ID, c.in.Quoted, c.p.UserID).Scan(&id)
+	var id, tenant uuid.UUID
+	var state string
+	ids := voiceChatTenants(c)
+	err := db.InTenantTx(ctx, s.Store.Pool, ids, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT id, tenant_id, state FROM voice_commands WHERE tenant_id = ANY ($1) AND asked_msg = $2 AND user_id = $3 ORDER BY said_at DESC LIMIT 1`,
+			ids, c.in.Quoted, c.p.UserID).Scan(&id, &tenant, &state)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
+		return false, err
+	}
+	if state != "unsorted" && state != "waiting" {
+		return false, nil
+	}
+	if c, err = s.voiceChatIn(ctx, c, tenant); errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
 		return false, err
 	}
 	var body []byte
@@ -198,7 +299,7 @@ func (s *Server) waVoiceQuoted(ctx context.Context, c *chat) (bool, error) {
 	default:
 		return false, nil
 	}
-	v, err := s.voiceCall(ctx, c.p, s.voiceAnswer, id, ctype, body)
+	v, err := s.voiceCall(voiceChatCtx(ctx, c), c.p, s.voiceAnswer, id, ctype, body)
 	if err != nil {
 		return true, s.voiceSayRefused(ctx, c, err)
 	}
@@ -208,7 +309,9 @@ func (s *Server) waVoiceQuoted(ctx context.Context, c *chat) (bool, error) {
 const (
 	voiceGoneWords   = "That one is not here any more. Open Voice in Taskiem to see it."
 	voiceSortedWords = "That one is already sorted. Open Voice in Taskiem to see it."
-	voiceAnswerHint  = "Reply to this message to answer, in words or a voice note."
+	// A tap on an answer the question no longer has (asked again since).
+	voiceChangedWords = "That question changed. Open Voice in Taskiem to see it."
+	voiceAnswerHint   = "Reply to this message to answer, in words or a voice note."
 )
 
 // voiceSayRefused says why a button or a reply did nothing.
@@ -287,9 +390,8 @@ func (s *Server) voiceTellChat(ctx context.Context, tenant, id uuid.UUID) {
 
 func (s *Server) voiceTellOne(ctx context.Context, ch chatChannel, tenant uuid.UUID, addr, tname string, v VoiceCommand) {
 	text, buttons, asks := s.voiceChatWords(v)
-	msg, err := ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(tname) + text, Buttons: buttons, Tenant: tenant})
+	msg, err := s.voiceTellSend(ctx, ch, tenant, addr, tname, v, whatsapp.Message{Text: ch.Prefix(tname) + text, Buttons: buttons, Tenant: tenant})
 	if err != nil {
-		s.Logger.Warn("voice: saying what it came to", "channel", ch.Name(), "err", err)
 		return
 	}
 	if asks && msg != "" {
@@ -297,6 +399,42 @@ func (s *Server) voiceTellOne(ctx context.Context, ch chatChannel, tenant uuid.U
 			s.Logger.Warn("voice: keeping the question's message", "err", err)
 		}
 	}
+}
+
+// voiceTellSend says m in the chat; outside WhatsApp's 24 hours, an alert
+// (template) says what it came to and to open Voice. When neither can be
+// sent, the command is marked untold and the bell says it instead.
+func (s *Server) voiceTellSend(ctx context.Context, ch chatChannel, tenant uuid.UUID, addr, tname string, v VoiceCommand, m whatsapp.Message) (string, error) {
+	tpl := whatsapp.TplAlert
+	title := "Your voice note: " + voiceClip(oneLine(voiceOr(v.Line, voiceStateWord(v.State))), 120)
+	if v.Parts > 1 && v.Part == 1 {
+		title = fmt.Sprintf("Your voice note: %d things", v.Parts)
+	}
+	m.Template, m.Vars = &tpl, map[string]string{"tenant": tname, "title": whatsapp.SafeText(title), "link": strings.TrimRight(s.PublicURL, "/") + "/voice"}
+	msg, err := ch.Send(ctx, addr, m)
+	if err == nil {
+		return msg, nil
+	}
+	s.Logger.Warn("voice: saying what it came to", "channel", ch.Name(), "command", v.ID, "err", err)
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET untold_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, v.ID); err != nil {
+			return err
+		}
+		return notices.AddTx(ctx, tx, tenant, []uuid.UUID{v.By.ID}, notices.Notice{Kind: "voice_untold",
+			Title: "Your voice note was read, but the chat couldn't be told", Body: "Open Voice to see what it came to",
+			Link: "/voice?tab=all", Group: "voice_untold"})
+	}); err != nil {
+		s.Logger.Error("voice: marking it untold", "command", v.ID, "err", err)
+	}
+	return "", err
+}
+
+// voiceOr is a, or b when a is empty.
+func voiceOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // voiceTellParts says what the things said in one voice note came to, in
@@ -335,9 +473,9 @@ func (s *Server) voiceTellParts(ctx context.Context, tenant, first uuid.UUID) {
 		s.voiceTellOne(ctx, ch, tenant, addr, tname, parts[0])
 		return
 	}
-	text, list, asking := s.voicePartsWords(parts)
-	if _, err := ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(tname) + text, List: list, Tenant: tenant}); err != nil {
-		s.Logger.Warn("voice: saying what it came to", "channel", ch.Name(), "err", err)
+	prefix := ch.Prefix(tname)
+	text, list, asking := s.voicePartsWords(parts, voiceBodyMax-utf8.RuneCountInString(prefix))
+	if _, err := s.voiceTellSend(ctx, ch, tenant, addr, tname, parts[0], whatsapp.Message{Text: prefix + text, List: list, Tenant: tenant}); err != nil {
 		return
 	}
 	for _, v := range asking {
@@ -345,20 +483,33 @@ func (s *Server) voiceTellParts(ctx context.Context, tenant, first uuid.UUID) {
 	}
 }
 
-// voicePartsWords is the one message for several things said: its lines,
-// its list of what can be done with each, and those that ask something.
-func (s *Server) voicePartsWords(parts []VoiceCommand) (string, *whatsapp.List, []VoiceCommand) {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d things in your voice note:\n", len(parts))
+// voiceBodyMax is the most a WhatsApp message with a list says (its body),
+// and voiceListMax the rows its list holds.
+const (
+	voiceBodyMax = 1024
+	voiceListMax = 10
+)
+
+// voicePartsWords is the one message for several things said, of most
+// runes: its lines, its list of what can be done with each, and those
+// that ask something. Each line is clipped alike to fit, its number and a
+// payment's link kept whole; a thing's Send and Don't send are both in the
+// list or neither, and what is not is said to be in Voice.
+func (s *Server) voicePartsWords(parts []VoiceCommand, most int) (string, *whatsapp.List, []VoiceCommand) {
+	head := fmt.Sprintf("%d things in your voice note:\n", len(parts))
+	type line struct{ num, text, link string }
+	var lines []line
 	var rows []whatsapp.ListRow
 	var asking []VoiceCommand
+	rest := false
 	for i, v := range parts {
 		n := i + 1
+		var group []whatsapp.ListRow
 		row := func(what, title string) {
-			rows = append(rows, whatsapp.ListRow{ID: voiceButtonPrefix + what + ":" + v.ID.String(), Title: voiceClip(fmt.Sprintf("%s %d", title, n), 24),
+			group = append(group, whatsapp.ListRow{ID: voiceButtonPrefix + what + ":" + v.ID.String(), Title: voiceClip(fmt.Sprintf("%s %d", title, n), 24),
 				Description: voiceClip(v.Line, 72)})
 		}
-		line := v.Line
+		l := line{num: fmt.Sprintf("\n%d. ", n), text: v.Line}
 		switch v.State {
 		case "recorded":
 			if v.CanUndo {
@@ -369,37 +520,69 @@ func (s *Server) voicePartsWords(parts []VoiceCommand) (string, *whatsapp.List, 
 			row("n", "Don't send")
 		case "ready_to_pay":
 			if v.MadeID != nil {
-				line += " Pay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
+				l.link = " Pay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
 			}
 			row("x", "Nothing to do")
 		case "unsorted", "waiting":
 			asking = append(asking, v)
-			line = "“" + voiceClip(v.Words, 120) + "”: asked below"
+			l.text = "“" + voiceClip(v.Words, 120) + "”: asked below"
 		case "nothing":
-			line = "Kept, nothing to do: “" + voiceClip(v.Words, 120) + "”"
+			l.text = "Kept, nothing to do: “" + voiceClip(v.Words, 120) + "”"
 		}
-		if strings.TrimSpace(line) == "" {
-			line = voiceStateWord(v.State)
+		if strings.TrimSpace(l.text) == "" {
+			l.text = voiceStateWord(v.State)
 		}
-		fmt.Fprintf(&b, "\n%d. %s", n, strings.TrimSpace(line))
+		l.text = strings.TrimSpace(l.text)
+		lines = append(lines, l)
+		// A list holds ten rows; the rest are in Voice in Taskiem.
+		if len(rows)+len(group) > voiceListMax {
+			rest = rest || len(group) > 0
+			continue
+		}
+		rows = append(rows, group...)
 	}
+	trailer := ""
+	if rest {
+		trailer = "\n\nUndo or send the rest in Voice in Taskiem."
+	}
+	// What the numbers, links and the rest take; what is left is shared.
+	fixed := utf8.RuneCountInString(head) + utf8.RuneCountInString(trailer)
+	total := fixed
+	for _, l := range lines {
+		fixed += utf8.RuneCountInString(l.num) + utf8.RuneCountInString(l.link)
+		total += utf8.RuneCountInString(l.num) + utf8.RuneCountInString(l.text) + utf8.RuneCountInString(l.link)
+	}
+	each := 0
+	if total > most && len(lines) > 0 {
+		each = max(8, (most-fixed)/len(lines))
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	for _, l := range lines {
+		text := l.text
+		if each > 0 {
+			text = voiceClip(text, each)
+		}
+		b.WriteString(l.num + text + l.link)
+	}
+	b.WriteString(trailer)
 	if len(rows) == 0 {
 		return b.String(), nil, asking
-	}
-	// A list holds ten rows; the rest are in Voice in Taskiem.
-	if len(rows) > 10 {
-		rows = rows[:10]
-		b.WriteString("\n\nThe rest can be undone in Voice in Taskiem.")
 	}
 	return b.String(), &whatsapp.List{Button: "Undo or send", Sections: []whatsapp.ListSection{{Title: "In this voice note", Rows: rows}}}, asking
 }
 
-// voiceLoad is one command of a tenant's, as the app shows it.
+// voiceLoad is one command of a tenant's, as the app shows it to who said
+// it (what they may do with it, with their rights now).
 func (s *Server) voiceLoad(ctx context.Context, tenant, id uuid.UUID) (VoiceCommand, error) {
 	var out VoiceCommand
+	var ownApp bool
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		v, words, err := scanVoice(tx.QueryRow(ctx, `SELECT `+voiceCols+` FROM voice_commands v LEFT JOIN users u ON u.id = v.user_id WHERE v.tenant_id = $1 AND v.id = $2`, tenant, id))
 		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT own_app FROM voice_commands WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&ownApp); err != nil {
 			return err
 		}
 		if err := s.openVoice(ctx, tx, tenant, &v, words); err != nil {
@@ -412,7 +595,16 @@ func (s *Server) voiceLoad(ctx context.Context, tenant, id uuid.UUID) (VoiceComm
 		out = one[0]
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	one := []VoiceCommand{out}
+	if p, err := s.voicePrincipal(ctx, voiceJob{tenant: tenant, user: out.By.ID, ownApp: ownApp}); err == nil {
+		voiceMayFor(p, one)
+	} else {
+		one[0].CanSort, one[0].CanUndo = false, false
+	}
+	return one[0], nil
 }
 
 // voiceChatWords is what a command came to, as a chat message: its words,
@@ -435,34 +627,28 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 	if v.Words != "" {
 		said = "“" + voiceClip(v.Words, 200) + "”"
 	}
-	or := func(a, b string) string {
-		if a != "" {
-			return a
-		}
-		return b
-	}
 	switch v.State {
 	case "recorded":
 		if v.CanUndo {
-			return or(v.Line, "Recorded"), []whatsapp.Button{b("u", "Undo")}, false
+			return voiceOr(v.Line, "Recorded"), []whatsapp.Button{b("u", "Undo")}, false
 		}
-		return or(v.Line, "Recorded"), nil, false
+		return voiceOr(v.Line, "Recorded"), nil, false
 	case "note", "answered", "undone", "sent":
-		return or(v.Line, voiceStateWord(v.State)), nil, false
+		return voiceOr(v.Line, voiceStateWord(v.State)), nil, false
 	case "nothing":
 		return strings.TrimSpace("Kept, nothing to do: " + said), nil, false
 	case "dont_send":
 		return "Not sent. It is kept in Taskiem.", nil, false
 	case "held":
-		return or(v.Question, or(v.Line, "Send it?")), []whatsapp.Button{b("s", "Send"), b("n", "Don't send")}, false
+		return voiceOr(v.Question, voiceOr(v.Line, "Send it?")), []whatsapp.Button{b("s", "Send"), b("n", "Don't send")}, false
 	case "ready_to_pay":
-		text := or(v.Question, or(v.Line, "Ready to pay"))
+		text := voiceOr(v.Question, voiceOr(v.Line, "Ready to pay"))
 		if v.MadeID != nil {
 			text += "\nPay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
 		}
 		return text, []whatsapp.Button{b("x", "Nothing to do")}, false
 	case "unsorted", "waiting":
-		text := or(v.Question, or(v.Reason, "I didn't catch that one."))
+		text := voiceOr(v.Question, voiceOr(v.Reason, "I didn't catch that one."))
 		if said != "" {
 			text = said + "\n" + text
 		}
@@ -471,12 +657,12 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 			if i == 2 {
 				break
 			}
-			buttons = append(buttons, whatsapp.Button{ID: fmt.Sprintf("%sa:%s:%d", voiceButtonPrefix, id, i), Title: voiceClip(ch.Label, 20)})
+			buttons = append(buttons, whatsapp.Button{ID: fmt.Sprintf("%sa:%s:%d:%s", voiceButtonPrefix, id, i, voicePin(ch.Value)), Title: voiceButtonTitle(ch.Label)})
 		}
 		buttons = append(buttons, b("k", "Just keep it"))
 		return text + "\n\n" + voiceAnswerHint, buttons, true
 	}
-	return or(v.Line, voiceStateWord(v.State)), nil, false
+	return voiceOr(v.Line, voiceStateWord(v.State)), nil, false
 }
 
 func voiceStateWord(state string) string {
@@ -491,6 +677,35 @@ func voiceStateWord(state string) string {
 		return "Answered"
 	}
 	return "Kept"
+}
+
+// voiceParens is a part of a choice's label in brackets: "(5 at ₦2,500)".
+var voiceParens = regexp.MustCompile(`\s*\([^)]*\)`)
+
+// voiceButtonTitle is a choice's label as a button's title (20 at most),
+// never with a figure cut: what is in brackets goes first, then the words
+// without a figure, from the end. One with no figure is clipped.
+func voiceButtonTitle(label string) string {
+	const most = 20
+	figure := func(w string) bool { return strings.ContainsAny(w, "0123456789₦") }
+	if utf8.RuneCountInString(label) <= most || !figure(label) {
+		return voiceClip(label, most)
+	}
+	if short := strings.TrimSpace(voiceParens.ReplaceAllString(label, "")); short != "" {
+		label = short
+	}
+	words := strings.Fields(label)
+	for utf8.RuneCountInString(strings.Join(words, " ")) > most {
+		i := len(words) - 1
+		for i >= 0 && figure(words[i]) {
+			i--
+		}
+		if i < 0 {
+			break
+		}
+		words = slices.Delete(words, i, i+1)
+	}
+	return voiceClip(strings.Join(words, " "), most)
 }
 
 func voiceClip(s string, n int) string {

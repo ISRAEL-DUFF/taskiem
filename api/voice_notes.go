@@ -179,7 +179,7 @@ func (s *Server) voiceNoteFind(ctx context.Context, j voiceJob) ([]VoiceLink, *t
 	if len(tokens) == 0 {
 		return nil, about
 	}
-	p, err := s.principalOf(ctx, j.tenant, j.user)
+	p, err := s.voicePrincipal(ctx, j)
 	if err != nil {
 		return nil, about
 	}
@@ -400,16 +400,22 @@ func (s *Server) voiceKeepNote(w http.ResponseWriter, r *http.Request) {
 	var j voiceJob
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting", "answered", "nothing")
-		return err
+		if j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting", "answered", "nothing"); err != nil {
+			return err
+		}
+		// Claimed as any other sorting is, so a reading at the same time
+		// never keeps what it came to over this.
+		return voiceClaimTx(r.Context(), tx, &j)
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	j.by = p.UserID
-	end := s.voiceKeep(r.Context(), j, voiceEnd{words: j.words}, true)
-	s.voiceFinish(r.Context(), j, end)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), voiceReadTimeout)
+	end := s.voiceKeep(ctx, j, voiceEnd{words: j.words}, true)
+	s.voiceFinish(ctx, j, end)
+	cancel()
 	got, err := s.voiceGet(r, id)
 	if err != nil {
 		s.fail(w, r, err)
@@ -438,15 +444,20 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 			args = append(args, p.UserID)
 		}
 		var state string
-		if err := tx.QueryRow(r.Context(), `SELECT state, audio_path FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who+` FOR UPDATE`, args...).Scan(&state, &path); err != nil {
+		var partOf *uuid.UUID
+		if err := tx.QueryRow(r.Context(), `SELECT state, audio_path, part_of FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who+` FOR UPDATE`, args...).Scan(&state, &path, &partOf); err != nil {
 			return err
 		}
 		if state != "note" && state != "nothing" {
 			return fmt.Errorf("%w: only a note, or something kept with nothing to do, is deleted", errConflict)
 		}
 		// Said with other things (§27): they stay, the next one first now,
-		// keeping the recording's length for the month; the recording goes
-		// with the note, as Delete says.
+		// keeping the recording's length for the month and its words; the
+		// recording goes with the note, as Delete says.
+		first := id
+		if partOf != nil {
+			first = *partOf
+		}
 		var next uuid.UUID
 		err := tx.QueryRow(r.Context(), `SELECT id FROM voice_commands WHERE tenant_id = $1 AND part_of = $2 ORDER BY part LIMIT 1`, p.TenantID, id).Scan(&next)
 		switch {
@@ -454,13 +465,21 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			return err
 		default:
-			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands n SET part_of = NULL, seconds = f.seconds, updated_at = now()
+			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands n SET part_of = NULL, seconds = f.seconds, all_words = f.all_words, updated_at = now()
 				FROM voice_commands f WHERE n.tenant_id = $1 AND n.id = $3 AND f.tenant_id = $1 AND f.id = $2`, p.TenantID, id, next); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET part_of = $3 WHERE tenant_id = $1 AND part_of = $2`, p.TenantID, id, next); err != nil {
 				return err
 			}
+			first = next
+		}
+		// The rest numbered again, 1 to n, so none says "2 of 3" with two.
+		if _, err := tx.Exec(r.Context(), `WITH g AS (
+				SELECT id, row_number() OVER (ORDER BY part, said_at, id) AS n, count(*) OVER () AS c FROM voice_commands
+				WHERE tenant_id = $1 AND (id = $2 OR part_of = $2) AND id <> $3)
+			UPDATE voice_commands v SET part = g.n, parts = g.c, updated_at = now() FROM g WHERE v.tenant_id = $1 AND v.id = g.id`, p.TenantID, first, id); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(r.Context(), `DELETE FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id); err != nil {
 			return err
@@ -471,13 +490,176 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.voiceAudio.Delete(id)
+	s.voiceAudio.Delete(voiceAudioKey{p.TenantID, id})
 	if path != nil && s.Media != nil {
 		if err := s.Media.Delete(r.Context(), p.TenantID, media.PrivateBucket, []string{*path}); err != nil {
 			s.Logger.Warn("voice: deleting a note's recording", "err", err)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// voiceLinks is POST /v1/voice/commands/{id}/links {kind, id, remove}: a
+// note joined by hand to a customer or a product (§25.2), or with remove
+// unjoined. Only a note, or one kept with nothing to do (a note once
+// joined), by one who may sort it, to one they may see. A customer's id is
+// their conversation's (as the chat's tags give it, for one who handles
+// orders) or theirs in the customer book (its id, or the key their debts
+// and invoices carry, for one who may see the book); either is joined by
+// that key, as a note finds them, so the note shows on their page. A
+// product's id is its row in the catalogue, or a stock item's (as the
+// stock page gives it, for one who sees the tables).
+func (s *Server) voiceLinks(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in struct {
+		Kind   string `json:"kind"`
+		ID     string `json:"id"`
+		Remove bool   `json:"remove"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	in.ID = strings.TrimSpace(in.ID)
+	if in.Kind != "customer" && in.Kind != "product" || in.ID == "" || len(in.ID) > 80 {
+		s.fail(w, r, fmt.Errorf("%w: kind is customer or product, with its id", errBadRequest))
+		return
+	}
+	// A stock item's product, read before (the stock is read in its own
+	// transaction).
+	var stockRef, stockName string
+	if in.Kind == "product" && p.Can(PermTableRead) && s.Stock.Ready() {
+		if sh, err := s.stockShopOf(r.Context(), p.TenantID); err == nil {
+			if it, err := s.stockItem(r.Context(), p.TenantID, sh, in.ID); err == nil && it.ID != "" {
+				stockRef, stockName = it.ID, it.Name
+			}
+		}
+	}
+	err = s.tx(r, func(tx pgx.Tx) error {
+		j, err := s.voiceSortable(r, tx, id, "note", "nothing")
+		if err != nil {
+			return err
+		}
+		var ref, name string
+		switch in.Kind {
+		case "customer":
+			if ref, name, err = s.voiceLinkCustomer(r.Context(), tx, p, in.ID); err != nil {
+				return err
+			}
+		case "product":
+			items, err := storefront.Catalogue(r.Context(), tx, p.TenantID)
+			if err != nil {
+				return err
+			}
+			for _, it := range items {
+				if it.ID == in.ID && it.Name != "" {
+					ref, name = it.ID, it.Name
+				}
+			}
+			if ref == "" {
+				ref, name = stockRef, stockName
+			}
+			if ref == "" || name == "" {
+				return fmt.Errorf("%w: no such product", errBadRequest)
+			}
+		}
+		if in.Remove {
+			if _, err := tx.Exec(r.Context(), `DELETE FROM voice_note_links WHERE tenant_id = $1 AND command_id = $2 AND kind = $3 AND ref = $4`,
+				p.TenantID, id, in.Kind, ref); err != nil {
+				return err
+			}
+			return auditTx(r, tx, "voice.note.unlink", id.String(), map[string]any{"kind": in.Kind, "ref": ref})
+		}
+		var n int
+		if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM voice_note_links WHERE tenant_id = $1 AND command_id = $2`, p.TenantID, id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= voiceNoteLinksMax {
+			return fmt.Errorf("%w: a note is joined to %d names at most", errConflict, voiceNoteLinksMax)
+		}
+		sealed, err := s.Store.PII.SealTx(r.Context(), tx, p.TenantID, "name", name)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `INSERT INTO voice_note_links (tenant_id, command_id, kind, ref, name) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+			p.TenantID, id, in.Kind, ref, sealed); err != nil {
+			return err
+		}
+		// Kept with nothing to do, joined to something: a note now.
+		if j.state == "nothing" {
+			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'note', sorted_by = $3, sorted_at = now(), updated_at = now()
+				WHERE tenant_id = $1 AND id = $2 AND state = 'nothing'`, p.TenantID, id, p.UserID); err != nil {
+				return err
+			}
+		}
+		return auditTx(r, tx, "voice.note.link", id.String(), map[string]any{"kind": in.Kind, "ref": ref})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	got, err := s.voiceGet(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// voiceLinkCustomer is the customer an id names, as a note is joined to
+// them: the key their debts and invoices carry, and their name. A
+// conversation's id for one who handles orders (its line whose key the
+// customer book has, else its WhatsApp line's, else its app line's); else
+// the customer book's id or key, for one who may see the book.
+func (s *Server) voiceLinkCustomer(ctx context.Context, tx pgx.Tx, p *Principal, id string) (string, string, error) {
+	if _, err := uuid.Parse(id); err == nil {
+		t, err := s.customerThreadIn(ctx, tx, p.TenantID, id)
+		switch {
+		case errors.Is(err, errCustomerChatNone):
+		case err != nil:
+			return "", "", err
+		case !p.Can(PermOrders):
+			return "", "", fmt.Errorf("%w: joining a note to a customer's conversation needs %s", errForbidden, PermOrders)
+		default:
+			var subjects []string
+			for _, row := range []*customerRow{t.wa, t.app} {
+				if row != nil && row.subject != "" {
+					subjects = append(subjects, row.subject)
+				}
+			}
+			if len(subjects) == 0 {
+				return "", "", fmt.Errorf("%w: no such customer", errBadRequest)
+			}
+			ref := subjects[0]
+			var booked string
+			if err := tx.QueryRow(ctx, `SELECT customer_id FROM invoice_customers WHERE tenant_id = $1 AND customer_id = ANY ($2) ORDER BY created_at DESC LIMIT 1`,
+				p.TenantID, subjects).Scan(&booked); err == nil {
+				ref = booked
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return "", "", err
+			}
+			name := t.view.Name
+			if name == "" || name == pii.Erased {
+				return "", "", fmt.Errorf("%w: this customer's details were erased", errConflict)
+			}
+			return ref, name, nil
+		}
+	}
+	if s.Invoices == nil || !p.Can(PermInvoiceManage) {
+		return "", "", fmt.Errorf("%w: joining a note to a customer in the book needs %s", errForbidden, PermInvoiceManage)
+	}
+	var ref, name string
+	err := tx.QueryRow(ctx, `SELECT customer_id, search FROM invoice_customers WHERE tenant_id = $1 AND (id::text = $2 OR customer_id = $2)
+		AND search <> '' AND search <> '(erased)' ORDER BY created_at DESC LIMIT 1`, p.TenantID, id).Scan(&ref, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", fmt.Errorf("%w: no such customer", errBadRequest)
+	}
+	return ref, voiceTitle(name), err
 }
 
 // voiceNoteFilter is the list's ?about=kind:id (the notes about one

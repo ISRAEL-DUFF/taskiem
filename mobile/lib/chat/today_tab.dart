@@ -8,7 +8,7 @@
 
 import '../voice/voice_command.dart' show VoiceCommandPage;
 import '../voice/voice_list.dart' show VoiceTab, voiceNoteOnWords, voiceWeekWords;
-import '../voice/voice_queue.dart' show VoiceCommand, voiceApi;
+import '../voice/voice_queue.dart' show VoiceCommand, VoiceQueue, voiceApi;
 import '../screens/sign_in_way.dart' show SignInWayCallout, needsSignInWay;
 
 import 'dart:async';
@@ -255,8 +255,12 @@ String usualWords(({int kobo, bool? up}) v, DateTime now) {
 }
 
 class TodayTab extends StatefulWidget {
-  const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet, this.onVoice});
+  const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet, this.onVoice, this.voiceQueue});
   final Auth auth;
+
+  /// The voice recordings on this phone, not sent yet: Today's figures say
+  /// "+3 waiting to send" until they are read (docs/spec/voice.md §13).
+  final VoiceQueue? voiceQueue;
 
   /// Opens the voice list on a tab (docs/spec/voice.md §7): Today says how
   /// many voice notes wait to be sorted, and how many sales were by voice.
@@ -316,6 +320,17 @@ class _TodayTabState extends State<TodayTab> with Polling {
     super.initState();
     _load();
     startPolling(const Duration(seconds: 30), _load);
+    widget.voiceQueue?.addListener(_voiceChanged);
+  }
+
+  void _voiceChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.voiceQueue?.removeListener(_voiceChanged);
+    super.dispose();
   }
 
   Future<Map<String, dynamic>?> _get(String path, [Map<String, String>? query]) async => (await _auth.transport.send('GET', path, query: query) as Map).cast<String, dynamic>();
@@ -663,6 +678,16 @@ class _TodayTabState extends State<TodayTab> with Polling {
           amount: '${_int(_voice?['sales_by_voice_today'])}',
           semanticsLabel: 'Sales by voice today: ${_int(_voice?['sales_by_voice_today'])}. Open voice commands',
           onTap: () => widget.onVoice!(VoiceTab.all),
+        ),
+      if ((widget.voiceQueue?.waitingCount ?? 0) > 0 && widget.onVoice != null)
+        TkListRow(
+          title: 'Voice notes waiting to send',
+          sub: 'In today’s figures once they are read',
+          icon: 'b-cloud-off',
+          square: look.lime,
+          amount: '+${widget.voiceQueue!.waitingCount}',
+          semanticsLabel: '${widget.voiceQueue!.waitingCount} voice notes waiting to send, not in today’s figures yet. Open them',
+          onTap: () => widget.onVoice!(VoiceTab.phone),
         ),
       if (lastWeek != null && _int(lastWeek['notes']) > 0)
         TkListRow(

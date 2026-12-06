@@ -9,9 +9,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
-import '../api/transport.dart' show ApiError;
+import '../api/transport.dart' show ApiError, Offline, Transport;
 import '../app/auth.dart';
-import '../app/store.dart' show KeptVoice;
+import '../app/store.dart' show VoiceWaiting;
 
 /// Where the voice commands live on the server.
 const voiceApi = '/v1/voice/commands';
@@ -91,6 +91,10 @@ class VoiceCommand {
   /// The recording's own command: this one, or the one it is part of.
   String get recordingId => partOf ?? id;
 
+  /// Several things said in one recording: everything it said, as heard
+  /// (A5), shown under the recording on each of its parts.
+  String get allWords => j['all_words'] as String? ?? '';
+
   /// A question's answer (§27): its figure, what is in it, its page.
   ({String figure, List<String> lines, String see})? get answer {
     final a = j['answer'];
@@ -116,22 +120,85 @@ typedef VoiceLink = ({String kind, String id, String name});
 /// action (Undo, Sort, See).
 typedef VoiceNews = ({VoiceCommand command, String text, String action});
 
+/// The most recordings that wait on a phone (about an hour's speech,
+/// docs/spec/voice.md §13): past it the microphone asks to connect first.
+const voiceMaxWaiting = 200;
+
+/// What the microphone says when [voiceMaxWaiting] wait.
+const voiceFullWords = 'Connect first: $voiceMaxWaiting recordings are waiting';
+
+/// How long to wait before trying again after a send that failed: 2, 5, 15
+/// and 30 seconds, then every minute while the app is open.
+const voiceRetries = [Duration(seconds: 2), Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30)];
+const voiceRetryEvery = Duration(minutes: 1);
+
+/// A recording the server refused for good (too long, not sound, too big,
+/// A2): it can never go as it is, and is let go. Every other answer keeps
+/// it to send again.
+bool voiceRefusedForGood(int status) => status == 400 || status == 413 || status == 415;
+
+/// The microphone's settings as last read or saved (Settings › Voice):
+/// the queue shows the microphone from them at once (A4).
+final voiceSettingsSaved = StreamController<Map<String, dynamic>>.broadcast();
+
+/// Whether the microphone is shown for these settings: voice on, and a
+/// speech service set up (A4).
+bool voiceMicFor(Map<String, dynamic> s) => s['on'] == true && s['available'] == true;
+
+/// Sends one waiting recording: its own id, when it was said, where, how
+/// long, and the business it was made in (A1).
+Future<Object?> voiceUpload(Transport t, VoiceWaiting v, Uint8List file) => t.upload(
+  voiceApi,
+  bytes: file,
+  filename: 'voice.m4a',
+  type: v.json['type'] as String? ?? 'audio/mp4',
+  fields: {
+    'id': v.id,
+    'said_at': v.at.toUtc().toIso8601String(),
+    'where': '${v.json['where'] ?? ''}',
+    'seconds': '${v.json['seconds'] ?? 0}',
+    if (v.json['tenant'] != null) 'tenant_id': '${v.json['tenant']}',
+  },
+  // A 401 keeps it to send again; it never signs out and wipes it (A2).
+  endsSession: false,
+);
+
 /// The phone's voice commands: kept, sent, and followed until read.
+///
+/// Sending (§13, A1, A2): on [start], when the app comes back, when the
+/// network is back and after each recording, oldest first, each with its
+/// business; only this business's are sent. A recording refused for good
+/// (400, 413, 415) is let go; anything else (401, 403, 404, 409, 429, a
+/// server's fault, no network) keeps it, and it is tried again after 2,
+/// 5, 15 and 30 seconds, then every minute while the app is open.
 class VoiceQueue extends ChangeNotifier {
-  VoiceQueue(this.auth, {DateTime Function()? now, Random? random}) : _now = now ?? DateTime.now, _random = random ?? Random.secure() {
+  VoiceQueue(this.auth, {DateTime Function()? now, Random? random, this.retries = voiceRetries, this.retryEvery = voiceRetryEvery})
+    : _now = now ?? DateTime.now,
+      _random = random ?? Random.secure(),
+      tenant = auth.me?.tenantId?.toString() {
     auth.transport.offline.addListener(_networkChanged);
+    auth.onLeaving(stop);
   }
 
   final Auth auth;
   final DateTime Function() _now;
   final Random _random;
+  final List<Duration> retries;
+  final Duration retryEvery;
 
-  /// Kept here when the phone has no store (a test, or the store closed):
-  /// the same order and the same sending.
-  final _memory = <KeptVoice>[];
+  /// The business this queue sends for: recordings made in another wait
+  /// for it (A1).
+  final String? tenant;
+
+  /// Told when a recording is kept, to send it with the app closed (the
+  /// phone's background work, voice_background.dart); none in tests.
+  static void Function()? sendLater;
 
   /// Sent, and still being read by the server.
   final _reading = <String, VoiceCommand>{};
+
+  /// How many times each one being read was missing from the answer.
+  final _missing = <String, int>{};
 
   /// Lines to show, newest last; the page takes them as they come.
   final news = StreamController<VoiceNews>.broadcast();
@@ -139,17 +206,56 @@ class VoiceQueue extends ChangeNotifier {
   /// How many wait to be sorted (Today's row and the list's tab).
   int toSort = 0;
 
+  /// The microphone is shown: voice on and a speech service set up (A4).
+  final mic = ValueNotifier<bool>(false);
+
   bool _sending = false;
   Timer? _follow;
+  Timer? _retry;
+  int _tries = 0;
   bool _disposed = false;
+  bool _stopped = false;
+  bool _away = false;
+  StreamSubscription<Map<String, dynamic>>? _settings;
 
-  List<KeptVoice> get waiting => auth.local?.voiceOut() ?? List.unmodifiable(_memory);
+  /// The waiting list as last read (read again when it changes), so a
+  /// count drawn many times a second never reads the store.
+  List<VoiceWaiting>? _cache;
+  Object? _cacheOf;
+
+  /// Whether this one is this business's (or from before businesses were
+  /// kept with recordings).
+  bool _ours(Map<String, dynamic> json) => json['tenant'] == null || json['tenant'] == tenant;
+
+  /// This business's recordings on the phone, not sent yet, oldest first.
+  List<VoiceWaiting> get waiting {
+    final local = auth.local;
+    final of = local ?? auth.voiceKept;
+    var list = identical(_cacheOf, of) ? _cache : null;
+    if (list == null) {
+      final all = local?.voiceWaiting() ?? [for (final v in auth.voiceKept) (id: v.id, at: v.at, json: v.json)];
+      list = List.unmodifiable([
+        for (final v in all)
+          if (_ours(v.json)) v,
+      ]);
+      _cache = list;
+      _cacheOf = of;
+    }
+    return list;
+  }
 
   /// How many are on the phone, not sent yet.
   int get waitingCount => waiting.length;
 
+  /// Whether no more may be recorded until some are sent.
+  bool get full => waitingCount >= voiceMaxWaiting;
+
   /// How many the server is still reading.
   int get readingCount => _reading.length;
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
 
   String _newId() {
     final b = List<int>.generate(16, (_) => _random.nextInt(256));
@@ -159,49 +265,124 @@ class VoiceQueue extends ChangeNotifier {
     return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
+  /// The app is open on this session: the microphone's settings read, and
+  /// what waits sent.
+  void start() {
+    if (_stopped) return;
+    final kept = auth.local?.read('voice_mic');
+    if (kept is bool) mic.value = kept;
+    _settings ??= voiceSettingsSaved.stream.listen(_settingsRead);
+    unawaited(loadSettings());
+    unawaited(send());
+  }
+
+  void _settingsRead(Map<String, dynamic> s) {
+    if (_stopped) return;
+    final on = voiceMicFor(s);
+    mic.value = on;
+    try {
+      auth.local?.write('voice_mic', on);
+    } on Object {
+      // Read again next time.
+    }
+  }
+
+  /// Reads whether the microphone is shown (GET /v1/voice/settings).
+  Future<void> loadSettings() async {
+    try {
+      final res = await auth.transport.send('GET', '/v1/voice/settings');
+      if (res is Map) _settingsRead(res.cast<String, dynamic>());
+    } on ApiError catch (e) {
+      // Not for this person (a personal session, no voice here).
+      if (e.status == 403 || e.status == 404) _settingsRead(const {});
+    } on Object {
+      // Offline: as last known.
+    }
+  }
+
+  /// The app went to the background ([away]) or came back: sending and
+  /// following pause while away, and start again on coming back.
+  void foreground(bool front) {
+    if (_stopped) return;
+    _away = !front;
+    if (_away) {
+      _retry?.cancel();
+      _follow?.cancel();
+      if (waitingCount > 0) sendLater?.call();
+    } else {
+      unawaited(send());
+      _followUp();
+    }
+  }
+
   /// A recording just ended: kept first, then sent. [where] is the tab it
-  /// was said on (today, wallet, orders, school, chats).
-  Future<void> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4'}) async {
-    final v = (id: _newId(), at: _now(), json: <String, dynamic>{'where': where, 'seconds': seconds, 'type': type}, file: bytes);
+  /// was said on (today, wallet, orders, school, chats). False when the
+  /// phone already holds [voiceMaxWaiting].
+  Future<bool> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4'}) async {
+    if (full || _stopped) return false;
+    final v = (id: _newId(), at: _now(), json: <String, dynamic>{'where': where, 'seconds': seconds, 'type': type, 'tenant': ?tenant}, file: bytes);
     final local = auth.local;
     if (local != null) {
       local.keepVoice(v);
     } else {
-      _memory.add(v);
+      auth.voiceKept.add(v);
     }
-    notifyListeners();
+    _cache = null;
+    _changed();
+    sendLater?.call();
     await send();
+    return true;
   }
 
-  /// Sends what waits, oldest first; stops at the first that cannot go
-  /// (no network), to try again when the network is back.
+  Uint8List? _file(String id) => auth.local?.voiceFile(id) ?? auth.voiceKept.where((m) => m.id == id).firstOrNull?.file;
+
+  /// Sends what waits, oldest first, reading the list again after each so
+  /// one added meanwhile goes too. Stops at no network, a 401 or a 429;
+  /// one refused for another reason is skipped and the rest go on. What
+  /// is kept is tried again later.
   Future<void> send() async {
-    if (_sending || _disposed) return;
+    if (_sending || _disposed || _stopped) return;
     _sending = true;
+    _retry?.cancel();
+    var failed = false;
+    final tried = <String>{};
     try {
-      for (final v in waiting) {
+      while (!_stopped) {
+        final v = waiting.where((v) => !tried.contains(v.id)).firstOrNull;
+        if (v == null) break;
+        tried.add(v.id);
+        final file = _file(v.id);
+        if (file == null) {
+          _drop(v.id);
+          continue;
+        }
         Object? res;
         try {
-          res = await auth.transport.upload(
-            voiceApi,
-            bytes: v.file,
-            filename: 'voice.m4a',
-            type: v.json['type'] as String? ?? 'audio/mp4',
-            fields: {'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'where': '${v.json['where'] ?? ''}', 'seconds': '${v.json['seconds'] ?? 0}'},
-          );
+          res = await voiceUpload(auth.transport, v, file);
         } on ApiError catch (e) {
-          // Refused for good (too long, not audio): it cannot go as it is,
-          // and is dropped so the ones after it are not held back. The
-          // server keeps a refused one in its list with why.
-          if (e.status >= 400 && e.status < 500 && e.status != 408 && e.status != 429) {
+          if (voiceRefusedForGood(e.status)) {
+            // Refused for good (too long, not sound, too big): it cannot
+            // go as it is, and is let go so the ones after it are not held
+            // back. The server keeps a refused one in its list with why.
             _drop(v.id);
+            _changed();
             continue;
           }
-          break;
-        } on Object {
+          failed = true;
+          // The session, or too many at once: the rest would fare the same.
+          if (e.status == 401 || e.status == 429) break;
+          // Another business's (A1), or a fault with this one: kept for
+          // later, the rest go on.
+          continue;
+        } on Offline {
+          failed = true;
           break; // No network: kept, tried again when it is back.
+        } on Object {
+          failed = true;
+          break;
         }
         _drop(v.id);
+        _tries = 0;
         if (res is Map) {
           final c = VoiceCommand(res.cast<String, dynamic>());
           if (c.reading) {
@@ -211,40 +392,72 @@ class VoiceQueue extends ChangeNotifier {
             if (c.parts > 1 && c.partOf == null) await _parts(c);
           }
         }
-        notifyListeners();
+        _changed();
       }
     } finally {
       _sending = false;
     }
+    if (failed && waiting.isNotEmpty) {
+      _again();
+    } else if (!failed) {
+      _tries = 0;
+    }
     _followUp();
+  }
+
+  /// Tries again after a while: 2, 5, 15, 30 seconds, then every minute,
+  /// while the app is open.
+  void _again() {
+    _retry?.cancel();
+    if (_stopped || _away) return;
+    final wait = _tries < retries.length ? retries[_tries] : retryEvery;
+    _tries++;
+    _retry = Timer(wait, () => unawaited(send()));
   }
 
   void _drop(String id) {
     auth.local?.dropVoice(id);
-    _memory.removeWhere((m) => m.id == id);
+    auth.voiceKept.removeWhere((m) => m.id == id);
+    _cache = null;
   }
 
   void _networkChanged() {
     if (!auth.transport.offline.value) unawaited(send());
   }
 
-  /// Asks after the ones being read until none is.
+  /// Asks after the ones being read until none is: one missing from the
+  /// answer three times is let go; nothing is asked while the app is away.
   void _followUp() {
     _follow?.cancel();
-    if (_reading.isEmpty || _disposed) return;
+    if (_reading.isEmpty || _disposed || _stopped || _away) return;
     _follow = Timer(const Duration(milliseconds: 1500), () async {
       try {
-        final res = await auth.transport.send('GET', '$voiceApi?ids=${_reading.keys.join(',')}');
+        final asked = [..._reading.keys];
+        final res = await auth.transport.send('GET', '$voiceApi?ids=${asked.join(',')}');
+        if (_stopped) return;
         if (res is Map) {
           toSort = (res['to_sort'] as num?)?.toInt() ?? toSort;
+          final seen = <String>{};
           for (final c in (res['commands'] as List? ?? const [])) {
             final v = VoiceCommand((c as Map).cast<String, dynamic>());
+            seen.add(v.id);
+            _missing.remove(v.id);
             if (v.reading) continue;
             _reading.remove(v.id);
             _tell(v, counted: true);
             if (v.parts > 1 && v.partOf == null) await _parts(v);
           }
-          notifyListeners();
+          for (final id in asked) {
+            if (seen.contains(id)) continue;
+            final n = (_missing[id] ?? 0) + 1;
+            if (n >= 3) {
+              _reading.remove(id);
+              _missing.remove(id);
+            } else {
+              _missing[id] = n;
+            }
+          }
+          _changed();
         }
       } on Object {
         // Asked again next time.
@@ -258,6 +471,7 @@ class VoiceQueue extends ChangeNotifier {
   Future<void> _parts(VoiceCommand first) async {
     try {
       final res = await auth.transport.send('GET', '$voiceApi?parts_of=${first.id}');
+      if (_stopped) return;
       // The server's count holds the parts: they are told as counted.
       if (res is Map) toSort = (res['to_sort'] as num?)?.toInt() ?? toSort;
       final list = [
@@ -279,7 +493,7 @@ class VoiceQueue extends ChangeNotifier {
 
   /// [counted]: the server's count of those to sort already holds it.
   void _tell(VoiceCommand c, {bool counted = false}) {
-    if (_disposed) return;
+    if (_disposed || _stopped) return;
     final action = switch (c.state) {
       'recorded' when c.canUndo => 'Undo',
       'held' || 'waiting' => 'Check',
@@ -301,9 +515,9 @@ class VoiceQueue extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       final res = await auth.transport.send('GET', '$voiceApi?tab=to_sort&limit=1');
-      if (res is Map) {
+      if (res is Map && !_stopped) {
         toSort = (res['to_sort'] as num?)?.toInt() ?? toSort;
-        notifyListeners();
+        _changed();
       }
     } on Object {
       // Offline: the last count stays.
@@ -311,12 +525,27 @@ class VoiceQueue extends ChangeNotifier {
     unawaited(send());
   }
 
+  /// Stops sending and following: the session is going (another business,
+  /// signed out). What waits stays on the phone for its business.
+  void stop() {
+    _stopped = true;
+    _retry?.cancel();
+    _follow?.cancel();
+    unawaited(_settings?.cancel());
+    _settings = null;
+  }
+
   @override
   void dispose() {
+    stop();
     _disposed = true;
-    _follow?.cancel();
+    auth.offLeaving(stop);
     auth.transport.offline.removeListener(_networkChanged);
     unawaited(news.close());
+    mic.dispose();
     super.dispose();
   }
 }
+
+/// A recording's length as a clock: "0:07", "1:00" (never "0:60").
+String voiceClock(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';

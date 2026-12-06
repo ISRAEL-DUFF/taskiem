@@ -1,7 +1,9 @@
 // A voice command's recording, played back where it is shown (docs/spec/
 // voice.md §14; drawings 8 to 10): a soft pill with the play button, the
 // recording's bars filling as it plays, and its time. Fetched when first
-// played, from the business's own storage, for whoever may hear it.
+// played, from the business's own storage, for whoever may hear it; the
+// copy on the phone goes when the page closes (and so when the recording
+// is deleted), and a player that could not open it starts afresh.
 
 import 'dart:async';
 import 'dart:io';
@@ -21,8 +23,15 @@ import '../theme/theme.dart';
 import 'voice_queue.dart';
 
 class VoiceRecording extends StatefulWidget {
-  const VoiceRecording({super.key, required this.auth, required this.id, required this.seconds});
+  const VoiceRecording({super.key, required this.auth, required this.id, required this.seconds, this.folder, this.player});
   final Auth auth;
+
+  /// Where the copy is kept while it plays (the phone's temporary folder;
+  /// a test's own).
+  final Future<Directory> Function()? folder;
+
+  /// The player (a test's stand-in).
+  final AudioPlayer Function()? player;
 
   /// The voice command's id.
   final String id;
@@ -40,14 +49,30 @@ class _VoiceRecordingState extends State<VoiceRecording> {
   bool _playing = false, _busy = false;
   Duration _at = Duration.zero;
   Duration? _length;
+  File? _file;
 
   @override
   void dispose() {
+    _reset();
+    super.dispose();
+  }
+
+  /// The player let go and the copy on the phone deleted.
+  void _reset() {
     for (final s in _subs) {
       unawaited(s.cancel());
     }
-    unawaited(_player?.dispose());
-    super.dispose();
+    _subs.clear();
+    final p = _player;
+    _player = null;
+    if (p != null) unawaited(p.dispose().then((_) {}, onError: (Object _) {}));
+    final f = _file;
+    _file = null;
+    try {
+      if (f != null && f.existsSync()) f.deleteSync();
+    } on FileSystemException {
+      // Left for the phone to clear with its temporary files.
+    }
   }
 
   Future<void> _toggle() async {
@@ -57,11 +82,15 @@ class _VoiceRecordingState extends State<VoiceRecording> {
       if (p == null) {
         setState(() => _busy = true);
         final bytes = await widget.auth.transport.bytes('$voiceApi/${widget.id}/recording');
-        final dir = await getTemporaryDirectory();
+        final dir = await (widget.folder ?? getTemporaryDirectory)();
         final file = File('${dir.path}/voice-${widget.id}.m4a');
         await file.writeAsBytes(bytes, flush: true);
-        if (!mounted) return;
-        p = _player = AudioPlayer();
+        if (!mounted) {
+          if (file.existsSync()) file.deleteSync();
+          return;
+        }
+        _file = file;
+        p = _player = (widget.player ?? AudioPlayer.new)();
         _subs
           ..add(p.positionStream.listen((d) => mounted ? setState(() => _at = d) : null))
           ..add(p.durationStream.listen((d) => mounted ? setState(() => _length = d) : null))
@@ -74,7 +103,13 @@ class _VoiceRecordingState extends State<VoiceRecording> {
               if (mounted) setState(() => _playing = s.playing && s.processingState != ProcessingState.completed);
             }),
           );
-        await p.setFilePath(file.path);
+        try {
+          await p.setFilePath(file.path);
+        } on Object {
+          // Could not be opened: the next tap starts afresh.
+          _reset();
+          rethrow;
+        }
       }
       if (p.playing) {
         await p.pause();
@@ -82,6 +117,8 @@ class _VoiceRecordingState extends State<VoiceRecording> {
         unawaited(p.play());
       }
     } on Object catch (e) {
+      // No player came of it: the copy goes, and the next tap starts afresh.
+      if (_player == null) _reset();
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -139,4 +176,4 @@ class _VoiceRecordingState extends State<VoiceRecording> {
   }
 }
 
-String _clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+String _clock(Duration d) => voiceClock(d.inSeconds);

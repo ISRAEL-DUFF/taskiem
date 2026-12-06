@@ -526,4 +526,5 @@ taskiem_pay_key_used(uuid,uuid)	@ISRAEL-DUFF (paying people; to review)	Records 
 taskiem_fingerprint_paid_today(uuid)	@ISRAEL-DUFF (paying people; to review)	What a person confirmed with their fingerprint today across businesses, a sum only, as taskiem_pin_paid_today does for the PIN (00740)
 taskiem_voice_unread()	@ISRAEL-DUFF (voice)	Across tenants, for the voice reader's sweep: only who has commands left unread, ids only (00914)
 taskiem_voice_recordings_due()	@ISRAEL-DUFF (voice)	Across tenants, for the keeping sweep: the ids and storage paths of recordings past their keeping time, no words (00914)
+taskiem_voice_unsealed()	@ISRAEL-DUFF (voice)	Across tenants, for the sealing sweep: the ids of commands kept before what they came to was sealed, no words (00921)
 taskiem_voice_to_tell()	@ISRAEL-DUFF (voice)	Across tenants, for the evening notice and the warning before deleting: only who has voice commands to sort, ids only (00915)

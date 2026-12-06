@@ -3011,6 +3011,21 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .voice-bar .voice-line { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .voice-bar .voice-line.danger { color: var(--danger); }
 .voice-bar-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* Up to three quiet lines, one per thing read; a problem stays until closed. */
+.voice-bar.voice-lines { flex-direction: column; align-items: stretch; gap: 6px; }
+.voice-line-row { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
+.voice-line-row + .voice-line-row { border-top: 1px solid var(--border); padding-top: 6px; }
+/* Held on a phone: the browser neither scrolls nor opens its own menu. */
+.voice-mic, .voice-say { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* The first-time note (voice.md §17). */
+.voice-intro p { margin-top: 0; }
+.voice-intro-lines { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 12px; }
+.voice-intro-lines li { display: flex; gap: 12px; align-items: flex-start; overflow-wrap: anywhere; }
+.voice-intro-lines li svg { flex: none; color: var(--muted); margin-top: 2px; }
+/* Join a note to a customer or product: what was found, as rows. */
+.voice-join-list { list-style: none; padding: 0; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.voice-join-list li + li { border-top: 1px solid var(--border); }
+.voice-about button.link { margin-left: 8px; }
 @media (max-width: 860px) { .voice-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } }
 .voice-command { display: flex; flex-direction: column; gap: 8px; }
 .voice-command audio { width: 100%; }

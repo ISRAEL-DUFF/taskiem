@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -43,7 +44,7 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	if len(locs) == 0 {
 		return nil
 	}
-	c, ok := s.voiceChatOf(ctx, j.tenant, j.user, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id), j.words)
+	c, ok := s.voiceChatOf(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id), j.words)
 	if !ok {
 		return nil
 	}
@@ -79,28 +80,39 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 
 // voiceMakeParts keeps each thing as a command of its own: the first is
 // the recording's own command, the others point at it, said a moment
-// after it so they keep the order said.
+// after it so they keep the order said, each held by a reading of its
+// own. The first keeps the whole recording's words, sealed, for each of
+// them to show (all_words).
 func (s *Server) voiceMakeParts(ctx context.Context, j voiceJob, segs []string) ([]voiceJob, error) {
 	n := len(segs)
 	jobs := make([]voiceJob, n)
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET part = 1, parts = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, j.tenant, j.id, n); err != nil {
+		all, err := s.Store.PII.SealTx(ctx, tx, j.tenant, "other", j.words)
+		if err != nil {
 			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE voice_commands SET part = 1, parts = $3, all_words = $4, updated_at = now() WHERE tenant_id = $1 AND id = $2 AND state = 'heard' AND claim = $5`,
+			j.tenant, j.id, n, all, j.claim)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("%w: taken from its reading meanwhile", errConflict)
 		}
 		for k, seg := range segs {
 			pj := j
 			pj.words, pj.part, pj.parts = seg, k+1, n
 			if k > 0 {
-				pj.id, pj.audioPath, pj.audioType = uuid.New(), nil, ""
+				pj.id, pj.audioPath, pj.audioType, pj.claim = uuid.New(), nil, "", uuid.New()
 				pj.saidAt = j.saidAt.Add(time.Duration(k) * time.Microsecond)
 				env, err := s.Store.PII.SealTx(ctx, tx, j.tenant, "other", seg)
 				if err != nil {
 					return err
 				}
-				if _, err := tx.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, state, claimed_at, words, language,
-					chat_channel, chat_addr, part_of, part, parts)
-					SELECT $3, tenant_id, user_id, channel, said_where, $4, 'heard', now(), $5, language, chat_channel, chat_addr, id, $6, $7
-					FROM voice_commands WHERE tenant_id = $1 AND id = $2`, j.tenant, j.id, pj.id, pj.saidAt, env, k+1, n); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, state, claimed_at, claim, words, language,
+					chat_channel, chat_addr, part_of, part, parts, own_app, forwarded)
+					SELECT $3, tenant_id, user_id, channel, said_where, $4, 'heard', now(), $8, $5, language, chat_channel, chat_addr, id, $6, $7, own_app, forwarded
+					FROM voice_commands WHERE tenant_id = $1 AND id = $2`, j.tenant, j.id, pj.id, pj.saidAt, env, k+1, n, pj.claim); err != nil {
 					return err
 				}
 			}
@@ -255,7 +267,7 @@ func wholeChat(c *chat) *chat {
 // riders only to those who handle orders); else all of them, as sent to
 // the speech service with each recording.
 func (s *Server) voiceNamesFor(ctx context.Context, tenant, user uuid.UUID, shown bool) (products, people []string) {
-	c, ok := s.voiceChatOf(ctx, tenant, user, &voiceChannel{webChannel: webChannel{s: s, tenant: tenant}}, webAddr(user), "")
+	c, ok := s.voiceChatOf(ctx, voiceJob{tenant: tenant, user: user}, &voiceChannel{webChannel: webChannel{s: s, tenant: tenant}}, webAddr(user), "")
 	if !ok {
 		return nil, nil
 	}

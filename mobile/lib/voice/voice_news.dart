@@ -7,11 +7,39 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../chat/groups.dart' show askSure;
+import '../kit/forms.dart' show errorWords;
 import '../kit/look.dart' show TkEyebrow;
+import '../kit/mobile.dart' show tkPush;
+import '../kit/modal.dart' show showTkToast;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'voice_command.dart' show VoiceCommandPage, voiceUndoBody, voiceUndoWords;
 import 'voice_mic.dart' show VoiceCounter;
 import 'voice_queue.dart';
+
+/// What a line's action does (§5 step 4): Undo undoes what it recorded,
+/// asked first (POST …/undo); Pay opens the payment; Check, Answer and See
+/// open that command's own page (an answered question's shows its answer).
+Future<void> voiceNewsAction(BuildContext context, VoiceQueue queue, VoiceNews n, {void Function(String path)? onOpenPath}) async {
+  final c = n.command;
+  final made = c.j['made_id'];
+  if (n.action == 'Pay' && made is String && onOpenPath != null) return onOpenPath('/payments/$made');
+  if (n.action == 'Undo') {
+    final kind = c.j['made_kind'] as String?;
+    if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true) || !context.mounted) return;
+    try {
+      final res = await queue.auth.transport.send('POST', '$voiceApi/${c.id}/undo', body: const {});
+      if (!context.mounted) return;
+      final now = res is Map ? VoiceCommand(res.cast<String, dynamic>()) : null;
+      showTkToast(context, now != null && now.line.isNotEmpty ? now.line : 'Undone');
+    } on Object catch (e) {
+      if (context.mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    return;
+  }
+  await tkPush<void>(context, VoiceCommandPage(auth: queue.auth, command: c, onOpenPath: onOpenPath));
+}
 
 class VoiceNewsLines extends StatefulWidget {
   const VoiceNewsLines({super.key, required this.queue, required this.onAction, this.stay = const Duration(seconds: 5)});
@@ -39,15 +67,25 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
         _shown.add(n);
         if (_shown.length > 3) _shown.removeAt(0);
       });
-      _timers.add(Timer(widget.stay, () {
+      late final Timer gone;
+      gone = Timer(widget.stay, () {
+        _timers.remove(gone);
         if (mounted) setState(() => _shown.remove(n));
-      }));
+      });
+      _timers.add(gone);
     });
     widget.queue.addListener(_changed);
   }
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  /// A line's action pressed (by touch or by a screen reader): the line
+  /// goes, and the action is done.
+  void _act(VoiceNews n) {
+    setState(() => _shown.remove(n));
+    widget.onAction(n);
   }
 
   @override
@@ -98,13 +136,10 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
                       button: true,
                       label: n.action,
                       excludeSemantics: true,
-                      onTap: () => widget.onAction(n),
+                      onTap: () => _act(n),
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          setState(() => _shown.remove(n));
-                          widget.onAction(n);
-                        },
+                        onTap: () => _act(n),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                           child: Center(
@@ -121,14 +156,14 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
             ),
           ),
         ],
+        // Still on the phone: "Waiting to send (3)", whatever the network
+        // strip says (an upload failing never says the phone is offline).
         if (reading > 0 || waiting > 0)
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 4),
             child: VoiceCounter(
-              words: waiting > 0 && widget.queue.auth.transport.offline.value
-                  ? 'Waiting to send ($waiting)'
-                  : '${reading + waiting} being read',
-              icon: waiting > 0 && widget.queue.auth.transport.offline.value ? 'b-cloud-off' : 'b-clock',
+              words: waiting > 0 ? 'Waiting to send ($waiting)' : '$reading being read',
+              icon: waiting > 0 ? 'b-cloud-off' : 'b-clock',
             ),
           ),
       ],

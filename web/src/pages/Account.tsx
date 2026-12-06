@@ -2,6 +2,7 @@ import { PhoneSetting } from "./ChangeNumber";
 import { useState } from "react";
 import { ApiError, del, get, post, put, type Invitation, type InvitationAccepted } from "../api";
 import { useAuth } from "../auth";
+import { NoVoice } from "../voice";
 import { addPasskey, passkeysSupported, proof, stepUpAssert } from "../passkeys";
 import { ErrorBox, Field, Items, PageHeader, Row, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { ChangePassword } from "./Password";
@@ -351,6 +352,8 @@ function YourPin() {
             void (way === "code" && sentTo === null ? sendCode() : save());
           }}
         >
+          {/* No microphone while a PIN is typed. */}
+          <NoVoice />
           {pinInput(p.set ? "New PIN" : "PIN", value, setValue, "4 digits, not one repeated nor a run like 1234")}
           {pinInput("The same PIN again", again, setAgain)}
           {way === "totp" && (

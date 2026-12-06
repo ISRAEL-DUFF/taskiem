@@ -3,8 +3,10 @@
 // asks or did, and the one thing to do next: Change what I heard, Do it,
 // Send, Pay, or It was said twice: fine; Do it myself, Just keep it and
 // Don't send in words. A note says what it is about (each opens the notes
-// about it) and can be changed or deleted. The recording can be deleted
-// here; its words stay.
+// about it; joined to a customer or product by hand, or let go of) and can
+// be changed or deleted. The recording can be deleted here; its words stay.
+// The page reads the command again as it opens and after each action, so
+// what someone else did meanwhile shows and stale buttons go.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -139,10 +141,27 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   // The things said in the same voice note, this one among them (§27).
   List<VoiceCommand> _parts = const [];
 
+  // An answer said by voice, kept until the server has it (§25.3), and
+  // whether sending it failed (Try again).
+  Uint8List? _spoken;
+  bool _spokenFailed = false;
+
   @override
   void initState() {
     super.initState();
-    unawaited(_loadUsed());
+    unawaited(_reload());
+  }
+
+  /// The command read again (someone else may have sorted it), then what
+  /// it uses and its other parts.
+  Future<void> _reload() async {
+    try {
+      final fresh = (await _list({'ids': _c.id})).where((x) => x.id == _c.id).firstOrNull;
+      if (fresh != null && mounted) setState(() => _c = fresh);
+    } on Object {
+      // As it was: the page is whole without it.
+    }
+    await _loadUsed();
   }
 
   Future<List<VoiceCommand>> _list(Map<String, String> q) async {
@@ -175,7 +194,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
 
   Future<void> _open(VoiceCommand c) async {
     await tkPush<void>(context, VoiceCommandPage(auth: widget.auth, command: c, onOpenPath: widget.onOpenPath, now: widget.now, recorder: widget.recorder));
-    await _loadUsed();
+    if (mounted) await _reload();
   }
 
   /// Make it into something (§25.2): a debt, a task or a reminder, from
@@ -219,9 +238,11 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    unawaited(_loadUsed());
+    if (mounted) unawaited(_reload());
   }
 
+  /// One action on the command; afterwards (done or refused: someone
+  /// else may have sorted it) the command is read again.
   Future<void> _post(String what, [Map<String, dynamic>? body]) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -238,29 +259,81 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (!mounted) return;
+    // An answer said while this was being done goes now.
+    if (_spoken != null && !_spokenFailed) {
+      await _sendSpoken();
+    } else {
+      await _reload();
+    }
   }
 
   /// Answer by voice: its own recording, sent as the answer, never as a
-  /// new command (§25.3).
+  /// new command (§25.3). Kept until the server has it: a failure offers
+  /// Try again, and one said while the page is busy goes once it is free.
   Future<void> _answerByVoice() async {
     Uint8List? bytes;
     await showAnswering(context, question: _c.question, recorder: (widget.recorder ?? PhoneRecorder.new)(), onKept: (b, _) => bytes = b);
     final b = bytes;
+    if (b == null || !mounted) return;
+    setState(() => (_spoken = b, _spokenFailed = false));
+    await _sendSpoken();
+  }
+
+  Future<void> _sendSpoken() async {
+    final b = _spoken;
     if (b == null || !mounted || _busy) return;
-    setState(() => _busy = true);
+    setState(() => (_busy = true, _spokenFailed = false));
     try {
       final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4');
       if (!mounted) return;
+      _spoken = null;
       if (res is Map) {
         final now = VoiceCommand(res.cast<String, dynamic>());
         setState(() => _c = now);
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
       }
+    } on Object {
+      // The callout says it, with Try again: no toast on top.
+      if (mounted) setState(() => _spokenFailed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted) await _reload();
+  }
+
+  /// Leaving with an answer not sent: asked first, so it is never lost
+  /// without a word.
+  Future<void> _leave() async {
+    if (_spoken == null) return Navigator.of(context).pop();
+    final go = await askSure(context, title: 'Leave without sending your answer?', body: 'Your answer by voice has not been sent. It goes if you leave.', ok: 'Leave', danger: true);
+    if (go && mounted) {
+      setState(() => _spoken = null);
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// Joins the note to a customer or product by hand (§25.2, A7), or lets
+  /// one go ([remove]).
+  Future<void> _link(VoiceLink l, {bool remove = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final res = await widget.auth.transport.send('POST', '$voiceApi/${_c.id}/links', body: {'kind': l.kind, 'id': l.id, 'remove': remove});
+      if (!mounted) return;
+      if (res is Map) setState(() => _c = VoiceCommand(res.cast<String, dynamic>()));
+      showTkToast(context, remove ? 'No longer about ${l.name}' : 'About ${l.name} now');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (mounted) await _reload();
+  }
+
+  Future<void> _join() async {
+    final l = await tkPush<VoiceLink>(context, VoiceJoinPage(auth: widget.auth, joined: _c.links));
+    if (l != null && mounted) await _link(l);
   }
 
   Future<void> _typeIt() async {
@@ -310,6 +383,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
+    if (mounted) await _reload();
   }
 
   /// A question answered (§27, drawing 5): the figure, what is in it, and
@@ -388,12 +462,33 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
           ],
         ),
       ),
-      const SizedBox(height: 20),
-      TkCta(label: 'Answer by voice', icon: 'b-mic', onTap: _busy ? null : () => unawaited(_answerByVoice())),
-      const SizedBox(height: 4),
-      Center(
-        child: TkTextButton(label: 'Type it', onTap: _busy ? null : () => unawaited(_typeIt())),
-      ),
+      if (_spoken != null && _spokenFailed) ...[
+        const SizedBox(height: 16),
+        TkCallout(
+          leading: TkIcon('b-alert', size: 20, color: TkLook.of(context).orangeInk),
+          title: 'Your answer wasn’t sent',
+          sub: 'It is kept here until it goes.',
+          color: TkLook.of(context).orange,
+        ),
+        const SizedBox(height: 16),
+        TkCta(label: 'Try again', onTap: _busy ? null : () => unawaited(_sendSpoken())),
+        const SizedBox(height: 4),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 24,
+          children: [
+            TkTextButton(label: 'Answer by voice again', onTap: _busy ? null : () => unawaited(_answerByVoice())),
+            TkTextButton(label: 'Type it', onTap: _busy ? null : () => unawaited(_typeIt())),
+          ],
+        ),
+      ] else ...[
+        const SizedBox(height: 20),
+        TkCta(label: _spoken != null ? 'Sending your answer…' : 'Answer by voice', icon: 'b-mic', onTap: _busy || _spoken != null ? null : () => unawaited(_answerByVoice())),
+        const SizedBox(height: 4),
+        Center(
+          child: TkTextButton(label: 'Type it', onTap: _busy ? null : () => unawaited(_typeIt())),
+        ),
+      ],
       TkSection(
         title: 'Or',
         inset: 56,
@@ -428,7 +523,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final made = madeId != null && madeKind != null && madeKind != 'payment';
     final open = widget.onOpenPath;
     final madePath = voiceMadePath(madeKind, madeId);
-    final crumb = [whenWords(c.saidAt, widget.now()), if (c.byName.isNotEmpty) c.byName, if (c.seconds > 0) '0:${c.seconds.toString().padLeft(2, '0')}'].join(' · ');
+    final crumb = [whenWords(c.saidAt, widget.now()), if (c.byName.isNotEmpty) c.byName, if (c.seconds > 0) voiceClock(c.seconds)].join(' · ');
 
     // Someone else's (D11): seen and played, sorted only by who said it or
     // who manages the business.
@@ -461,7 +556,12 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       _ when twice => 'Both were recorded. If one is wrong, change it where it was recorded.',
       _ => null,
     };
-    return TkPageScreen(
+    return PopScope(
+      canPop: _spoken == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) unawaited(_leave());
+      },
+      child: TkPageScreen(
       title: voiceTitle(c),
       backLabel: 'Back to voice',
       description: 'What you said to Taskiem, and what I did with it. The recording is kept for the business\'s keeping time; its words stay.',
@@ -476,6 +576,19 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text('The recording is no longer kept.', style: tkText(size: 14, color: t.muted)),
+          ),
+        // One of several things said (A5): the whole recording's words.
+        if (c.parts > 1 && c.allWords.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('All that was said', style: tkText(size: 13, color: t.muted)),
+                const SizedBox(height: 4),
+                Text('“${c.allWords}”', style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
+              ],
+            ),
           ),
         if (sorts && c.answerable)
           ..._asking(c)
@@ -516,8 +629,18 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
               inset: 56,
               empty: 'Nothing in particular. Notes still turn up in a search.',
               children: [
-                for (final l in c.links) TkListRow(title: l.name, sub: voiceLinkWords(l.kind), icon: voiceLinkIcon(l.kind), onTap: () => unawaited(_about(l))),
+                for (final l in c.links)
+                  TkListRow(
+                    title: l.name,
+                    sub: voiceLinkWords(l.kind),
+                    icon: voiceLinkIcon(l.kind),
+                    onTap: () => unawaited(_about(l)),
+                    trailing: sorts && (l.kind == 'customer' || l.kind == 'product')
+                        ? TkTextButton(label: 'Remove', semantics: 'Remove ${l.name}', danger: true, onTap: _busy ? null : () => unawaited(_link(l, remove: true)))
+                        : null,
+                  ),
                 if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar', chevron: false),
+                if (sorts) TkListRow(title: 'Join it to a customer or product', sub: 'What it is about, chosen by hand', icon: 'b-plus', chevron: false, onTap: _busy ? null : () => unawaited(_join())),
               ],
             )
           else if (c.line.isNotEmpty && !(c.state == 'answered' && c.answer != null) && _parts.length < 2)
@@ -610,6 +733,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             children: [TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording)],
           ),
       ],
+    ),
     );
   }
 }

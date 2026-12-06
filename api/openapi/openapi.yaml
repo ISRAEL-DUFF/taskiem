@@ -13207,7 +13207,7 @@ paths:
       tags:
       - Voice
       summary: Send a voice command
-      description: 'docs/spec/voice.md §20. A multipart form: `file` (the recording: M4A, WebM, Ogg or MP3, 60 seconds and 2 MB at most), `id` (a UUID the phone made for it), `said_at` (when it was said: one said offline is said when it was, within a week), `where` (the page it was said on) and `seconds`. Stored first and answered at once with its state, `received`; read after, in the background, in the order said. The same `id` again answers the command as it is now, storing nothing twice. 409 when voice is off for the business. Past the person''s day (300 commands or an hour of speech) or the business''s month (the plan''s `voice_minutes_monthly`), the recording is still kept and answered `unsorted`, with why ("Over this month''s voice: play it and fill it in"), and is not read: it is played and filled in by hand.'
+      description: 'docs/spec/voice.md §20. A multipart form: `file` (the recording: M4A, WebM, Ogg or MP3, 60 seconds and 2 MB at most), `id` (a UUID the phone made for it), `said_at` (when it was said: one said offline is said when it was, within a week), `where` (the page it was said on) and `seconds`. Stored first and answered at once with its state, `received`; read after, in the background, in the order said. The same `id` again answers the command as it is now, storing nothing twice; an `id` already another''s is 409 `id_taken`, nothing stored. `tenant_id`, when sent, is the business it was said in: not the session''s, 409 `other_business`, nothing stored (send it when that business is the current one again). The length is measured from the file itself (Ogg, M4A/MP4, WebM, MP3); `seconds` is only a hint, which never counts less. Refused for good, never to be sent again: 400 (longer than 60 seconds, code `too_long`; its length unreadable, code `length_unknown`), 413 (over 2 MB, code `too_large`), 415 (not sound, code `not_audio`); anything else is kept and sent again later. 409 when voice is off for the business. Past the person''s day (300 commands or an hour of speech) or the business''s month (the plan''s `voice_minutes_monthly`), counted in Lagos time, the recording is still kept and answered `unsorted`, with why ("Over this month''s voice: play it and fill it in"), and is not read: it is played and filled in by hand; 200 such a day for a business, then 429 `voice_limit`. A forwarded voice note (WhatsApp) is never recorded at once.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13235,9 +13235,14 @@ paths:
                   maxLength: 40
                 seconds:
                   type: integer
+                  description: The length as the recorder knew it; a hint only.
                 channel:
                   type: string
                   enum: [app, web]
+                tenant_id:
+                  type: string
+                  format: uuid
+                  description: The business it was said in; another than the session's is 409 other_business.
       responses:
         '202':
           description: Stored; read after
@@ -13245,6 +13250,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoiceCommand'
+        '400':
+          description: 'Refused for good: longer than 60 seconds (too_long), or its length could not be read (length_unknown)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Voice off; said in another business (other_business); the id is another''s (id_taken)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Refused for good, over 2 MB (too_large)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Refused for good, not sound (not_audio)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'Over the allowance, and the day''s 200 kept over it for the business are kept already (voice_limit): send it again tomorrow'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
     get:
@@ -13252,7 +13287,7 @@ paths:
       tags:
       - Voice
       summary: The voice list
-      description: 'Newest first: the person''s own commands, or everyone''s for those who may check the business''s records. `ids` (comma-separated) follows the ones just sent; `tab=to_sort` those waiting for someone (held, ready to pay, not sorted yet, waiting for a tap, said twice); `tab=notes` the notes (docs/spec/voice.md §25.2), `about=kind:id` the notes about one customer, product, supplier or staff member, `q` the ones whose words or names have it; `before` and `limit` page; `by` one person''s. With how many wait to be sorted.'
+      description: 'Newest first: the person''s own commands, or everyone''s for those who may check the business''s records. `ids` (comma-separated) follows the ones just sent, and also gives one the person may only hear (what made a record of a kind they may see, said alone in its recording) with can_sort and can_undo false; `tab=to_sort` those waiting for someone (held, ready to pay, not sorted yet, waiting for a tap, said twice); `tab=notes` the notes (docs/spec/voice.md §25.2), `about=kind:id` the notes about one customer, product, supplier or staff member, `q` the ones whose words or names have it; `before` and `limit` page; `by` one person''s. With how many wait to be sorted.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -13325,6 +13360,7 @@ paths:
                       $ref: '#/components/schemas/VoiceCommand'
                   to_sort:
                     type: integer
+                    description: How many wait that this person may sort.
                   to_sort_by:
                     type: object
                     description: How many wait, by what they wait for (held, ready_to_pay, unsorted, waiting, twice).
@@ -13332,6 +13368,7 @@ paths:
                       type: integer
                   sales_by_voice_today:
                     type: integer
+                    description: Sales recorded by voice today (in Lagos), not undone.
         default:
           $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}/recording:
@@ -13581,7 +13618,7 @@ paths:
       tags:
       - Voice
       summary: Said twice, looked at
-      description: 'The "said twice?" mark looked at: out of To sort.'
+      description: 'The "said twice?" mark looked at: out of To sort. Only by one who may sort it (can_sort), else 403.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13637,7 +13674,7 @@ paths:
       tags:
       - Voice
       summary: Answer Taskiem's question
-      description: 'Finishes what was said (docs/spec/voice.md §25.3): the answer is put in the place of what was missing (an amount, a customer) and the whole is read again; a Yes to a question that confirms is said for the person. A tap sends its value, typing its words, Answer by voice a recording as a multipart form (file). From Waiting for you or Waiting for a tap.'
+      description: 'Finishes what was said (docs/spec/voice.md §25.3): the answer is put in the place of what was missing (an amount, a customer) and the whole is read again; a Yes to a question that confirms is said for the person. A tap sends its value, typing its words, Answer by voice a recording as a multipart form (file, and seconds as a hint). From Waiting for you or Waiting for a tap, by one who may sort it; read as who said it, with their rights. An answer by voice is checked before it is heard, measured as a recording is (400, 413, 415 as for one), and its seconds count in the allowance: over the day or the month, 409 (type it instead); too many at once, 429 voice_limit.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13671,6 +13708,52 @@ paths:
                 file:
                   type: string
                   format: binary
+                seconds:
+                  type: integer
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/links:
+    post:
+      operationId: linkVoiceNote
+      tags:
+      - Voice
+      summary: Join a note to a customer or product
+      description: 'A note joined by hand to what it is about (docs/spec/voice.md §25.2), or with `remove` unjoined. Only a note, or something kept with nothing to do (a note once joined), by one who may sort it (can_sort, else 403). A customer''s id is their conversation''s (GET /v1/chat-refs?kind=customer, for one who handles orders) or theirs in the customer book (its id or key, for one who may see the book, invoice.manage); either joins the note by the key the book and the customer''s page use. A product''s id is its catalogue row''s, or a stock item''s (GET /v1/stock, for one who sees the tables). Six names at most a note (409).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, id]
+              properties:
+                kind:
+                  type: string
+                  enum: [customer, product]
+                id:
+                  type: string
+                  maxLength: 80
+                remove:
+                  type: boolean
       responses:
         '200':
           description: The command as it is now
@@ -13686,7 +13769,7 @@ paths:
       tags:
       - Voice
       summary: Make a note into something
-      description: 'A note made into a debt, a task or a reminder (docs/spec/voice.md §25.2): the words, put as that ("Ada owes 5,000 for rice"), are read as if said, as a command of their own that keeps the note it came from (from_note). The note stays. 409 for anything but a note or something kept with nothing to do.'
+      description: 'A note made into a debt, a task or a reminder (docs/spec/voice.md §25.2): the words, put as that ("Ada owes 5,000 for rice"), are read as if said, as a command of their own that keeps the note it came from (from_note), as who said the note, with their rights (409 when they are no longer in the business). The note stays. 409 for anything but a note or something kept with nothing to do.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13885,7 +13968,7 @@ paths:
       tags:
       - Voice
       summary: Voice settings
-      description: 'On or off (on by default), how long recordings are kept, and the big figure over which a voice record waits for a tap.'
+      description: 'On or off (on by default), how long recordings are kept, and the big figure over which a voice record waits for a tap; whether voice can be heard here (available), whether this person may change the languages heard (can_languages), and the month''s figures for one who manages the team.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -13904,7 +13987,7 @@ paths:
       tags:
       - Voice
       summary: Change the voice settings
-      description: 'Someone who manages the team: on or off; recordings kept 30, 90 or 365 days (those still kept follow); the big figure in kobo, or null to learn it (ten times the usual sale once there are 30, else ₦100,000).'
+      description: 'Someone who manages the team: on or off; recordings kept 30, 90 or 365 days (those still kept follow); the big figure in kobo, or null to learn it (ten times the usual sale once there are 30, else ₦100,000). A field left out stays as it is.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13917,7 +14000,7 @@ paths:
         content:
           application/json:
               schema:
-                $ref: '#/components/schemas/VoiceSettings'
+                $ref: '#/components/schemas/VoiceSettingsChange'
       responses:
         '200':
           description: The settings
@@ -57724,11 +57807,14 @@ components:
           format: date-time
         state:
           type: string
-          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send, note]
-          description: 'note: kept as a note (docs/spec/voice.md §25.2); nothing: kept, nothing to do.'
+          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send, note, sending]
+          description: 'note: kept as a note (docs/spec/voice.md §25.2); nothing: kept, nothing to do; sending: a held one being sent (held again if the sending fails).'
         words:
           type: string
           description: What was heard (or put right by hand); empty until heard.
+        all_words:
+          type: string
+          description: 'One of several things said in one recording (parts > 1): the whole recording''s words, as heard.'
         line:
           type: string
           description: What it came to, in words.
@@ -57871,9 +57957,18 @@ components:
           type: integer
           format: int64
           readOnly: true
+        available:
+          type: boolean
+          readOnly: true
+          description: Voice can be heard here (a speech service is set up). The microphone shows when on and available.
+        can_languages:
+          type: boolean
+          readOnly: true
+          description: This person may change the languages heard (secret.manage, as /v1/languages).
         month:
           type: object
           readOnly: true
+          description: The month's voice (in Lagos time, the seconds the allowance counts), only for one who manages the team.
           properties:
             seconds:
               type: integer
@@ -57884,6 +57979,24 @@ components:
             limit_minutes:
               type: integer
               description: The plan's voice minutes a month (voice_minutes_monthly); 0 is no limit. Over it, recordings are kept in Not sorted yet to fill in by hand.
+    VoiceSettingsChange:
+      type: object
+      description: Voice settings to change; a field left out stays as it is.
+      properties:
+        'on':
+          type: boolean
+        keep_days:
+          type: integer
+          enum: [30, 90, 365]
+        at_once:
+          type: boolean
+        big_figure_kobo:
+          type: [integer, 'null']
+          format: int64
+        remind_evening:
+          type: boolean
+        bring_back:
+          type: boolean
     TaskiemMessage:
       type: object
       additionalProperties: false

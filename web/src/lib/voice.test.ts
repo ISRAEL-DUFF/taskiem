@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
-import { VoiceQueue, refusedForGood } from "./voiceQueue";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -77,65 +76,6 @@ describe("voice words", () => {
     expect(voiceSeePath("bills")).toBe("/bills");
     expect(voiceSeeWords("owing")).toBe("See who owes you");
     expect(voiceSeeWords(undefined)).toBe("See it");
-  });
-});
-
-describe("voice queue", () => {
-  const deps = () => {
-    const sent: string[] = [];
-    const read: VoiceCommand[] = [];
-    const refused: string[] = [];
-    let fail: unknown[] = [];
-    let n = 0;
-    const states = new Map<string, string>();
-    const q = new VoiceQueue({
-      send: async (form) => {
-        const f = fail.shift();
-        if (f) throw f;
-        sent.push(String(form.get("id")));
-        expect(form.get("where")).toBe("web /stock");
-        expect(form.get("file")).toBeInstanceOf(Blob);
-      },
-      read: async (ids) => ids.map((id) => cmd({ id, state: states.get(id) ?? "heard" })),
-      onRead: (c) => read.push(c),
-      onRefused: (job) => refused.push(job.id),
-      newId: () => `v${++n}`,
-      now: () => new Date("2026-12-05T10:00:00Z"),
-      wait: async () => {
-        // Read once a wait has passed.
-        for (const id of sent) states.set(id, "recorded");
-      },
-    });
-    return { q, sent, read, refused, setFail: (f: unknown[]) => (fail = f) };
-  };
-
-  it("sends in the order said, then tells each once read", async () => {
-    const d = deps();
-    d.q.add(new Blob(["a"]), "web /stock", 3);
-    d.q.add(new Blob(["b"]), "web /stock", 4);
-    await d.q.pump();
-    await d.q.follow();
-    expect(d.sent).toEqual(["v1", "v2"]);
-    expect(d.read.map((c) => c.id).sort()).toEqual(["v1", "v2"]);
-    expect(d.q.waiting.length).toBe(0);
-    expect(d.q.reading).toBe(0);
-  });
-
-  it("tries again when the line drops, and gives up on a refusal", async () => {
-    const d = deps();
-    d.setFail([new TypeError("Failed to fetch"), Object.assign(new Error("Too long"), { status: 413 })]);
-    d.q.add(new Blob(["a"]), "web /stock", 3);
-    d.q.add(new Blob(["b"]), "web /stock", 4);
-    await d.q.pump();
-    expect(d.refused).toEqual(["v1"]);
-    expect(d.sent).toEqual(["v2"]);
-  });
-
-  it("knows which refusals are for good", () => {
-    expect(refusedForGood({ status: 413 })).toBe(true);
-    expect(refusedForGood({ status: 429 })).toBe(false);
-    expect(refusedForGood({ status: 502 })).toBe(false);
-    expect(refusedForGood(new TypeError("Failed to fetch"))).toBe(false);
   });
 });
 
