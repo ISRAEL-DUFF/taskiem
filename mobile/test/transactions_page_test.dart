@@ -110,7 +110,7 @@ void main() {
     expect(signedNaira(-120000), '−₦1,200');
     expect(signedNaira(0), '₦0');
     expect(txSub(e1, _now), 'Today 09:00 · Paystack (main) · P-1 · invoice INV-0104');
-    expect(txSub(e2, _now), 'Today 08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
+    expect(txSub(e2, _now), 'Today 08:00 · Cash · Unmatched', reason: 'its words are its title; the kind and the account the same');
     expect(txSub(e3, _now), 'Yesterday 16:00 · Expense · Cash · x');
     // Taskiem's own references never show; a payments account's do.
     for (final r in ['entered:87a17496', 'sale:k', 'posting:p', 'chat:n', 'tnt:x', 'purchase:y', 'thing-sale:z', 'withdraw:w']) {
