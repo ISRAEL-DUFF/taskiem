@@ -106,7 +106,7 @@ Future<PickedSheet?> takeSheet(BuildContext context) async {
     final go = await askSure(
       context,
       title: 'A sheet from WhatsApp',
-      body: android ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem: it opens here, ready to check. Or choose it in Files: WhatsApp keeps the sheets it gets under WhatsApp Documents.' : 'In WhatsApp, open the sheet, tap Share and Save to Files, then choose it in Files. A sheet sent to the school’s WhatsApp number is in its chat here: hold it and tap Upload as a results sheet.',
+      body: android ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem. Or find it in Files, under WhatsApp Documents.' : 'In WhatsApp, open the sheet, tap Share and Save to Files, then choose it in Files. One sent to the school’s number: hold it in its chat.',
       ok: 'Choose from Files',
     );
     if (!go || !context.mounted) return null;
@@ -219,7 +219,11 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
     return TkPageScreen(
       title: what,
       backLabel: 'Back to ${str(widget.c['class'])}',
-      description: 'Taskiem reads every cell before anything is saved. Rows are matched by admission number, never by name; a blank cell is absent (ABS), never zero; a total or grade column is ignored, as Taskiem works them out.',
+      description: 'Taskiem reads every cell before anything is saved.',
+      learnMore: const TkLearnMore(title: 'How a sheet is read', paragraphs: [
+        'Taskiem reads every cell before anything is saved.',
+        'Rows are matched by admission number, never by name; a blank cell is absent (ABS), never zero; a total or grade column is ignored, as Taskiem works them out.',
+      ]),
       foot: problems != null || _error != null
           ? TkCta(label: 'Choose another file', icon: 'b-upload', onTap: _again)
           : p != null
@@ -246,7 +250,7 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
         title: 'To fix',
         children: [
           for (final x in problems) TkListRow(title: problemWhere(x).isEmpty ? 'The sheet' : problemWhere(x), sub: str(x['why']), subColor: t.danger, icon: 'b-alert', subLines: 3),
-          if (_total > problems.length) TkListRow(title: 'And ${_total - problems.length} more', sub: 'The same kind of thing: fix those above and look again', icon: 'b-alert'),
+          if (_total > problems.length) TkListRow(title: 'And ${_total - problems.length} more', sub: 'Fix those above, then look again', icon: 'b-alert'),
         ],
       ),
       if (adds.isNotEmpty && _auth.resultsManage)
@@ -273,13 +277,13 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
         title: 'What saving changes',
         children: [
           for (final ch in changes) TkListRow(title: str(ch['subject']), sub: changeLine(ch).split(': ').last, icon: ch['new'] == true ? 'b-plus' : 'b-note'),
-          for (final a in absent) TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: a blank score, marked ABS, not zero', icon: 'b-clock', amount: '${kobo(a['students'])}'),
+          for (final a in absent) TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: blank, marked ABS', icon: 'b-clock', amount: '${kobo(a['students'])}'),
           if (extras.isNotEmpty) TkListRow(title: 'Also brings in', sub: namesLine(extras), icon: 'b-plus'),
         ],
       ),
       if (read.isNotEmpty || ignored.isNotEmpty)
         TkSection(
-          title: 'How the headings were read',
+          title: 'Headings read',
           children: [
             for (final r in read) TkListRow(title: str(r['heading']), sub: str(r['as']), icon: 'b-check'),
             for (final i in ignored) TkListRow(title: i, sub: 'Ignored: Taskiem works it out', icon: 'b-x-ring'),
@@ -449,8 +453,8 @@ class _SharedSheetPageState extends State<SharedSheetPage> {
         if (c != null && !locked && _sheet == null && pickable(c) == 0)
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
-            title: 'You aren’t named to upload a sheet for ${str(c['class'])}',
-            sub: 'A subject’s teacher uploads its sheet; a class sheet, whoever sets results up.',
+            title: 'Not yours to upload',
+            sub: 'Its teacher uploads it, or whoever sets results up.',
             color: look.orange,
           ),
       ],

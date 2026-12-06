@@ -116,7 +116,7 @@ class _CashSheetState extends State<CashSheet> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('AMOUNT', style: tkText(size: 12, weight: 700, letterSpacing: 0.6, color: t.muted))),
+                  Expanded(child: Text('Amount', style: tkText(size: 13, weight: 600, color: t.muted))),
                   // As drawn: the day as a small pill; Yesterday for money
                   // counted late.
                   Semantics(
@@ -155,7 +155,7 @@ class _CashSheetState extends State<CashSheet> {
         ),
         TkFormGroup(
           children: [
-            TkKitField(label: 'How it was paid', field: false, child: SchoolPills<String>(label: 'How it was paid', choices: deskWays, on: _how, onPick: (v) => setState(() => _how = v))),
+            TkKitField(label: 'Paid by', field: false, child: SchoolPills<String>(label: 'Paid by', choices: deskWays, on: _how, onPick: (v) => setState(() => _how = v))),
             TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 300, size: 15, height: 46)),
           ],
         ),
@@ -163,7 +163,7 @@ class _CashSheetState extends State<CashSheet> {
           TkCallout(
             leading: TkSquare('b-person', color: look.orange),
             title: 'A second person approves this',
-            sub: 'Cash at or above ${naira(_threshold!)} waits for an owner; then it counts and the receipt goes out.',
+            sub: 'From ${naira(_threshold!)}, cash waits for an owner.',
             color: look.orange,
           ),
         if (_error != null) TkErrorBox(_error!),
@@ -356,7 +356,7 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
                   : 'Approved, the discount is on the student’s invoice.',
               color: look.orange,
             ),
-            if (_declining) TkFormGroup(children: [TkKitField(label: 'Why decline (the person who asked is told)', child: TkTextBox(controller: _reason, max: 300, size: 15, height: 46))]),
+            if (_declining) TkFormGroup(children: [TkKitField(label: 'Why decline', hint: 'The person who asked is told.', child: TkTextBox(controller: _reason, max: 300, size: 15, height: 46))]),
             if (_error != null) TkErrorBox(_error!),
           ],
         ),

@@ -146,7 +146,7 @@ class _TermsPageState extends State<TermsPage> {
                 TkListRow(title: 'Promoted', sub: dayWords(str(x['promoted_at'])), icon: 'b-up', square: look.blue)
               else
                 TkListRow(
-                  title: 'Promotion at the end of ${str(x['label'])}',
+                  title: 'Promote after ${str(x['label'])}',
                   icon: 'b-up',
                   square: look.blue,
                   onTap: () => pushSchool<void>(context, PromotionPage(auth: _auth, session: x)).then((_) => _load()),
@@ -255,13 +255,13 @@ class _TermPage extends StatelessWidget {
             if (current && auth.schoolManage)
               TkListRow(
                 title: 'Invoice the term',
-                sub: 'One invoice a student, from their class’s fees',
+                sub: 'One a student, by class fees',
                 icon: 'b-receipt',
                 square: look.lime,
                 onTap: () => showTkSheet<bool>(context, (_) => InvoiceTermSheet(auth: auth, term: term, termName: name)),
               ),
             if (str(term['state']) != 'planned')
-              TkListRow(title: 'Invoices', sub: 'Who has been billed, and what is still due', icon: 'b-receipt', square: look.teal, onTap: () => pushSchool<void>(context, TermInvoicesPage(auth: auth, term: term))),
+              TkListRow(title: 'Invoices', sub: 'Who is billed, what is due', icon: 'b-receipt', square: look.teal, onTap: () => pushSchool<void>(context, TermInvoicesPage(auth: auth, term: term))),
           ],
         ),
         // Results (docs/spec/school-results.md, R8): the term that ends the
@@ -691,7 +691,7 @@ class _ClassFeesSheetState extends State<ClassFeesSheet> {
                     square: look.violet,
                     onTap: _busy ? null : () => _put(() => widget.auth.transport.send('POST', '$_base/${Uri.encodeComponent(_class)}/copy', body: const {}), 'Copied'),
                   ),
-                if (_classes.length > 1) TkListRow(title: 'Copy from another class', icon: 'b-copy', square: look.violet, onTap: _busy ? null : _copyClass),
+                if (_classes.length > 1) TkListRow(title: 'Copy a class', icon: 'b-copy', square: look.violet, onTap: _busy ? null : _copyClass),
               ],
             ),
         ],
@@ -1048,9 +1048,13 @@ class _ImportStudentsPageState extends State<ImportStudentsPage> {
             ),
           ),
         ),
-        Text(
-          'Name, admission number, class, guardian’s name and phone; email, relationship and date of birth if you have them. A student with two guardians is two lines. A file with any bad line adds nothing.',
-          style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
+        Text('Name, admission number, class, guardian’s name and phone.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+        const TkLearnMoreLink(
+          TkLearnMore(title: 'What the file holds', paragraphs: [
+            'Name, admission number, class, guardian’s name and phone; email, relationship and date of birth if you have them.',
+            'A student with two guardians is two lines. A file with any bad line adds nothing.',
+          ]),
+          label: 'What the file holds',
         ),
         if (_error != null) TkErrorBox(_error!),
         if (problems.isNotEmpty)
@@ -1064,7 +1068,7 @@ class _ImportStudentsPageState extends State<ImportStudentsPage> {
         if (p != null) ...[
           if (maps(p['families']).isNotEmpty)
             TkSection(
-              title: 'Families, by guardians’ phones',
+              title: 'Families by phone',
               children: [
                 for (final f in maps(p['families']).take(20))
                   TkListRow(
@@ -1202,13 +1206,13 @@ class _AccountNumbersPageState extends State<AccountNumbersPage> {
           ),
           if (maps(p['cannot']).isNotEmpty)
             TkSection(
-              title: 'Cannot be issued yet',
+              title: 'Not issued yet',
               children: [for (final c in maps(p['cannot']).take(30)) TkListRow(title: str(c['admission_number']), sub: str(c['reason']), onTap: () => pushSchool<void>(context, StudentPage(auth: widget.auth, id: str(c['student_id']))))],
             ),
           if (str(issuer?['requirement']).isNotEmpty) Text(str(issuer?['requirement']), style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
           if (str(issuer?['fee']).isNotEmpty) Text('The rail charges per payment, not per account: ${str(issuer?['fee'])}.', style: tkText(size: 13, color: t.muted)),
           if (widget.auth.schoolManage && kobo(p['to_issue']) > 0 && !running)
-            TkCta(label: _busy ? 'Issuing…' : 'Issue ${kobo(p['to_issue'])} account numbers', onTap: _busy ? null : _issue),
+            TkCta(label: _busy ? 'Issuing…' : 'Issue ${kobo(p['to_issue'])} numbers', onTap: _busy ? null : _issue),
         ],
       ],
     );
@@ -1414,18 +1418,18 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
             inset: 56,
             children: [
               TkListRow(
-                title: 'Cash at or above',
+                title: 'Cash from',
                 icon: 'b-cash',
                 square: look.orange,
                 trailing: QuietValue(cash == null ? 'Never needed' : naira(kobo(cash) * 100)),
-                onTap: owner ? () => _number('Cash at or above', 'Cash posted at or above this amount waits for a second person. Empty: never.', 'cash_threshold_naira', clearable: true) : null,
+                onTap: owner ? () => _number('Cash from', 'Cash posted at or above this amount waits for a second person. Empty: never.', 'cash_threshold_naira', clearable: true) : null,
               ),
               TkListRow(
-                title: 'Discounts at or above',
+                title: 'Discounts from',
                 icon: 'b-hand',
                 square: look.orange,
                 trailing: QuietValue(naira(kobo(s['discount_threshold_naira']) * 100)),
-                onTap: owner ? () => _number('Discounts at or above', 'A discount at or above this amount waits for a second person.', 'discount_threshold_naira') : null,
+                onTap: owner ? () => _number('Discounts from', 'A discount at or above this amount waits for a second person.', 'discount_threshold_naira') : null,
               ),
             ],
           ),
@@ -1442,7 +1446,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
               ),
               TkListRow(
                 title: 'Siblings share credit',
-                sub: 'What one pays over goes to a brother’s or sister’s fees',
+                sub: 'Overpaid goes to a sibling',
                 icon: 'b-family',
                 square: look.blue,
                 trailing: TkSwitch(
@@ -1564,7 +1568,7 @@ class _WordingSheetState extends State<_WordingSheet> {
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'What families are sent', hint: 'Its {placeholders} are filled in for each family.', child: TkTextBox(controller: _c, lines: 6, max: 1000, size: 15))]),
+      TkFormGroup(children: [TkKitField(label: 'Message to families', hint: 'Its {placeholders} are filled in for each family.', child: TkTextBox(controller: _c, lines: 6, max: 1000, size: 15))]),
     ],
   );
 }

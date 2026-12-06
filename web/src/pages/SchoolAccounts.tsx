@@ -90,8 +90,8 @@ function PlanView({ plan, busy, onConfirm }: { plan: AccountPlan; busy: boolean;
       {plan.running && <div className="notice">A batch is still issuing account numbers: wait for it to finish before starting another.</div>}
       {plan.cannot.length > 0 && (
         <>
-          <h3>Cannot be issued yet</h3>
-          <Items label="Cannot be issued yet">
+          <h3>Not issued yet</h3>
+          <Items label="Not issued yet">
             {plan.cannot.map((c) => (
               <Item key={c.student_id} to={`/schools/students/${c.student_id}`} icon="schools" tone="warn" title={c.admission_number} sub={c.reason} />
             ))}

@@ -301,7 +301,7 @@ export function SchoolStudentNew() {
               ))}
             </select>
           </Field>
-          <Field label="Date of birth (optional)">
+          <Field label="Birth date (optional)">
             <input type="date" value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
           </Field>
           <fieldset className="sf-choices">
@@ -897,7 +897,7 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
           <span className="hint">Promoted {fmtTime(session.promoted_at)}.</span>
         ) : (
           <Link className="button" to={`/schools/sessions/${session.id}/promotion`}>
-            Promotion at the end of {session.label}
+            Promote after {session.label}
           </Link>
         )}
       </p>
@@ -970,7 +970,7 @@ export function SchoolPromotionPage() {
   return (
     <>
       <PageHeader
-        title={p ? `Promotion at the end of ${p.session}` : "Promotion"}
+        title={p ? `Promote after ${p.session}` : "Promotion"}
         description="Every active student moves up one class in one step; a student in the last class graduates. Choose the exceptions first: a student who repeats, leaves, or graduates early. A session is promoted once."
         actions={<Link to="/schools/classes">Classes and terms</Link>}
       />

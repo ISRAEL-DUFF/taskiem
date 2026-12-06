@@ -265,7 +265,7 @@ String noticeLine(Map<String, dynamic> n, String Function(int) naira) {
 List<({String icon, String title, String sub, int n})> familiesPlan(Map<String, dynamic>? p, int cards) => [
   (icon: 'b-receipt', title: 'Report cards', sub: 'One each, in the school’s name', n: cards),
   if (p != null) (icon: 'b-send', title: 'Families told', sub: 'On WhatsApp, Telegram or by text', n: kobo(p['get'])),
-  if (p != null && p['withhold'] == true) (icon: 'b-lock', title: 'Held for fees', sub: 'Told to see the bursar; sent once cleared', n: kobo(p['held'])),
+  if (p != null && p['withhold'] == true) (icon: 'b-lock', title: 'Held for fees', sub: 'Sent once fees are cleared', n: kobo(p['held'])),
   if (p != null && kobo(p['nobody']) > 0)
     (icon: 'b-alert', title: 'Can’t be reached', sub: strs(p['nobody_names']).isEmpty ? 'No guardian’s phone on file' : namesLine(strs(p['nobody_names'])), n: kobo(p['nobody'])),
 ];

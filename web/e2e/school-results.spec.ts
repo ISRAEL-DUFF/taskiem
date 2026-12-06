@@ -41,7 +41,7 @@ test("a school sets up how it scores, its subjects, and who teaches a class", as
   await page.getByRole("button", { name: "Save set-up" }).click();
   await expect(page.getByRole("alert")).toHaveText("The assessments add up to 90: they must add up to 100.");
   await page.getByLabel("Exam most marks").fill("70");
-  await page.getByLabel("What teachers rate, 1 to 5").fill("Punctuality\nNeatness");
+  await page.getByLabel("What teachers rate").fill("Punctuality\nNeatness");
   await page.getByRole("button", { name: "Save set-up" }).click();
   await expect(page.getByTestId("roles-added")).toContainText("Exam officer, Head teacher and Teacher are now roles");
 
@@ -240,7 +240,7 @@ test("a class's comments, attendance and ratings are typed in Taskiem", async ({
   await page.goto(classURL);
   await expect(page.getByTestId("records-line")).toHaveText("Days present: 0 of 2 · comments: 0 of 2 · ratings: 0 of 2");
   await page.getByRole("link", { name: "Fill in for the class" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Comments, attendance and ratings" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Attendance, comments, ratings" })).toBeVisible();
   await expect(page.getByTestId("record-row")).toHaveCount(2);
   await expect(page.getByTestId("record-row").nth(0)).toContainText("Ada Obi");
 
@@ -435,7 +435,7 @@ test("a class's results are checked, approved, published and corrected by a seco
 
   // Published: the owner asks for a correction; the head approves it.
   await page.goto(classURL);
-  await page.getByRole("button", { name: "Ask for a correction" }).click();
+  await page.getByRole("button", { name: "Ask to correct" }).click();
   const ask = page.getByRole("dialog");
   await ask.getByLabel("Student").selectOption({ label: "Bayo Ade" });
   await ask.getByLabel("Exam (70)").fill("35");

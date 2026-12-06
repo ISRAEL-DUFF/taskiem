@@ -88,7 +88,7 @@ async function postPayment(page: Page, student: string, amount: string, how = "C
   const form = page.getByRole("form", { name: "Post a payment" });
   await form.getByLabel("Student (admission number)").fill(student);
   await form.getByLabel("Amount (₦)").fill(amount);
-  await form.getByLabel("How it was paid").selectOption({ label: how });
+  await form.getByLabel("Paid by").selectOption({ label: how });
   await form.getByRole("button", { name: "Post the payment" }).click();
   await expect(page.getByTestId("posted")).toBeVisible();
   return page.getByTestId("posted");

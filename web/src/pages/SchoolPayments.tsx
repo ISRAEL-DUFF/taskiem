@@ -176,7 +176,7 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
           <Field label="Amount (₦)">
             <input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="25,000" />
           </Field>
-          <Field label="How it was paid">
+          <Field label="Paid by">
             <select value={f.how} onChange={(e) => setF({ ...f, how: e.target.value as PaymentForm["how"] })}>
               {HOWS.map((h) => (
                 <option key={h.value} value={h.value}>

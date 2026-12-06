@@ -257,7 +257,7 @@ class _SchoolTabState extends State<SchoolTab> {
         inset: 56,
         children: [
           if (last == null)
-            TkListRow(title: 'No end of day yet', sub: 'Taskiem closes each day after midnight', icon: 'b-clock', square: const Color(0xFF8E8E93), onTap: () => _go(CloseDayPage(auth: _auth))),
+            TkListRow(title: 'Day not closed', sub: 'Taskiem closes each day after midnight', icon: 'b-clock', square: const Color(0xFF8E8E93), onTap: () => _go(CloseDayPage(auth: _auth))),
           if (last != null)
             TkListRow(
               title: last['reconciles'] == true ? '${dayWords(str(last['day']))} reconciles' : '${dayWords(str(last['day']))}: ${kobo(last['problems'])} ${kobo(last['problems']) == 1 ? 'problem' : 'problems'}',
