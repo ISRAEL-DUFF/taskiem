@@ -8,17 +8,18 @@ Builds on: [invoices and the money log](invoices-and-money-log.md) (§8 matching
 
 ## 1. Summary
 
-- **Say what it was.** Any money in that is not counted towards an invoice, an order or a sale can be marked **Not for an invoice**, with one of seven reasons:
+- **Say what it was.** Any money in that is not counted towards an invoice, an order or a sale can be marked **Not for an invoice**, with one of five reasons, or **Other**, in its own words (settled with the founder, 6 December 2026):
 
   | Reason | Meaning, as the person reads it |
   | --- | --- |
   | **Owner's money** | The owner or a partner put their own money in |
   | **A loan** | Money borrowed, to be paid back |
-  | **Money back from a supplier** | A refund or change from someone we paid |
   | **From our own account** | Moved from another of our accounts |
   | **A sale with no invoice** | A customer paid for something we did not invoice |
-  | **Other income** | A grant, a gift, interest, commission: anything else that is ours (a note says what) |
   | **Not ours: to send back** | Sent to us by mistake |
+  | **Other** | Anything else, typed by the person ("Money back from a supplier", "Grant from LSETF", "POS settlement"); counted as other income |
+
+  The five are the reasons that change the books or the leaks; everything else is **Other**, in the business's own words. Words a business has typed are offered again as quick choices the next time, its most used first, so nobody types "POS settlement" every week.
 
   It can be said from **To match**, from the transaction's own page (web and app), from a leak, and in the chat. It can be said for the whole payment or for what is left after part of it paid an invoice. It leaves To match, is never a leak, shows its reason on Money, in Transactions, in reports and in the accounting journal, and can always be undone.
 - **Recognised on their own.** Taskiem marks a payment itself only when it is certain: money from the owner's own Taskiem wallet on You, money from an account the business saved as its own, the other half of a transfer the business made between its own accounts, and money from a payer the business said to "always treat this way". Never when the money could be owed. Each says why, and has **Undo**.
@@ -46,7 +47,7 @@ Phases (§9): the server first, then the web and the app, then the chat, then re
 
 ### 3.1 Saying what it was
 
-On any money in with something left to count (not reversed, not a customer's credit), a person who may match money chooses **Not for an invoice…** and picks a reason (§1). They may add a note (up to 120 characters, "Grant from LSETF", "Loan from Mama Bisi"), and, when part of the payment already paid something or they want to split it, an amount: what is left by default.
+On any money in with something left to count (not reversed, not a customer's credit), a person who may match money chooses **Not for an invoice…** and picks a reason (§1), or **Other** and types what it was (up to 60 characters), or picks one of the business's own words typed before. They may add a note to any reason (up to 120 characters, "Loan from Mama Bisi"), and, when part of the payment already paid something or they want to split it, an amount: what is left by default.
 
 What follows, at once:
 
@@ -74,10 +75,9 @@ Each reason has an account in the journal export and, later, in the books templa
 | --- | --- |
 | Owner's money | `Owner's money put in` |
 | A loan | `Loans received` |
-| Money back from a supplier | `Refunds received` |
 | From our own account | `Transfers between own accounts` (the payout that sent it, when known, is debited to the same account instead of `Payouts`, so the two cancel) |
 | A sale with no invoice | `Sales` |
-| Other income | `Other income` |
+| Other (the person's words) | `Other income`, the words kept on the line's description |
 | Not ours: to send back | `Money to send back` (debited again when it is sent back) |
 | Not explained yet | `Money in to identify`, as today |
 
@@ -91,7 +91,7 @@ None. The billing snapshot counts the Taskiem rail's credits for metering, and n
 
 - **On the match question.** A payment asked about in chat ("Is this for INV-0104?") gets a third button, **Not for an invoice**, which offers the reasons as a list; the answer is recorded and repeated back ("Marked as the owner's money. Undo on the transaction's page.").
 - **Money with nothing to suggest** is not asked about one by one. The morning summary says how much came in that is not explained yet ("2 payments, ₦85,000, not explained yet") with a link to To match.
-- **Typing it.** `cash in 50,000 loan from Ade`, `cash in 200k my money`: cash in with a reason, when its words name one (loan, my money / owner's money / I put in, refund, from our account, sale, grant / gift / interest / other income). Without such words, cash in is recorded as today. A reply to a money-in message ("₦50,000 came in from O•••"): `that was my money`, `loan`, `not for an invoice` works the same, with **yes** to confirm.
+- **Typing it.** `cash in 50,000 loan from Ade`, `cash in 200k my money`: cash in with a reason, when its words name one (loan, my money / owner's money / I put in, from our account, sale, sent by mistake); any other words after "cash in 50,000 for …" are **Other** with those words. Without such words, cash in is recorded as today. A reply to a money-in message ("₦50,000 came in from O•••"): `that was my money`, `loan`, `not for an invoice` works the same, with **yes** to confirm.
 
 ## 4. Recognised on their own
 
@@ -121,7 +121,7 @@ Another business owned by the same owner is a different business: its money is s
 
 ### 4.4 Suggested, never automatic
 
-- **Money back from a supplier**: money from an account the business has paid (Accounts paid), or naming one of its payouts' references.
+- **Other, with words typed before**: money from a payer whose last money the business explained as Other offers the same words ("Money back from a supplier?"), never marks it alone unless an owner ticked **Always**.
 - **A sale with no invoice**: where the business keeps stock, the money is offered to a recorded sale of the same amount that day, as the stock plan already matches transfers to sales; with no such sale, nothing is suggested.
 - Anything from another business of the same owner (§4.2).
 
@@ -172,7 +172,8 @@ Unchanged: overdue, duplicate, overpaid, paid after voided, fees, riders, stock.
 
 ### 7.1 Tables (one migration)
 
-- **`money_entry_reasons`**: the explanations, append-only as matches are. `id`, `tenant_id`, `entry_id` (money_entries), `reason` (`owner_money`, `loan`, `supplier_refund`, `own_transfer`, `sale`, `other_income`, `not_ours`), `amount_kobo` (> 0), `note` (≤ 120), `how` (`person`, `recognised`, `rule`), `rule_id`, `by`, `undoes` (the row it undoes), `sent_back_by` (for `not_ours`: the payout or a person's word), `mirrored_at`, `created_at`. A trigger refuses any change but `mirrored_at`, as `taskiem_invoice_payment_kept` does. Row-level security as every tenant table.
+- **`money_entry_reasons`**: the explanations, append-only as matches are. `id`, `tenant_id`, `entry_id` (money_entries), `reason` (`owner_money`, `loan`, `own_transfer`, `sale`, `not_ours`, `other`), `words` (for `other`: the person's words, ≤ 60, required; empty otherwise), `amount_kobo` (> 0), `note` (≤ 120), `how` (`person`, `recognised`, `rule`), `rule_id`, `by`, `undoes` (the row it undoes), `sent_back_by` (for `not_ours`: the payout or a person's word), `mirrored_at`, `created_at`. A trigger refuses any change but `mirrored_at`, as `taskiem_invoice_payment_kept` does. Row-level security as every tenant table.
+- **`money_in_words`**: a business's own words for Other, for its quick choices: `tenant_id`, `words` (folded, unique per business), `uses`, `last_used_at`. Kept from the explanations; a word can be hidden from the quick choices in Money settings.
 - **`money_in_rules`**: `id`, `tenant_id`, `reason`, `note`, `by_account` (the payer account's pseudonym) or `by_name` (the name's), `created_by`, `created_at`, `stopped_at`, `stopped_by`.
 - **Own accounts**: a flag `ours` on saved bank account objects of the business, plus the withdrawal account; both read through one function returning the business's own account pseudonyms.
 - **Counting**: `taskiem_money_entry_left` (and the check under the payment's lock) subtracts reasons not undone as it subtracts matches, so To match, leaks and splits follow without more changes.
@@ -185,8 +186,8 @@ Taskiem is not in production: no data to carry over beyond staging, and §11 Q6 
 
 All under `invoice.manage` unless said, `invoice.read` to read:
 
-- `GET /v1/money/reasons`: the reasons with their words and journal accounts (for the pages and the app).
-- `POST /v1/money/entries/{id}/explain` `{"reason": "loan", "amount_kobo": 4000000, "note": "From Mama Bisi", "always": false}`: answers the movement with what is left; `always` needs an owner. Refusals: `nothing_left`, `reversed`, `customer_credit`, `not_money_in`, `too_much`.
+- `GET /v1/money/reasons`: the five reasons with their words and journal accounts, and the business's own words for Other, most used first (for the pages and the app).
+- `POST /v1/money/entries/{id}/explain` `{"reason": "loan", "amount_kobo": 4000000, "note": "From Mama Bisi", "always": false}` or `{"reason": "other", "words": "Money back from a supplier"}`: answers the movement with what is left; `always` needs an owner. Refusals: `nothing_left`, `reversed`, `customer_credit`, `not_money_in`, `too_much`.
 - `POST /v1/money/explanations/{id}/undo`; `POST /v1/money/explanations/{id}/sent-back` `{"payout": "…"}` or `{"note": "…"}`.
 - `POST /v1/money/entries/{id}/match` and `/v1/money/suggestions/{id}/confirm` take, beside `parts`, `{"rest": {"reason": "owner_money", "note": "…"}}`.
 - `GET /v1/money/unmatched`: each payment gains `could_be_owed` (and why), `recognised` (a suggestion of a reason, when §4.4 has one); a new list `to_send_back`.
@@ -203,7 +204,7 @@ Built with the `mobile-screen` skill in the app, and the web's existing componen
 ### 8.1 To match (web and app)
 
 - Two headings in place of **No invoice suggested**: **Could be owed** (money the §5.1 test catches, with why) and **Not explained yet**.
-- Each payment's actions: **Match**, **Split…**, and **Not for an invoice…**. The sheet lists the seven reasons, each with its line of meaning, an optional note, the amount (what is left, editable), and **Always treat money from this payer as this** for owners. A recognised suggestion shows at the top ("Looks like your own money") with **Yes** and **No**.
+- Each payment's actions: **Match**, **Split…**, and **Not for an invoice…**. The sheet lists the five reasons, each with its line of meaning, then the business's own words as quick choices and **Other…** to type new ones, an optional note, the amount (what is left, editable), and **Always treat money from this payer as this** for owners. A recognised suggestion shows at the top ("Looks like your own money") with **Yes** and **No**.
 - **To send back** below, with **Sent back**.
 
 ### 8.2 The transaction's page
@@ -214,7 +215,7 @@ Built with the `mobile-screen` skill in the app, and the web's existing componen
 
 ### 8.3 Money in by kind (Money > Overview, and the app's Money)
 
-For the period: **Invoices and orders**, **Sales** (POS, cash takings, sales with no invoice), **Owner's money**, **Loans**, **Money back from suppliers**, **From our own accounts**, **Other income**, **To send back**, **Not explained yet** (a link to To match). Each opens Transactions filtered to it. **Money in** stays the total of what moved, equal to Transactions' for the period; under it, **Income** is money in less owner's money, loans, own transfers and money to send back (§11, Q8).
+For the period: **Invoices and orders**, **Sales** (POS, cash takings, sales with no invoice), **Owner's money**, **Loans**, **From our own accounts**, **Other** (by the business's own words, its most used shown by name), **To send back**, **Not explained yet** (a link to To match). Each opens Transactions filtered to it. **Money in** stays the total of what moved, equal to Transactions' for the period; under it, **Income** is money in less owner's money, loans, own transfers and money to send back (§11, Q8).
 
 ### 8.4 Settings
 
@@ -245,8 +246,8 @@ Each phase ends with its tests passing and CI green; 2 and 3 can run side by sid
 
 | # | Question | Options | Recommended |
 | --- | --- | --- | --- |
-| Q1 | Which reasons? | (a) The five first proposed: owner's money, a loan, a refund from a supplier, from our own account, other income. (b) Those five plus **A sale with no invoice** and **Not ours: to send back**. (c) No fixed list, the business's own labels only | **(b), seven.** A customer paying by transfer for something not invoiced is the commonest case for a shop, and money sent by mistake is owed back, so neither fits "other income". A fixed list is needed because each reason decides the books and the leaks |
-| Q2 | May a business add its own reasons? | (a) No. (b) A note on any reason, in its own words. (c) Its own reasons, as labels are for spending | **(b) now.** The note shows everywhere the reason does and is searched. Own reasons (labels for money in, under the seven) later if businesses ask; never a new kind, since a kind decides the books |
+| Q1 | Which reasons? | (a) Seven fixed reasons. (b) A short list of the reasons that change the books or the leaks, and **Other** typed in the business's own words | **Settled (founder, 6 December 2026): (b).** Owner's money, a loan, from our own account, a sale with no invoice, not ours: to send back, and **Other** (typed; counted as other income, the words kept). A business's typed words are offered again as quick choices. "Money back from a supplier" is typed under Other; a fixed reason later if it proves common |
+| Q2 | May a business add its own reasons? | (a) No. (b) A note on any reason. (c) Its own words, as Other | **Settled by Q1: (c)**, through **Other**, remembered as quick choices; a note on any reason as well. A typed reason is never a new kind for the books: it is other income |
 | Q3 | Is recognising money on its own on by default? | (a) Off until turned on. (b) On for the certain ones (the owner's You wallet, the business's own accounts, paired own transfers); payer rules only when an owner ticks **Always**. (c) On, and also guessing from names | **(b)**, with one switch to turn it all off. Guessing from names is never automatic, only a suggestion |
 | Q4 | Should "other income" (or any reason) still be raised once? | (a) Never. (b) Not a leak, but anything explained by someone other than an owner is listed once in the owners' next morning summary. (c) A leak the owner closes | **(b).** It keeps staff's word visible to the owner without nagging the owner about their own word |
 | Q5 | Who may say money is not for an invoice? | (a) Owners only. (b) Anyone who may match money (`invoice.manage`, such as the Bursar). (c) (b), but owners only for owner's money and loans | **(b)** for one payment, as matching; **owners only** for standing payer rules, marking an account as ours and the switch, since those decide future money |
