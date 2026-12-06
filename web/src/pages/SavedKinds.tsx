@@ -290,7 +290,7 @@ export function CustomSheet({
         }}
         data-testid="saved-custom-form"
       >
-        <Field label="Name to call it up by" hint="Such as @car or @generator.">
+        <Field label="Short name" hint="Such as @car or @generator.">
           <input value={name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="Title" hint="How it is shown.">
@@ -485,7 +485,7 @@ export function FileSheet({
         <Field label="The photo or document" hint="A photo, or a PDF up to 25 MB. It is checked before it is kept.">
           <FilePick mine={mine} label="The photo or document" had={had} onPicked={setFile} onBusy={setUploading} testid="saved-file-pick" />
         </Field>
-        <Field label="Name to call it up by" hint="Such as @menu or @cac-certificate.">
+        <Field label="Short name" hint="Such as @menu or @cac-certificate.">
           <input value={name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="Title" hint="How it is shown.">

@@ -121,7 +121,7 @@ void main() {
     await press(t, find.text('A text'));
     await press(t, find.text('Save'));
     expect(find.text('Give it a short name to call it up by, like @mum or @bayo.'), findsOneWidget);
-    await typeIn(t, field('Name to call it up by'), 'bank-details');
+    await typeIn(t, field('Short name'), 'bank-details');
     await typeIn(t, field('Title'), 'Our bank details');
     await press(t, find.text('Save'));
     expect(find.text('Write the text.'), findsOneWidget);
@@ -179,7 +179,7 @@ void main() {
     await press(t, find.text('A bank account'));
     await press(t, find.text('Save account'));
     expect(find.text('Give it a short name to call it up by, like @mum or @bayo.'), findsOneWidget);
-    await typeIn(t, field('Name to call it up by'), '@Ada Obi');
+    await typeIn(t, field('Short name'), '@Ada Obi');
     await typeIn(t, field('Title'), 'Ada Obi Stores');
     // The wallet lists many banks: a search narrows them.
     await press(t, find.text('Choose the bank'));
@@ -221,7 +221,7 @@ void main() {
     // The saved bank, found again in the wallet's list.
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     await typeIn(t, field('Account number'), '0123450000');
-    expect(find.text('Changing the account asks for your passkey'), findsOneWidget);
+    expect(find.text('Needs your passkey'), findsOneWidget);
     await press(t, find.text('Save changes'));
     expect(api.body(api.sent('POST', '/v1/saved/step-up/options').last), {'operation': 'saved.change', 'target': 's1'});
     expect(fake.asked, hasLength(1));
@@ -260,10 +260,10 @@ void main() {
     // The save form says the name is not checked until one is connected.
     await press(t, find.text('Save something'));
     await press(t, find.text('A bank account'));
-    expect(find.text('The bank’s name is not checked yet'), findsOneWidget);
+    expect(find.text('Name not checked'), findsOneWidget);
     await t.tapAt(const Offset(5, 5));
     await settle(t);
-    await press(t, find.text('Open a Taskiem wallet'));
+    await press(t, find.text('Taskiem wallet'));
     await press(t, find.text('Open my wallet'));
     expect(find.text('Give your business email and the director’s 11-digit BVN.'), findsOneWidget);
     await typeIn(t, field('Your business email'), 'ada@obi.test');
@@ -387,7 +387,7 @@ void main() {
     // A car saved: a field for each, its kind's id with it.
     await press(t, find.text('Save something'));
     await press(t, find.text('A car'));
-    await typeIn(t, field('Name to call it up by'), 'truck');
+    await typeIn(t, field('Short name'), 'truck');
     await typeIn(t, field('Title'), 'The truck');
     await press(t, find.text('Save'));
     expect(find.text('Plate number is needed.'), findsOneWidget);
@@ -435,7 +435,7 @@ void main() {
     await press(t, find.text('Change'));
     // Colour removed: its values go.
     await press(t, find.bySemanticsLabel('Remove Colour'));
-    expect(find.textContaining('Saving deletes what your saved things hold in Colour'), findsOneWidget);
+    expect(find.textContaining('What your saved things hold in Colour'), findsOneWidget);
     // A new field of an account: always sealed; of a file: no Sensitive.
     await press(t, find.text('Add a field'));
     await t.enterText(find.byType(EditableText).last, 'Registration');

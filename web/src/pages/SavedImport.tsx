@@ -25,7 +25,7 @@ import {
 // taken saves nothing, and says each line and why. The file is read again
 // each time it is sent, so one put right and chosen again is the one sent.
 
-/** Import from a file: pick a CSV, see what it saves, then save it. onSaved
+/** Import a file: pick a CSV, see what it saves, then save it. onSaved
  * runs after a save, to read the list again. */
 export function ImportSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [file, setFile] = useState<File | null>(null);
@@ -80,7 +80,7 @@ export function ImportSheet({ onClose, onSaved }: { onClose: () => void; onSaved
   const toSave = plan ? importToSave(plan.rows).length : 0;
 
   return (
-    <Modal title="Import from a file" onClose={onClose}>
+    <Modal title="Import a file" onClose={onClose}>
       <div data-testid="saved-import">
         <div role="status" data-testid="import-status">
           {done && <div className="notice">{importDoneLine(done)}</div>}

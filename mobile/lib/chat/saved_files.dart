@@ -166,11 +166,11 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
         TkFormGroup(
           children: [
             TkKitField(
-              label: 'The photo or document',
+              label: 'Photo or document',
               hint: 'A photo, or a PDF up to 25 MB. It is checked before it is kept',
               field: false,
               child: TkPickBox(
-                label: 'The photo or document',
+                label: 'Photo or document',
                 shown: _uploading ? 'Checking the file…' : (shown == null ? 'Choose a photo or PDF' : '${shown.name} · ${fileSize(shown.size)}'),
                 onTap: _pick,
               ),
@@ -179,7 +179,7 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
         ),
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name to call it up by', hint: 'Such as @menu or @cac-certificate', child: TkTextBox(controller: _name, max: 33, plain: true)),
+            TkKitField(label: 'Short name', hint: 'Such as @menu or @cac-certificate', child: TkTextBox(controller: _name, max: 33, plain: true)),
             TkKitField(label: 'Title', hint: 'How it is shown', child: TkTextBox(controller: _title, max: 80)),
             TkKitField(label: 'Note', hint: 'Optional, for your own reference', child: TkTextBox(controller: _note, max: 200)),
           ],
