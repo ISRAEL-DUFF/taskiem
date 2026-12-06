@@ -881,7 +881,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       items: [
         if (widget.onLinks != null) ('Linked businesses', widget.onLinks!),
         if (widget.onProfile != null) ('Explore listing', widget.onProfile!),
-        if (widget.onSwitch != null) ('Switch to You or a business', widget.onSwitch!),
+        if (widget.onSwitch != null) ('Switch account', widget.onSwitch!),
         if (widget.onMenu != null) ('Settings', widget.onMenu!),
         if (d.chatTools && p != null) ('Sound for new orders and payments: ${p.sound ? 'on' : 'off'}', () => p.setSound(!p.sound)),
       ],

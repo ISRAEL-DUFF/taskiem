@@ -148,12 +148,12 @@ void main() {
   testWidgets('a held student: ABS explained, the template, the cards, Clear', (t) async {
     final sent = await open(t, (c) => StudentResultPage(auth: c.auth, term: 't1', cls: 'c1', student: 'k'), perms: const ['school.read', 'school.approve', 'school.results.approve']);
     await looks(t, 'results-student-held');
-    expect(find.text('ABS: missed the exam'), findsOneWidget);
-    expect(find.textContaining('Mathematics is left out of this term’s average'), findsOneWidget);
+    expect(find.text('ABS: missed exam'), findsOneWidget);
+    expect(find.textContaining('Mathematics left out of the average'), findsOneWidget);
     expect(find.text('Keep working hard. (the template, when the class is approved)'), findsOneWidget);
     expect(find.text('Current'), findsOneWidget);
     expect(find.text('Replaced'), findsOneWidget);
-    expect(find.textContaining('Anyone who checks this code is told it was replaced on 3 Dec'), findsOneWidget);
+    expect(find.textContaining('Replaced on 3 Dec'), findsOneWidget);
     expect(find.text('Report card'), findsWidgets, reason: 'a current card');
     expect(find.text('Held: fees not cleared'), findsOneWidget);
     expect(find.text('Change a score'), findsNothing);
@@ -220,7 +220,7 @@ void main() {
 
   testWidgets('the class’s days open: changed for everyone on the records page', (t) async {
     final sent = await open(t, (c) => RecordsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
-    expect(find.text('Days the school opened'), findsOneWidget);
+    expect(find.text('School days'), findsOneWidget);
     await t.tap(find.text('Change'));
     await settle(t);
     await t.enterText(find.byType(EditableText).first, '64');
@@ -238,7 +238,7 @@ void main() {
     await open(t, (c) => ResultsSetupPage(auth: c.auth));
     expect(find.text('The usual Nigerian school settings'), findsOneWidget);
     expect(find.text('Next term begins'), findsOneWidget);
-    expect(find.text('When two students tie'), findsOneWidget);
+    expect(find.text('On a tie'), findsOneWidget);
   });
 
   testWidgets('an approved class: Send back and Preview for the approver', (t) async {

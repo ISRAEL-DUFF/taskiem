@@ -199,7 +199,7 @@ export function YouBrowserPush() {
           <label className="switch-line you-notify-line">
             <input type="checkbox" role="switch" checked={st.device.preview} disabled={saving} onChange={(e) => preview(e.target.checked)} data-testid="you-push-preview" />{" "}
             <span>
-              Show what the message says
+              Show message text
               <span className="hint block" data-testid="you-push-preview-words">
                 {previewWords(st.device.preview)}
               </span>

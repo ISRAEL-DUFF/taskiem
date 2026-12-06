@@ -189,7 +189,7 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await available(page);
   await page.reload();
   const card = page.getByTestId("settings-ai-photo-reading");
-  const box = card.getByLabel("Read handwriting with AI");
+  const box = card.getByLabel("AI photo reading");
   await expect(box).not.toBeChecked();
   await expect(box).toBeEnabled();
   await expect(card).toContainText("may be sent to Taskiem's AI to read. The photo is not kept, and its words go back only to whoever asked.");
@@ -202,7 +202,7 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await expect(page.locator(".toast").filter({ hasText: "Saved" })).toBeVisible();
   await expect(box).toBeChecked();
   await page.reload();
-  await expect(page.getByLabel("Read handwriting with AI")).toBeChecked();
+  await expect(page.getByLabel("AI photo reading")).toBeChecked();
   expect((await (await page.request.get("/v1/settings/ai-photo-reading", { headers: H })).json()).ai_photo_reading).toBe(true);
   await card.scrollIntoViewIfNeeded();
   await noAxe(page, "Settings with reading photos on", "settings-ai-on");
@@ -218,8 +218,8 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await available(other);
   await other.goto("/settings");
   const theirs = other.getByTestId("settings-ai-photo-reading");
-  await expect(theirs.getByLabel("Read handwriting with AI")).toBeChecked();
-  await expect(theirs.getByLabel("Read handwriting with AI")).toBeDisabled();
+  await expect(theirs.getByLabel("AI photo reading")).toBeChecked();
+  await expect(theirs.getByLabel("AI photo reading")).toBeDisabled();
   await expect(theirs.getByTestId("ai-photo-reading-owner-only")).toHaveText("Only an owner can change this.");
   await theirs.scrollIntoViewIfNeeded();
   await noAxe(other, "Settings, reading photos, for an admin", "settings-ai-admin");
@@ -229,8 +229,8 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await ctx.close();
 
   // Off again, by the owner.
-  await page.getByLabel("Read handwriting with AI").click();
-  await expect(page.getByLabel("Read handwriting with AI")).not.toBeChecked();
+  await page.getByLabel("AI photo reading").click();
+  await expect(page.getByLabel("AI photo reading")).not.toBeChecked();
   await expect.poll(async () => (await (await page.request.get("/v1/settings/ai-photo-reading", { headers: H })).json()).ai_photo_reading).toBe(false);
 });
 

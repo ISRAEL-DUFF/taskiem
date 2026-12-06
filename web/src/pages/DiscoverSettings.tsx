@@ -96,7 +96,7 @@ function Standing({ s, busy, save }: { s: Settings; busy: boolean; save: Save })
           onChange={(e) => void save({ listed: e.target.checked }, e.target.checked ? "You're listed in Discover" : "Taken out of Discover")}
           data-testid="discover-listed"
         />{" "}
-        <span>Found by the public in the Taskiem app</span>
+        <span>Listed in Discover</span>
       </label>
       <p className="hint" data-testid="discover-default">
         {listedWords(s)}

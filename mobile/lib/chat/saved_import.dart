@@ -18,6 +18,7 @@ import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/page.dart' show TkLearnMore, TkLearnMoreLink;
 import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -34,9 +35,13 @@ String savedImportKind(String kind) {
   return w.isEmpty ? kind : w[0].toUpperCase() + w.substring(1);
 }
 
-/// The columns the server reads, in a line under the file.
-const savedImportColumns =
-    'Columns it reads: title (or name), kind; bank, account_number; phone, email, address, birthday; street, area, landmark; text; provider, type, number, name_on_it; note. Up to 200 lines.';
+/// The columns the server reads: Learn more under the file.
+const savedImportColumns = TkLearnMore(
+  title: 'The columns it reads',
+  paragraphs: [
+    'Columns it reads: title (or name), kind; bank, account_number; phone, email, address, birthday; street, area, landmark; text; provider, type, number, name_on_it; note. Up to 200 lines.',
+  ],
+);
 
 /// The biggest file the server takes.
 const savedImportMax = 256 * 1024;
@@ -182,7 +187,7 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
       if (skipped.isNotEmpty) '${skipped.length} saved already',
     ];
     return TkFormSheet(
-      title: 'Import from a file',
+      title: 'Import a file',
       crumb: 'Saved',
       action: action,
       onAction: onAction,
@@ -205,7 +210,7 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
             ],
           ),
         ],
-        if (_tooBig) TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'The file is too big: up to 256 KB.', sub: 'Nothing was sent', color: look.red),
+        if (_tooBig) TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'The file is too big', sub: 'Up to 256 KB. Nothing was sent.', color: look.red),
         if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'Nothing was saved', sub: _error, color: look.red, subLines: 3),
         if (_refused != null) ...[
           TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'Nothing was saved', sub: _refused, color: look.red, subLines: 3),
@@ -215,11 +220,14 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
               inset: 56,
               children: [
                 for (final pr in _problems.take(50)) TkListRow(title: 'Line ${pr.line}', sub: pr.message, subLines: 3, icon: 'b-warn', square: look.orange, chevron: false),
-                if (_problems.length > 50) TkListRow(title: 'And ${_problems.length - 50} more lines', icon: 'b-warn', square: look.orange, chevron: false),
+                if (_problems.length > 50) TkListRow(title: '${_problems.length - 50} more lines', icon: 'b-warn', square: look.orange, chevron: false),
               ],
             ),
         ],
-        if (p == null && done == null) Text(savedImportColumns, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+        if (p == null && done == null) ...[
+          Text('A CSV of up to 200 lines.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+          const Align(alignment: Alignment.centerLeft, child: TkLearnMoreLink(savedImportColumns, label: 'Columns it reads')),
+        ],
         if (p != null && rows.isNotEmpty)
           TkSection(
             title: 'To save',
@@ -259,7 +267,7 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
             ),
           if (left.isNotEmpty)
             TkSection(
-              title: 'Not saved yet: send the file again',
+              title: 'Not saved yet',
               inset: 56,
               children: [for (final l in left) TkListRow(title: 'Line ${l.line}: @${l.name}', icon: 'b-clock', square: look.orange, chevron: false)],
             ),

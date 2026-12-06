@@ -140,13 +140,13 @@ class _RecordSheetState extends State<RecordSheet> {
           children: [
             if (!_hasOpen)
               TkKitField(
-                label: 'Days the school opened this term',
+                label: 'Days open',
                 hint: 'Not set for the class yet: set it for everyone on the class’s list.',
                 error: _openTyped && _openDays == null ? 'A whole number from 1 to 366' : null,
                 child: TkTextBox(controller: _open, digits: 3, size: 15, height: 46),
               ),
             TkKitField(
-              label: _openDays == null ? 'Days present' : 'Days present (of $_openDays)',
+              label: _openDays == null ? 'Days present' : 'Present (of $_openDays)',
               hint: _hasOpen ? 'The class’s days open are changed on the class’s list.' : null,
               error: _problem.isEmpty ? null : _problem,
               child: TkTextBox(controller: _days, digits: 3, size: 15, height: 46),
@@ -160,7 +160,7 @@ class _RecordSheetState extends State<RecordSheet> {
         ),
         if (traits.isNotEmpty)
           TkFormGroup(
-            title: 'Ratings, 1 to 5 (${ratingWords.first} to ${ratingWords.last})',
+            title: 'Ratings (1–5)',
             children: [
               for (final trait in traits)
                 TkChips<int>(
@@ -268,8 +268,8 @@ class _RecordsPageState extends State<RecordsPage> {
       title: 'Comments and attendance',
       backLabel: 'Back to the class',
       onRefresh: _load,
-      description: 'Each student’s days present, the class teacher’s comment and ratings, for the report card. They can also come in as columns of the class sheet.',
-      foot: may && first != null ? TkCta(label: students.every((s) => s['done'] == true) ? 'Go through again' : 'Fill in, one by one', onTap: () => _edit(str(first['student_id']))) : null,
+      description: 'Days present, the class teacher’s comment and ratings, for each card. They can come in on the class sheet too.',
+      foot: may && first != null ? TkCta(label: students.every((s) => s['done'] == true) ? 'Go through again' : 'Fill in each', onTap: () => _edit(str(first['student_id']))) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
@@ -288,7 +288,7 @@ class _RecordsPageState extends State<RecordsPage> {
             title: 'The class',
             children: [
               TkListRow(
-                title: 'Days the school opened',
+                title: 'School days',
                 sub: x['days_open'] == null ? 'Not set yet: each card says days present only' : 'The same on every student’s card',
                 icon: 'b-calendar',
                 amount: x['days_open'] == null ? '–' : '${kobo(x['days_open'])}',
@@ -365,7 +365,7 @@ class _DaysOpenSheetState extends State<_DaysOpenSheet> {
     final n = _n;
     final typed = _days.text.trim().isNotEmpty;
     return TkFormSheet(
-      title: 'Days the school opened',
+      title: 'School days',
       crumb: '${widget.cls} · every student’s card',
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy || n == null || n == widget.was ? null : () => _save(n),
@@ -375,7 +375,7 @@ class _DaysOpenSheetState extends State<_DaysOpenSheet> {
         TkFormGroup(
           children: [
             TkKitField(
-              label: 'Days open this term',
+              label: 'Days open',
               hint: 'The same for the whole class: each card says days present of this.',
               error: typed && n == null ? 'A whole number from 1 to 366' : null,
               child: TkTextBox(controller: _days, digits: 3, size: 15, height: 46),
@@ -481,7 +481,11 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     return TkPageScreen(
       title: 'Head’s comments',
       backLabel: 'Back to the class',
-      description: 'The head’s comment on each report card, with the class teacher’s under it. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
+      description: 'The head’s comment on each report card. A blank one takes the set-up’s comment.',
+      learnMore: const TkLearnMore(title: 'Head’s comments', paragraphs: [
+        'The head’s comment on each report card, with the class teacher’s under it.',
+        'A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
+      ]),
       foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 ? null : _save) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
@@ -604,7 +608,7 @@ class _ScoreSheetState extends State<ScoreSheet> {
               ),
             for (var i = 0; i < _fields.length; i++)
               TkKitField(
-                label: '${str(_assessments[i]['name'])} (out of ${num2(_assessments[i]['max'])})',
+                label: '${str(_assessments[i]['name'])} (/${num2(_assessments[i]['max'])})',
                 error: typed[i].ok ? null : 'A number from 0 to ${num2(_assessments[i]['max'])}, or blank',
                 child: TkTextBox(controller: _fields[i], size: 15, height: 46, hint: i == _fields.length - 1 ? 'Blank: absent (ABS)' : 'Blank: not given'),
               ),
@@ -671,11 +675,11 @@ class _ApproveSheetState extends State<ApproveSheet> {
           ],
         ),
         TkSection(
-          title: 'When it is published',
+          title: 'On publishing',
           children: [
             for (final l in familiesPlan(mapOf(c['families_plan']), kobo(c['students']))) TkListRow(title: l.title, sub: l.sub, icon: l.icon, amount: '${l.n}'),
             // The server works out who is told and who is held once the class is approved.
-            if (c['families_plan'] == null) const TkListRow(title: 'Families told', sub: 'Who is told, held for fees or can’t be reached shows once it is approved', icon: 'b-send', subLines: 2),
+            if (c['families_plan'] == null) const TkListRow(title: 'Families told', sub: 'Shown once approved', icon: 'b-send'),
           ],
         ),
       ],
@@ -815,7 +819,7 @@ class _DecideSheetState extends State<DecideSheet> {
           title: 'What changes',
           children: [
             for (final ch in changes) TkListRow(title: str(ch['student']), letters: str(ch['student']), sub: changeAndMove(ch), amount: totalMove(ch), subLines: 3),
-            if (kobo(s['more']) > 0) TkListRow(title: 'And ${kobo(s['more'])} more', sub: 'Every change is in the class’s results once approved', icon: 'b-note'),
+            if (kobo(s['more']) > 0) TkListRow(title: 'And ${kobo(s['more'])} more', sub: 'All in the results once approved', icon: 'b-note'),
             for (final r in records) TkListRow(title: str(r['student']), letters: str(r['student']), sub: strs(r['what']).join(', ')),
           ],
         ),
@@ -955,7 +959,7 @@ class _CorrectionPageState extends State<CorrectionPage> {
     final student = _students.where((s) => str(s['student_id']) == _student).firstOrNull;
     final subject = maps(c['subjects']).where((s) => str(s['subject_id']) == _subject).firstOrNull;
     return TkPageScreen(
-      title: 'Ask for a correction',
+      title: 'Ask to correct',
       backLabel: 'Back to ${str(c['class'])}',
       description: '${str(c['class'])} is published. A correction changes it once a second person who approves results agrees; until then the published card stands.',
       foot: TkCta(label: _busy ? 'Checking…' : (plan == null ? 'Check what it changes' : 'Ask'), onTap: _busy || !ready ? null : _go),
@@ -1053,10 +1057,10 @@ class _CorrectionPageState extends State<CorrectionPage> {
         ),
         if (_problems != null)
           TkSection(
-            title: 'To fix in the sheet: nothing was asked for',
+            title: 'To fix',
             children: [
               for (final p in _problems!) TkListRow(title: problemWhere(p).isEmpty ? 'The sheet' : problemWhere(p), sub: str(p['why']), subColor: t.danger, icon: 'b-alert', subLines: 3),
-              if (_total > _problems!.length) TkListRow(title: 'And ${_total - _problems!.length} more', sub: 'The same kind of thing: fix those above and look again', icon: 'b-alert'),
+              if (_total > _problems!.length) TkListRow(title: 'And ${_total - _problems!.length} more', sub: 'Fix those above, then look again', icon: 'b-alert'),
             ],
           ),
         if (plan != null) ...[
@@ -1065,9 +1069,9 @@ class _CorrectionPageState extends State<CorrectionPage> {
             children: [
               for (final ch in maps(mapOf(plan['summary'])?['changes'])) TkListRow(title: str(ch['student']), letters: str(ch['student']), sub: changeAndMove(ch), amount: totalMove(ch), subLines: 3),
               if (kobo(mapOf(plan['summary'])?['more']) > 0)
-                TkListRow(title: 'And ${kobo(mapOf(plan['summary'])?['more'])} more', sub: 'Every change is in the class’s results once approved', icon: 'b-note'),
+                TkListRow(title: 'And ${kobo(mapOf(plan['summary'])?['more'])} more', sub: 'All in the results once approved', icon: 'b-note'),
               for (final r in maps(mapOf(plan['summary'])?['records'])) TkListRow(title: str(r['student']), letters: str(r['student']), sub: strs(r['what']).join(', ')),
-              TkListRow(title: summaryWords(mapOf(plan['summary']) ?? const {}), sub: 'A second person who approves results decides', icon: 'b-check-ring'),
+              TkListRow(title: summaryWords(mapOf(plan['summary']) ?? const {}), sub: 'Another approver decides', icon: 'b-check-ring'),
             ],
           ),
         ],
@@ -1126,7 +1130,11 @@ class _FamiliesPageState extends State<FamiliesPage> {
       title: c == null ? 'Families' : 'Families · ${str(c['class'])}',
       backLabel: 'Back to the class',
       onRefresh: _load,
-      description: 'Families the school holds results back from until fees are cleared, and those nobody could reach. Each held result goes by itself once the student is cleared: paid, on a plan in good standing, or by an override. Staff see every result, held or not.',
+      description: 'Results held until fees are cleared, and families nobody could reach.',
+      learnMore: const TkLearnMore(title: 'Held results', paragraphs: [
+        'Families the school holds results back from until fees are cleared, and those nobody could reach.',
+        'Each held result goes by itself once the student is cleared: paid, on a plan in good standing, or by an override. Staff see every result, held or not.',
+      ]),
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (c == null && _error == null) const TkLoading(rows: 5, label: 'Loading the families…'),
@@ -1193,16 +1201,16 @@ class _FamiliesPageState extends State<FamiliesPage> {
             ),
           if (released.isNotEmpty)
             TkSection(
-              title: 'Sent since, once cleared',
+              title: 'Sent once cleared',
               children: [for (final n in released) TkListRow(title: str(n['name']), letters: str(n['name']), sub: noticeLine(n, naira))],
             ),
           if (held.isNotEmpty)
             TkSection(
-              title: 'What the family was told',
+              title: 'What families see',
               children: const [
                 TkListRow(
-                  title: 'The result is ready: see the bursar',
-                  sub: 'No score, grade or average goes to them until fees are cleared; then the result goes by itself.',
+                  title: 'See the bursar',
+                  sub: 'No grades until fees are cleared.',
                   icon: 'b-whatsapp',
                   subLines: 3,
                 ),

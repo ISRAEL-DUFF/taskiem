@@ -520,7 +520,7 @@ test("saving from a message and from the picker: an account read from Ada's word
   await expect(form.getByTestId("saved-number-input")).toHaveValue("2034567891");
   await expect(form.getByLabel("Title")).toHaveValue("Ngozi Obi");
   await expect(form.getByTestId("saved-bank")).toHaveValue(/Zenith/);
-  await form.getByLabel("Name to call it up by").fill("@ngozi");
+  await form.getByLabel("Short name").fill("@ngozi");
   await check(bola.page, "Save as… on a message", 390);
   await form.getByTestId("saved-save").click();
   await expect(form).toHaveCount(0);
@@ -535,7 +535,7 @@ test("saving from a message and from the picker: an account read from Ada's word
   await expect(box).toHaveValue("");
   await bola.page.getByTestId("save-as-kind").filter({ hasText: "A person" }).getByRole("button").click();
   const thing = bola.page.getByTestId("saved-thing-form");
-  await expect(thing.getByLabel("Name to call it up by")).toHaveValue("@landlord");
+  await expect(thing.getByLabel("Short name")).toHaveValue("@landlord");
   await thing.getByLabel("Title").fill("Mr Bayo, the landlord");
   await thing.getByLabel("Phone").fill("0803 120 0099");
   await thing.getByTestId("saved-thing-save").click();

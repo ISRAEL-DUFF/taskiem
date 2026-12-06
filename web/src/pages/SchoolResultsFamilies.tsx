@@ -84,7 +84,7 @@ export function ClassFamiliesCard({ c, onDone }: { c: ClassResult; onDone: () =>
       )}
       {released.length > 0 && (
         <p className="hint" data-testid="families-released">
-          Sent since, once cleared: {released.map((n) => `${n.name}, ${n.released_at ? day(n.released_at) : ""}${n.released_reason ? ` (${RELEASED_WORDS[n.released_reason] ?? n.released_reason})` : ""}`).join("; ")}.
+          Sent once cleared: {released.map((n) => `${n.name}, ${n.released_at ? day(n.released_at) : ""}${n.released_reason ? ` (${RELEASED_WORDS[n.released_reason] ?? n.released_reason})` : ""}`).join("; ")}.
         </p>
       )}
       <p className="hint">Staff who see the school see every result and card, held or not.</p>
@@ -118,7 +118,7 @@ export function StudentFamilyCard({ x }: { x: StudentTerm }) {
   return (
     <section className="card" aria-labelledby="student-family" data-testid="student-family">
       <h2 id="student-family">Family</h2>
-      <Items label="What the family was told">
+      <Items label="What families see">
         <Row
           icon={n.state === "held" ? "warn" : n.nobody ? "info" : "check"}
           tone={tone}

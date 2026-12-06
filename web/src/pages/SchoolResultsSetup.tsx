@@ -151,11 +151,11 @@ function SetupCard({ manage }: { manage: boolean }) {
         <section className="card" aria-labelledby="positions-heading">
           <h2 id="positions-heading">Positions and missed exams</h2>
           <label className="switch-line">
-            <input type="checkbox" checked={form.show_positions} onChange={(e) => set({ show_positions: e.target.checked })} aria-label="Show positions in class" />
-            <span>Show positions in class</span>
+            <input type="checkbox" checked={form.show_positions} onChange={(e) => set({ show_positions: e.target.checked })} aria-label="Class positions" />
+            <span>Class positions</span>
           </label>
           {form.show_positions && (
-            <Field label="When two students tie">
+            <Field label="On a tie">
               <select value={form.ties} onChange={(e) => set({ ties: e.target.value as SetupForm["ties"] })}>
                 {TIES.map((t) => (
                   <option key={t.value} value={t.value}>
@@ -210,7 +210,7 @@ function SetupCard({ manage }: { manage: boolean }) {
 
         <section className="card" aria-labelledby="ratings-heading">
           <h2 id="ratings-heading">Ratings</h2>
-          <Field label="What teachers rate, 1 to 5" hint="One per line, such as Punctuality. Leave empty for none.">
+          <Field label="What teachers rate" hint="1 to 5. One per line, such as Punctuality. Leave empty for none.">
             <textarea rows={4} value={form.ratings} onChange={(e) => set({ ratings: e.target.value })} />
           </Field>
         </section>

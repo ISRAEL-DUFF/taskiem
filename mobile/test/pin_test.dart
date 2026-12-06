@@ -299,7 +299,7 @@ void main() {
     // The account has a passkey, but not on this phone.
     await _page(t, api);
     await press(t, find.text('Change PIN'));
-    expect(find.text('Use a code instead'), findsNothing);
+    expect(find.text('Use a code'), findsNothing);
     expect(find.text('Use passkey instead'), findsNothing);
     await _pin(t, '4027', '4027');
     await press(t, find.bySemanticsLabel('Send code'));

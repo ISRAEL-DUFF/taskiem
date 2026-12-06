@@ -564,9 +564,9 @@ void main() {
     expect((hours['days'] as List)[1], [
       {'open': '09:00', 'close': '18:00'},
     ]);
-    expect(find.text('Use your shop’s hours'), findsOneWidget);
+    expect(find.text('Shop’s hours'), findsOneWidget);
 
-    await press(t, find.bySemanticsLabel('Found by the public in the Taskiem app').last);
+    await press(t, find.bySemanticsLabel('Listed in Discover').last);
     expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'listed': false});
     expect(find.text('Customers can’t find you in Discover.'), findsOneWidget);
     await drain(t);

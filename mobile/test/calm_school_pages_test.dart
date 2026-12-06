@@ -101,7 +101,7 @@ void main() {
 
   testWidgets('school settings: the second person, families, reminders', (t) async {
     await open(t, (c) => SchoolSettingsPage(auth: c.auth));
-    expect(find.text('Cash at or above'), findsOneWidget);
+    expect(find.text('Cash from'), findsOneWidget);
     await looks(t, 'school-settings');
   });
 }

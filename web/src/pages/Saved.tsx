@@ -190,7 +190,7 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
             {/* A business's things from a spreadsheet; a person's own are saved one by one. */}
             {!mine && (
               <button type="button" className="small" onClick={() => setImporting(true)} data-testid="saved-import-open">
-                Import from a file
+                Import a file
               </button>
             )}
             <button type="button" className="small" onClick={() => setEditing("choose")} data-testid="saved-add">
@@ -545,7 +545,7 @@ export function AccountSheet({
         }}
         data-testid="saved-form"
       >
-        <Field label="Name to call it up by" hint="Such as @mum or @bayo.">
+        <Field label="Short name" hint="Such as @mum or @bayo.">
           <input value={f.name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => set({ name: e.target.value })} required />
         </Field>
         <Field label="Title" hint="How it is shown, such as Bayo (rice).">
@@ -670,7 +670,7 @@ export function ThingSheet({
         }}
         data-testid="saved-thing-form"
       >
-        <Field label="Name to call it up by" hint={kind === "text" ? "Such as @bank-details or @price-list." : "Such as @mum or @warehouse."}>
+        <Field label="Short name" hint={kind === "text" ? "Such as @bank-details or @price-list." : "Such as @mum or @warehouse."}>
           <input value={name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="Title" hint="How it is shown.">

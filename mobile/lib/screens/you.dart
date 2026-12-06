@@ -673,8 +673,8 @@ class _YouHomeState extends State<YouHome> with Polling {
                           ),
                         if (all && _fromContacts.isNotEmpty)
                           TkListRow(
-                            title: _fromContacts.length == 1 ? '1 contact on Taskiem' : '${_fromContacts.length} contacts on Taskiem',
-                            sub: 'Found from your phone’s contacts today',
+                            title: '${_fromContacts.length} on Taskiem',
+                            sub: 'From your contacts, today',
                             icon: 'b-people',
                             onTap: () async {
                               await tkPush<void>(context, ContactsMatchScreen(auth: auth, contacts: widget.contacts, onChat: _chatWith, found: _fromContacts));
@@ -1119,7 +1119,7 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
           TkSection(
             inset: 56,
             children: [
-              TkListRow(title: 'Yes, send a code', sub: old == null ? '' : showPhone(old), icon: 'b-phone', square: look.lime, onTap: _busy ? null : _yes),
+              TkListRow(title: 'Yes, send code', sub: old == null ? '' : showPhone(old), icon: 'b-phone', square: look.lime, onTap: _busy ? null : _yes),
               TkListRow(title: 'No, another way', sub: 'Passkey, email link or password', icon: 'b-shield', square: look.blue, onTap: _busy ? null : _no),
             ],
           ),

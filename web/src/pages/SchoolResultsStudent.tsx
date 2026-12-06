@@ -201,10 +201,10 @@ export function SchoolResultsStudent() {
         )}
         {missed.length > 0 && (
           <p className="hint" data-testid="student-missed">
-            ABS: missed the exam.{" "}
+            ABS: missed exam.{" "}
             {x.missed_exam_counts === "zero"
-              ? `The exam counts as zero, as the school has set.`
-              : `${namesLine(missed.map((m) => m.name))} ${missed.length === 1 ? "is" : "are"} left out of this term's average, as the school has set.`}
+              ? `Counted as zero.`
+              : `${namesLine(missed.map((m) => m.name))} left out of the average.`}
           </p>
         )}
       </section>

@@ -45,10 +45,13 @@ const pinDigits = 4;
 const pinLine = 'Approves and pays small amounts.';
 
 /// What the PIN is for, in full: Learn more on its pages.
-const pinUses = 'It approves on WhatsApp, and pays small amounts (up to ₦100,000, ₦200,000 a day) before your passkey is asked for. '
-    'It can pay as soon as it is set. Taskiem never asks for it in a message.';
-
-const pinAbout = TkLearnMore(title: 'What your PIN does', paragraphs: [pinUses, 'Your PIN is never shown, and Taskiem never asks for it in a message.']);
+const pinAbout = TkLearnMore(
+  title: 'What your PIN does',
+  paragraphs: [
+    'It approves on WhatsApp, and pays small amounts (up to ₦100,000, ₦200,000 a day) before your passkey is asked for. It can pay as soon as it is set.',
+    'Your PIN is never shown, and Taskiem never asks for it in a message.',
+  ],
+);
 
 /// No phone to send a code to, and no passkey on this phone.
 const pinNoWay = 'Add your phone number first: we send a code to it to check it is you.';
@@ -351,7 +354,7 @@ class _PinFormState extends State<PinForm> {
         TkCta(label: _busy ? (way == 'code' && !sent ? 'Sending…' : 'Saving…') : action, onTap: _busy ? null : (way == 'code' && !sent ? _sendCode : _save)),
         if (sent) Center(child: TkLink(label: 'Resend code', bold: true, onTap: _busy ? null : _sendCode)),
         if (way == 'passkey' && widget.pin.ways.contains('code'))
-          Center(child: TkLink(label: 'Use a code instead', bold: true, onTap: _busy ? null : () => setState(() => (_byPasskey = false, _problem = null)))),
+          Center(child: TkLink(label: 'Use a code', bold: true, onTap: _busy ? null : () => setState(() => (_byPasskey = false, _problem = null)))),
         if (way == 'code' && !sent && widget.passkey && widget.pin.ways.contains('passkey'))
           Center(child: TkLink(label: 'Use passkey instead', bold: true, onTap: _busy ? null : () => setState(() => (_byPasskey = true, _problem = null)))),
         Center(child: TkLink(label: 'Start again', bold: true, onTap: _busy ? null : _startAgain)),

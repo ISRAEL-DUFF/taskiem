@@ -382,7 +382,7 @@ void main() {
     // The server says the old number is needed: asked, as on the web.
     expect(find.text('To keep your account safe, we also check it\'s you. Do you still have your old number, +234 803 123 0000?'), findsOneWidget);
     expect(find.text('No, another way'), findsOneWidget);
-    await press(t, 'Yes, send a code');
+    await press(t, 'Yes, send code');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body, {'phone': '+2348039990000', 'confirm_old': true});
     expect(find.text('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.'), findsOneWidget);
     await snap(t, 'change-number');

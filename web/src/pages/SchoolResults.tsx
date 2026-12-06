@@ -228,7 +228,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
             )}
             {c.may_correct && (
               <button type="button" className="primary" onClick={() => setCorrecting(true)}>
-                Ask for a correction
+                Ask to correct
               </button>
             )}
             {mayUpload && (
@@ -425,7 +425,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
       )}
       {c.session && c.state === "published" && (
         <section className="card" aria-labelledby="results-session-ends" data-testid="session-ends">
-          <h2 id="results-session-ends">The session ends here</h2>
+          <h2 id="results-session-ends">Session ends</h2>
           <p>
             This is {c.term.session}'s last term. Promoting students stays yours to do, under{" "}
             <Link to={`/schools/sessions/${encodeURIComponent(c.term.session_id)}/promotion`}>Classes and terms › Promote</Link>; Download results gives this list, with every term and the
@@ -539,7 +539,7 @@ function StudentsCard({ c }: { c: ClassResult }) {
       {c.records && c.may_edit_records && (
         <div className="record-strip" data-testid="records-strip">
           <div>
-            <p className="record-strip-title">{c.records.traits > 0 ? "Comments, attendance and ratings" : "Comments and attendance"}</p>
+            <p className="record-strip-title">{c.records.traits > 0 ? "Attendance, comments, ratings" : "Comments and attendance"}</p>
             <p className="hint" data-testid="records-line">
               {filledLine(c.records)}
             </p>
@@ -610,7 +610,7 @@ function SessionStudents({ c, s, needle, q, all, onAll }: { c: ClassResult; s: C
       {shown.length === 0 ? (
         <p className="hint">No student in {c.class} matches “{q}”.</p>
       ) : (
-        <Items label="Students by session average">
+        <Items label="By session average">
           {shown.map((x) => {
             const t = term.get(x.student_id);
             const differs = t?.position && x.position && t.position !== x.position;
@@ -749,7 +749,7 @@ function SubjectView({ c, onDownload, onUpload }: { c: ClassResult; onDownload: 
         </Items>
       </section>
       <p className="hint">
-        You teach {namesLine(mine.map((s) => s.name))} in {c.class}, so you see {mine.length === 1 ? "its" : "their"} scores only. The class teacher and those who set results up see the whole class.
+        You teach {namesLine(mine.map((s) => s.name))} in {c.class}, so you see {mine.length === 1 ? "its" : "their"} scores only.
       </p>
     </>
   );
@@ -1001,7 +1001,7 @@ function UploadModal({ c, base, start, onClose, onSaved }: { c: ClassResult; bas
           </dl>
           {(plan.read.length > 0 || plan.ignored.length > 0) && (
             <div className="sheet-read">
-              <h3>How the headings were read</h3>
+              <h3>Headings read</h3>
               <ul>
                 {plan.read.map((r) => (
                   <li key={r.heading}>

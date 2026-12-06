@@ -227,7 +227,7 @@ function LinkSheet({ who, onClose, onLinked }: { who: PayrollApprover; onClose: 
     <Modal title={`Link to ${who.name} in Payrolla`} onClose={onClose}>
       {!sent && (
         <>
-          <p>Payrolla sends a code to {who.name}'s own phone, email or authenticator app. Only they can finish this.</p>
+          <p>It goes to {who.name}'s phone, email or app. Only they can finish.</p>
           <ErrorBox error={send.error} />
           <div className="toolbar">
             <button type="button" className="primary" disabled={send.busy} onClick={() => sendCode(sheetKey)} data-testid="payroll-link-send">
@@ -292,13 +292,13 @@ function ApproversSection() {
   const rows = sortApprovers(d?.approvers ?? []);
   return (
     <section className="card" aria-labelledby="payroll-approvers-h" data-testid="payroll-approvers">
-      <h2 id="payroll-approvers-h">Who can approve in Payrolla</h2>
+      <h2 id="payroll-approvers-h">Who can approve</h2>
       <p className="hint">Approving and paying from Taskiem is done as your own Payrolla account. Link it once, with a code Payrolla sends you.</p>
       <ErrorBox error={list.error} />
       {!d && !list.error && <Skeleton rows={3} label="Loading who can approve…" />}
       {d && rows.length === 0 && <p className="hint">No one in Payrolla can approve payroll yet.</p>}
       {d && rows.length > 0 && (
-        <ul className="items" aria-label="Who can approve in Payrolla">
+        <ul className="items" aria-label="Who can approve">
           {rows.map((a) => {
             const mayLink = d.may_link && !d.me && !a.linked && a.can_confirm;
             const mayUnlink = !!a.linked && (a.me || d.is_owner);
