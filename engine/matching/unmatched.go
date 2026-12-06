@@ -28,6 +28,11 @@ type Payment struct {
 	// Currency is the money's when it is not naira ("USD"): the amounts
 	// are then in that currency's smallest unit, and nothing counts it.
 	Currency string `json:"currency,omitempty"`
+	// CouldBeOwed is money that may be for an invoice or order (docs/spec/
+	// money-in-not-for-an-invoice.md 5.1), with why: To match lists it
+	// under Could be owed, the rest under Not explained yet.
+	CouldBeOwed bool   `json:"could_be_owed"`
+	OwedWhy     string `json:"owed_why,omitempty"`
 }
 
 // Unmatched lists the money-in entries matching looked at and left for a
@@ -41,7 +46,7 @@ func Unmatched(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]P
 	// match, held, or a person matched only part of; never a customer's
 	// credit (money_entry_customers), which counts towards their invoices.
 	rows, err := tx.Query(ctx, `SELECT e.id, e.amount_kobo, taskiem_money_entry_left(e.id), e.channel, e.reference, COALESCE(e.occurred_at, e.recorded_at), e.kind,
-			COALESCE(s.held_reason, ''), CASE WHEN e.currency <> 'NGN' THEN e.currency ELSE '' END
+			COALESCE(s.held_reason, ''), CASE WHEN e.currency <> 'NGN' THEN e.currency ELSE '' END, COALESCE(taskiem_money_could_be_owed(e.id), '')
 		FROM money_match_state s JOIN money_entries e ON e.id = s.entry_id
 		WHERE s.tenant_id = $1 AND s.state = 'unmatched'
 		  AND (taskiem_money_entry_left(e.id) > 0 OR e.amount_kobo IS NULL AND taskiem_money_entry_counted(e.id) = 0)
@@ -52,7 +57,9 @@ func Unmatched(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]P
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) {
 		var p Payment
-		return p, r.Scan(&p.EntryID, &p.AmountKobo, &p.LeftKobo, &p.Channel, &p.Reference, &p.When, &p.Kind, &p.HeldReason, &p.Currency)
+		err := r.Scan(&p.EntryID, &p.AmountKobo, &p.LeftKobo, &p.Channel, &p.Reference, &p.When, &p.Kind, &p.HeldReason, &p.Currency, &p.OwedWhy)
+		p.CouldBeOwed = p.OwedWhy != ""
+		return p, err
 	})
 	if out == nil {
 		out = []Payment{}
@@ -124,4 +131,16 @@ func (m *Matcher) OpenOrders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l
 			Customer: x.Customer.Name, PlacedAt: x.CreatedAt})
 	}
 	return out, err
+}
+
+// NotExplained counts the money To match lists under Not explained yet:
+// naira money in left for a person that could not be owed (5.2), and
+// what is left of it. It is never a leak.
+func NotExplained(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (count int, kobo int64, err error) {
+	err = tx.QueryRow(ctx, `SELECT count(*)::int, COALESCE(sum(l.left_kobo), 0)::bigint FROM (
+			SELECT taskiem_money_entry_left(e.id) AS left_kobo, e.id FROM money_match_state s JOIN money_entries e ON e.id = s.entry_id
+			WHERE s.tenant_id = $1 AND s.state = 'unmatched' AND e.currency = 'NGN'
+			  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = e.id)) l
+		WHERE l.left_kobo > 0 AND taskiem_money_could_be_owed(l.id) IS NULL`, tenant).Scan(&count, &kobo)
+	return count, kobo, err
 }

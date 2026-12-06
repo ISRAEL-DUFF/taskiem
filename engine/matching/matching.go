@@ -339,6 +339,9 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 	// Suggested: the business's open invoices and orders, scored.
 	var found []Suggestion
 	var auto bool
+	// The customers the payer was remembered for: the leak rule reads
+	// them (taskiem_money_could_be_owed), as payers are sealed.
+	var payers []string
 	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		st, err := invoicing.GetSettings(ctx, tx, tenant)
 		if err != nil {
@@ -350,6 +353,12 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 		if err != nil {
 			return err
 		}
+		payers = payers[:0]
+		for c := range remembered {
+			payers = append(payers, c)
+		}
+		sort.Strings(payers)
+		payers = payers[:min(len(payers), 50)]
 		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')
 			ORDER BY COALESCE(sent_at, recorded_at) DESC LIMIT 500`, tenant)
 		if err != nil {
@@ -390,7 +399,12 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 		found = found[:MaxSuggestions]
 	}
 	if len(found) == 0 {
-		return m.mark(ctx, tenant, e.ID, "unmatched")
+		if err := m.mark(ctx, tenant, e.ID, "unmatched"); err != nil || len(payers) == 0 {
+			return err
+		}
+		return db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			return notePayers(ctx, tx, e.ID, payers)
+		})
 	}
 	var top uuid.UUID
 	var fresh []Suggestion
@@ -413,9 +427,11 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 				}
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'suggested', $3)
-			ON CONFLICT (entry_id) DO UPDATE SET state = 'suggested', considered_at = $3`, e.ID, tenant, m.now())
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'suggested', $3)
+			ON CONFLICT (entry_id) DO UPDATE SET state = 'suggested', considered_at = $3`, e.ID, tenant, m.now()); err != nil {
+			return err
+		}
+		return notePayers(ctx, tx, e.ID, payers)
 	})
 	if err != nil {
 		return err
@@ -434,6 +450,15 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 		m.Suggested(ctx, tenant, e.ID, fresh)
 	}
 	return nil
+}
+
+// notePayers keeps the customers an entry's payer was remembered for.
+func notePayers(ctx context.Context, tx pgx.Tx, entryID uuid.UUID, payers []string) error {
+	if len(payers) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE money_match_state SET payer_customers = $2 WHERE entry_id = $1`, entryID, payers)
+	return err
 }
 
 func (m *Matcher) mark(ctx context.Context, tenant, entryID uuid.UUID, state string) error {
