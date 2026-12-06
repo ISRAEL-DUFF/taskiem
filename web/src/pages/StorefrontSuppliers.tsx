@@ -353,7 +353,7 @@ function DeliverToForm({
         <p className="hint saved-fill-note" role="status" data-testid="saved-fill-note">
           {fitHint}
         </p>
-        <Field label="Number the rider calls at the door">
+        <Field label="Door phone">
           <input
             value={phone}
             inputMode="tel"
@@ -483,7 +483,7 @@ function LimitCard({
           );
         }}
       >
-        <Field label="A second person sends orders above (₦)">
+        <Field label="Two-person limit (₦)">
           <input
             value={limit}
             inputMode="decimal"

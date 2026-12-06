@@ -465,7 +465,7 @@ class _CodeCardState extends State<_CodeCard> {
             IntrinsicWidth(
               key: _share,
               child: TkSmallButton(
-                label: 'Share the QR code',
+                label: 'Share QR code',
                 onPressed: qr == null ? null : () => handOffFile(qr, 'link-with-us-qr.png', 'image/png', _from()),
               ),
             ),

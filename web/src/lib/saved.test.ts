@@ -329,13 +329,13 @@ describe("saving after an action", () => {
 
   it("offers to save a new customer on their first order only", () => {
     const base = { customerOrders: 1, customerSaved: "", kind: "order", may: true, name: "Ngozi" };
-    expect(customerOffer(base)).toEqual({ title: "Save Ngozi for next time", sub: "As @ngozi, with their phone, email and address", name: "ngozi" });
+    expect(customerOffer(base)).toEqual({ title: "Save Ngozi for next time", sub: "As @ngozi, with phone and address", name: "ngozi" });
     // A name the server cannot make one from: its own, asked for if none.
     expect(customerOffer({ ...base, name: "Ìfẹ́" })?.name).toBe("ife");
     expect(customerOffer({ ...base, name: "日本" })?.name).toBe("");
     expect(customerOffer({ ...base, name: "N•••" })).toEqual({
       title: "Save this customer for next time",
-      sub: "Among your saved people, with their phone, email and address",
+      sub: "Saved with phone and address",
       name: "",
     });
     expect(customerOffer({ ...base, customerOrders: 2 })).toBeNull();

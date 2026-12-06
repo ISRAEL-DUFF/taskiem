@@ -683,7 +683,7 @@ export function customerOffer(o: {
   const name = known ? savedNameFor(shown) : "";
   return {
     title: known ? `Save ${shown} for next time` : "Save this customer for next time",
-    sub: name ? `As @${name}, with their phone, email and address` : "Among your saved people, with their phone, email and address",
+    sub: name ? `As @${name}, with phone and address` : "Saved with phone and address",
     name,
   };
 }

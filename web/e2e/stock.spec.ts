@@ -316,7 +316,7 @@ test("the Stock page before stock is kept, and with what it counts", async ({
       body: JSON.stringify({ item: { id: "x", name: "x" } }),
     });
   });
-  await page.getByRole("button", { name: "Add something to count" }).click();
+  await page.getByRole("button", { name: "Add stock item" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("What is it").fill("Thread");
   await dialog.getByLabel("How many you have").fill("2.5");
@@ -342,7 +342,7 @@ test("the Stock page before stock is kept, and with what it counts", async ({
   });
   expect(added[0]).not.toHaveProperty("price_kobo");
   // Yes: its product too, with its price.
-  await page.getByRole("button", { name: "Add something to count" }).click();
+  await page.getByRole("button", { name: "Add stock item" }).click();
   await dialog.getByLabel("What is it").fill("Zobo, 50cl");
   await dialog.getByLabel("How many you have").fill("24");
   await dialog.getByLabel("Yes, I sell it").check();

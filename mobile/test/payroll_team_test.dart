@@ -172,7 +172,7 @@ void main() {
     // Add Musa: filled in from the staff; the bank's name checked first.
     await t.tap(find.text('Musa Ali'));
     await settle(t);
-    expect(find.text('Add someone to payroll'), findsOneWidget);
+    expect(find.text('Add to payroll'), findsWidgets);
     await t.enterText(find.byKey(const ValueKey('payroll-gross')), '300,000');
     await t.ensureVisible(find.text('Choose the bank'));
     await t.pump();
@@ -360,11 +360,11 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPayPage(auth: api.auth())));
     await settle(t);
     expect(find.text('ZAINAB A. BELLO'), findsOneWidget);
-    expect(find.text('+2348011117801 · your employer changes it in Payrolla'), findsOneWidget);
+    expect(find.text('+2348011117801 · your employer changes it'), findsOneWidget);
     await looks(t, 'payroll-my-pay');
     await snap(t, 'payroll-my-pay');
 
-    await t.tap(find.text('Change my salary account'));
+    await t.tap(find.text('Change account'));
     await settle(t);
     await t.ensureVisible(find.text('Choose the bank'));
     await t.pump();
@@ -392,7 +392,7 @@ void main() {
     await t.tap(find.text('Yes, it’s mine'));
     await settle(t);
     expect(find.text('Held for your employer to approve. You’re paid into ••6789 until then.'), findsOneWidget);
-    expect(find.text('Waiting for your employer'), findsOneWidget);
+    expect(find.text('Awaiting employer'), findsOneWidget);
     expect(api.sent('POST', '/v1/payroll/me/bank-change').length, 2);
   });
 

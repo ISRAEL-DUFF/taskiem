@@ -173,7 +173,7 @@ class _ApproveSheetState extends State<ApproveSheet> {
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'A comment (optional, recorded)',
+                label: 'Comment (optional)',
                 child: TkTextBox(controller: _comment, size: 15, height: 42),
               ),
             ],
@@ -182,7 +182,7 @@ class _ApproveSheetState extends State<ApproveSheet> {
             TkFormGroup(
               children: [
                 TkKitField(
-                  label: 'Or a code from your authenticator app',
+                  label: 'Or authenticator code',
                   hint: 'No passkey on this phone? Add one in Settings.',
                   child: TkTextBox(controller: _code, lines: 1, digits: 6),
                 ),

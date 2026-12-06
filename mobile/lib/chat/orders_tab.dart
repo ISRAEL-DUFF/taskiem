@@ -264,7 +264,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             )
           : null,
       children: [
-        if (none) const TkEmpty(icon: 'orders', title: 'No orders for you here', line: 'Someone who looks after orders or stock sees them.'),
+        if (none) const TkEmpty(icon: 'orders', title: 'No orders here', line: 'Someone who looks after orders or stock sees them.'),
         if (!none && loaded)
           TkTopCard(
             semanticsLabel: '$waiting waiting for you, $open open',

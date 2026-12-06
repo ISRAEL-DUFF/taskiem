@@ -206,7 +206,7 @@ test("a site visit takes a location, a photo and a signature on the tool's sheet
   await page.mouse.down();
   await page.mouse.move(box.x + 120, box.y + 80, { steps: 6 });
   await page.mouse.up();
-  await signed.getByLabel("Name of who signed").fill("Emeka Obi");
+  await signed.getByLabel("Signer’s name").fill("Emeka Obi");
   await expect(signed.getByText("Signed by Emeka Obi.")).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });

@@ -245,7 +245,7 @@ test("an order's lines on its page: one asked, one changed for this order, one l
   // The fabric: this order only, kept for next time.
   await qs.nth(1).getByRole("button", { name: /Change for this order/ }).click();
   await qs.nth(1).getByRole("radio", { name: /Just record it/ }).check();
-  await qs.nth(1).getByLabel("Remember for next time").check();
+  await qs.nth(1).getByLabel("Remember").check();
   await axeAt(page, "an order's lines asked on its page");
   await card.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => patches.length).toBe(2);

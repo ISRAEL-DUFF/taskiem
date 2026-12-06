@@ -236,7 +236,7 @@ export function StorefrontOrders() {
       )}
       {orders === null && (
         <EmptyState icon="storefront">
-          This Taskiem does not take storefront orders yet.
+          No storefront orders
         </EmptyState>
       )}
       {orders && orders.length === 0 && (
@@ -262,7 +262,7 @@ export function StorefrontOrders() {
                 </>
               )
             ) : (
-              "Nothing with this status."
+              "None here"
             )}
           </span>
         </EmptyState>
@@ -367,7 +367,7 @@ function WriteInApp({ reference, booking }: { reference: string; booking: boolea
           }, false)
         }
       >
-        Write to them in the app
+        Message them
       </button>
     </section>
   );

@@ -143,7 +143,7 @@ test("a shift manager hands the shift over, the cash counted against the cash so
   await expect(sheet).toContainText("Garri, Ijebu");
   await sheet.getByLabel("Cash counted (₦)").fill("150,000");
   await expect(sheet).toContainText("₦6,000 short");
-  await sheet.getByLabel("A note for the next shift (optional)").fill("Till drawer sticks");
+  await sheet.getByLabel("Shift note (optional)").fill("Till drawer sticks");
   await axeBoth(member, "handing over");
   await sheet.getByRole("button", { name: "Hand over" }).click();
   await expect(sheet).toHaveCount(0, { timeout: 5000 });

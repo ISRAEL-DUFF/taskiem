@@ -320,7 +320,7 @@ export function BookSheet({
               <>
                 <SavedFill kind="phone" label="the phone number they can reach you on" inSheet onPick={(_, p) => setPhone(p)} />
                 <KitField
-                  label="Phone number they can reach you on"
+                  label="Your phone"
                   hint={`Given to ${business} with the booking.`}
                 >
                   <input

@@ -1422,7 +1422,7 @@ class _BatchSheetState extends State<BatchSheet> {
         ? (_busy ? 'Giving the OK…' : 'Give the OK for all', _busy ? null : _approve)
         : failed
         ? (
-            _busy ? 'Preparing…' : 'Pay the failed ones again',
+            _busy ? 'Preparing…' : 'Retry failed',
             _busy ? null : () => unawaited(_anew(() async => (await _auth.api.payBatchAgain(id: _b.id)).batch)),
           )
         : (

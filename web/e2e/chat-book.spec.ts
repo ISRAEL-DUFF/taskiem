@@ -144,7 +144,7 @@ test("Book: their services, a day and a time, booked", async ({ browser }) => {
   await sheet.getByRole("button", { name: /Sat 21 Nov at 14:30/ }).click();
 
   await expect(sheet).toContainText("You pay Bisi Salon");
-  const phone = sheet.getByLabel("Phone number they can reach you on");
+  const phone = sheet.getByLabel("Your phone");
   const book = sheet.getByRole("button", { name: "Book", exact: true });
   await expect(book).toBeDisabled();
   await phone.fill("0803 123 4567");

@@ -209,7 +209,7 @@ void main() {
     final sent = await open(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Move or cancel Braids BK-1')));
     await settle(t);
-    await t.tap(find.text('Type a day and time instead'));
+    await t.tap(find.text('Type it instead'));
     await t.pumpAndSettle();
     final inModal = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
     await t.enterText(inModal.at(1), '11:00');
@@ -242,7 +242,7 @@ void main() {
     final sent = await open(t, stub: stub);
     await t.tap(find.bySemanticsLabel(RegExp('^Move or cancel Braids BK-1')));
     await settle(t);
-    await t.tap(find.text('Type a day and time instead'));
+    await t.tap(find.text('Type it instead'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Pick a date from your saved things'));
     await settle(t);
@@ -264,7 +264,7 @@ void main() {
     expect(find.text('Saving…'), findsNothing);
     await t.tap(find.text('Tuesday'));
     await t.pump();
-    await t.tap(find.text('Remove past days off'));
+    await t.tap(find.text('Clear past days'));
     await t.pump();
     await t.tap(find.byType(TkSwitch).last);
     await t.pump();

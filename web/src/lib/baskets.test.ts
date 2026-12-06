@@ -60,7 +60,7 @@ describe("ordering together", () => {
     expect(holderWords(basket({ holder_gone: true }))).toContain("anyone can take it over");
     expect(holderWords(basket({ state: "placed" }))).toBe("");
     expect(basketCardLine(basket(), naira)).toBe("2 people · ₦7,500");
-    expect(basketCardLine(basket({ people: [] }), naira)).toContain("Nothing in it yet");
+    expect(basketCardLine(basket({ people: [] }), naira)).toContain("Basket empty");
   });
 
   it("knows what each may do (C1, C2)", () => {

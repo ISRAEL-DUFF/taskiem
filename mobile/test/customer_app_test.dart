@@ -262,13 +262,13 @@ void main() {
     await press(t, find.text('Share'));
     expect(shared, ['Chat with Mama’s Kitchen on Taskiem: https://app.taskiem.com/m/k7m2q9x4pz']);
 
-    await press(t, find.text('Make a new link'));
+    await press(t, find.text('New link'));
     expect(find.textContaining('“This link no longer works” for 30 days'), findsOneWidget);
-    await press(t, find.text('Make a new link').last);
+    await press(t, find.text('New link').last);
     expect(api.sent('POST', '/v1/customers/chat-link'), hasLength(1));
     expect(find.text('https://app.taskiem.com/m/n3wc0de456'), findsOneWidget);
 
-    await press(t, find.bySemanticsLabel('Take chats in the Taskiem app').last);
+    await press(t, find.bySemanticsLabel('Take app chats').last);
     expect(api.body(api.sent('PUT', '/v1/customers/chat-settings').single), {'takes_chats': false});
     await press(t, find.text('In Taskiem'));
     expect(api.body(api.sent('PUT', '/v1/customers/chat-settings').last), {'storefront_button': 'taskiem'});
@@ -296,7 +296,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['order.handle'], personal: false))));
     await settle(t);
     expect(find.text('Share'), findsOneWidget);
-    expect(find.text('Make a new link'), findsNothing);
+    expect(find.text('New link'), findsNothing);
     expect(find.text('The owner, or someone who manages your shop, changes these.'), findsOneWidget);
     await expectPressable(t);
     await drain(t);
@@ -421,7 +421,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['storefront.manage', 'order.handle'], personal: false))));
     await settle(t);
     expect(find.textContaining('Your Orders area is off'), findsOneWidget);
-    await press(t, find.bySemanticsLabel('Take chats in the Taskiem app').last);
+    await press(t, find.bySemanticsLabel('Take app chats').last);
     expect(api.sent('PUT', '/v1/customers/chat-settings'), isEmpty);
     await drain(t);
   });

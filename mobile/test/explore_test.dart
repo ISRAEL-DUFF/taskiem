@@ -496,7 +496,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Find a business').last);
       await t.pumpAndSettle();
       await _settle(t);
-      expect(find.textContaining('No other business can be found yet'), findsOneWidget);
+      expect(find.textContaining('Businesses show here'), findsOneWidget);
       await t.tap(find.bySemanticsLabel('Let other businesses find me'));
       await _settle(t);
       expect((sent.last.$1, sent.last.$2), ('PUT', '/v1/link-settings'));

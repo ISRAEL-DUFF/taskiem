@@ -220,7 +220,7 @@ class _StepUpState<T> extends State<_StepUp<T>> {
         Text('Confirm it is you. The confirmation is good for this change only.', style: tkText(size: 15, color: t.text)),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Code from your authenticator app',
+          label: 'Authenticator code',
           child: TkTextBox(controller: _code, digits: 6),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
@@ -361,7 +361,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
       ),
       children: [
         if (_off(_error))
-          const TkEmpty(icon: 'members', title: 'Riders need text messages', line: 'Text messages are not set up on this Taskiem yet.')
+          const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.')
         else if (_error != null)
           TkErrorBox(errorWords(_error!)),
         if (_actError != null) TkErrorBox(_actError!),
@@ -431,7 +431,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
               if (_pays && (due ?? 0) > 0)
                 TkListRow(
                   title: 'Pay all riders',
-                  sub: 'What each is due, with one passkey',
+                  sub: 'What each is due',
                   icon: 'b-people',
                   square: look.teal,
                   onTap: _payAll,
@@ -654,7 +654,7 @@ class _RiderFormState extends State<_RiderForm> {
           ),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Fee per delivery (₦)',
+          label: 'Delivery fee (₦)',
           hint: 'What you pay them for each delivery. Leave it empty if you pay them another way.',
           child: TkTextBox(controller: _fee, money: true, hint: '1000'),
         ),
@@ -790,7 +790,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
       onRefresh: _load,
       children: [
         if (_off(_error))
-          const TkEmpty(icon: 'members', title: 'Riders need text messages', line: 'Text messages are not set up on this Taskiem yet.')
+          const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.')
         else if (_error != null)
           TkErrorBox(errorWords(_error!)),
         if (_actError != null) TkErrorBox(_actError!),
@@ -896,7 +896,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                           final yes = await showTkConfirm(
                             context,
                             title: 'Mark ${x['rider']}’s payout of ${naira(_int(x['amount_kobo']))} as not paid?',
-                            body: 'Only once your bank shows it did not go: their deliveries are then paid in the next payout, so marking a payment that went through pays them twice.',
+                            body: 'Only if your bank shows it didn’t go. Otherwise they’re paid twice.',
                             ok: 'Mark not paid',
                             cancel: 'Keep it',
                             danger: true,
@@ -989,7 +989,7 @@ class _RemitState extends State<_Remit> {
         Text('They owe ${naira(owed)}. The cash is added to your money log.', style: tkHint(t)),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Amount handed in (₦)',
+          label: 'Handed in (₦)',
           child: TkTextBox(controller: _amount, money: true),
         ),
         if (problem != null)
@@ -1115,10 +1115,7 @@ class _BankState extends State<_Bank> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Their payouts go here. You confirm it is you with your authenticator code. Their bank confirms the name before the first payout, and you see it when you approve.',
-          style: tkHint(t),
-        ),
+        Text('Payouts go here. The bank checks the name first.', style: tkHint(t)),
         const SizedBox(height: 10),
         if (banks == null)
           const TkLoading(rows: 1, label: 'Loading the banks…')
@@ -1236,9 +1233,12 @@ class _PaySetupState extends State<_PaySetup> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Each week, Taskiem adds up each rider’s fees, takes off the cash they owe, and checks their bank account names. You approve the list, then each rider is paid once from your Taskiem wallet.',
-          style: tkHint(t),
+        Text('Weekly: fees less cash owed, from your wallet.', style: tkHint(t)),
+        const TkLearnMoreLink(
+          TkLearnMore(
+            title: 'How riders are paid',
+            paragraphs: ['Each week, Taskiem adds up each rider’s fees, takes off the cash they owe, and checks their bank account names. You approve the list, then each rider is paid once from your Taskiem wallet.'],
+          ),
         ),
         const SizedBox(height: 10),
         TkKitField(

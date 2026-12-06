@@ -221,7 +221,7 @@ class _PagesPageState extends State<PagesPage> {
             children: [
               TkListRow(
                 title: 'From a template',
-                sub: 'Tickets desk, Expenses this month, Leave and more, each with its table and tools',
+                sub: 'Tickets, expenses, leave and more',
                 subLines: 2,
                 icon: 'b-plus',
                 square: look.lime,
@@ -1103,7 +1103,7 @@ class _PageScreenState extends State<PageScreen> {
         }
       }
       flush();
-      if (p.blocks.isEmpty) children.add(const TkEmpty(icon: 'b-table', title: 'Nothing on this page yet'));
+      if (p.blocks.isEmpty) children.add(const TkEmpty(icon: 'b-table', title: 'Empty page'));
       if (p.canEdit) {
         children.add(Center(child: Text('Change this page on the web.', style: tkHint(t))));
       }

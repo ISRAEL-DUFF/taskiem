@@ -95,7 +95,7 @@ export function TradeOrdersCard() {
   return (
     <p className="hint" data-testid="trade-open">
       Orders from businesses you are linked with are among these.{" "}
-      <Link to="/trade-orders">Orders from linked businesses</Link> has what is
+      <Link to="/trade-orders">Linked businesses’ orders</Link> has what is
       theirs alone.
     </p>
   );
@@ -140,7 +140,7 @@ export function TradeOrdersPage() {
         </Link>
       </p>
       <PageHeader
-        title="Orders from linked businesses"
+        title="Linked businesses’ orders"
         description="Purchase orders businesses you are linked with on Taskiem sent you. What you do here reaches their order at once."
         actions={
           <button
@@ -177,7 +177,7 @@ export function TradeOrdersPage() {
           it arrives here.
         </EmptyState>
       ) : (
-        <Items label="Orders from linked businesses">
+        <Items label="Linked businesses’ orders">
           {orders.map((o) => (
             <TradeRow key={o.id} o={o} parents={parents} />
           ))}
@@ -202,9 +202,9 @@ export function TradeOrderPage() {
       <p className="crumbs">
         <Link
           to="/trade-orders"
-          aria-label="Back to Orders from linked businesses"
+          aria-label="Back to Linked businesses’ orders"
         >
-          Orders from linked businesses
+          Linked businesses’ orders
         </Link>
       </p>
       <PageHeader title={o ? `${o.reference} from ${o.buyer_name}` : "Order"} />
@@ -278,8 +278,8 @@ export function TradeOrderPage() {
                 to={`/storefront/orders/${encodeURIComponent(o.order_reference)}`}
               >
                 {o.fulfilment === "delivery"
-                  ? "Its delivery and riders"
-                  : "See it on the Orders page"}
+                  ? "Delivery"
+                  : "Open in Orders"}
               </Link>
               {o.fulfilment === "delivery"
                 ? `: a rider takes it to where ${o.buyer_name} said.`
@@ -552,7 +552,7 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
               </Field>
             </fieldset>
           ))}
-          <Field label="A word for them (optional)">
+          <Field label="Note (optional)">
             <input
               maxLength={500}
               value={note}
@@ -586,7 +586,7 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
       )}
       {open === "decline" && (
         <Modal title={`Decline ${o.reference}`} onClose={close}>
-          <Field label="Why (they are told)">
+          <Field label="Reason">
             <textarea
               rows={3}
               maxLength={500}
@@ -712,7 +712,7 @@ function TradeSettings({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
           disabled={act.busy}
           onChange={(e) => save({ auto_accept: e.target.checked })}
         />
-        Accept their orders by themselves when every item has a price
+        Auto-accept priced orders
       </label>
       <div className="price-fields" style={{ marginTop: 12 }}>
         <Field
@@ -951,7 +951,7 @@ function DraftOrder({
               Add an item
             </button>
           </div>
-          <Field label="A word for them (optional)">
+          <Field label="Note (optional)">
             <input
               maxLength={500}
               value={note}
@@ -1131,7 +1131,7 @@ function DeliverToModal({
         <p className="hint saved-fill-note" role="status" data-testid="saved-fill-note">
           {fitHint}
         </p>
-        <Field label="Number the rider calls at the door">
+        <Field label="Door phone">
           <input
             value={phone}
             type="tel"

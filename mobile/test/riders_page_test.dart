@@ -166,7 +166,7 @@ void main() {
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'Chidi  Obi');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Mobile number')), matching: find.byType(EditableText)), '0803 555 1234');
     await t.tap(find.text('Ajah, free delivery'));
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Fee per delivery')), matching: find.byType(EditableText)), '1200');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Delivery fee')), matching: find.byType(EditableText)), '1200');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Add the rider'));
     await settle(t);
@@ -236,7 +236,7 @@ void main() {
     await settle(t);
     await t.pumpAndSettle();
     expect(find.text('Confirm: Musa’s bank account'), findsOneWidget);
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Code from your authenticator')), matching: find.byType(EditableText)), '123456');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Authenticator code')), matching: find.byType(EditableText)), '123456');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Confirm'));
     await settle(t);

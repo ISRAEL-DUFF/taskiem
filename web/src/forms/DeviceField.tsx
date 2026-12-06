@@ -414,7 +414,7 @@ function SignaturePad({
       )}
       {askName && (
         <div className="form-field">
-          <label htmlFor={nameId}>Name of who signed</label>
+          <label htmlFor={nameId}>Signer’s name</label>
           <input
             id={nameId}
             maxLength={120}

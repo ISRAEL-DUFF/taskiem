@@ -165,7 +165,7 @@ test("money is matched to invoices from To match, and each payment says how", as
 test("automatic matching is a setting, saved with the others", async ({ page }) => {
   await signIn(page);
   await page.goto("/invoices/settings");
-  const auto = page.getByLabel(/Match strong suggestions automatically/);
+  const auto = page.getByLabel(/Auto-match/);
   await expect(auto).not.toBeChecked();
   const before = await (await page.request.get("/v1/invoice-settings")).json();
   await auto.check();
@@ -174,8 +174,8 @@ test("automatic matching is a setting, saved with the others", async ({ page }) 
   const after = await (await page.request.get("/v1/invoice-settings")).json();
   expect(after).toEqual({ ...before, auto_match: true });
   await page.reload();
-  await expect(page.getByLabel(/Match strong suggestions automatically/)).toBeChecked();
-  await page.getByLabel(/Match strong suggestions automatically/).uncheck();
+  await expect(page.getByLabel(/Auto-match/)).toBeChecked();
+  await page.getByLabel(/Auto-match/).uncheck();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.locator(".toast").filter({ hasText: "Settings saved" }).last()).toBeVisible();
   expect(await (await page.request.get("/v1/invoice-settings")).json()).toEqual({ ...before, auto_match: false });

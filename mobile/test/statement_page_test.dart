@@ -137,7 +137,7 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.text('Nothing is open between you and Rivers Foods.'), findsOneWidget);
+    expect(find.text('Nothing open'), findsOneWidget);
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

@@ -131,7 +131,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
       context,
       title: 'Make a new link?',
       body: 'Your old link will say “This link no longer works” for 30 days. Your shop page gets the new one. Chats already open go on.',
-      ok: 'Make a new link',
+      ok: 'New link',
     );
     if (!yes) return;
     await _run(() async {
@@ -202,7 +202,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
                 ]),
                 if (_manage) ...[
                   const SizedBox(height: 4),
-                  Center(child: TkLink(label: 'Make a new link', bold: true, onTap: _busy ? null : _newLink)),
+                  Center(child: TkLink(label: 'New link', bold: true, onTap: _busy ? null : _newLink)),
                 ],
               ],
             ),
@@ -220,7 +220,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
                   ),
                 ),
               TkSwitchRow(
-                label: 'Take chats in the Taskiem app',
+                label: 'Take app chats',
                 hint: ordersOff ? 'Off while Orders is off.' : 'Off: no new chats start. Chats already open go on.',
                 on: s.takesChats,
                 onChanged: can && !ordersOff ? (v) => _settings(PutChatSettingsRequest(takesChats: v)) : null,
@@ -229,13 +229,13 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
               // shows it (stage 4, §11; `own_number`).
               if (s.linkWhatsapp != null && (s.ownNumber ?? '').isNotEmpty)
                 TkSwitchRow(
-                  label: 'Offer WhatsApp on your chat link',
+                  label: 'Offer WhatsApp',
                   hint: 'Your link offers Chat on WhatsApp, on your own number ${phoneWords(s.ownNumber!)}, beside Chat on Taskiem. A customer on both is one chat here.',
                   on: s.linkWhatsapp!,
                   onChanged: can ? (v) => _settings(PutChatSettingsRequest(linkWhatsapp: v)) : null,
                 ),
               TkSwitchRow(
-                label: 'Your link at the end of updates',
+                label: 'Link in updates',
                 hint: 'On updates you send from Taskiem’s WhatsApp number: “Reply in the Taskiem app”.',
                 on: s.updatesLink,
                 onChanged: can ? (v) => _settings(PutChatSettingsRequest(linkInUpdates: v)) : null,
@@ -267,7 +267,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
             title: 'When nobody answers',
             children: [
               TkSwitchRow(
-                label: 'Answer when you’re closed',
+                label: 'Closed reply',
                 hint: 'Once a day, in your name, to a customer who writes while your shop is closed.',
                 on: r.closedReply,
                 onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(closedReply: v)) : null,
@@ -428,11 +428,11 @@ class _CustomersSheetState extends State<_CustomersSheet> {
                 title: 'Your chat link',
                 inset: 56,
                 children: [
-                  TkListRow(title: l.url, sub: 'On your shop, a flyer or a receipt', icon: 'b-qr', square: look.teal),
+                  TkListRow(title: l.url, sub: 'For your shop or receipts', icon: 'b-qr', square: look.teal),
                   TkListRow(title: 'Share the link', icon: 'b-share', square: look.lime, onTap: () => shareWords(l.words)),
                   TkListRow(title: 'Copy the link', icon: 'b-note', square: look.blue, onTap: () => copyLink(context, l.url)),
                   TkListRow(
-                    title: 'QR code and settings',
+                    title: 'QR and settings',
                     sub: l.settings.takesChats ? 'Taking chats' : 'Not taking chats now',
                     icon: 'b-tools',
                     square: look.violet,

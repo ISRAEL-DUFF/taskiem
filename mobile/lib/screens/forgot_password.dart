@@ -151,7 +151,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           const AuthTitle('Check your email'),
           Semantics(
             liveRegion: true,
-            child: _lede(context, 'If $to belongs to an account that signs in with a password, a link to reset it is on its way. It works once, for 30 minutes.'),
+            child: _lede(context, 'If $to has a password, a reset link is on its way. It works once, for 30 minutes.'),
           ),
           const SizedBox(height: 10),
           _lede(context, 'Open it on this phone: it opens Taskiem here.'),
@@ -161,7 +161,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ],
           const SizedBox(height: 16),
           if (_error != null) ...[TkErrorBox(_error!), const SizedBox(height: 4)],
-          AuthButton(label: 'Open your email app', soft: true, onTap: _openMail),
+          AuthButton(label: 'Open email', soft: true, onTap: _openMail),
           const SizedBox(height: 8),
           Wrap(
             alignment: WrapAlignment.center,
@@ -334,7 +334,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           style: tkText(size: 12.5, lineHeight: 1.4, color: problem != null ? t.danger : t.muted),
         ),
         if (_error != null) ...[const SizedBox(height: 4), TkErrorBox(_error!)] else const SizedBox(height: 14),
-        AuthButton(label: _busy ? 'Saving…' : 'Save the new password', enabled: !_busy, onTap: _save),
+        AuthButton(label: _busy ? 'Saving…' : 'Save password', enabled: !_busy, onTap: _save),
         const SizedBox(height: 8),
         Text('Every session of yours is signed out.', textAlign: TextAlign.center, style: tkText(size: 12.5, color: t.muted)),
         const SizedBox(height: 2),

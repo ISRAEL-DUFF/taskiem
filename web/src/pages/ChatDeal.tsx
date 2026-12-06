@@ -137,7 +137,7 @@ export function DealActions({
   return (
     <span className="tk-deal-form" data-testid="deal-actions">
       {!countering && setsPrices && (
-        <KitField label="Keep this price for them">
+        <KitField label="Keep for them">
           <select
             value={keep}
             onChange={(e) => setKeep(Number(e.target.value))}
@@ -153,7 +153,7 @@ export function DealActions({
       {countering && (
         <>
           <KitField
-            label={seller ? "Your price for the whole order" : "Your counter"}
+            label={seller ? "Your price" : "Your counter"}
             error={problem || undefined}
             hint={
               kobo > 0 && !problem && card.was_kobo
@@ -169,7 +169,7 @@ export function DealActions({
               placeholder={seller ? "770,000" : "760,000"}
             />
           </KitField>
-          <KitField label="A word with it (optional)">
+          <KitField label="Note (optional)">
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}

@@ -175,7 +175,7 @@ test("a new person makes an account with their phone, then starts workflows and 
 
   // Start something: workflows, with no name.
   await page.getByTestId("start-something").click();
-  await expect(page.getByText("What do you want to start?")).toBeVisible();
+  await expect(page.getByText("Start what?")).toBeVisible();
   await page.getByTestId("start-workflows").click();
   await page.getByRole("button", { name: "Start workflows" }).click();
   // A new account with no way to prove a new phone (the PIN is none):

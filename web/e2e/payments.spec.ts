@@ -133,7 +133,7 @@ for (const width of [390, 360])
     // A role's limit changed.
     await page.getByRole("button", { name: "Change the limit for Cashier" }).click();
     const limit = page.getByTestId("pay-limit-form");
-    await limit.getByLabel("One payment, at most").fill("30k");
+    await limit.getByLabel("Per payment").fill("30k");
     await limit.getByLabel("A day's total, at most").fill("100,000");
     await limit.getByRole("button", { name: "Save the limit" }).click();
     await expect(limit).toBeHidden();

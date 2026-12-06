@@ -579,7 +579,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
     final address = _str(d['address']);
     final look = TkLook.of(context);
     return TkSection(
-      title: 'Where it is delivered',
+      title: 'Delivery',
       inset: 56,
       children: [
         TkListRow(
@@ -593,7 +593,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
           chevron: false,
         ),
         TkListRow(
-          title: 'Deliver to a saved place',
+          title: 'Saved place',
           sub: _picking ? 'Loading…' : 'Until ${_str(p['supplier'])} has it',
           icon: 'b-truck',
           square: look.teal,
@@ -888,7 +888,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
         ],
       );
     }
-    if (_off) return const TkEmpty(icon: 'members', title: 'Suppliers need text messages', line: 'Text messages are not set up on this Taskiem yet.');
+    if (_off) return const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.');
     final parents = {
       for (final i in widget.items)
         if (_str(i['variant_of']).isNotEmpty) _str(i['id']): _str(i['variant_of']),
@@ -929,7 +929,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
               TkCallout(
                 leading: TkSquare('b-cart', color: look.orange),
                 title: low > 0 ? (low == 1 ? '1 item is low' : '$low items are low') : 'Low items',
-                sub: 'Each becomes an order to its supplier, enough to reach its order-up-to level',
+                sub: 'Each becomes an order to its supplier',
                 color: look.orange,
                 button: 'Order',
                 semantics: 'Order what is low',
@@ -1036,7 +1036,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: TkKitField(
-                  label: '${l['item']}: how many came',
+                  label: '${l['item']} received',
                   hint: 'Ordered ${quantity(_int(l['quantity']), l['unit'] as String?)}${_int(l['received']) > 0 ? ', ${_int(l['received'])} came before' : ''}.',
                   child: TkTextBox(controller: c[_str(l['item_id'])]!, digits: 6),
                 ),
@@ -1142,7 +1142,11 @@ class _SuppliesPageState extends State<SuppliesPage> {
     title: 'Supplies',
     titleSize: 30,
     backLabel: widget.backLabel,
-    description: 'Your orders to suppliers. Each low item becomes an order to its supplier, for enough to reach its order-up-to level. Approve and send it, and the supplier confirms on WhatsApp.',
+    description: 'Your orders to suppliers.',
+    learnMore: const TkLearnMore(
+      title: 'How supplies work',
+      paragraphs: ['Each low item becomes an order to its supplier, for enough to reach its order-up-to level. Approve and send it, and the supplier confirms on WhatsApp.'],
+    ),
     onRefresh: () async {
       setState(() => _round++);
       await _loadItems();
@@ -1356,7 +1360,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
               },
             ),
       children: [
-        if (_off) const TkEmpty(icon: 'members', title: 'Suppliers need text messages', line: 'Text messages are not set up on this Taskiem yet.') else if (_error != null) TkErrorBox(_error!),
+        if (_off) const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.') else if (_error != null) TkErrorBox(_error!),
         if (v == null && _error == null) const TkLoading(rows: 3, label: 'Loading your suppliers…'),
         if (_actError != null) TkErrorBox(_actError!),
         if (v != null) ...[
@@ -1389,10 +1393,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
             TkPageCard(
               title: 'Approving orders',
               children: [
-                Text('An order above this amount is sent by another owner or admin, not the person who drafted it. Leave it empty and whoever drafts an order sends it.', style: tkHint(t)),
+                Text('Above it, someone else sends. Empty: no limit.', style: tkHint(t)),
                 const SizedBox(height: 10),
                 TkKitField(
-                  label: 'A second person sends orders above (₦)',
+                  label: 'Two-person limit (₦)',
                   child: TkTextBox(controller: _limit, money: true, hint: '500000'),
                 ),
                 if (limitBad) _problem(t, 'Enter an amount, like 500000.'),
@@ -1439,7 +1443,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
               ),
               const SizedBox(height: 10),
               TkKitField(
-                label: 'Number the rider calls at the door',
+                label: 'Door phone',
                 child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567'),
               ),
               const SizedBox(height: 10),

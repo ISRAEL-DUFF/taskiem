@@ -538,7 +538,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
                 if ((p.address ?? '').isNotEmpty) TkListRow(title: p.address!, icon: 'b-pin', square: look.orange, semanticsLabel: 'Address: ${p.address}'),
                 if ((p.mapLink ?? '').isNotEmpty)
                   TkListRow(
-                    title: 'Open in your map',
+                    title: 'Open in maps',
                     icon: 'b-route',
                     square: look.blue,
                     onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),

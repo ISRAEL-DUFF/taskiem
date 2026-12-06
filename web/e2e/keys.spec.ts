@@ -46,7 +46,7 @@ test("encryption keys: rotate the tenant key with step-up, and a customer key is
   keys.once("dialog", (d) => void d.accept());
   await keys.getByRole("button", { name: "Rotate tenant key" }).click();
   const confirm = keys.getByRole("dialog");
-  await confirm.getByLabel("Code from your authenticator app").fill(totp(secret, 1));
+  await confirm.getByLabel("Authenticator code").fill(totp(secret, 1));
   await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(keys.getByRole("status")).toContainText(/Version \d+ is current/);
   await expect(keys.getByRole("cell", { name: "current" })).toBeVisible();

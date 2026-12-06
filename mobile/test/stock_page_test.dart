@@ -177,7 +177,7 @@ void main() {
     expect(find.text('₦19,000'), findsNWidgets(2), reason: 'today’s sales, and the sale');
     expect(find.text('1 sale'), findsOneWidget);
     expect(find.text('Cash ₦19,000'), findsOneWidget);
-    expect(find.text('POS sales without items'), findsOneWidget);
+    expect(find.text('Unitemised POS sales'), findsOneWidget);
     expect(find.text('2 cartons Indomie'), findsOneWidget);
     expect(find.text('Running low'), findsOneWidget);
     expect(find.text('Low: order 2'), findsOneWidget, reason: 'the Low row: Indomie and a shirt’s L');
@@ -187,10 +187,10 @@ void main() {
 
   testWidgets('Add something to count only for someone who may change tables', (t) async {
     await open(t);
-    expect(find.bySemanticsLabel('Add something to count'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add stock item'), findsOneWidget);
     await open(t, perms: const ['table.read', 'invoice.read']);
     expect(find.text('Running low'), findsOneWidget, reason: 'the page is still shown');
-    expect(find.bySemanticsLabel('Add something to count'), findsNothing);
+    expect(find.bySemanticsLabel('Add stock item'), findsNothing);
   });
 
   testWidgets('the stock items failing to load says so, not that nothing is low', (t) async {
@@ -283,7 +283,7 @@ void main() {
     expect(sent.first, 'POST /v1/stock/counts {"lines":[{"item_id":"indomie","count":1}],"reason":"rats"}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A count missing more')), matching: find.byType(EditableText)), '10000');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Issue above')), matching: find.byType(EditableText)), '10000');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save the limit'));
     await settle(t);
@@ -327,20 +327,20 @@ void main() {
     }
     await t.pump();
     expect(find.text('×3'), findsOneWidget);
-    expect(find.text('Not one of your items yet'), findsOneWidget);
+    expect(find.text('Unknown item'), findsOneWidget);
     await looks(t, 'scan-count');
     await t.tap(find.text('Done · 4 scanned'));
     await t.pumpAndSettle();
     final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '3');
-    expect(find.text('Not one of your items yet: 5000112637922'), findsOneWidget);
+    expect(find.text('Unknown: 5000112637922'), findsOneWidget);
     await t.tap(find.text('Which item?'));
     await t.pumpAndSettle();
     await t.tap(find.text('Rice').last);
     await settle(t);
     expect(sent.first, 'PATCH /v1/stock/items/si-rice {"code":"5000112637922"}', reason: 'on its stock item');
     expect(t.widget<EditableText>(boxes.at(1)).controller.text, '1');
-    expect(find.textContaining('Not one of your items yet'), findsNothing);
+    expect(find.textContaining('Unknown'), findsNothing);
     // Scanned again, it is Rice (sold singly), not the pack of 5.
     await t.tap(find.text('Stock count'));
     await settle(t);
@@ -395,7 +395,7 @@ void main() {
     await settle(t);
     expect(sent.first, 'PATCH /v1/stock/items/si-rice {"code":"5000112637922"}');
     expect(find.text(words), findsOneWidget);
-    expect(find.text('Not one of your items yet: 5000112637922'), findsOneWidget, reason: 'its scans wait to be said');
+    expect(find.text('Unknown: 5000112637922'), findsOneWidget, reason: 'its scans wait to be said');
     final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '');
     await t.pump(const Duration(seconds: 5));
@@ -414,7 +414,7 @@ void main() {
     );
     expect(find.text('The month could not be added up.'), findsOneWidget);
     expect(find.text('CT-1 · 2 items, every item'), findsOneWidget, reason: 'the counts read on their own');
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A count missing more')), matching: find.byType(EditableText)), '99999999');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Issue above')), matching: find.byType(EditableText)), '99999999');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save the limit'));
     await settle(t);
@@ -492,9 +492,9 @@ void main() {
     final sent = await open(t);
     sent.clear();
     expect(find.bySemanticsLabel('Add items'), findsNothing, reason: 'the old way in is gone');
-    await t.tap(find.bySemanticsLabel('Add something to count'));
+    await t.tap(find.bySemanticsLabel('Add stock item'));
     await t.pumpAndSettle();
-    expect(find.text('Do you sell it?'), findsOneWidget);
+    expect(find.text('Sold?'), findsOneWidget);
     expect(find.text('Selling price'), findsNothing, reason: 'not before Yes');
     final boxes = find.descendant(of: find.byType(AddToCountSheet), matching: find.byType(EditableText));
     await t.enterText(boxes.at(0), 'Ankara fabric');
@@ -514,7 +514,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
 
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Add something to count'));
+    await t.tap(find.bySemanticsLabel('Add stock item'));
     await t.pumpAndSettle();
     await t.tap(find.text('Yes, I sell it'));
     await t.pump();
@@ -542,7 +542,7 @@ void main() {
     await t.scrollUntilVisible(find.text('Not sold').first, 200, scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
     await expectPressable(t);
-    await t.tap(find.bySemanticsLabel('Add something to count'));
+    await t.tap(find.bySemanticsLabel('Add stock item'));
     await t.pumpAndSettle();
     await t.tap(find.text('No, I don’t'));
     await t.pumpAndSettle();

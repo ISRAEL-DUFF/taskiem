@@ -231,7 +231,7 @@ void main() {
     );
     expect(find.text('+₦35,000'), findsOneWidget);
     expect(find.text('TRF123'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Match to an invoice'));
+    await t.tap(find.bySemanticsLabel('Match invoice'));
     await settle(t);
     await t.tap(find.bySemanticsLabel('The invoice it pays: Choose an invoice'));
     await t.pumpAndSettle();
@@ -256,7 +256,7 @@ void main() {
           ? http.Response(jsonEncode({'error': 'The invoices could not be read.'}), 500, headers: {'content-type': 'application/json'})
           : null,
     );
-    await t.tap(find.bySemanticsLabel('Match to an invoice'));
+    await t.tap(find.bySemanticsLabel('Match invoice'));
     await settle(t);
     expect(find.text('The invoices could not be read.'), findsOneWidget);
     expect(find.text('Loading invoices…'), findsNothing);

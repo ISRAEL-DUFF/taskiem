@@ -143,7 +143,7 @@ class _PayslipPageState extends State<PayslipPage> {
       onRefresh: _load,
       children: [
         if (notFinal)
-          TkCallout(leading: TkSquare('b-clock', color: look.teal), title: 'This payslip is ready once the payroll is locked.', subLines: 3, color: look.teal)
+          TkCallout(leading: TkSquare('b-clock', color: look.teal), title: 'Ready once payroll is locked', subLines: 3, color: look.teal)
         else if (_error != null)
           TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'The payslip did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
         if (p == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the payslip…'),
@@ -164,7 +164,7 @@ class _PayslipPageState extends State<PayslipPage> {
             ),
           ),
           TkFormGroup(title: 'Breakdown', children: [TkLines(payslipLines(p))]),
-          if (employerItems.isNotEmpty) TkFormGroup(title: 'The business also pays', children: [TkLines([for (final i in employerItems) (i.label, naira(i.amountKobo))])]),
+          if (employerItems.isNotEmpty) TkFormGroup(title: 'Employer also pays', children: [TkLines([for (final i in employerItems) (i.label, naira(i.amountKobo))])]),
           TkSection(title: 'Employer', inset: 56, children: [
             TkListRow(title: employer, icon: 'b-store', square: look.teal, titleLines: 2, chevron: false),
           ]),
@@ -173,7 +173,7 @@ class _PayslipPageState extends State<PayslipPage> {
               key: const ValueKey('payslip-link'),
               leading: TkSquare('b-share', color: look.teal),
               title: 'Send this to ${p.employee.name}',
-              sub: '$_link\nIt works for 7 days, after they type the last four digits of their phone.',
+              sub: '$_link\nFor 7 days, with their phone’s last 4 digits.',
               subLines: 5,
               color: look.teal,
             ),
@@ -288,7 +288,7 @@ class _PayslipChatCardState extends State<PayslipChatCard> {
       title: payslipReady(month),
       inset: 56,
       children: [
-        if (_failed) const TkListRow(title: 'You can’t see this payslip here', icon: 'b-lock', chevron: false),
+        if (_failed) const TkListRow(title: 'Hidden from you', icon: 'b-lock', chevron: false),
         if (p != null)
           TkListRow(
             title: naira(p.netKobo),

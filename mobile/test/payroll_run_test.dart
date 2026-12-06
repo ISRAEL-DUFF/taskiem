@@ -279,7 +279,7 @@ void main() {
     await settle(t);
 
     // A bonus, before tax.
-    await t.tap(find.text('Add a bonus or deduction'));
+    await t.tap(find.text('Bonus or deduction'));
     await settle(t);
     expect(find.text('Before tax: tax and pension apply as usual.'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
@@ -375,7 +375,7 @@ void main() {
     ));
     await settle(t);
     expect(find.text('November 2026 payroll'), findsOneWidget);
-    expect(find.textContaining('Your Payrolla wallet is short by'), findsOneWidget);
+    expect(find.textContaining('Wallet short'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
     await snap(t, 'payroll-chat-card');

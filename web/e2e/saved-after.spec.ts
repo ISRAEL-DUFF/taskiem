@@ -96,13 +96,13 @@ for (const width of [390, 360]) {
     // Hidden, the server makes the name from theirs.
     const offer = card.getByTestId("save-customer");
     await expect(offer).toContainText("Save this customer for next time");
-    await expect(offer).toContainText("Among your saved people, with their phone, email and address");
+    await expect(offer).toContainText("Saved with phone and address");
     await axeBoth(page, "the first order, customer hidden", width);
 
     // Shown: by their name.
     await card.getByRole("button", { name: "Show customer's details" }).click();
     await expect(offer).toContainText("Save Bola Ade for next time");
-    await expect(offer).toContainText("As @bola-ade, with their phone, email and address");
+    await expect(offer).toContainText("As @bola-ade, with phone and address");
     await offer.getByRole("button", { name: "Save as @bola-ade" }).click();
 
     // Taken: another name, filled in to change.
@@ -145,7 +145,7 @@ for (const width of [390, 360]) {
     const card = page.getByTestId("deliver-to");
     await expect(card.getByRole("heading", { name: "Where linked suppliers deliver" })).toBeVisible();
     await card.getByLabel("Address").fill("12 Admiralty Way, Lekki");
-    await card.getByLabel("Number the rider calls at the door").fill("08031120099");
+    await card.getByLabel("Door phone").fill("08031120099");
     await card.getByRole("button", { name: "Save", exact: true }).click();
     const offer = card.getByTestId("save-place");
     await expect(offer).toContainText("Save this place for next time?");

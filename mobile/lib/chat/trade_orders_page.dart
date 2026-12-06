@@ -200,7 +200,7 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
     final t = TkTheme.tokens(context);
     final orders = _orders;
     return TkPageScreen(
-      title: 'Orders from linked businesses',
+      title: 'Linked businesses’ orders',
       backLabel: 'Back',
       description: 'Purchase orders businesses you are linked with on Taskiem sent you. What you do here reaches their order at once.',
       onRefresh: _load,
@@ -353,7 +353,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
         ),
       if (live)
         TkListRow(
-          title: delivery ? 'Its delivery and riders' : 'See it on the Orders page',
+          title: delivery ? 'Delivery' : 'Open in Orders',
           sub: delivery ? 'A rider takes it to where $buyer said' : '',
           icon: delivery ? 'b-truck' : 'b-box',
           square: look.blue,
@@ -616,7 +616,7 @@ class _OwnItemsState extends State<_OwnItems> {
                   if (l['matched'] == 'name' && id.isNotEmpty)
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: TkTextButton(label: 'Yes, that is it', semantics: 'Yes, that is it for ${_str(l['item'])}', onTap: _busy ? null : () => _set(i, id)),
+                      child: TkTextButton(label: 'That’s it', semantics: 'Yes, that is it for ${_str(l['item'])}', onTap: _busy ? null : () => _set(i, id)),
                     ),
                 ],
               ),
@@ -728,7 +728,7 @@ class _ChangeFormState extends State<_ChangeForm> with _Sends {
               ),
             ],
           ),
-        TkKitField(label: 'A word for them (optional)', child: TkTextBox(controller: _note, max: 500)),
+        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 500)),
       ],
     );
   }
@@ -763,7 +763,7 @@ class _DeclineFormState extends State<_DeclineForm> with _Sends {
     error: error,
     save: () => send('${tradePath(_str(widget.order['id']))}/decline', {'note': _note.text.trim()}),
     children: [
-      TkKitField(label: 'Why (they are told)', child: TkTextBox(controller: _note, lines: 3, max: 500)),
+      TkKitField(label: 'Reason', child: TkTextBox(controller: _note, lines: 3, max: 500)),
     ],
   );
 }
@@ -909,7 +909,7 @@ class _TradeSettingsState extends State<_TradeSettings> {
           field: false,
           label: 'Raise the invoice',
           child: TkPickBox(
-            label: 'Raise the invoice: ${ats.firstWhere((x) => x.$1 == at).$2}',
+            label: 'Invoice: ${ats.firstWhere((x) => x.$1 == at).$2}',
             shown: ats.firstWhere((x) => x.$1 == at).$2,
             onTap: () async {
               if (_busy) return;
@@ -920,7 +920,7 @@ class _TradeSettingsState extends State<_TradeSettings> {
         ),
         const SizedBox(height: 10),
         TkSwitchRow(
-          label: 'Accept their orders by themselves when every item has a price',
+          label: 'Auto-accept priced orders',
           on: o['auto_accept'] == true,
           onChanged: _busy ? null : (v) => _save({'auto_accept': v}),
         ),
@@ -1138,7 +1138,7 @@ class _DraftFormState extends State<_DraftForm> with _Sends {
           alignment: Alignment.centerLeft,
           child: TkSmallButton(label: 'Add an item', onPressed: _lines.length >= 50 ? null : () => setState(() => _lines.add(_DraftLine(_changed)))),
         ),
-        TkKitField(label: 'A word for them (optional)', child: TkTextBox(controller: _note, max: 500)),
+        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 500)),
       ],
     );
   }

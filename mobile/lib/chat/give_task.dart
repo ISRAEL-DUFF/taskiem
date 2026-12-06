@@ -230,9 +230,9 @@ class _GiveTaskState extends State<GiveTask> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'What is to be done', child: TkTextBox(controller: _what, max: 200, size: 15, height: 46)),
+            TkKitField(label: 'Task', child: TkTextBox(controller: _what, max: 200, size: 15, height: 46)),
             TkKitField(
-              label: 'Who it is for',
+              label: 'For',
               field: false,
               hint: 'For anyone in a role, the first to take it has it.',
               child: Column(
@@ -303,11 +303,11 @@ class _GiveTaskState extends State<GiveTask> {
           inset: 56,
           children: [
             TkListRow(
-              title: 'A photo when it is done',
+              title: 'Photo when done',
               icon: 'b-camera',
               square: TkLook.of(context).violet,
               onTap: () => setState(() => f.photo = !f.photo),
-              trailing: TkSwitch(label: 'A photo when it is done', on: f.photo, onChanged: (v) => setState(() => f.photo = v)),
+              trailing: TkSwitch(label: 'Photo when done', on: f.photo, onChanged: (v) => setState(() => f.photo = v)),
             ),
           ],
         ),

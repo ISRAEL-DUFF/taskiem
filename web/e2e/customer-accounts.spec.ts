@@ -5,7 +5,7 @@ import { axe, describe } from "./a11y";
 
 // A customer's own account number from an invoice (docs/matching.md
 // "Customers' own account numbers"; docs/invoices.md "Matching"): on
-// "The customer's money", "Give this customer an account number"
+// "The customer's money", "Give account number"
 // registers an account the business already has for the customer, typed
 // in by hand (the e2e server reaches no payments provider, so issuing one
 // is not what is tested), and the account and its reference show on the
@@ -73,8 +73,8 @@ test("a customer is given an account number from their invoice, and it shows on 
   await page.goto(`/invoices/${first.number}`);
   const money = page.getByTestId("customer-money");
   await expect(money).toContainText("None. Money into an account number of the customer's own");
-  await money.getByRole("button", { name: "Give this customer an account number" }).click();
-  const form = money.getByRole("form", { name: "Give this customer an account number" });
+  await money.getByRole("button", { name: "Give account number" }).click();
+  const form = money.getByRole("form", { name: "Give account number" });
   await byHand(form);
 
   // Nothing is sent without the connection, number and reference.
@@ -109,8 +109,8 @@ test("a customer is given an account number from their invoice, and it shows on 
   const other = await sentInvoice(page, { name: "Bola Ade", phone: "+2348031230010" });
   await page.goto(`/invoices/${other.number}`);
   const otherMoney = page.getByTestId("customer-money");
-  await otherMoney.getByRole("button", { name: "Give this customer an account number" }).click();
-  const otherForm = otherMoney.getByRole("form", { name: "Give this customer an account number" });
+  await otherMoney.getByRole("button", { name: "Give account number" }).click();
+  const otherForm = otherMoney.getByRole("form", { name: "Give account number" });
   await byHand(otherForm);
   await otherForm.getByLabel("Connection").fill("paystack/main");
   await otherForm.getByLabel("Account number").fill(number);

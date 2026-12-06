@@ -364,7 +364,7 @@ void main() {
     final (:sent, :keys) = await openPerson(t);
     await t.drag(find.byType(Scrollable).first, const Offset(0, -2000));
     await settle(t);
-    expect(find.text('Where we pay them'), findsOneWidget);
+    expect(find.text('Pay account'), findsOneWidget);
     expect(find.text('No account linked'), findsOneWidget);
     expect(find.text('Paid through Payrolla, not here'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Pay Tunde')), findsNothing, reason: 'nowhere to pay them');

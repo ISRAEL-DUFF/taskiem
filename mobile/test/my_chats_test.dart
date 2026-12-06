@@ -468,7 +468,7 @@ void main() {
     await press(t, find.text('Braids'));
     await press(t, find.text('10:00'));
     await press(t, find.textContaining('at 10:00'));
-    expect(find.text('Phone number they can reach you on'), findsNothing);
+    expect(find.text('Your phone'), findsNothing);
     await press(t, find.text('Book').last);
     final b = api.sent('POST', '/v1/me/chats/c1/bookings').single;
     expect(api.body(b), {'service_id': 's1', 'start': '2026-11-17T09:00:00Z', 'note': ''});

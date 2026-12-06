@@ -148,7 +148,7 @@ void main() {
 
   testWidgets('paying bills set up first', (t) async {
     final sent = await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), ready: false);
-    await t.tap(find.bySemanticsLabel('Set up paying bills'));
+    await t.tap(find.bySemanticsLabel('Set up bills'));
     await settle(t);
     expect(sent.last, 'PUT /v1/bills/pay/setup {}');
     expect(find.bySemanticsLabel('Pay ₦100,000'), findsOneWidget);

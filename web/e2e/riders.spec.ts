@@ -52,7 +52,7 @@ test("an owner adds, changes and retires a rider", async ({ page }) => {
   await dialog.getByLabel("Name").fill("Musa Bello");
   await dialog.getByLabel("Mobile number").fill("0803 123 4567");
   await dialog.getByLabel("Lekki, ₦1,500 delivery").check();
-  await dialog.getByLabel("Fee per delivery (₦)").fill("1,000");
+  await dialog.getByLabel("Delivery fee (₦)").fill("1,000");
   await axeBoth(page, "add a rider");
   await dialog.getByRole("button", { name: "Add the rider" }).click();
   await expect(dialog).toBeHidden();
@@ -92,7 +92,7 @@ test("an owner sets how orders are offered and opens riders' pay", async ({ page
   await signUp(page);
   await page.goto("/storefront/deliveries");
   await expect(page.getByRole("heading", { name: "Deliveries", exact: true })).toBeVisible();
-  await expect(page.getByText("No deliveries that day.")).toBeVisible();
+  await expect(page.getByText("No deliveries")).toBeVisible();
   await axeBoth(page, "/storefront/deliveries");
 
   // Without delivery on the order form, deliveries cannot be turned on.
@@ -105,7 +105,7 @@ test("an owner sets how orders are offered and opens riders' pay", async ({ page
   await dialog.getByLabel("Minutes a rider has to accept").fill("0");
   await expect(dialog.getByText("Riders have 1 to 60 minutes to accept an offer.")).toBeVisible();
   await dialog.getByLabel("Minutes a rider has to accept").fill("10");
-  await dialog.getByLabel("Ask riders for a photo at the door").check();
+  await dialog.getByLabel("Door photo").check();
   await axeBoth(page, "how orders are offered");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();

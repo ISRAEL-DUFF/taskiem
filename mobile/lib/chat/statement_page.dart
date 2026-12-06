@@ -93,7 +93,7 @@ class _StatementPageState extends State<StatementPage> with Polling {
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (st == null && _error == null) const TkLoading(rows: 3, label: 'Loading the statement…'),
-        if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing is open between you and $business.'),
+        if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing open'),
         // The page's one figure on top: what they owe, or what you owe when
         // nothing is open from them; the other side as rows.
         if (theyOwe != null) ..._side(theyOwe, 'They owe you', 'Your invoices to them', 'invoice', top: true),

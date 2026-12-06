@@ -80,7 +80,7 @@ void main() {
     await settle(t);
     expect(server.calls.last.body, {'email': 'ada@adaskitchen.ng'});
     expect(find.text('Check your email'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Open your email app'));
+    await t.tap(find.bySemanticsLabel('Open email'));
     await settle(t);
     expect(mailOpened, 1);
     await t.tap(find.bySemanticsLabel('Send it again'));
@@ -94,13 +94,13 @@ void main() {
     expect(find.text('Choose a new password'), findsOneWidget);
     await t.enterText(find.byType(EditableText).at(0), 'too short');
     await t.enterText(find.byType(EditableText).at(1), 'too short');
-    await t.tap(find.bySemanticsLabel('Save the new password'));
+    await t.tap(find.bySemanticsLabel('Save password'));
     await settle(t);
     expect(find.text('At least 12 characters.'), findsOneWidget);
     expect(server.calls.where((c) => c.path == '/v1/auth/password/reset'), isEmpty);
     await t.enterText(find.byType(EditableText).at(0), 'jollof on a friday');
     await t.enterText(find.byType(EditableText).at(1), 'jollof on a friday');
-    await t.tap(find.bySemanticsLabel('Save the new password'));
+    await t.tap(find.bySemanticsLabel('Save password'));
     await settle(t);
     expect(server.calls.last.body, {'token': 'AbC-_1234.xyZ_-9876', 'password': 'jollof on a friday'});
     expect(find.text('Password saved'), findsOneWidget);
@@ -124,7 +124,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: ResetPasswordScreen(auth: auth, token: 'x.y', onDone: () {})));
     await t.enterText(find.byType(EditableText).at(0), 'jollof on a friday');
     await t.enterText(find.byType(EditableText).at(1), 'jollof on a friday');
-    await t.tap(find.bySemanticsLabel('Save the new password'));
+    await t.tap(find.bySemanticsLabel('Save password'));
     await settle(t);
     expect(find.textContaining('this reset link is not valid'), findsOneWidget);
   });

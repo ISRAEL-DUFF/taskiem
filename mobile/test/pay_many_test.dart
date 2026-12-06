@@ -446,8 +446,8 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     await settle(t);
     // Their own is left for another owner: the failed one is next.
-    expect(find.text('Pay the failed ones again'), findsOneWidget);
-    await t.tap(find.text('Pay the failed ones again'));
+    expect(find.text('Retry failed'), findsOneWidget);
+    await t.tap(find.text('Retry failed'));
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches/B3/again'), hasLength(1));
     expect(find.text('Check and pay'), findsOneWidget);
@@ -590,7 +590,7 @@ void main() {
     expect(find.text('Riders’ pay'), findsOneWidget);
     await looks(t, 'payments-together');
 
-    await t.tap(find.text('Same as last time'));
+    await t.tap(find.text('Pay again'));
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches').single, {'copy_of': 'B5', 'from': 'tools'});
     expect(find.text('Check and pay'), findsOneWidget);

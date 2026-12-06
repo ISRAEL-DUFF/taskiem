@@ -221,7 +221,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'Name of who signed',
+                label: 'Signer’s name',
                 child: TkTextBox(controller: _name, size: 15, height: 46, max: 120),
               ),
             ],

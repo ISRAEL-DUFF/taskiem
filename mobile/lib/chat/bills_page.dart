@@ -245,7 +245,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
           if (list.isEmpty)
             TkEmpty(
               icon: 'invoices',
-              title: 'No bills to pay',
+              title: 'No bills',
               line: 'An invoice a linked supplier sends you arrives here.',
               action: Openers.linkedBusinesses == null ? null : TkSmallButton(label: 'Linked businesses', onPressed: () => Openers.linkedBusinesses!(context)),
             )
@@ -454,7 +454,7 @@ class _BillPageState extends State<BillPage> with Polling {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TkSmallButton(
-                        label: 'Pay on the invoice’s page',
+                        label: 'Pay online',
                         onPressed: () => openOrSay(context, () => openInBrowser(Uri.parse(_str(b['pay_link']))), 'The invoice’s page could not be opened.'),
                       ),
                     ),
@@ -602,7 +602,7 @@ class _BillPageState extends State<BillPage> with Polling {
                               : () => _run(() => _auth.transport.send('POST', billPath(_str(b['id']), '/pay'), body: const {}), 'Sent for approval'),
                         )
                       : TkSmallButton(
-                          label: 'Set up paying bills',
+                          label: 'Set up bills',
                           onPressed: _busy
                               ? null
                               : () => _run(() async {

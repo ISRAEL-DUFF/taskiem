@@ -7,7 +7,7 @@
 // app; a WhatsApp thread whose customer changed their number. The person's
 // side: WhatsApp messages marked, and the line under the business's name.
 // The chat link's two buttons (and WhatsApp alone), signed in and out; and
-// the "Offer WhatsApp on your chat link" switch.
+// the "Offer WhatsApp" switch.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -442,7 +442,7 @@ void main() {
     }
   });
 
-  testWidgets('Customer chats: "Offer WhatsApp on your chat link" saved', (t) async {
+  testWidgets('Customer chats: "Offer WhatsApp" saved', (t) async {
     phone(t, 2400);
     final api = Api();
     api.routes['GET /v1/customers/chat-link'] = (_) => {
@@ -456,9 +456,9 @@ void main() {
     api.routes['PUT /v1/customers/chat-settings'] = (r) => {'takes_chats': true, 'storefront_button': 'both', 'link_in_updates': null, 'updates_link': true, 'link_whatsapp': api.body(r)['link_whatsapp'] ?? true, 'own_number': '+2348031234567'};
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['storefront.manage', 'order.handle'], personal: false))));
     await settle(t);
-    expect(find.text('Offer WhatsApp on your chat link'), findsOneWidget);
+    expect(find.text('Offer WhatsApp'), findsOneWidget);
     expect(find.textContaining('on your own number +234 803 123 4567,'), findsOneWidget, reason: 'the number as people write it');
-    await press(t, find.bySemanticsLabel('Offer WhatsApp on your chat link').last);
+    await press(t, find.bySemanticsLabel('Offer WhatsApp').last);
     expect(api.body(api.sent('PUT', '/v1/customers/chat-settings').single), {'link_whatsapp': false});
     await drain(t);
   });

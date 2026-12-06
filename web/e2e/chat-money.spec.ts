@@ -139,7 +139,7 @@ for (const width of [390, 360]) {
     await sheet.getByRole("button", { name: /INV-0001/ }).click();
     await expect(sheet.getByTestId("invoice-hero")).toContainText("₦45,000");
     await sheet.getByRole("button", { name: "Record a payment" }).click();
-    await sheet.getByLabel("What they paid (₦)").fill("20000");
+    await sheet.getByLabel("Paid (₦)").fill("20000");
     await axeBoth(page, "recording a payment");
     await sheet.getByRole("button", { name: /^Record ₦20,000/ }).click();
     await expect(page.locator(".tk-saved")).toBeVisible();
@@ -159,7 +159,7 @@ for (const width of [390, 360]) {
     await sheet.getByRole("button", { name: "All" }).click();
     await sheet.getByRole("button", { name: /Cash from Bisi/ }).click();
     await expect(sheet.getByTestId("money-hero")).toContainText("+₦25,000");
-    await sheet.getByRole("button", { name: "Match to an invoice" }).click();
+    await sheet.getByRole("button", { name: "Match invoice" }).click();
     await sheet.getByLabel("The invoice it pays").selectOption("INV-0002");
     await axeBoth(page, "matching money");
     await sheet.getByRole("button", { name: "Match it" }).click();
@@ -371,7 +371,7 @@ for (const width of [390, 360]) {
     await places.getByRole("button", { name: "Use The shop" }).click();
     const deliver = page.getByTestId("deliver-to");
     await expect(deliver.getByLabel("Address")).toHaveValue("12 Allen Avenue, Ikeja (By the blue gate)");
-    await expect(deliver.getByLabel("Number the rider calls at the door")).toHaveValue("08037654321");
+    await expect(deliver.getByLabel("Door phone")).toHaveValue("08037654321");
     await expect(deliver.getByTestId("saved-fill-note")).toHaveText("");
     // A place too long for the 300 letters: its landmark is left out, and said so.
     await page.getByRole("button", { name: "Saved places for the address" }).click();

@@ -634,7 +634,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
           label: 'Label',
           child: TkPickBox(label: 'Label for ${widget.item}', shown: _v.label.isEmpty ? 'Not labelled' : _v.label, onTap: _pickLabel),
         ),
-        if (widget.onRemember != null) TkSwitchRow(label: 'Remember for next time', on: widget.remember, onChanged: widget.onRemember),
+        if (widget.onRemember != null) TkSwitchRow(label: 'Remember', on: widget.remember, onChanged: widget.onRemember),
         ?widget.foot,
       ],
     );
@@ -848,14 +848,14 @@ class _NewStockItemSheetState extends State<NewStockItemSheet> {
     final look = TkLook.of(context);
     final problem = _problem;
     return TkFormSheet(
-      title: 'A new stock item',
+      title: 'New stock item',
       crumb: 'Stock',
       action: _busy ? 'Making…' : 'Make it',
       onAction: _busy || problem != null ? null : _save,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(title: 'Do you sell it?', children: [_choice(true, 'Yes, I sell it', 'It goes in your products too'), _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging')]),
+        TkFormGroup(title: 'Sold?', children: [_choice(true, 'Yes, I sell it', 'It goes in your products too'), _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging')]),
         TkFormGroup(
           children: [
             TkKitField(

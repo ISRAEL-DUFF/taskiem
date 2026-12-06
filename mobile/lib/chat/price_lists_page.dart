@@ -215,7 +215,7 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
           ),
           if (lists.any((l) => ((l['links'] as List?) ?? const []).isNotEmpty))
             TkSection(
-              title: 'A business’s own prices',
+              title: 'Own prices',
               children: [
                 for (final l in lists)
                   for (final id in ((l['links'] as List?) ?? const []).whereType<String>())
@@ -452,7 +452,7 @@ class _ListItemsState extends State<_ListItems> {
                           ),
                           if (hasSizes(r.item)) ...[
                             TkLink(
-                              label: '${sizesWords(sizesOf(_all, r.item['id'] as String).length)}: some cost more or less',
+                              label: '${sizesWords(sizesOf(_all, r.item['id'] as String).length)}, priced apart',
                               onTap: () =>
                                   setState(() => _openSizes.contains(r.item['id']) ? _openSizes.remove(r.item['id']) : _openSizes.add(r.item['id'] as String)),
                             ),
@@ -516,14 +516,14 @@ class _ListItemsState extends State<_ListItems> {
                                 // As drawn: bold pine words, not a button.
                                 child: Semantics(
                                   button: true,
-                                  label: '+ Lower price for more of ${r.item['name']}',
+                                  label: '+ Bulk price for ${r.item['name']}',
                                   excludeSemantics: true,
                                   onTap: () => setState(() {
                                     final b = (qty: TextEditingController()..addListener(_changed), price: TextEditingController()..addListener(_changed));
                                     r.breaks.add(b);
                                   }),
                                   child: TkLink(
-                                    label: '+ Lower price for more',
+                                    label: '+ Bulk price',
                                     bold: true,
                                     onTap: () => setState(() {
                                       final b = (qty: TextEditingController()..addListener(_changed), price: TextEditingController()..addListener(_changed));
@@ -768,10 +768,12 @@ class _OffersState extends State<_Offers> {
     return TkPageCard(
       title: 'Offers from buyers',
       children: [
-        Text(
-          'Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price '
-          '(${floors == 0 ? 'none set yet' : '$floors set'}, on the product) and this discount. Under them, the offer waits for your OK.',
-          style: tkHint(t),
+        Text('Staff agree down to this. Lowest prices: ${floors == 0 ? 'none set' : '$floors set'}.', style: tkHint(t)),
+        const TkLearnMoreLink(
+          TkLearnMore(
+            title: 'How offers work',
+            paragraphs: ['Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price (set on the product) and this discount. Under them, the offer waits for your OK.'],
+          ),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
         const SizedBox(height: 12),
@@ -780,7 +782,7 @@ class _OffersState extends State<_Offers> {
           children: [
             Expanded(
               child: TkKitField(
-                label: 'Largest discount staff can agree (%)',
+                label: 'Staff discount (%)',
                 child: TkTextBox(controller: _pct, digits: 2, hint: 'No limit', height: 44, size: 16),
               ),
             ),

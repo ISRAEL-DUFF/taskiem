@@ -149,7 +149,7 @@ for (const [size, viewport] of [
     await expect(order).toContainText("3 × Rice, 50kg bag");
     await expect(order.getByTestId("treat")).toContainText("How should we treat it?");
     await expect(order.getByLabel("Which stock item?")).toHaveValue("si1");
-    await order.getByLabel("A note for them (optional)").fill("Before Friday, please");
+    await order.getByLabel("Note (optional)").fill("Before Friday, please");
     await axeBoth(buyer, "reviewing an order");
     await order.getByRole("button", { name: "Place order" }).click();
     await expect(buyer.getByRole("status").filter({ hasText: `Order sent to ${name}` })).toBeVisible();
@@ -358,7 +358,7 @@ test("a buyer that keeps no stock yet is told first, and starts keeping it from 
   await order.getByRole("button", { name: "Review order" }).click();
   await expect(order).toContainText("Start keeping your stock on Taskiem to place the order.");
   await expect(order.getByRole("button", { name: "Place order" })).toBeDisabled();
-  await order.getByRole("button", { name: "Start keeping my stock" }).click();
+  await order.getByRole("button", { name: "Keep stock" }).click();
   await expect(first).toHaveCount(0);
   expect(sent.filter((x) => x.path === "/v1/stock/setup")).toHaveLength(1);
   await expect(order.getByRole("button", { name: "Place order" })).toBeEnabled();

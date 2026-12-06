@@ -335,9 +335,9 @@ class _BasketSheetState extends State<BasketSheet> {
           onPressed: _busy ? null : () => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: b.youId)), 'You hold the basket'),
         ),
       if (can.payMine) TkSmallButton(label: 'Pay my share', primary: true, onPressed: _busy ? null : _pay),
-      if (can.payOrder) TkSmallButton(label: 'Pay for the order', primary: true, onPressed: _busy ? null : _pay),
+      if (can.payOrder) TkSmallButton(label: 'Pay order', primary: true, onPressed: _busy ? null : _pay),
       for (final p in can.payFor) TkSmallButton(label: 'Pay ${p.name}’s share', onPressed: _busy ? null : () => _pay(p.personId)),
-      if (can.shareCards) TkSmallButton(label: 'Send each their share', primary: true, onPressed: _busy ? null : _shareCards),
+      if (can.shareCards) TkSmallButton(label: 'Send shares', primary: true, onPressed: _busy ? null : _shareCards),
     ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
@@ -377,7 +377,7 @@ class _BasketSheetState extends State<BasketSheet> {
             ],
           ),
         if (b.people.isEmpty)
-          TkPanel(children: [TkEmpty(icon: 'b-bag', title: 'Nothing in it yet', line: 'Add what you want from ${b.business}.')])
+          TkPanel(children: [TkEmpty(icon: 'b-bag', title: 'Basket empty', line: 'Add what you want from ${b.business}.')])
         else
           TkSection(
             title: 'Items by person',
@@ -410,10 +410,7 @@ class _BasketSheetState extends State<BasketSheet> {
           ),
         ],
         const SizedBox(height: 14),
-        Text(
-          '${b.business} sees one order from the one who places it, with a note of whose items are whose. It never sees this ${b.where == 'group' ? 'group' : 'chat'}. Taskiem moves no money between you.',
-          style: tkHint(t),
-        ),
+        Text('${b.business} sees one order, not this ${b.where == 'group' ? 'group' : 'chat'}.', style: tkHint(t)),
       ],
     );
   }
@@ -464,7 +461,7 @@ class _HolderControls extends StatelessWidget {
           TkSection(
             title: 'Send basket to',
             inset: 56,
-            children: [for (final p in others) TkListRow(title: p.name, letters: p.name, sub: 'They close it and place the order', onTap: busy ? null : () => onHand(p.personId))],
+            children: [for (final p in others) TkListRow(title: p.name, letters: p.name, sub: 'They place the order', onTap: busy ? null : () => onHand(p.personId))],
           ),
         ],
         const SizedBox(height: 12),
@@ -560,7 +557,7 @@ class _MineStepState extends State<_MineStep> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          child: TkCta(label: n == 0 ? 'Take my items out' : 'Put my $n in the basket', onTap: _busy ? null : _save),
+          child: TkCta(label: n == 0 ? 'Remove my items' : 'Add my $n', onTap: _busy ? null : _save),
         ),
       ],
     );
@@ -643,10 +640,10 @@ class _PlaceStepState extends State<_PlaceStep> {
               ),
               Text(basketPayNote(each, b.business), style: tkHint(t)),
               if (b.fulfilment == 'delivery') ...[
-                TkKitField(label: 'Address to deliver to', child: TkTextBox(controller: _address, max: 300)),
+                TkKitField(label: 'Delivery address', child: TkTextBox(controller: _address, max: 300)),
                 TkKitField(label: 'Landmark', hint: 'Optional', child: TkTextBox(controller: _landmark, max: 300)),
               ],
-              TkKitField(label: 'A note for the business', hint: 'Optional', child: TkTextBox(controller: _note, max: 500)),
+              TkKitField(label: 'Note', hint: 'Optional', child: TkTextBox(controller: _note, max: 500)),
               if (_error != null) TkErrorBox(_error!),
             ],
           ),
@@ -713,12 +710,12 @@ class _AccountStepState extends State<_AccountStep> {
               Text('Where should they pay you back? Taskiem moves no money: they pay with their bank app.', style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
               TkKitField(label: 'Bank', child: TkTextBox(controller: _bank, hint: 'GTBank')),
               TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10)),
-              TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name)),
+              TkKitField(label: 'Account name', child: TkTextBox(controller: _name)),
               if (_error != null) TkErrorBox(_error!),
             ],
           ),
         ),
-        Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: TkCta(label: 'Send each their share', onTap: _busy ? null : _send)),
+        Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: TkCta(label: 'Send shares', onTap: _busy ? null : _send)),
       ],
     );
   }

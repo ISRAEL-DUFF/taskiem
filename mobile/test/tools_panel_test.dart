@@ -98,7 +98,7 @@ void main() {
     await t.tap(find.text('Asun'));
     await settle(t);
     expect(find.bySemanticsLabel('Save changes'), findsOneWidget);
-    expect(find.text('Show on your storefront'), findsOneWidget);
+    expect(find.text('On storefront'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Cancel'));
     await settle(t);
     expect(find.bySemanticsLabel('Search products'), findsOneWidget);
@@ -247,14 +247,14 @@ void main() {
     await settle(t);
     await t.tap(tile('Products'));
     await settle(t);
-    await t.tap(find.bySemanticsLabel('Make one product with sizes and colours'));
+    await t.tap(find.bySemanticsLabel('Group as sizes'));
     await t.pump();
-    expect(find.bySemanticsLabel('Choose at least two'), findsOneWidget);
+    expect(find.bySemanticsLabel('Choose two or more'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Asun'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Afang soup and fufu'));
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Make one product of 2'));
+    await t.tap(find.bySemanticsLabel('Group 2'));
     await settle(t);
     expect(find.text('These 2 become one product’s sizes and colours. Each keeps its own stock, history and price.'), findsOneWidget);
   });

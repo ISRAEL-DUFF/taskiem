@@ -84,7 +84,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Beans (bag)'));
     await t.pump();
-    await t.tap(find.bySemanticsLabel('+ Lower price for more of Rice'));
+    await t.tap(find.bySemanticsLabel('+ Bulk price for Rice'));
     await t.pump();
     // As drawn: a sheet, Cancel and Save at its foot.
     expect(find.text('Items of Trade'), findsOneWidget);
