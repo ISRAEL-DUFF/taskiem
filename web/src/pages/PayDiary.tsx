@@ -14,6 +14,7 @@ import { progressWords, type PaymentBatch } from "../lib/batches";
 import { diaryState, type Payment } from "../lib/payments";
 import { toast } from "../toast";
 import { SmartPart } from "./SmartPay";
+import { AddToSavedInline } from "./SavedSuggest";
 import { BillToken } from "./BillCard";
 import { billDiaryWords, billWhat, customerWords, isBill, nameLabel } from "../lib/billbuy";
 
@@ -100,6 +101,8 @@ export function PayDiaryState({
         {" "}
         · {st.words}
       </span>
+      {/* Paid to a new account whose bank's name is a saved person's. */}
+      {!isBill(x) && <AddToSavedInline payment={x.id} wanted={x.status === "paid" || x.status === "sending"} />}
       {st.again && (
         <button
           type="button"

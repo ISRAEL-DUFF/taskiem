@@ -48,6 +48,10 @@ describe("the person's own money at /v1/me/ (personal-money.md §5)", () => {
       ["/v1/saved/group", "/v1/me/saved/group"],
       ["/v1/saved/s1/parts", "/v1/me/saved/s1/parts"],
       ["/v1/saved/s1/ungroup", "/v1/me/saved/s1/ungroup"],
+      ["/v1/saved/suggestions", "/v1/me/saved/suggestions"],
+      ["/v1/saved/suggestions/group", "/v1/me/saved/suggestions/group"],
+      ["/v1/saved/suggestions/dismiss", "/v1/me/saved/suggestions/dismiss"],
+      ["/v1/payments/p1/add-to-saved", "/v1/me/payments/p1/add-to-saved"],
     ];
     for (const [from, to] of cases) expect(youPath(from), from).toBe(to);
   });

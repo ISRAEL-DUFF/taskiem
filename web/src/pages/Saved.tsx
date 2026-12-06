@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SavedSuggestions } from "./SavedSuggest";
 import { Link } from "react-router-dom";
 import { ApiError, currentAgentSession, del, get, post, put, subscribeAgentSession } from "../api";
 import { Icon } from "../icons";
@@ -265,6 +266,8 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
         </div>
       )}
       <ErrorBox error={list.error ?? act.error} />
+      {/* Things that look like one person's, offered for grouping (Smartos phase 4). */}
+      {list.data && manage && every.length > 1 && <SavedSuggestions mine={mine} seen={list.data} onGrouped={() => list.reload()} />}
       {!list.data && !list.error && <Skeleton rows={2} label="Loading the saved accounts…" />}
       {list.data && every.length === 0 && <EmptyState icon="money">Nothing saved yet.</EmptyState>}
       {all.length > 0 && (

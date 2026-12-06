@@ -28,6 +28,7 @@ export const YOU_ROUTES: [RegExp, string][] = [
   // Saved things and Smartos: the person's own (Mine).
   [/^\/v1\/saved$/, "/v1/me/saved"],
   [/^\/v1\/saved\/group$/, "/v1/me/saved/group"],
+  [/^\/v1\/saved\/suggestions\/(group|dismiss)$/, "/v1/me/saved/suggestions/$1"],
   [/^\/v1\/saved\/step-up\/options$/, "/v1/me/saved/step-up/options"],
   [/^\/v1\/saved\/(?!(?:provider|check)$)([^/]+)(\/parts|\/ungroup|\/reveal)?$/, "/v1/me/saved/$1$2"],
 ];

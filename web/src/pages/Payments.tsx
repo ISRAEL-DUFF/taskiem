@@ -31,6 +31,7 @@ import { BillSheet } from "./BillBuy";
 import { BillToken } from "./BillCard";
 import { billOutcome, billWhat, isBill } from "../lib/billbuy";
 import { pageLink, youMoneyOn } from "../lib/youMoney";
+import { AddToSavedRow } from "./SavedSuggest";
 
 function StatusPill({ status }: { status: string }) {
   const s = paymentStatus(status);
@@ -373,6 +374,8 @@ export function PaymentPage() {
             )}
             {/* Paid: its receipt to send them; failed or sent back: Try again. */}
             {x.status === "paid" && <ReceiptActions x={x} pdfOnly={bill} />}
+            {/* A new account whose bank's name is a saved person's: "Add this account to @adeyemi?" */}
+            {!bill && (x.status === "paid" || x.status === "sending") && <AddToSavedRow key={x.id} payment={x.id} />}
             {(x.status === "failed" || x.status === "reversed") && (
               <div className="toolbar">
                 <button

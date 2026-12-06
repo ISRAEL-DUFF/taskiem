@@ -37,6 +37,7 @@ import { toast } from "../toast";
 import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
+import { AddToSavedRow } from "./SavedSuggest";
 import { BillCheck, BillToken } from "./BillCard";
 import { billOutcome, isBill } from "../lib/billbuy";
 import {
@@ -983,6 +984,9 @@ export function PaySheet({
   const [receipt, setReceipt] = useState(false);
   const [saveAs, setSaveAs] = useState(true);
   const [saveName, setSaveName] = useState("");
+  // Sent to a new account and not saved as a beneficiary: the offer to add
+  // it to a saved person may show.
+  const [offerAdd, setOfferAdd] = useState(false);
   const tickRef = useRef({ tell, receipt });
   tickRef.current = { tell, receipt };
   const [values, setValues] = useState<Record<string, string>>(initial);
@@ -1037,6 +1041,8 @@ export function PaySheet({
       onPaid?.(x);
       // Saved as a beneficiary: the bank, the number and the checked name,
       // so next time it is one tap.
+      // A name taken by a saved person: "Add this account to @adeyemi?"
+      // is offered instead (Smartos phase 4), once it has settled.
       if (newAccount && saveAs && saveName.trim())
         void post("/v1/saved", {
           kind: "bank_account",
@@ -1046,9 +1052,12 @@ export function PaySheet({
           account_number: accountDigits(values.number ?? ""),
         }).then(
           () => toast(`Saved as @${saveName.trim().replace(/^@/, "")}.`, "success"),
-          (e: unknown) =>
-            toast(e instanceof Error ? `Not saved: ${e.message}` : "Not saved.", "error"),
+          (e: unknown) => {
+            if (e instanceof ApiError && e.status === 409 && e.body?.name_taken) setOfferAdd(true);
+            else toast(e instanceof Error ? `Not saved: ${e.message}` : "Not saved.", "error");
+          },
         );
+      else setOfferAdd(true);
     },
     // Only a tick changed from how it was prepared goes with it.
     () => {
@@ -1187,6 +1196,7 @@ export function PaySheet({
         <div className="tk-form-body">
           <PayCheck x={sent} />
           <Sent x={sent} where={where} />
+          {offerAdd && <AddToSavedRow payment={sent.id} />}
         </div>
         <div className="tk-sheet-foot">
           <button type="button" className="tk-cta" onClick={onClose}>
