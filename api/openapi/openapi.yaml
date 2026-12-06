@@ -13272,6 +13272,12 @@ paths:
         schema:
           type: string
           maxLength: 90
+      - name: from_note
+        in: query
+        description: Only what was made from this note.
+        schema:
+          type: string
+          format: uuid
       - name: q
         in: query
         schema:
@@ -13666,6 +13672,89 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/make:
+    post:
+      operationId: makeFromVoiceNote
+      tags:
+      - Voice
+      summary: Make a note into something
+      description: 'A note made into a debt, a task or a reminder (docs/spec/voice.md §25.2): the words, put as that ("Ada owes 5,000 for rice"), are read as if said, as a command of their own that keeps the note it came from (from_note). The note stays. 409 for anything but a note or something kept with nothing to do.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [words]
+              properties:
+                words:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '201':
+          description: What the words came to
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/today:
+    get:
+      operationId: voiceToday
+      tags:
+      - Voice
+      summary: Notes for Today
+      description: 'The notes about today (when Bring notes back on their day is on), and on a Monday how many notes were kept last week and what about (docs/spec/voice.md §25.2). Empty when voice is off.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: day
+        in: query
+        description: The person's today, YYYY-MM-DD (within two days of Lagos's); Lagos's by default.
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Today's notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [back]
+                properties:
+                  back:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VoiceCommand'
+                  last_week:
+                    type: object
+                    required: [notes, about]
+                    properties:
+                      notes:
+                        type: integer
+                      about:
+                        type: object
+                        description: Notes about each kind (customer, product, supplier, staff).
+                        additionalProperties:
+                          type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}:
@@ -57675,6 +57764,17 @@ components:
                 type: string
               value:
                 type: string
+        from_notes:
+          type: array
+          maxItems: 10
+          description: A question answered from the notes (docs/spec/voice.md §25.2), the notes it answered from, newest first, to play.
+          items:
+            type: string
+            format: uuid
+        from_note:
+          type: string
+          format: uuid
+          description: Made from this note (Make it into something).
     VoiceSettings:
       type: object
       required: ['on', keep_days]
@@ -57693,6 +57793,9 @@ components:
         remind_evening:
           type: boolean
           description: One line after closing when Taskiem has a question (§25.5). True when left out.
+        bring_back:
+          type: boolean
+          description: Bring notes back on their day (§25.2) - a note about a day shows on Today that morning. True when left out.
         big_figure_learnt_kobo:
           type: integer
           format: int64

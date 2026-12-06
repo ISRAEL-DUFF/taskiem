@@ -146,6 +146,8 @@ func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands/{id}/filled", s.voiceFilled)
 	r.Post("/voice/commands/{id}/keep", s.voiceKeepNote)
 	r.Post("/voice/commands/{id}/answer", s.voiceAnswer)
+	r.Post("/voice/commands/{id}/make", s.voiceMakeFromNote)
+	r.Get("/voice/today", s.voiceToday)
 	r.Delete("/voice/commands/{id}", s.voiceDeleteNote)
 	r.Post("/voice/commands/send", s.voiceSendAll)
 	r.Get("/voice/settings", s.voiceSettingsGet)
@@ -182,6 +184,10 @@ type VoiceCommand struct {
 	Ask      string        `json:"ask,omitempty"`
 	Question string        `json:"question,omitempty"`
 	Choices  []VoiceChoice `json:"choices,omitempty"`
+	// FromNotes: a question answered from the notes, the notes it
+	// answered from (§25.2); FromNote: a record made from a note.
+	FromNotes []uuid.UUID `json:"from_notes,omitempty"`
+	FromNote  *uuid.UUID  `json:"from_note,omitempty"`
 }
 
 type voiceBy struct {
@@ -202,6 +208,9 @@ type voiceSettings struct {
 	// RemindEvening: one line after closing when Taskiem has a question
 	// (§25.5); on by default.
 	RemindEvening bool `json:"remind_evening"`
+	// BringBack: a note about a day shows on Today that morning (§25.2);
+	// on by default.
+	BringBack bool `json:"bring_back"`
 }
 
 // voiceSettingsOut is the settings as Settings › Voice shows them: with
@@ -221,9 +230,9 @@ type voiceMonth struct {
 }
 
 func voiceSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (voiceSettings, error) {
-	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90, RemindEvening: true}
-	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo, remind_evening FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
-		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo, &v.RemindEvening)
+	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90, RemindEvening: true, BringBack: true}
+	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
+		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo, &v.RemindEvening, &v.BringBack)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, nil
 	}
@@ -387,7 +396,7 @@ type voiceHeldAudio struct {
 
 const voiceCols = `v.id, v.said_at, v.state, v.words, v.line, v.reason, v.said_where, coalesce(v.action, ''), v.seconds,
 	v.user_id, coalesce(u.name, ''), v.audio_path IS NOT NULL, v.twice, v.twice_seen, coalesce(v.made_kind, ''), v.made_id, v.sorted_at, v.about_on,
-	coalesce(v.ask, ''), coalesce(v.question, ''), v.choices`
+	coalesce(v.ask, ''), coalesce(v.question, ''), v.choices, v.from_notes, v.from_note`
 
 // scanVoice reads a command's row; its words are opened after
 // (openVoice), once the rows are closed.
@@ -397,7 +406,7 @@ func scanVoice(row pgx.Row) (VoiceCommand, map[string]any, error) {
 	var about *time.Time
 	err := row.Scan(&v.ID, &v.SaidAt, &v.State, &words, &v.Line, &v.Reason, &v.Where, &v.Action, &v.Seconds,
 		&v.By.ID, &v.By.Name, &v.HasRecording, &v.Twice, &v.TwiceSeen, &v.MadeKind, &v.MadeID, &v.SortedAt, &about,
-		&v.Ask, &v.Question, &v.Choices)
+		&v.Ask, &v.Question, &v.Choices, &v.FromNotes, &v.FromNote)
 	v.AboutOn = voiceAboutDay(about)
 	return v, words, err
 }
@@ -547,6 +556,14 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 			where += ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
 		case q.Get("tab") == "notes":
 			where += ` AND v.state = 'note'`
+		}
+		if x := q.Get("from_note"); x != "" {
+			id, err := uuid.Parse(x)
+			if err != nil {
+				return fmt.Errorf("%w: from_note is a note's UUID", errBadRequest)
+			}
+			args = append(args, id)
+			where += ` AND v.from_note = ` + n()
 		}
 		if about := q.Get("about"); about != "" {
 			and, err := voiceNoteFilter(about, &args)
@@ -907,13 +924,14 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		KeepDays      int    `json:"keep_days"`
 		BigFigureKobo *int64 `json:"big_figure_kobo"`
 		RemindEvening *bool  `json:"remind_evening"`
+		BringBack     *bool  `json:"bring_back"`
 	}
 	if err := decodeBody(r, &body); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	in := voiceSettings{On: body.On, AtOnce: body.AtOnce == nil || *body.AtOnce, KeepDays: body.KeepDays, BigFigureKobo: body.BigFigureKobo,
-		RemindEvening: body.RemindEvening == nil || *body.RemindEvening}
+		RemindEvening: body.RemindEvening == nil || *body.RemindEvening, BringBack: body.BringBack == nil || *body.BringBack}
 	if in.KeepDays != 30 && in.KeepDays != 90 && in.KeepDays != 365 {
 		s.fail(w, r, fmt.Errorf("%w: recordings are kept 30, 90 or 365 days", errBadRequest))
 		return
@@ -923,10 +941,10 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo, remind_evening) VALUES ($1, $2, $3, $4, $5, $6)
+		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back) VALUES ($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, at_once = EXCLUDED.at_once, keep_days = EXCLUDED.keep_days,
-			  big_figure_kobo = EXCLUDED.big_figure_kobo, remind_evening = EXCLUDED.remind_evening, updated_at = now()`,
-			p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo, in.RemindEvening); err != nil {
+			  big_figure_kobo = EXCLUDED.big_figure_kobo, remind_evening = EXCLUDED.remind_evening, bring_back = EXCLUDED.bring_back, updated_at = now()`,
+			p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo, in.RemindEvening, in.BringBack); err != nil {
 			return err
 		}
 		// Recordings still kept follow the new keeping time, from when they
@@ -935,7 +953,7 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening})
+		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening, "bring_back": in.BringBack})
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -1042,6 +1060,8 @@ type voiceEnd struct {
 	note    bool
 	// What is asked, when it waits (§25.3).
 	q voiceQuestion
+	// fromNotes: the notes a question was answered from (§25.2).
+	fromNotes []uuid.UUID
 }
 
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
@@ -1059,19 +1079,23 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 		if j.by != uuid.Nil {
 			sortedBy = j.by
 		}
+		var fromNotes any
+		if len(e.fromNotes) > 0 {
+			fromNotes = e.fromNotes
+		}
 		var choices any
 		if len(e.q.choices) > 0 {
 			choices = e.q.choices
 		}
 		_, err := tx.Exec(ctx, `UPDATE voice_commands SET state = $3, line = $4, reason = $5, action = nullif($6, ''), made_kind = nullif($7, ''), made_id = $8,
-			ask = nullif($12, ''), question = nullif($13, ''), choices = $14,
+			ask = nullif($12, ''), question = nullif($13, ''), choices = $14, from_notes = $15,
 			words = coalesce($9, words), language = coalesce(nullif($10, ''), language), sorted_by = coalesce($11, sorted_by),
 			sorted_at = CASE WHEN $11::uuid IS NULL THEN sorted_at ELSE now() END, claimed_at = NULL, updated_at = now(),
 			twice = $3 = 'recorded' AND EXISTS (SELECT 1 FROM voice_commands o WHERE o.tenant_id = $1 AND o.user_id = voice_commands.user_id AND o.id <> $2
 			  AND o.state = 'recorded' AND o.line = $4 AND o.said_at BETWEEN voice_commands.said_at - interval '1 minute' AND voice_commands.said_at)
 			WHERE tenant_id = $1 AND id = $2`,
 			j.tenant, j.id, e.state, e.line, e.reason, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy,
-			e.q.ask, voiceLine(e.q.text), choices)
+			e.q.ask, voiceLine(e.q.text), choices, fromNotes)
 		if err != nil {
 			return err
 		}
@@ -1184,6 +1208,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		s.voiceFinish(ctx, j, s.voiceKeep(ctx, j, end, said))
 		return
 	}
+	// Asked of the notes ("what did Ada say about paying?"): answered from
+	// them (§25.2).
+	if (kind == "" || kind == "read") && voiceIsQuestion(j.words) && voiceAsksNotes(j.words) {
+		s.voiceFinish(ctx, j, s.voiceFromNotes(ctx, j, end))
+		return
+	}
 	c, err := say(j.words)
 	end.lang = c.lang.Tag
 	if err != nil {
@@ -1204,7 +1234,16 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		nu := strings.TrimSpace(tr(c.lang.Tag, "wa.not_understood"))
 		return slices.ContainsFunc(said, func(x string) bool { return nu != "" && strings.Contains(x, nu) })
 	}
-	// What a question was answered with is sure.
+	// What a question was answered with is sure; a record half said and
+	// now whole is read as that record.
+	if j.answered && kind == "" && rd.ok && voiceAtOnce[rd.a.ID] {
+		kind, action, end.action = "at_once", rd.a.ID, rd.a.ID
+		for _, f := range rd.a.Fields {
+			if k, ok := parseKobo(rd.er.Values[f.Key]); ok && f.Kind == "money" {
+				amount = max(amount, k)
+			}
+		}
+	}
 	if kind == "unsure" && j.answered {
 		kind = "at_once"
 	}

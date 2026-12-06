@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/storefront"
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -567,4 +568,57 @@ func TestVoiceCommands(t *testing.T) {
 	if got := owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90, "remind_evening": false}); got["remind_evening"] != false {
 		t.Errorf("remind off: %v", got)
 	}
+
+	// Notes used (§25.2, B3). Asked of the notes: answered from them, with
+	// the notes to play.
+	_, v = ask(88, "what did Acme say about paying?")
+	from, _ := v["from_notes"].([]any)
+	if v["state"] != "answered" || len(from) != 1 || from[0] != acme["id"] || !strings.Contains(v["line"].(string), "“Acme Ltd said they will pay on Friday”") {
+		t.Fatalf("answered from the notes: %v", v)
+	}
+	if _, v = ask(89, "what did I note about umbrellas?"); v["state"] != "answered" || v["from_notes"] != nil || v["line"] != "I have no notes that say that." {
+		t.Fatalf("nothing noted: %v", v)
+	}
+	// Back on their day, and Monday's line: last week's notes.
+	monday := time.Date(2026, 12, 14, 9, 0, 0, 0, storefront.Lagos)
+	w.srv.SetPreviewClock(func() time.Time { return monday })
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET about_on = '2026-12-14', said_at = $2 WHERE id = $1`, acme["id"], monday.AddDate(0, 0, -3)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET said_at = $2 WHERE id = $1`, bread["id"], monday.AddDate(0, 0, -5)); err != nil {
+		t.Fatal(err)
+	}
+	today := owner.must(200, "GET", "/v1/voice/today", nil)
+	backs, _ := today["back"].([]any)
+	week, _ := today["last_week"].(map[string]any)
+	if len(backs) != 1 || backs[0].(map[string]any)["id"] != acme["id"] || week == nil || week["notes"] != 2.0 ||
+		week["about"].(map[string]any)["customer"] != 1.0 || week["about"].(map[string]any)["product"] != 1.0 {
+		t.Fatalf("today's notes: %v", today)
+	}
+	if got := owner.must(200, "GET", "/v1/voice/today?day=2026-12-15", nil); got["last_week"] != nil || len(got["back"].([]any)) != 0 {
+		t.Errorf("a Tuesday: %v", got)
+	}
+	owner.must(400, "GET", "/v1/voice/today?day=2027-01-30", nil)
+	if got := owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90, "bring_back": false}); got["bring_back"] != false {
+		t.Errorf("bring back off: %v", got)
+	}
+	if got := owner.must(200, "GET", "/v1/voice/today", nil); len(got["back"].([]any)) != 0 || got["last_week"] == nil {
+		t.Errorf("not brought back: %v", got)
+	}
+	w.srv.SetPreviewClock(nil)
+	// Made into something: the words read as said, keeping the note; the
+	// note stays.
+	made := owner.must(201, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": "Acme Ltd owes 5,000 for bread"})
+	if made["from_note"] != acme["id"] || made["state"] == "note" || made["id"] == acme["id"] {
+		t.Fatalf("made from a note: %v", made)
+	}
+	if got := owner.must(200, "GET", "/v1/voice/commands?from_note="+acme["id"].(string), nil)["commands"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != made["id"] {
+		t.Fatalf("what the note made: %v", got)
+	}
+	if v := owner.voiceEnded(t, uuid.MustParse(acme["id"].(string))); v["state"] != "note" {
+		t.Errorf("the note stays: %v", v)
+	}
+	owner.must(409, "POST", "/v1/voice/commands/"+gen.String()+"/make", map[string]any{"words": "Acme Ltd owes 5,000"})
+	owner.must(400, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": " "})
+	viewer.must(404, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": "Acme Ltd owes 5,000"})
 }
