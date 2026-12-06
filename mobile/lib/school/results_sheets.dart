@@ -106,7 +106,7 @@ Future<PickedSheet?> takeSheet(BuildContext context) async {
     final go = await askSure(
       context,
       title: 'A sheet from WhatsApp',
-      body: android ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem. Or find it in Files, under WhatsApp Documents.' : 'In WhatsApp, open the sheet, tap Share and Save to Files, then choose it in Files. One sent to the school’s number: hold it in its chat.',
+      body: android ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem. Or find it in Files, under WhatsApp Documents.' : 'In WhatsApp, open the sheet, tap Share, then Save to Files. One sent to the school’s number: hold it in its chat.',
       ok: 'Choose from Files',
     );
     if (!go || !context.mounted) return null;

@@ -1057,7 +1057,7 @@ class _CorrectionPageState extends State<CorrectionPage> {
         ),
         if (_problems != null)
           TkSection(
-            title: 'To fix in the sheet',
+            title: 'To fix',
             children: [
               for (final p in _problems!) TkListRow(title: problemWhere(p).isEmpty ? 'The sheet' : problemWhere(p), sub: str(p['why']), subColor: t.danger, icon: 'b-alert', subLines: 3),
               if (_total > _problems!.length) TkListRow(title: 'And ${_total - _problems!.length} more', sub: 'Fix those above, then look again', icon: 'b-alert'),
