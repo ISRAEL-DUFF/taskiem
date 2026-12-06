@@ -1556,3 +1556,88 @@ the end.
 - **A session that ends** (signed out by the server, not one upload's
   401) still clears what is kept on the phone, waiting recordings
   included, as it always has for privacy. Signing out by hand asks first.
+
+## 29. V4: schools (drawings for review)
+
+Drawn on 6 December 2026 for the founder's review: eleven phone screens in
+the app's calm look, light and dark ([`voice/`](voice/): `v4-1`, `v4-2`,
+`v4-3`; drawn by `voice/mock.py`, parts 9 to 11). The web has the same
+pages: the mic in its bar, Read the scores on a subject's page.
+
+![The bursar: School, cash and a reminder, who owes, the reminder](voice/v4-1-light.png)
+
+1. **School with the microphone** in the bar (School in Orders' place).
+   One voice note gives two quiet lines: *Cash ₦120,000 from Ada Obi:
+   waits for Mrs Bello to approve* and *Reminder to the Okafors ready, not
+   sent*. Needs you holds both.
+2. **The voice note and its two things.**
+   - The cash payment is recorded at once, but **waits for a second
+     person**, as typed cash does today. Its receipt goes when it is
+     approved.
+   - The reminder is **held for Send**, as every message is.
+   - The students and families are found by name in the school's own
+     record, not the invoice book.
+3. **"Who still owes in JSS2?"** is answered on its own page: the total,
+   how many students and how many are overdue, those owing the most, and
+   *See all 9 in Debtors*. Nothing is sent when you ask.
+4. **The reminder held**: to the family's guardian, the children and what
+   they owe, the message as it will go, then Send, Don't send or Change it.
+
+![A teacher's scores: Read the scores, the register filling, Look at these, In](voice/v4-2-light.png)
+
+5. **A subject's page** for its teacher. Each assessment shows whether its
+   scores are in, from a sheet or none yet. *Read CA2 aloud* says how to
+   read: a name, then a score, and "absent" for one who missed it.
+   **Read the scores** sits beside Upload a sheet.
+6. **Reading down the register.**
+   - The register fills as the teacher speaks: each name matched to the
+     class's students, each score with what was heard, and the next one
+     to say.
+   - A sheet at the foot shows the sound and the last words, with Pause
+     and Done.
+   - It is **saved as a draft as it goes**, so nothing is lost if it
+     stops.
+7. **Look at these, then Submit.**
+   - A score over the column's top mark is asked: *Bola Ade: 12?*, with
+     the taps 1.2, 10 and Type it.
+   - A name not in the class is asked: *"Chinedu": not in SS 1 Science*,
+     offering the student not yet said, or Not in this class.
+   - **Submit** waits until both are settled. It is the only thing that
+     puts the scores in, as an uploaded sheet does.
+   - *Read on from a name* goes on from a student; *Play it* plays the
+     recording.
+8. **In.** CA2 shows *4 of 4 · read aloud*. The reading is kept under
+   Uploads with who, when, its length and Play, as a sheet is, and can be
+   undone as an upload is.
+
+![The head: approve by voice opens the check; names](voice/v4-3-light.png)
+
+9. **The head says "approve JSS 1 results".** JSS 1 has two classes
+   ready, so the line says *2 classes to check first*, and Results opens
+   on To check. Publishing stays its button, naming the classes.
+10. **The class opens to check**, with a note of what was said. *Approve
+    JSS 1A* is the button. **Approving and publishing are never done by
+    voice alone.** "How did JSS 1 do?" is answered as any question is.
+11. **Names I listen for.**
+    - The school's words are sent with each recording: the assessments,
+      the classes and the fee names.
+    - **Students' and families' names are never sent** (they are
+      children's). They are matched on our side, after the words come
+      back: to the class register for scores, to the school's students
+      for fees.
+    - Scores are read as said ("seven and a half", "ten over ten",
+      "absent"), and one over the column's top mark is asked.
+
+**Questions for the founder.**
+- **Who may read scores aloud.** Read the scores is offered to whoever may
+  upload that subject's sheet (its teacher, results staff), only while
+  sheets are open. Is that right?
+- **Submit as an upload.** Submitted scores count as an upload of that one
+  assessment. A sheet sent later for the same assessment replaces them, as
+  sheets replace each other. Is that right?
+- **Submit and what is in doubt.** Submit waits until every score in doubt
+  is settled. The alternative is to submit the sure ones and keep the rest
+  in the draft.
+- **The bursar's words** ("who owes in JSS2", "Ada Obi's balance",
+  "remind the Okafors", "cash … for school fees") are built for typing in
+  the chat and for voice together, as schools-in-the-chat.md asks.

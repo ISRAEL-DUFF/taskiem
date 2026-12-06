@@ -1,6 +1,6 @@
 # The voice drawings, as HTML in the app's calm look: V1 (docs/spec/voice.md
 # §23, parts 1 to 3), the listening buddy (§26, parts 4 to 6) and V2 (§27,
-# parts 7 and 8).
+# parts 7 and 8) and V4, schools (§29, parts 9 to 11).
 # python3 mock.py OUT.html light|dark 1..8, then: node shot.cjs DIR (Playwright; .cjs as the repository is ESM).
 import sys, random, os
 OUT, MODE, PART = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -30,15 +30,18 @@ I = {
  'stock':'<path d="M4 7.5l8-4 8 4v9l-8 4-8-4z"/>','x':'<path d="M6 6l12 12M18 6L6 18"/>','search':'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
  'note':'<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.5 9h7M8.5 12.5h4"/>','bell':'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
  'chev':'<path d="M9 5l7 7-7 7"/>','hash':'<path d="M5 9h15M4 15h15M10 3L8 21M16 3l-2 18"/>',
+ 'school':'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/>',
+ 'shield':'<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>','warn':'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.1"/>',
  'bolt':'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>','gauge':'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>',
 }
 def ic(n,c=None,s=22,sw=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c or T["icon"]}" color="{c or T["icon"]}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round" style="flex:none">{I[n]}</svg>'
+LAST = [('box','Orders')]
 def phone(x, h=844, bar=None, over=''):
     b = tabbar(bar) if bar else ''
     return (f'<div style="position:relative;width:390px;height:{h}px;overflow:hidden;background:{T["bg"]};color:{T["text"]};font-family:Inter;flex:none;border-radius:6px;box-shadow:0 0 0 1px {T["line"]}">'
             f'<div style="height:{h - (78 if bar else 0)}px;overflow:hidden">{x}</div>{b}{over}</div>')
 def tabbar(on):
-    tabs=[('chat','Chats'),('home','Today'),None,('bank','Wallet'),('box','Orders')]
+    tabs=[('chat','Chats'),('home','Today'),None,('bank','Wallet'),LAST[0]]
     out=''
     for t in tabs:
         if t is None:
@@ -454,6 +457,174 @@ def v2_settings():
         + row('clock','Keep recordings','The words stay with the record','90 days')
         + row('gauge','A big figure waits','Ten times your usual · now ₦25,000 for a sale','Learnt',last=True), bar=None)
 
+# ---------- V4 (§29): schools ----------
+def face(ini, tint):
+    return f'<span style="width:40px;height:40px;border-radius:50%;background:{tint};color:{T["pine"] if not D else T["text"]};font:600 14px Inter;display:flex;align-items:center;justify-content:center;flex:none">{ini}</span>'
+TINTS = ['#f6dfd3','#cdeee8','#fde3d8','#d6f0ee','#e7e0f8','#dff3d6'] if not D else ['#3a2c25','#1f3a36','#3b2a24','#1f3633','#2e2840','#263822']
+def srow(ini, ti, name, sub, right='', rc=None, last=False, hi=False):
+    bg = f'background:{T["greenSoft"]};' if hi else ''
+    return (f'<div style="display:flex;align-items:center;gap:14px;padding:0 16px;{bg}">{face(ini,TINTS[ti])}'
+            f'<div style="flex:1;min-width:0;padding:10px 0;border-bottom:{"0" if last else "1px solid "+T["line"]};display:flex;align-items:center">'
+            f'<div style="flex:1;min-width:0"><div style="font:16.5px Inter">{name}</div><div style="font:14px Inter;color:{T["muted"]};margin-top:2px">{sub}</div></div>'
+            f'<div style="font:600 16px Inter;color:{rc or T["text"]};margin-left:10px;text-align:right">{right}</div></div></div>')
+def big(t, sub, eyebrow=''):
+    e = f'<div style="font:500 13.5px Inter;color:{T["muted"]}">{eyebrow}</div>' if eyebrow else ''
+    return f'<div style="padding:14px 16px 0">{e}<div style="font:700 28px Inter;margin-top:2px">{t}</div><div style="font:14px Inter;color:{T["muted"]};margin-top:3px">{sub}</div></div>'
+def lines(over_bottom, items, cap=''):
+    c = f'<div style="margin:0 16px 2px;font:500 12.5px Inter;color:{T["muted"]}">{cap}</div>' if cap else ''
+    return f'<div style="position:absolute;left:0;right:0;bottom:{over_bottom}px">{c}{toast(items)}</div>'
+def links(*ts): return '<div style="display:flex;gap:22px;padding:16px 16px 0">'+''.join(textbtn(t) for t in ts)+'</div>'
+def note(t): return f'<div style="padding:16px 16px 0;font:13.5px Inter;color:{T["muted"]};text-align:center">{t}</div>'
+
+# The bursar
+def s_school():
+    LAST[0]=('school','School')
+    over = lines(100, [('Cash ₦120,000 from Ada Obi: waits for Mrs Bello to approve','See'),
+                       ('Reminder to the Okafors ready, not sent','Send')], 'From one voice note')
+    body = (head('School', hb('school'), back=False, sub='First term · 2026/2027')
+        + big('₦18,420,000','of ₦25,940,000 · 412 of 418 invoiced','Collected')
+        + label('Needs you')
+        + row('cash','1 cash payment waiting','Ada Obi, ₦120,000 · Mrs Bello approves it', '')
+        + row('send','1 reminder not sent','The Okafors · 2 children','',last=True)
+        + label('This term')
+        + row('clock','This week','collected since Monday','₦2,310,000')
+        + row('bell','Owed','₦3,180,000 overdue','₦7,520,000',T['red'],last=True))
+    out = phone(body, bar='School', over=over); LAST[0]=('box','Orders'); return out
+def s_cash():
+    return phone(head('Voice note', hb('more'), sub='Today 10:12 · Mr Adebayo, bursar · 0:07')
+        + player('0:07', 0, 21, '8px 16px 0')
+        + f'<div style="padding:12px 16px 0">{heard(mark("Ada Obi")+" paid "+mark("120 thousand")+" cash for "+mark("school fees")+", and send a reminder to the "+mark("Okafors"))}</div>'
+        + label('2 things in it')
+        + thing('cash','Cash ₦120,000 for Ada Obi','JSS 2A · school fees, first term','Waits for a second person',T['amber'],'Undo')
+        + thing('send','Reminder to the Okafors','Tolu and Dayo · ₦184,500 owed','Not sent yet',T['amber'],'Send',True)
+        + label('As any cash')
+        + row('shield','Mrs Bello approves it','Cash is counted by a second person, as when it is typed; she has been told')
+        + row('doc','The receipt goes when it is approved','To Ada’s guardian, by WhatsApp',last=True), bar=None)
+def s_owes():
+    return phone(head('You asked', hb('more'), sub='Today 10:20 · Mr Adebayo · 0:03')
+        + player('0:03', 0, 8, '8px 16px 0')
+        + f'<div style="padding:12px 16px 0">{heard("who still owes in "+mark("JSS2")+"?")}</div>'
+        + big('₦1,240,000','owed in JSS 2 by 9 students · 4 overdue')
+        + label('Owing the most')
+        + srow('TA',0,'Tolu Adeyemi','JSS 2A · 41 days late','₦184,500')
+        + srow('DO',1,'Dayo Okafor','JSS 2B · promised by Fri 11 Dec','₦160,000')
+        + srow('NE',2,'Ngozi Eze','JSS 2A · 12 days late','₦96,000',last=True)
+        + cta('See all 9 in Debtors')
+        + note('Only shown: nothing is sent when you ask.'), bar=None)
+def s_remind():
+    msg = (f'<div style="margin:10px 16px 0;padding:12px 14px;border-radius:14px;background:{T["panel"]};font:15px/1.5 Inter">'
+           'Good morning. This is Bright Future School. Tolu (JSS 2A) and Dayo (JSS 2B) owe ₦184,500 for first term fees. '
+           'Pay into 0123456789 (Wema) or see the family page: brightfuture.taskiem.ng/f/okafor</div>')
+    return phone(head('Reminder', hb('more'), sub='From your voice note · 10:12')
+        + label('To the Okafors')
+        + row('user','Mrs Okafor','by WhatsApp · the family’s guardian')
+        + row('school','2 children','Tolu JSS 2A · Dayo JSS 2B', '₦184,500', last=True)
+        + label('The message')
+        + msg
+        + cta('Send')
+        + links('Don’t send', 'Change it')
+        + note('Reminders by voice wait for Send, as every message does.'), bar=None)
+
+# A teacher's scores
+def regrow(ini, ti, name, val, state='', sc=None, last=False, hi=False):
+    return srow(ini, ti, name, state, val, sc, last, hi)
+def t_subject():
+    return phone(head('SS 1 Science', hb('more'), sub='First term 2026/2027 · Mathematics')
+        + label('Scores in')
+        + row('tick','CA1','4 of 4 · from a sheet, 1 Dec','out of 10')
+        + row('doc','CA2','none yet','out of 10')
+        + row('doc','CA3','none yet','out of 10')
+        + row('doc','Exam','none yet','out of 70',last=True)
+        + label('Read CA2 aloud')
+        + f'<div style="padding:0 16px;font:14.5px/1.5 Inter;color:{T["muted"]}">Down the register: a name, then a score. “Absent” for one who missed it.</div>'
+        + cta('Read the scores')
+        + links('Upload a sheet','Download template')
+        + label('Students','4')
+        + regrow('AY',0,'Amina Yusuf','','CA1 8')
+        + regrow('BA',1,'Bola Ade','','CA1 9')
+        + regrow('CO',2,'Chidinma Okafor','','CA1 10',last=True), bar=None)
+def t_reading():
+    sheet = (f'<div style="position:absolute;left:0;right:0;bottom:0;background:{T["sheet"]};border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.15);padding:14px 16px 26px">'
+             f'<div style="display:flex;align-items:center;gap:12px">{wave(30,9,30,26)}<span style="font:500 14px Inter;color:{T["muted"]}">0:14</span></div>'
+             f'<div style="font:15px Inter;margin-top:10px">“…Chidinma Okafor <b style="color:{T["green"]}">seven</b>…”</div>'
+             f'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><span style="font:600 15px Inter;color:{T["green"]}">Pause</span>'
+             f'<div style="height:46px;padding:0 22px;border-radius:999px;background:{T["btn"]};color:{T["btnText"]};font:600 15.5px Inter;display:flex;align-items:center;gap:8px">{ic("tick",T["btnText"],18,2.4)}Done</div></div></div>')
+    return phone(head('CA2 · Mathematics', '', sub='SS 1 Science · out of 10 · listening')
+        + label('The register','3 of 4')
+        + regrow('AY',0,'Amina Yusuf','8','heard “eight”')
+        + regrow('BA',1,'Bola Ade','9','heard “nine”')
+        + regrow('CO',2,'Chidinma Okafor','7','heard “seven”',hi=True)
+        + regrow('KU',3,'Kelechi Umeh','','next',last=True)
+        + note('Saved as you speak: nothing is lost if you stop.'), bar=None, over=sheet)
+def t_check():
+    return phone(head('CA2 · Mathematics', hb('more'), sub='SS 1 Science · out of 10 · draft, saved 10:41')
+        + label('Look at these','2')
+        + thing('warn','Bola Ade: 12?','CA2 is out of 10 · heard “twelve”','Change it',T['amber'],'',False,['1.2','10','Type it'])
+        + thing('q','“Chinedu”: not in SS 1 Science','heard last · 6 · the one not said is Kelechi Umeh','Who is it?',T['amber'],'',True,['Kelechi Umeh','Not in this class'])
+        + label('The register','4')
+        + regrow('AY',0,'Amina Yusuf','8')
+        + regrow('BA',1,'Bola Ade','12?','heard “twelve”',T['amber'])
+        + regrow('CO',2,'Chidinma Okafor','7')
+        + regrow('KU',3,'Kelechi Umeh','6?','heard “Chinedu”',T['amber'],last=True)
+        + cta('Submit 4 scores')
+        + links('Read on from a name','Play it')
+        + note('Submit waits until both are settled. Only Submit puts them in, as an uploaded sheet; until then it is your draft.'), bar=None)
+def t_after():
+    over = lines(30, [('CA2 in: 4 scores, read aloud','Undo')])
+    return phone(head('SS 1 Science', hb('more'), sub='First term 2026/2027 · Mathematics')
+        + label('Scores in')
+        + row('tick','CA1','4 of 4 · from a sheet, 1 Dec','out of 10')
+        + row('tick','CA2','4 of 4 · read aloud, today 10:44','out of 10')
+        + row('doc','CA3','none yet','out of 10')
+        + row('doc','Exam','none yet','out of 70',last=True)
+        + label('Uploads')
+        + row('mic','CA2, read aloud','Mr Okon · today 10:44 · 0:38 · Play','')
+        + row('doc','SS1 Maths.xlsx','Mr Okon · 1 Dec · CA1','',last=True)
+        + label('Students','4')
+        + regrow('AY',0,'Amina Yusuf','','CA1 8 · CA2 8')
+        + regrow('BA',1,'Bola Ade','','CA1 9 · CA2 10')
+        + regrow('CO',2,'Chidinma Okafor','','CA1 10 · CA2 7',last=True), bar=None, over=over)
+
+# The head
+def h_approve():
+    callout_ = (f'<div style="margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:{T["greenSoft"]};display:flex;gap:12px">{ic("mic",T["green"],20,2)}'
+                f'<div><div style="font:500 15px Inter">You said “approve JSS 1 results”</div><div style="font:14px Inter;color:{T["muted"]};margin-top:2px">Here is JSS 1A to check. Approve it with the button when you are happy.</div></div></div>')
+    return phone(head('JSS 1A', hb('more'), sub='First term 2026/2027 · 32 students · Ready to check')
+        + callout_
+        + big('61.4 class average','All 9 subjects in · 27 passed every subject')
+        + label('What stands out')
+        + row('warn','Basic Science','14 of 32 failed · class average 41.0','Most failed',T['amber'])
+        + row('q','Kelechi Umeh','Missed the Mathematics exam · marked ABS')
+        + row('doc','Head’s comments','1 of 32 written · the others take your templates','Write',T['green'],last=True)
+        + cta('Approve JSS 1A')
+        + links('Send back','Next class')
+        + note('Approving and publishing are never done by voice alone.'), bar=None)
+def h_which():
+    over = lines(100, [('“approve JSS 1 results”: 2 classes to check first','Check')])
+    sheet = ''
+    body = (head('Results', hb('more'), back=False, sub='First term 2026/2027 · 3 of 18 published')
+        + chips(['All','To check · 2','Collecting','Done'],1)
+        + label('Ready to check')
+        + row('school','JSS 1A','32 students · all 9 subjects in','Check',T['green'])
+        + row('school','JSS 1B','30 students · all 9 subjects in','Check',T['green'],last=True)
+        + label('Approved, not published')
+        + row('tick','JSS 2A','31 students · approved by you, 4 Dec')
+        + row('tick','JSS 2B','29 students · approved by you, 4 Dec',last=True)
+        + cta('Publish 2 approved classes'))
+    LAST[0]=('school','School'); out = phone(body, bar='School', over=over); LAST[0]=('box','Orders'); return out
+def h_names():
+    chip=lambda t: f'<span style="padding:6px 12px;border-radius:999px;font:14px Inter;background:{T["soft"]}">{t}</span>'
+    wrap=lambda ts: f'<div style="display:flex;flex-wrap:wrap;gap:7px;padding:4px 16px 0">'+''.join(chip(t) for t in ts)+'</div>'
+    return phone(head('Names I listen for', hb('more'))
+        + label('School words','sent')
+        + wrap(['CA1','CA2','CA3','Exam','JSS 1A','JSS 2B','SS 1 Science','school fees','bus fees','+12'])
+        + label('Students’ and families’ names')
+        + row('lock','Never sent','Matched here, after the words come back: to the class register for scores, to the school’s students for fees')
+        + row('user','One I can’t place is asked','“Chinedu”: not in SS 1 Science · Who is it?',last=True)
+        + label('Scores')
+        + row('hash','Said as you say them','“eight”, “seven and a half”, “ten over ten”, “absent”')
+        + row('gauge','Over the column’s top mark is asked','12 for a CA out of 10: 1.2, 10, or type it',last=True), bar=None)
+
 def cap(t, x): return f'<div style="display:flex;flex-direction:column;gap:10px"><div style="font:600 15px Inter;color:{T["text"]}">{t}</div>{x}</div>'
 parts = {
  '1': [('1 · Today: the microphone in the bar', today()), ('2 · Listening (2 still being read)', listening()), ('3 · Results arrive as quiet lines', results()), ('4 · First time', firsttime())],
@@ -463,6 +634,9 @@ parts = {
  '5': [('4 · One question', b_question()), ('5 · Notes', b_notes()), ('6 · One note', b_note())],
  '6': [('7 · Notes on a customer', b_customer()), ('8 · Asking about notes', b_ask()), ('9 · Everything', b_everything()), ('10 · The first time', b_first())],
  '7': [('1 · Several things said at once: a line each', v2_lines()), ('2 · The voice note and the things in it', v2_note()), ('3 · Everything: each thing its own row', v2_everything())],
+ '9': [('1 · School: the microphone, a bursar’s lines', s_school()), ('2 · Cash and a reminder in one note', s_cash()), ('3 · “Who still owes in JSS2?”', s_owes()), ('4 · The reminder, held for Send', s_remind())],
+ '10': [('5 · A subject: Read the scores', t_subject()), ('6 · Reading down the register', t_reading()), ('7 · Look at these, then Submit', t_check()), ('8 · In, kept as an upload', t_after())],
+ '11': [('9 · The head: “approve JSS 1 results”', h_which()), ('10 · Opens the class to check', h_approve()), ('11 · Names: students never sent', h_names())],
  '8': [('4 · A question: the answer in the line', v2_answer_line()), ('5 · The answer, its own page', v2_answer()), ('6 · Asked what you can’t see', v2_not_yours()), ('7 · Names I listen for', v2_names()), ('8 · Settings › Voice', v2_settings())],
 }
 css = f'<style>@font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin.ttf); }} @font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin-ext.ttf); unicode-range: U+0100-024F, U+20A6; }} body {{ margin:0; padding:24px; display:flex; gap:28px; background:{"#050606" if D else "#eceff1"}; align-items:flex-start; width:max-content }}</style>'
