@@ -606,7 +606,11 @@ var bankWords = map[string]bool{"bank": true, "plc": true, "limited": true, "ltd
 func bankKey(name string) string {
 	var out []string
 	for _, w := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
-		if !bankWords[w] {
+		switch {
+		case w == "microfinance":
+			// "Moniepoint Microfinance Bank" is a list's "Moniepoint MFB".
+			out = append(out, "mfb")
+		case !bankWords[w]:
 			out = append(out, w)
 		}
 	}

@@ -683,7 +683,8 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 		reply(http.StatusOK, map[string]any{"wallet_id": seg[2], "balances": []any{map[string]any{"currency": "NGN", "total": b, "available": b, "pending": 0, "scale": 2}}})
 	case r.Method == http.MethodGet && path == "/v1/banks":
 		reply(http.StatusOK, map[string]any{"banks": []any{map[string]any{"code": "058", "name": "GTBank"}, map[string]any{"code": "044", "name": "Access Bank"},
-			map[string]any{"code": "035", "name": "Wema Bank"}, map[string]any{"code": "999992", "name": "OPay"}}})
+			map[string]any{"code": "035", "name": "Wema Bank"}, map[string]any{"code": "999992", "name": "OPay"},
+			map[string]any{"code": "50515", "name": "Moniepoint MFB"}}})
 	case r.Method == http.MethodPost && path == "/v1/name-enquiry":
 		if body["account_number"] == "0000000000" {
 			refuse(http.StatusNotFound, "ACCOUNT_NOT_FOUND", "no such account")
