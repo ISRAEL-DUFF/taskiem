@@ -94,10 +94,49 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await form.getByRole("button", { name: "Use the order desk" }).click();
   await expect(form).toHaveAttribute("data-on", "true");
   await check(page, "the desk with a form on it");
-  for (const [path, title] of [["/desk/agents", "Agents"], ["/desk/profit", "Profit"]] as const) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  }
+  await page.goto("/desk/profit");
+  await expect(page.getByRole("heading", { level: 1, name: "Profit" })).toBeVisible();
+
+  // Agents: a rider is sent stock; it is on the way until it arrives;
+  // a count that comes up short is a loss against them.
+  await page.goto("/desk/agents");
+  await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  await expect(page.getByText("An agent is one of your riders who holds your stock.")).toBeVisible();
+  const rider = await page.request.post("/v1/riders", { headers: H, data: { name: "Musa Bello", phone: `+23480311${String(Date.now()).slice(-5)}`, zones: ["Lekki"], fee_kobo: 100000 } });
+  expect(rider.status(), await rider.text()).toBe(201);
+  const stockItem = sql(`INSERT INTO stock_items (id, tenant_id, name, unit, created_by) VALUES (gen_random_uuid(), '${tenant}', 'Smart Ear Cleaner', 'pack', 'e2e') RETURNING id`);
+  sql(
+    `INSERT INTO stock_movements (id, tenant_id, stock_item_id, item, reason, delta, count_before, count_after, change, actor, key) ` +
+      `VALUES (gen_random_uuid(), '${tenant}', '${stockItem}', 'Smart Ear Cleaner', 'received', 30, 0, 30, 30, 'e2e', 'e2e-first')`,
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Send stock" }).click();
+  const send = page.getByRole("dialog", { name: "Send stock to a rider" });
+  await expect(send.getByText("30 packs on your shelf")).toBeVisible();
+  await send.getByLabel("How many").fill("31");
+  await expect(send.getByText("You have 30 of Smart Ear Cleaner on your shelf.")).toBeVisible();
+  await expect(send.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await send.getByLabel("How many").fill("20");
+  await send.getByLabel("Sent by (optional)").fill("GIG");
+  await check(page, "sending stock to a rider");
+  await send.getByRole("button", { name: "Send", exact: true }).click();
+  const way = page.getByTestId("agent-sending");
+  await expect(way).toContainText("20 packs × Smart Ear Cleaner");
+  await expect(way).toContainText("To Musa Bello by GIG");
+  await check(page, "stock on the way to a rider");
+  await way.getByRole("button", { name: "It all arrived" }).click();
+  const holding = page.getByTestId("agent-holding");
+  await expect(holding).toContainText("20 packs with them");
+  await expect(way).toHaveCount(0);
+  await holding.getByRole("button", { name: "Count" }).click();
+  const count = page.getByRole("dialog", { name: "Count Musa Bello's stock" });
+  await count.getByLabel("How many they have").fill("18");
+  await expect(count.getByText("2 will be recorded as lost.")).toBeVisible();
+  await check(page, "counting a rider's stock");
+  await count.getByRole("button", { name: "Record the count" }).click();
+  await expect(holding).toContainText("18 packs with them · 2 lost");
+  expect(sql(`SELECT count FROM stock_items WHERE id = '${stockItem}'`)).toBe("28");
+  await check(page, "a rider who holds stock");
 
   // The blocked list: a number added (kept as a hash, shown without it), and taken off.
   await page.goto("/desk");

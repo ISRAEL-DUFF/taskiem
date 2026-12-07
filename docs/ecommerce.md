@@ -51,6 +51,23 @@ The order comes back to the sales person who confirmed it, in their chat and und
 
 After two failed deliveries only a desk manager can send it out again, and the managers are told. With no word for a day, the desk closes it. If a delivery kept for a day cannot be offered to a rider when the day comes, it comes back to its sales person to try again or close.
 
+## Agents: riders who hold your stock
+
+A delivery agent is one of your riders who keeps some of your stock and delivers from it, in Kano or Port Harcourt while you are in Lagos. Nothing here changes for a business whose riders hold nothing.
+
+**Your stock count stays one number.** Of it, Taskiem keeps how much each rider holds and how much is on the way to one. What is on your own shelf is the count less both.
+
+On the **Agents** page a desk manager:
+
+- **Sends stock** to a rider, with the carrier and waybill number if there is one. It leaves your shelf and is **on the way** until it arrives. The rider gets a card in their chat with **It arrived** and **Not all came**.
+- Records an arrival for a rider who is not on chat, or after **Not all came**: you say how many arrived, and the rest is recorded as a stock loss, on the item and against that rider.
+- **Counts** what a rider holds. Fewer than was thought is a loss against them and comes off the item's count. More is refused: stock reaches a rider by being sent.
+- **Takes stock back** to the shelf.
+
+**Who an order goes to.** Where a rider covering the order's area holds some of what it takes, the order is offered only to one who holds all of it. If none holds enough, the order waits and you are told who is short, so you can send stock or name a rider yourself. Where no rider in the area holds any of it, the goods come from your shelf and riders are offered the order in turn as before.
+
+**Delivered** by a rider who holds the goods lowers what they hold. An order closed after a failed delivery moves nothing: the goods are still with the rider.
+
 ## Orders held before a person's time is spent
 
 An order is never refused for these; it is marked, and shown below the others.
@@ -93,4 +110,4 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 
 ## Not yet
 
-Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, returning a closed order's goods to stock, agents who hold stock, remittance, and profit by product, person, state and source are the plan's next phases.
+Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, remittance, and profit by product, person, state and source are the plan's next phases.

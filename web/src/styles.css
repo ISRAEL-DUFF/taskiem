@@ -1180,6 +1180,10 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .desk-answers { flex-wrap: wrap; }
 .desk-delivery { margin: 12px 0; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .desk-block { margin: 16px 0 0; }
+.agent-holdings { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; width: 100%; }
+.agent-holdings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.agent-holdings .grow { flex: 1 1 160px; min-width: 0; display: grid; }
+.agent-holdings .sub { color: var(--muted); font-size: 13px; }
 .desk-block-form { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
 .desk-chat { margin-top: 28px; }
 .desk-chat summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }

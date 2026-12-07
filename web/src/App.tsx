@@ -147,6 +147,7 @@ import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
 import { DeskHome, DeskPage, DeskSoon } from "./pages/Desk";
+import { DeskAgentsPage } from "./pages/DeskAgents";
 import { FormSubmissions, Forms } from "./pages/Forms";
 import {
   FormRequestPage,
@@ -1085,7 +1086,7 @@ function SignedIn() {
                   />
                   <Route path="/schools/gate" element={<SchoolGatePage />} />
                   <Route path="/desk" element={<DeskPage />} />
-                  <Route path="/desk/agents" element={<DeskSoon title="Agents">Your delivery agents and the stock each one holds will show here. For now, your riders are under Storefront.</DeskSoon>} />
+                  <Route path="/desk/agents" element={<DeskAgentsPage />} />
                   <Route path="/desk/profit" element={<DeskSoon title="Profit">What each product, sales person, state and source made will show here, once orders are delivered and paid through the desk.</DeskSoon>} />
                   <Route
                     path="/settings/schools"

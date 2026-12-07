@@ -48,6 +48,12 @@ The founder asked on 6 December 2026 for an e-commerce area as Schools is an are
 - The blocked list, kept as keyed hashes.
 - A failed delivery does not change what an order's statuses are: the failure is kept on the delivery and on the desk (the plan's §23).
 
+## What E3 builds
+
+- What each rider holds of the business's stock, and what is on the way to one, kept beside the item's one count, which is unchanged.
+- Sending stock to a rider, its arrival, what was lost on the way; counting and taking back.
+- An order offered to a rider who holds the goods; Delivered lowers what they hold.
+
 ## Consequences
 
 - An order form on the desk depends on a sales person being there to answer: an unopened order passes on, an unanswered one lapses after three days, and a manager sees every waiting order and may answer or give it to someone else.

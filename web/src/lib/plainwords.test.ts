@@ -40,6 +40,8 @@ const OWNER_FILES = [
   // The order desk (docs/ecommerce.md).
   "pages/Desk.tsx",
   "lib/desk.ts",
+  "pages/DeskAgents.tsx",
+  "lib/agents.ts",
   // Pages (decision 0072): the list, a page, the editor and their words.
   "pages/Pages.tsx",
   "pages/PageEditor.tsx",
