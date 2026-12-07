@@ -1,0 +1,380 @@
+# E-commerce: an area for businesses that sell by order form and deliver across states
+
+Status: **plan; not built, and nothing here is decided.** Written 7 December 2026 at the founder's ask ("just as we have the school area today, I want to have an e-commerce area too, challenging existing systems such as Sniper"), and read against the code the same day (§3). §14 lists what the founder has to decide, each with a recommendation. Builds on [forms that sell](forms-that-sell.md) (built, L0 to L4), [storefronts](../storefronts.md) and [fronts](fronts.md) ([0059](../decisions/0059-fronts.md)), [dispatch](../dispatch.md) ([0055](../decisions/0055-dispatch-with-own-riders.md), [0065](../decisions/0065-riders-are-organisations.md)), [stock](../stock.md) ([0057](../decisions/0057-stock-by-chat.md), [0070](../decisions/0070-stock-apart-from-products.md)), [the money log](../money-log.md) and [matching](../matching.md), [staff and their tasks](chat-five-more-flows.md), [business areas](business-areas.md) and [Schools](../schools.md), whose shape as an area this one follows.
+
+**What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a seller. A pay-on-delivery business today runs on a form tool, a spreadsheet of orders, WhatsApp groups with its sales people and its delivery agents, and a notebook of who holds which stock and whose cash. After this plan an order travels from the form to the bank in one place, and each person in the chain does their part from their own chat.
+
+## 1. Summary
+
+A Nigerian e-commerce business of this kind sells a few products from landing pages. A buyer fills an order form and pays when the goods arrive. Between the form and the money there is a chain of people, and most of the work and most of the loss is in that chain:
+
+1. A **sales person** calls or messages the buyer to confirm the order is real and still wanted.
+2. A **delivery agent**, often in another state and holding the seller's stock, takes the goods to the buyer.
+3. The agent collects the money and **sends it back**, less their fee.
+4. The seller works out what was made after the goods, the delivery, the adverts and the sales people's pay.
+
+Taskiem has both ends of this chain. The form that sells and its follow-ups are built ([forms that sell](forms-that-sell.md)). Riders, paying at the door, the cash a rider owes, stock, the money log and matching are built. It does not have the middle: nobody is given an order to confirm, an order has no outcome but delivered, stock is counted in one place, and no report says what a product, a sales person, a state or an advert made.
+
+This plan adds an area, **E-commerce**, turned on by a business as Schools is. It adds five things, each on parts that exist:
+
+| # | What | Built on |
+| --- | --- | --- |
+| 1 | **The order desk**: each order is given to a sales person, who confirms it with the buyer, from the web, the app or their own WhatsApp | Storefront orders, staff, tasks, the order's approval |
+| 2 | **Outcomes and fake orders**: why an order was not confirmed, why a delivery failed, what came back; repeated and blocked numbers held | Orders, dispatch, the forms' guards |
+| 3 | **Stock with agents**: what each delivery agent holds, sent to them and delivered from it | Stock movements, riders |
+| 4 | **Remittance**: what each agent collected, kept as a fee and sent back, checked against the bank | The cash a rider owes, matching |
+| 5 | **What it made**: profit by product, sales person, state, agent and where the buyer came from; the sales people's commission | The money log, stock's cost price, money reports |
+
+And three smaller things for the form itself: an **extra offered on the form**, a **discount code**, and a **commitment fee** paid when ordering (§9).
+
+## 2. Words used here
+
+| Word | Meaning |
+| --- | --- |
+| **The area** | E-commerce, a switch of a business as Schools is. Its key is `ecommerce` |
+| **Order form** | An action of a front that sells ([forms that sell](forms-that-sell.md) §5): the form on a One product page or on the seller's own site |
+| **The desk** | The list of orders waiting for a person to confirm them with the buyer |
+| **Sales person** | A member of staff who confirms orders. The trade's word is "closer"; the app says **sales person** |
+| **Confirm** | The buyer said, to a person, that they want the order and where and when to bring it. In the order's own statuses this is `accepted` |
+| **Agent** | A delivery agent: a rider or a rider's business ([0065](../decisions/0065-riders-are-organisations.md)) who holds some of the seller's stock and delivers from it. A rider with stock |
+| **Remittance** | Money an agent collected from buyers and sent to the seller |
+| **Source** | Where a buyer came from: an advert, a marketer, a page. A word the seller's own link carries |
+
+## 3. Where we are
+
+Read against the code on 7 December 2026, at the head of the forms-that-sell branch.
+
+| Part | State | Where |
+| --- | --- | --- |
+| An order form with products, packages, delivery areas and fees, paid at the door | Built | `engine/storefront/packages.go`, `engine/publicweb/packages.go` |
+| One product page; the form on the seller's own site | Built | `engine/storefront/oneproduct.go`, `form-embed.js` |
+| A form left half-filled followed up by text, email or WhatsApp | Built | `engine/forms/left.go` |
+| Guards on a form: one-time token, honeypot, time taken, limits by address and form | Built | `engine/formguard` |
+| An order's statuses: received, awaiting payment, paid, accepted, with a rider, on the way, at the door, completed, declined, expired, cancelled, refund due, refunded | Built | [storefronts](../storefronts.md#orders-in-the-web-app) |
+| Who accepts an order | **The owner**, by an approval in chat or Approvals. No order is given to one person, and nobody else is asked | The order workflow's approval step |
+| Riders: offered by rotation, Accept and Can't, Picked up, Arrived, Delivered, a photo as proof, quiet riders raised | Built | `engine/riders`, `engine/dispatch` |
+| A delivery that did not happen | **Not built.** A rider can only deliver or be taken off the order; there is no "could not deliver" and no reason | [dispatch](../dispatch.md#the-delivery) |
+| Paying at the door by a one-time account number, or cash the rider then owes | Built | [dispatch](../dispatch.md#paying-at-the-door) |
+| A rider's transfer naming the order counted against what they owe; cash owed over a limit raised as a leak | Built | `engine/matching`, `engine/leaks` |
+| Stock: a count per item, every change a movement, cost price, low stock, suppliers and purchase orders | Built | `engine/stock` |
+| Stock in more than one place | **Not built.** One count per item | `engine/stock` |
+| Staff added by phone, profiles with pay, clocking in, tasks from WhatsApp, a page per person with the orders they worked | Built | `api/staff*.go`, `engine/tasks` |
+| Part payments on an order, with a deposit | Built | [storefronts](../storefronts.md#part-payments) |
+| Money in and out by day and month; exports | Built | [money reports](../money-reports.md) |
+| Profit, by anything | **Not built.** Cost price is kept on stock; nothing sets it against sales | none |
+| Where a buyer came from | **Not built**, and [forms that sell](forms-that-sell.md) §14 says "not tracking" | none |
+| A discount code; an extra offered on the form | **Not built** | none |
+| Areas a business turns on, refused by the server when off | Built for six areas | `engine/areas` |
+
+## 4. The case: Sniper
+
+Sniper (sniper.ng) is the tool this area is measured against. From its own site on 6 December 2026: it is for "eCommerce brands, direct-response marketers and cash-on-delivery merchants"; ₦12,000 a month for 5 products, 5 forms and 5 users, ₦15,000 for unlimited, 7 days free. What it lists, and where this plan stands on each:
+
+| Sniper lists | This plan |
+| --- | --- |
+| Order forms embedded on the seller's site, with delivery fee, combos and variations | Built already (forms that sell) |
+| Cart abandonment that captures the name and phone as typed | Built already, with a consent line and limits Sniper does not describe |
+| Orders shared equally among sales reps, with notifications and follow-up reminders | §5 |
+| Fake-order detection, blocked numbers, duplicate orders, banned addresses | §6 |
+| Stock in a warehouse, a branch or with agents | §7 |
+| Cash collected by agents and remittances reconciled | §8, on matching that reads the bank itself |
+| Profit by product, sales rep, state and marketer; staff earnings | §10 |
+| Order bumps, upsells, coupon codes, commitment fees | §9 |
+| Pixels and conversion API; advert return | §11, as a decision (§14, 6) |
+| Payroll, income statement, balance sheet | Payroll is built, on Payrolla. Accounts are not this plan's (§16) |
+| WhatsApp, SMS and email automation | Built: every step of a workflow, and the chat itself |
+
+Where Taskiem can be better, not only level:
+
+- **Each person works from their own chat.** A sales person gets the order in WhatsApp with the buyer's number, and answers there. An agent already does.
+- **The bank is read, not typed.** An agent's transfer is matched to the orders it pays. Sniper's remittance is entered by hand against an account.
+- **The buyer can be someone on Taskiem**, with a chat where the order, its delivery and its receipt sit ([Taskiem for everyone](taskiem-for-everyone.md)).
+- **It is not a closed product.** The chain is a workflow the business can change, with the money rules kept out of reach of its steps ([business areas](business-areas.md) §2).
+
+## 5. The order desk
+
+### 5.1 An order is given to a person
+
+With the area on, an order from an order form is not sent to the owner to accept. It goes to **the desk** and is given to one sales person:
+
+- **By rotation** among the sales people who are clocked in, or all of them where the business does not use clocking in: the one holding the fewest open orders, then the one given an order longest ago. This is the riders' rotation with other people in it.
+- **By the form or the product**, where the owner has said a form's orders go to named people.
+- **By the owner or a desk manager**, who may give any order to anyone, or take it back.
+
+An order nobody has opened within the business's time (30 minutes by default, in working hours) passes to the next person, and the desk manager is told. A sales person who is clocked out is given nothing.
+
+### 5.2 What the sales person does
+
+They get the order in their own chat (WhatsApp, Telegram or the Taskiem chat), as a task card does today:
+
+> New order AK-7QX4KD: 2 × Smart Ear Cleaner, ₦45,000, pay on delivery, Lekki. Ada, 0803 123 4567. Ordered 2 minutes ago from "Facebook, Dec".
+
+with **Call**, **WhatsApp them**, and four answers:
+
+| Answer | What happens |
+| --- | --- |
+| **Confirmed** | The order is `accepted`. They may first correct the address, the area, the package or the day the buyer wants it. The order goes on to delivery (§7.3) |
+| **Not reached** | Kept on the desk and brought back to them later: after 1 hour, then 3 hours, then the next morning, then it lapses as **never reached**. The buyer is sent one message saying the business tried to call |
+| **Not now** | The buyer wants it on a later day. Kept with that day, and brought back that morning |
+| **Cancelled** | With a reason from a short list (changed mind, price, ordered by mistake, wrong number, already bought, fake). The order is `declined` with the reason |
+
+The same answers are on the order's page in the web and the app. On the web, **Desk** is a page of the area: the orders in columns by state (new, to call back, confirmed today), each sales person's own by default, everyone's for a manager.
+
+### 5.3 What they see
+
+A sales person sees **their own orders**, and the buyer's name and phone for those, since they must call. Opening the buyer's details is recorded once per order in the audit log, as revealing personal data is today. They do not see other people's orders, the business's customers as a list, cost prices, or profit. They cannot export.
+
+### 5.4 The workflow
+
+The area's order workflow, `ecommerce-order`, is a template as `storefront-order` is. Its first step is **the desk**, a step that gives the order to a person and waits for one of the four answers, in place of the approval that asks the owner. The steps after it are the ones that exist: dispatch, the delivery, paying at the door. A business may change the workflow. It cannot make a step that marks an order confirmed without a person's answer, as no step marks an invoice paid.
+
+## 6. Outcomes and fake orders
+
+### 6.1 Every order ends with a reason
+
+| Where it ended | Outcomes |
+| --- | --- |
+| On the desk | Confirmed; never reached; cancelled, with its reason |
+| At delivery | Delivered; **could not deliver**, with a reason (not reachable, not at the address, no money, refused the goods, wants another day, wrong address); returned to stock |
+
+**Could not deliver** is a new tap for the rider beside **Delivered**, with the reason as buttons. The order becomes `delivery_failed`. The sales person who confirmed it is told and may **Try again** (it is offered for delivery again, for a day they give) or **Close it**, which returns the goods (§7.4). Two failed tries close it unless a manager says otherwise.
+
+### 6.2 Orders held before a person's time is spent
+
+An order is **held** with a mark, not refused, when:
+
+- the same phone ordered the same product from this business in the last 24 hours and that order is still open: the new one is shown as **the same order again**, and confirming one closes the other;
+- the phone is on the business's **blocked list**;
+- the phone has two or more orders with this business that ended **refused the goods**, **never reached** or **fake**: the card says "2 orders not taken before".
+
+A held order still reaches the desk, at the bottom, so a real buyer is never silently dropped. A manager may say that a held order must pay a commitment fee before it is confirmed (§9.3).
+
+### 6.3 The blocked list
+
+A manager, or a sales person's **fake** answer confirmed by a manager, adds a phone to the list. It is the business's own list, kept as keyed hashes as contacts are, never shared between businesses (§14, 4). The form does not tell a blocked buyer anything: their order is taken and held.
+
+Forms sent from one address faster than a person could type are already refused by the forms' guards. This plan adds nothing there.
+
+## 7. Stock with agents
+
+### 7.1 One item, counted in more than one place
+
+A stock item's count becomes the sum of counts by **holder**: the business itself, and each agent that holds some. Stock's movements gain the holder they happened to, and two kinds:
+
+| Movement | What it does |
+| --- | --- |
+| **Sent to an agent** | Takes from the business's count and adds to the agent's, once the agent says it arrived. Until then it is **on the way**, counted in neither |
+| **Back from an agent** | The reverse, the same way |
+
+A sale delivered by an agent lowers that agent's count. Everything else in stock is unchanged: a business with no agents has one holder and sees nothing new.
+
+### 7.2 Sending stock
+
+**Send stock to an agent** (on the web, or `send 20 ear cleaners to Musa Kano` in chat) makes a card in the agent's chat: what is coming, by which carrier and waybill number where given, with **It arrived** and **Not all came**. What did not arrive is a stock loss the owner sees, with the sending it came from.
+
+### 7.3 An order goes to an agent who has the goods
+
+A confirmed order is offered to the agents who cover its area **and hold the goods**, by the rotation that exists. Where none holds enough, the owner or manager is told which agent is nearest and short, and can send stock or pick another.
+
+### 7.4 What comes back
+
+An order closed after a failed delivery leaves the goods with the agent: nothing moves, since their count was never lowered. A count of an agent's stock is asked of them as a stock count is today (**Count what you hold**, a card they answer), and a difference is a loss against that agent, shown on their row.
+
+## 8. Remittance
+
+What is built: cash a rider took at the door is owed by them; a transfer from them naming an order is counted; cash handed in is recorded; what they owe is taken off their pay; over a limit it is a leak.
+
+What an agent in another state needs on top:
+
+- **Sent back net.** An agent keeps their fee and sends the rest. The business says, per agent, whether fees are **kept from the cash** or **paid separately**. Where kept, what the agent owes for an order is its cash less their fee for it.
+- **One transfer for many orders.** An agent sends one sum for a day's deliveries. Matching already suggests a payment for more than one open item; here it is offered against the agent's oldest owed orders first, and a manager confirms it once.
+- **A statement per agent**, by period: delivered, collected, kept as fees, sent back, still owed, stock held and its value at cost. Sent to the agent in their chat on the day the business chooses, and on the web.
+- **Failed deliveries cost.** Where the business pays an agent for a failed try, it is a fee with no cash against it, shown on the statement.
+
+## 9. More on the form
+
+### 9.1 An extra offered on the form
+
+An order form may offer **one extra** under its packages: another product at a price, as a tick box ("Add the carrying case for ₦3,000"). It is a line of the order, priced by the server from the published form as a package is, and taken from stock the same way. After the form is sent, the status page may offer **one more thing** for 10 minutes ("Add a second one for ₦18,000"), which adds a line to the same order before it is confirmed. One of each, so the form stays a form.
+
+### 9.2 A discount code
+
+A business makes codes: a word, an amount or a percent off, the products it is for, a last day and how many times it may be used. The form has **Have a code?**. The server takes it off the total; the form's own figure is never read. A code may be tied to a source (§11), so a marketer's code names them.
+
+### 9.3 A commitment fee
+
+An order form may ask for a part of the total when ordering, as a booking's deposit is today: the order waits as `awaiting_payment` for it, and the rest is paid at the door. It may be asked of every buyer, or only of held orders (§6.2). It is the business's choice and off by default, since it lowers how many people order.
+
+## 10. What it made
+
+A page of the area, **Profit**, for a period, and a line in the morning's summary. For each order delivered in the period:
+
+| Figure | From |
+| --- | --- |
+| Sales | What the buyer paid |
+| Goods | The cost price of what was delivered, as stock kept it when it was received |
+| Delivery | The agent's or rider's fee, and fees for failed tries |
+| Adverts | What the business says it spent, by source and day (§11) |
+| Sales people | Their commission (below) |
+| **Made** | Sales less the rest |
+
+shown in total and **by product, by sales person, by state, by agent and by source**. Beside money, each row has the counts that explain it: orders, confirmed, delivered, and the share of each ("100 orders, 62 confirmed, 41 delivered").
+
+**Commission.** The business sets a rule per sales person or for all: an amount or a percent **per order delivered and paid**, never per order confirmed, so nobody is paid for confirming orders that fail. The page shows what each has earned in the period. Paying it is the business's: it can be added to the month's payroll as a bonus where Payrolla is connected ([paying people](chat-pay-people.md)).
+
+Figures a sales person or an agent may see are their own. Cost and profit are for those who may see the business's money (`invoice.read`).
+
+## 11. Where the buyer came from
+
+- **A link with a word.** A form's address may carry `?src=<word>` ("facebook-dec", "tunde"). The word is kept on the order, and on a form left half-filled. The business names its sources and makes a link for each on the form's page, with a code and a QR.
+- **Marketers.** A source may be a person who is paid by what they bring. Their row on Profit is what a marketer's report is elsewhere.
+- **What was spent.** The business enters what it spent on a source by day, or by month. Nothing is read from an advertising account in this plan.
+- **Pixels and the conversion API** are a decision (§14, 6). [Forms that sell](forms-that-sell.md) §14 says no pixel, for a reason: a buyer's page that reports them to an advertiser is tracking. Sellers of this kind buy adverts that are tuned by those reports, and will ask for it.
+
+## 12. The area
+
+### 12.1 Turning it on
+
+**E-commerce** is a seventh area (`ecommerce`), beside the six in [business areas](business-areas.md). It needs `storefront`, `orders`, `stock` and `money`, and turning it on turns them on. It is **off for every business**, old and new, as Schools is, and the question at sign-up offers it ("I sell online and deliver"). Off, its pages are hidden and its API refuses; nothing is deleted. Only an owner turns it on or off, and it is audited.
+
+Turning it on changes nothing that exists: the business's order forms keep their workflow until the owner chooses **Use the order desk** for a form, which gives it `ecommerce-order`.
+
+### 12.2 Its pages
+
+| Page | Holds |
+| --- | --- |
+| **Desk** | §5: orders to confirm, by state, mine or everyone's |
+| **Orders** | The storefront's Orders, with the area's columns: sales person, agent, outcome, source |
+| **Agents** | The riders' page, with what each holds, owes and delivered; Send stock; Statement |
+| **Profit** | §10 |
+| **Forms and pages** | The business's order forms and One product pages, their sources and codes |
+| **Settings** | The desk's times, who gets which form's orders, commission, the blocked list, fees kept or paid |
+
+In the phone app each is a page in the app's calm look, built with the `mobile-screen` skill, the Desk first.
+
+### 12.3 Who can do what
+
+| Permission | Lets a person | Roles |
+| --- | --- | --- |
+| `desk.work` | See and answer the orders given to them; open those buyers' details | Sales person (new, built in), owner, admin, operator |
+| `desk.manage` | See every order on the desk, give and take back, the blocked list, release a held order, the desk's settings | Owner, admin, and a **Desk manager** role the area offers to add |
+| `order.handle`, `storefront.manage`, `invoice.read`, `member.manage` | As today: orders, the forms and pages, money and profit, staff and commission rules | As today |
+
+**Sales person** is a built-in role with `desk.work` and nothing else, as Gate is for a school: the server refuses such a session every page and route but the desk's, not only hides them. An agent is not a member: they are a rider, reached in chat, as today.
+
+### 12.4 In chat
+
+For the owner and managers: `desk` (who holds what, what is waiting), `give AK-7QX4KD to Bisi`, `block 0803 123 4567`, `send 20 ear cleaners to Musa`, `musa's statement`, `profit this week`. For a sales person: their orders as cards, `my orders`, and the four answers as buttons or words. For an agent: what exists, with **Could not deliver**, **It arrived** and **Count what you hold**. Drafts in Hausa, Igbo, Pidgin and Yoruba for every message, as other areas have.
+
+### 12.5 What the builder and templates learn
+
+- **Templates:** `ecommerce-order` (the desk, then delivery by an agent with the goods, paid at the door, remitted); `ecommerce-remind-agents` (a statement to each agent who owes, on a day); `ecommerce-restock-agents` (an agent's stock at or below a level tells the owner).
+- **`desk@1`**, a platform connector with no connection: read an order's desk state, give it to a person or the rotation, and wait for its answer. It has no action that answers for a person.
+- **The builder** is told the area's words and templates, with product names and counts only, never a buyer's contact.
+
+## 13. Security and abuse
+
+| Concern | Control |
+| --- | --- |
+| A sales person taking the business's customers | They see only orders given to them; opening a buyer's details is audited per order; no list, no export; the Sales person role is refused every other route by the server |
+| Orders confirmed that were never real, to earn commission | Commission is per order delivered and paid, never per order confirmed (§10) |
+| An agent holding cash or stock | Cash owed over a limit is a leak, as today; stock is counted by the agent on a card and differences shown against them; statements go out on a set day |
+| An agent's transfer counted twice | Matching uses a payment up once, as today |
+| A real buyer blocked by mistake | Held orders still reach the desk; the form says nothing; a manager releases; the list is the business's own |
+| A blocked list used across businesses to shut someone out | Not built (§14, 4) |
+| A discount code guessed or shared | A last day and a count on every code; the per-address limits of the form; the total is the server's |
+| A price changed in the form | Extras and codes are priced by the server from the published form, as packages are |
+| A buyer followed around the web | No pixel unless §14, 6 is decided for it, and then only with the words on the form |
+| Personal data kept too long | Buyers' details are sealed and erased with the storefront's retention, as today; the blocked list holds hashes only |
+| The desk used as a call list for people who never ordered | Only an order makes a desk entry; a form left half-filled is followed up by its own one message, never given to a sales person (§14, 8) |
+
+## 14. For the founder to decide
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| 1 | Who is the first customer: a seller alone, or a team with sales people and agents in several states? | **The team.** It is who pays for Sniper, and it makes the desk the first thing built. A seller alone is served today by forms that sell |
+| 2 | Does a confirmed order need the owner's approval as well? | **No.** The sales person's Confirmed is the acceptance. The owner may set an amount above which a manager is asked |
+| 3 | Is an agent a rider with stock, or a new thing? | **A rider with stock.** One record, one chat, one statement; [0065](../decisions/0065-riders-are-organisations.md) already lets a rider be a business of its own |
+| 4 | A blocked list shared between businesses, to stop known bad numbers everywhere? | **No, not now.** It would let any business mark a person for all. Per business only |
+| 5 | Commission paid on confirmed or on delivered orders? | **Delivered and paid.** The other pays for bad confirmations |
+| 6 | Pixels and the conversion API on order forms? | **Sources first (E5), pixels as their own later phase**, on the business's own pixel, with a line on the form saying so, and nothing sent for a buyer who has not ordered. It reverses "not tracking" in forms that sell for businesses that turn it on, so it needs a decision record of its own |
+| 7 | The commitment fee: offered to every business in the area, or only for held orders? | **Both as settings, off by default** |
+| 8 | May a sales person call someone who left a form half-filled? | **No.** They gave a contact to be sent one message, not to be called. Unchanged from forms that sell |
+| 9 | Orders from other tools (WooCommerce, a Google Form, a spreadsheet) onto the desk? | **Yes, last (E6)**, as a signed webhook in and a file to bring in, so a seller can move without rebuilding their pages first |
+| 10 | What does the area cost? | **In the Growing Business plan, with limits on sales people and agents; the Starter plan with a desk of two.** A founder's call with the pricing in [billing](../billing.md); Sniper's ₦12,000 and ₦15,000 are the figures a buyer will compare |
+| 11 | The name in the app | **E-commerce** in settings; the menu says **Desk**, **Agents** and **Profit**, since those are what people open |
+
+## 15. Phases
+
+Each is its own pull request, in this order, after forms that sell is merged.
+
+| Phase | What | Done when |
+| --- | --- | --- |
+| E0 | The decision record; the area's switch, its roles and permissions, the empty pages; `ecommerce-order` with the desk step; sources kept on an order (the word only) | An owner turns the area on, adds a sales person, and a form's order is theirs to answer |
+| E1 | **The desk**: rotation, the four answers in chat, on the web and in the app, call-backs, lapsing, a manager's view, the audit of details opened | Two sales people share ten orders evenly; one confirms from WhatsApp, one from the app; an unanswered one passes on |
+| E2 | **Outcomes and held orders**: reasons, Could not deliver and Try again, the same order again, the blocked list, "not taken before" | A rider's failed delivery returns to its sales person with a reason; a blocked number's order is held and released |
+| E3 | **Stock with agents**: holders, sending and arriving, offering to an agent with the goods, counting | 20 units sent to an agent in Kano arrive; an order in Kano goes to that agent and lowers their count |
+| E4 | **Remittance**: fees kept or paid, one transfer for many orders, statements | An agent's one transfer clears five orders net of fees, and their statement says nothing is owed |
+| E5 | **Profit**: the page, commission rules, sources with links, codes and spend entered; the morning line | The owner sees what last week made by product, sales person, state, agent and source |
+| E6 | **More on the form and from outside**: the extra, the offer after ordering, discount codes, the commitment fee; orders in by webhook and file | A form with an extra and a code takes a commitment fee; a WooCommerce order reaches the desk |
+
+E1 is the first thing worth showing. E3 and E4 can swap if the first customers deliver in one city.
+
+## 16. What this is not
+
+- **Not a marketplace.** Buyers do not browse sellers here; [Explore](business-links.md) does that.
+- **Not accounts.** No income statement, cash flow or balance sheet. The money log's journal exports to a bookkeeping tool, as today.
+- **Not payroll.** Commission is a figure; paying it is Payrolla's.
+- **Not advert buying.** Nothing is read from or sent to an advertising account, but for §14, 6 if decided.
+- **Not a courier.** Agents are the business's own; no shipping rates or labels from carriers.
+- **Not a call centre.** No dialler and no recording. **Call** opens the phone.
+
+## 17. Needs a person
+
+| What | Who |
+| --- | --- |
+| Three to five sellers of this kind to walk through their day, and one to pilot E1 | The founder |
+| The reasons lists (§5.2, §6.1) checked with real sales people and agents | Product, with the pilot |
+| The words in Hausa, Igbo, Pidgin and Yoruba reviewed | A reviewer per language |
+| A WhatsApp template for the sales person's order card, approved by Meta, as `taskiem_staff_task` was | Operations |
+| The plan's limits and price (§14, 10) | The founder |
+| A legal read of the blocked list and of commitment fees under the consumer protection rules | Counsel |
+
+## 18. Tests
+
+| Area | Tests |
+| --- | --- |
+| The switch | Off refuses every route of the area and hides its pages; on turns on what it needs; a Sales person session is refused everything but the desk |
+| The desk | Rotation is even and skips the clocked out; each answer's effect; call-backs at their times; lapsing; a manager gives and takes back; a sales person cannot read another's order (isolation test) |
+| Outcomes | Could not deliver from a rider's chat, its reasons, Try again and the two-tries rule; the same order again closes its pair; a held order reaches the desk and is released |
+| Stock with agents | Sending, arriving, not all came; a delivery lowers the agent's count; an order is offered only to agents with the goods; counts and differences; a business with no agents sees stock as before |
+| Remittance | Fees kept or paid; one transfer over several orders used up once; the statement's figures equal the money log's |
+| Profit | Each figure against a fixed set of orders; commission only on delivered and paid; a sales person sees only their own |
+| The form | The extra and the code priced by the server; a code past its day or count refused; the commitment fee leaves the rest for the door |
+| Chat | Every command and card in the five languages, against the plain-words list |
+| The app and the web | The Desk at 360 and 390 px, light and dark, with axe; the app's pages in the calm look, in the parity and looks tests |
+| End to end | A form order from "facebook-dec" is given to Bisi, confirmed in WhatsApp, offered to an agent in Kano holding the goods, delivered, paid in cash, remitted net of the fee, and shows on Profit under its product, Bisi, Kano, the agent and its source |
+
+## 19. Storage and API, in outline
+
+Named here so the size is seen; migration numbers are taken when each phase is built, after main's.
+
+- **`business_areas`** gains `ecommerce`; `areas.DefaultOn` says off for it, as for Schools.
+- **`desk_orders`**: the order, who holds it, since when, its state (new, call back at, confirmed, cancelled, never reached), the tries, the reason. **`desk_events`**: each giving, answer and details-opened, for the audit and the figures.
+- **`storefront_orders`** gains the outcome and its reason, `delivery_failed` among its statuses, the source word, and the lines an extra or an offer added.
+- **`order_blocks`**: a keyed hash of a phone, who added it, why.
+- **`stock_holders`** and a holder on **`stock_movements`**; **`stock_sendings`** for stock on the way.
+- **`riders`** gains whether fees are kept from the cash; **`rider_statements`** as sent.
+- **`commission_rules`**, **`order_sources`**, **`source_spend`**, **`discount_codes`** and their uses.
+- **API** under `/v1/ecommerce/`: `desk`, `desk/{order}` and its answers, `agents`, `agents/{id}/stock`, `agents/{id}/statement`, `sendings`, `profit`, `sources`, `codes`, `blocks`, `settings`. OpenAPI and the app's client as always.
+
+## 20. What reading the code changed
+
+| First thought | What the code says |
+| --- | --- |
+| A new kind of order for the desk | A storefront order's `accepted` is already "a person said yes"; the desk changes who is asked, not the order |
+| A new table of delivery agents | Riders are that, with their offers, taps, proofs, fees and what they owe; an agent is a rider who holds stock |
+| Remittance as a new ledger | Cash a rider owes, their transfers counted and the leak over a limit are built; what is missing is fees kept, many orders in one transfer, and a statement |
+| Follow-up reminders for sales people as a new thing | Tasks already nudge, tell the giver when late and work from WhatsApp; the desk's call-backs are the same mechanism |
+| Deposits as new work | Part payments with a deposit are built for bookings and hires; a commitment fee is that on an order form |
+| Tracking as a feature to add | Forms that sell chose not to track; adding pixels is a reversal to decide, not a task |
