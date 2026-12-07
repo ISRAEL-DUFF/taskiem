@@ -203,9 +203,10 @@ func cutRunes(s string, n int) string {
 // row's id (uuid.Nil when nothing was kept). A failure is logged, never returned: the
 // message was said either way.
 func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channel string, inbound bool, kind, text string, buttons []string) uuid.UUID {
-	// A payroll or payslip card is Taskiem's own (ids and a period), not words
-	// to clean: its id is mostly digits (payroll_runs_chat.go).
-	if kind != "payroll_run" && kind != "payslip" {
+	// A payroll, payslip or Add someone card is Taskiem's own (ids, a
+	// period, a name), not words to clean: its id is mostly digits
+	// (payroll_runs_chat.go, payroll_add.go).
+	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -377,6 +378,11 @@ func (s *Server) recordHeard(ctx context.Context, c *chat) {
 // business, through a definer that reads only the expiry.
 func (s *Server) purgeChatHistory(ctx context.Context) error {
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_history_purge()`); err != nil {
+		return err
+	}
+	// Add someone forms left unfinished on WhatsApp, and what they held
+	// sealed (payroll_add_flow.go).
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_add_flows_purge()`); err != nil {
 		return err
 	}
 	// Customers' messages past their year (customer_chat.go), and the

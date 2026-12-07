@@ -476,7 +476,8 @@ func (s *Server) sayTeamRefused(ctx context.Context, c *chat, conn *payrollaConn
 
 // payrollAddChat answers "add musa to payroll": the Add someone form,
 // from the staff member when there is one (a bank account is typed only
-// in a form, where the bank checks it).
+// in a form, where the bank checks it), opened in the chat where the
+// channel can (payroll_add.go).
 func (s *Server) payrollAddChat(ctx context.Context, c *chat, said string) error {
 	if !c.p.Can(PermPayrollPrepare) {
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
@@ -520,9 +521,9 @@ func (s *Server) payrollAddChat(ctx context.Context, c *chat, said string) error
 	got := matchName(said, staff)
 	switch len(got) {
 	case 0:
-		return c.say(ctx, s, c.t("payroll.staff.add_new", "name", whatsapp.SafeText(said), "url", s.payrollURL("/payroll/team?add=new")))
+		return s.payrollAddForm(ctx, c, "new", said)
 	case 1:
-		return c.say(ctx, s, c.t("payroll.staff.add_form", "name", whatsapp.SafeText(got[0].name()), "url", s.payrollURL("/payroll/team?add="+got[0].ID)))
+		return s.payrollAddForm(ctx, c, got[0].ID, got[0].name())
 	}
 	return c.say(ctx, s, c.t("payroll.words.which", "names", namesOf(got)))
 }

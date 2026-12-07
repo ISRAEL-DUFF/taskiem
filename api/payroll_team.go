@@ -152,28 +152,47 @@ func (s *Server) payrollNameCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	tenant := principalFrom(ctx).TenantID
-	later := map[string]any{"checked": false, "words": "Payrolla checks the account with the bank when you save, and shows the bank's name for it."}
-	rl, err := s.savedRail(ctx, tenant)
-	if err != nil || rl == nil {
-		writeJSON(w, http.StatusOK, later)
-		return
-	}
-	acct, err := saved.BankAccount{BankName: bankName(b.BankCode), AccountNumber: b.AccountNumber}.Clean()
+	name, checked, err := s.payrollAccountName(ctx, principalFrom(ctx).TenantID, b)
 	if err != nil {
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "account_number", "An account number is 10 digits."))
-		return
-	}
-	res, _, err := s.checkWithRail(ctx, tenant, *rl, acct)
-	if err != nil {
+		var pr payRefused
+		if errors.As(err, &pr) {
+			s.payFail(w, r, err)
+			return
+		}
 		s.savedFail(w, r, err)
 		return
 	}
-	if res == nil {
-		writeJSON(w, http.StatusOK, later)
+	if !checked {
+		writeJSON(w, http.StatusOK, map[string]any{"checked": false, "words": payrollCheckedLater})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"checked": true, "account_name": res.AccountName, "bank": bankName(b.BankCode), "last4": saved.Last4(b.AccountNumber)})
+	writeJSON(w, http.StatusOK, map[string]any{"checked": true, "account_name": name, "bank": bankName(b.BankCode), "last4": saved.Last4(b.AccountNumber)})
+}
+
+// payrollCheckedLater says an account is named when it is saved.
+const payrollCheckedLater = "Payrolla checks the account with the bank when you save, and shows the bank's name for it."
+
+// payrollAccountName is the bank's name for an account, through the
+// business's payments connection (checked false without one, or when it
+// did not name it: Payrolla's own check names it on saving). Shared by
+// the name check of the forms and the WhatsApp form's BANK screen.
+func (s *Server) payrollAccountName(ctx context.Context, tenant uuid.UUID, b payrolla.BankInput) (string, bool, error) {
+	rl, err := s.savedRail(ctx, tenant)
+	if err != nil || rl == nil {
+		return "", false, nil //nolint:nilerr // no rail to ask: Payrolla checks it on saving
+	}
+	acct, err := saved.BankAccount{BankName: bankName(b.BankCode), AccountNumber: b.AccountNumber}.Clean()
+	if err != nil {
+		return "", false, refusePay(http.StatusBadRequest, "account_number", "An account number is 10 digits.")
+	}
+	res, _, err := s.checkWithRail(ctx, tenant, *rl, acct)
+	if err != nil {
+		return "", false, err
+	}
+	if res == nil {
+		return "", false, nil
+	}
+	return res.AccountName, true, nil
 }
 
 // --- the team ---
@@ -435,135 +454,199 @@ func trimmed(v, field string, maxRunes int) (string, error) {
 	return v, nil
 }
 
-// addPayrollEmployee is POST /v1/payroll/team {key, first_name, last_name,
-// phone?, email?, start_date, department?, cost centre?, pay, bank?,
-// staff_user?} (payroll.prepare): someone added to Payrolla with their
-// account checked by the bank (its name comes back). Added from a staff
-// member (Add to payroll), they get the staff member's id as their
-// external_ref and the staff link is made at once.
-func (s *Server) addPayrollEmployee(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Key        string     `json:"key"`
-		FirstName  string     `json:"first_name"`
-		LastName   string     `json:"last_name"`
-		Phone      string     `json:"phone"`
-		Email      string     `json:"email"`
-		StartDate  string     `json:"start_date"`
-		Department string     `json:"department"`
-		CostCenter string     `json:"cost_center"` //nolint:misspell // Payrolla's field
-		Pay        *teamPayIn `json:"pay"`
-		Bank       *bankIn    `json:"bank"`
-		StaffUser  *uuid.UUID `json:"staff_user"`
-	}
-	if err := decodeBody(r, &in); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	ctx := r.Context()
-	p := principalFrom(ctx)
-	ne, err := func() (payrolla.NewEmployee, error) {
-		var ne payrolla.NewEmployee
-		var err error
-		for _, f := range []struct {
-			dst          *string
-			v, field     string
-			maxRunes     int
-			required     bool
-			requiredText string
-		}{
-			{&ne.FirstName, in.FirstName, "first_name", 80, true, "Give their first name."},
-			{&ne.LastName, in.LastName, "last_name", 80, true, "Give their last name."},
-			{&ne.Email, in.Email, "email", 254, false, ""},
-			{&ne.Department, in.Department, "department", 80, false, ""},
-			{&ne.CostCenter, in.CostCenter, "cost_center", 80, false, ""}, //nolint:misspell // Payrolla's field
-		} {
-			if *f.dst, err = trimmed(f.v, f.field, f.maxRunes); err != nil {
-				return ne, err
-			}
-			if f.required && *f.dst == "" {
-				return ne, refusePay(http.StatusBadRequest, f.field, f.requiredText)
-			}
-		}
-		if ph := strings.TrimSpace(in.Phone); ph != "" {
-			n, err := phonenum.Normalise(ph)
-			if err != nil {
-				return ne, refusePay(http.StatusBadRequest, "phone", "That phone number doesn't look right.")
-			}
-			ne.Phone = n
-		}
-		if ne.Email != "" && !strings.Contains(ne.Email, "@") {
-			return ne, refusePay(http.StatusBadRequest, "email", "That email doesn't look right.")
-		}
-		if ne.Phone == "" && ne.Email == "" {
-			return ne, refusePay(http.StatusBadRequest, "contact", "Give a phone number or an email, for their payslip.")
-		}
-		d, err := time.Parse("2006-01-02", strings.TrimSpace(in.StartDate))
-		if err != nil {
-			return ne, refusePay(http.StatusBadRequest, "start_date", "Give the date they start.")
-		}
-		ne.StartDate = d.Format("2006-01-02")
-		if in.Pay == nil {
-			return ne, refusePay(http.StatusBadRequest, "pay", "Give their monthly pay.")
-		}
-		if ne.Pay, err = in.Pay.clean(false); err != nil {
+// addEmployeeIn is the Add someone form: the web's and the app's, the
+// WhatsApp form's and the Telegram Mini App's. Card is the chat's
+// payroll_add card the form was opened from, turned into a done card
+// when it is saved (only Payrolla's id is kept on it).
+type addEmployeeIn struct {
+	Key        string     `json:"key"`
+	FirstName  string     `json:"first_name"`
+	LastName   string     `json:"last_name"`
+	Phone      string     `json:"phone"`
+	Email      string     `json:"email"`
+	StartDate  string     `json:"start_date"`
+	Department string     `json:"department"`
+	CostCenter string     `json:"cost_center"` //nolint:misspell // Payrolla's field
+	Pay        *teamPayIn `json:"pay"`
+	Bank       *bankIn    `json:"bank"`
+	StaffUser  *uuid.UUID `json:"staff_user"`
+	Card       *uuid.UUID `json:"card,omitempty"`
+}
+
+// person checks the form's person and pay (not the bank): what Payrolla
+// is sent, or the first thing wrong, in words.
+func (in addEmployeeIn) person() (payrolla.NewEmployee, error) {
+	var ne payrolla.NewEmployee
+	var err error
+	for _, f := range []struct {
+		dst          *string
+		v, field     string
+		maxRunes     int
+		required     bool
+		requiredText string
+	}{
+		{&ne.FirstName, in.FirstName, "first_name", 80, true, "Give their first name."},
+		{&ne.LastName, in.LastName, "last_name", 80, true, "Give their last name."},
+		{&ne.Email, in.Email, "email", 254, false, ""},
+		{&ne.Department, in.Department, "department", 80, false, ""},
+		{&ne.CostCenter, in.CostCenter, "cost_center", 80, false, ""}, //nolint:misspell // Payrolla's field
+	} {
+		if *f.dst, err = trimmed(f.v, f.field, f.maxRunes); err != nil {
 			return ne, err
 		}
-		if in.Bank != nil {
-			b, err := in.Bank.clean()
-			if err != nil {
-				return ne, err
-			}
-			ne.Bank = &b
+		if f.required && *f.dst == "" {
+			return ne, refusePay(http.StatusBadRequest, f.field, f.requiredText)
 		}
-		return ne, nil
-	}()
+	}
+	if ph := strings.TrimSpace(in.Phone); ph != "" {
+		n, err := phonenum.Normalise(ph)
+		if err != nil {
+			return ne, refusePay(http.StatusBadRequest, "phone", "That phone number doesn't look right.")
+		}
+		ne.Phone = n
+	}
+	if ne.Email != "" && !strings.Contains(ne.Email, "@") {
+		return ne, refusePay(http.StatusBadRequest, "email", "That email doesn't look right.")
+	}
+	if ne.Phone == "" && ne.Email == "" {
+		return ne, refusePay(http.StatusBadRequest, "contact", "Give a phone number or an email, for their payslip.")
+	}
+	d, err := time.Parse("2006-01-02", strings.TrimSpace(in.StartDate))
 	if err != nil {
-		s.payFail(w, r, err)
-		return
+		return ne, refusePay(http.StatusBadRequest, "start_date", "Give the date they start.")
+	}
+	ne.StartDate = d.Format("2006-01-02")
+	if in.Pay == nil {
+		return ne, refusePay(http.StatusBadRequest, "pay", "Give their monthly pay.")
+	}
+	if ne.Pay, err = in.Pay.clean(false); err != nil {
+		return ne, err
+	}
+	return ne, nil
+}
+
+// clean checks the whole form: the person, their pay and the account.
+func (in addEmployeeIn) clean() (payrolla.NewEmployee, error) {
+	ne, err := in.person()
+	if err != nil {
+		return ne, err
+	}
+	if in.Bank != nil {
+		b, err := in.Bank.clean()
+		if err != nil {
+			return ne, err
+		}
+		ne.Bank = &b
+	}
+	return ne, nil
+}
+
+// alreadyInPayrolla: Payrolla already has someone added from this staff
+// member (its id).
+type alreadyInPayrolla struct{ id string }
+
+func (alreadyInPayrolla) Error() string { return "This person is already in Payrolla." }
+
+// addEmployee adds someone to Payrolla as r's person, whichever way the
+// form came (the web, the app, a WhatsApp form, a Telegram Mini App): who
+// may is checked again here (payroll.prepare, the whole business), the
+// account is checked by the bank (its name comes back), the write is
+// keyed by the form's key so the same form saves once, and the audit
+// (payroll.employee_add) says only Payrolla's id and how it came. Added
+// from a staff member, they get the staff member's id as their
+// external_ref and the staff link is made at once. The account number
+// passes through to Payrolla and is kept nowhere.
+func (s *Server) addEmployee(r *http.Request, in addEmployeeIn, detail map[string]any) (payrolla.Employee, error) {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	if p == nil || !p.Can(PermPayrollPrepare) || p.Environment != "" {
+		return payrolla.Employee{}, refusePay(http.StatusForbidden, "not_allowed", "You can't add people to payroll here.")
+	}
+	ne, err := in.clean()
+	if err != nil {
+		return payrolla.Employee{}, err
 	}
 	if in.StaffUser != nil {
 		if err := s.tx(r, func(tx pgx.Tx) error { return payrollaMemberTx(ctx, tx, p.TenantID, *in.StaffUser) }); err != nil {
-			s.payFail(w, r, err)
-			return
+			return payrolla.Employee{}, err
 		}
 		ne.ExternalRef = payrolla.StaffRef(*in.StaffUser)
 	}
 	cl, conn, err := s.payrollaClient(ctx, p, "payroll.team.add")
 	if err != nil && !errors.Is(err, errPayrollaNotConnected) {
-		s.fail(w, r, err)
-		return
+		return payrolla.Employee{}, err
 	}
 	if err == nil {
 		var key string
 		if key, err = payrollaKey(conn, "employee-add", in.Key); err != nil {
-			s.fail(w, r, err)
-			return
+			return payrolla.Employee{}, err
 		}
 		var e payrolla.Employee
 		if e, err = cl.AddEmployee(ctx, ne, payrolla.Write{Key: key, User: p.UserID, Name: s.actingName(ctx, p)}); err == nil {
 			s.forgetPayrollNames(p.TenantID)
 			if in.StaffUser != nil {
 				if err := s.linkStaffToEmployee(r, *in.StaffUser, e); err != nil {
-					s.payFail(w, r, err)
-					return
+					return e, err
 				}
 			}
+			if detail == nil {
+				detail = map[string]any{}
+			}
+			detail["from_staff"] = in.StaffUser != nil
 			_ = s.tx(r, func(tx pgx.Tx) error {
-				return auditTx(r, tx, "payroll.employee_add", "payrolla_employee:"+e.ID, map[string]any{"from_staff": in.StaffUser != nil})
+				return auditTx(r, tx, "payroll.employee_add", "payrolla_employee:"+e.ID, detail)
 			})
-			links, _ := s.payrollaLinks(ctx, p.TenantID)
-			writeJSON(w, http.StatusCreated, map[string]any{"employee": memberOf(e, seesPay(p), links)})
-			return
+			return e, nil
 		}
 		if payrolla.Code(err) == "EXTERNAL_REF_TAKEN" {
-			// Open them: the one Payrolla already has.
+			// The one Payrolla already has.
 			if had, herr := cl.EmployeeByRef(ctx, ne.ExternalRef); herr == nil && had != nil {
-				writeJSON(w, http.StatusConflict, map[string]any{"error": "This person is already in Payrolla.", "code": "already_in_payrolla", "employee_id": had.ID})
-				return
+				return payrolla.Employee{}, alreadyInPayrolla{id: had.ID}
 			}
 		}
 	}
-	s.payFail(w, r, s.teamSays(ctx, p, conn, err, "employees"))
+	return payrolla.Employee{}, s.teamSays(ctx, p, conn, err, "employees")
+}
+
+// addPayrollEmployee is POST /v1/payroll/team {key, first_name, last_name,
+// phone?, email?, start_date, department?, cost centre?, pay, bank?,
+// staff_user?, card?} (payroll.prepare): someone added to Payrolla with
+// their account checked by the bank (its name comes back). From the
+// chat's card (card), the card becomes the done card; from the Telegram
+// Mini App, the bot says so in the chat.
+func (s *Server) addPayrollEmployee(w http.ResponseWriter, r *http.Request) {
+	var in addEmployeeIn
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	detail := map[string]any{}
+	tg := miniAppFrom(ctx)
+	if tg != 0 {
+		detail["via"] = "telegram_mini_app"
+	} else if in.Card != nil {
+		detail["via"] = "chat_card"
+	}
+	e, err := s.addEmployee(r, in, detail)
+	var had alreadyInPayrolla
+	if errors.As(err, &had) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": had.Error(), "code": "already_in_payrolla", "employee_id": had.id})
+		return
+	}
+	if err != nil {
+		s.payFail(w, r, err)
+		return
+	}
+	if in.Card != nil {
+		s.payrollAddCardDone(ctx, p, *in.Card, e.ID)
+	}
+	if tg != 0 {
+		s.tgPayrollAdded(ctx, p, tg, e)
+	}
+	links, _ := s.payrollaLinks(ctx, p.TenantID)
+	writeJSON(w, http.StatusCreated, map[string]any{"employee": memberOf(e, seesPay(p), links)})
 }
 
 // linkStaffToEmployee makes the staff link P4a's owners make by hand, for

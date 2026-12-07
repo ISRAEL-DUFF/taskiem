@@ -9703,6 +9703,38 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_chat_words.go): \"add … to payroll\" for someone already in Payrolla"
     },
+    "payroll.staff.add_title": {
+      "text": "Add {name} to payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member",
+      "same": true
+    },
+    "payroll.staff.add_cta": {
+      "text": "Add to payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)",
+      "same": true
+    },
+    "payroll.staff.add_flow": {
+      "text": "Add {name} to payroll for dis form: dem pay, then dem bank account. The name wey bank get for the account go show before you save. Tap *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Add {name} to payroll for dis form, with dem pay and bank account. The name wey bank get for the account go show before you save.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "We don add {name} — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "We don add {name} to payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
     "payroll.staff.ask_end": {
       "text": "End {name} work? E go start today. Payrolla no fit set last day.",
       "reviewed": false,

@@ -474,6 +474,9 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/connect/{token}", s.getConnectLink)
 		r.Post("/connect/{token}", s.connectWithKey)
 		r.Post("/connect/{token}/oauth", s.connectWithOAuth)
+		// The Add someone form as a Telegram Mini App: Telegram's signed
+		// initData is the authority, for its linked person (payroll_add.go).
+		r.Route("/telegram/payroll/{tenant}", s.tgMiniAppRoutes)
 		// Add to Slack from the website: a business made in Slack
 		// (slack_install.go).
 		r.Get("/slack/install", s.slackInstallStart)

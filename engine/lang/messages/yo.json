@@ -9437,6 +9437,36 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_chat_words.go): \"add … to payroll\" for someone already in Payrolla"
     },
+    "payroll.staff.add_title": {
+      "text": "Fi {name} kún owó oṣù",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Fi kún owó oṣù",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Fi {name} kún owó oṣù nínú fọ́ọ̀mù yìí: owó oṣù rẹ̀, lẹ́yìn náà àkáǹtì báńkì rẹ̀. Orúkọ tí báńkì ní fún àkáǹtì náà yóò hàn kí o tó fi pamọ́. Tẹ *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Fi {name} kún owó oṣù nínú fọ́ọ̀mù yìí, pẹ̀lú owó oṣù rẹ̀ àti àkáǹtì báńkì rẹ̀. Orúkọ tí báńkì ní fún àkáǹtì náà yóò hàn kí o tó fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "A ti fi {name} kún un — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "A ti fi {name} kún owó oṣù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
     "payroll.staff.ask_end": {
       "text": "Ṣé kí iṣẹ́ {name} parí? Èyí bẹ̀rẹ̀ lónìí. Payrolla kò lè ṣètò ọjọ́ ìkẹyìn.",
       "reviewed": false,
