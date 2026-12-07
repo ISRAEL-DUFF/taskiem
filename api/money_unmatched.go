@@ -53,6 +53,11 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		// What Taskiem recognises each payment as, offered (docs/spec/
+		// money-in-not-for-an-invoice.md 4.4, Q6).
+		if err := s.matcher().Suggest(r.Context(), tx, tenant, list); err != nil {
+			return err
+		}
 		// Money that was not ours, to send back (docs/spec/
 		// money-in-not-for-an-invoice.md 3.2).
 		if back, err = matching.ToSendBackList(r.Context(), tx, tenant, 100); err != nil {

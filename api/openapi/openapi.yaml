@@ -2566,7 +2566,7 @@ paths:
       tags:
       - Invoices
       summary: Say a payment was not for an invoice
-      description: "What is left of the money in (or amount_kobo of it, no more than is left) was one of the reasons, or Other in the business's own words (docs/spec/money-in-not-for-an-invoice.md 3.1). It leaves To match (or what is left of it stays), its suggestions close, and an open leak about it closes as resolved; it is never a leak. Refused with 409 and a code: nothing_left (nothing is left of it: undo what it counts towards first), reversed (it went back or never arrived), not_settled (not arrived yet), customer_credit (paid into a customer's own number: their credit), not_money_in (money out, or not a payment), too_much (more than is left). always (future money from this payer treated the same way) is an owner's: 403 for anyone else, and 409 not_yet until Taskiem recognises money on its own. Audited (money.explain)."
+      description: "What is left of the money in (or amount_kobo of it, no more than is left) was one of the reasons, or Other in the business's own words (docs/spec/money-in-not-for-an-invoice.md 3.1). It leaves To match (or what is left of it stays), its suggestions close, and an open leak about it closes as resolved; it is never a leak. Refused with 409 and a code: nothing_left (nothing is left of it: undo what it counts towards first), reversed (it went back or never arrived), not_settled (not arrived yet), customer_credit (paid into a customer's own number: their credit), not_money_in (money out, or not a payment), too_much (more than is left). always (future money from this payer treated the same way) is an owner's: 403 for anyone else, 409 no_payer when the rail did not say who paid; it makes a payer's rule, answered as rule (audited money.in_rule). payout pairs money from our own account with the payout that sent it: 409 not_a_payout, paired. Audited (money.explain)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2672,6 +2672,264 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MoneySaleRecorded'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settings:
+    get:
+      operationId: getMoneyInSettings
+      tags:
+      - Invoices
+      summary: Whether Taskiem recognises the business's own money
+      description: "The switch Recognise my own money (docs/spec/money-in-not-for-an-invoice.md 4, Q3): on by default. On, new money in that is certainly the business's own (an owner's wallet on You, the account it withdraws to, an account marked as ours, a statement line paired with a payout to one of them) or from a payer an owner said to always treat a certain way is marked on its own; anything else that fits is only suggested in To match. Off, nothing is marked or suggested."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The switch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyInSettings'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putMoneyInSettings
+      tags:
+      - Invoices
+      summary: Turn recognising the business's own money on or off
+      description: "Owners only (403 for anyone else, Q5): it decides future money. What was marked stays, each with its Undo. Audited (money.recognise)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoneyInSettings'
+      responses:
+        '200':
+          description: The switch as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyInSettings'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/own-accounts:
+    get:
+      operationId: listMoneyOwnAccounts
+      tags:
+      - Invoices
+      summary: The business's own bank accounts
+      description: "The account the business withdraws to (its own by itself), and every saved bank account of the business, each saying whether an owner marked it This is our account (docs/spec/money-in-not-for-an-invoice.md 4.2), ours first. Money from an own account is From our own account; a payout to one is paired with the line it makes on that account's statement. Numbers are masked."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  withdrawal:
+                    description: The account the business withdraws to; null when it has none
+                    type:
+                    - object
+                    - 'null'
+                    required: [bank_name, account]
+                    properties:
+                      bank_name:
+                        type: string
+                      account:
+                        type: string
+                        description: The number masked, such as ••6789
+                  accounts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyOwnAccount'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/own-accounts/{id}:
+    put:
+      operationId: markMoneyOwnAccount
+      tags:
+      - Invoices
+      summary: Say a saved bank account is the business's own, or not
+      description: "This is our account on a saved bank account of the business (its id on /v1/saved). Owners only (403 for anyone else, Q5). New money from it is From our own account from then on; money already in To match is only suggested (Q6). 404 for anything but a saved bank account of the business. Audited (money.own_account)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ours]
+              properties:
+                ours:
+                  type: boolean
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyOwnAccount'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/in-rules:
+    get:
+      operationId: listMoneyInRules
+      tags:
+      - Invoices
+      summary: Payers whose money is always treated the same way
+      description: "The standing rules owners made with Always treat money from this payer as … (docs/spec/money-in-not-for-an-invoice.md 4.3), newest first, each with how many payments it marked (not undone). Only those still marking money, unless stopped=true. Payers' names are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: stopped
+        in: query
+        schema:
+          type: boolean
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyInRule'
+                  revealed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/in-rules/{id}:
+    delete:
+      operationId: stopMoneyInRule
+      tags:
+      - Invoices
+      summary: Stop treating a payer's money the same way
+      description: "The rule no longer marks money; what it marked stays, each with its Undo. Owners only (403 for anyone else). Refused with 409 stopped when it was stopped already. Audited (money.in_rule)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The rule, stopped
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyInRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/words:
+    get:
+      operationId: listMoneyInWords
+      tags:
+      - Invoices
+      summary: The business's own words for Other
+      description: "Every word the business typed for Other, hidden ones too (hidden from the quick choices of /v1/money/reasons), most used first."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The words
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [words]
+                properties:
+                  words:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyInWord'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: hideMoneyInWords
+      tags:
+      - Invoices
+      summary: Hide words from the quick choices, or show them again
+      description: "The words are found as quick choices tell them apart (case and spaces aside); 404 for words the business never typed. Audited (money.words)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [words, hidden]
+              properties:
+                words:
+                  type: string
+                  maxLength: 60
+                hidden:
+                  type: boolean
+      responses:
+        '200':
+          description: The words
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyInWord'
         default:
           $ref: '#/components/responses/Error'
   /v1/money/explanations/{id}/undo:
@@ -65730,6 +65988,125 @@ components:
         account:
           type: string
           description: The journal account it credits
+    MoneyInSettings:
+      type: object
+      required: [recognise]
+      properties:
+        recognise:
+          type: boolean
+          description: Recognise my own money (on by default)
+    MoneyOwnAccount:
+      type: object
+      required: [id, name, title, bank_name, account, ours]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The saved bank account's id
+        name:
+          type: string
+        title:
+          type: string
+        bank_name:
+          type: string
+        account:
+          type: string
+          description: The number masked, such as ••6789
+        ours:
+          type: boolean
+          description: This is our account
+        marked_by:
+          type: string
+        marked_by_name:
+          type: string
+          description: Who marked it as ours, by name
+        marked_at:
+          type: string
+          format: date-time
+    MoneyInRule:
+      type: object
+      required: [id, reason, what_it_was, by, payer, times, created_by, created_by_name, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+        words:
+          type: string
+        note:
+          type: string
+        what_it_was:
+          type: string
+          description: "What money from the payer is marked as, in words, such as \"A loan: From Mama Bisi\""
+        by:
+          type: string
+          enum: [account, name]
+          description: How the payer is known - their paying account, or (when the rail gave none) their name
+        payer:
+          type: string
+          description: The payer's name as the rail sent it, masked unless revealed
+        payer_account:
+          type: string
+          description: The paying account's last four digits, masked, for a rule by account
+        times:
+          type: integer
+          description: How many payments it marked (not undone)
+        created_by:
+          type: string
+        created_by_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        stopped_at:
+          type: string
+          format: date-time
+        stopped_by:
+          type: string
+        stopped_by_name:
+          type: string
+    MoneyInWord:
+      type: object
+      required: [words, uses, last_used_at, hidden]
+      properties:
+        words:
+          type: string
+        uses:
+          type: integer
+        last_used_at:
+          type: string
+          format: date-time
+        hidden:
+          type: boolean
+          description: Hidden from the quick choices
+    MoneyRecognised:
+      type: object
+      required: [reason, what_it_was, why]
+      description: "What Taskiem recognises a payment in To match as, offered with Yes and No, never marked on its own (docs/spec/money-in-not-for-an-invoice.md 4.4, Q6). Yes is POST /v1/money/entries/{id}/explain with its reason, words and note (and paired_payout as payout)."
+      properties:
+        reason:
+          type: string
+          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+        words:
+          type: string
+        note:
+          type: string
+        what_it_was:
+          type: string
+          description: It in words, such as "Owner's money"
+        why:
+          type: string
+          description: "Why, in words, such as \"From the owner's own wallet on You\" or \"What you said this payer's money was last time\""
+        rule_id:
+          type: string
+          format: uuid
+          description: The payer's rule it follows
+        paired_payout:
+          type: string
+          format: uuid
+          description: The payout to our own account it matches, to send as explain's payout
     MoneyExplain:
       type: object
       required: [reason]
@@ -65752,7 +66129,11 @@ components:
           description: How much of it; all that is left when left out
         always:
           type: boolean
-          description: Future money from this payer treated the same way; an owner's, and not yet available (409 not_yet)
+          description: "Future money from this payer treated the same way (a payer's rule, by the paying account where the rail gave one, else the name; one before for the same payer is stopped). An owner's: 403 for anyone else; 409 no_payer when the rail named no one, and then nothing is explained"
+        payout:
+          type: string
+          format: uuid
+          description: "For own_transfer only: the payout (money out of the money log) that sent this money to our own account, so the journal debits it to Transfers between own accounts and the two cancel. 409 not_a_payout, or paired when other money is paired with it already"
     MoneyExplanation:
       type: object
       required: [id, entry_id, reason, amount_kobo, what_it_was, account, how, by, at]
@@ -65835,6 +66216,22 @@ components:
               type: string
               format: date-time
               description: When the sale was undone, with its explanation
+        why:
+          type: string
+          description: "What Taskiem recognised it by (how recognised or rule), such as \"From the owner's own wallet on You\""
+        rule_id:
+          type: string
+          format: uuid
+          description: The payer's rule that marked it (how rule)
+        rule_open:
+          type: boolean
+          description: The rule still marks money; after Undo an owner is offered to stop it (DELETE /v1/money/in-rules/{id})
+        paired_payout:
+          type: string
+          format: uuid
+          description: The payout to our own account this money was paired with (own_transfer); the journal cancels the two
+        rule:
+          $ref: '#/components/schemas/MoneyInRule'
     MoneySaleRecorded:
       type: object
       required: [sale]
@@ -65950,6 +66347,8 @@ components:
             sold_at:
               type: string
               format: date-time
+        recognised:
+          $ref: '#/components/schemas/MoneyRecognised'
     MoneyExplainedNear:
       description: "Money in someone said was not for an invoice that a family's I have paid claim could be: settled naira money in that came from 1 day before to 3 days after the day the parent says they paid (Lagos days), of the claimed amount (the whole payment or the part explained), with an explanation not undone; at most five, the nearest to the day first. Undo with POST /v1/money/explanations/{id}/undo (invoice.manage), then match the money."
       allOf:

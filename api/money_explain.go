@@ -26,6 +26,8 @@ func (s *Server) moneyExplainRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/money/explanations/{id}/sent-back", s.sentBackMoney)
 	// Record it as a sale (money_sale.go): explaining, and recording a sale.
 	r.With(manage, s.need(PermTableEdit), s.tenantWide).Post("/money/entries/{id}/sale", s.saleFromMoney)
+	// Recognised on their own (money_recognise.go, phase 4).
+	s.moneyRecogniseRoutes(r)
 }
 
 // explainRefused answers an explanation refused with its code (409), or
@@ -40,26 +42,21 @@ func explainRefused(w http.ResponseWriter, err error) bool {
 }
 
 // explainBody is what a person says money in was, and, from an owner,
-// always: future money from the payer treated the same way (phase 4).
+// always: future money from the payer treated the same way (a payer's
+// rule, phase 4).
 type explainBody struct {
 	matching.Explain
 	Always bool `json:"always"`
 }
 
-// explainAlways refuses always: standing rules for a payer are an
-// owner's (Q5), and money is not marked by them before recognition is
-// built (phase 4).
+// explainAlways refuses always to anyone but an owner: standing rules for
+// a payer decide future money (Q5).
 func explainAlways(w http.ResponseWriter, r *http.Request, always bool) bool {
-	if !always {
-		return true
-	}
-	if !principalFrom(r.Context()).HasRole("owner") {
-		writeErr(w, http.StatusForbidden, "only an owner may say to always treat a payer's money this way")
+	if always && !principalFrom(r.Context()).HasRole("owner") {
+		writeErr(w, http.StatusForbidden, "Only an owner can say to always treat a payer's money this way.")
 		return false
 	}
-	writeJSON(w, http.StatusConflict, map[string]string{"code": "not_yet",
-		"error": "Treating a payer's money the same way every time is coming soon; this payment was not explained. Explain it without always for now."})
-	return false
+	return true
 }
 
 // listMoneyReasons serves GET /v1/money/reasons: the five reasons and
@@ -105,7 +102,17 @@ func (s *Server) explainMoney(w http.ResponseWriter, r *http.Request) {
 		if x, err = matching.ExplainTx(r.Context(), tx, p.TenantID, id, req.Explain, p.Actor(), time.Now()); err != nil {
 			return err
 		}
-		return auditExplained(r, tx, x)
+		if err := auditExplained(r, tx, x); err != nil || !req.Always {
+			return err
+		}
+		// Always: a rule for the payer, in the same transaction (refused
+		// with no_payer, nothing is explained).
+		rule, err := s.matcher().MakeRuleTx(r.Context(), tx, p.TenantID, id, req.Explain, p.Actor(), time.Now())
+		if err != nil {
+			return err
+		}
+		x.Rule = &rule
+		return auditTx(r, tx, "money.in_rule", rule.ID.String(), map[string]any{"action": "made", "reason": rule.Reason, "by": rule.By, "entry": id.String()})
 	})
 	if explainRefused(w, err) {
 		return
@@ -115,6 +122,9 @@ func (s *Server) explainMoney(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.diaryChange(r.Context(), p, "Said a payment was not for an invoice: "+x.WhatItWas)
+	if x.Rule != nil {
+		maskRule(x.Rule)
+	}
 	writeJSON(w, http.StatusOK, x)
 }
 

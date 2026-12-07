@@ -59,9 +59,10 @@ func TestMoneyExplainAPI(t *testing.T) {
 
 	e := heard("OWN-1", 10000000)
 	viewer.must(403, "POST", "/v1/money/entries/"+e+"/explain", map[string]any{"reason": "loan"})
-	// Standing rules are an owner's, and not yet.
+	// Standing rules are an owner's, and need a payer the rail named
+	// (money_recognise_test.go); refused, nothing is explained.
 	staff.must(403, "POST", "/v1/money/entries/"+e+"/explain", map[string]any{"reason": "loan", "always": true})
-	if got := owner.must(409, "POST", "/v1/money/entries/"+e+"/explain", map[string]any{"reason": "loan", "always": true}); got["code"] != "not_yet" {
+	if got := owner.must(409, "POST", "/v1/money/entries/"+e+"/explain", map[string]any{"reason": "loan", "always": true}); got["code"] != "no_payer" {
 		t.Errorf("always: %v", got)
 	}
 	owner.must(400, "POST", "/v1/money/entries/"+e+"/explain", map[string]any{"reason": "other"})
