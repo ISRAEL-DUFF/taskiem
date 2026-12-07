@@ -1074,9 +1074,17 @@ sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
    the fingerprint key on the pad, Use passkey instead, Forgot PIN?. With
    this phone's fingerprint on, Pay brings the phone's own prompt instead.
    `PayConfirm.pinPad` makes every place a payment is confirmed ask so.
-5. **Sent:** the mark (a tick once paid, a clock while it goes), "Transfer
-   sent", the amount, to whom, the narration, the details; Share receipt,
-   Put it in the chat, Done. A payment opened later reads the same.
+5. **Sent:** once the bank has it (on its way, or paid) the success look
+   (7 December 2026, the founder: a clock read as if it had not gone
+   through): the green tick on its round, "Transfer successful", the
+   amount, to whom, the narration, the details with Status "Successful";
+   Share receipt once paid, Put it in the chat, Done. If the bank fails it
+   later, the transactions and the notification say so. Sent for the
+   owner's OK keeps its clock and "Sent for the owner's OK"; refused or
+   failed its cross. A purchase on its way is "Bought" with the tick,
+   except a prepaid meter's, which keeps "Sent to" its company and the
+   clock until its token comes. A payment opened later shows its status as
+   it is.
 
 **Withdraw** (`chat/withdraw.dart`): the Wallet card's round button (in
 Statement's place; Statement is the page's row). The saved account at the
