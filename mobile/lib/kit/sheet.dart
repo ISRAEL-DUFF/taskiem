@@ -894,7 +894,7 @@ class TkPickBox extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 46),
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+          decoration: tkFieldBox(context),
           child: Row(
             children: [
               Expanded(child: Text(shown, style: tkText(size: 15, color: t.text))),

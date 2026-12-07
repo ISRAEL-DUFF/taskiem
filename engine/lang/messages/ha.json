@@ -9439,6 +9439,96 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
+    "payroll.change.title_done": {
+      "text": "Canje-canjen asusu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "Wannan mutumin",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: {by} ya amince a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: {by} ya amince.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: an amince.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: {by} ya ƙi a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: {by} ya ƙi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: an ƙi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: an maye gurbinsa da sabuwar buƙata.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "Wani canjin asusu na baya ba ya jira kuma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{by} ya riga ya amince da sabon asusun {name} a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{by} ya riga ya amince da sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "An riga an amince da sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{by} ya riga ya ƙi sabon asusun {name} a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{by} ya riga ya ƙi sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "An riga an ƙi sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "An maye gurbin buƙatar {name} ta baya da sabuwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "Wannan canjin asusu ba ya jira kuma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
+    },
     "payroll.staff.add_form": {
       "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye: {url}",
       "reviewed": false,
@@ -10194,6 +10284,322 @@
       "text": "Ba a ba da wannan kuma.",
       "reviewed": false,
       "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "An riga an amince da albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} ya riga ya amince da albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} ya riga ya amince da albashin {period} a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "A kulle a biya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "An riga an kulle albashin {period}. Payrolla za ta biya kowa a {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "An soke albashin {period}, don haka babu abin da za a yanke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "An mayar da albashin {period} don a sake shirya shi, don haka babu abin da za a yanke tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} ya mayar da albashin {period} don a sake shirya shi, don haka babu abin da za a yanke tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "Ba a amince da albashin {period} ba tukuna: a amince da shi tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "Albashin {period} ya canza tun wancan saƙon. Ga shi yanzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "Albashin {period} yanzu {state} ne, don haka babu abin da za a yanke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Rubuta ta a nan don amincewa da albashin {period}: {amount} ga {people}. Tana aiki sau ɗaya, na minti 5.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Saka {name} cikin albashi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Saka cikin albashi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Saka {name} cikin albashi a wannan fom: albashinsa, sannan asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye. Danna *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "An saka {name} — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "An saka {name} cikin albashi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "A cire kyautar {amount} ta {name} ({reason}) daga albashin {period}? Abin da yake karɓa yanzu {net} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "A cire ragin {amount} ({reason}) daga albashin {name} na {period}? Abin da yake karɓa yanzu {net} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} yana da fiye da ɗaya a albashin {period}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. Kyautar {amount}, don {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. Ragin {amount}, don {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Wanne? Faɗi lambarsa, ko adadinsa kamar: the 50k one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "Da ƙarin {count} da ba a jera a nan ba: cire su a shafin albashin: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} ba shi da kyauta ko ragi a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} ba shi da kyauta a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} ba shi da ragi a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "Wannan kyautar ko ragin ba ya cikin albashin kuma. Babu abin da ya canza.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "An gama. An cire shi: {name} yanzu zai karɓi {net} a wannan watan (a da {before} ne).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "A sake lissafin albashin {period}? Payrolla za ta sake lissafin albashin kowa yadda yake yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "An gama. Albashin {period} yanzu zai biya {people} {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "A soke albashin {period} ({people}, {amount})? Ba za a iya mayar da shi ba: don biyan kowa na {period}, sai ka sake shirya shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "An soke. Ba za a biya albashin {period} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "Albashin da aka amince da shi, mutum ne kawai zai iya soke shi a cikin Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "Babu albashin {period} da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "Babu albashin da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "Ban gane wane wata ne \"{month}\" ba. Faɗe shi kamar haka: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "'Yan kalmomi don bayanin bankinsu? Aika skip idan babu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa kuma domin me, kamar 5k for stock. Don ajiye shi a Saved, aika save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Ba na takarda ba",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Menene {amount} da ya shigo a {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Kuɗin mai shi",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Bashi",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sayarwa ba takarda",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Ba namu ba",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Wani…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *POS settlement* (har harafi 60).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "Ya wuce harafi 60. Faɗa a gajarta.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "An yi masa alama a matsayin {what}. Za a iya sokewa a shafin ma'amalar.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "An yi masa alama a matsayin {what}. Za a iya sokewa a shafin ma'amalar: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "kuɗin mai shi",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "bashi",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "kuɗi daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "sayarwa ba takardar kuɗi",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "ba namu ba, za a mayar",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "wani kuɗin shiga: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "In yi wa {amount} da ya shigo a {when} alama a matsayin {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Amsa *eh* don yi alama ko *a'a* don barin sa.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "An bar shi yadda yake.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "Ban iya yi masa alama ba: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "In rubuta {amount} kuɗin da ya shigo: {what}, a matsayin {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "An rubuta. {amount} ya shigo, a matsayin {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "Biya {n}, {amount}, ba a bayyana ba tukuna.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "Biya 1, {amount}, ba a bayyana ba tukuna.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Faɗi menene shi a To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Abin da ma'aikatanka suka faɗa tun taƙaitawar ƙarshe:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} ya ce {amount} {what} ne.",
+      "reviewed": false
     }
   }
 }

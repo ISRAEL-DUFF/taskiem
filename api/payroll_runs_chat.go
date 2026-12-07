@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,9 +51,25 @@ import (
 // of a rejection with its note; a decision made in Payrolla is said with
 // who made it; a locked run's payment date is told.
 
-// payrollPrefix starts the payroll card's buttons: pr:a:<run> asks for a
-// code to approve, pr:l:<run> to lock, pr:r:<run> says how to reject.
+// payrollPrefix starts the payroll card's buttons: pr:a:<run>:<shown>
+// asks for a code to approve, pr:l:<run>:<shown> to lock (shown is what
+// the card showed, payrollShown; buttons sent before it have none),
+// pr:r:<run> says how to reject; pr:j:<adjustment> picks a bonus or
+// deduction to remove.
 const payrollPrefix = "pr:"
+
+// payrollShown is what a run's card shows, short: its people and totals
+// hashed. An Approve or a Lock and pay carries it, so one pressed after a
+// recalculation doesn't approve figures its card never showed.
+func payrollShown(r payrolla.Run) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%d|%d", r.EmployeeCount, r.TotalGrossKobo, r.TotalNetKobo))
+	return hex.EncodeToString(sum[:4])
+}
+
+// payrollButton is a card's Approve ("a") or Lock and pay ("l") for r.
+func payrollButton(what string, r payrolla.Run) string {
+	return payrollPrefix + what + ":" + r.ID + ":" + payrollShown(r)
+}
 
 var (
 	payrollShowWords    = regexp.MustCompile(`(?i)^\s*(?:this\s+month'?s\s+|show\s+(?:me\s+)?(?:the\s+)?)?payroll\s*[.?!]?\s*$`)
@@ -139,23 +157,30 @@ func (s *Server) waPayroll(ctx context.Context, c *chat, text, cmd string) (bool
 	}
 	if rest, ok := strings.CutPrefix(c.in.Reply, payrollPrefix); ok {
 		what, run, _ := strings.Cut(rest, ":")
+		// Approve and Lock and pay carry what their card showed
+		// (payrollShown); a button sent before they did has none.
+		run, shown, _ := strings.Cut(run, ":")
 		if _, err := uuid.Parse(run); err != nil {
 			return true, c.say(ctx, s, c.t("payroll.none"))
 		}
 		switch what {
 		case "a":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionApprove)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionApprove, shown)
 		case "l":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionLock)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionLock, shown)
 		case "r":
-			return true, c.say(ctx, s, c.t("payroll.reject.how"))
+			return true, s.payrollRejectHow(ctx, c, run)
 		case "p":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionPayNow)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionPayNow, "")
 		case "f":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionRetryFailed)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionRetryFailed, "")
 		case "b":
 			// Approve on an account change (payroll_chat_words.go).
 			return true, s.payrollChangeAskCode(ctx, c, "", run)
+		case "j":
+			// One of a person's bonuses or deductions, picked to remove
+			// (payroll_chat_words.go); "run" is the adjustment's id.
+			return true, s.payrollRemovePick(ctx, c, run)
 		}
 		return true, c.say(ctx, s, c.t("payroll.none"))
 	}
@@ -261,13 +286,16 @@ func (s *Server) payrollPick(ctx context.Context, c *chat, status, action string
 	if c.cards() {
 		return s.sayPayrollCard(ctx, c, cl, runs[0])
 	}
-	return s.payrollAskCode(ctx, c, runs[0].ID, action)
+	return s.payrollAskCode(ctx, c, runs[0].ID, action, "")
 }
 
 // payrollAskCode asks Payrolla to send the person a code for action on
 // run, and waits for it in this thread. Slack gets a link to the web; the
-// Taskiem chat on the web and in the app has the card's code sheet.
-func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action string) error {
+// Taskiem chat on the web and in the app has the card's code sheet. shown
+// is what the pressed button's card showed (payrollShown), "" when not
+// known: a run whose figures changed since is shown again, its buttons
+// fresh, and nothing is asked of Payrolla.
+func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action, shown string) error {
 	if !c.p.Can(PermPayrollApprove) {
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
 	}
@@ -282,6 +310,15 @@ func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action string
 	if err != nil {
 		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, run, err))
 		return err
+	}
+	// A button of a card the run has moved on from (decided elsewhere):
+	// said from the run now, before Payrolla is asked for anything.
+	if stale, err := s.payrollStale(ctx, c, r, action); stale || err != nil {
+		return err
+	}
+	if shown != "" && shown != payrollShown(r) {
+		c.note = c.t("payroll.stale.changed", "period", periodWords(r.PeriodStart, r.PeriodEnd))
+		return s.sayPayrollCard(ctx, c, cl, r)
 	}
 	_, conn, wr, err := s.runWrite(ctx, c.p, "chat-code:"+action+":"+run, uuid.NewString())
 	if err != nil {
@@ -310,7 +347,8 @@ func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action string
 	case payrolla.ActionRetryFailed:
 		words += c.t("payroll.code.type_retry", "period", period)
 	default:
-		words += c.t("payroll.code.type_approve", "period", period)
+		// What is approved, as Payrolla has it now.
+		words += c.t("payroll.code.type_approve_sum", "period", period, "amount", invoicing.Naira(r.TotalNetKobo), "people", peopleWords(c.lang.Tag, r.EmployeeCount))
 	}
 	if ch.Channel == "SMS" {
 		words += "\n\n" + c.t("payroll.code.safer")
@@ -338,9 +376,24 @@ func (s *Server) payrollCodeTyped(ctx context.Context, c *chat, w *payrollWait, 
 	out := decidedOut(c.lang.Tag, w.Action, d)
 	words, _ := out["words"].(string)
 	if w.Action == payrolla.ActionApprove {
-		return c.say(ctx, s, words, whatsapp.Button{ID: payrollPrefix + "l:" + w.Run, Title: c.t("payroll.button.lock")})
+		return c.say(ctx, s, words, whatsapp.Button{ID: payrollButton("l", d.Run), Title: c.t("payroll.button.lock")})
 	}
 	return c.say(ctx, s, words)
+}
+
+// payrollRejectHow answers a card's Reject: how to send it back, or, for
+// a run that has moved on, what happened to it.
+func (s *Server) payrollRejectHow(ctx context.Context, c *chat, run string) error {
+	if c.p.Can(PermPayrollSee) {
+		if cl, _, err := s.payrollaClient(ctx, c.p, "payroll.chat"); err == nil {
+			if r, err := cl.Run(ctx, run); err == nil {
+				if stale, err := s.payrollStale(ctx, c, r, "reject"); stale || err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return c.say(ctx, s, c.t("payroll.reject.how"))
 }
 
 // payrollReject sends the newest payroll waiting for approval back, with
@@ -490,15 +543,22 @@ func (s *Server) sayPayrollCard(ctx context.Context, c *chat, cl *payrolla.Clien
 		}
 		return nil
 	}
-	text, buttons, link := s.payrollCardWords(ctx, c.lang.Tag, c.p, cl, r, c.ch.Name())
-	if c.ch.Name() == "telegram" {
-		if c.note != "" {
-			text, c.note = c.note+"\n\n"+text, ""
-		}
-		_, err := c.ch.Send(ctx, c.addr, whatsapp.Message{Text: c.ch.Prefix(c.tenant.Name) + text, Buttons: buttons, Link: &whatsapp.LinkButton{Title: c.t("payroll.button.open"), URL: link}})
+	if c.ch.Name() == "whatsapp" {
+		// WhatsApp can't change a business's message: its card stays as
+		// sent, and a stale button says what happened (payrollStale).
+		text, buttons, link := s.payrollCardWords(ctx, c.lang.Tag, c.p, cl, r, c.ch.Name())
+		return c.say(ctx, s, text+"\n\n"+c.t("payroll.card.open", "url", link), buttons...)
+	}
+	// Telegram and Slack: kept where it went, to be changed in place as
+	// the run moves on (payroll_cards_live.go).
+	note := c.note
+	c.note = ""
+	id, err := c.ch.Send(ctx, c.addr, s.payrollCardMessage(ctx, c.lang.Tag, c.p, cl, r, c.ch, c.tenant.Name, note))
+	if err != nil {
 		return err
 	}
-	return c.say(ctx, s, text+"\n\n"+c.t("payroll.card.open", "url", link), buttons...)
+	s.keepPayrollCard(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), c.addr, id, r)
+	return nil
 }
 
 // payrollCardWords are a run's card in words: its period, people, total
@@ -546,9 +606,9 @@ func (s *Server) payrollCardWords(ctx context.Context, l lang.Tag, p *Principal,
 	if p.Can(PermPayrollApprove) && (channel == "whatsapp" || channel == "telegram") {
 		switch r.Status {
 		case "COMPUTED":
-			buttons = []whatsapp.Button{{ID: payrollPrefix + "a:" + r.ID, Title: tr(l, "payroll.button.approve")}, {ID: payrollPrefix + "r:" + r.ID, Title: tr(l, "payroll.button.reject")}}
+			buttons = []whatsapp.Button{{ID: payrollButton("a", r), Title: tr(l, "payroll.button.approve")}, {ID: payrollPrefix + "r:" + r.ID, Title: tr(l, "payroll.button.reject")}}
 		case "APPROVED":
-			buttons = []whatsapp.Button{{ID: payrollPrefix + "l:" + r.ID, Title: tr(l, "payroll.button.lock")}}
+			buttons = []whatsapp.Button{{ID: payrollButton("l", r), Title: tr(l, "payroll.button.lock")}}
 		}
 	}
 	// After locking: the payment's state, and paying the failed ones
@@ -595,6 +655,17 @@ func payrollaRunHeard(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger,
 	ev, ok := payrolla.ReadRunEvent(e.Body)
 	if !ok {
 		return false
+	}
+	// Every change is kept once, and the run's cards on Telegram and
+	// Slack changed in place, wherever it was decided
+	// (payroll_cards_live.go).
+	if mv, ok := runMoveOf(ev); ok {
+		if err := db.InTenantTx(ctx, pool, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+			_, err := payrollRunMovedTx(ctx, tx, e.Tenant, mv)
+			return err
+		}); err != nil {
+			log.Warn("payrolla: keeping a run's change", "tenant", e.Tenant, "event", ev.Type, "err", err)
+		}
 	}
 	news := payrollNews{Run: ev.Run.ID, Period: periodWords(ev.Run.PeriodStart, ev.Run.PeriodEnd)}
 	approvers, preparer := false, false
@@ -666,6 +737,42 @@ func payrollaRunHeard(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger,
 	return true
 }
 
+// runMoveOf is the change a run's event says, if any. run.adjusted and
+// run.excluded are followed by run.computed, which carries the new
+// figures; they count only where they move the run's status.
+func runMoveOf(ev payrolla.RunEvent) (runMove, bool) {
+	mv := runMove{Run: ev.Run.ID, Status: ev.Run.Status, By: ev.By}
+	switch ev.Type {
+	case "run.computed":
+		mv.Figures, mv.By = true, ""
+	case "run.adjusted", "run.excluded":
+		mv.By = ""
+	case "run.approved":
+		mv.Status = "APPROVED"
+	case "run.rejected":
+		if mv.Status == "" {
+			mv.Status = "DRAFT"
+		}
+	case "run.locked", "run.payment_scheduled":
+		mv.Status, mv.By = "LOCKED", ""
+	case "run.cancelled":
+		mv.Status, mv.By = "CANCELLED", ""
+	case "approval.recorded":
+		if s := approvalStatus(ev.Action); s != "" {
+			mv.Status = s
+		}
+		switch ev.Via {
+		case "payrolla":
+			mv.Via = "Payrolla"
+		default:
+			mv.Via = ev.AppName
+		}
+	default:
+		return runMove{}, false
+	}
+	return mv, mv.Status != ""
+}
+
 // sendPayrollItem sends a queued run's card or news, read from Payrolla
 // now, if the person may still see the payroll.
 func (s *Server) sendPayrollItem(ctx context.Context, it whatsapp.OutboxItem) error {
@@ -697,12 +804,21 @@ func (s *Server) sendPayrollItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if err != nil {
 		return fmt.Errorf("%w: payroll is not connected", whatsapp.ErrNothingToSend)
 	}
+	if news.Event == eventBankEdit {
+		// An account change decided: its messages changed in place
+		// (payroll_bank_cards_live.go).
+		return s.editBankCards(ctx, it, p, ch, addr, l, business, cl, news.Run)
+	}
 	r, err := cl.Run(ctx, news.Run)
 	if errors.Is(err, connector.ErrNotFound) {
 		return fmt.Errorf("%w: the run is gone", whatsapp.ErrNothingToSend)
 	}
 	if err != nil {
 		return err
+	}
+	if news.Event == "edit" {
+		// The run moved on: its cards changed in place.
+		return s.editPayrollCards(ctx, it, p, ch, addr, l, business, cl, r)
 	}
 	period := periodWords(r.PeriodStart, r.PeriodEnd)
 	var title, body string
@@ -751,8 +867,13 @@ func (s *Server) sendPayrollItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+business+"] ")
 	}
-	if _, err := ch.Send(ctx, addr, m); err != nil {
+	id, err := ch.Send(ctx, addr, m)
+	if err != nil {
 		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(addr), err)
+	}
+	if news.Event == "card" {
+		// To be changed in place on Telegram and Slack as the run moves on.
+		s.keepPayrollCard(ctx, it.Tenant, it.User, it.Channel, addr, id, r)
 	}
 	return nil
 }

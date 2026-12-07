@@ -253,7 +253,7 @@ class _OverrideSheetState extends State<OverrideSheet> {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 46),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+                    decoration: tkFieldBox(context),
                     child: Row(
                       children: [
                         Expanded(child: Text(_until == null ? 'The end of the term' : dayWords(dayKey(_until!)), style: tkText(size: 15, color: t.text))),

@@ -306,8 +306,9 @@ func keyboard(rows [][]InlineButton) (map[string]any, error) {
 }
 
 // EditMessageText changes a sent message's words in place (editMessageText),
-// its *bold* as entities as in SendMessage. Words already as given are fine.
-func (c *Client) EditMessageText(ctx context.Context, chatID, messageID int64, text string) error {
+// its *bold* as entities as in SendMessage, with rows as its inline keyboard
+// (none: the keyboard is taken away). Words already as given are fine.
+func (c *Client) EditMessageText(ctx context.Context, chatID, messageID int64, text string, rows [][]InlineButton) error {
 	if strings.TrimSpace(text) == "" {
 		return errors.New("telegram: editMessageText: empty text")
 	}
@@ -316,18 +317,38 @@ func (c *Client) EditMessageText(ctx context.Context, chatID, messageID int64, t
 	if ents = clipEntities(ents, 4095); len(ents) > 0 {
 		body["entities"] = ents
 	}
+	if err := withKeyboard(body, rows); err != nil {
+		return fmt.Errorf("telegram: editMessageText: %w", err)
+	}
 	return notModified(c.call(ctx, "editMessageText", body, nil))
 }
 
 // EditMessageCaption changes a sent photo's caption in place
-// (editMessageCaption).
-func (c *Client) EditMessageCaption(ctx context.Context, chatID, messageID int64, caption string) error {
+// (editMessageCaption), with rows as in EditMessageText.
+func (c *Client) EditMessageCaption(ctx context.Context, chatID, messageID int64, caption string, rows [][]InlineButton) error {
 	plain, ents := Bold(caption)
 	body := map[string]any{"chat_id": chatID, "message_id": messageID, "caption": clip(plain, 1024)}
 	if ents = clipEntities(ents, 1023); len(ents) > 0 {
 		body["caption_entities"] = ents
 	}
+	if err := withKeyboard(body, rows); err != nil {
+		return fmt.Errorf("telegram: editMessageCaption: %w", err)
+	}
 	return notModified(c.call(ctx, "editMessageCaption", body, nil))
+}
+
+// withKeyboard sets an edit's inline keyboard to rows, when there are any
+// (an edit without one takes the keyboard away).
+func withKeyboard(body map[string]any, rows [][]InlineButton) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	kb, err := keyboard(rows)
+	if err != nil {
+		return err
+	}
+	body["reply_markup"] = kb
+	return nil
 }
 
 // notModified is nil for Telegram's "message is not modified" (the words

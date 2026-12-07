@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ago,
+  notForInvoiceReply,
   pinLink,
   proofWords,
   reorderTotal,
@@ -53,6 +54,28 @@ describe("alerts", () => {
     expect(proofWords({}).signed).toBeUndefined();
     expect(pinLink({ lat: 6.4281, lng: 3.4219, source: "device" })).toBe(
       "https://www.google.com/maps?q=6.428,3.422",
+    );
+  });
+
+  it("offers Not for an invoice on a payment card that carries it, to those who match money", () => {
+    const card = {
+      key: "unmatched:e1",
+      kind: "unmatched",
+      at: "",
+      title: "",
+      line: "",
+      not_for_invoice: "mx1.abc",
+    } as ChatAlert;
+    const all = () => true;
+    expect(notForInvoiceReply(card, all)).toBe("mx1.abc");
+    expect(notForInvoiceReply(card, (w) => w !== "invoice.manage")).toBe(
+      undefined,
+    );
+    expect(
+      notForInvoiceReply({ ...card, not_for_invoice: undefined }, all),
+    ).toBe(undefined);
+    expect(notForInvoiceReply({ ...card, kind: "overdue" }, all)).toBe(
+      undefined,
     );
   });
 });

@@ -79,6 +79,32 @@ void main() {
     live.dispose();
   });
 
+  test("a payroll's change is told by its id only", () async {
+    final s = _Streams();
+    final live = ChatLive(Transport(base: 'http://localhost', token: 't', client: s.client()));
+    final got = <LiveEvent>[];
+    live.events.listen(got.add);
+    live.start();
+    await pumpEventQueue();
+    s.say('event: ready\ndata: {}\n\nevent: payroll_run\ndata: {"run_id":"r1"}\nid: 5\n\n');
+    await pumpEventQueue();
+    expect((got.single as LivePayrollRun).run, 'r1');
+    live.dispose();
+  });
+
+  test("an account change's decision is told by its id only", () async {
+    final s = _Streams();
+    final live = ChatLive(Transport(base: 'http://localhost', token: 't', client: s.client()));
+    final got = <LiveEvent>[];
+    live.events.listen(got.add);
+    live.start();
+    await pumpEventQueue();
+    s.say('event: ready\ndata: {}\n\nevent: payroll_bank_change\ndata: {"change_id":"c1"}\nid: 6\n\n');
+    await pumpEventQueue();
+    expect((got.single as LivePayrollBankChange).change, 'c1');
+    live.dispose();
+  });
+
   test('a quiet stream counts as stalled and is opened again', () async {
     final s = _Streams();
     var now = DateTime.utc(2026, 11, 11, 12);

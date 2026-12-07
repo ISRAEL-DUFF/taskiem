@@ -19,6 +19,8 @@ func TestItems(t *testing.T) {
 		{"I need 2 carton indomie chicken and one crate egg. Deliver tomorrow before 12", []string{"2 carton of indomie chicken", "1 crate of egg"}, 0},
 		{"12 crates of Star came in today, 4,200 per crate", []string{"12 crate of Star"}, 420000},
 		{"3 pcs of shirt 9k", []string{"3 piece of shirt"}, 900000},
+		{"record a sale of 2 bags of rice 30k", []string{"2 bag of rice"}, 3000000},
+		{"sold a crate of 30 eggs 4k", []string{"1 crate of 30 eggs"}, 400000},
 		{"good morning ma", nil, 0},
 	} {
 		a := Read(c.text, Options{})

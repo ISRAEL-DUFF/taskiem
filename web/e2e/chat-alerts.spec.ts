@@ -255,6 +255,52 @@ test("an approval whose rules ask for a code cannot pass without it", async ({ b
   expect(decided[0]?.body).toEqual({ decision: "approved", totp: "123456" });
 });
 
+// Money in that is not for an invoice, phase 3 (docs/spec/money-in-not-for-
+// an-invoice.md, "As built: phase 3"): a payment card that carries its
+// reply has Not for an invoice beside Match it; pressed, the reply goes to
+// the Taskiem chat and its answer, the reasons as buttons, comes in the
+// conversation. The chat is a stand-in here (api/chat_money_in_test.go
+// reads the real one).
+test("Not for an invoice on a payment card asks what the money was, in light and dark", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await (await browser.newContext({ viewport: { width: 360, height: 780 } })).newPage();
+  await owner(page);
+  const reply = "mx1.a-signed-reply";
+  const payment = { key: "unmatched:e1", kind: "unmatched", at: ago(10), title: "A payment of ₦9,000 is not matched yet", line: "Reference VA-9 · 6 Nov, 14:20",
+    id: "e1", reference: "VA-9", amount_kobo: 900_000, not_for_invoice: reply };
+  const other = { ...payment, key: "unmatched:e2", id: "e2", title: "A payment of ₦5,200 is not matched yet", not_for_invoice: undefined };
+  await answer(page, [payment, other]);
+  const said: unknown[] = [];
+  const reasons = ["Owner's money", "A loan", "Our own account", "Sale, no invoice", "Not ours: send back", "Other…"];
+  await page.route("**/v1/taskiem-chat", async (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    said.push(r.request().postDataJSON());
+    const at = new Date().toISOString();
+    await r.fulfill(json({ messages: [
+      { id: "nfi-1", channel: "web", inbound: true, kind: "text", text: "Not for an invoice", created_at: at },
+      { id: "nfi-2", channel: "web", inbound: false, kind: "text", text: "What was the ₦9,000 that came in on 6 Nov 14:20?", created_at: at,
+        buttons: reasons.map((title, i) => ({ id: `mx1.r${i}`, title })) },
+    ] }));
+  });
+  await page.goto("/chat?with=taskiem");
+  const cards = page.getByTestId("chat-alerts");
+  const card = cards.getByRole("article", { name: payment.title });
+  await expect(card.getByRole("button", { name: /^Match it/ })).toBeVisible();
+  // Only on the card that carries its reply.
+  await expect(cards.getByRole("article", { name: other.title }).getByRole("button", { name: /^Not for an invoice/ })).toHaveCount(0);
+  const nfi = card.getByRole("button", { name: /^Not for an invoice\b.*₦9,000/ });
+  await expect(nfi).toBeVisible();
+  // Nothing sideways at 360 px.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await axeBoth(page, "a payment card with Not for an invoice");
+  await nfi.click();
+  await expect.poll(() => said).toEqual([{ reply, text: "Not for an invoice" }]);
+  const asked = page.getByTestId("taskiem-message").filter({ hasText: "What was the ₦9,000" });
+  await expect(asked).toBeVisible();
+  for (const title of reasons) await expect(asked.getByRole("button", { name: title })).toBeVisible();
+  await axeBoth(page, "the reasons asked for, as buttons");
+});
+
 test("with chat tools off there are no alert cards", async ({ browser }) => {
   const page = await (await browser.newContext()).newPage();
   await owner(page);

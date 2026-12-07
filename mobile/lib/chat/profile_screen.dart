@@ -647,7 +647,7 @@ class _Field extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 50),
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: lines > 1 ? 12 : 0),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Material(
               type: MaterialType.transparency,
               child: TextField(

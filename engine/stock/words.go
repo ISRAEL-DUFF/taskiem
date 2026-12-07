@@ -137,6 +137,9 @@ var (
 	addRe   = regexp.MustCompile(`(?i)^\s*add\s+(\d[\d,]*)\s+(.+?)\s*$`)
 	costRe  = regexp.MustCompile(`(?i)^(.+?)\s+(?:at|@|for)\s+(.+?)(?:\s+(?:each|per\s+\w+|a\s+\w+))?$`)
 	countRe = regexp.MustCompile(`^\d[\d,]*$`)
+	// toStockRe is where the things go, said with them ("to stock",
+	// "into the stock", "in our stock").
+	toStockRe = regexp.MustCompile(`(?i)\s+(?:to|into|in)\s+(?:the\s+|my\s+|our\s+)?stock\b`)
 )
 
 // ParseAdd reads an add sentence; ok is false when it is not one.
@@ -150,7 +153,8 @@ func ParseAdd(text string) (Added, bool) {
 		return Added{}, false
 	}
 	a := Added{Quantity: n}
-	rest := strings.TrimSpace(m[2])
+	// "to stock" says where, not what: "add 10 bags of rice to stock".
+	rest := strings.TrimSpace(toStockRe.ReplaceAllString(m[2], ""))
 	if c := costRe.FindStringSubmatch(rest); c != nil {
 		if kobo, ok := storefront.ParsePrice(c[2]); ok {
 			rest, a.CostKobo = strings.TrimSpace(c[1]), &kobo

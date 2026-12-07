@@ -75,5 +75,14 @@
   "you_pay": {
     "pay_share": ["pay my share to", "pay my share", "pay my part to", "pay my part", "send my share to", "send my share"],
     "pay_order": ["pay for order", "pay order", "pay my order"]
-  }
+  },
+  "money_in": {
+    "owner_money": ["my money", "my own money", "owner's money", "owners money", "owner money", "the owner's money", "money i put in", "i put in", "i put it in", "i brought it in", "from my pocket", "my capital"],
+    "loan": ["loan", "a loan", "the loan", "loan money", "borrowed", "i borrowed", "we borrowed", "borrowed money"],
+    "own_transfer": ["from our account", "from our own account", "from my account", "from my other account", "from our other account", "transfer from my account", "transfer from our account", "transferred from my account", "own transfer", "our own account"],
+    "sale": ["sale", "a sale", "sales", "a sale with no invoice", "sold", "goods sold"],
+    "not_ours": ["sent by mistake", "by mistake", "mistake", "not ours", "not our money", "not for us", "wrong transfer", "to send back", "send back"],
+    "not_for_invoice": ["not for an invoice", "not for invoice", "not for any invoice", "no invoice", "not an invoice", "not invoice"]
+  },
+  "money_in_lead": ["that was", "this was", "it was", "it's", "it is", "its", "that's", "thats", "that is", "this is", "was"]
 }

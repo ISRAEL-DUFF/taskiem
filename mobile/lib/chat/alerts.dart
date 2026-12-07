@@ -431,10 +431,23 @@ class _AutoFitGrid extends StatelessWidget {
 /// tool's sheet, the approval's sheet): told to the screen.
 typedef AlertOpen = void Function(String what, ChatAlert a);
 
+/// A card's choice said to the Taskiem chat: the reply, and its words.
+typedef AlertReply = void Function(String reply, String words);
+
+/// The words of a payment card's second action (ChatAlerts.tsx
+/// NOT_FOR_INVOICE), said in the chat beside its reply.
+const notForInvoiceWords = 'Not for an invoice';
+
+/// alerts.ts notForInvoiceReply: a payment card's Not for an invoice, only
+/// on a card that carries its reply and for someone who may match money
+/// (money-in-not-for-an-invoice, as built: phase 3).
+String? notForInvoiceReply(ChatAlert a, bool Function(String) can) =>
+    a.kind == 'unmatched' && (a.notForInvoice ?? '').isNotEmpty && can('invoice.manage') ? a.notForInvoice : null;
+
 /// ChatAlerts.tsx AlertCards: the cards in their order, each going once
 /// dealt with.
 class AlertCards extends StatefulWidget {
-  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen});
+  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen, this.onReply});
   final List<ChatAlert> alerts;
   final Auth auth;
   final DateTime now;
@@ -442,6 +455,10 @@ class AlertCards extends StatefulWidget {
   /// Something was dealt with: the list, and the conversation, again.
   final VoidCallback? onChanged;
   final AlertOpen? onOpen;
+
+  /// A card's choice sent to the Taskiem chat as a reply button's is (its
+  /// reply, its words): the answer comes in the conversation.
+  final AlertReply? onReply;
 
   @override
   State<AlertCards> createState() => _AlertCardsState();
@@ -502,7 +519,7 @@ class _AlertCardsState extends State<AlertCards> {
                           if (decided == true) _done(a);
                         },
                       )
-                    : _AlertCard(a: a, auth: widget.auth, onDone: () => _done(a), onOpen: widget.onOpen),
+                    : _AlertCard(a: a, auth: widget.auth, onDone: () => _done(a), onOpen: widget.onOpen, onReply: widget.onReply),
                 ),
             ], 12),
           ),
@@ -587,11 +604,12 @@ String tasksTile(int today, int late) {
 
 /// ChatAlerts.tsx AlertCard: what it is, and its next step with Later.
 class _AlertCard extends StatefulWidget {
-  const _AlertCard({required this.a, required this.auth, required this.onDone, this.onOpen});
+  const _AlertCard({required this.a, required this.auth, required this.onDone, this.onOpen, this.onReply});
   final ChatAlert a;
   final Auth auth;
   final VoidCallback onDone;
   final AlertOpen? onOpen;
+  final AlertReply? onReply;
 
   @override
   State<_AlertCard> createState() => _AlertCardState();
@@ -688,6 +706,12 @@ class _AlertCardState extends State<_AlertCard> {
         ? () => giveThis(context, widget.auth, (kind: 'stock', id: a.id!, name: a.title.replaceFirst(RegExp(r' is running low$'), '')))
         : null;
     final later = _busy ? null : () => _run(() => _post('/v1/chat-alerts/later', {'key': a.key}));
+    // A payment that pays no invoice: what it was, asked in the
+    // conversation (the reasons come back as its buttons). The card stays
+    // until a reason is recorded.
+    final nfi = notForInvoiceReply(a, can);
+    final reply = widget.onReply;
+    final notForInvoice = nfi != null && reply != null ? () => reply(nfi, notForInvoiceWords) : null;
     // As drawn: compact; the next step short, Give this to… as a person's
     // icon, Later as the ✕ in the corner.
     return Semantics(
@@ -776,6 +800,17 @@ class _AlertCardState extends State<_AlertCard> {
                       ),
                     ],
                   ],
+                ),
+              ),
+            ],
+            if (notForInvoice != null) ...[
+              // Under the next step, its own row: room for both words at
+              // any text size, and a finger's room between them.
+              SizedBox(height: step != null || give != null ? 14 : 12),
+              Padding(
+                padding: const EdgeInsets.only(left: 48, right: 4),
+                child: TapArea(
+                  child: _Pill(label: notForInvoiceWords, named: a.title, kind: 'soft', height: 34, onTap: _busy ? null : notForInvoice),
                 ),
               ),
             ],

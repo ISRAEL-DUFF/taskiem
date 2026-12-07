@@ -1127,14 +1127,35 @@ func (s *Server) chatActionsFor(ctx context.Context, c *chat) []chatAction {
 // action it is sure of is done (true); else its reading is kept on the
 // chat for the model's answer to stand beside (false).
 func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, error) {
-	if c.p == nil || strings.TrimSpace(text) == "" {
+	er := s.engineReadChat(ctx, c, text)
+	if er == nil {
 		return false, nil
+	}
+	c.engine = er
+	if er.Action == "" || !er.Sure {
+		return false, nil
+	}
+	s.Logger.Info("chat understanding: done by the engine", "action", er.Action)
+	if a, ok := chatActionByID(er.Action); ok && itemsSelfConfirm[a.ID] && a.Make != nil {
+		// Its command shows the things and asks Yes itself.
+		s.actionUsed(ctx, c, a.ID)
+		return true, s.waUnderstood(ctx, c, a.Make(er.Values))
+	}
+	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+}
+
+// engineReadChat is the engine's reading of a message among the person's
+// actions, with the business's own things; nil when its words say none of
+// them. Nothing is done from it here.
+func (s *Server) engineReadChat(ctx context.Context, c *chat, text string) *engineReading {
+	if c.p == nil || strings.TrimSpace(text) == "" {
+		return nil
 	}
 	actions := s.chatActionsFor(ctx, c)
 	plain := understanding.Read(text, understanding.Options{})
 	said := engineSaid(plain, actions)
 	if len(said) == 0 {
-		return false, nil
+		return nil
 	}
 	// The business's own names, of the kinds the actions said as meant
 	// take: nothing is read for a question, a "don't", a word said
@@ -1156,17 +1177,7 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 		// owner asking): never done from the engine's reading.
 		er.Sure, er.forwarded = false, true
 	}
-	c.engine = &er
-	if er.Action == "" || !er.Sure {
-		return false, nil
-	}
-	s.Logger.Info("chat understanding: done by the engine", "action", er.Action)
-	if a, ok := chatActionByID(er.Action); ok && itemsSelfConfirm[a.ID] && a.Make != nil {
-		// Its command shows the things and asks Yes itself.
-		s.actionUsed(ctx, c, a.ID)
-		return true, s.waUnderstood(ctx, c, a.Make(er.Values))
-	}
-	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+	return &er
 }
 
 // waEngineRest does the engine's action when the model could not help: it

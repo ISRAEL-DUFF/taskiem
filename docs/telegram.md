@@ -37,7 +37,7 @@ Telegram delivers only to `https` URLs on ports 443, 80, 88 or 8443. A local ins
 
 **Your tools' answers** come back here when the run ends, as on WhatsApp, with buttons: a card's under it, and a list as one message, its first ten rows as lines and a button for each row's action (*Printer jam · Assign to me*); a button opens that tool filled in ([buttons](tools.md#buttons)).
 
-**Matching payments.** A payment Taskiem could not match to an invoice on its own comes with **Yes, match** and **No**, as on WhatsApp ([matching payments](whatsapp.md#matching-payments)), to members who manage invoices.
+**Matching payments.** A payment Taskiem could not match to an invoice on its own comes with **Yes, match**, **No** and **Not for an invoice**, as on WhatsApp; a reply to it says what the money was ([matching payments](whatsapp.md#matching-payments)), to members who manage invoices.
 
 **Form steps that ask where you are or for a photo** are answered with Telegram's own location and photo, as on WhatsApp ([form steps](whatsapp.md#for-people-using-taskiem-on-whatsapp)): each marked *sent*, a signature not available here.
 

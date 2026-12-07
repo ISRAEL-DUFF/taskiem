@@ -135,6 +135,14 @@ type Words struct {
 	// Treat are the answers to how a purchase line is treated, in words
 	// (what-a-business-buys §6, In chat): each answer's words.
 	Treat map[TreatAnswer][]string `json:"treat,omitempty"`
+	// MoneyIn are the words that say what money in was when it was not
+	// for an invoice (docs/spec/money-in-not-for-an-invoice.md §3.5):
+	// each answer's words, as cash in's words ("cash in 50,000 loan from
+	// Ade") or a reply to a money-in message ("that was my money").
+	MoneyIn map[MoneyInAnswer][]string `json:"money_in,omitempty"`
+	// MoneyInLead are the words a reply about money in may start with
+	// before its answer ("that was", "it was").
+	MoneyInLead []string `json:"money_in_lead,omitempty"`
 	// Topics are the words a message about one of the chat menus' topics
 	// tends to have, by the topic's id (docs/spec/chat-menus.md §8.3):
 	// each matched as the start of a word ("rider" finds "riders"), or,
@@ -247,6 +255,14 @@ func LoadWords() (map[Tag]*Words, error) {
 				}
 				w.Treat[a] = foldAll(ps)
 			}
+			for a, ps := range w.MoneyIn {
+				if !slices.Contains(MoneyInAnswers, a) {
+					wordsErr = fmt.Errorf("lang: intents/%s: unknown money in answer %q", e.Name(), a)
+					return
+				}
+				w.MoneyIn[a] = foldAll(ps)
+			}
+			w.MoneyInLead = foldAll(w.MoneyInLead)
 			for t, ps := range w.Topics {
 				w.Topics[t] = foldAll(ps)
 			}
@@ -584,6 +600,77 @@ func MatchTreat(text string, tags []Tag) (TreatAnswer, string, bool) {
 					continue
 				}
 				best, bestLen = a, len(pf)
+			}
+		}
+	}
+	if bestLen == 0 {
+		return "", "", false
+	}
+	return best, strings.Trim(after(text, bestLen), " ,;:-"), true
+}
+
+// MoneyInAnswer is what money in was, in a person's words: one of the
+// reasons money in is not for an invoice (engine/matching's reasons), or
+// that it was not for an invoice, the reason not said yet.
+type MoneyInAnswer string
+
+// The answers.
+const (
+	MoneyOwner         MoneyInAnswer = "owner_money"
+	MoneyLoan          MoneyInAnswer = "loan"
+	MoneyOwnTransfer   MoneyInAnswer = "own_transfer"
+	MoneySale          MoneyInAnswer = "sale"
+	MoneyNotOurs       MoneyInAnswer = "not_ours"
+	MoneyNotForInvoice MoneyInAnswer = "not_for_invoice"
+)
+
+// MoneyInAnswers are every answer, in a fixed order.
+var MoneyInAnswers = []MoneyInAnswer{MoneyOwner, MoneyLoan, MoneyOwnTransfer, MoneySale, MoneyNotOurs, MoneyNotForInvoice}
+
+// MatchMoneyIn reads what money in was in the given languages (the
+// person's first, then English), as yes and no are read: without case,
+// accents or tone marks. The answer's words start the message, after any
+// of the languages' lead words ("that was my money"); rest is what
+// follows them, as typed ("loan from Ade": loan, "from Ade"). The longest
+// words win.
+func MatchMoneyIn(text string, tags []Tag) (MoneyInAnswer, string, bool) {
+	ws := mustWords()
+	fields := strings.Fields(Fold(text))
+	for i, f := range fields {
+		fields[i] = strings.Trim(f, ",;:.")
+	}
+	starts := func(from int, p string) int {
+		pf := strings.Fields(p)
+		if from+len(pf) > len(fields) || !slices.Equal(fields[from:from+len(pf)], pf) {
+			return 0
+		}
+		return len(pf)
+	}
+	lead := 0
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			for _, p := range w.MoneyInLead {
+				if n := starts(0, p); n > lead {
+					lead = n
+				}
+			}
+		}
+	}
+	best, bestLen := MoneyInAnswer(""), 0
+	for _, t := range tags {
+		w := ws[t]
+		if w == nil {
+			continue
+		}
+		for _, a := range MoneyInAnswers {
+			for _, p := range w.MoneyIn[a] {
+				// With the lead words or without them: "was it a loan" is
+				// not, but "it was a loan" is.
+				for _, from := range []int{lead, 0} {
+					if n := starts(from, p); n > 0 && from+n > bestLen {
+						best, bestLen = a, from+n
+					}
+				}
 			}
 		}
 	}

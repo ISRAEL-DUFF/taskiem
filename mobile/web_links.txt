@@ -36,6 +36,7 @@
 /storefront/suppliers | app lib/chat/purchases_page.dart
 /storefront/suppliers/ | app lib/chat/purchases_page.dart
 /money | app lib/chat/money_page.dart
+/payroll/account-changes | app lib/chat/payroll_team.dart
 /tables | app lib/chat/table_tool.dart
 /tables/ | app lib/chat/table_tool.dart
 /invoice | not a page

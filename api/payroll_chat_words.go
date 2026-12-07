@@ -36,7 +36,11 @@ import (
 //     to zainab for q4 target", "deduct 20k from musa, advance repaid",
 //     "leave out ada this month, unpaid leave" and "put ada back" ask yes,
 //     with that person's take-home now (read from Payrolla), then say it
-//     after the change; a missing reason is asked for;
+//     after the change; a missing reason is asked for; "remove zainab's
+//     bonus" (or "remove the deduction for musa") asks yes with its amount
+//     and reason, and which one when they have two, never guessing;
+//     "recalculate payroll" and "cancel november payroll" ask yes (an
+//     approved payroll is cancelled only in Payrolla, by a person);
 //   - account changes: "account changes" lists what waits (any payroll
 //     permission); "approve zainab's account change" (payroll.approve)
 //     asks Payrolla for a code and takes it typed in the WhatsApp or
@@ -80,13 +84,31 @@ var (
 	payrollChangesWords = regexp.MustCompile(`(?i)^\s*(?:show\s+(?:me\s+)?)?(?:the\s+)?(?:salary\s+|bank\s+)?account\s+changes(?:\s+waiting)?\s*[.?!]?\s*$`)
 	payrollApproveCh    = regexp.MustCompile(`(?i)^\s*approve\s+(?:` + pyName + `(?:'s|’s)\s+|the\s+)?(?:new\s+)?(?:salary\s+|bank\s+)?account(?:\s+change)?\s*[.!]?\s*$`)
 	payrollRejectCh     = regexp.MustCompile(`(?i)^\s*reject\s+(?:` + pyName + `(?:'s|’s)\s+|the\s+)?(?:new\s+)?(?:salary\s+|bank\s+)?account(?:\s+change)?\b\s*[,:;.-]?\s*(.*?)\s*$`)
+
+	// Removing a bonus or a deduction, recalculating and cancelling (the
+	// rest of P4b-3's words). Only "cancel … payroll" is a payroll's: a
+	// plain "cancel" still drops whatever waits.
+	payrollRemoveWords  = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:remove|delete|take\s+off)\s+` + pyName + `(?:'s|’s)\s+(bonus|deduction|adjustment)` + pyFromPayroll)
+	payrollRemoveThe    = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:remove|delete|take\s+off)\s+the\s+(bonus|deduction|adjustment)\s+(?:for|of|from|on)\s+` + pyName + `(?:'s|’s)?(?:\s+pay)?` + pyFromPayroll)
+	payrollRemoveOff    = regexp.MustCompile(`(?i)^\s*(?:please\s+)?take\s+` + pyName + `(?:'s|’s)\s+(bonus|deduction)\s+off` + pyFromPayroll)
+	payrollComputeWords = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:recalculate|re-calculate|recompute|re-compute|work\s+out\s+again)\s+(?:the\s+|this\s+month(?:'s|’s)?\s+)?payroll(?:\s+again)?\s*[.!]?\s*$`)
+	payrollCancelWords  = regexp.MustCompile(`(?i)^\s*(?:please\s+)?cancel\s+(?:the\s+)?(?:(this\s+month(?:'s|’s)?|[a-z]+)(?:\s+(\d{4}))?\s+)?payroll\s*[.!]?\s*$`)
+
+	// An answer to which bonus or deduction: its number, or its amount.
+	payrollPickNumber = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:(?:number|no\.?)\s*)?(?:([1-9])(?:st|nd|rd|th)?|(first|second|third|fourth|fifth|last))(?:\s+one)?\s*[.!]?\s*$`)
+	payrollPickAmount = regexp.MustCompile(`(?i)^\s*(?:the\s+)?` + pyAmount + `(?:\s+(?:one|bonus|deduction))?\s*[.!]?\s*$`)
 )
+
+// pyFromPayroll ends the words for removing a change: "from (this
+// month's) payroll", or nothing.
+const pyFromPayroll = `(?:\s+(?:from|off|in|on)\s+(?:the\s+|this\s+month(?:'s|’s)?\s+)?payroll)?\s*[.!]?\s*$`
 
 // chatPayroll is a change to the payroll said in the chat, waiting for
 // yes (or, Need set, for its reason): Payrolla's ids, the name, what was
 // said, and the form's own id for the Idempotency-Key.
 type chatPayroll struct {
-	// Do is pay, department, end, bonus, deduction, leave_out or put_back.
+	// Do is pay, department, end, bonus, deduction, leave_out, put_back,
+	// unadjust (a bonus or a deduction removed), compute or cancel.
 	Do         string `json:"do"`
 	Employee   string `json:"employee"`
 	Name       string `json:"name"`
@@ -101,12 +123,21 @@ type chatPayroll struct {
 	Net int64 `json:"net,omitempty"`
 	// Basic, Housing, Transport and Pensionable are kept as they are on a
 	// change of pay (said so before yes).
-	Basic       int64  `json:"basic,omitempty"`
-	Housing     int64  `json:"housing,omitempty"`
-	Transport   int64  `json:"transport,omitempty"`
-	Pensionable *bool  `json:"pensionable,omitempty"`
-	Need        string `json:"need,omitempty"` // reason
-	Key         string `json:"key"`
+	Basic       int64 `json:"basic,omitempty"`
+	Housing     int64 `json:"housing,omitempty"`
+	Transport   int64 `json:"transport,omitempty"`
+	Pensionable *bool `json:"pensionable,omitempty"`
+	// Adjustment is the bonus or deduction removed (Payrolla's id); Type
+	// is bonus or deduction. Choices are the ids asked about when one
+	// person has more than one (Need "which").
+	Adjustment string   `json:"adjustment,omitempty"`
+	Type       string   `json:"type,omitempty"`
+	Choices    []string `json:"choices,omitempty"`
+	Need       string   `json:"need,omitempty"` // reason, or which
+	Key        string   `json:"key"`
+	// ask is the question, worded when the change was read (a payroll's
+	// people and total, read from Payrolla, are never kept).
+	ask string
 }
 
 // payrollAmount reads an amount as said: "100k", "₦100,000", "1.5m",
@@ -241,6 +272,11 @@ func (s *Server) waPayrollWords(ctx context.Context, c *chat, text, cmd string) 
 	if payrollMineWords.MatchString(text) {
 		return true, s.payrollMyAccount(ctx, c)
 	}
+	// Before "remove musa from payroll", which "remove musa's bonus from
+	// payroll" would read as.
+	if said, typ, ok := removeWords(text); ok {
+		return true, s.payrollRemoveAsk(ctx, c, said, typ)
+	}
 	// Words that can only be about payroll are answered to anyone, a
 	// refusal included; the others only to those who see the payroll.
 	if m := payrollAddWords.FindStringSubmatch(text); m != nil {
@@ -255,6 +291,11 @@ func (s *Server) waPayrollWords(ctx context.Context, c *chat, text, cmd string) 
 	switch {
 	case payrollChangesWords.MatchString(text):
 		return true, s.payrollChangesChat(ctx, c)
+	case payrollComputeWords.MatchString(text):
+		return true, s.payrollStepAsk(ctx, c, "compute", "", "")
+	}
+	if m := payrollCancelWords.FindStringSubmatch(text); m != nil {
+		return true, s.payrollStepAsk(ctx, c, "cancel", m[1], m[2])
 	}
 	if m := payrollApproveCh.FindStringSubmatch(text); m != nil {
 		return true, s.payrollChangeAskCode(ctx, c, m[1], "")
@@ -317,6 +358,10 @@ func (s *Server) payrollWaitingReply(ctx context.Context, c *chat, text, cmd str
 		}
 		cp.Need, cp.Reason = "", reason
 		return true, s.payrollConfirm(ctx, c, cp)
+	case cp.Need == "which" && c.in.Reply == "":
+		if done, err := s.payrollRemoveChoose(ctx, c, cp, text); done || err != nil {
+			return true, err
+		}
 	case cmd == "yes" && cp.Need == "":
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return true, err
@@ -364,7 +409,13 @@ func (s *Server) payrollConfirm(ctx context.Context, c *chat, cp chatPayroll) er
 		words = c.t("payroll.words.ask_leave_out", "name", name, "period", cp.Period, "reason", whatsapp.SafeText(cp.Reason), "net", invoicing.Naira(cp.Net))
 	case "put_back":
 		words = c.t("payroll.words.ask_put_back", "name", name, "period", cp.Period)
+	case "unadjust":
+		words = c.t("payroll.words.ask_remove_"+cp.Type, "amount", invoicing.Naira(cp.Kobo), "name", name, "period", cp.Period, "reason", whatsapp.SafeText(cp.Reason),
+			"net", invoicing.Naira(cp.Net))
+	case "compute", "cancel":
+		words = cp.ask
 	}
+	cp.Choices = nil
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Payroll: &cp}, waPendingTTL); err != nil {
 		return err
 	}
@@ -425,7 +476,8 @@ func (s *Server) sayTeamRefused(ctx context.Context, c *chat, conn *payrollaConn
 
 // payrollAddChat answers "add musa to payroll": the Add someone form,
 // from the staff member when there is one (a bank account is typed only
-// in a form, where the bank checks it).
+// in a form, where the bank checks it), opened in the chat where the
+// channel can (payroll_add.go).
 func (s *Server) payrollAddChat(ctx context.Context, c *chat, said string) error {
 	if !c.p.Can(PermPayrollPrepare) {
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
@@ -469,9 +521,9 @@ func (s *Server) payrollAddChat(ctx context.Context, c *chat, said string) error
 	got := matchName(said, staff)
 	switch len(got) {
 	case 0:
-		return c.say(ctx, s, c.t("payroll.staff.add_new", "name", whatsapp.SafeText(said), "url", s.payrollURL("/payroll/team?add=new")))
+		return s.payrollAddForm(ctx, c, "new", said)
 	case 1:
-		return c.say(ctx, s, c.t("payroll.staff.add_form", "name", whatsapp.SafeText(got[0].name()), "url", s.payrollURL("/payroll/team?add="+got[0].ID)))
+		return s.payrollAddForm(ctx, c, got[0].ID, got[0].name())
 	}
 	return c.say(ctx, s, c.t("payroll.words.which", "names", namesOf(got)))
 }
@@ -696,6 +748,363 @@ func (s *Server) payrollRunAsk(ctx context.Context, c *chat, do, said, amount, r
 	return s.payrollConfirm(ctx, c, cp)
 }
 
+// --- removing a bonus or a deduction, recalculating, cancelling ---
+
+// removeWords reads "remove zainab's bonus", "remove the deduction for
+// musa", "take musa's deduction off": the name said and bonus, deduction
+// or "" (either).
+func removeWords(text string) (said, typ string, ok bool) {
+	var name, kind string
+	if m := payrollRemoveWords.FindStringSubmatch(text); m != nil {
+		name, kind = m[1], m[2]
+	} else if m := payrollRemoveThe.FindStringSubmatch(text); m != nil {
+		name, kind = m[2], m[1]
+	} else if m := payrollRemoveOff.FindStringSubmatch(text); m != nil {
+		name, kind = m[1], m[2]
+	} else {
+		return "", "", false
+	}
+	kind = strings.ToLower(kind)
+	if kind == "adjustment" {
+		kind = ""
+	}
+	return strings.TrimSpace(name), kind, true
+}
+
+// payrollOpenFor is the payroll open for changes, its lines and its period
+// in words; ok false when there is none or it can't be read (said already).
+func (s *Server) payrollOpenFor(ctx context.Context, c *chat, cl *payrolla.Client) (*payrolla.Run, []payrolla.Line, bool, error) {
+	r, err := openRun(ctx, cl)
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, "", err))
+		return nil, nil, false, err
+	}
+	if r == nil {
+		return nil, nil, false, c.say(ctx, s, c.t("payroll.words.no_open", "month", strings.ToLower(monthNames[time.Now().In(lagos()).Month()-1])))
+	}
+	lines, err := cl.Lines(ctx, r.ID)
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, r.ID, err))
+		return nil, nil, false, err
+	}
+	return r, lines, true, nil
+}
+
+// payrollRemoveAsk answers "remove zainab's bonus": the one bonus or
+// deduction of hers asks yes with its amount, reason and her take-home
+// now; two or more are asked about, never guessed; none is said so.
+func (s *Server) payrollRemoveAsk(ctx context.Context, c *chat, said, typ string) error {
+	if !c.p.Can(PermPayrollPrepare) {
+		return c.say(ctx, s, c.t("payroll.not_allowed"))
+	}
+	cl, ok, err := s.payrollClientFor(ctx, c)
+	if !ok {
+		return err
+	}
+	r, lines, ok, err := s.payrollOpenFor(ctx, c, cl)
+	if !ok {
+		return err
+	}
+	period := periodWords(r.PeriodStart, r.PeriodEnd)
+	people := make([]someone, 0, len(lines))
+	for _, l := range lines {
+		people = append(people, someone{ID: l.EmployeeID, First: l.FirstName, Last: l.LastName})
+	}
+	got := matchName(said, people)
+	switch len(got) {
+	case 0:
+		return c.say(ctx, s, c.t("payroll.words.not_found_run", "name", whatsapp.SafeText(said), "period", period))
+	case 1:
+	default:
+		return c.say(ctx, s, c.t("payroll.words.which", "names", namesOf(got)))
+	}
+	adj, err := cl.Adjustments(ctx, r.ID)
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, r.ID, err))
+		return err
+	}
+	var theirs []payrolla.Adjustment
+	for _, a := range adj {
+		if a.EmployeeID == got[0].ID && (typ == "" || strings.EqualFold(a.Type, typ)) {
+			theirs = append(theirs, a)
+		}
+	}
+	cp := chatPayroll{Do: "unadjust", Run: r.ID, Period: period, Employee: got[0].ID, Name: got[0].name(), Net: netOf(lines, got[0].ID)}
+	switch len(theirs) {
+	case 0:
+		none := "payroll.words.remove_none"
+		if typ != "" {
+			none += "_" + typ
+		}
+		return c.say(ctx, s, c.t(none, "name", whatsapp.SafeText(cp.Name), "period", period))
+	case 1:
+		cp.pick(theirs[0])
+		return s.payrollConfirm(ctx, c, cp)
+	}
+	return s.payrollRemoveWhich(ctx, c, cp, theirs)
+}
+
+// pick fills in the bonus or deduction a removal is for.
+func (cp *chatPayroll) pick(a payrolla.Adjustment) {
+	cp.Adjustment, cp.Type, cp.Kobo, cp.Reason = a.ID, strings.ToLower(a.Type), a.AmountKobo, a.Reason
+	if cp.Type != "bonus" {
+		cp.Type = "deduction"
+	}
+}
+
+func netOf(lines []payrolla.Line, employee string) int64 {
+	for _, l := range lines {
+		if l.EmployeeID == employee {
+			return l.NetKobo
+		}
+	}
+	return 0
+}
+
+// payrollRemoveWhich asks which of a person's bonuses or deductions to
+// remove: each by its number, amount and reason, with a button for each
+// on WhatsApp and Telegram (three at most); the answer is a button, the
+// number or the amount ("the 50k one"). Only Payrolla's ids are kept.
+func (s *Server) payrollRemoveWhich(ctx context.Context, c *chat, cp chatPayroll, list []payrolla.Adjustment) error {
+	// Nine at most, said by number; the others are on the payroll's page.
+	more := len(list) - 9
+	list = list[:min(len(list), 9)]
+	cp.Need, cp.Key, cp.Choices = "which", uuid.NewString(), nil
+	var b strings.Builder
+	b.WriteString(c.t("payroll.words.remove_which", "name", whatsapp.SafeText(cp.Name), "period", cp.Period))
+	var buttons []whatsapp.Button
+	for i, a := range list {
+		cp.Choices = append(cp.Choices, a.ID)
+		line := "payroll.words.remove_line_deduction"
+		if strings.EqualFold(a.Type, "bonus") {
+			line = "payroll.words.remove_line_bonus"
+		}
+		b.WriteString("\n" + c.t(line, "n", strconv.Itoa(i+1), "amount", invoicing.Naira(a.AmountKobo), "reason", whatsapp.SafeText(a.Reason)))
+		if codeThread(c) && len(list) <= 3 {
+			buttons = append(buttons, whatsapp.Button{ID: payrollPrefix + "j:" + a.ID, Title: cutRunes(fmt.Sprintf("%d. %s", i+1, invoicing.Naira(a.AmountKobo)), buttonTitleMax)})
+		}
+	}
+	if more > 0 {
+		b.WriteString("\n" + c.t("payroll.words.remove_more", "count", strconv.Itoa(more), "url", s.payrollRunURL(cp.Run)))
+	}
+	b.WriteString("\n" + c.t("payroll.words.remove_how"))
+	if err := s.saveSession(ctx, c, stateCollecting, chatData{Payroll: &cp}, waPendingTTL); err != nil {
+		return err
+	}
+	return c.say(ctx, s, b.String(), buttons...)
+}
+
+// payrollRemoveChoose reads an answer to which bonus or deduction: its
+// number ("2", "the second one") or its amount ("the 50k one"); false
+// when the message is neither, so it is read anew.
+func (s *Server) payrollRemoveChoose(ctx context.Context, c *chat, cp chatPayroll, text string) (bool, error) {
+	if m := payrollPickNumber.FindStringSubmatch(text); m != nil {
+		n := 0
+		if m[1] != "" {
+			n, _ = strconv.Atoi(m[1])
+		} else {
+			n = map[string]int{"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "last": len(cp.Choices)}[strings.ToLower(m[2])]
+		}
+		if n >= 1 && n <= len(cp.Choices) {
+			return true, s.payrollRemovePick(ctx, c, cp.Choices[n-1])
+		}
+	}
+	m := payrollPickAmount.FindStringSubmatch(text)
+	if m == nil {
+		return false, nil
+	}
+	kobo, ok := payrollAmount(m[1])
+	if !ok {
+		return false, nil
+	}
+	cl, ok, err := s.payrollClientFor(ctx, c)
+	if !ok {
+		return true, err
+	}
+	adj, err := cl.Adjustments(ctx, cp.Run)
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, cp.Run, err))
+		return true, err
+	}
+	var same []payrolla.Adjustment
+	for _, a := range adj {
+		if slices.Contains(cp.Choices, a.ID) && a.AmountKobo == kobo {
+			same = append(same, a)
+		}
+	}
+	switch len(same) {
+	case 0:
+		return false, nil
+	case 1:
+		return true, s.payrollRemovePick(ctx, c, same[0].ID)
+	}
+	// Two of that amount: asked again, by number.
+	var still []payrolla.Adjustment
+	for _, id := range cp.Choices {
+		for _, a := range adj {
+			if a.ID == id {
+				still = append(still, a)
+			}
+		}
+	}
+	return true, s.payrollRemoveWhich(ctx, c, cp, still)
+}
+
+// payrollRemovePick asks yes to remove one bonus or deduction, chosen by
+// its button or the answer to which; read from Payrolla now.
+func (s *Server) payrollRemovePick(ctx context.Context, c *chat, id string) error {
+	if !c.p.Can(PermPayrollPrepare) {
+		return c.say(ctx, s, c.t("payroll.not_allowed"))
+	}
+	cl, ok, err := s.payrollClientFor(ctx, c)
+	if !ok {
+		return err
+	}
+	r, lines, ok, err := s.payrollOpenFor(ctx, c, cl)
+	if !ok {
+		return err
+	}
+	adj, err := cl.Adjustments(ctx, r.ID)
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, r.ID, err))
+		return err
+	}
+	for _, a := range adj {
+		if a.ID != id {
+			continue
+		}
+		cp := chatPayroll{Do: "unadjust", Run: r.ID, Period: periodWords(r.PeriodStart, r.PeriodEnd), Employee: a.EmployeeID, Net: netOf(lines, a.EmployeeID)}
+		for _, l := range lines {
+			if l.EmployeeID == a.EmployeeID {
+				cp.Name = runLineName(l)
+			}
+		}
+		if cp.Name == "" {
+			cp.Name = c.t("payroll.someone")
+		}
+		cp.pick(a)
+		return s.payrollConfirm(ctx, c, cp)
+	}
+	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+		return err
+	}
+	return c.say(ctx, s, c.t("payroll.words.remove_gone"))
+}
+
+// payrollStepAsk answers "recalculate payroll" (the newest payroll open
+// for changes) and "cancel november payroll" (that month's, or the newest
+// open), asking yes first; cancelling says the people, the total and that
+// it can't be undone. An approved payroll is cancelled only in Payrolla.
+func (s *Server) payrollStepAsk(ctx context.Context, c *chat, step, month, year string) error {
+	if !c.p.Can(PermPayrollPrepare) {
+		return c.say(ctx, s, c.t("payroll.not_allowed"))
+	}
+	cl, ok, err := s.payrollClientFor(ctx, c)
+	if !ok {
+		return err
+	}
+	runs, err := cl.Runs(ctx, "", 24)
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, "", err))
+		return err
+	}
+	var r *payrolla.Run
+	if step == "compute" {
+		for i := range runs {
+			if openStatus(runs[i].Status) {
+				r = &runs[i]
+				break
+			}
+		}
+		if r == nil {
+			return c.say(ctx, s, c.t("payroll.words.no_open", "month", strings.ToLower(monthNames[time.Now().In(lagos()).Month()-1])))
+		}
+		cp := chatPayroll{Do: "compute", Run: r.ID, Period: periodWords(r.PeriodStart, r.PeriodEnd)}
+		cp.ask = c.t("payroll.words.ask_compute", "period", cp.Period)
+		return s.payrollConfirm(ctx, c, cp)
+	}
+	month = strings.ToLower(strings.TrimSpace(month))
+	if strings.HasPrefix(month, "this") {
+		month = ""
+	}
+	period, named := "", false
+	if month != "" {
+		period, named = payrollMonth(time.Now().In(lagos()), month, year)
+		if !named {
+			// A word in the month's place that is no month ("cancel
+			// decmber payroll"): nothing is picked.
+			return c.say(ctx, s, c.t("payroll.words.cancel_month", "month", whatsapp.SafeText(cutRunes(month, 30))))
+		}
+	}
+	// That month's (this year's, then any year's when no year is said), or
+	// any; the newest open one first, then the newest of any other state.
+	exact := func(x payrolla.Run) bool { return !named || strings.HasPrefix(x.PeriodStart, period) }
+	sameMonth := func(x payrolla.Run) bool {
+		return year == "" && len(x.PeriodStart) >= 7 && x.PeriodStart[4:7] == period[4:]
+	}
+	for _, fits := range []func(payrolla.Run) bool{exact, sameMonth} {
+		for _, open := range []bool{true, false} {
+			for i := range runs {
+				if r == nil && runs[i].Status != "CANCELLED" && openStatus(runs[i].Status) == open && fits(runs[i]) {
+					r = &runs[i]
+				}
+			}
+		}
+		if r != nil || !named {
+			break
+		}
+	}
+	if r == nil {
+		if named {
+			return c.say(ctx, s, c.t("payroll.words.cancel_none", "period", periodWords(period+"-01", period+"-01")))
+		}
+		return c.say(ctx, s, c.t("payroll.words.cancel_none_any"))
+	}
+	switch r.Status {
+	case "DRAFT", "COMPUTED":
+	case "APPROVED", "LOCKED", "DISBURSING", "COMPLETED", "PARTIALLY_COMPLETED":
+		return c.say(ctx, s, c.t("payroll.words.cancel_approved"))
+	default:
+		return c.say(ctx, s, c.t("payroll.refused.invalid_state", "state", runStateWords(c.lang.Tag, r.Status)))
+	}
+	cp := chatPayroll{Do: "cancel", Run: r.ID, Period: periodWords(r.PeriodStart, r.PeriodEnd)}
+	cp.ask = c.t("payroll.words.ask_cancel", "period", cp.Period, "people", peopleWords(c.lang.Tag, r.EmployeeCount), "amount", invoicing.Naira(r.TotalNetKobo))
+	return s.payrollConfirm(ctx, c, cp)
+}
+
+// payrollStepDo recalculates or cancels a payroll said yes to, as the
+// payroll's page does (the same route for the Idempotency-Key), and says
+// what it is now.
+func (s *Server) payrollStepDo(ctx context.Context, c *chat, cp chatPayroll) error {
+	cl, conn, wr, err := s.runWrite(ctx, c.p, "run-"+cp.Do+":"+cp.Run, "chat:"+cp.Key)
+	if err != nil {
+		if errors.Is(err, errPayrollaNotConnected) {
+			_, err = s.sayRefused(ctx, c, s.payrollaSays(ctx, c.p, conn, err))
+		}
+		return err
+	}
+	var got payrolla.Run
+	if cp.Do == "cancel" {
+		got, err = cl.Cancel(ctx, cp.Run, wr)
+	} else {
+		got, err = cl.Compute(ctx, cp.Run, wr)
+	}
+	if err != nil {
+		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, conn, cl, cp.Run, err))
+		return err
+	}
+	s.payrollChatAudit(ctx, c, "payroll.run_"+cp.Do, cp.Run, map[string]any{"via": c.ch.Name()})
+	s.payrollRunMoved(ctx, c.tenant.ID, ownMove(cp.Run, got.Status, cp.Do == "compute", wr))
+	switch {
+	case cp.Do == "cancel":
+		return c.say(ctx, s, c.t("payroll.words.done_cancel", "period", cp.Period))
+	case got.Status == "DRAFT":
+		// Payrolla's answer to a recalculation carries no reason.
+		return c.say(ctx, s, c.t("payroll.refused.not_worked_out"))
+	}
+	return c.say(ctx, s, c.t("payroll.words.done_compute", "period", cp.Period, "people", peopleWords(c.lang.Tag, got.EmployeeCount), "amount", invoicing.Naira(got.TotalNetKobo)))
+}
+
 // --- yes ---
 
 // payrollChangeDo makes a change said and confirmed, through P4b-2's and
@@ -708,11 +1117,17 @@ func (s *Server) payrollChangeDo(ctx context.Context, c *chat, cp chatPayroll) e
 	switch cp.Do {
 	case "pay", "department", "end":
 		return s.payrollStaffDo(ctx, c, cp, name)
+	case "compute", "cancel":
+		return s.payrollStepDo(ctx, c, cp)
 	}
 	route := map[string]string{"bonus": "run-adjust:", "deduction": "run-adjust:", "leave_out": "run-exclude:",
-		"put_back": "run-exclusions-remove:"}[cp.Do] + cp.Run
-	if cp.Do == "put_back" {
+		"put_back": "run-exclusions-remove:", "unadjust": "run-adjustments-remove:"}[cp.Do] + cp.Run
+	switch cp.Do {
+	case "put_back":
 		route += ":" + cp.Exclusion
+	case "unadjust":
+		// As the payroll's page removes one (payrollRunRemove).
+		route += ":" + cp.Adjustment
 	}
 	cl, conn, wr, err := s.runWrite(ctx, c.p, route, "chat:"+cp.Key)
 	if err != nil {
@@ -734,12 +1149,16 @@ func (s *Server) payrollChangeDo(ctx context.Context, c *chat, cp chatPayroll) e
 	case "put_back":
 		ch, err = cl.PutBack(ctx, cp.Run, cp.Exclusion, wr)
 		action = "payroll.run_put_back"
+	case "unadjust":
+		ch, err = cl.RemoveAdjustment(ctx, cp.Run, cp.Adjustment, wr)
+		action, detail["type"] = "payroll.run_unadjust", cp.Type
 	}
 	if err != nil {
 		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, conn, cl, cp.Run, err))
 		return err
 	}
 	s.payrollChatAudit(ctx, c, action, cp.Run, detail)
+	s.payrollRunMoved(ctx, c.tenant.ID, ownMove(cp.Run, ch.Run.Status, true, wr))
 	if ch.ComputeError != nil {
 		return c.say(ctx, s, c.t("payroll.refused.compute_error", "reason", strings.TrimRight(strings.TrimSpace(ch.ComputeError.Message), ".")))
 	}
@@ -761,6 +1180,8 @@ func (s *Server) payrollChangeDo(ctx context.Context, c *chat, cp chatPayroll) e
 		return c.say(ctx, s, c.t("payroll.words.done"))
 	case cp.Do == "put_back":
 		return c.say(ctx, s, c.t("payroll.words.done_put_back", "name", name, "period", cp.Period, "net", invoicing.Naira(net)))
+	case cp.Do == "unadjust":
+		return c.say(ctx, s, c.t("payroll.words.done_remove", "name", name, "net", invoicing.Naira(net), "before", invoicing.Naira(cp.Net)))
 	}
 	return c.say(ctx, s, c.t("payroll.words.done_adjust", "name", name, "net", invoicing.Naira(net), "before", invoicing.Naira(cp.Net)))
 }
@@ -939,18 +1360,7 @@ func (s *Server) payrollChangesChat(ctx context.Context, c *chat) error {
 		titles = approveTitles(shown, func(name string) string { return c.t("payroll.button.approve_who", "name", name) })
 	}
 	for _, x := range list {
-		var who string
-		switch {
-		case x.RequestedVia == "EMPLOYEE":
-			who = c.t("payroll.change.asked_employee")
-		case asked[x.ID].Name != "":
-			who = c.t("payroll.change.asked_taskiem", "who", whatsapp.SafeText(asked[x.ID].Name))
-		case x.RequestedVia == "CONNECT":
-			who = c.t("payroll.change.asked_taskiem_someone")
-		default:
-			who = c.t("payroll.change.asked_payrolla")
-		}
-		b.WriteString("\n" + c.t("payroll.change.line", "name", whatsapp.SafeText(names[x.EmployeeID]), "account", changeLine(x), "asked", who))
+		b.WriteString("\n" + c.t("payroll.change.line", "name", whatsapp.SafeText(names[x.EmployeeID]), "account", changeLine(x), "asked", changeAskedWords(c.lang.Tag, x, asked)))
 		if approve && len(buttons) < len(titles) {
 			buttons = append(buttons, whatsapp.Button{ID: payrollPrefix + "b:" + x.ID, Title: titles[len(buttons)]})
 		}
@@ -960,7 +1370,25 @@ func (s *Server) payrollChangesChat(ctx context.Context, c *chat) error {
 		b.WriteString("\n\n" + c.t("payroll.change.how", "name", whatsapp.SafeText(strings.ToLower(first))))
 	}
 	b.WriteString("\n" + c.t("payroll.change.open", "url", s.payrollURL("/payroll/account-changes")))
-	return c.say(ctx, s, b.String(), buttons...)
+	if n := c.ch.Name(); n != "telegram" && n != "slack" {
+		return c.say(ctx, s, b.String(), buttons...)
+	}
+	// Telegram and Slack: kept where it went, to be changed in place as
+	// each change is decided (payroll_bank_cards_live.go).
+	text := b.String()
+	if c.note != "" {
+		text, c.note = c.note+"\n\n"+text, ""
+	}
+	id, err := c.ch.Send(ctx, c.addr, whatsapp.Message{Text: c.ch.Prefix(c.tenant.Name) + text, Buttons: buttons})
+	if err != nil {
+		return err
+	}
+	shown := make([]bankShown, len(list))
+	for i, x := range list {
+		shown[i] = bankShown{Change: x.ID, Employee: x.EmployeeID}
+	}
+	s.keepBankCards(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), c.addr, id, shown)
+	return nil
 }
 
 // changeFor finds the waiting change a name means (the only one, when no
@@ -1007,6 +1435,13 @@ func (s *Server) payrollChangeAskCode(ctx context.Context, c *chat, said, id str
 	if !codeThread(c) {
 		return c.say(ctx, s, c.t("payroll.change.open_page", "url", s.payrollURL("/payroll/account-changes")))
 	}
+	// A button of a change decided elsewhere already: said so, from what
+	// was heard, before Payrolla is asked for anything.
+	if id != "" {
+		if stale, err := s.bankStale(ctx, c, id); stale || err != nil {
+			return err
+		}
+	}
 	cl, conn, ok, err := s.payrollConnFor(ctx, c)
 	if !ok {
 		return err
@@ -1025,7 +1460,7 @@ func (s *Server) payrollChangeAskCode(ctx context.Context, c *chat, said, id str
 			}
 		}
 		if ch == nil {
-			return c.say(ctx, s, c.t("payroll.change.decided"))
+			return c.say(ctx, s, c.t("payroll.change.stale.gone"))
 		}
 	} else if ch, name, err = s.changeFor(ctx, c, cl, conn, said); ch == nil {
 		return err
@@ -1080,6 +1515,7 @@ func (s *Server) payrollChangeCodeTyped(ctx context.Context, c *chat, w *payroll
 	asked, _ := s.askedBy(ctx, c.tenant.ID, []string{w.Run})
 	own := asked[w.Run].UserID == c.p.UserID
 	s.teamChatAudit(ctx, c, "payroll.bank_change_approve", bankChangeTarget(w.Run), map[string]any{"confirmed_with_code": true, "own_request": own})
+	s.payrollBankDecided(ctx, c.tenant.ID, s.ownBankMove(ctx, c.p, nil, w.Run, bankApproved, w.Period, ""))
 	if own {
 		return c.say(ctx, s, c.t("payroll.change.approved_own", "name", whatsapp.SafeText(w.Period)))
 	}
@@ -1144,6 +1580,7 @@ func (s *Server) payrollChangeReject(ctx context.Context, c *chat, said, note st
 		return err
 	}
 	s.teamChatAudit(ctx, c, "payroll.bank_change_reject", bankChangeTarget(ch.ID), nil)
+	s.payrollBankDecided(ctx, c.tenant.ID, s.ownBankMove(ctx, c.p, nil, ch.ID, bankRejected, name, ""))
 	return c.say(ctx, s, c.t("payroll.change.rejected", "name", whatsapp.SafeText(name)))
 }
 

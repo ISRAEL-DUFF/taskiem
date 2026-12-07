@@ -43,6 +43,8 @@ import 'labels_page.dart' show LabelsPage;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
+import 'money_in_settings.dart' show MoneyInSettingsPage;
+import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, moneyReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
 import 'stock_page.dart' show feeInput;
@@ -562,6 +564,21 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               ),
             );
           }(),
+        // Money in by kind (docs/spec/money-in-not-for-an-invoice.md §8.3):
+        // Income, then what the period's money in was; each opens
+        // Transactions narrowed to it, Not explained yet To match.
+        if (s != null && _int(s['in_settled_kobo']) > 0 && s['in_by_kind'] is Map)
+          MoneyInByKind(
+            summary: s,
+            onOpen: (to) {
+              if (to.toMatch) {
+                _push(context, InvoiceMatchPage(auth: widget.auth));
+                return;
+              }
+              final x = txPeriodFrom(_choice, p);
+              openTransactions(context, widget.auth, period: x.period, custom: x.custom, direction: 'in', matched: to.matched, reason: to.reason, sales: to.sales, q: to.q, now: widget.now);
+            },
+          ),
         // Recent, as a bank app's home: the period's last few, All
         // transactions for the rest (the same period).
         if (s != null && (_recent ?? const []).isNotEmpty)
@@ -652,13 +669,25 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             ],
           ),
         // Money's settings: the labels spending is grouped by, renamed and
-        // merged by those who manage money (what a business buys §5.4).
-        if (widget.auth.can('invoice.manage'))
+        // merged by those who manage money (what a business buys §5.4);
+        // money that is not for an invoice, what Taskiem recognises on its
+        // own (money-in-not-for-an-invoice.md §8.4), seen by all who read
+        // invoices.
+        if (widget.auth.can('invoice.manage') || widget.auth.can('invoice.read'))
           TkSection(
             title: 'Settings',
             inset: 56,
             children: [
-              TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              if (widget.auth.can('invoice.manage'))
+                TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              if (widget.auth.can('invoice.read'))
+                TkListRow(
+                  title: 'Money that is not for an invoice',
+                  sub: 'Your own money, our accounts, payers’ rules',
+                  icon: 'b-check-ring',
+                  square: look.teal,
+                  onTap: () => _push(context, MoneyInSettingsPage(auth: widget.auth)),
+                ),
             ],
           ),
         if (riders.isNotEmpty)
@@ -1286,37 +1315,69 @@ class _CloseLeakState extends State<_CloseLeak> {
   bool _busy = false;
   String? _error;
 
+  /// Not a leak, on a leak about money in, asks what the money was
+  /// (docs/spec/money-in-not-for-an-invoice.md §5.3); I don't know yet
+  /// leaves it in To match.
+  final _what = ExplainDraft()..reason = 'unknown';
+  Reasons? _reasons;
+  bool _asked = false;
+
+  bool get _moneyIn => widget.leak['kind'] == 'unmatched' && _str(widget.leak['entry_id']).isNotEmpty;
+  bool get _asksWhat => _how == 'not_a_leak' && _moneyIn;
+
   @override
   void initState() {
     super.initState();
     _recovered.addListener(() => setState(() {}));
     _note.addListener(() => setState(() {}));
+    _what.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _recovered.dispose();
     _note.dispose();
+    _what.dispose();
     super.dispose();
   }
 
+  void _choose(String v) {
+    setState(() => _how = v);
+    if (v == 'not_a_leak' && _moneyIn && !_asked) {
+      _asked = true;
+      loadReasons(widget.auth).then((r) {
+        if (mounted && r != null) setState(() => _reasons = r);
+      });
+    }
+  }
+
   Future<void> _close() async {
-    final problem = closeProblem(_how, _recovered.text, _note.text);
+    final problem = closeProblem(_how, _recovered.text, _note.text) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
     setState(() => _tried = true);
     if (problem != null) return;
     final kobo = _how == 'recovered' ? nairaKobo(_recovered.text) ?? 0 : null;
+    final says = _asksWhat && _what.says;
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.transport.send(
+      final r = await widget.auth.transport.send(
         'POST',
         '/v1/money/leaks/${Uri.encodeComponent(_str(widget.leak['id']))}/close',
-        body: {'status': _how, 'recovered_kobo': ?kobo, if (_note.text.trim().isNotEmpty) 'note': _note.text.trim()},
+        body: {
+          'status': _how,
+          'recovered_kobo': ?kobo,
+          if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+          if (says) 'explain': _what.body(withAmount: false),
+        },
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      widget.onDone(_how == 'recovered' ? '${widget.kind} closed: recovered ${naira(kobo!)}.' : '${widget.kind} closed as ${leakStatus(_how).label.toLowerCase()}.');
+      widget.onDone(
+        _how == 'recovered'
+            ? '${widget.kind} closed: recovered ${naira(kobo!)}.'
+            : '${widget.kind} closed as ${leakStatus(_how).label.toLowerCase()}.${says && r is Map && r['explanation'] is Map ? ' ${explainedLine(r['explanation'])}' : ''}',
+      );
     } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+      if (mounted) setState(() => (_error = explainRefusal(e), _busy = false));
     }
   }
 
@@ -1325,7 +1386,7 @@ class _CloseLeakState extends State<_CloseLeak> {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final l = widget.leak;
-    final problem = closeProblem(_how, _recovered.text, _note.text);
+    final problem = closeProblem(_how, _recovered.text, _note.text) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
     final squares = {'recovered': ('b-check', look.lime), 'written_off': ('b-x', look.blue), 'not_a_leak': ('b-query', look.teal)};
     return TkFormSheet(
       title: 'How it was closed',
@@ -1346,18 +1407,24 @@ class _CloseLeakState extends State<_CloseLeak> {
                   square: squares[v]?.$2 ?? look.lime,
                   semanticsLabel: '$label. $help',
                   trailing: _how == v ? TkIcon('b-check', size: 20, stroke: 2.4, color: look.limeInk) : null,
-                  onTap: () => setState(() => _how = v),
+                  onTap: () => _choose(v),
                 ),
               ),
           ],
         ),
-        if (_how == 'recovered')
-          TkKitField(
-            label: 'Amount recovered (₦)',
-            hint: 'The leak is ${naira(_int(l['amount_kobo']))}.',
-            child: TkTextBox(controller: _recovered, money: true),
-          ),
-        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500)),
+        if (_asksWhat) ExplainFields(draft: _what, withAmount: false, withNote: false, unknown: true, reasons: _reasons?.reasons ?? moneyReasons, words: _reasons?.words ?? const []),
+        // In a group, so the boxes show on the sheet's ground.
+        TkFormGroup(
+          children: [
+            if (_how == 'recovered')
+              TkKitField(
+                label: 'Amount recovered (₦)',
+                hint: 'The leak is ${naira(_int(l['amount_kobo']))}.',
+                child: TkTextBox(controller: _recovered, money: true),
+              ),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500)),
+          ],
+        ),
         if (_tried && problem != null) _problemText(t, problem),
         if (_error != null) TkErrorBox(_error!),
       ],

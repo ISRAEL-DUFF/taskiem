@@ -8,6 +8,9 @@ import { periodWords } from "../lib/money";
 import {
   DIRECTIONS,
   MATCHED,
+  REASON_FILTERS,
+  SALES,
+  SALES_WORDS,
   STATUSES,
   TX_PERIODS,
   byDay,
@@ -43,6 +46,8 @@ import {
   type TxPeriod,
 } from "../lib/transactions";
 import { MoneyTabs } from "./Money";
+import { ExplainSheet, WhatItWas } from "./MoneyIn";
+import { explainAccess, explainedLine } from "../lib/moneyIn";
 import { apiHref, pageLink, youMoneyOn } from "../lib/youMoney";
 
 /** The periods one press away; the rest are under "Other". */
@@ -193,7 +198,7 @@ export function MoneyTransactions() {
         </label>
         <label>
           <span className="sr-only">Matched</span>
-          <select aria-label="Matched" value={f.matched} onChange={(e) => set({ matched: e.target.value as TxFilter["matched"] })}>
+          <select aria-label="Matched" value={f.matched} onChange={(e) => set({ matched: e.target.value as TxFilter["matched"], reason: "" })}>
             {MATCHED.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
@@ -201,8 +206,35 @@ export function MoneyTransactions() {
             ))}
           </select>
         </label>
+        {f.matched === "explained" && (
+          <label>
+            <span className="sr-only">Reason</span>
+            <select aria-label="Reason" value={f.reason ?? ""} onChange={(e) => set({ reason: e.target.value })}>
+              {REASON_FILTERS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          <span className="sr-only">Sales</span>
+          <select aria-label="Sales" value={f.sales ?? ""} onChange={(e) => set(e.target.value === "all" ? { sales: "all", direction: "in" } : { sales: undefined })}>
+            {SALES.map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
         </>)}
       </div>
+      {!you && f.sales && (
+        <p className="hint" data-testid="tx-sales-words">
+          {SALES_WORDS}
+        </p>
+      )}
       {problem && (
         <div className="error" role="alert">
           {problem}
@@ -285,6 +317,8 @@ export function MoneyTransaction() {
   const { can } = useAuth();
   const you = youMoneyOn();
   const [reveal, setReveal] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const [said, setSaid] = useState("");
   const one = useLoad(() => get<MovementAnswer>(txEntryPath(id, reveal)), [id, reveal]);
   const a = one.data;
   const m = a?.entry;
@@ -320,12 +354,31 @@ export function MoneyTransaction() {
               </div>
             </dl>
           </section>
-          {m.to_match && can("invoice.manage") && (
-            <p>
+          <div role="status" data-testid="tx-status">
+            {said && <div className="notice">{said}</div>}
+          </div>
+          {m.to_match && explainAccess(can).act && (
+            <p className="toolbar">
               <Link className="button primary" to="/invoices/match">
                 Match it to an invoice
               </Link>
+              {m.direction === "in" && (
+                <button type="button" onClick={() => setExplaining(true)}>
+                  Not for an invoice…
+                </button>
+              )}
             </p>
+          )}
+          {explaining && (
+            <ExplainSheet
+              payment={{ entry_id: m.id, amount_kobo: m.amount_kobo ?? null, left_kobo: m.left_kobo, currency: m.currency, received_at: m.when, kind: m.kind, hasPayer: !!(a?.payer || a?.payer_account) }}
+              onClose={() => setExplaining(false)}
+              onDone={(x) => {
+                setExplaining(false);
+                setSaid(explainedLine(x).replace(" Undo it on the transaction's page.", " Undo it under What it was."));
+                one.reload();
+              }}
+            />
           )}
           <section className="card" aria-labelledby="tx-details-h" data-testid="tx-details">
             <h2 id="tx-details-h">Details</h2>
@@ -397,7 +450,18 @@ export function MoneyTransaction() {
               </dd>
             </dl>
           </section>
-          {!you && <section className="card" aria-labelledby="tx-counts-h" data-testid="tx-counts">
+          <div className={(a?.explanations ?? []).length > 0 && m.counts.length > 0 ? "tx-pair" : undefined}>
+          {!you && (
+            <WhatItWas
+              list={a?.explanations}
+              manage={explainAccess(can).act}
+              onChange={(line) => {
+                setSaid(line);
+                one.reload();
+              }}
+            />
+          )}
+          {!you && (m.counts.length > 0 || !(a?.explanations ?? []).some((x) => !x.undone_at)) && <section className="card" aria-labelledby="tx-counts-h" data-testid="tx-counts">
             <h2 id="tx-counts-h">What it paid for</h2>
             {m.counts.length === 0 ? (
               <p className="hint">{m.direction === "in" ? "Not matched to an invoice or order yet." : "Nothing: money out is not matched."}</p>
@@ -414,6 +478,7 @@ export function MoneyTransaction() {
               </Items>
             )}
           </section>}
+          </div>
           {m.history.length > 1 && (
             <section className="card" aria-labelledby="tx-history-h" data-testid="tx-history">
               <h2 id="tx-history-h">What happened</h2>

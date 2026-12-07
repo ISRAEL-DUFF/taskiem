@@ -450,6 +450,37 @@ void main() {
     await drain(t);
   });
 
+  // Bought and on its way: done, a green tick and Successful (never a
+  // clock); a prepaid meter still waiting for its token keeps its words.
+  for (final (what, made, words) in [
+    ('airtime', airtime('b10', status: 'sending'), 'Bought'),
+    ('a prepaid meter, its token to come', light('b10', status: 'sending'), 'Sent to Ikeja Electric'),
+  ]) {
+    testWidgets('sent: $what', (t) async {
+      phone(t);
+      final api = _Api();
+      final prepared = {...made, 'status': 'prepared'};
+      var now = prepared;
+      api.routes['POST /v1/payments/b10/confirm'] = (r) {
+        if ((jsonDecode(r.body) as Map<String, dynamic>)['pin'] != '4829') {
+          return _json({'error': 'confirm with your PIN', 'code': '', 'step_up': 'required', 'methods': ['pin'], 'pin_limit_kobo': 10000000}, 403);
+        }
+        now = made;
+        return _json({'payment': made}, 202);
+      };
+      api.routes['GET /v1/payments/b10'] = (_) => {'payment': now};
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPay<Object>(c, (_) => PaymentSheet(auth: api.auth(), payment: Payment.fromJson(prepared))))));
+      await settle(t);
+      await press(t, find.textContaining('Pay ₦'));
+      await typePin(t, '4829');
+      await settle(t);
+      expect(api.sent('POST', '/v1/payments/b10/confirm').last, {'pin': '4829'});
+      expect(find.text(words), findsWidgets);
+      expect(find.text('Successful'), words == 'Bought' ? findsOneWidget : findsNothing);
+      await drain(t);
+    });
+  }
+
   testWidgets('no_provider: bills aren’t set up for this business yet', (t) async {
     phone(t);
     final api = _Api();

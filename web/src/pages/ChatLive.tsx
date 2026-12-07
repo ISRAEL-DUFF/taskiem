@@ -72,6 +72,12 @@ function timing() {
 
 export type LiveEvent =
   | { type: "taskiem"; messages: TaskiemMessage[] }
+  /** A payroll changed (decided anywhere, worked out again, paid): its
+   * open cards read it again. No figures. */
+  | { type: "payroll_run"; run_id: string }
+  /** A held salary account change was decided (anywhere): an open
+   * Account changes list reads it again. No account. */
+  | { type: "payroll_bank_change"; change_id: string }
   | { type: "message"; message: LinkMessage }
   | { type: "gone"; id: string; link: string }
   | {
@@ -158,8 +164,9 @@ export function ChatLiveProvider({ children }: { children: ReactNode }) {
 
   // A business with no linked business has nothing to hear.
   // (Except on the Chat page itself: the person's own conversation with
-  // Taskiem is there, on every channel, and follows the stream too.)
-  const worthOpening = (convs?.length ?? 0) > 0 || where === "/chat";
+  // Taskiem is there, on every channel, and follows the stream too; and
+  // on Account changes, whose list follows decisions made elsewhere.)
+  const worthOpening = (convs?.length ?? 0) > 0 || where === "/chat" || where === "/payroll/account-changes";
   useEffect(() => {
     if (!signedIn || !worthOpening || typeof EventSource === "undefined")
       return;
@@ -251,6 +258,20 @@ export function ChatLiveProvider({ children }: { children: ReactNode }) {
         ).messages;
         emit({ type: "taskiem", messages });
         taskiemHeard(messages);
+      });
+      es.addEventListener("payroll_run", (ev) => {
+        hear();
+        const { run_id } = JSON.parse((ev as MessageEvent<string>).data) as {
+          run_id: string;
+        };
+        emit({ type: "payroll_run", run_id });
+      });
+      es.addEventListener("payroll_bank_change", (ev) => {
+        hear();
+        const { change_id } = JSON.parse((ev as MessageEvent<string>).data) as {
+          change_id: string;
+        };
+        emit({ type: "payroll_bank_change", change_id });
       });
       es.addEventListener("typing", (ev) => {
         hear();

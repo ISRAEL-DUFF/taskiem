@@ -58,6 +58,13 @@ squares or cards. Red is only for danger (a leak, a failure, Delete).
 - `TkCallout`: a quiet `soft` note (red stays red).
 - `TkChips`, `TkChipRow`: pills apart, the chosen one `chipOn`.
 - `TkSearchBox`: a 44 px `soft` pill.
+- Fields (7 December 2026, the founder): every field is drawn as the Chats
+  search box: a `soft` fill, no outline, and nothing on focus but the caret
+  (no ring, no deeper fill, no border); the hint muted. Each keeps its own
+  height, corners and size; an error is red words under it, never a red
+  outline. A box chosen, not typed (a bank, a date), has the same fill. One
+  helper draws them all (`tkFieldBox`, `tkFieldHint` in `kit/kit.dart`);
+  `test/calm_test.dart` fails on a ring or focus colour on a field.
 - `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
 - The bottom bar: the open tab's icon on a `chipOn` pill.
 
@@ -1067,9 +1074,17 @@ sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
    the fingerprint key on the pad, Use passkey instead, Forgot PIN?. With
    this phone's fingerprint on, Pay brings the phone's own prompt instead.
    `PayConfirm.pinPad` makes every place a payment is confirmed ask so.
-5. **Sent:** the mark (a tick once paid, a clock while it goes), "Transfer
-   sent", the amount, to whom, the narration, the details; Share receipt,
-   Put it in the chat, Done. A payment opened later reads the same.
+5. **Sent:** once the bank has it (on its way, or paid) the success look
+   (7 December 2026, the founder: a clock read as if it had not gone
+   through): the green tick on its round, "Transfer successful", the
+   amount, to whom, the narration, the details with Status "Successful";
+   Share receipt once paid, Put it in the chat, Done. If the bank fails it
+   later, the transactions and the notification say so. Sent for the
+   owner's OK keeps its clock and "Sent for the owner's OK"; refused or
+   failed its cross. A purchase on its way is "Bought" with the tick,
+   except a prepaid meter's, which keeps "Sent to" its company and the
+   clock until its token comes. A payment opened later shows its status as
+   it is.
 
 **Withdraw** (`chat/withdraw.dart`): the Wallet card's round button (in
 Statement's place; Statement is the page's row). The saved account at the

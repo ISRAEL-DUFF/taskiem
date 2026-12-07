@@ -348,8 +348,9 @@ type RunEvent struct {
 	// approved.
 	Note, By string
 	// Action, Via and ByName are approval.recorded's: approved, rejected
-	// or locked; in Payrolla or in a connected app; and who.
-	Action, Via string
+	// or locked; in Payrolla or in a connected app (AppName, when
+	// Payrolla names it); and who.
+	Action, Via, AppName string
 	// Subject is approval.recorded's subject (run or bank_change).
 	Subject string
 }
@@ -371,6 +372,7 @@ func ReadRunEvent(body []byte) (RunEvent, bool) {
 		SubjectID    string `json:"subject_id"`
 		Action       string `json:"action"`
 		Via          string `json:"via"`
+		AppName      string `json:"app_name"`
 		By           struct {
 			Name string `json:"name"`
 		} `json:"by"`
@@ -387,7 +389,7 @@ func ReadRunEvent(body []byte) (RunEvent, bool) {
 		if d.Subject != "run" {
 			return RunEvent{}, false
 		}
-		out.Subject, out.Action, out.Via, out.By = d.Subject, d.Action, d.Via, d.By.Name
+		out.Subject, out.Action, out.Via, out.AppName, out.By = d.Subject, d.Action, d.Via, d.AppName, d.By.Name
 		if out.Run.ID == "" {
 			out.Run.ID = d.SubjectID
 		}

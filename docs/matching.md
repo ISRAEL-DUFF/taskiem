@@ -152,7 +152,13 @@ Every match, and every undoing of one, is copied to a [kept table](data-tables.m
 | `undoes` | For an undoing, the match it undoes |
 | `matched_at` | When |
 
+What money in was said to be when it was not for an invoice ([the spec](spec/money-in-not-for-an-invoice.md)) is a row too, its target `reason:<reason>` (`owner_money`, `loan`, `own_transfer`, `sale`, `not_ours`, `other`; Other's words and the note in `reasons`), its undoing a row naming it, and money to send back, sent back, a row of its own (`sent_back:<the payout's entry>`, or `sent_back:by hand`).
+
 An invoice's paid amount is the sum of its matches that are not undone; an order is paid by one match that is not undone (or by its own payment check, when the money log does not have the payment).
+
+## Money that is not for an invoice
+
+Money in that was not for an invoice, an order or a sale can be said to be the owner's money, a loan, from our own account, a sale with no invoice, not ours (to send back), or Other in the business's own words, for all that is left of it or a part, by anyone who may match money (`POST /v1/money/entries/{id}/explain`). It counts like a match: it leaves To match, closes its suggestions, is never a leak, and can be undone (the money comes back as it was). A split may end with **the rest is not for an invoice** (`rest` on match and confirm), under the same lock: matches and explanations never add up to more than the payment. Money that went back undoes explanations with matches. To match says of each payment whether it **could be owed** and why, and lists money **to send back** until it is sent back. See [the spec](spec/money-in-not-for-an-invoice.md#as-built-phase-1).
 
 ## Not yet
 

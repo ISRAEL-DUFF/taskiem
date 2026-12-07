@@ -190,7 +190,11 @@ func TestEveryIDTheAPIUsesExists(t *testing.T) {
 		"wa.shop.ask_name", "wa.shop.ask_tagline", "wa.shop.ask_area", "wa.shop.ask_hours", "wa.shop.ask_photo", "wa.shop.kind.enquiry", "wa.shop.kind.callback",
 		"wa.shop.status.received", "wa.shop.status.awaiting_payment", "wa.shop.status.paid", "wa.shop.status.accepted", "wa.shop.status.price_changed",
 		"wa.shop.status.declined", "wa.shop.status.refund_due", "wa.shop.status.refunded", "wa.shop.status.expired", "wa.shop.status.cancelled",
-		"wa.shop.status.completed", "wa.shop.status.no_show"} {
+		"wa.shop.status.completed", "wa.shop.status.no_show",
+		"payroll.change.done.approved", "payroll.change.done.approved_by", "payroll.change.done.approved_by_in", "payroll.change.done.rejected",
+		"payroll.change.done.rejected_by", "payroll.change.done.rejected_by_in", "payroll.change.stale.approved", "payroll.change.stale.approved_by",
+		"payroll.change.stale.approved_by_in", "payroll.change.stale.rejected", "payroll.change.stale.rejected_by", "payroll.change.stale.rejected_by_in",
+		"payroll.change.done.replaced", "payroll.change.stale.replaced"} {
 		if !c.Has(id) {
 			t.Errorf("%s is not in en.json", id)
 		}
@@ -480,6 +484,39 @@ func TestElectricityTokenIsATokenInEveryLanguage(t *testing.T) {
 		if !strings.Contains(e.Text, "Token") || !strings.Contains(e.Text, "{token}") || !strings.Contains(e.Text, "{units}") ||
 			strings.Contains(strings.ToLower(e.Text), "mita") || strings.Contains(strings.ToLower(e.Text), "mítà") {
 			t.Errorf("%s says the token as %q", tag, e.Text)
+		}
+	}
+}
+
+// What money in was, in words (docs/spec/money-in-not-for-an-invoice.md
+// §3.5): after lead words or without them, the longest words winning,
+// what follows as typed.
+func TestMatchMoneyIn(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		tags []lang.Tag
+		want lang.MoneyInAnswer
+		rest string
+	}{
+		{"that was my money", []lang.Tag{lang.EN}, lang.MoneyOwner, ""},
+		{"Loan from Ade", []lang.Tag{lang.EN}, lang.MoneyLoan, "from Ade"},
+		{"it's a sale with no invoice", []lang.Tag{lang.EN}, lang.MoneySale, ""},
+		{"not for an invoice", []lang.Tag{lang.EN}, lang.MoneyNotForInvoice, ""},
+		{"sent by mistake, send it back", []lang.Tag{lang.EN}, lang.MoneyNotOurs, "send it back"},
+		{"transfer from my account at GTBank", []lang.Tag{lang.EN}, lang.MoneyOwnTransfer, "at GTBank"},
+		{"na my money", []lang.Tag{lang.PCM, lang.EN}, lang.MoneyOwner, ""},
+		{"ó jẹ́ owó mi", []lang.Tag{lang.YO, lang.EN}, lang.MoneyOwner, ""},
+		{"bashi", []lang.Tag{lang.HA, lang.EN}, lang.MoneyLoan, ""},
+		{"njehie", []lang.Tag{lang.IG, lang.EN}, lang.MoneyNotOurs, ""},
+	} {
+		got, rest, ok := lang.MatchMoneyIn(tc.text, tc.tags)
+		if !ok || got != tc.want || rest != tc.rest {
+			t.Errorf("%q: %q %q %v", tc.text, got, rest, ok)
+		}
+	}
+	for _, text := range []string{"thanks", "till", "was it", "my"} {
+		if got, _, ok := lang.MatchMoneyIn(text, []lang.Tag{lang.EN}); ok {
+			t.Errorf("%q read as %q", text, got)
 		}
 	}
 }

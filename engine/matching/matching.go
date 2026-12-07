@@ -142,6 +142,13 @@ type entry struct {
 	Description string
 	// Currency is the money's (NGN unless the rail said otherwise).
 	Currency string
+	// Kind is the entry's (payment, account_credit, statement…).
+	Kind string
+	// AccountKey and NameKey are the payer's pseudonyms (recognise.go).
+	AccountKey, NameKey string
+	// nameClash: the payer's name is an open invoice's or order's
+	// customer's (suggest sets it).
+	nameClash bool
 }
 
 // HeldCurrency is why money in another currency waits for a person:
@@ -155,7 +162,7 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 	var list []entry
 	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT e.id, COALESCE(e.occurred_at, e.recorded_at), e.amount_kobo, e.fee_kobo, e.net, e.channel, e.reference,
-				COALESCE(e.account_number, ''), e.payer, taskiem_money_entry_reversed(e.id), e.source, COALESCE(e.description, ''), e.currency
+				COALESCE(e.account_number, ''), e.payer, taskiem_money_entry_reversed(e.id), e.source, COALESCE(e.description, ''), e.currency, e.kind
 			FROM money_entries e WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled'
 			  AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'statement', 'cash')
 			  AND NOT EXISTS (SELECT 1 FROM money_match_state s WHERE s.entry_id = e.id)
@@ -170,7 +177,7 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 		rs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (raw, error) {
 			var x raw
 			var m moneylog.Entry
-			err := r.Scan(&x.e.ID, &x.e.When, &m.AmountKobo, &m.FeeKobo, &m.Net, &x.e.Channel, &x.e.Reference, &x.e.AccountNumber, &x.payer, &x.e.Reversed, &x.e.Source, &x.e.Description, &x.e.Currency)
+			err := r.Scan(&x.e.ID, &x.e.When, &m.AmountKobo, &m.FeeKobo, &m.Net, &x.e.Channel, &x.e.Reference, &x.e.AccountNumber, &x.payer, &x.e.Reversed, &x.e.Source, &x.e.Description, &x.e.Currency, &x.e.Kind)
 			x.e.AmountKobo = moneylog.CountableKobo(m) - x.e.Reversed
 			return x, err
 		})
@@ -186,6 +193,14 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 				if p, ok := v.(map[string]any); ok {
 					x.e.Payer, _ = p["name"].(string)
 					x.e.PayerAccount, _ = p["account"].(string)
+				}
+				// The payer's pseudonyms, kept: rules, our own accounts
+				// and words said before for the payer find them.
+				if x.e.AccountKey, x.e.NameKey, err = m.keysOf(ctx, tx, tenant, x.e.Payer, x.e.PayerAccount); err != nil {
+					return err
+				}
+				if err := keepKeys(ctx, tx, tenant, x.e.ID, x.e.AccountKey, x.e.NameKey); err != nil {
+					return err
 				}
 			}
 			list = append(list, x.e)
@@ -232,7 +247,15 @@ func (m *Matcher) consider(ctx context.Context, tenant uuid.UUID, e entry) error
 			return err
 		}
 	}
-	return m.suggest(ctx, tenant, e)
+	if err := m.suggest(ctx, tenant, &e); err != nil {
+		return err
+	}
+	// Then recognised on its own, when certain and not owed (recognise.go):
+	// a failure leaves it in To match, never stops matching.
+	if err := m.recognise(ctx, tenant, e); err != nil && ctx.Err() == nil {
+		m.log().Warn("matching: recognising money", "tenant", tenant, "entry", e.ID, "err", err)
+	}
+	return nil
 }
 
 // exact matches an entry with no one asked, when it is paid into an
@@ -331,7 +354,7 @@ func (m *Matcher) exact(ctx context.Context, tenant uuid.UUID, e entry) (bool, e
 
 // suggest offers an entry's suggestions, and matches the best on its own
 // when the business has automatic matching on and it is strong and clear.
-func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error {
+func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e *entry) error {
 	if e.AmountKobo <= 0 {
 		return m.mark(ctx, tenant, e.ID, "unmatched")
 	}
@@ -339,6 +362,9 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 	// Suggested: the business's open invoices and orders, scored.
 	var found []Suggestion
 	var auto bool
+	// The customers the payer was remembered for: the leak rule reads
+	// them (taskiem_money_could_be_owed), as payers are sealed.
+	var payers []string
 	err := db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		st, err := invoicing.GetSettings(ctx, tx, tenant)
 		if err != nil {
@@ -350,6 +376,12 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 		if err != nil {
 			return err
 		}
+		payers = payers[:0]
+		for c := range remembered {
+			payers = append(payers, c)
+		}
+		sort.Strings(payers)
+		payers = payers[:min(len(payers), 50)]
 		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')
 			ORDER BY COALESCE(sent_at, recorded_at) DESC LIMIT 500`, tenant)
 		if err != nil {
@@ -364,6 +396,9 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 			if err != nil {
 				return err
 			}
+			if nameMatch(e.Payer, x.Customer.Name) == 2 {
+				e.nameClash = true
+			}
 			if s, ok := ScoreRemembered(e.AmountKobo, e.Payer, e.Reference, e.When, x, remembered[x.CustomerID()]); ok {
 				found = append(found, s)
 			}
@@ -376,6 +411,9 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 			return err
 		}
 		for _, x := range orders {
+			if nameMatch(e.Payer, x.Customer.Name) == 2 {
+				e.nameClash = true
+			}
 			if s, ok := ScoreOrderRemembered(e.AmountKobo, e.Payer, e.Reference, e.When, x, remembered[x.CustomerID()]); ok {
 				found = append(found, s)
 			}
@@ -390,7 +428,12 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 		found = found[:MaxSuggestions]
 	}
 	if len(found) == 0 {
-		return m.mark(ctx, tenant, e.ID, "unmatched")
+		if err := m.mark(ctx, tenant, e.ID, "unmatched"); err != nil || len(payers) == 0 {
+			return err
+		}
+		return db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			return notePayers(ctx, tx, e.ID, payers)
+		})
 	}
 	var top uuid.UUID
 	var fresh []Suggestion
@@ -413,9 +456,11 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 				}
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'suggested', $3)
-			ON CONFLICT (entry_id) DO UPDATE SET state = 'suggested', considered_at = $3`, e.ID, tenant, m.now())
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'suggested', $3)
+			ON CONFLICT (entry_id) DO UPDATE SET state = 'suggested', considered_at = $3`, e.ID, tenant, m.now()); err != nil {
+			return err
+		}
+		return notePayers(ctx, tx, e.ID, payers)
 	})
 	if err != nil {
 		return err
@@ -434,6 +479,15 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e entry) error 
 		m.Suggested(ctx, tenant, e.ID, fresh)
 	}
 	return nil
+}
+
+// notePayers keeps the customers an entry's payer was remembered for.
+func notePayers(ctx context.Context, tx pgx.Tx, entryID uuid.UUID, payers []string) error {
+	if len(payers) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE money_match_state SET payer_customers = $2 WHERE entry_id = $1`, entryID, payers)
+	return err
 }
 
 func (m *Matcher) mark(ctx context.Context, tenant, entryID uuid.UUID, state string) error {

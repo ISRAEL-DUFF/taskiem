@@ -249,6 +249,11 @@ func (a *Analysis) ItemsAll(except []string, after ...string) ([]ItemLine, bool)
 			// bags").
 			if len(seg) > 0 && a.lineHasName(seg) && !a.countAfter(j) {
 				flush()
+			} else if len(seg) > 0 && !a.lineHasName(seg) && !a.segCounted(seg) {
+				// Only small words before it ("record a sale of 2 bags"):
+				// the number says how many, never the "a" before it; "a
+				// crate of 30 eggs" keeps its crate.
+				seg = seg[:0]
 			}
 			seg = append(seg, j)
 		case t.typ == tNum && (a.partAt(j) || j+2 < len(toks) && toks[j+1].canon == "and" && (fractionWords[toks[j+2].canon] || toks[j+2].canon == "a")):
@@ -554,6 +559,16 @@ func (a *Analysis) lineHasName(seg []int) bool {
 			return true
 		}
 		if t.typ == tNum && a.nameNumberAt(j) {
+			return true
+		}
+	}
+	return false
+}
+
+// segCounted reports whether a run of tokens has a number or a unit in it.
+func (a *Analysis) segCounted(seg []int) bool {
+	for _, j := range seg {
+		if t := a.doc.toks[j]; t.typ == tNum || t.typ == tWord && itemUnit(t.canon) != "" {
 			return true
 		}
 	}

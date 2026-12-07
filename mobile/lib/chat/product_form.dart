@@ -1193,7 +1193,7 @@ class _ListPick extends StatelessWidget {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 40, maxWidth: 200),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(12)),
+                decoration: tkFieldBox(context, radius: 12),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

@@ -331,6 +331,39 @@ func ReadEmployeeEvent(body []byte) (EmployeeEvent, bool) {
 	return EmployeeEvent{Type: e.Type, Employee: d.Employee, ChangedFields: d.ChangedFields, ChangeID: d.ChangeID, RequestedVia: strings.ToLower(d.RequestedVia)}, true
 }
 
+// BankChangeApproval is approval.recorded about a held bank change: who
+// approved or rejected it (by name), and where (Via payrolla, or connect
+// with the app's name).
+type BankChangeApproval struct {
+	ID, ChangeID, EmployeeID string
+	// Action is approved or rejected.
+	Action, By, Via, AppName string
+}
+
+// ReadBankChangeApproval reads approval.recorded about a bank change; ok
+// is false for any other event (one about a run is ReadRunEvent's).
+func ReadBankChangeApproval(body []byte) (BankChangeApproval, bool) {
+	var e Event
+	if json.Unmarshal(body, &e) != nil || e.Type != "approval.recorded" {
+		return BankChangeApproval{}, false
+	}
+	var d struct {
+		Subject    string `json:"subject"`
+		SubjectID  string `json:"subject_id"`
+		Action     string `json:"action"`
+		Via        string `json:"via"`
+		AppName    string `json:"app_name"`
+		EmployeeID string `json:"employee_id"`
+		By         struct {
+			Name string `json:"name"`
+		} `json:"by"`
+	}
+	if json.Unmarshal(e.Data, &d) != nil || d.Subject != "bank_change" || d.SubjectID == "" {
+		return BankChangeApproval{}, false
+	}
+	return BankChangeApproval{ID: e.ID, ChangeID: d.SubjectID, EmployeeID: d.EmployeeID, Action: d.Action, By: d.By.Name, Via: d.Via, AppName: d.AppName}, true
+}
+
 // IsNotFound says whether Payrolla has no such thing (a 404 without an
 // explained code).
 func IsNotFound(err error) bool { return errors.Is(err, connector.ErrNotFound) }

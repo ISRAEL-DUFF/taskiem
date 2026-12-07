@@ -14,6 +14,7 @@ import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/connect.dart';
 import 'package:taskiem/chat/pay_sheet.dart' show PaymentSheet;
+import 'package:taskiem/chat/payroll_team.dart' show PayrollChangesPage;
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -304,6 +305,43 @@ void main() {
       await ask(t, 'Ready to pay ₦400 to ISRAEL DUFF SATURDAY.', reply: {'kind': 'pay_ready', 'payment': '01a23e9f-18fe-7d06-b4be-9ee7b50006b0', 'payment_status': 'paid'});
       expect(find.textContaining('Paid'), findsWidgets);
       expect(find.bySemanticsLabel('Check and pay'), findsNothing);
+    });
+
+    testWidgets('"approve musa\'s account change": its Account changes link opens the app\'s Account changes, never the browser', (t) async {
+      final opened = <Uri>[];
+      final was = openInBrowser;
+      openInBrowser = (u) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() => openInBrowser = was);
+      const link = 'https://taskiem.test/payroll/account-changes';
+      expect(opensFromTaskiem(Uri.parse(link)), isTrue);
+      await ask(
+        t,
+        'Approve it on Account changes, with the code Payrolla sends you: $link',
+        also: (req) async => req.method == 'GET' && req.url.path == '/v1/payroll/bank-changes'
+            ? _json({
+                'changes': [
+                  {'id': 'c1', 'employee_id': 'e1', 'employee': 'Musa Ali', 'bank': 'Access Bank', 'account_name': 'MUSA I. ALI', 'last4': '2222', 'via': 'by_employee', 'mine': false, 'requested_at': '2026-11-24T09:00:00Z'},
+                ],
+                'may': {'prepare': true, 'approve': true, 'see_pay': true},
+              })
+            : null,
+      );
+      await tapLink(t, link);
+      expect(opened, isEmpty, reason: 'Account changes is a screen of the app');
+      expect(find.byType(PayrollChangesPage), findsOneWidget);
+      expect(find.text('MUSA I. ALI, Access Bank ••2222 · Asked by the employee'), findsOneWidget);
+    });
+
+    test('the payroll pages Taskiem links to open here; other addresses stay words', () {
+      for (final p in ['/payroll', '/payroll/account-changes', '/payroll/team', '/payroll/settings', '/payroll/schedules', '/payroll/me', '/payroll/runs/r1', '/payroll/me/payslips/p1']) {
+        expect(opensFromTaskiem(Uri.parse('https://taskiem.test$p')), isTrue, reason: p);
+      }
+      expect(opensFromTaskiem(Uri.parse('https://taskiem.test/payroll/team?add=new')), isTrue);
+      expect(opensFromTaskiem(Uri.parse('https://taskiem.test/tg/payroll-add/x')), isFalse);
+      expect(opensFromTaskiem(Uri.parse('https://taskiem.test/payroll/elsewhere')), isFalse);
     });
 
     testWidgets('a payment link that cannot be read: said here, never the browser', (t) async {

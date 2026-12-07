@@ -149,6 +149,15 @@ func (w *Worker) rememberPaidAccounts(ctx context.Context, tx pgx.Tx, p *plan, r
 		if err := moneylog.RememberAccount(ctx, tx, subjects, p.c.tenant, account, bank, time.Now()); err != nil {
 			return err
 		}
+		// Where pay_bank's payout went, by the account's pseudonym: a
+		// payout to one of the business's own accounts is paired with the
+		// statement line it made there (docs/spec/
+		// money-in-not-for-an-invoice.md §4.2).
+		if ref, _ := out["payout_id"].(string); uses == "pay_bank" && ref != "" {
+			if err := moneylog.RememberPayoutTo(ctx, tx, subjects, p.c.tenant, ref, account, bank); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

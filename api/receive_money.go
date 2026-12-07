@@ -1145,12 +1145,8 @@ func (s *Server) tenantTx(ctx context.Context, tenant uuid.UUID, fn func(pgx.Tx)
 // a business that receives money with Taskiem (W3, W4); false when the
 // text is neither.
 func (s *Server) waReceiveCommand(ctx context.Context, c *chat, cmd string) (bool, error) {
-	var balance bool
-	switch cmd {
-	case "my account number", "account number", "my account", "my bank account", "pay me", "my number for payments":
-	case "balance", "my balance", "wallet balance", "my wallet":
-		balance = true
-	default:
+	balance, ok := receiveAsked(cmd)
+	if !ok {
 		return false, nil
 	}
 	if !c.p.Can(PermInvoiceRead) {
@@ -1178,6 +1174,18 @@ func (s *Server) waReceiveCommand(ctx context.Context, c *chat, cmd string) (boo
 		return true, c.say(ctx, s, c.t("wa.receive.balance_unknown"))
 	}
 	return true, c.say(ctx, s, c.t("wa.receive.balance", "amount", invoicing.Naira(available)))
+}
+
+// receiveAsked reports whether a command (normalizeCommand's) asks for
+// the wallet's account number or its balance (balance).
+func receiveAsked(cmd string) (balance, ok bool) {
+	switch cmd {
+	case "my account number", "account number", "my account", "my bank account", "pay me", "my number for payments":
+		return false, true
+	case "balance", "my balance", "wallet balance", "my wallet":
+		return true, true
+	}
+	return false, false
 }
 
 // receiveBalance is what the business's Taskiem wallet holds now, in

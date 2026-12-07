@@ -3,89 +3,89 @@
   "suite": "evals/understanding",
   "provider": "fake",
   "model": "recorded",
-  "cases": 352,
+  "cases": 361,
   "rules": {
     "account_number": {
       "precision": 1,
-      "recall": 0.9966666666666667,
-      "right": 299,
-      "read": 299,
-      "there": 300
+      "recall": 0.996742671009772,
+      "right": 306,
+      "read": 306,
+      "there": 307
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 123,
-      "read": 123,
-      "there": 123
+      "right": 126,
+      "read": 126,
+      "there": 126
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 288,
-      "read": 288,
-      "there": 288
+      "right": 295,
+      "read": 295,
+      "there": 295
     },
     "name": {
       "precision": 1,
-      "recall": 0.9929328621908127,
-      "right": 281,
-      "read": 281,
-      "there": 283
+      "recall": 0.9930795847750865,
+      "right": 287,
+      "read": 287,
+      "there": 289
     },
     "purpose": {
       "precision": 1,
       "recall": 1,
-      "right": 12,
-      "read": 12,
-      "there": 12
+      "right": 14,
+      "read": 14,
+      "there": 14
     }
   },
   "final": {
     "account_number": {
       "precision": 1,
       "recall": 1,
-      "right": 300,
-      "read": 300,
-      "there": 300
+      "right": 307,
+      "read": 307,
+      "there": 307
     },
     "amount": {
       "precision": 1,
       "recall": 1,
-      "right": 123,
-      "read": 123,
-      "there": 123
+      "right": 126,
+      "read": 126,
+      "there": 126
     },
     "bank": {
       "precision": 1,
       "recall": 1,
-      "right": 288,
-      "read": 288,
-      "there": 288
+      "right": 295,
+      "read": 295,
+      "there": 295
     },
     "name": {
       "precision": 1,
       "recall": 1,
-      "right": 283,
-      "read": 283,
-      "there": 283
+      "right": 289,
+      "read": 289,
+      "there": 289
     },
     "purpose": {
       "precision": 1,
       "recall": 1,
-      "right": 12,
-      "read": 12,
-      "there": 12
+      "right": 14,
+      "read": 14,
+      "there": 14
     }
   },
   "rules_false_accounts": 0,
   "final_false_accounts": 0,
-  "model_calls": 18,
+  "model_calls": 19,
   "refused": 12,
   "errors": 0,
   "usage": {
-    "input_tokens": 5084,
-    "output_tokens": 526,
+    "input_tokens": 5363,
+    "output_tokens": 533,
     "cache_creation_tokens": 0,
     "cache_read_tokens": 0
   },
@@ -3451,6 +3451,96 @@
       "tags": [
         "negative",
         "code"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-pasted-name-last",
+      "tags": [
+        "multi-line",
+        "wallet",
+        "keyboard-case"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-pasted-bank-first",
+      "tags": [
+        "multi-line",
+        "wallet",
+        "keyboard-case"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-send",
+      "tags": [
+        "multi-line",
+        "wallet",
+        "amount"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-send-for",
+      "tags": [
+        "multi-line",
+        "wallet",
+        "amount",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "founder-send-bank-first",
+      "tags": [
+        "multi-line",
+        "wallet",
+        "amount",
+        "purpose"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "number-label-wallet",
+      "tags": [
+        "template",
+        "wallet",
+        "phone-shaped"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "number-word-wallet",
+      "tags": [
+        "wallet",
+        "phone-shaped"
+      ],
+      "rules": true,
+      "final": true,
+      "asked": true
+    },
+    {
+      "id": "not-phone-call",
+      "tags": [
+        "negative",
+        "phone"
+      ],
+      "rules": true,
+      "final": true
+    },
+    {
+      "id": "not-phone-number-is",
+      "tags": [
+        "negative",
+        "phone"
       ],
       "rules": true,
       "final": true

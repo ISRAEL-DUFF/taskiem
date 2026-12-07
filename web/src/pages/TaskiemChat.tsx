@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PayrollRunCard } from "./PayrollRun";
 import { parsePayrollCard } from "../lib/payrollrun";
 import { PayslipChatCard } from "./Payslip";
+import { PayrollAddCard } from "./PayrollTeam";
+import { parseAddCard } from "../lib/payrollteam";
 import { parsePayslipCard } from "../lib/payslip";
 import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
@@ -686,6 +688,17 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind === "payroll_add") {
+            const card = parseAddCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <PayrollAddCard id={m.id} staff={card.staff} name={card.name} employee={card.employee} />
+                </div>
+              );
+          }
           // A payslip (P4b-4): the employee's own card, drawn from Payrolla now.
           if (m.kind === "payslip") {
             const card = parsePayslipCard(m.text);
@@ -897,6 +910,7 @@ export function TaskiemPane({
                 onReload={alerts.reload}
                 onDiary={() => afterDiary.current()}
                 openTool={c.openTool}
+                onReply={(reply, text) => say({ reply, text })}
               />
             </>
           ) : undefined

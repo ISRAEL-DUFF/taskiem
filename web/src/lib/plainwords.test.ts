@@ -116,6 +116,14 @@ const OWNER_FILES = [
   "pages/MoneySpending.tsx",
   "pages/Transactions.tsx",
   "lib/transactions.ts",
+  // Money in that is not for an invoice (phase 2): the sheet, What it was, Money in by kind.
+  "pages/MoneyIn.tsx",
+  "lib/moneyIn.ts",
+  "pages/MoneyInSettings.tsx",
+  "lib/moneyRecognise.ts",
+  // A family's claim beside money someone explained (phase 2 leftovers).
+  "pages/SchoolFamily.tsx",
+  "lib/schoolFamily.ts",
   "lib/things.ts",
   "lib/treat.ts",
   "pages/Areas.tsx",
@@ -170,6 +178,7 @@ const OWNER_FILES = [
   "lib/payroll.ts",
   "pages/PayrollSettings.tsx",
   "pages/PayrollTeam.tsx",
+  "pages/PayrollAddMiniApp.tsx",
   "lib/payrollteam.ts",
   "pages/PayrollRun.tsx",
   "lib/payrollrun.ts",
@@ -308,7 +317,7 @@ function allStrings(file: string, src: string): string[] {
 // "Send money", "Beneficiary", the words bank apps use; never "payout" or
 // "NUBAN" in the Pay sheet, the chip under a message, or their words.
 describe("paying people says Pay, never payout", () => {
-  const PAY_FILES = ["pages/PaySheet.tsx", "pages/BillBuy.tsx", "pages/BillCard.tsx", "lib/billbuy.ts", "pages/PayChip.tsx", "pages/SaveAsSheet.tsx","pages/Payments.tsx", "lib/payments.ts", "lib/paymessage.ts", "pages/PayBatch.tsx", "lib/batches.ts", "pages/PayCollect.tsx", "lib/paycollect.ts", "pages/StaffPerson.tsx", "lib/team.ts", "pages/Payroll.tsx", "lib/payroll.ts", "pages/PayrollSettings.tsx", "pages/PayrollTeam.tsx", "lib/payrollteam.ts", "pages/PayrollRun.tsx", "lib/payrollrun.ts", "pages/PayrollSchedules.tsx", "lib/payrollreports.ts", "pages/Payslip.tsx", "lib/payslip.ts"];
+  const PAY_FILES = ["pages/PaySheet.tsx", "pages/BillBuy.tsx", "pages/BillCard.tsx", "lib/billbuy.ts", "pages/PayChip.tsx", "pages/SaveAsSheet.tsx","pages/Payments.tsx", "lib/payments.ts", "lib/paymessage.ts", "pages/PayBatch.tsx", "lib/batches.ts", "pages/PayCollect.tsx", "lib/paycollect.ts", "pages/StaffPerson.tsx", "lib/team.ts", "pages/Payroll.tsx", "lib/payroll.ts", "pages/PayrollSettings.tsx", "pages/PayrollTeam.tsx", "pages/PayrollAddMiniApp.tsx", "lib/payrollteam.ts", "pages/PayrollRun.tsx", "lib/payrollrun.ts", "pages/PayrollSchedules.tsx", "lib/payrollreports.ts", "pages/Payslip.tsx", "lib/payslip.ts"];
   for (const f of PAY_FILES) {
     it(f, () => {
       const src = readFileSync(resolve(__dirname, "..", f), "utf8");

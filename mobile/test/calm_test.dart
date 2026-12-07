@@ -90,6 +90,20 @@ void main() {
     expect(found(RegExp(r'Text\(\s*(?:naira|compactNaira)\([^;]{0,160}?overflow: TextOverflow\.ellipsis', dotAll: true), (_) => true), isEmpty);
   });
 
+  test('no ring or focus colour on a field: every field is drawn as the Chats search box (tkFieldBox)', () {
+    // The kit too: a field is soft, with no outline, and nothing changes on
+    // focus but the caret (docs/spec/mobile-app-look.md, "Fields").
+    final all = [
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart') && !f.path.startsWith('lib/theme/')) f,
+    ];
+    final bad = [
+      for (final f in all)
+        for (final m in RegExp(r'\bt\.(?:ring|fieldFocus)\b').allMatches(f.readAsStringSync())) '${f.path}: ${m.group(0)}',
+    ];
+    expect(bad, isEmpty, reason: 'draw the box with tkFieldBox (kit/kit.dart)');
+  });
+
   test('no more colours typed in than when calm was done', () {
     final n = pages.values.fold(0, (a, s) => a + RegExp(r'Color\(0x').allMatches(s).length);
     expect(n, lessThanOrEqualTo(_typedColoursAtMost), reason: 'a colour for a page belongs in the theme (TkLook, the tokens)');

@@ -109,10 +109,16 @@ func matched(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID, now time
 		tenant, entryID, now); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'matched', $3)
-		ON CONFLICT (entry_id) DO UPDATE SET state = 'matched', considered_at = $3, held_reason = NULL`, entryID, tenant, now)
+	// Explained, when something said of it what it was (explain.go).
+	_, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, `+settledState+`, $3)
+		ON CONFLICT (entry_id) DO UPDATE SET state = EXCLUDED.state, considered_at = $3, held_reason = NULL`, entryID, tenant, now)
 	return err
 }
+
+// settledState is the state of an entry ($1) with nothing left: explained
+// when an explanation not undone counts part of it, else matched.
+const settledState = `CASE WHEN EXISTS (SELECT 1 FROM money_entry_reasons x WHERE x.entry_id = $1 AND x.undoes IS NULL
+	AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = x.id)) THEN 'explained' ELSE 'matched' END`
 
 // Part is one part of a payment (a split, docs/spec/schools.md 7.2): an
 // amount counted towards an invoice (its id or number) or a storefront
@@ -136,6 +142,8 @@ type Split struct {
 	PartKobo   []int64
 	LeftKobo   int64
 	CreditKobo int64
+	// Rest is what the rest was said to be, when it was (explain.go).
+	Rest *Explanation
 }
 
 // SplitReason is the reason a part of a split gives, beside the
@@ -156,6 +164,9 @@ type counting struct {
 	how, by    string
 	reasons    []string
 	creditRest bool
+	// rest: what the rest is, not for an invoice (explain.go); never
+	// with creditRest.
+	rest *Explain
 	// approved: a second person approved it (ApproveHeld); it is not
 	// held again.
 	approved bool
@@ -366,6 +377,17 @@ func (m *Matcher) countTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c co
 		rest, _, err := moneylog.EntryLeft(ctx, tx, c.entry)
 		if err != nil {
 			return err
+		}
+		if c.rest != nil {
+			// The rest is not for an invoice: said under the same lock.
+			x, err := ExplainTx(ctx, tx, tenant, c.entry, *c.rest, c.by, now)
+			if err != nil {
+				return err
+			}
+			out.Rest = &x
+			if rest, _, err = moneylog.EntryLeft(ctx, tx, c.entry); err != nil {
+				return err
+			}
 		}
 		if rest > 0 && c.creditRest {
 			// Every part one customer's invoices, or their siblings'
@@ -584,6 +606,24 @@ func (m *Matcher) ConfirmSplit(ctx context.Context, tenant, suggestion uuid.UUID
 		return s, err
 	}
 	return m.count(ctx, tenant, counting{suggestion: &suggestion, parts: parts, how: "suggested", by: by, creditRest: p.CreditKobo > 0})
+}
+
+// ConfirmWithRest confirms a suggestion, in parts when given (else what
+// is left of the payment towards its invoice or order), and says what the
+// rest is: not for an invoice (explain.go), under the same lock, in one
+// transaction. With no parts the invoice or order takes what is due on
+// it, and the rest is what it did not take.
+func (m *Matcher) ConfirmWithRest(ctx context.Context, tenant, suggestion uuid.UUID, parts []Part, rest Explain, by string) (Split, error) {
+	return m.count(ctx, tenant, counting{suggestion: &suggestion, parts: parts, how: "suggested", by: by, rest: &rest})
+}
+
+// MatchWithRest matches a money-in entry in parts a person chose and says
+// what the rest is, as ConfirmWithRest does a suggestion.
+func (m *Matcher) MatchWithRest(ctx context.Context, tenant, entryID uuid.UUID, parts []Part, rest Explain, by string) (Split, error) {
+	if len(parts) == 0 {
+		return Split{}, fmt.Errorf("%w: give the parts", invoicing.ErrInvalid)
+	}
+	return m.count(ctx, tenant, counting{entry: entryID, parts: parts, how: "manual", by: by, reasons: []string{"matched by hand"}, rest: &rest})
 }
 
 // Match counts a money-in entry, or what is left of it, towards an

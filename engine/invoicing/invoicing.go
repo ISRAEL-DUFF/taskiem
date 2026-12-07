@@ -1447,7 +1447,9 @@ func ReopenEntry(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, entry uuid.UU
 	case counted > 0:
 		// The rest, if any, waits for a person.
 		_, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state) VALUES ($1, $2,
-			CASE WHEN COALESCE(taskiem_money_entry_left($1), 0) > 0 THEN 'unmatched' ELSE 'matched' END)
+			CASE WHEN COALESCE(taskiem_money_entry_left($1), 0) > 0 THEN 'unmatched'
+			     WHEN EXISTS (SELECT 1 FROM money_entry_reasons x WHERE x.entry_id = $1 AND x.undoes IS NULL
+			                  AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = x.id)) THEN 'explained' ELSE 'matched' END)
 			ON CONFLICT (entry_id) DO UPDATE SET state = EXCLUDED.state, considered_at = now()`, entry, tenant)
 		return err
 	}

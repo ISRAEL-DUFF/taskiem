@@ -11059,6 +11059,96 @@
       "reviewed": true,
       "context": "Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
+    "payroll.change.title_done": {
+      "text": "Account changes:",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "This person",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: approved by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: approved by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: approved.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: rejected by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: rejected by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: rejected.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: replaced by a newer request.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "An earlier account change is no longer waiting.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{name}'s new account was already approved, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{name}'s new account was already approved, by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "{name}'s new account was already approved.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{name}'s new account was already rejected, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{name}'s new account was already rejected, by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "{name}'s new account was already rejected.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "{name}'s earlier request was replaced by a newer one.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "This account change is no longer waiting.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
+    },
     "payroll.staff.add_form": {
       "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save: {url}",
       "reviewed": true,
@@ -11918,6 +12008,351 @@
       "text": "That is not offered any more.",
       "reviewed": true,
       "context": "The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "{period} payroll is already approved.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{period} payroll is already approved, by {by}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{period} payroll is already approved, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Lock and pay?",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "{period} payroll is already locked. Payrolla pays everyone on {date}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "{period} payroll was cancelled, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "{period} payroll was sent back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} sent {period} payroll back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "{period} payroll isn't approved yet: approve it first.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "{period} payroll has changed since that message. Here it is now:",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "{period} payroll is now {state}, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Type it here to approve {period} payroll: {amount} for {people}. It works once, for 5 minutes.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Add {name} to payroll",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Add to payroll",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Add {name} to payroll in this form: their pay, then their bank account. The bank's name for the account shows before you save. Tap *{cta}*.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "Added {name} — {bank} {last4}",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "Added {name} to payroll.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Remove {name}'s {amount} bonus ({reason}) from {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Remove the {amount} deduction ({reason}) from {name}'s pay in {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} has more than one in {period} payroll:",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. {amount} bonus, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. {amount} deduction, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Which one? Say its number, or its amount like: the 50k one.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "And {count} more, not listed here: remove those on the payroll's page: {url}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} has no bonus or deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} has no bonus in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} has no deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "That bonus or deduction isn't in the payroll any more. Nothing changed.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "Done. It's removed: {name} now takes home {net} this month (it was {before}).",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Recalculate {period} payroll? Payrolla works everyone's pay out again as it is now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "Done. {period} payroll now pays {people} {amount}.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Cancel {period} payroll ({people}, {amount})? This can't be undone: to pay anyone for {period}, you'd prepare it again.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "Cancelled. {period} payroll won't be paid.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "An approved payroll can only be cancelled in Payrolla, by a person.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "There's no {period} payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "There's no payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "I don't know which month \"{month}\" is. Say it like: cancel november payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "A few words for their bank statement? Send skip for none.",
+      "reviewed": true,
+      "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "That is {name}'s account ({bank} {account}). To pay, send how much and what for, like 5k for stock. To keep it in Saved, send save {save}.",
+      "reviewed": true,
+      "context": "Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Not for an invoice",
+      "reviewed": true,
+      "context": "A third button under a payment asked about in chat: the money was not for any invoice; it offers the reasons (max 20 characters)"
+    },
+    "wa.explain.ask": {
+      "text": "What was the {amount} that came in on {when}?",
+      "reviewed": true,
+      "context": "Asked after Not for an invoice is tapped on a payment, over the list of reasons; {when} is like 3 Dec 10:15"
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Owner's money",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): the owner or a partner put their own money in"
+    },
+    "wa.explain.reason.loan": {
+      "text": "A loan",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): money borrowed, to be paid back"
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Our own account",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): moved from another of the business's own accounts"
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sale, no invoice",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): a customer paid for something not invoiced"
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Not ours: send back",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): sent by mistake, to send back"
+    },
+    "wa.explain.other": {
+      "text": "Other…",
+      "reviewed": true,
+      "context": "The last choice of the reasons money in was not for an invoice: the person types what it was in the next message (max 20 characters)"
+    },
+    "wa.explain.words_ask": {
+      "text": "What was it? Say it in a few words, like *POS settlement* (up to 60 characters).",
+      "reviewed": true,
+      "context": "Asked after Other… is chosen for money in that was not for an invoice; keep *POS settlement* in English"
+    },
+    "wa.explain.words_long": {
+      "text": "That is more than 60 characters. Say it in fewer words.",
+      "reviewed": true,
+      "context": "What money in was, typed for Other, was too long"
+    },
+    "wa.explain.done": {
+      "text": "Marked as {what}. Undo on the transaction's page.",
+      "reviewed": true,
+      "context": "Money in was marked as not for an invoice; {what} is like the owner's money"
+    },
+    "wa.explain.done_link": {
+      "text": "Marked as {what}. Undo on the transaction's page: {link}",
+      "reviewed": true,
+      "context": "Money in was marked as not for an invoice; {what} is like the owner's money; {link} is the transaction's page"
+    },
+    "wa.explain.said.owner_money": {
+      "text": "the owner's money",
+      "reviewed": true,
+      "context": "What money in was, after as or was: the owner or a partner put their own money in"
+    },
+    "wa.explain.said.loan": {
+      "text": "a loan",
+      "reviewed": true,
+      "context": "What money in was, after as or was: money borrowed"
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "money from our own account",
+      "reviewed": true,
+      "context": "What money in was, after as or was: moved from another of the business's own accounts"
+    },
+    "wa.explain.said.sale": {
+      "text": "a sale with no invoice",
+      "reviewed": true,
+      "context": "What money in was, after as or was: a customer paid for something not invoiced"
+    },
+    "wa.explain.said.not_ours": {
+      "text": "not ours, to send back",
+      "reviewed": true,
+      "context": "What money in was, after as or was: sent by mistake"
+    },
+    "wa.explain.said.other": {
+      "text": "other income: {words}",
+      "reviewed": true,
+      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like POS settlement)"
+    },
+    "wa.explain.confirm": {
+      "text": "Mark the {amount} that came in on {when} as {what}?",
+      "reviewed": true,
+      "context": "A reply to a money-in message said what it was; shown before it is recorded, with Yes and No; {what} is like the owner's money"
+    },
+    "wa.explain.reminder": {
+      "text": "Reply *yes* to mark it or *no* to leave it.",
+      "reviewed": true,
+      "context": "While what money in was waits for yes or no"
+    },
+    "wa.explain.left": {
+      "text": "Left as it was.",
+      "reviewed": true,
+      "context": "The person said no to marking what money in was"
+    },
+    "wa.explain.refused": {
+      "text": "I could not mark it: {reason}",
+      "reviewed": true,
+      "context": "Saying what money in was was refused; {reason} says why, in English"
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Record {amount} cash in: {what}, as {said}?",
+      "reviewed": true,
+      "context": "cash coming in with what it was, shown before it is recorded; {said} is like a loan or the owner's money"
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "Recorded. {amount} in, marked as {said}.",
+      "reviewed": true,
+      "context": "cash in with what it was was recorded; {said} is like a loan or the owner's money"
+    },
+    "money.daily.not_explained": {
+      "text": "{n} payments, {amount}, not explained yet.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners each morning: money that came in, fits no invoice and nobody said what it was"
+    },
+    "money.daily.not_explained_one": {
+      "text": "1 payment, {amount}, not explained yet.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners each morning: one payment that came in, fits no invoice and nobody said what it was"
+    },
+    "money.daily.to_match": {
+      "text": "Say what it was in To match: {link}",
+      "reviewed": true,
+      "context": "The daily money summary: the link to To match, where money not explained yet is said"
+    },
+    "money.daily.explained_head": {
+      "text": "Said by your team since the last summary:",
+      "reviewed": true,
+      "context": "The daily money summary to owners: money in that someone other than an owner said was not for an invoice, listed once under this"
+    },
+    "money.daily.explained": {
+      "text": "{name} said {amount} was {what}.",
+      "reviewed": true,
+      "context": "The daily money summary to owners: one explanation by a member who is not an owner; {what} is like other income: POS settlement"
     }
   }
 }

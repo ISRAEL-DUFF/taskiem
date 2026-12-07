@@ -23,6 +23,7 @@ import { Approvals } from "./pages/Approvals";
 import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
+import { MoneyInSettings } from "./pages/MoneyInSettings";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
@@ -64,6 +65,7 @@ import { Handoff } from "./pages/Handoff";
 import { Templates } from "./pages/Templates";
 import { Billing, BillingBanner } from "./pages/Billing";
 import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
+import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
 import { SignInWayStep } from "./pages/SignInWay";
 import { Signup, TermsBanner, VerifyEmail } from "./pages/Signup";
@@ -309,6 +311,14 @@ function Shell() {
     return alone(
       <Routes>
         <Route path="/c/:token" element={<ConnectPage />} />
+      </Routes>,
+    );
+  // The Add someone form as a Telegram Mini App: Telegram's signed data
+  // is the authority, no sign-in (payroll_add.go).
+  if (/^\/tg\/payroll-add\/[0-9a-f-]{36}$/.test(loc.pathname))
+    return alone(
+      <Routes>
+        <Route path="/tg/payroll-add/:tenant" element={<PayrollAddMiniApp />} />
       </Routes>,
     );
   if (me === undefined) return alone(<Skeleton rows={3} />);
@@ -1025,6 +1035,7 @@ function SignedIn() {
                   <Route path="/payroll/me/payslips/:id" element={<MyPayslipPage />} />
                   <Route path="/payroll/payslips/:id" element={<PayslipPage />} />
                   <Route path="/money/labels" element={<MoneyLabels />} />
+                  <Route path="/money/settings" element={<MoneyInSettings />} />
                   <Route path="/money/things" element={<ThingsPage />} />
                   <Route path="/money/things/:id" element={<ThingPage />} />
                   <Route path="/schools" element={<Schools />} />

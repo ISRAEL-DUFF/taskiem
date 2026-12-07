@@ -51,11 +51,15 @@ func (s *Server) chatHistoryTTL() time.Duration {
 	return time.Duration(d) * 24 * time.Hour
 }
 
-// chatHooks has every channel tell the history what it sent. Idempotent;
-// called wherever the server starts sending.
+// chatHooks has every channel tell the history what it sent, and gives
+// WhatsApp's alerts their buttons (an account change's Approve).
+// Idempotent; called wherever the server starts sending.
 func (s *Server) chatHooks() {
 	if s.WhatsApp != nil && s.WhatsApp.Sent == nil {
 		s.WhatsApp.Sent = s.recordSent
+	}
+	if s.WhatsApp != nil && s.WhatsApp.AlertButtons == nil {
+		s.WhatsApp.AlertButtons = s.waAlertButtons
 	}
 	if s.Telegram != nil && s.Telegram.Sent == nil {
 		s.Telegram.Sent = s.recordSent
@@ -203,9 +207,10 @@ func cutRunes(s string, n int) string {
 // row's id (uuid.Nil when nothing was kept). A failure is logged, never returned: the
 // message was said either way.
 func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channel string, inbound bool, kind, text string, buttons []string) uuid.UUID {
-	// A payroll or payslip card is Taskiem's own (ids and a period), not words
-	// to clean: its id is mostly digits (payroll_runs_chat.go).
-	if kind != "payroll_run" && kind != "payslip" {
+	// A payroll, payslip or Add someone card is Taskiem's own (ids, a
+	// period, a name), not words to clean: its id is mostly digits
+	// (payroll_runs_chat.go, payroll_add.go).
+	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -219,6 +224,18 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)
 			OR EXISTS (SELECT 1 FROM money_spaces WHERE tenant_id = $1 AND user_id = $2)`, tenant, user).Scan(&member); err != nil || !member {
 			return err
+		}
+		if channel != "web" && !inbound && strings.HasPrefix(text, "[") {
+			// A chat app's "[Business] " before a message says which business
+			// on a shared number; in that business's own Taskiem chat it is
+			// said already.
+			var name string
+			if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name); err != nil {
+				return err
+			}
+			if rest, ok := strings.CutPrefix(text, "["+name+"] "); ok && strings.TrimSpace(rest) != "" {
+				text = rest
+			}
 		}
 		env, err := s.sealMemberText(ctx, tx, tenant, user, text)
 		if err != nil {
@@ -377,6 +394,16 @@ func (s *Server) recordHeard(ctx context.Context, c *chat) {
 // business, through a definer that reads only the expiry.
 func (s *Server) purgeChatHistory(ctx context.Context) error {
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_history_purge()`); err != nil {
+		return err
+	}
+	// Add someone forms left unfinished on WhatsApp, and what they held
+	// sealed (payroll_add_flow.go).
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_add_flows_purge()`); err != nil {
+		return err
+	}
+	// Where payroll cards went past their 14 days, and runs' last changes
+	// past their 60 (payroll_cards_live.go).
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_cards_purge()`); err != nil {
 		return err
 	}
 	// Customers' messages past their year (customer_chat.go), and the
