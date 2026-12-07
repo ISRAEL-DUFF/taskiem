@@ -137,7 +137,7 @@
         "config": {
           "event": "desk.answered",
           "correlation": "=trigger.body.reference",
-          "timeout": "72h"
+          "timeout": "360h"
         },
         "on_error": {
           "steps": [
@@ -492,7 +492,7 @@
       }
     ],
     "settings": {
-      "timeout": "336h"
+      "timeout": "720h"
     }
   }
 }

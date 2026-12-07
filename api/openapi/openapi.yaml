@@ -20399,6 +20399,11 @@ paths:
         in: query
         schema:
           type: boolean
+      - name: waiting
+        in: query
+        description: Of the unanswered orders - true for those put aside to call back, false for those to call now.
+        schema:
+          type: boolean
       responses:
         '200':
           description: The orders
@@ -20472,8 +20477,8 @@ paths:
       operationId: answerDeskOrder
       tags:
       - E-commerce
-      summary: Answer an order - confirmed or cancelled
-      description: The answer of the person who holds the order (or of anyone with desk.manage), after speaking to the buyer. confirmed is the order's acceptance; cancelled declines it and needs a reason. The order's workflow carries on from the answer. 409 once answered otherwise; the same answer sent again is fine. A person's answer, never an API key's (403). Audited (desk.answered).
+      summary: Answer an order - confirmed, cancelled, not reached or not now
+      description: The answer of the person who holds the order (or of anyone with desk.manage), after speaking to the buyer. confirmed is the order's acceptance; cancelled declines it and needs a reason. not_reached keeps the order and brings it back to its holder after an hour, then three hours, then the next morning; the fourth lapses it as never reached (lapsed is true, and the order is declined), and after the first the buyer is sent one message saying the business tried to call. not_now keeps it until the morning of day. The order's workflow carries on from confirmed, cancelled or a lapse. 409 once answered otherwise; the same confirmed or cancelled sent again is fine. A person's answer, never an API key's (403). Audited (desk.answered).
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -20498,9 +20503,13 @@ paths:
               properties:
                 answer:
                   type: string
+                  description: confirmed, cancelled, not_reached or not_now.
                 reason:
                   type: string
                   description: Why, for cancelled - changed_mind, price, mistake, wrong_number, already_bought or fake.
+                day:
+                  type: string
+                  description: For not_now, the day the buyer wants it (YYYY-MM-DD), from tomorrow and within ten days. The order comes back to its holder that morning.
       responses:
         '200':
           description: The order as answered
@@ -20508,10 +20517,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [order]
+                required: [order, lapsed]
                 properties:
                   order:
                     $ref: '#/components/schemas/DeskOrder'
+                  lapsed:
+                    type: boolean
+                    description: The buyer was not reached once too often, and the order lapsed as never reached.
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/orders/{reference}/give:
@@ -20585,7 +20597,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, open]
+                      required: [id, name, open, in, away]
                       properties:
                         id:
                           type: string
@@ -20594,6 +20606,12 @@ paths:
                           type: string
                         open:
                           type: integer
+                        in:
+                          type: boolean
+                          description: Clocked in now.
+                        away:
+                          type: boolean
+                          description: The desk's people clock in and this one is out, so they are given nothing.
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/forms:
@@ -53776,7 +53794,7 @@ components:
           description: "A gate session: the gate role's school.gate and nothing else. Every route but GET /v1/me and sign-out answers 403 with gate_only."
         sales_only:
           type: boolean
-          description: "A sales person's session: the Sales person role's desk.work and nothing else. Every route but GET /v1/me, sign-out and the order desk's (/v1/desk) answers 403 with sales_only."
+          description: "A sales person's session: the Sales person role's desk.work and nothing else. Every route but GET /v1/me, sign-out, linking their own WhatsApp or Telegram, and the order desk's (/v1/desk) answers 403 with sales_only."
         factors:
           description: What the person proves themselves with to change their factors.
         terms:
@@ -54435,7 +54453,7 @@ components:
     DeskOrder:
       type: object
       description: An order on the order desk, without the buyer's details.
-      required: [order_id, reference, state, holder_id, given_at, answered_at, created_at, summary, total_kobo, payment, status, ordered_at]
+      required: [order_id, reference, state, holder_id, given_at, answered_at, created_at, attempts, call_at, summary, total_kobo, payment, status, ordered_at]
       properties:
         order_id:
           type: string
@@ -54468,6 +54486,18 @@ components:
         created_at:
           type: string
           format: date-time
+        attempts:
+          type: integer
+          description: How many times the buyer was called and not reached.
+        call_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When an order put aside comes back to its holder; null when it is to call now.
+        call_why:
+          type: string
+          description: Why it was last put aside - not_reached or not_now.
         summary:
           type: string
         total_kobo:

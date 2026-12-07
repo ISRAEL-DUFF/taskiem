@@ -213,6 +213,12 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 			s.Logger.Error("staff: the job", "err", err)
 		}
 	})
+	// The order desk: call-backs due, orders nobody opened, cards to send (desk_work.go).
+	go every(ctx, 20*time.Second, func() {
+		if err := s.DeskTick(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("desk: the sweep", "err", err)
+		}
+	})
 	// Reminders on saved things' dates, told in the morning (saved_reminders.go).
 	go every(ctx, time.Minute, func() {
 		if err := s.SavedRemindersTick(ctx); err != nil && ctx.Err() == nil {

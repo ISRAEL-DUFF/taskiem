@@ -3420,8 +3420,8 @@ class Me {
   final bool? personal;
   final Object? roles;
   /// A sales person's session: the Sales person role's desk.work and nothing
-  /// else. Every route but GET /v1/me, sign-out and the order desk's (/v1/desk)
-  /// answers 403 with sales_only.
+  /// else. Every route but GET /v1/me, sign-out, linking their own WhatsApp or
+  /// Telegram, and the order desk's (/v1/desk) answers 403 with sales_only.
   final bool? salesOnly;
   /// Whether the business has the Schools area on (docs/schools.md).
   final bool? schools;

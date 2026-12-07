@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -36,9 +37,12 @@ const deskTemplate = "ecommerce-order"
 
 // salesRoutes are what a sales person's session (the Sales person role's
 // desk.work and nothing else) may call besides the desk's own routes: who
-// it is and signing out. Everything else is refused, centrally in
+// it is, signing out, and linking their own WhatsApp or Telegram. Everything else is refused, centrally in
 // authenticate, not only hidden (docs/spec/ecommerce.md §12.3).
-var salesRoutes = map[string]bool{"GET /v1/me": true, "POST /v1/auth/logout": true}
+var salesRoutes = map[string]bool{"GET /v1/me": true, "POST /v1/auth/logout": true,
+	// Their own chat, where an order's card reaches them (desk_work.go).
+	"GET /v1/me/whatsapp": true, "POST /v1/me/whatsapp": true, "POST /v1/me/whatsapp/verify": true, "DELETE /v1/me/whatsapp": true,
+	"GET /v1/me/telegram": true, "POST /v1/me/telegram": true, "DELETE /v1/me/telegram": true}
 
 // deskPrefix is the desk's routes; each still asks for its own permission.
 const deskPrefix = "/v1/desk/"
@@ -131,6 +135,15 @@ func deskErr(err error) error {
 func (s *Server) listDeskOrders(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	f := desk.Filter{State: r.URL.Query().Get("state")}
+	// ?waiting=true: the orders put aside to call back; false: to call now.
+	switch r.URL.Query().Get("waiting") {
+	case "true":
+		t := true
+		f.State, f.Waiting = desk.StateNew, &t
+	case "false":
+		t := false
+		f.State, f.Waiting = desk.StateNew, &t
+	}
 	manages := p.Can(PermDeskManage)
 	if !manages || r.URL.Query().Get("mine") == "true" {
 		f.Holder = &p.UserID
@@ -203,49 +216,35 @@ func (s *Server) getDeskOrder(w http.ResponseWriter, r *http.Request) {
 // kept while the telling failed is not lost.
 func (s *Server) answerDeskOrder(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if p.UserID == uuid.Nil {
-		writeErr(w, http.StatusForbidden, "an order is answered by a person, not a key")
-		return
-	}
 	var in struct {
 		Answer string `json:"answer"`
 		Reason string `json:"reason"`
+		// Day is the day the buyer wants it, for not_now: YYYY-MM-DD.
+		Day string `json:"day"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	ref := chi.URLParam(r, "reference")
-	manages := p.Can(PermDeskManage)
-	var e desk.Entry
-	err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		e, err = desk.AnswerTx(r.Context(), tx, p.TenantID, ref, p.UserID, manages, in.Answer, in.Reason)
-		if errors.Is(err, desk.ErrAnswered) {
-			// Said again: fine when it is the answer it has.
-			if had, herr := desk.ForTx(r.Context(), tx, p.TenantID, ref, p.UserID, manages); herr == nil && had.State == in.Answer {
-				e = had
-				return nil
-			}
-			return err
-		}
+	var day *time.Time
+	if in.Day != "" {
+		d, err := time.ParseInLocation("2006-01-02", in.Day, lagosTZ)
 		if err != nil {
-			return err
+			s.fail(w, r, fmt.Errorf("%w: day is a date, as 2026-12-24", errBadRequest))
+			return
 		}
-		return auditTx(r, tx, "desk.answered", "storefront_order:"+e.Reference, map[string]any{"answer": e.State, "reason": e.Reason})
-	})
-	if err != nil {
-		s.fail(w, r, deskErr(err))
-		return
+		day = &d
 	}
-	var who string
-	_ = s.tx(r, func(tx pgx.Tx) error { who = personName(r.Context(), tx, p); return nil })
-	if _, _, err := s.Store.DeliverSignalOnce(r.Context(), p.TenantID, "prod", desk.AnsweredSignal, e.Reference, "desk:"+e.OrderID.String(),
-		map[string]any{"reference": e.Reference, "status": e.State, "reason": e.Reason, "by": who}); err != nil {
+	via := "web"
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		via = "app"
+	}
+	said, err := s.deskAnswer(r.Context(), p, chi.URLParam(r, "reference"), in.Answer, in.Reason, day, via, clientIP(r))
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"order": e})
+	writeJSON(w, http.StatusOK, map[string]any{"order": said.Entry, "lapsed": said.Lapsed})
 }
 
 // giveDeskOrder is POST /v1/desk/orders/{reference}/give: a manager gives

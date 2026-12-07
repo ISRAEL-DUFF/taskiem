@@ -153,7 +153,7 @@ func understoodRefused(c *chat, command string) bool {
 	case "yes", "no", "cancel", "stop", "confirm", "y", "n":
 		return true
 	}
-	for _, p := range []string{linkPrefix, orderPrefix, billPairPrefix, taskPrefix} {
+	for _, p := range []string{linkPrefix, orderPrefix, billPairPrefix, taskPrefix, deskBtn} {
 		if strings.HasPrefix(command, p) {
 			return true
 		}

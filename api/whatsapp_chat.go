@@ -967,6 +967,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if strings.HasPrefix(text, billPairPrefix) {
 		return s.waBillPairPress(ctx, c, text)
 	}
+	// An order card's answers, from the order desk (desk_work.go).
+	if strings.HasPrefix(text, deskBtn) {
+		return s.waDeskPress(ctx, c, text)
+	}
 	// A task's Done, Can't, I'll do it and Remind (staff_tasks.go).
 	if strings.HasPrefix(text, taskPrefix) {
 		return s.waTaskPress(ctx, c, text)
