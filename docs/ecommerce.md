@@ -1,6 +1,6 @@
 # E-commerce
 
-For a business that sells from order forms and is paid on delivery, with people who call each buyer to confirm before anything is sent. The plan is [the e-commerce spec](spec/ecommerce.md) and the decisions are in [0075](decisions/0075-ecommerce-area.md). This page says what is built; today that is the first phase, the **order desk**.
+For a business that sells from order forms and is paid on delivery, with people who call each buyer to confirm before anything is sent. The plan is [the e-commerce spec](spec/ecommerce.md) and the decisions are in [0075](decisions/0075-ecommerce-area.md). This page says what is built; today that is the **order desk**.
 
 ## Turning it on
 
@@ -23,23 +23,34 @@ Add a sales person as you add any member, with the role **Sales person**.
 
 On the **Desk** page, an owner chooses **Use the order desk** beside an order form (the home page's, or any page's own). The form's workflow is then made from the template *Orders confirmed by your sales people, delivered by your agents* (`ecommerce-order`) and published in place of the one it had:
 
-1. Each new order is **given to one sales person**: the one holding the fewest unanswered orders.
-2. That person opens the order, sees the buyer's name, phone and address, and calls.
-3. **Confirmed** accepts the order, exactly as your own Accept does: the customer is told, payment is asked for where the form takes it, and an order for delivery is offered to your riders.
-4. **Cancelled** (with a reason: changed their mind, the price, ordered by mistake, wrong number, bought elsewhere already, or a fake order) declines it, and the customer is told.
-5. An order nobody answers in three days lapses and is declined.
+1. Each new order is **given to one sales person**: the one holding the fewest unanswered orders. Where your sales people clock in, someone clocked out is given nothing.
+2. That person is told in their own chat (WhatsApp, Telegram, or the Taskiem chat), with what was ordered and the buyer's name and number, and calls.
+3. They give one of four answers, from the chat, the web or the app:
+
+| Answer | What happens |
+| --- | --- |
+| **Confirmed** | The order is accepted, exactly as your own Accept does: the customer is told, payment is asked for where the form takes it, and an order for delivery is offered to your riders. |
+| **Not reached** | The order is kept and brought back to them after an hour, then after three hours, then the next morning. After the first, the buyer gets one message saying you tried to call. The fourth time the order lapses as *never reached* and is declined. |
+| **Not now** | The buyer wants it on a later day (tomorrow to ten days on). The order is kept and brought back that morning. |
+| **Cancelled** | With a reason: changed their mind, the price, ordered by mistake, wrong number, bought elsewhere already, or a fake order. The order is declined, and the customer is told. |
+
+4. An order its holder has not opened in thirty minutes, between 8 in the morning and 8 at night, **passes to the next person**, and your desk managers are told. It passes once round your people, then stays for a manager to give by hand.
+5. An order nobody answers in three days (from when it was made, or last brought back) lapses and is declined.
+6. An order that arrives when nobody can take it waits on the desk, and is given as soon as someone can (a sales person is added, or clocks in).
 
 If the form starts a workflow you made yourself, you are asked before it is replaced.
 
 ## What a sales person sees
 
-Only the orders given to them. The list shows what was ordered, the total, where it goes and where the buyer came from, never a phone number; the buyer's details show when an order is opened, and the first time each person opens an order's details is in your audit log.
+Only the orders given to them, in two lists: **To call**, and **To call back** for those put aside. The list shows what was ordered, the total, where it goes and where the buyer came from, never a phone number. The buyer's details show when an order is opened or its card is sent to their chat, and the first time each person is shown an order's details is in your audit log.
+
+A sales person links their own WhatsApp or Telegram from the desk (**Get your orders in your chat**). On WhatsApp the card has Confirmed, Not reached and More; More leads to Not now and Cancelled.
 
 A manager sees every order with who holds it, and can give an unanswered order to another person or take it back.
 
 ## In the phone app
 
-A sales person who signs in to the app sees the orders given to them, each with what was ordered, the total and where it goes, and nothing else of the business. Calling the buyer and answering are on the web for now: they open Taskiem in a browser and sign in there.
+A sales person who signs in to the app has the desk and nothing else: their orders to call and to call back, and each order's page with the buyer, a tap to call, and the four answers.
 
 ## Where a buyer came from
 
@@ -48,7 +59,7 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 ## In workflows
 
 - `desk@1 give` gives an order (`reference`) to a sales person, or to a named one (`to`). It answers `given` with the person, `nobody` when no one works the desk, or the answer the order already has.
-- The signal `desk.answered` arrives when the order is answered, with `reference`, `status` (`confirmed` or `cancelled`), `reason` and `by`.
+- The signal `desk.answered` arrives when the order's wait ends, with `reference`, `status` (`confirmed` or `cancelled`), `reason` (a person's reason, or `never_reached` or `unanswered` when it lapsed) and `by`. Not reached and Not now do not end the wait.
 - An order's `trigger.body.source` is its source word, when it has one.
 
 ## The API
@@ -57,4 +68,4 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 
 ## Not yet
 
-The other answers (no answer, call back, switched off), call-back reminders, the desk in the phone app and in chat, agents who hold stock, remittance, and profit by product, person, state and source are the plan's next phases.
+Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, agents who hold stock, remittance, and profit by product, person, state and source are the plan's next phases.

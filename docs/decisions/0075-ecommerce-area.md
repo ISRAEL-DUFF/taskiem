@@ -33,7 +33,15 @@ The founder asked on 6 December 2026 for an e-commerce area as Schools is an are
 - The desk's page on the web with the orders given to me (everyone's for a manager), and Confirmed and Cancelled. The other answers, call-backs, rotation by who is clocked in and the chat cards are E1.
 - The source word kept on an order.
 
+## What E1 builds
+
+- Not reached and Not now beside Confirmed and Cancelled, with call-backs, and lapsing as never reached or unanswered.
+- The order's card in its holder's chat, and the answers as its buttons.
+- A sweep that brings back call-backs, gives orders nobody holds, passes on an order nobody opened, and lapses what nobody answers.
+- Rotation that gives nothing to someone clocked out.
+- The desk in the phone app.
+
 ## Consequences
 
-- An order form on the desk depends on a sales person being there to answer. Until E1's passing-on and lapsing, a manager sees every waiting order and may answer or give it to someone else.
+- An order form on the desk depends on a sales person being there to answer: an unopened order passes on, an unanswered one lapses after three days, and a manager sees every waiting order and may answer or give it to someone else.
 - The Sales person role is a second confined role beside Gate; both are held by one list of what a confined session may reach, so a third is a row, not new code.

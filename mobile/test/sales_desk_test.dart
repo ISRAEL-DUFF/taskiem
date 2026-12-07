@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/app/links.dart' show callPhone;
 import 'package:taskiem/app/sales_desk.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
@@ -25,7 +26,20 @@ void main() {
     expect(deskWhere({}), '');
   });
 
-  Future<List<String>> open(WidgetTester t, List<Map<String, Object?>> orders, {void Function()? onSignOut}) async {
+  test('why an order was put aside, and the days a buyer may ask for', () {
+    expect(deskAside({'attempts': 0, 'call_at': null}), '');
+    expect(deskAside({'attempts': 1, 'call_at': '2026-12-07T10:00:00Z', 'call_why': 'not_reached'}), 'Not reached once');
+    expect(deskAside({'attempts': 3, 'call_at': null}), 'Not reached 3 times');
+    expect(deskAside({'attempts': 1, 'call_at': '2026-12-09T07:00:00Z', 'call_why': 'not_now'}), 'The buyer wants it later');
+    final days = deskDays(DateTime(2026, 12, 28));
+    expect(days.length, 10);
+    expect(days.first, ('2026-12-29', 'Tomorrow', ''));
+    expect(days.last, ('2027-01-07', 'Thursday 7 January', ''));
+  });
+
+  final order = <String, Object?>{'order_id': '1', 'reference': 'DE-1', 'state': 'new', 'attempts': 0, 'call_at': null, 'summary': '1 × Smart Ear Cleaner', 'total_kobo': 2650000, 'fulfilment': 'delivery', 'zone': 'Lekki', 'source': 'ig-ad1'};
+
+  Future<List<String>> open(WidgetTester t, List<Map<String, Object?>> orders, {void Function()? onSignOut, List<Object?>? sent}) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -33,13 +47,20 @@ void main() {
     final asked = <String>[];
     final chats = ChatsData(
       f.auth(also: (req) async {
-        if (req.url.path != '/v1/desk/orders') return null;
-        asked.add('${req.method} ${req.url.path}?${req.url.query}');
-        return _ok({'orders': orders, 'manages': false, 'reasons': <String>[]});
+        if (!req.url.path.startsWith('/v1/desk/orders')) return null;
+        asked.add('${req.method} ${req.url.path}${req.url.query.isEmpty ? '' : '?${req.url.query}'}');
+        if (req.method == 'POST') {
+          sent?.add(jsonDecode(req.body));
+          return _ok({'order': order, 'lapsed': false});
+        }
+        if (req.url.path == '/v1/desk/orders/DE-1') {
+          return _ok({'order': order, 'buyer': {'name': 'Bola Ade', 'phone': '+2348035551234', 'address': '12 Admiralty Way'}});
+        }
+        return _ok({'orders': req.url.queryParameters['waiting'] == 'true' ? <Object>[] : orders, 'manages': false, 'reasons': <String>[]});
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalesDeskScreen(auth: chats.auth, onSignOut: onSignOut ?? () {})));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalesDeskScreen(auth: chats.auth, onSignOut: onSignOut ?? () {}, now: () => DateTime(2026, 12, 28))));
     await settle(t);
     return asked;
   }
@@ -47,19 +68,20 @@ void main() {
   testWidgets('the orders to call, with no buyer on them, and sign out', (t) async {
     var out = 0;
     final asked = await open(t, [
-      {'order_id': '1', 'reference': 'DE-1', 'state': 'new', 'summary': '1 × Smart Ear Cleaner', 'total_kobo': 2650000, 'fulfilment': 'delivery', 'zone': 'Lekki', 'source': 'ig-ad1'},
-      {'order_id': '2', 'reference': 'DE-2', 'state': 'new', 'summary': '', 'total_kobo': 4500000, 'fulfilment': 'pickup'},
+      order,
+      {'order_id': '2', 'reference': 'DE-2', 'state': 'new', 'attempts': 2, 'call_at': null, 'summary': '', 'total_kobo': 4500000, 'fulfilment': 'pickup'},
     ], onSignOut: () => out++);
-    expect(asked, ['GET /v1/desk/orders?state=new']);
+    expect(asked, ['GET /v1/desk/orders?waiting=false']);
     expect(find.text('Desk'), findsOneWidget);
     expect(find.text('1 × Smart Ear Cleaner'), findsOneWidget);
     expect(find.text('₦26,500 · Delivery to Lekki · From ig-ad1'), findsOneWidget);
     expect(find.text('DE-2'), findsOneWidget, reason: 'an order with no summary shows its reference');
-    expect(find.text('₦45,000 · Pickup'), findsOneWidget);
-    expect(find.textContaining('open Taskiem in your browser'), findsOneWidget);
-    await t.tap(find.text('Refresh'));
+    expect(find.text('₦45,000 · Pickup · Not reached twice'), findsOneWidget);
+    expect(find.textContaining('Bola'), findsNothing);
+    await t.tap(find.text('To call back'));
     await settle(t);
-    expect(asked.length, 2);
+    expect(asked.last, 'GET /v1/desk/orders?waiting=true');
+    expect(find.text('No order is put aside'), findsOneWidget);
     await t.tap(find.text('Sign out'));
     expect(out, 1);
   });
@@ -67,7 +89,56 @@ void main() {
   testWidgets('nothing to call', (t) async {
     await open(t, []);
     expect(find.text('No order is waiting for you'), findsOneWidget);
-    expect(find.textContaining('open Taskiem in your browser'), findsNothing);
+  });
+
+  testWidgets('an order: the buyer, a call, and the four answers', (t) async {
+    final sent = <Object?>[];
+    final called = <String>[];
+    final was = callPhone;
+    callPhone = (p) async {
+      called.add(p);
+      return true;
+    };
+    addTearDown(() => callPhone = was);
+    final asked = await open(t, [order], sent: sent);
+    Future<void> openOrder() async {
+      await t.tap(find.text('1 × Smart Ear Cleaner'));
+      await settle(t);
+    }
+
+    await openOrder();
+    expect(asked.last, 'GET /v1/desk/orders/DE-1');
+    expect(find.text('Bola Ade'), findsOneWidget);
+    expect(find.text('12 Admiralty Way'), findsOneWidget);
+    await t.tap(find.text('+2348035551234'));
+    expect(called, ['+2348035551234']);
+
+    await t.tap(find.text('Not reached'));
+    await settle(t);
+    expect(sent.last, {'answer': 'not_reached'});
+    expect(find.text('To call back'), findsOneWidget, reason: 'back at the desk');
+
+    await openOrder();
+    await t.tap(find.text('Not now'));
+    await settle(t);
+    expect(find.text('Which day does the buyer want it?'), findsOneWidget);
+    await t.tap(find.text('Tomorrow'));
+    await settle(t);
+    expect(sent.last, {'answer': 'not_now', 'day': '2026-12-29'});
+
+    await openOrder();
+    await t.tap(find.text('Cancelled'));
+    await settle(t);
+    await t.tap(find.text('Wrong number'));
+    await settle(t);
+    expect(sent.last, {'answer': 'cancelled', 'reason': 'wrong_number'});
+
+    await openOrder();
+    await t.tap(find.text('Confirmed'));
+    await settle(t);
+    expect(sent.last, {'answer': 'confirmed'});
+    // The last toast leaves.
+    await t.pump(const Duration(seconds: 8));
   });
 }
 
