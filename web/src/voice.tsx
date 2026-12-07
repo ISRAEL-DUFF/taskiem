@@ -30,6 +30,7 @@ import {
 import { VOICE_WAITING_MAX, VoiceQueue, type VoiceHere, type VoiceJob } from "./lib/voiceQueue";
 import { browserVoiceStore } from "./lib/voiceStore";
 import { setReadingHere } from "./readingParts";
+import { wrongAsk } from "./lib/ridervoice";
 import { useConfirm } from "./pages/ConfirmSheet";
 import { useVoiceNote, type VoiceNote } from "./pages/VoiceNote";
 import { Modal, errorText } from "./ui";
@@ -49,6 +50,8 @@ interface Voice {
   lines: VoiceLine[];
   closeLine: (id: string) => void;
   undoLine: (l: VoiceLine) => void;
+  /** Wrong one? on a rider's step: asked sure, then the business is told. */
+  wrongLine: (l: VoiceLine) => void;
   /** Asks again whether voice is on and how many wait to be sorted. */
   refresh: () => void;
   /** Whether a press may record now: false shows the first-time note, or
@@ -285,6 +288,20 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     })();
   };
 
+  const wrongLine = (l: VoiceLine) => {
+    const w = l.wrong;
+    if (!w) return;
+    void (async () => {
+      if (!(await confirm(wrongAsk(w)))) return;
+      try {
+        const res = await post<VoiceCommand>(`${VOICE_API}/${w.id}/wrong`, {});
+        addLines([{ id: l.id, text: res.line || `${w.business} was told`, link: l.link, at: Date.now() }]);
+      } catch (e) {
+        addLines([{ ...l, text: `Not sent: ${errorText(e)}`, error: true, at: Date.now() }]);
+      }
+    })();
+  };
+
   const hide = useCallback(() => {
     setHiders((n) => n + 1);
     return () => setHiders((n) => n - 1);
@@ -301,6 +318,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     lines,
     closeLine: (id) => setLines((ls) => ls.filter((l) => l.id !== id)),
     undoLine,
+    wrongLine,
     refresh,
     ready: () => {
       if (intro) return false;
@@ -482,6 +500,11 @@ export function VoiceBar() {
             {line.undo && (
               <button type="button" className="small" onClick={() => v.undoLine(line)}>
                 Undo
+              </button>
+            )}
+            {line.wrong && (
+              <button type="button" className="small" onClick={() => v.wrongLine(line)}>
+                Wrong one?
               </button>
             )}
             {line.link && (

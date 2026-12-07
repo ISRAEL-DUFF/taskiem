@@ -2375,3 +2375,84 @@ for (const scheme of ["light", "dark"] as const)
     await expect(page.getByTestId("voice-names-students")).toContainText("Never sent");
     await check("Names I listen for at a school");
   });
+
+// Riders by voice (voice.md §33, V6): a rider business's Deliveries with a
+// question from a voice note, one delivery with what was said, Customer not
+// home and the photo asked, the business's order with what the rider said,
+// and the rider's names. The deliveries and voice notes are stood in for
+// (voice-riders.spec.ts goes through them).
+for (const scheme of ["light", "dark"] as const)
+  test(`a rider's Deliveries, one delivery and the business's order said by voice pass axe and fit 390 px, ${scheme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+    const r = await page.request.post("/v1/signup", {
+      headers: { "X-Taskiem-Request": "1" },
+      data: { tenant: `Swift ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@riders.test`, name: "Bayo Rider", password: "correct horse battery" },
+    });
+    expect(r.status(), await r.text()).toBe(201);
+    const fulfil = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route("**/v1/voice/settings", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      return route.fulfill(fulfil({ on: true, available: true, at_once: true, keep_days: 90, big_figure_kobo: null, big_figure_learnt_kobo: 0, remind_evening: false }));
+    });
+    const now = new Date().toISOString();
+    const base = { order_status: "accepted", link: "l1", buyer: "b1", reference: "PO-1", lines: [], invoice_at: "accepted", auto_accept: false, placed_by_seller: false, created_at: now, updated_at: now };
+    const q7 = {
+      ...base, id: "0192e2e0-0000-7000-8000-0000000d0a01", order_reference: "TK-Q7R8", buyer_name: "Mama Put", total_kobo: 100_000, status: "arrived",
+      delivery: { delivery_id: "d1", pickup: "Mama Put, 12 Herbert Macaulay Way", drop_area: "Yaba", proof_required: true, door_payment: true, picked_up_at: now, arrived_at: now, not_home_at: now, cash_kobo: 1_850_000, customer: { name: "Ngozi", phone: "08031234567", address: "4 Akoka Road, Yaba" } },
+      said: [{ words: "I'm at the door", at: now, step: "arrived", command_id: "0192e2e0-0000-7000-8000-0000000c0a01", by: "Bayo Rider", told: "Ngozi", playable: true, wrong: true }, { words: "customer not home", at: now, step: "not_home", command_id: "0192e2e0-0000-7000-8000-0000000c0a02", by: "Bayo Rider", told: "Ngozi", playable: true, wrong: false }],
+    };
+    const orders = [
+      q7,
+      { ...base, id: "0192e2e0-0000-7000-8000-0000000d0a02", order_reference: "TK-L4M5", buyer_name: "Ada Stores", total_kobo: 150_000, status: "received", delivery: { delivery_id: "d2", drop_area: "Lekki", proof_required: false, door_payment: false } },
+      { ...base, id: "0192e2e0-0000-7000-8000-0000000d0a03", order_reference: "TK-A1B2C3", buyer_name: "Ada Stores", total_kobo: 150_000, status: "delivered", delivered_at: now, delivery: { delivery_id: "d3", drop_area: "Ajah", proof_required: false, door_payment: false } },
+    ];
+    await page.route(/\/v1\/trade-orders(\/[^/?]+)?(\?.*)?$/, (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/v1/trade-orders") return route.fulfill(fulfil({ orders }));
+      const found = orders.find((o) => path.endsWith(o.id)) ?? q7;
+      return route.fulfill(fulfil({ order: { ...found, said: undefined }, said: "said" in found ? found.said : [] }));
+    });
+    const question = {
+      id: "0192e2e0-0000-7000-8000-0000000c0a09", said_at: now, state: "waiting", words: "delivered, collected fifteen thousand cash", line: "", reason: "₦18,500 is due", where: "deliveries", seconds: 3,
+      by: { id: "u1", name: "Bayo Rider" }, can_sort: true, has_recording: true, twice: false, twice_seen: false, ask: "cash", made_kind: "delivery_step", made_id: q7.id, question: "₦15,000 cash?",
+      delivery: { ref: "TK-Q7R8", business: "Mama Put", area: "Yaba", step: "delivered", cash_kobo: 1_500_000 },
+      choices: [{ label: "₦18,500, all of it", value: "all" }, { label: "₦15,000, short", value: "short" }, { label: "Type it", value: "type" }],
+    };
+    await page.route("**/v1/voice/commands**", (route) => route.fulfill(fulfil({ commands: [question], to_sort: 1, to_sort_by: { waiting: 1 } })));
+    const found: string[] = [];
+    const check = async (where: string) => {
+      await expect(page.locator(".skeleton")).toHaveCount(0);
+      const vs = await axe(page);
+      if (vs.length > 0) found.push(describe(where, vs));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(390);
+    };
+    await page.goto("/trade-orders");
+    await expect(page.getByTestId("rider-delivery")).toHaveCount(3);
+    await expect(page.getByTestId("rider-question")).toBeVisible();
+    await check("a rider's Deliveries");
+    await page.goto(`/trade-orders/${q7.id}`);
+    await expect(page.getByTestId("rider-said")).toBeVisible();
+    await expect(page.getByTestId("rider-not-home")).toBeVisible();
+    await expect(page.getByTestId("rider-question")).toContainText("₦15,000 cash?");
+    await page.getByTestId("rider-question").getByRole("button", { name: "Type it" }).click();
+    await check("one delivery, said by voice, the cash typed");
+    await page.goto(`/trade-orders/${q7.id}?photo=1`);
+    await expect(page.getByRole("dialog", { name: "Delivered needs a photo" })).toBeVisible();
+    await check("Delivered needs a photo");
+    await page.route("**/v1/storefront/orders/OR-5K2Q", (route) =>
+      route.fulfill(fulfil({ revealed: false, order: { id: "0192e2e0-0000-7000-8000-00000000e5a1", reference: "OR-5K2Q", kind: "order", status: "delivered", fulfilment: "delivery", customer: { name: "Ngozi" }, basket: [{ id: "1", name: "Jollof rice", quantity: 2, price_kobo: 325_000, line_kobo: 650_000 }], total_kobo: 650_000, payment: "before_accept", paid_by: "transfer", paid_at: now, created_at: now } })),
+    );
+    await page.route("**/v1/storefront/orders/OR-5K2Q/deliveries", (route) =>
+      route.fulfill(fulfil({ not_ready: "", deliveries: [{ id: "x1", order_id: "o", reference: "OR-5K2Q", rider_id: "r1", rider: "Bayo", status: "delivered", offered_at: now, accepted_at: now, picked_up_at: now, delivered_at: now, fee_kobo: 150_000, said: [{ id: "0192e2e0-0000-7000-8000-0000000c0a11", words: "delivered", at: now, step: "delivered", by: "Bayo", channel: "whatsapp", playable: false }] }] })),
+    );
+    await page.goto("/storefront/orders/OR-5K2Q");
+    await expect(page.getByTestId("order-rider-said")).toBeVisible();
+    await check("the business's order, said by voice");
+    await page.route("**/v1/voice/names", (route) => route.fulfill(fulfil({ products: [], products_count: 0, people: [], people_count: 0, rider_words: ["Ada Stores", "Mama Put", "TK-Q7R8", "Yaba", "delivered"], customers_never_sent: true })));
+    await page.goto("/settings/voice/names");
+    await expect(page.getByTestId("voice-names-rider")).toBeVisible();
+    await check("Names I listen for, a rider");
+    expect(found, found.join("\n\n")).toEqual([]);
+  });

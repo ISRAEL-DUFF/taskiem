@@ -3,6 +3,8 @@
 // words for Taskiem's questions. The phone has
 // the same words (mobile/lib/voice/voice_list.dart, voice_command.dart).
 
+import type { VoiceDelivery } from "./ridervoice";
+
 export interface VoiceCommand {
   id: string;
   said_at: string;
@@ -29,7 +31,7 @@ export interface VoiceCommand {
   links?: VoiceLink[];
   /** What Taskiem asks, when it waits (§25.3): what the question wants,
    * its sentence, and the likely answers as taps. */
-  ask?: "amount" | "customer" | "confirm" | "again" | "words";
+  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash";
   question?: string;
   choices?: { label: string; value: string }[];
   /** The notes an answer came from ("what did Ada say about paying?"). */
@@ -48,6 +50,13 @@ export interface VoiceCommand {
   answer?: VoiceAnswer;
   /** A school reminder held for Send (§29). */
   reminder?: VoiceReminder;
+  /** A rider's step said by voice (V6, §33): which delivery, the step and
+   * who was told. There is no Undo: Wrong one? tells the business. */
+  delivery?: VoiceDelivery;
+  /** Wrong one? may still be sent (POST …/wrong). */
+  wrong?: boolean;
+  /** Delivered waits for the photo (state needs_photo): the delivery. */
+  delivery_ref?: string;
 }
 
 export interface VoiceAnswer {
@@ -65,7 +74,8 @@ export interface VoiceAnswer {
     | "school_debtors"
     | "school_student"
     | "school_payments"
-    | "school_results";
+    | "school_results"
+    | "delivery";
   /** What the page opens on (V4, §29): "class=<id>", "id=<student>",
    * "tab=to_check", "class=<id>&term=<id>". */
   see_query?: string;
@@ -84,10 +94,26 @@ export interface VoiceReminder {
   message?: string;
 }
 
+/** Where a page says it is, for what is said on it: a rider's delivery is
+ * "delivery TK-Q7R8" (V6), which its path does not carry. */
+let place: { path: string; where: string } | null = null;
+
+/** Set by a page while it shows (null when it goes). */
+export function setVoicePlace(p: { path: string; where: string } | null) {
+  place = p;
+}
+
 /** Where a recording was said, as the server reads it: "school" on the
  * school's pages (§29), the page otherwise. */
 export const voiceWhere = (path: string) =>
-  path === "/schools" || path.startsWith("/schools/") ? "school" : `web ${path}`;
+  place && place.path === path
+    ? place.where
+    : path === "/schools" || path.startsWith("/schools/")
+      ? "school"
+      : path === "/trade-orders"
+        ? "deliveries"
+        : `web ${path}`;
+
 
 /** A held reminder of a school's, said by voice. */
 export const isSchoolReminder = (c: Pick<VoiceCommand, "action" | "reminder">) =>
@@ -103,6 +129,11 @@ export interface VoiceNames {
    * and fee names, at most 60; students' and families' names never. */
   school_words?: string[];
   students_never_sent?: boolean;
+  /** A rider business's words (V6, drawing 9): the businesses it
+   * delivers for, the references and areas it holds, the step words;
+   * customers' names never. */
+  rider_words?: string[];
+  customers_never_sent?: boolean;
 }
 
 /** The command a recording is kept on: the first of its things. */
@@ -134,6 +165,10 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = ""): string {
       const tab = q.get("tab");
       return tab ? `/schools/results?tab=${encodeURIComponent(tab)}` : "/schools/results";
     }
+    case "delivery": {
+      const ref = q.get("ref");
+      return ref ? `/trade-orders?ref=${encodeURIComponent(ref)}` : "/trade-orders";
+    }
     case "money":
       return "/money";
     case "invoices":
@@ -164,6 +199,8 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
       return "See the payments";
     case "school_results":
       return new URLSearchParams(query).get("class") ? "Check the class" : "Check the results";
+    case "delivery":
+      return new URLSearchParams(query).get("ref") ? "See the delivery" : "See your deliveries";
     case "money":
       return "See your money";
     case "invoices":
@@ -239,7 +276,7 @@ export const answerable = (c: Pick<VoiceCommand, "state">) =>
   c.state === "unsorted" || c.state === "waiting";
 
 /** States a command waits in for someone to sort it. */
-export const TO_SORT = new Set(["held", "ready_to_pay", "unsorted", "waiting"]);
+export const TO_SORT = new Set(["held", "ready_to_pay", "unsorted", "waiting", "needs_photo"]);
 
 /** Still being read: not yet anything to show. */
 export const reading = (c: Pick<VoiceCommand, "state">) =>
@@ -279,6 +316,8 @@ export function voiceStateWords(c: Pick<VoiceCommand, "state">): string {
       return "Sent";
     case "dont_send":
       return "Not sent";
+    case "needs_photo":
+      return "Waiting for the photo";
     default:
       return "Being read";
   }
@@ -302,6 +341,8 @@ export function voiceTitle(
       return "Ready to pay";
     case "waiting":
       return "Waiting for your tap";
+    case "needs_photo":
+      return "Delivered needs a photo";
     default:
       return voiceStateWords(c);
   }
@@ -383,6 +424,8 @@ export function voiceMadePath(
     case "money":
     case "debt_payment":
       return `/money/transactions/${c.made_id}`;
+    case "delivery_step":
+      return `/trade-orders/${encodeURIComponent(c.made_id)}`;
   }
   return null;
 }
@@ -581,6 +624,8 @@ export interface VoiceLine {
   link?: { to: string; text: string };
   /** A command recorded that may be undone from the line. */
   undo?: Pick<VoiceCommand, "id" | "made_kind">;
+  /** A rider's step: no Undo, Wrong one? tells the business (V6). */
+  wrong?: { id: string; business: string; ref: string };
   /** Not sent, or the microphone: stays until closed. */
   error?: boolean;
   at: number;
@@ -598,6 +643,15 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
       ? cs.slice(0, VOICE_LINES_MAX - 1)
       : cs.slice(0, VOICE_LINES_MAX);
   const lines: VoiceLine[] = shown.map((c) => {
+    const rider = riderLine(c);
+    if (rider)
+      return {
+        ...rider,
+        text: several
+          ? `From one voice note, ${voicePartWords(c) || `${c.part ?? 1} of ${cs.length}`}: ${rider.text}`
+          : rider.text,
+        at,
+      };
     const n = voiceNotice(c);
     return {
       id: c.id,
@@ -626,6 +680,42 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
       at,
     });
   return lines;
+}
+
+/** Where a rider's delivery opens, on its own or with the photo asked. */
+export function riderDeliveryPath(
+  c: Pick<VoiceCommand, "made_id" | "delivery" | "delivery_ref">,
+  photo = false,
+): string {
+  const ref = c.delivery?.ref ?? c.delivery_ref;
+  if (c.made_id)
+    return `/trade-orders/${encodeURIComponent(c.made_id)}${photo ? "?photo=1" : ""}`;
+  if (ref)
+    return `/trade-orders?ref=${encodeURIComponent(ref)}${photo ? "&photo=1" : ""}`;
+  return "/trade-orders";
+}
+
+/** A rider's step said by voice as a quiet line (V6, drawing 1): "TK-A1B2C3
+ * delivered · Ngozi told", with Wrong one? and the delivery; a delivered
+ * that waits for its photo, with Take the photo. Null for any other. */
+export function riderLine(c: VoiceCommand): Omit<VoiceLine, "at"> | null {
+  const d = c.delivery;
+  if (c.state === "needs_photo")
+    return {
+      id: c.id,
+      text: c.question || `${d?.ref ?? c.delivery_ref ?? "Delivered"} needs a photo: take it and it is done`,
+      link: { to: riderDeliveryPath(c, true), text: "Take the photo" },
+    };
+  if (!d || c.made_kind !== "delivery_step" || c.state !== "recorded") return null;
+  return {
+    id: c.id,
+    text: c.line || [`${d.ref} ${d.step}`, d.told ? `${d.told} told` : ""].filter(Boolean).join(" · "),
+    link: { to: riderDeliveryPath(c), text: "See it" },
+    wrong:
+      c.wrong && c.can_sort !== false
+        ? { id: c.id, business: d.business, ref: d.ref }
+        : undefined,
+  };
 }
 
 /** The lines with these added: the same one replaced, the oldest that is

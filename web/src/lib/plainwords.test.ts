@@ -44,6 +44,9 @@ const OWNER_FILES = [
   // Scores read aloud (voice.md §29): the reading, the check and their words.
   "pages/SchoolReading.tsx",
   "lib/readings.ts",
+  // Riders by voice (voice.md §33): a rider's Deliveries and its words.
+  "pages/RiderDeliveries.tsx",
+  "lib/ridervoice.ts",
   // Pages (decision 0072): the list, a page, the editor and their words.
   "pages/Pages.tsx",
   "pages/PageEditor.tsx",

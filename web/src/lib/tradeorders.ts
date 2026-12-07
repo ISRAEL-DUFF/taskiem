@@ -4,6 +4,7 @@
 // side of it as the buyer's purchase order shows it.
 
 import { answersDelivery, type Purchase } from "./purchases";
+import type { SaidLine } from "./ridervoice";
 
 export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
 
@@ -22,6 +23,11 @@ export interface TradeDelivery {
   picked_up_at?: string;
   arrived_at?: string;
   customer?: { name?: string; phone?: string; address?: string; landmark?: string; pin?: string };
+  /** Cash the rider collects at the door (voice V6, §33). */
+  cash_kobo?: number;
+  /** When the rider said the customer was not home (V6): the delivery
+   * stays at the door. */
+  not_home_at?: string;
 }
 
 export interface TradeLine {
@@ -88,6 +94,8 @@ export interface TradeOrder {
   updated_at: string;
   /** A delivery for the linked business (a rider's order). */
   delivery?: TradeDelivery;
+  /** The steps the rider said by voice (voice V6, §33). */
+  said?: SaidLine[];
 }
 
 type Tone = "ok" | "warn" | "info" | "muted" | "danger";

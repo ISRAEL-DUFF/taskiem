@@ -10,7 +10,9 @@ import {
   useSheetTreat,
   type Choices,
 } from "./TreatLine";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { allDeliveries, withSaid, type SaidLine } from "../lib/ridervoice";
+import { RiderDeliveriesList, RiderDeliveryPage, useVoicePlace } from "./RiderDeliveries";
 import { ApiError, get, post, postOnce, put, whenOff } from "../api";
 import { toast } from "../toast";
 import { SavedFill } from "./SavedFill";
@@ -133,6 +135,32 @@ export function TradeOrdersPage() {
   const parents = sizeParents(useOwnItems().data ?? []);
   const [drafting, setDrafting] = useState(false);
   const orders = list.data?.orders;
+  const [params] = useSearchParams();
+  const rider = !!orders && allDeliveries(orders);
+  useVoicePlace(rider ? "deliveries" : null);
+  // A voice note's delivery, by its reference (see "delivery", V6).
+  const ref = params.get("ref");
+  const to = ref
+    ? orders?.find((o) => o.order_reference === ref || o.reference === ref)
+    : undefined;
+  if (to)
+    return (
+      <Navigate
+        replace
+        to={`/trade-orders/${encodeURIComponent(to.id)}${params.get("photo") === "1" ? "?photo=1" : ""}`}
+      />
+    );
+  if (rider)
+    return (
+      <>
+        <PageHeader
+          title="Deliveries"
+          description="Deliveries businesses you ride for gave you. Tap a step, or say it: what you say goes through at once, as your tap does."
+        />
+        <ErrorBox error={list.error} />
+        <RiderDeliveriesList orders={orders} onAnswered={list.reload} />
+      </>
+    );
   return (
     <>
       <p className="crumbs">
@@ -193,11 +221,16 @@ export function TradeOrdersPage() {
 export function TradeOrderPage() {
   const { id = "" } = useParams();
   const { data, error, reload } = useLoad(
-    () => get<{ order: TradeOrder }>(tradePath(id)),
+    () =>
+      get<{ order: TradeOrder; said?: SaidLine[] }>(tradePath(id)).then(
+        (r) => ({ order: withSaid(r) }),
+      ),
     [id],
   );
   const { can } = useAuth();
   const o = data?.order;
+  // A rider's delivery (voice V6, §33): its own page.
+  if (o?.delivery) return <RiderDeliveryPage o={o} reload={reload} />;
   return (
     <>
       <p className="crumbs">

@@ -31,6 +31,7 @@ import {
   voiceSeeWords,
   voiceFillPath,
   voiceMadePath,
+  riderDeliveryPath,
   voiceMonthOver,
   voiceMonthWords,
   voiceSortWords,
@@ -65,6 +66,7 @@ import type { ChatRef } from "../lib/refs";
 import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 import { RecordingBar, useVoiceNote } from "./VoiceNote";
+import { wrongAsk } from "../lib/ridervoice";
 import { VoiceTextarea, useVoiceTypeOn } from "../voiceType";
 import { setVoiceTypeOn } from "../lib/voiceType";
 
@@ -456,6 +458,11 @@ export function VoiceCommandPage() {
       return;
     doIt("undo");
   };
+  const wrong = async () => {
+    const d = c?.delivery;
+    if (!d || !(await confirm(wrongAsk(d)))) return;
+    doIt("wrong");
+  };
   const deleteRecording = async () => {
     if (
       !c ||
@@ -547,7 +554,9 @@ export function VoiceCommandPage() {
           ? "Paying asks for your PIN."
           : twice
             ? "Both were recorded. If one is wrong, change it where it was recorded."
-            : null;
+            : c.delivery && c.state === "recorded"
+              ? `The customer was told at once, so there is no Undo. Wrong one? tells ${c.delivery.business}, who puts it right.`
+              : null;
   const busy = act.busy;
   const answer = c.state === "answered" ? c.answer : undefined;
   const several = (c.parts ?? 1) > 1;
@@ -625,7 +634,11 @@ export function VoiceCommandPage() {
                 type="button"
                 className="voice-answer"
                 disabled={busy}
-                onClick={() => doIt("answer", { value: ch.value })}
+                onClick={() =>
+                  ch.value === "type"
+                    ? setTyping(true)
+                    : doIt("answer", { value: ch.value })
+                }
               >
                 {ch.label}
               </button>
@@ -742,9 +755,27 @@ export function VoiceCommandPage() {
             <p data-testid="voice-line-done">{c.line}</p>
           </>
         )}
+        {c.state === "needs_photo" && (
+          <div className="notice" role="status" data-testid="voice-needs-photo">
+            <strong>Delivered needs a photo</strong>
+            <div className="hint">
+              {c.delivery?.business ?? "The business"} asks for one on every
+              delivery. Take the photo and it is done.
+            </div>
+            <p>
+              <Link className="button primary" to={riderDeliveryPath(c, true)}>
+                Take the photo
+              </Link>
+            </p>
+          </div>
+        )}
         {made && c.state !== "ready_to_pay" && (
           <p>
-            <Link to={made}>See what it recorded</Link>
+            <Link to={made}>
+              {c.made_kind === "delivery_step"
+                ? "See the delivery"
+                : "See what it recorded"}
+            </Link>
           </p>
         )}
         {sorts && (
@@ -876,6 +907,17 @@ export function VoiceCommandPage() {
                 onClick={() => void undo()}
               >
                 {voiceUndoWords(c)}
+              </button>
+            )}
+            {c.wrong && c.delivery && (
+              <button
+                type="button"
+                className="link danger"
+                disabled={busy}
+                onClick={() => void wrong()}
+                data-testid="voice-wrong"
+              >
+                Wrong one?
               </button>
             )}
           </div>
@@ -1974,6 +2016,47 @@ export function VoiceNamesPage() {
               ) : (
                 chips(n.school_words, n.school_words.length)
               )}
+            </section>
+          )}
+          {n.rider_words && (
+            <section aria-label="For a rider" data-testid="voice-names-rider">
+              <h2>
+                For a rider · <span className="voice-names-sent">sent</span>
+              </h2>
+              {n.rider_words.length === 0 ? (
+                <p className="hint">No deliveries held yet.</p>
+              ) : (
+                chips(n.rider_words, n.rider_words.length)
+              )}
+            </section>
+          )}
+          {(n.rider_words || n.customers_never_sent) && (
+            <section
+              aria-label="Customers’ names"
+              data-testid="voice-names-customers"
+            >
+              <h2>Customers’ names</h2>
+              <Items label="Customers’ names">
+                <Row
+                  icon="lock"
+                  title="Never sent"
+                  sub={
+                    <span className="sub">
+                      Matched here, after the words come back, to the
+                      deliveries you hold
+                    </span>
+                  }
+                />
+                <Row
+                  icon="tag"
+                  title="References said as you say them"
+                  sub={
+                    <span className="sub">
+                      “Q7R8”, “Q-seven-R-eight”, “the Yaba one”
+                    </span>
+                  }
+                />
+              </Items>
             </section>
           )}
           {n.students_never_sent && (
