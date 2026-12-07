@@ -343,3 +343,78 @@ func TestPayrollOldApproveAfterRecalculation(t *testing.T) {
 		t.Fatalf("an old-style Approve: %+v", said)
 	}
 }
+
+// payOnWeb pays a locked run now, or sends its failed payments again,
+// as c on the web with the code Payrolla sent to user.
+func payOnWeb(t *testing.T, f *payrollatest.Fake, c *client, run, action, user, key string) {
+	t.Helper()
+	sent := c.must(202, "POST", "/v1/payroll/runs/"+run+"/confirmations", map[string]any{"action": action, "key": key + "-c"})
+	c.must(200, "POST", "/v1/payroll/runs/"+run+"/"+strings.ReplaceAll(action, "_", "-"), map[string]any{"challenge_id": sent["challenge"].(map[string]any)["challenge_id"],
+		"code": f.Code(user), "key": key})
+}
+
+// A payroll partly paid is not over: its card on Telegram is kept, and
+// its failed payments sent again change it in place again (and tell the
+// live stream), even when some fail again; paid in full, it is forgotten.
+func TestPayrollCardFollowsRetriedPayments(t *testing.T) {
+	ctx := context.Background()
+	w := newTGWorld(t)
+	w.srv.Egress = &egress.Guard{Blocked: func(netip.Addr) bool { return false }}
+	f := payrollatest.New(payrollatest.Client{ID: "pyc", Secret: "pys"})
+	t.Cleanup(f.Close)
+	f.ServeRuns()
+	payrollWorkers(f)
+	f.Runs().HasWallet, f.Runs().WalletKobo = true, 1_000_000_000
+	if err := w.env.Registry.Register(payrolla.New(payrolla.Options{BaseURL: f.API(), TestURL: f.API(), LiveURL: f.API()})); err != nil {
+		t.Fatal(err)
+	}
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	key := f.AddKey("payroll:read", "employees:read", "payroll:write", "payroll:approve")
+	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "payrolla@1", "name": "main", "mode": "test",
+		"credentials": map[string]string{"api_key": key}})
+	linkPayrolla(t, f, owner, ngoziPy)
+	run := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-11", "key": "p"})["run"].(map[string]any)["run_id"].(string)
+	const account = int64(7111)
+	w.link(t, owner, account, "ngozi")
+	card := w.say(t, account, "payroll")
+	approveOnWeb(t, f, owner, run, "approve", ngoziPy, "a1")
+	approveOnWeb(t, f, owner, run, "lock", ngoziPy, "l1")
+	w.tick(t)
+	kept := func() int {
+		var n int
+		_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payroll_card_sent WHERE run_id = $1`, run).Scan(&n)
+		return n
+	}
+
+	// Paid now, Musa Ali's account closed: partly paid, the card kept.
+	f.FailPayout(musaE, "Account closed")
+	payOnWeb(t, f, owner, run, "pay_now", ngoziPy, "p1")
+	w.tick(t)
+	edits := w.bot.Calls("editMessageText")
+	if f.RunStatus(run) != "PARTIALLY_COMPLETED" || len(edits) == 0 || edits[len(edits)-1].MessageID != card.MessageID || kept() != 1 {
+		t.Fatalf("partly paid: %s, %d edits, %d kept", f.RunStatus(run), len(edits), kept())
+	}
+	n := len(edits)
+
+	// Sent again, failing again: still news; the card changes again.
+	events, stop := chatStream(t, owner, "")
+	defer stop()
+	f.FailPayout(musaE, "Account closed")
+	payOnWeb(t, f, owner, run, "retry_failed", ngoziPy, "f1")
+	w.tick(t)
+	if edits = w.bot.Calls("editMessageText"); len(edits) != n+1 || edits[n].MessageID != card.MessageID || kept() != 1 {
+		t.Fatalf("sent again, failed again: %d edits (had %d), %d kept", len(edits), n, kept())
+	}
+	if ev := next(events, "payroll_run", 5*time.Second, func(e streamEvent) bool { return e.Data["run_id"] == run }); ev == nil {
+		t.Fatal("no payroll_run on the stream for a retry")
+	}
+
+	// Sent again, paid: the card changes, and is then forgotten. (Ten
+	// minutes on: five codes in ten minutes is Payrolla's limit.)
+	f.Now = func() time.Time { return time.Now().Add(11 * time.Minute) }
+	payOnWeb(t, f, owner, run, "retry_failed", ngoziPy, "f2")
+	w.tick(t)
+	if edits = w.bot.Calls("editMessageText"); f.RunStatus(run) != "COMPLETED" || len(edits) != n+2 || edits[n+1].MessageID != card.MessageID || kept() != 0 {
+		t.Fatalf("paid: %s, %d edits (had %d), %d kept", f.RunStatus(run), len(edits), n, kept())
+	}
+}

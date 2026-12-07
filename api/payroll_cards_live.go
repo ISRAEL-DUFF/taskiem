@@ -65,8 +65,17 @@ func runRank(st string) int {
 	return -1
 }
 
-// runOver is a run whose card will not change again.
-func runOver(st string) bool { return runRank(st) >= 4 }
+// runOver is a run whose card will not change again: paid in full, or
+// cancelled. A run partly paid or failed is not over while its failed
+// payments may be sent again (retry_failed puts it back to DISBURSING).
+func runOver(st string) bool { return st == "COMPLETED" || st == "CANCELLED" }
+
+// runRetried is a run's failed payments sent again: back to paying from
+// partly paid or failed, which its rank alone would take for a late
+// event.
+func runRetried(prev, st string) bool {
+	return st == "DISBURSING" && (prev == "PARTIALLY_COMPLETED" || prev == "FAILED")
+}
 
 // runMove is a change of a run, as heard.
 type runMove struct {
@@ -106,7 +115,7 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return false, err
-	case runRank(m.Status) < runRank(prev):
+	case runRank(m.Status) < runRank(prev) && !runRetried(prev, m.Status):
 		// An event about a step the run has passed (heard late).
 		return false, nil
 	case m.Status == prev && !m.Figures:

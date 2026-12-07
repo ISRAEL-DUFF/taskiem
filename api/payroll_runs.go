@@ -879,6 +879,9 @@ func (s *Server) decideRunCode(ctx context.Context, p *Principal, run, action, c
 			if action != payrolla.ActionApprove && action != payrolla.ActionLock {
 				mv.By, mv.Via = "", ""
 			}
+			// Failed payments sent again are news even when the run ends
+			// where it was (partly paid again): who was paid has changed.
+			mv.Figures = action == payrolla.ActionRetryFailed
 			s.payrollRunMoved(ctx, p.TenantID, mv)
 			return d, nil
 		}

@@ -344,8 +344,12 @@ func (f *Fake) decidePay(w http.ResponseWriter, c *Conn, r *fakeRun, action, act
 	if action == "pay_now" {
 		f.disburse(r, c)
 	} else {
-		r.status = "DISBURSING"
+		// Back to paying, as Payrolla does: run.disbursement_started
+		// again, then the payouts and the run settled again.
+		r.status, r.updated = "DISBURSING", f.Now()
 		f.pay(r).status = "PAYING"
+		f.emit(c, "run.disbursement_started", map[string]any{"run": r.summary(), "wallet_count": 0, "bank_count": len(slices.DeleteFunc(slices.Clone(r.lines),
+			func(l map[string]any) bool { return l["disbursement_status"] != "FAILED" }))})
 		f.payLines(r, c, func(l map[string]any) bool { return l["disbursement_status"] == "FAILED" })
 	}
 	writeData(w, http.StatusOK, map[string]any{"run": r.detail(), "payment": f.paymentOf(r)})
