@@ -124,7 +124,7 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 | Action | Does | Opens | Shortcut |
 | --- | --- | --- | --- |
 | Record money spent | asks | questions | *spent 12,000 on diesel* |
-| Cash in or out | asks | questions | *cash in 20,000 till* |
+| Cash in or out | asks | questions | *cash in 20,000 till*, *cash in 50,000 loan from Ade* |
 | Money this week | show | page: Money | */money* |
 | Send an invoice | asks | questions | *invoice Ada 25,000 for 5 bags of rice* |
 | Your invoices | show | page: Invoices | */invoices* |

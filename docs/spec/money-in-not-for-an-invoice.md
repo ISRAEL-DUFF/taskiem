@@ -1,6 +1,6 @@
 # Money in that is not for an invoice
 
-Status: **settled with the founder** (6 December 2026); **phase 1, the server, is built** ([as built](#as-built-phase-1)). The answers to its questions are in §11.
+Status: **settled with the founder** (6 December 2026); **phase 1, the server, is built** ([as built](#as-built-phase-1)); phase 2, the web and the app, and **phase 3, the chat** ([as built](#as-built-phase-3)) too. The answers to its questions are in §11.
 
 The founder: "Why does all money received into the business wallet or bank account have to be matched to an order or invoice?" It does not have to. Today Taskiem treats every payment in as money that should pay something, and calls it a leak when it pays nothing. This plan lets a business say what money was when it was not for an invoice, has Taskiem recognise the obvious cases on its own, and calls money a leak only when it may really be owed.
 
@@ -428,3 +428,72 @@ The web pages for the phase 2 leftovers (7 December 2026), on the server's route
 **Tests.** `web/src/lib/moneyInLeft.test.ts` (sellable items, when the sale is offered, the lines' total, every problem, the request body, key reuse, the offered sale's words and body, the four refusals, names with and without `by_name`, a claim's explained money, the Sales filter in the address, list and downloads); `plainwords.test.ts` now covers `SchoolFamily.tsx` and `schoolFamily.ts`. `web/e2e/money-in.spec.ts`: axe and no sideways scroll at 360, 390 and 1280 px in both themes for the offered sale on To match (taken), a claim beside explained money (undone), the sheet recording what was sold (a 503 retried with the same key, a 409 then a new key, the body checked), the transaction's page with a sale and names, and Transactions with every sale; and against the real server, which keeps no stock (no Xenibase in `serve.sh`): recording a sale refused as `stock_off`, the sheet offering no sale, money marked as a sale listed under every sale and in the CSV.
 
 **Left.** Recording a sale end to end against the real server needs stock kept, which the e2e server cannot (no Xenibase); the API tests cover it.
+
+## As built: phase 3
+
+The chat (§3.5, §9 phase 3), 7 December 2026: WhatsApp, Telegram, Slack and the Taskiem chat on the web and in the app, the answers all the server's (`api/chat_money_in.go`; the words in `engine/lang`). Migration `01140_chat_money_sent.sql`.
+
+**On the match question.** The question about a payment ("₦9,000 came in on 7 Dec 10:15 through Paystack (main). Is this for INV-0104…?") has a third button, **Not for an invoice**, beside **Yes, match** and **No**, on every question (`matchAsk`, so also the next one after **No**). It offers what the money was: a WhatsApp list (one section, at most ten rows, titles of 24 characters at most; button "Choose"), and buttons on Telegram (one to a row), Slack and the Taskiem chat (titles of 20 at most):
+
+> What was the ₦9,000 that came in on 7 Dec 10:15?
+>
+> Owner's money · A loan · Our own account · Sale, no invoice · Not ours: send back · POS settlement · Other…
+
+The five reasons, then the business's own words for Other (`QuickWords`, most used first, as many as fit ten rows with **Other…**; words longer than 60 bytes are left to be typed), then **Other…**, which asks "What was it? Say it in a few words, like *POS settlement* (up to 60 characters)." and takes the next message as the words (longer is asked again; another button lets the words go). A reason is recorded at once through `matching.ExplainTx`, the API's path (`invoice.manage`, the audit's `money.explain` with `channel`), for all that is left, and said back: "Marked as the owner's money. Undo on the transaction's page: https://…/money/transactions/<id>" (without the link where no web address is set). Refusals are the engine's, in its words: "I could not mark it: nothing is left of this payment to explain…".
+
+**Signed payloads.** Each button carries `mx1.` + base64url(what it does — `a` the reasons, `r` a reason, `o` Other… —, the business, the money, the member, the reason's index in `matching.Reasons`, and a business's words) + an HMAC-SHA256 under the chat token key ("taskiem/explain-button/v1"), at most 200 characters: a WhatsApp row's id holds it; Telegram keeps it behind a 24-byte `c:` id (64 bytes of callback data), as every button there; Slack's value holds 2,000. A press counts only from the member it was signed for, in a business they belong to, holding `invoice.manage` then ("You cannot match payments in Ada Foods."); it is about the money, not the suggestion, so it works after **No** too, and **Yes, match** after it finds the suggestion closed.
+
+**The Taskiem chat** (web and app) is never sent match questions (they go to chat apps through the outbox); its payment card (`GET /v1/chat-alerts`, kind `unmatched`) carries `not_for_invoice`, for those with `invoice.manage`: the signed reply that, sent as `POST /v1/taskiem-chat {reply}`, answers with the reasons as buttons, as above. The cards themselves do not show it yet (below).
+
+**A reply to a money-in message.** Each question sent is kept under the id the channel gave it, for its member, two weeks (`chat_money_sent`: business, member, channel, message id, the money; nothing personal). A reply quoting it is read before anything else the conversation is in the middle of:
+
+> (quoting the question) that was a loan from Mama Bisi
+>
+> Mark the ₦5,200 that came in on 7 Dec 10:20 as a loan? **Yes** / **No**
+>
+> yes
+>
+> Marked as a loan. Undo on the transaction's page: https://…
+
+`that was my money`, `loan`, `sale`, `from our account`, `sent by mistake`, `for POS settlement` (Other, those words): what follows a reason's words is its note ("from Mama Bisi", 120 characters); `not for an invoice` offers the list; words that say none of these go on as any message. **No** says "Left as it was." Tied by WhatsApp's `context.id`, Telegram's `reply_to_message` and Slack's thread (`thread_ts`, the question's `ts`). The Taskiem chat quotes no message, so there is no reply there; its card does the same.
+
+**Typing it.** `cash in <amount> <words>` (`parseMoneyCommand`, and each language's cash-in words, `parseMoneyWords`) reads what the cash was from the words after the amount (`cashInReason`):
+
+| Typed | Shown, then recorded on yes |
+| --- | --- |
+| `cash in 50,000 loan from Ade` | Record ₦50,000 cash in: loan from Ade, as a loan? → Recorded. ₦50,000 in, marked as a loan. (note "from Ade") |
+| `cash in 200k my money` | … as the owner's money? |
+| `cash in 30k sale` | … as a sale with no invoice? |
+| `cash in 40k from our account`, `transfer from my account` | … as money from our own account? |
+| `cash in 5k sent by mistake`, `not ours` | … as not ours, to send back? |
+| `cash in 50k for POS settlement` | … as other income: POS settlement? (Other, the words after *for*, 60 characters) |
+| `cash in 20,000 till` | Record ₦20,000 cash in: till? (as before) |
+
+The entry's description stays the words typed; on **yes** the cash entry is recorded and explained in one transaction (`EnterTx`, then `ExplainTx`, audited), so the journal credits the reason's account (§3.3) instead of **Owner's cash movements**; a **yes** delivered twice records one entry and one explanation. Cash out never takes a reason.
+
+**The words** are each language's (`engine/lang/intents/<tag>.json`, `money_in` by answer and `money_in_lead`, read by `lang.MatchMoneyIn` without case or tone marks, the person's language then English, the longest words winning): English's "my money", "owner's money", "I put in", "loan", "borrowed", "from our account", "transfer from my account", "sale", "sent by mistake", "not ours", "not for an invoice"…, after leads such as "that was", "it was"; Pidgin's "na my money", "na loan"…; Yoruba's "owó mi", "owó yá"…; Hausa's "kuɗina", "bashi"…; Igbo's "ego m", "ego mbinye"…, all drafts, unreviewed, as the messages in the other four catalogues are. The understanding engine (`chatIntents`' `money.cash`) was not changed: its "cash in" still sends the message to the cash-in command, which reads the reason.
+
+**After a question of the model's** (`wholeCommand`), `cash in … <reason>` with its amount stands alone, in English and in the other languages' cash-in words.
+
+**The morning summary** (`sendMoneyDailyItem`), after yesterday's money:
+
+> 2 payments, ₦85,000, not explained yet.
+> Say what it was in To match: https://…/invoices/match
+>
+> Said by your team since the last summary:
+> Bisi said ₦40,000 was other income: POS settlement.
+
+The first line, to everyone who gets the summary, is To match's **Not explained yet** that morning (`matching.NotExplained`). The second part goes to owners only: explanations by people (`how` person) who are not owners of the business, not undone, said after the business's previous summary that was sent (or from the start of the day it covers) up to this one's (`matching.ExplainedByOthers`, at most 20, by name), so each is listed once. Neither is in the template sent outside WhatsApp's window, which carries yesterday's line only.
+
+**Decisions where the spec was silent.**
+
+- The button is about the money, not the suggestion (the question names a suggestion): a payment whose suggestions were all turned down can still be said not to be for an invoice, and an explanation closes the suggestion.
+- A reason from the list is recorded at once (as tapping a reason on the web does); only a reply in words is shown first and recorded on **yes**, as the spec asks.
+- Owner's money, said from chat by an owner, is not listed back to them; an undone explanation is not listed.
+- A quiet day still sends no summary; what someone said meanwhile is listed in the next one sent.
+- Other's words typed longer than 60 characters in `cash in … for …` or a reply are cut to 60; typed after **Other…** they are asked again.
+
+**Tests.** `api/chat_money_in_test.go`: on WhatsApp the third button (signed, at most 200 characters, another member's refused), the list's rows and limits, refused without `invoice.manage` and nothing recorded, a reason recorded with the link, the transaction's page and the audit line, twice refused, **Yes, match** afterwards matching nothing, Other… with words too long then recorded, the words back as a quick choice (used twice), replies quoting the question (a loan with its note on yes, a sale left on no, "for POS settlement", "not for an invoice" offering the list, "help" going on); on Telegram the third button, the reasons as buttons and a reason recorded, the question kept under its message id and a reply on yes; in the Taskiem chat the card's `not_for_invoice` (none for a viewer), the reasons as buttons, a viewer refused the owner's, a loan recorded and the card gone, Other… and its words, and cash in with a reason typed there; cash in with each reason, Other's words and none, the journal's accounts and Owner's cash movements once, a viewer refused, Pidgin; the morning summary's two lines, To match's link, owners only, an owner's own word not listed, listed once. `chat_money_in_internal_test.go`: cash in's words in English and the other four languages, replies' words, the buttons signed, read back and forged. `chat_pending_question_test.go`: `cash in 50,000 loan from Ade` and `cash in 30k for POS settlement` after a question. `engine/lang`: `MatchMoneyIn` in five languages. Updated: `whatsapp_matching_test.go`, `matching_orders_test.go` (three buttons).
+
+**Left.** The Taskiem chat's payment card in the app and on the web does not show **Not for an invoice** yet: the server gives each card its reply (`not_for_invoice`), and a press sent as the Taskiem chat's reply works as above; the card needs a second action in `mobile/lib/chat/alerts.dart` and `web/src/pages/ChatAlerts.tsx`. Typed words and cash in work there already.
+
