@@ -50,9 +50,9 @@ import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'payments_page.dart' show SentPaymentsPage;
 import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
-import 'payroll_page.dart' show PayrollPage;
+import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
-import 'payroll_team.dart' show PayrollAddChatCard, PayrollTeamPage, payrollAddCardOf;
+import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
@@ -689,11 +689,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       '/schools/debtors' => DebtorsPage(auth: auth),
       '/schools/clearance' => ClearancePage(auth: auth),
       '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem', live: widget.data.chats.live),
-      '/payroll/team' => PayrollTeamPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
-      _ => null,
+      // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
+      _ => payrollPageOf(auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live),
     };
     if (page == null) return false;
     unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
@@ -1362,7 +1361,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
               choice: pressed[x.id],
               pressable: x.id == pressable && !d.busy,
               onPress: (b) => d.say(reply: b.id, text: b.title),
-              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull),
+              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull, live: d.chats.live),
               known: known,
               auth: d.chats.auth,
               now: d.chats.now(),
