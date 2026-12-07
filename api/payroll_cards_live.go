@@ -42,8 +42,9 @@ import (
 //     a stale button, pressed, says what happened instead, and offers the
 //     next step (payrollStale); Telegram the same, for a card not changed.
 
-// payrollCardKeep is how long a card sent may be changed in place.
-const payrollCardKeep = 14 * 24 * time.Hour
+// Where a card went is kept 14 days, and a run's last change 60: both
+// are swept with the chat history's retention (purgeChatHistory,
+// taskiem_payroll_cards_purge), in every business.
 
 // runRank orders a run's statuses: a run moves forward only, except
 // between worked out and not (a rejection, a recalculation).
@@ -137,14 +138,7 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 		RETURNING changed_at`, tenant, m.Run, m.Status, m.By, m.Via).Scan(&at); err != nil {
 		return false, err
 	}
-	// What is past keeping goes.
-	if _, err := tx.Exec(ctx, `DELETE FROM payroll_run_changes WHERE tenant_id = $1 AND changed_at < now() - interval '60 days'`, tenant); err != nil {
-		return false, err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM payroll_card_sent WHERE tenant_id = $1 AND sent_at < $2`, tenant, time.Now().Add(-payrollCardKeep)); err != nil {
-		return false, err
-	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT user_id, channel FROM payroll_card_sent WHERE tenant_id = $1 AND run_id = $2`, tenant, m.Run)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT user_id, channel FROM payroll_card_sent WHERE tenant_id = $1 AND run_id = $2 AND sent_at >= now() - interval '14 days'`, tenant, m.Run)
 	if err != nil {
 		return false, err
 	}

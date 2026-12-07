@@ -814,6 +814,8 @@ payments.confirmed_at
 payments.confirmed_by
 payments.confirmed_with
 payments.status
+payroll_card_sent.sent_at
+payroll_run_changes.changed_at
 pin_removals.removed_at
 pin_removals.user_id
 pin_removals.why

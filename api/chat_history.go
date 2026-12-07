@@ -385,6 +385,11 @@ func (s *Server) purgeChatHistory(ctx context.Context) error {
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_add_flows_purge()`); err != nil {
 		return err
 	}
+	// Where payroll cards went past their 14 days, and runs' last changes
+	// past their 60 (payroll_cards_live.go).
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_cards_purge()`); err != nil {
+		return err
+	}
 	// Customers' messages past their year (customer_chat.go), and the
 	// files of app conversations they held, in each business's storage.
 	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, path FROM taskiem_customer_messages_purge()`)

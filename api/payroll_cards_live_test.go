@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/israel-duff/taskiem/connectors/payrolla"
 	"github.com/israel-duff/taskiem/connectors/payrolla/payrollatest"
 	"github.com/israel-duff/taskiem/engine/egress"
@@ -416,5 +418,39 @@ func TestPayrollCardFollowsRetriedPayments(t *testing.T) {
 	w.tick(t)
 	if edits = w.bot.Calls("editMessageText"); f.RunStatus(run) != "COMPLETED" || len(edits) != n+2 || edits[n+1].MessageID != card.MessageID || kept() != 0 {
 		t.Fatalf("paid: %s, %d edits (had %d), %d kept", f.RunStatus(run), len(edits), n, kept())
+	}
+}
+
+// The chat's retention sweep deletes where payroll cards went past their
+// 14 days and runs' last changes past their 60, in every business, with
+// no change to any run needed; what is younger stays.
+func TestPayrollCardsPurgedBySweep(t *testing.T) {
+	ctx := context.Background()
+	w := newPayrollaWorld(t)
+	put := func(c *client, run string, age time.Duration) {
+		t.Helper()
+		tenant, user := tenantID(t, c), personID(t, c)
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, run_id, status_shown, sent_at)
+			VALUES ($1, $2, 'telegram', decode(repeat('ab', 32), 'hex'), $3, $3, 'COMPUTED', now() - $4::interval)`, tenant, user, run, fmt.Sprintf("%d hours", int(age.Hours()))); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_run_changes (tenant_id, run_id, status, changed_at) VALUES ($1, $2, 'COMPUTED', now() - $3::interval)`,
+			tenant, run, (age * 4).String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	b := w.tenant(t, "Bisi Bakes", "bisi@bisi.test")
+	put(a, "old-a", 15*24*time.Hour)   // card 15 days, change 60 days: both go
+	put(b, "old-b", 17*24*time.Hour)   // the same in another business
+	put(a, "young-a", 13*24*time.Hour) // card 13 days, change 52: both stay
+	w.tick(t)
+	var cards, changes []string
+	rows, _ := w.env.DB.Admin.Query(ctx, `SELECT run_id FROM payroll_card_sent ORDER BY run_id`)
+	cards, _ = pgx.CollectRows(rows, pgx.RowTo[string])
+	rows, _ = w.env.DB.Admin.Query(ctx, `SELECT run_id FROM payroll_run_changes ORDER BY run_id`)
+	changes, _ = pgx.CollectRows(rows, pgx.RowTo[string])
+	if len(cards) != 1 || cards[0] != "young-a" || len(changes) != 1 || changes[0] != "young-a" {
+		t.Fatalf("left: cards %v, changes %v", cards, changes)
 	}
 }
