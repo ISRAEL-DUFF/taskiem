@@ -7,7 +7,11 @@
 // kind on Money. The server says what was refused with a code: each in
 // plain words here. Phase 2's leftovers: a sale with no invoice recorded
 // as the sale it was (the items from stock, the stock down), a sale waiting
-// for its money offered in To match, and who said it by name.
+// for its money offered in To match, and who said it by name. Phase 4
+// (recognised on their own): what Taskiem recognises a payment in To match
+// as, with Yes and No; Always treat money from this payer as this (owners);
+// Recognised by Taskiem on the transaction's page, the rule it followed
+// offered to stop after Undo; the settings page is money_in_settings.dart.
 
 import 'package:flutter/widgets.dart';
 
@@ -36,6 +40,12 @@ const reasonsPath = '/v1/money/reasons';
 String explainPath(String entry) => '/v1/money/entries/${Uri.encodeComponent(entry)}/explain';
 String explanationPath(String id, String action) => '/v1/money/explanations/${Uri.encodeComponent(id)}/$action';
 String salePath(String entry) => '/v1/money/entries/${Uri.encodeComponent(entry)}/sale';
+String inRulePath(String id) => '/v1/money/in-rules/${Uri.encodeComponent(id)}';
+
+/// Whether the person is an owner of the business: only an owner says to
+/// always treat a payer's money the same way, marks an account as ours,
+/// stops a rule or turns recognising off (§11 Q5).
+bool isOwner(Auth auth) => (auth.me?.roles as List?)?.contains('owner') ?? false;
 
 /// The longest Other's words and a note may be.
 const wordsMax = 60;
@@ -114,6 +124,9 @@ String explainRefusal(Object e) {
     'not_to_send_back' => 'Only money marked Not ours: to send back can be sent back.',
     'not_a_payout' => 'That is not a payout or refund of this business.',
     'not_yet' => 'Treating a payer’s money the same way every time is coming soon.',
+    'no_payer' => 'Taskiem was not told who paid this, so it cannot know their money next time.',
+    'paired' => 'That payout is already paired with other money from our own account.',
+    'stopped' => 'That rule was stopped already: Taskiem no longer marks this payer’s money.',
     'stock_off' => 'Stock is off for this business, or no stock is kept yet. Say it was a sale without the items.',
     'key_used' => 'That was sent before for other money. Try again: it goes as a new sale.',
     'sale_not_waiting' => 'That sale was paid or matched meanwhile: it is not waiting for its money any more.',
@@ -126,7 +139,84 @@ String explainRefusal(Object e) {
 /// money. Undo it on the transaction’s page."
 String explainedLine(Object? v) {
   final x = (v as Map?)?.cast<String, dynamic>() ?? const {};
-  return '${naira(_int(x['amount_kobo']))} marked as ${_str(x['what_it_was']).replaceAll("'", '’')}. Undo it on the transaction’s page.';
+  final rule = x['rule'] != null || (x['explanation'] as Map?)?['rule'] != null;
+  return '${naira(_int(x['amount_kobo']))} marked as ${_str(x['what_it_was']).replaceAll("'", '’')}. ${rule ? 'Their next money will be marked so too. ' : ''}Undo it on the transaction’s page.';
+}
+
+/// What Taskiem recognises a payment in To match as (§4.4): offered with
+/// Yes and No, never marked on its own.
+typedef Recognised = ({String reason, String words, String note, String whatItWas, String why, String ruleId, String pairedPayout});
+
+/// A payment's `recognised`, or null.
+Recognised? recognisedFrom(Object? v) {
+  final r = (v as Map?)?.cast<String, dynamic>();
+  if (r == null || _str(r['reason']).isEmpty) return null;
+  return (
+    reason: _str(r['reason']),
+    words: _str(r['words']),
+    note: _str(r['note']),
+    whatItWas: _str(r['what_it_was']).replaceAll("'", '’'),
+    why: _str(r['why']).replaceAll("'", '’'),
+    ruleId: _str(r['rule_id']),
+    pairedPayout: _str(r['paired_payout']),
+  );
+}
+
+/// Yes: the payment explained as Taskiem recognised it (its reason, words
+/// and note, and the payout it pairs with). Answers the line to show.
+Future<String> acceptRecognised(Auth auth, String entry, Recognised r) async {
+  final x = await auth.transport.send('POST', explainPath(entry), body: {
+    'reason': r.reason,
+    if (r.words.isNotEmpty) 'words': r.words,
+    if (r.note.isNotEmpty) 'note': r.note,
+    if (r.pairedPayout.isNotEmpty) 'payout': r.pairedPayout,
+  });
+  return explainedLine(x);
+}
+
+/// At the top of a payment's card in To match: what Taskiem recognises it
+/// as, why, and Yes and No (for those who may match money).
+class RecognisedRow extends StatelessWidget {
+  const RecognisedRow({super.key, required this.recognised, required this.manage, required this.busy, required this.onYes, required this.onNo});
+  final Recognised recognised;
+  final bool manage;
+  final bool busy;
+  final VoidCallback onYes;
+  final VoidCallback onNo;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final r = recognised;
+    return TkSection(
+      title: 'Looks like',
+      inset: 56,
+      children: [
+        TkListRow(
+          key: const ValueKey('recognised'),
+          title: r.whatItWas,
+          titleLines: 2,
+          sub: r.why,
+          subLines: 3,
+          icon: reasonIcon(r.reason),
+          square: look.teal,
+          chevron: false,
+          semanticsLabel: 'Looks like ${r.whatItWas}: ${r.why}',
+        ),
+        if (manage)
+          Padding(
+            padding: const EdgeInsets.only(left: 50),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TkTextButton(label: 'Yes', semantics: 'Yes, it was ${r.whatItWas}', onTap: busy ? null : onYes),
+                TkTextButton(label: 'No', semantics: 'No, it was not ${r.whatItWas}', onTap: busy ? null : onNo),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// What is said and being typed: the reason, Other's words (picked or
@@ -152,6 +242,14 @@ class ExplainDraft extends ChangeNotifier {
 
   /// Other… with words typed.
   bool typing = false;
+
+  /// Always treat money from this payer as this (an owner's; a rule).
+  bool always = false;
+
+  void setAlways(bool on) {
+    always = on;
+    notifyListeners();
+  }
   final other = TextEditingController();
   final note = TextEditingController();
   final TextEditingController amount;
@@ -193,6 +291,7 @@ class ExplainDraft extends ChangeNotifier {
       if (reason == 'other') 'words': chosenWords,
       if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
       if (withAmount && k != null && k != left) 'amount_kobo': k,
+      if (always && says) 'always': true,
     };
   }
 
@@ -327,15 +426,20 @@ Widget _refused(BuildContext context, String words) {
 
 /// Opens Not for an invoice for a payment: answers the line to show once
 /// it is said, or null.
-Future<String?> showExplainSheet(BuildContext context, Auth auth, {required String entry, required int? left, String what = ''}) =>
-    showTkSheet<String>(context, (_) => ExplainSheet(auth: auth, entry: entry, left: left, what: what));
+/// [payer]: the payment names who paid it, so an owner may say to always
+/// treat their money this way.
+Future<String?> showExplainSheet(BuildContext context, Auth auth, {required String entry, required int? left, String what = '', bool payer = true}) =>
+    showTkSheet<String>(context, (_) => ExplainSheet(auth: auth, entry: entry, left: left, what: what, payer: payer));
 
 /// Not for an invoice…: what money in was.
 class ExplainSheet extends StatefulWidget {
-  const ExplainSheet({super.key, required this.auth, required this.entry, required this.left, this.what = ''});
+  const ExplainSheet({super.key, required this.auth, required this.entry, required this.left, this.what = '', this.payer = true});
   final Auth auth;
   final String entry;
   final int? left;
+
+  /// The payment names who paid it: an owner may tick Always.
+  final bool payer;
 
   /// The payment in a few words, under the title ("Payment").
   final String what;
@@ -368,6 +472,10 @@ class _ExplainSheetState extends State<ExplainSheet> {
   bool get _canRecord => widget.auth.me?.areas?['stock'] != false && widget.auth.can('table.edit') && widget.auth.can('invoice.manage');
 
   bool get _recording => _record && _draft.reason == 'sale' && _canRecord;
+
+  /// Always treat money from this payer as this: an owner's, where the
+  /// payment names its payer, for what is said (not a sale recorded).
+  bool get _canAlways => widget.payer && isOwner(widget.auth) && _draft.says && !_recording;
 
   @override
   void initState() {
@@ -454,6 +562,7 @@ class _ExplainSheetState extends State<ExplainSheet> {
     setState(() => (_busy = true, _error = null));
     if (_recording) return _sell();
     try {
+      if (!_canAlways) _draft.always = false;
       final r = await widget.auth.transport.send('POST', explainPath(widget.entry), body: _draft.body());
       if (mounted) Navigator.of(context).pop(explainedLine(r));
     } on Object catch (e) {
@@ -568,6 +677,28 @@ class _ExplainSheetState extends State<ExplainSheet> {
           words: _words,
           afterReasons: _draft.reason == 'sale' && _canRecord ? _saleChoice() : null,
         ),
+        if (_canAlways)
+          TkSection(
+            inset: 56,
+            children: [
+              Semantics(
+                selected: _draft.always,
+                child: TkListRow(
+                  key: const ValueKey('always'),
+                  title: 'Always treat money from this payer as this',
+                  titleLines: 2,
+                  sub: 'Taskiem marks their next money so; stop it in Money’s settings',
+                  subLines: 2,
+                  icon: 'b-check-ring',
+                  square: TkLook.of(context).teal,
+                  chevron: false,
+                  semanticsLabel: 'Always treat money from this payer as this. Taskiem marks their next money so',
+                  trailing: TkTick(_draft.always),
+                  onTap: () => _draft.setAlways(!_draft.always),
+                ),
+              ),
+            ],
+          ),
         if (_tried && problem != null) _problem(context, problem),
         if (_error != null) _refused(context, _error!),
       ],
@@ -800,6 +931,35 @@ Future<bool> undoExplanation(BuildContext context, Auth auth, String id, {MoneyE
   }
 }
 
+/// After Undo of what a payer's rule marked, while the rule still marks
+/// money: an owner is asked whether to stop it (§4). True when stopped.
+Future<bool> offerStopRule(BuildContext context, Auth auth, MoneyExplanation x) async {
+  final rule = x.ruleId ?? '';
+  if (rule.isEmpty || x.ruleOpen != true || !isOwner(auth)) return false;
+  final yes = await askSure(
+    context,
+    title: 'Stop treating money from this payer this way?',
+    body: 'Taskiem stops marking their money as ${x.whatItWas.replaceAll("'", '’')}. What it marked before stays as it is.',
+    ok: 'Stop the rule',
+    cancel: 'Keep it',
+    danger: true,
+  );
+  if (!yes || !context.mounted) return false;
+  return stopInRule(context, auth, rule);
+}
+
+/// Stops a payer's rule; says what happened in a toast. True when stopped.
+Future<bool> stopInRule(BuildContext context, Auth auth, String id) async {
+  try {
+    await auth.transport.send('DELETE', inRulePath(id));
+    if (context.mounted) showTkToast(context, 'Stopped: Taskiem no longer marks this payer’s money.');
+    return true;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, explainRefusal(e), error: true);
+    return false;
+  }
+}
+
 /// Who did it, in words: you, Taskiem, or a member (the money log keeps
 /// a person's id); [name] the server's name for them (by_name), when it
 /// gave one.
@@ -815,7 +975,7 @@ String whoDid(String actor, String? me, {String? name}) {
 /// Who said it: Recognised by Taskiem, a rule, or the person by name.
 String whoSaid(MoneyExplanation x, {String? me}) {
   if (x.how == 'recognised') return 'Recognised by Taskiem';
-  if (x.how == 'rule') return 'By a rule you made';
+  if (x.how == 'rule') return 'Recognised by Taskiem';
   return 'Said by ${whoDid(x.by, me, name: x.byName)}';
 }
 
@@ -830,6 +990,7 @@ String explanationLine(MoneyExplanation x, {String? me}) {
   return [
     if (x.sale != null) 'Sale ${x.sale!.reference}${x.sale!.items.isEmpty ? '' : ': ${x.sale!.items}'}',
     if ((x.note ?? '').isNotEmpty) x.note!,
+    if ((x.why ?? '').isNotEmpty) x.why!.replaceAll("'", '’'),
     '${whoSaid(x, me: me)}, ${_day(x.at)}',
     if (x.undoneAt != null) 'undone by ${undoneBy.isEmpty ? 'a member' : undoneBy}, ${_day(x.undoneAt!)}${x.sale != null ? ', the stock back' : ''}',
     if (sent != null) 'sent back${sentBy.isEmpty ? '' : ' by $sentBy'} ${_day(sent.at)}${(sent.note ?? '').isNotEmpty ? ': ${sent.note}' : ''}',
@@ -839,8 +1000,11 @@ String explanationLine(MoneyExplanation x, {String? me}) {
 /// The transaction's What it was: each explanation, who said it and when,
 /// with Undo (for those who may match money); an undone one says so.
 class WhatItWasSection extends StatelessWidget {
-  const WhatItWasSection({super.key, required this.list, required this.manage, required this.onUndo, this.me});
+  const WhatItWasSection({super.key, required this.list, required this.manage, required this.onUndo, this.me, this.onPayout});
   final List<MoneyExplanation> list;
+
+  /// Opens the payout money from our own account was paired with.
+  final void Function(String payout)? onPayout;
 
   /// The person's own id: "Said by you".
   final String? me;
@@ -864,24 +1028,34 @@ class WhatItWasSection extends StatelessWidget {
                 // under it with who said it and when.
                 title: x.reason == 'other' && (x.words ?? '').isNotEmpty ? x.words! : reasonLabel(x.reason),
                 sub: explanationLine(x, me: me),
-                subLines: x.sale != null ? 4 : 3,
+                subLines: x.sale != null || (x.why ?? '').isNotEmpty ? 4 : 3,
                 icon: reasonIcon(x.reason),
                 square: look.teal,
                 chevron: false,
                 amountKobo: x.amountKobo,
                 status: x.undoneAt != null ? 'Undone' : (x.sentBack != null ? 'Sent back' : null),
               ),
-              if (manage && x.undoneAt == null && x.sentBack == null)
+              if ((manage && x.undoneAt == null && x.sentBack == null) || ((x.pairedPayout ?? '').isNotEmpty && onPayout != null))
                 Padding(
                   padding: const EdgeInsets.only(left: 50),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: TkTextButton(
-                      label: x.sale != null ? 'Undo the sale' : 'Undo',
-                      semantics: x.sale != null
-                          ? 'Undo sale ${x.sale!.reference}: the stock comes back'
-                          : 'Undo: ${x.whatItWas.replaceAll("'", '’')}',
-                      onTap: () => onUndo(x),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (manage && x.undoneAt == null && x.sentBack == null)
+                          TkTextButton(
+                            label: x.sale != null ? 'Undo the sale' : 'Undo',
+                            semantics: x.sale != null
+                                ? 'Undo sale ${x.sale!.reference}: the stock comes back'
+                                : 'Undo: ${x.whatItWas.replaceAll("'", '’')}',
+                            onTap: () => onUndo(x),
+                          ),
+                        // Paired with the payout that sent it to our own
+                        // account: the two cancel in the books.
+                        if ((x.pairedPayout ?? '').isNotEmpty && onPayout != null)
+                          TkTextButton(label: 'The payout it came from', semantics: 'Open the payout this money came from', onTap: () => onPayout!(x.pairedPayout!)),
+                      ],
                     ),
                   ),
                 ),

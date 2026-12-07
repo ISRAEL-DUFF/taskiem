@@ -38,7 +38,7 @@ import 'cards.dart' show CardPill;
 import 'chat_link_page.dart' show shareWords;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
 import 'invoices_page.dart' show openInvoice;
-import 'money_in.dart' show WhatItWasSection, showExplainSheet, undoExplanation;
+import 'money_in.dart' show WhatItWasSection, offerStopRule, showExplainSheet, undoExplanation;
 import 'money_page.dart' show Period, lagosDate, periodFor, periodProblem, periodWords;
 import 'money_sheets.dart' show dateLabel;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
@@ -894,15 +894,22 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
   }
 
   Future<void> _explain(int? left, String what) async {
-    final line = await showExplainSheet(context, widget.auth, entry: widget.id, left: left, what: what);
+    final a = _a;
+    final payer = (a?.payer ?? '').isNotEmpty || (a?.payerAccount ?? '').isNotEmpty;
+    final line = await showExplainSheet(context, widget.auth, entry: widget.id, left: left, what: what, payer: payer);
     if (line == null || !mounted) return;
     showTkToast(context, line);
     await _load();
   }
 
   Future<void> _undo(MoneyExplanation x) async {
-    if (await undoExplanation(context, widget.auth, x.id, sale: x.sale)) await _load();
+    if (!await undoExplanation(context, widget.auth, x.id, sale: x.sale)) return;
+    await _load();
+    // Undone what a payer's rule marked: an owner may stop the rule (§4).
+    if (mounted) await offerStopRule(context, widget.auth, x);
   }
+
+  void _openPayout(String id) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: widget.auth, id: id, now: widget.now)));
 
   Future<void> _copy(String ref) async {
     await Clipboard.setData(ClipboardData(text: ref));
@@ -1043,7 +1050,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
         // What it was, said of money not for an invoice, with Undo; What it
         // paid for stands for matched money, both when it is split.
         if (d != null && !widget.auth.isYou && explained.isNotEmpty)
-          WhatItWasSection(list: explained, manage: manage, me: widget.auth.me?.user?.id, onUndo: _undo),
+          WhatItWasSection(list: explained, manage: manage, me: widget.auth.me?.user?.id, onUndo: _undo, onPayout: _openPayout),
         // A person's own money is not matched to invoices (§7).
         if (d != null && !widget.auth.isYou && (d.counts.isNotEmpty || !said))
           TkSection(

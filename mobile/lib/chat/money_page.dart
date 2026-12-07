@@ -43,6 +43,7 @@ import 'labels_page.dart' show LabelsPage;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
+import 'money_in_settings.dart' show MoneyInSettingsPage;
 import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, moneyReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
@@ -668,13 +669,25 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             ],
           ),
         // Money's settings: the labels spending is grouped by, renamed and
-        // merged by those who manage money (what a business buys §5.4).
-        if (widget.auth.can('invoice.manage'))
+        // merged by those who manage money (what a business buys §5.4);
+        // money that is not for an invoice, what Taskiem recognises on its
+        // own (money-in-not-for-an-invoice.md §8.4), seen by all who read
+        // invoices.
+        if (widget.auth.can('invoice.manage') || widget.auth.can('invoice.read'))
           TkSection(
             title: 'Settings',
             inset: 56,
             children: [
-              TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              if (widget.auth.can('invoice.manage'))
+                TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              if (widget.auth.can('invoice.read'))
+                TkListRow(
+                  title: 'Money that is not for an invoice',
+                  sub: 'Your own money, our accounts, payers’ rules',
+                  icon: 'b-check-ring',
+                  square: look.teal,
+                  onTap: () => _push(context, MoneyInSettingsPage(auth: widget.auth)),
+                ),
             ],
           ),
         if (riders.isNotEmpty)

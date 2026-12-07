@@ -21,7 +21,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'invoices_page.dart' show fmtTime, openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
-import 'money_in.dart' show ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
+import 'money_in.dart' show Recognised, RecognisedRow, acceptRecognised, recognisedFrom, ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
 import '../app/you_money.dart' show RequestKey;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import '../school/claims.dart' show ClaimCard;
@@ -89,6 +89,7 @@ typedef Waiting = ({
   bool couldBeOwed,
   String owedWhy,
   Map<String, dynamic>? offeredSale,
+  Recognised? recognised,
 });
 
 Waiting _waiting(Map<String, dynamic> s, List<Map<String, dynamic>> candidates) => (
@@ -104,6 +105,7 @@ Waiting _waiting(Map<String, dynamic> s, List<Map<String, dynamic>> candidates) 
   couldBeOwed: s['could_be_owed'] == true,
   owedWhy: _str(s['owed_why']),
   offeredSale: (s['offered_sale'] as Map?)?.cast<String, dynamic>(),
+  recognised: recognisedFrom(s['recognised']),
 );
 
 /// invoices.ts groupSuggestions: one card per payment, newest first.
@@ -435,6 +437,10 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
   String? _leftError;
   String _said = '';
 
+  /// Payments whose recognised suggestion was answered No: hidden for this
+  /// view (nothing is sent; the money stays in To match).
+  final _notRecognised = <String>{};
+
   bool get _manage => widget.auth.can('invoice.manage');
 
   @override
@@ -495,7 +501,17 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
     final open = openInvoicesOf(_invoices);
     final owed = [for (final p in _unmatched) if (p.couldBeOwed) p];
     final unexplained = [for (final p in _unmatched) if (!p.couldBeOwed) p];
-    Widget card(Waiting p) => _WaitingCard(key: ValueKey(p.entry), auth: widget.auth, payment: p, manage: _manage, open: open, orders: _orders, onDone: _done);
+    Widget card(Waiting p) => _WaitingCard(
+      key: ValueKey(p.entry),
+      auth: widget.auth,
+      payment: p,
+      manage: _manage,
+      open: open,
+      orders: _orders,
+      onDone: _done,
+      recognised: _notRecognised.contains(p.entry) ? null : p.recognised,
+      onNotRecognised: () => setState(() => _notRecognised.add(p.entry)),
+    );
     return TkPageScreen(
       title: 'To match',
       titleSize: 30,
@@ -556,9 +572,15 @@ class _WaitingCard extends StatefulWidget {
     required this.open,
     required this.orders,
     required this.onDone,
+    this.recognised,
+    this.onNotRecognised,
   });
   final Auth auth;
   final Waiting payment;
+
+  /// What Taskiem recognises it as, unless answered No (§4.4).
+  final Recognised? recognised;
+  final VoidCallback? onNotRecognised;
   final bool manage;
   final List<Map<String, dynamic>> open;
   final List<Map<String, dynamic>> orders;
@@ -597,8 +619,13 @@ class _WaitingCardState extends State<_WaitingCard> {
     return action == 'confirm' ? matchedLine(_p.amount, _str(c['number']), kind) : rejectedLine(_str(c['number']), kind);
   });
 
+  /// Yes: explained as Taskiem recognised it.
+  void _yes(Recognised r) => _run(() => acceptRecognised(widget.auth, _p.entry, r));
+
   Future<void> _explain() async {
-    final line = await showExplainSheet(context, widget.auth, entry: _p.entry, left: _p.left ?? _p.amount, what: kindWords(_p.kind));
+    // Cash and a terminal's sale name no payer: no Always for them.
+    final payer = _p.kind != 'cash' && _p.kind != 'pos_sale';
+    final line = await showExplainSheet(context, widget.auth, entry: _p.entry, left: _p.left ?? _p.amount, what: kindWords(_p.kind), payer: payer);
     if (line != null) widget.onDone(line);
   }
 
@@ -638,6 +665,7 @@ class _WaitingCardState extends State<_WaitingCard> {
     // splitting it and matching it elsewhere as rows that open their sheets.
     final reasonsOf = [for (final c in _p.candidates) ((c['reasons'] as List?) ?? const []).whereType<String>().toList()];
     final sale = _p.offeredSale;
+    final recognised = widget.recognised;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -658,6 +686,11 @@ class _WaitingCardState extends State<_WaitingCard> {
             ),
           ],
         ),
+        // What Taskiem recognises it as (§4.4): suggested, never marked.
+        if (recognised != null) ...[
+          const SizedBox(height: 12),
+          RecognisedRow(recognised: recognised, manage: widget.manage, busy: _busy, onYes: () => _yes(recognised), onNo: () => widget.onNotRecognised?.call()),
+        ],
         if (_p.held.isNotEmpty) ...[const SizedBox(height: 8), _notice(t, 'Held for you: ${_p.held}. Nothing was counted towards an invoice.')],
         if (left.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(left, style: tkHint(t))),
         if (_p.couldBeOwed && _p.owedWhy.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6, left: 4), child: Text(_p.owedWhy, style: tkHint(t))),
