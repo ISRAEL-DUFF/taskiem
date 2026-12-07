@@ -5054,7 +5054,7 @@ class GetChatAlertsResponse {
 
 /// An alert as a chat card, with what its next step needs.
 class ChatAlert {
-  const ChatAlert({this.amountKobo, this.approval, required this.at, this.id, required this.key, required this.kind, required this.line, this.proof, this.reference, this.reorder, this.school, required this.title, this.who});
+  const ChatAlert({this.amountKobo, this.approval, required this.at, this.id, required this.key, required this.kind, required this.line, this.notForInvoice, this.proof, this.reference, this.reorder, this.school, required this.title, this.who});
 
   final int? amountKobo;
   final Approval? approval;
@@ -5065,6 +5065,10 @@ class ChatAlert {
   final String key;
   final String kind;
   final String line;
+  /// On a payment not matched, for those who may match money - what to send the
+  /// Taskiem chat as its reply (POST /v1/taskiem-chat) to say the money was not
+  /// for an invoice; the reasons come back as buttons
+  final String? notForInvoice;
   /// confirm: the delivery's proof from a form step (docs/spec/device-fields.md
   /// §6, riders@1 record_proof): the pin at its masked point (about 100 m,
   /// never the exact place), the latest photo, and which was read by the phone
@@ -5089,6 +5093,7 @@ class ChatAlert {
         key: j['key'] as String,
         kind: j['kind'] as String,
         line: j['line'] as String,
+        notForInvoice: j['not_for_invoice'] == null ? null : j['not_for_invoice'] as String,
         proof: j['proof'] == null ? null : ChatAlertProof.fromJson(j['proof'] as Map<String, dynamic>),
         reference: j['reference'] == null ? null : j['reference'] as String,
         reorder: j['reorder'] == null ? null : ChatAlertReorder.fromJson(j['reorder'] as Map<String, dynamic>),
@@ -5105,6 +5110,7 @@ class ChatAlert {
         'key': key,
         'kind': kind,
         'line': line,
+        'not_for_invoice': ?notForInvoice,
         'proof': ?proof?.toJson(),
         'reference': ?reference,
         'reorder': ?reorder?.toJson(),
