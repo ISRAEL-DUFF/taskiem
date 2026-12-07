@@ -8772,61 +8772,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): after Approve with the code"
     },
-    "payroll.stale.approved": {
-      "text": "Akwadoro ụgwọ ọnwa {period} ugbu a.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
-    },
-    "payroll.stale.approved_by": {
-      "text": "{by} akwadoola ụgwọ ọnwa {period}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
-    },
-    "payroll.stale.approved_by_in": {
-      "text": "{by} akwadoola ụgwọ ọnwa {period} na {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.stale.lock_ask": {
-      "text": "Kpọchie ma kwụọ?",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
-    },
-    "payroll.stale.locked": {
-      "text": "Akpọchiela ụgwọ ọnwa {period}. Payrolla ga-akwụ onye ọ bụla na {date}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
-    },
-    "payroll.stale.cancelled": {
-      "text": "Akagbuola ụgwọ ọnwa {period}, ya mere ọ dịghị ihe a ga-ekpebi.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
-    },
-    "payroll.stale.draft": {
-      "text": "E zighachiri ụgwọ ọnwa {period} ka a kwadebe ya ọzọ, ya mere ọ dịghị ihe a ga-ekpebi ugbu a.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
-    },
-    "payroll.stale.sent_back_by": {
-      "text": "{by} zighachiri ụgwọ ọnwa {period} ka a kwadebe ya ọzọ, ya mere ọ dịghị ihe a ga-ekpebi ugbu a.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
-    },
-    "payroll.stale.waiting": {
-      "text": "Akwadobeghị ụgwọ ọnwa {period}: buru ụzọ kwado ya.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
-    },
-    "payroll.stale.changed": {
-      "text": "Ụgwọ ọnwa {period} agbanweela kemgbe ozi ahụ. Lee ya ugbu a:",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
-    },
-    "payroll.stale.now": {
-      "text": "Ụgwọ ọnwa {period} bụ ugbu a {state}, ya mere ọ dịghị ihe a ga-ekpebi.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
-    },
     "payroll.rejected": {
       "text": "Ezighachiri ya. A ga-agwa onye kwadebere ya, ya na ederede gị.",
       "reviewed": false,
@@ -8866,11 +8811,6 @@
       "text": "Pịnye ya ebe a iji kwado ụgwọ ọnwa {period}. Ọ na-arụ ọrụ otu ugboro, maka nkeji 5.",
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
-    },
-    "payroll.code.type_approve_sum": {
-      "text": "Pịnye ya ebe a iji kwado ụgwọ ọnwa {period}: {amount} maka {people}. Ọ na-arụ ọrụ otu ugboro, maka nkeji 5.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Pịnye ya ebe a iji kpọchie ụgwọ ọnwa {period} ma kwụọ onye ọ bụla na {date}. A pụghị imeghe ụgwọ ọnwa akpọchiri akpọchi. Ọ na-arụ ọrụ otu ugboro, maka nkeji 5.",
@@ -9445,36 +9385,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_chat_words.go): \"add … to payroll\" for someone already in Payrolla"
     },
-    "payroll.staff.add_title": {
-      "text": "Tinye {name} na ụgwọ ọnwa",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
-    },
-    "payroll.staff.add_cta": {
-      "text": "Tinye na ụgwọ ọnwa",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
-    },
-    "payroll.staff.add_flow": {
-      "text": "Tinye {name} na ụgwọ ọnwa n'ụdị a: ụgwọ ọnwa ya, mgbe ahụ akaụntụ ụlọ akụ ya. Aha ụlọ akụ nyere akaụntụ ahụ ga-egosi tupu ị chekwaa. Pịa *{cta}*.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
-    },
-    "payroll.staff.add_mini_app": {
-      "text": "Tinye {name} na ụgwọ ọnwa n'ụdị a, ya na ụgwọ ọnwa ya na akaụntụ ụlọ akụ ya. Aha ụlọ akụ nyere akaụntụ ahụ ga-egosi tupu ị chekwaa.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
-    },
-    "payroll.staff.added": {
-      "text": "Etinyere {name} — {bank} {last4}",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
-    },
-    "payroll.staff.added_plain": {
-      "text": "Etinyere {name} na ụgwọ ọnwa.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
-    },
     "payroll.staff.ask_end": {
       "text": "Kwụsị ọrụ {name}? Nke a ga-amalite taa. Payrolla enweghị ike ịtọ ụbọchị ikpeazụ.",
       "reviewed": false,
@@ -9635,105 +9545,145 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
     },
-    "payroll.words.ask_remove_bonus": {
-      "text": "Wepụ bonus {amount} nke {name} ({reason}) na ụgwọ ọnwa {period}? Ego ọ na-ebuga ụlọ ugbu a bụ {net}.",
+    "wa.page.how": {
+      "text": "Dee ya dị ka *sell Ear cleaner on a page*, ya na ngwugwu ma ọ bụrụ na ịchọrọ: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. Ngwaahịa ahụ ga-adị na ndepụta gị.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+      "context": "Draft, not reviewed: sell <product> on a page without a product, or with packages that could not be read"
     },
-    "payroll.words.ask_remove_deduction": {
-      "text": "Wepụ mbelata {amount} ({reason}) n'ụgwọ {name} na ụgwọ ọnwa {period}? Ego ọ na-ebuga ụlọ ugbu a bụ {net}.",
+    "wa.page.not_understood": {
+      "text": "Aghọtaghị m *{bit}*. Dee ngwugwu ndị ahụ mgbe aha ngwaahịa ahụ gasịrị, nke ọ bụla dị ka ole maka ọnụ ahịa ole: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+      "context": "Draft, not reviewed: sell <product> on a page: words after the product's name that are not packages; {bit} is the words not understood, as typed"
     },
-    "payroll.words.remove_which": {
-      "text": "{name} nwere karịa otu n'ụgwọ ọnwa {period}:",
+    "wa.page.orders_off": {
+      "text": "Peeji na-ere ahịa na-anara iwu: buru ụzọ gbanye Orders na Settings, wee nwaa ọzọ.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+      "context": "Draft, not reviewed: sell <product> on a page while the Orders part is off"
     },
-    "payroll.words.remove_line_bonus": {
-      "text": "{n}. Bonus {amount}, maka {reason}",
+    "wa.page.no_item": {
+      "text": "Enweghị ngwaahịa a na-akpọ *{name}* na ndepụta gị. Buru ụzọ tinye ya: *add product {name} 25000*",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+      "context": "Draft, not reviewed: sell <product> on a page: no product of that name"
     },
-    "payroll.words.remove_line_deduction": {
-      "text": "{n}. Mbelata {amount}, maka {reason}",
+    "wa.page.which": {
+      "text": "Ihe karịrị otu ngwaahịa nwere aha ahụ: {items}. Dee aha ya zuru oke.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+      "context": "Draft, not reviewed: sell <product> on a page: the name matched several products"
     },
-    "payroll.words.remove_how": {
-      "text": "Kedu nke? Kwuo nọmba ya, ma ọ bụ ego ya dịka: the 50k one.",
+    "wa.page.no_price": {
+      "text": "*{name}* enweghị ọnụahịa na ndepụta gị. Buru ụzọ nye ya ọnụahịa: *price {name} 25000*",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+      "context": "Draft, not reviewed: sell <product> on a page: the product has no price"
     },
-    "payroll.words.remove_more": {
-      "text": "Na {count} ọzọ edepụtaghị ebe a: wepụ ha na ibe ụgwọ ọnwa: {url}",
+    "wa.page.exists": {
+      "text": "*{name}* enweelarị peeji nke ya: {link}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+      "context": "Draft, not reviewed: sell <product> on a page: a One product page sells it already"
     },
-    "payroll.words.remove_none": {
-      "text": "{name} enweghị bonus ma ọ bụ mbelata n'ụgwọ ọnwa {period}.",
+    "wa.page.bad_packages": {
+      "text": "Anyị enweghị ike iji ngwugwu ndị ahụ: {reason} Dee nke ọ bụla dị ka ole maka ọnụahịa ole, dị ka *1 for 25000, 2 for 45000*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+      "context": "Draft, not reviewed: sell <product> on a page: the packages typed were refused (more than six, a number twice, a price too small)"
     },
-    "payroll.words.remove_none_bonus": {
-      "text": "{name} enweghị bonus n'ụgwọ ọnwa {period}.",
+    "wa.page.confirm": {
+      "text": "Ka m mee peeji maka *{name}*?\nỌ ga-egosi foto na okwu ya, nkwa gị, na *Order now* ya na {packages}, a ga-ebuga ya ma kwụọ ụgwọ n'ọnụ ụzọ.\nAdreesị ya: {link}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+      "context": "Draft, not reviewed: sell <product> on a page: confirming; packages are like \"1 item · ₦25,000; 2 items · ₦45,000\""
     },
-    "payroll.words.remove_none_deduction": {
-      "text": "{name} enweghị mbelata n'ụgwọ ọnwa {period}.",
+    "wa.page.warning": {
+      "text": "Mara: {warning}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+      "context": "Draft, not reviewed: sell <product> on a page: a package dearer per item than the product's own price, or under a quarter of it (a warning, not a refusal)"
     },
-    "payroll.words.remove_gone": {
-      "text": "Bonus ma ọ bụ mbelata ahụ adịghịzi n'ụgwọ ọnwa. Ọ dịghị ihe gbanwere.",
+    "wa.page.not_made": {
+      "text": "Emeghị peeji ahụ: {reason}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+      "context": "Draft, not reviewed: sell <product> on a page refused after yes"
     },
-    "payroll.words.done_remove": {
-      "text": "O mechaala. E wepụla ya: {name} ga-ebuga {net} n'ụlọ ọnwa a ugbu a (ọ bụ {before} na mbụ).",
+    "wa.page.made_off": {
+      "text": "Emeela m peeji maka *{name}*. Ọ ga-anọ na mgbanyụ ruo mgbe edoziri iwu ya:",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the order workflow waits for an approval; the approval's words follow"
     },
-    "payroll.words.ask_compute": {
-      "text": "Gbakọọ ụgwọ ọnwa {period} ọzọ? Payrolla ga-agbakọ ụgwọ onye ọ bụla ọzọ ka ọ dị ugbu a.",
+    "wa.page.made_unpublished": {
+      "text": "Emeela m peeji maka *{name}* ma gbanye ya.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
-    "payroll.words.done_compute": {
-      "text": "O mechaala. Ụgwọ ọnwa {period} na-akwụ {people} {amount} ugbu a.",
+    "wa.page.made": {
+      "text": "Peeji gị maka *{name}* nọ na ọkụ: {link}\nGbanwee nkwa ya, akara ya na ngwugwu ya na Fronts n'ime web app.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+      "context": "Draft, not reviewed: sell <product> on a page: made and live"
     },
-    "payroll.words.ask_cancel": {
-      "text": "Kagbuo ụgwọ ọnwa {period} ({people}, {amount})? A gaghị enwe ike ịgbanwe ya: ịkwụ onye ọ bụla ụgwọ maka {period}, ị ga-akwado ya ọzọ.",
+    "wa.page.pay_at_door": {
+      "text": "Ndị na-azụ ahịa na-akwụ ụgwọ n'ọnụ ụzọ, n'ego aka ma ọ bụ site na nnyefe. Iji nara ụgwọ n'ịntanetị kwa, jikọọ Paystack.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+      "context": "Draft, not reviewed: sell <product> on a page: made, with no online payments connected"
     },
-    "payroll.words.done_cancel": {
-      "text": "Akagbuola ya. A gaghị akwụ ụgwọ ọnwa {period}.",
+    "form.followup.consent": {
+      "text": "Ọ bụrụ na ị hapụ tupu i zipu nke a, anyị nwere ike iziga gị otu ozi gbasara ịtụ ahịa a, site na ozi ekwentị ma ọ bụ email, ya na njikọ iji mezue ya. Ị nwere ike ịkwụsị ozi ndị a site na njikọ ahụ.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled (forms-that-sell §6.2); Taskiem's words, the owner cannot change them"
     },
-    "payroll.words.cancel_approved": {
-      "text": "Ọ bụ naanị mmadụ nọ na Payrolla nwere ike ịkagbu ụgwọ ọnwa a kwadoro.",
+    "form.followup.sms": {
+      "text": "I bidoro ịtụ {what} ma ị mezughị ya. Mezue ya ebe a: {link} (ị nwere ike ịkwụsị ozi ndị a n'ebe ahụ)",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+      "context": "Draft, not reviewed: SMS to a buyer who typed their phone into an order form and left (forms-that-sell §6.3); starts with the business's name; {what} is the product and package, {link} the restore link; at most three SMS parts"
     },
-    "payroll.words.cancel_none": {
-      "text": "Enweghị ụgwọ ọnwa {period} a ga-akagbu.",
+    "form.followup.email_subject": {
+      "text": "Ịtụ ahịa gị na {business}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+      "context": "Draft, not reviewed: Subject of the email to a buyer who typed their email into an order form and left (forms-that-sell §6.3)"
     },
-    "payroll.words.cancel_none_any": {
-      "text": "Enweghị ụgwọ ọnwa a ga-akagbu.",
+    "form.followup.email": {
+      "text": "I bidoro ịtụ {what} na {business} ma ị mezughị ya.\n\nMezue ya ebe a: {link}\n\nIhe ị họrọ ka dị; ị ga-ede nkọwa gị ọzọ. Ka ị ghara ịnata ozi dị otu a ọzọ, mepee njikọ ahụ wee họrọ Stop these messages.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+      "context": "Draft, not reviewed: Email to a buyer who typed their email into an order form and left (forms-that-sell §6.3); {what} is the product and package, {link} the restore link"
     },
-    "payroll.words.cancel_month": {
-      "text": "Amaghị m ọnwa \"{month}\" bụ. Kwuo ya dị ka: cancel november payroll.",
+    "form.followup.consent_whatsapp": {
+      "text": "Ọ bụrụ na ị hapụ tupu i zipu nke a, anyị nwere ike iziga gị otu ozi gbasara order a, na WhatsApp ma ọ bụ site na ozi ekwentị ma ọ bụ email, ya na njikọ iji mezue ya. Na WhatsApp, zaa STOP ka ozi ndị a kwụsị; ma ọ bụghị ya, kwụsị ha site na njikọ ahụ.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled, where the follow-up may go on WhatsApp from the business's own number (forms-that-sell §6.2, L4); Taskiem's words, the owner cannot change them; STOP stays in English"
+    },
+    "form.followup.whatsapp_optin": {
+      "text": "Ziga m ozi ahụ na WhatsApp kama (zaa STOP n'ebe ahụ ka ọ kwụsị)",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, a tick box under the consent line of an order form whose WhatsApp follow-up is a marketing template: only a buyer who ticks it is followed up on WhatsApp (forms-that-sell L4); STOP stays in English"
+    },
+    "form.followup.stopped": {
+      "text": "Ị gaghị enwetakwa ozi dị otu a site n'aka {business}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: WhatsApp, from the business's own number: answer to STOP, or the Stop button, from someone the business followed up after they left an order form (forms-that-sell §6.5, L4)"
+    },
+    "wa.followups.on": {
+      "text": "Agbanyere nsoro maka *{form}*. Onye dere nọmba ekwentị ma ọ bụ email ya wee pụọ n'ịtụghị ahịa ga-enweta otu ozi mgbe nkeji {wait} gachara, site na ozi ederede, email ma ọ bụ WhatsApp, ya na njikọ iji mezue ịtụ ahịa ahụ. Fọm ahụ na-ekwu nke a ugbu a n'okpuru nkọwa ha. Kwuo *follow-ups off* iji kwụsị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, done"
+    },
+    "wa.followups.off": {
+      "text": "Agbanyụla nsoro maka *{form}*. Ọ naghị edebe ihe ọ bụla nke onye pụrụ n'ịtụghị ahịa ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, done"
+    },
+    "wa.followups.already_on": {
+      "text": "Nsoro agbanyelarị maka *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, on already"
+    },
+    "wa.followups.already_off": {
+      "text": "Nsoro agbanyụlarị maka *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, off already"
+    },
+    "wa.followups.which": {
+      "text": "Kedu fọm ịtụ ahịa: {names}? Kwuo *follow-ups {how} for* na aha ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): more than one order form, which one"
+    },
+    "wa.followups.none": {
+      "text": "Peeji gị enwebeghị fọm ịtụ ahịa. Kwuo *turn on orders* mbụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): no order form to follow up"
     },
     "wa.smart.main": {
       "text": "(nke bụ isi)",
@@ -10175,6 +10125,196 @@
       "text": "A naghị enye nke ahụ ọzọ.",
       "reviewed": false,
       "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "Akwadoro ụgwọ ọnwa {period} ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} akwadoola ụgwọ ọnwa {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} akwadoola ụgwọ ọnwa {period} na {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Kpọchie ma kwụọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "Akpọchiela ụgwọ ọnwa {period}. Payrolla ga-akwụ onye ọ bụla na {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "Akagbuola ụgwọ ọnwa {period}, ya mere ọ dịghị ihe a ga-ekpebi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "E zighachiri ụgwọ ọnwa {period} ka a kwadebe ya ọzọ, ya mere ọ dịghị ihe a ga-ekpebi ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} zighachiri ụgwọ ọnwa {period} ka a kwadebe ya ọzọ, ya mere ọ dịghị ihe a ga-ekpebi ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "Akwadobeghị ụgwọ ọnwa {period}: buru ụzọ kwado ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "Ụgwọ ọnwa {period} agbanweela kemgbe ozi ahụ. Lee ya ugbu a:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "Ụgwọ ọnwa {period} bụ ugbu a {state}, ya mere ọ dịghị ihe a ga-ekpebi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Pịnye ya ebe a iji kwado ụgwọ ọnwa {period}: {amount} maka {people}. Ọ na-arụ ọrụ otu ugboro, maka nkeji 5.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Tinye {name} na ụgwọ ọnwa",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Tinye na ụgwọ ọnwa",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Tinye {name} na ụgwọ ọnwa n'ụdị a: ụgwọ ọnwa ya, mgbe ahụ akaụntụ ụlọ akụ ya. Aha ụlọ akụ nyere akaụntụ ahụ ga-egosi tupu ị chekwaa. Pịa *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Tinye {name} na ụgwọ ọnwa n'ụdị a, ya na ụgwọ ọnwa ya na akaụntụ ụlọ akụ ya. Aha ụlọ akụ nyere akaụntụ ahụ ga-egosi tupu ị chekwaa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "Etinyere {name} — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "Etinyere {name} na ụgwọ ọnwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Wepụ bonus {amount} nke {name} ({reason}) na ụgwọ ọnwa {period}? Ego ọ na-ebuga ụlọ ugbu a bụ {net}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Wepụ mbelata {amount} ({reason}) n'ụgwọ {name} na ụgwọ ọnwa {period}? Ego ọ na-ebuga ụlọ ugbu a bụ {net}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} nwere karịa otu n'ụgwọ ọnwa {period}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. Bonus {amount}, maka {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. Mbelata {amount}, maka {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Kedu nke? Kwuo nọmba ya, ma ọ bụ ego ya dịka: the 50k one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "Na {count} ọzọ edepụtaghị ebe a: wepụ ha na ibe ụgwọ ọnwa: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} enweghị bonus ma ọ bụ mbelata n'ụgwọ ọnwa {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} enweghị bonus n'ụgwọ ọnwa {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} enweghị mbelata n'ụgwọ ọnwa {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "Bonus ma ọ bụ mbelata ahụ adịghịzi n'ụgwọ ọnwa. Ọ dịghị ihe gbanwere.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "O mechaala. E wepụla ya: {name} ga-ebuga {net} n'ụlọ ọnwa a ugbu a (ọ bụ {before} na mbụ).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Gbakọọ ụgwọ ọnwa {period} ọzọ? Payrolla ga-agbakọ ụgwọ onye ọ bụla ọzọ ka ọ dị ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "O mechaala. Ụgwọ ọnwa {period} na-akwụ {people} {amount} ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Kagbuo ụgwọ ọnwa {period} ({people}, {amount})? A gaghị enwe ike ịgbanwe ya: ịkwụ onye ọ bụla ụgwọ maka {period}, ị ga-akwado ya ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "Akagbuola ya. A gaghị akwụ ụgwọ ọnwa {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "Ọ bụ naanị mmadụ nọ na Payrolla nwere ike ịkagbu ụgwọ ọnwa a kwadoro.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "Enweghị ụgwọ ọnwa {period} a ga-akagbu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "Enweghị ụgwọ ọnwa a ga-akagbu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "Amaghị m ọnwa \"{month}\" bụ. Kwuo ya dị ka: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     }
   }
 }

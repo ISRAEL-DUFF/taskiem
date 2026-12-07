@@ -9036,61 +9036,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): after Approve with the code"
     },
-    "payroll.stale.approved": {
-      "text": "{period} salary don already approve.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
-    },
-    "payroll.stale.approved_by": {
-      "text": "{by} don already approve {period} salary.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
-    },
-    "payroll.stale.approved_by_in": {
-      "text": "{by} don already approve {period} salary for {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.stale.lock_ask": {
-      "text": "Make we lock am and pay?",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
-    },
-    "payroll.stale.locked": {
-      "text": "{period} salary don already lock. Payrolla go pay everybody for {date}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
-    },
-    "payroll.stale.cancelled": {
-      "text": "Dem don cancel {period} salary, so nothing dey to decide.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
-    },
-    "payroll.stale.draft": {
-      "text": "Dem don send {period} salary back make dem prepare am again, so nothing dey to decide yet.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
-    },
-    "payroll.stale.sent_back_by": {
-      "text": "{by} don send {period} salary back make dem prepare am again, so nothing dey to decide yet.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
-    },
-    "payroll.stale.waiting": {
-      "text": "{period} salary never approve: approve am first.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
-    },
-    "payroll.stale.changed": {
-      "text": "{period} payroll don change since that message. See am as e be now:",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
-    },
-    "payroll.stale.now": {
-      "text": "{period} salary don dey {state} now, so nothing dey to decide.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
-    },
     "payroll.rejected": {
       "text": "E don go back. Dem go tell the person wey prepare am, with your note.",
       "reviewed": false,
@@ -9130,11 +9075,6 @@
       "text": "Type am here to approve payroll for {period}. E go work once, for 5 minutes.",
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
-    },
-    "payroll.code.type_approve_sum": {
-      "text": "Type am here to approve payroll for {period}: {amount} for {people}. E go work once, for 5 minutes.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Type am here to lock payroll for {period} and pay everybody on {date}. Payroll wey don lock no fit open again. E go work once, for 5 minutes.",
@@ -9713,38 +9653,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_chat_words.go): \"add … to payroll\" for someone already in Payrolla"
     },
-    "payroll.staff.add_title": {
-      "text": "Add {name} to payroll",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member",
-      "same": true
-    },
-    "payroll.staff.add_cta": {
-      "text": "Add to payroll",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)",
-      "same": true
-    },
-    "payroll.staff.add_flow": {
-      "text": "Add {name} to payroll for dis form: dem pay, then dem bank account. The name wey bank get for the account go show before you save. Tap *{cta}*.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
-    },
-    "payroll.staff.add_mini_app": {
-      "text": "Add {name} to payroll for dis form, with dem pay and bank account. The name wey bank get for the account go show before you save.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
-    },
-    "payroll.staff.added": {
-      "text": "We don add {name} — {bank} {last4}",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
-    },
-    "payroll.staff.added_plain": {
-      "text": "We don add {name} to payroll.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
-    },
     "payroll.staff.ask_end": {
       "text": "End {name} work? E go start today. Payrolla no fit set last day.",
       "reviewed": false,
@@ -9906,105 +9814,145 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
     },
-    "payroll.words.ask_remove_bonus": {
-      "text": "Remove {name} {amount} bonus ({reason}) from {period} payroll? The money wey e dey carry home na {net} now.",
+    "wa.page.how": {
+      "text": "Write am like *sell Ear cleaner on a page*, plus packages if you want: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. The product must dey your list.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+      "context": "Draft, not reviewed: sell <product> on a page without a product, or with packages that could not be read"
     },
-    "payroll.words.ask_remove_deduction": {
-      "text": "Remove the {amount} wey dem cut ({reason}) from {name} pay for {period} payroll? The money wey e dey carry home na {net} now.",
+    "wa.page.not_understood": {
+      "text": "I no understand *{bit}*. Write the packages after the product name, each one as how many for which price: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+      "context": "Draft, not reviewed: sell <product> on a page: words after the product's name that are not packages; {bit} is the words not understood, as typed"
     },
-    "payroll.words.remove_which": {
-      "text": "{name} get pass one for {period} payroll:",
+    "wa.page.orders_off": {
+      "text": "Page wey dey sell dey collect orders: on Orders for Settings first, then try again.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+      "context": "Draft, not reviewed: sell <product> on a page while the Orders part is off"
     },
-    "payroll.words.remove_line_bonus": {
-      "text": "{n}. {amount} bonus, for {reason}",
+    "wa.page.no_item": {
+      "text": "No product wey dem call *{name}* dey your list. Add am first: *add product {name} 25000*",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+      "context": "Draft, not reviewed: sell <product> on a page: no product of that name"
     },
-    "payroll.words.remove_line_deduction": {
-      "text": "{n}. {amount} wey dem cut, for {reason}",
+    "wa.page.which": {
+      "text": "Pass one product get that name: {items}. Write the full name.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+      "context": "Draft, not reviewed: sell <product> on a page: the name matched several products"
     },
-    "payroll.words.remove_how": {
-      "text": "Which one? Talk im number, or im amount like: the 50k one.",
+    "wa.page.no_price": {
+      "text": "*{name}* no get price for your list. Give am price first: *price {name} 25000*",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+      "context": "Draft, not reviewed: sell <product> on a page: the product has no price"
     },
-    "payroll.words.remove_more": {
-      "text": "And {count} more wey no show here: remove those ones for the payroll page: {url}",
+    "wa.page.exists": {
+      "text": "*{name}* don get im own page already: {link}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+      "context": "Draft, not reviewed: sell <product> on a page: a One product page sells it already"
     },
-    "payroll.words.remove_none": {
-      "text": "{name} no get bonus or anything wey dem cut for {period} payroll.",
+    "wa.page.bad_packages": {
+      "text": "We no fit use those packages: {reason} Write each one as how many for which price, like *1 for 25000, 2 for 45000*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+      "context": "Draft, not reviewed: sell <product> on a page: the packages typed were refused (more than six, a number twice, a price too small)"
     },
-    "payroll.words.remove_none_bonus": {
-      "text": "{name} no get bonus for {period} payroll.",
+    "wa.page.confirm": {
+      "text": "Make I do page for *{name}*?\nE go show im photos and words, your promise, and *Order now* with {packages}, dem go deliver am and pay for door.\nIm address: {link}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+      "context": "Draft, not reviewed: sell <product> on a page: confirming; packages are like \"1 item · ₦25,000; 2 items · ₦45,000\""
     },
-    "payroll.words.remove_none_deduction": {
-      "text": "Dem no cut anything from {name} pay for {period} payroll.",
+    "wa.page.warning": {
+      "text": "Note am: {warning}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+      "context": "Draft, not reviewed: sell <product> on a page: a package dearer per item than the product's own price, or under a quarter of it (a warning, not a refusal)"
     },
-    "payroll.words.remove_gone": {
-      "text": "That bonus or the money wey dem cut no dey the payroll again. Nothing change.",
+    "wa.page.not_made": {
+      "text": "We no make the page: {reason}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+      "context": "Draft, not reviewed: sell <product> on a page refused after yes"
     },
-    "payroll.words.done_remove": {
-      "text": "E don do. Dem don remove am: {name} go carry {net} go house this month now (e bin be {before}).",
+    "wa.page.made_off": {
+      "text": "I don make the page for *{name}*. E go dey off until im orders don set:",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the order workflow waits for an approval; the approval's words follow"
     },
-    "payroll.words.ask_compute": {
-      "text": "Make Payrolla calculate {period} payroll again? E go calculate everybody pay again as e be now.",
+    "wa.page.made_unpublished": {
+      "text": "I don make the page for *{name}* and on am.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
-    "payroll.words.done_compute": {
-      "text": "E don do. {period} payroll go pay {people} {amount} now.",
+    "wa.page.made": {
+      "text": "Your page for *{name}* don on: {link}\nChange im promise, im feature chips and im packages for Fronts inside the web app.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+      "context": "Draft, not reviewed: sell <product> on a page: made and live"
     },
-    "payroll.words.ask_cancel": {
-      "text": "Cancel {period} payroll ({people}, {amount})? You no fit undo am: to pay anybody for {period}, you go prepare am again.",
+    "wa.page.pay_at_door": {
+      "text": "Buyers go pay for door, with cash or transfer. To collect payment online too, connect Paystack.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+      "context": "Draft, not reviewed: sell <product> on a page: made, with no online payments connected"
     },
-    "payroll.words.done_cancel": {
-      "text": "E don cancel. Dem no go pay {period} payroll.",
+    "form.followup.consent": {
+      "text": "If you comot before you send this one, we fit send you one message about this order, by text or email, with link wey go help you finish am. You fit stop these messages from that link.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled (forms-that-sell §6.2); Taskiem's words, the owner cannot change them"
     },
-    "payroll.words.cancel_approved": {
-      "text": "Na only person inside Payrolla fit cancel payroll wey don get approval.",
+    "form.followup.sms": {
+      "text": "You start order for {what} but you no finish am. Finish am here: {link} (you fit stop these messages there)",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+      "context": "Draft, not reviewed: SMS to a buyer who typed their phone into an order form and left (forms-that-sell §6.3); starts with the business's name; {what} is the product and package, {link} the restore link; at most three SMS parts"
     },
-    "payroll.words.cancel_none": {
-      "text": "No {period} payroll dey to cancel.",
+    "form.followup.email_subject": {
+      "text": "The order wey you start with {business}",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+      "context": "Draft, not reviewed: Subject of the email to a buyer who typed their email into an order form and left (forms-that-sell §6.3)"
     },
-    "payroll.words.cancel_none_any": {
-      "text": "No payroll dey to cancel.",
+    "form.followup.email": {
+      "text": "You start order for {what} with {business} but you no finish am.\n\nFinish am here: {link}\n\nWetin you choose still dey; you go type your details again. If you no want this kind message again, open the link come choose Stop these messages.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+      "context": "Draft, not reviewed: Email to a buyer who typed their email into an order form and left (forms-that-sell §6.3); {what} is the product and package, {link} the restore link"
     },
-    "payroll.words.cancel_month": {
-      "text": "I no sabi which month \"{month}\" be. Talk am like: cancel november payroll.",
+    "form.followup.consent_whatsapp": {
+      "text": "If you comot before you send dis one, we fit send you one message about dis order, for WhatsApp or by text or email, with link wey go help you finish am. For WhatsApp, reply STOP make these messages stop; if not, stop dem from dat link.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled, where the follow-up may go on WhatsApp from the business's own number (forms-that-sell §6.2, L4); Taskiem's words, the owner cannot change them; STOP stays in English"
+    },
+    "form.followup.whatsapp_optin": {
+      "text": "Send dat message for WhatsApp instead (reply STOP for there make e stop)",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, a tick box under the consent line of an order form whose WhatsApp follow-up is a marketing template: only a buyer who ticks it is followed up on WhatsApp (forms-that-sell L4); STOP stays in English"
+    },
+    "form.followup.stopped": {
+      "text": "You no go get message like dis from {business} again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: WhatsApp, from the business's own number: answer to STOP, or the Stop button, from someone the business followed up after they left an order form (forms-that-sell §6.5, L4)"
+    },
+    "wa.followups.on": {
+      "text": "Follow-ups don on for *{form}*. Anybody wey type im phone or email comot without to order go get one message after {wait} minutes, by text, email or WhatsApp, with link to finish the order. The form don talk am under their details now. Talk *follow-ups off* to stop am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, done"
+    },
+    "wa.followups.off": {
+      "text": "Follow-ups don off for *{form}*. E no dey keep anything again for person wey comot without to order.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, done"
+    },
+    "wa.followups.already_on": {
+      "text": "Follow-ups don dey on before for *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, on already"
+    },
+    "wa.followups.already_off": {
+      "text": "Follow-ups don dey off before for *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, off already"
+    },
+    "wa.followups.which": {
+      "text": "Which order form: {names}? Talk *follow-ups {how} for* plus im name.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): more than one order form, which one"
+    },
+    "wa.followups.none": {
+      "text": "Your page never get order form. Talk *turn on orders* first.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): no order form to follow up"
     },
     "wa.smart.main": {
       "text": "(main one)",
@@ -10455,6 +10403,198 @@
       "text": "We no dey offer that one again.",
       "reviewed": false,
       "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "{period} salary don already approve.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} don already approve {period} salary.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} don already approve {period} salary for {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Make we lock am and pay?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "{period} salary don already lock. Payrolla go pay everybody for {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "Dem don cancel {period} salary, so nothing dey to decide.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "Dem don send {period} salary back make dem prepare am again, so nothing dey to decide yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} don send {period} salary back make dem prepare am again, so nothing dey to decide yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "{period} salary never approve: approve am first.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "{period} payroll don change since that message. See am as e be now:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "{period} salary don dey {state} now, so nothing dey to decide.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Type am here to approve payroll for {period}: {amount} for {people}. E go work once, for 5 minutes.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Add {name} to payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member",
+      "same": true
+    },
+    "payroll.staff.add_cta": {
+      "text": "Add to payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)",
+      "same": true
+    },
+    "payroll.staff.add_flow": {
+      "text": "Add {name} to payroll for dis form: dem pay, then dem bank account. The name wey bank get for the account go show before you save. Tap *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Add {name} to payroll for dis form, with dem pay and bank account. The name wey bank get for the account go show before you save.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "We don add {name} — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "We don add {name} to payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Remove {name} {amount} bonus ({reason}) from {period} payroll? The money wey e dey carry home na {net} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Remove the {amount} wey dem cut ({reason}) from {name} pay for {period} payroll? The money wey e dey carry home na {net} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} get pass one for {period} payroll:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. {amount} bonus, for {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. {amount} wey dem cut, for {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Which one? Talk im number, or im amount like: the 50k one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "And {count} more wey no show here: remove those ones for the payroll page: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} no get bonus or anything wey dem cut for {period} payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} no get bonus for {period} payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "Dem no cut anything from {name} pay for {period} payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "That bonus or the money wey dem cut no dey the payroll again. Nothing change.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "E don do. Dem don remove am: {name} go carry {net} go house this month now (e bin be {before}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Make Payrolla calculate {period} payroll again? E go calculate everybody pay again as e be now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "E don do. {period} payroll go pay {people} {amount} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Cancel {period} payroll ({people}, {amount})? You no fit undo am: to pay anybody for {period}, you go prepare am again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "E don cancel. Dem no go pay {period} payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "Na only person inside Payrolla fit cancel payroll wey don get approval.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "No {period} payroll dey to cancel.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "No payroll dey to cancel.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "I no sabi which month \"{month}\" be. Talk am like: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     }
   }
 }

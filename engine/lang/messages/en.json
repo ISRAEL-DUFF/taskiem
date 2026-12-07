@@ -10379,61 +10379,6 @@
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): after Approve with the code"
     },
-    "payroll.stale.approved": {
-      "text": "{period} payroll is already approved.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
-    },
-    "payroll.stale.approved_by": {
-      "text": "{period} payroll is already approved, by {by}.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
-    },
-    "payroll.stale.approved_by_in": {
-      "text": "{period} payroll is already approved, by {by} in {where}.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.stale.lock_ask": {
-      "text": "Lock and pay?",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
-    },
-    "payroll.stale.locked": {
-      "text": "{period} payroll is already locked. Payrolla pays everyone on {date}.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
-    },
-    "payroll.stale.cancelled": {
-      "text": "{period} payroll was cancelled, so there is nothing to decide.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
-    },
-    "payroll.stale.draft": {
-      "text": "{period} payroll was sent back to be prepared again, so there is nothing to decide yet.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
-    },
-    "payroll.stale.sent_back_by": {
-      "text": "{by} sent {period} payroll back to be prepared again, so there is nothing to decide yet.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
-    },
-    "payroll.stale.waiting": {
-      "text": "{period} payroll isn't approved yet: approve it first.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
-    },
-    "payroll.stale.changed": {
-      "text": "{period} payroll has changed since that message. Here it is now:",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
-    },
-    "payroll.stale.now": {
-      "text": "{period} payroll is now {state}, so there is nothing to decide.",
-      "reviewed": true,
-      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
-    },
     "payroll.rejected": {
       "text": "Sent back. Whoever prepared it is told, with your note.",
       "reviewed": true,
@@ -10473,11 +10418,6 @@
       "text": "Type it here to approve {period} payroll. It works once, for 5 minutes.",
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
-    },
-    "payroll.code.type_approve_sum": {
-      "text": "Type it here to approve {period} payroll: {amount} for {people}. It works once, for 5 minutes.",
-      "reviewed": true,
-      "context": "This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Type it here to lock {period} payroll and pay everyone on {date}. A locked payroll can't be unlocked. It works once, for 5 minutes.",
@@ -11049,36 +10989,6 @@
       "reviewed": true,
       "context": "Staff by chat (api/payroll_chat_words.go): \"add … to payroll\" for someone already in Payrolla"
     },
-    "payroll.staff.add_title": {
-      "text": "Add {name} to payroll",
-      "reviewed": true,
-      "context": "Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
-    },
-    "payroll.staff.add_cta": {
-      "text": "Add to payroll",
-      "reviewed": true,
-      "context": "Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
-    },
-    "payroll.staff.add_flow": {
-      "text": "Add {name} to payroll in this form: their pay, then their bank account. The bank's name for the account shows before you save. Tap *{cta}*.",
-      "reviewed": true,
-      "context": "Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
-    },
-    "payroll.staff.add_mini_app": {
-      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save.",
-      "reviewed": true,
-      "context": "Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
-    },
-    "payroll.staff.added": {
-      "text": "Added {name} — {bank} {last4}",
-      "reviewed": true,
-      "context": "Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
-    },
-    "payroll.staff.added_plain": {
-      "text": "Added {name} to payroll.",
-      "reviewed": true,
-      "context": "Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
-    },
     "payroll.staff.ask_end": {
       "text": "End {name}'s employment? This takes effect today. Payrolla can't set a last day.",
       "reviewed": true,
@@ -11239,105 +11149,145 @@
       "reviewed": true,
       "context": "Chat words (api/payroll_chat_words.go): a name that matches more than one person"
     },
-    "payroll.words.ask_remove_bonus": {
-      "text": "Remove {name}'s {amount} bonus ({reason}) from {period} payroll? Their take-home pay is {net} now.",
+    "wa.page.how": {
+      "text": "Write it like *sell Ear cleaner on a page*, with packages if you like: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. The product must be on your list.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+      "context": "sell <product> on a page without a product, or with packages that could not be read"
     },
-    "payroll.words.ask_remove_deduction": {
-      "text": "Remove the {amount} deduction ({reason}) from {name}'s pay in {period} payroll? Their take-home pay is {net} now.",
+    "wa.page.not_understood": {
+      "text": "I did not understand *{bit}*. Write packages after the product's name, each as how many for what price: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+      "context": "sell <product> on a page: words after the product's name that are not packages; {bit} is the words not understood, as typed"
     },
-    "payroll.words.remove_which": {
-      "text": "{name} has more than one in {period} payroll:",
+    "wa.page.orders_off": {
+      "text": "A page that sells takes orders: turn on Orders in Settings first, then try again.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+      "context": "sell <product> on a page while the Orders part is off"
     },
-    "payroll.words.remove_line_bonus": {
-      "text": "{n}. {amount} bonus, {reason}",
+    "wa.page.no_item": {
+      "text": "No product called *{name}* on your list. Add it first: *add product {name} 25000*",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+      "context": "sell <product> on a page: no product of that name"
     },
-    "payroll.words.remove_line_deduction": {
-      "text": "{n}. {amount} deduction, {reason}",
+    "wa.page.which": {
+      "text": "More than one product has that name: {items}. Write its full name.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+      "context": "sell <product> on a page: the name matched several products"
     },
-    "payroll.words.remove_how": {
-      "text": "Which one? Say its number, or its amount like: the 50k one.",
+    "wa.page.no_price": {
+      "text": "*{name}* has no price on your list. Give it one first: *price {name} 25000*",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+      "context": "sell <product> on a page: the product has no price"
     },
-    "payroll.words.remove_more": {
-      "text": "And {count} more, not listed here: remove those on the payroll's page: {url}",
+    "wa.page.exists": {
+      "text": "*{name}* has its own page already: {link}",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+      "context": "sell <product> on a page: a One product page sells it already"
     },
-    "payroll.words.remove_none": {
-      "text": "{name} has no bonus or deduction in {period} payroll.",
+    "wa.page.bad_packages": {
+      "text": "Those packages cannot be used: {reason} Write each as how many for what price, like *1 for 25000, 2 for 45000*.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+      "context": "sell <product> on a page: the packages typed were refused (more than six, a number twice, a price too small)"
     },
-    "payroll.words.remove_none_bonus": {
-      "text": "{name} has no bonus in {period} payroll.",
+    "wa.page.confirm": {
+      "text": "Make a page for *{name}*?\nIt shows its photos and words, your promise, and *Order now* with {packages}, delivered and paid at the door.\nIts address: {link}",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+      "context": "sell <product> on a page: confirming; packages are like \"1 item · ₦25,000; 2 items · ₦45,000\""
     },
-    "payroll.words.remove_none_deduction": {
-      "text": "{name} has no deduction in {period} payroll.",
+    "wa.page.warning": {
+      "text": "Note: {warning}",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+      "context": "sell <product> on a page: a package dearer per item than the product's own price, or under a quarter of it (a warning, not a refusal)"
     },
-    "payroll.words.remove_gone": {
-      "text": "That bonus or deduction isn't in the payroll any more. Nothing changed.",
+    "wa.page.not_made": {
+      "text": "The page was not made: {reason}",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+      "context": "sell <product> on a page refused after yes"
     },
-    "payroll.words.done_remove": {
-      "text": "Done. It's removed: {name} now takes home {net} this month (it was {before}).",
+    "wa.page.made_off": {
+      "text": "Made the page for *{name}*. It stays off until its orders are set up:",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+      "context": "sell <product> on a page: made, but the order workflow waits for an approval; the approval's words follow"
     },
-    "payroll.words.ask_compute": {
-      "text": "Recalculate {period} payroll? Payrolla works everyone's pay out again as it is now.",
+    "wa.page.made_unpublished": {
+      "text": "Made the page for *{name}* and turned it on.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+      "context": "sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
-    "payroll.words.done_compute": {
-      "text": "Done. {period} payroll now pays {people} {amount}.",
+    "wa.page.made": {
+      "text": "Your page for *{name}* is on: {link}\nChange its promise, its feature chips and its packages under Fronts in the web app.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+      "context": "sell <product> on a page: made and live"
     },
-    "payroll.words.ask_cancel": {
-      "text": "Cancel {period} payroll ({people}, {amount})? This can't be undone: to pay anyone for {period}, you'd prepare it again.",
+    "wa.page.pay_at_door": {
+      "text": "Buyers pay at the door, in cash or by transfer. To take payments online too, connect Paystack.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+      "context": "sell <product> on a page: made, with no online payments connected"
     },
-    "payroll.words.done_cancel": {
-      "text": "Cancelled. {period} payroll won't be paid.",
+    "form.followup.consent": {
+      "text": "If you leave before you send this, we may send you one message about this order, by text or email, with a link to finish it. You can stop these messages from that link.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+      "context": "Public host, under the phone and email of an order form that follows up a form left half-filled (forms-that-sell §6.2); Taskiem's words, the owner cannot change them"
     },
-    "payroll.words.cancel_approved": {
-      "text": "An approved payroll can only be cancelled in Payrolla, by a person.",
+    "form.followup.sms": {
+      "text": "You started an order for {what} and did not finish. Finish it here: {link} (you can stop these messages there)",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+      "context": "SMS to a buyer who typed their phone into an order form and left (forms-that-sell §6.3); starts with the business's name; {what} is the product and package, {link} the restore link; at most three SMS parts"
     },
-    "payroll.words.cancel_none": {
-      "text": "There's no {period} payroll to cancel.",
+    "form.followup.email_subject": {
+      "text": "Your order with {business}",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+      "context": "Subject of the email to a buyer who typed their email into an order form and left (forms-that-sell §6.3)"
     },
-    "payroll.words.cancel_none_any": {
-      "text": "There's no payroll to cancel.",
+    "form.followup.email": {
+      "text": "You started an order for {what} with {business} and did not finish.\n\nFinish it here: {link}\n\nWhat you chose is kept; you type your details again. To get no more messages like this, open the link and choose Stop these messages.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+      "context": "Email to a buyer who typed their email into an order form and left (forms-that-sell §6.3); {what} is the product and package, {link} the restore link"
     },
-    "payroll.words.cancel_month": {
-      "text": "I don't know which month \"{month}\" is. Say it like: cancel november payroll.",
+    "form.followup.consent_whatsapp": {
+      "text": "If you leave before you send this, we may send you one message about this order, on WhatsApp or by text or email, with a link to finish it. On WhatsApp, reply STOP to stop these messages; otherwise stop them from that link.",
       "reviewed": true,
-      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+      "context": "Public host, under the phone and email of an order form that follows up a form left half-filled, where the follow-up may go on WhatsApp from the business's own number (forms-that-sell §6.2, L4); Taskiem's words, the owner cannot change them; STOP stays in English"
+    },
+    "form.followup.whatsapp_optin": {
+      "text": "Send that message on WhatsApp instead (reply STOP there to stop)",
+      "reviewed": true,
+      "context": "Public host, a tick box under the consent line of an order form whose WhatsApp follow-up is a marketing template: only a buyer who ticks it is followed up on WhatsApp (forms-that-sell L4); STOP stays in English"
+    },
+    "form.followup.stopped": {
+      "text": "You will get no more messages like this from {business}.",
+      "reviewed": true,
+      "context": "WhatsApp, from the business's own number: answer to STOP, or the Stop button, from someone the business followed up after they left an order form (forms-that-sell §6.5, L4)"
+    },
+    "wa.followups.on": {
+      "text": "Follow-ups are on for *{form}*. Someone who types their phone or email and leaves without ordering gets one message after {wait} minutes, by text, email or WhatsApp, with a link to finish the order. The form now says so under their details. Say *follow-ups off* to stop.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups on, done"
+    },
+    "wa.followups.off": {
+      "text": "Follow-ups are off for *{form}*. It no longer keeps anything of someone who leaves without ordering.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups off, done"
+    },
+    "wa.followups.already_on": {
+      "text": "Follow-ups are on already for *{form}*.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups on, on already"
+    },
+    "wa.followups.already_off": {
+      "text": "Follow-ups are off already for *{form}*.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups off, off already"
+    },
+    "wa.followups.which": {
+      "text": "Which order form: {names}? Say *follow-ups {how} for* and its name.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): more than one order form, which one"
+    },
+    "wa.followups.none": {
+      "text": "Your page has no order form yet. Say *turn on orders* first.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): no order form to follow up"
     },
     "wa.smart.main": {
       "text": "(main)",
@@ -11883,6 +11833,196 @@
       "text": "That is not offered any more.",
       "reviewed": true,
       "context": "The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "{period} payroll is already approved.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{period} payroll is already approved, by {by}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{period} payroll is already approved, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Lock and pay?",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "{period} payroll is already locked. Payrolla pays everyone on {date}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "{period} payroll was cancelled, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "{period} payroll was sent back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} sent {period} payroll back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "{period} payroll isn't approved yet: approve it first.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "{period} payroll has changed since that message. Here it is now:",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "{period} payroll is now {state}, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Type it here to approve {period} payroll: {amount} for {people}. It works once, for 5 minutes.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Add {name} to payroll",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Add to payroll",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Add {name} to payroll in this form: their pay, then their bank account. The bank's name for the account shows before you save. Tap *{cta}*.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "Added {name} — {bank} {last4}",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "Added {name} to payroll.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Remove {name}'s {amount} bonus ({reason}) from {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Remove the {amount} deduction ({reason}) from {name}'s pay in {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} has more than one in {period} payroll:",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. {amount} bonus, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. {amount} deduction, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Which one? Say its number, or its amount like: the 50k one.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "And {count} more, not listed here: remove those on the payroll's page: {url}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} has no bonus or deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} has no bonus in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} has no deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "That bonus or deduction isn't in the payroll any more. Nothing changed.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "Done. It's removed: {name} now takes home {net} this month (it was {before}).",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Recalculate {period} payroll? Payrolla works everyone's pay out again as it is now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "Done. {period} payroll now pays {people} {amount}.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Cancel {period} payroll ({people}, {amount})? This can't be undone: to pay anyone for {period}, you'd prepare it again.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "Cancelled. {period} payroll won't be paid.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "An approved payroll can only be cancelled in Payrolla, by a person.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "There's no {period} payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "There's no payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "I don't know which month \"{month}\" is. Say it like: cancel november payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     }
   }
 }
