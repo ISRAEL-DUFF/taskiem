@@ -433,6 +433,7 @@ export function MoneyTransaction() {
               </dd>
             </dl>
           </section>
+          <div className={(a?.explanations ?? []).length > 0 && m.counts.length > 0 ? "tx-pair" : undefined}>
           {!you && (
             <WhatItWas
               list={a?.explanations}
@@ -460,6 +461,7 @@ export function MoneyTransaction() {
               </Items>
             )}
           </section>}
+          </div>
           {m.history.length > 1 && (
             <section className="card" aria-labelledby="tx-history-h" data-testid="tx-history">
               <h2 id="tx-history-h">What happened</h2>

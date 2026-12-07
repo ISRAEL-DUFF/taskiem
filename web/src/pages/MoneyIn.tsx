@@ -176,10 +176,11 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
           }, false);
         }}
       >
-        <p className="hint">
-          {money}
-          {p.received_at ? ` came in ${fmtTime(p.received_at)}` : ""}. Say what it was, and it leaves To match. You can undo it on the transaction's page.
+        <p className="explain-what" data-testid="explain-what">
+          <span className="sf-price">{money}</span>
+          {p.received_at && <span className="hint"> · received {fmtTime(p.received_at)}</span>}
         </p>
+        <p className="hint">Say what it was and it leaves To match. You can undo it on the transaction's page.</p>
         <ErrorBox error={reasons.error} />
         <ReasonPicker reasons={reasons.data} form={form} onChange={setForm} />
         <Field label="Note (optional)" hint={`Up to ${MAX_NOTE} characters, like Loan from Mama Bisi`}>

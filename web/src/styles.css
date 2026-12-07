@@ -3081,3 +3081,9 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .kind-bar { display: block; height: 4px; border-radius: 999px; background: var(--code-bg); margin-top: 6px; overflow: hidden; }
 .kind-bar > span { display: block; height: 100%; background: var(--chart-in); border-radius: inherit; }
 .kind-bar > span.warn { background: var(--warn); }
+.explain-what { margin: 0 0 4px; }
+/* What it was beside What it paid for, when a payment is split, on wide screens. */
+@media (min-width: 1000px) {
+  .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .tx-pair > .card { margin: 0 0 16px; }
+}
