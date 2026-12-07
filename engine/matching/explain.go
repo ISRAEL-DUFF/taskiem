@@ -2,8 +2,10 @@ package matching
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -138,13 +140,30 @@ type Explanation struct {
 	// Account is the journal account it credits.
 	Account string `json:"account"`
 	// How: person, recognised (by Taskiem) or rule (a payer's rule).
-	How       string     `json:"how"`
-	By        string     `json:"by"`
-	At        time.Time  `json:"at"`
-	UndoneBy  string     `json:"undone_by,omitempty"`
-	UndoneAt  *time.Time `json:"undone_at,omitempty"`
-	SentBack  *SentBack  `json:"sent_back,omitempty"`
+	How string `json:"how"`
+	By  string `json:"by"`
+	// ByName is who said it, as a person reads it: the member's name,
+	// "Taskiem" for what Taskiem recognised or did on its own (ActorName).
+	ByName       string     `json:"by_name"`
+	At           time.Time  `json:"at"`
+	UndoneBy     string     `json:"undone_by,omitempty"`
+	UndoneByName string     `json:"undone_by_name,omitempty"`
+	UndoneAt     *time.Time `json:"undone_at,omitempty"`
+	SentBack     *SentBack  `json:"sent_back,omitempty"`
+	// Sale is the sale recorded from it (Record it as a sale, reason sale
+	// only): undone with it.
+	Sale      *ExplainedSale `json:"sale,omitempty"`
 	undoRowID *uuid.UUID
+}
+
+// ExplainedSale is the sale money explained as a sale with no invoice was
+// recorded as (stock_sales, status explained).
+type ExplainedSale struct {
+	ID        uuid.UUID `json:"id"`
+	Reference string    `json:"reference"`
+	// Items is what was sold, in a few words ("3 bags Rice, 1 Garri").
+	Items    string     `json:"items"`
+	UndoneAt *time.Time `json:"undone_at,omitempty"`
 }
 
 // SentBack is money to send back, sent back: by a payout or refund in the
@@ -153,6 +172,7 @@ type SentBack struct {
 	EntryID *uuid.UUID `json:"entry_id,omitempty"`
 	Note    string     `json:"note,omitempty"`
 	By      string     `json:"by"`
+	ByName  string     `json:"by_name"`
 	At      time.Time  `json:"at"`
 }
 
@@ -220,8 +240,26 @@ func (m *Matcher) Explain(ctx context.Context, tenant, entry uuid.UUID, x Explai
 // settled, went back, is a customer's credit, or has nothing (or less)
 // left.
 func ExplainTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Explain, by string, now time.Time) (Explanation, error) {
+	return ExplainSaleTx(ctx, tx, tenant, entry, x, by, now, nil)
+}
+
+// SaleUndoer gives back the stock of a sale recorded from explained money
+// when its explanation is undone, in the same transaction. engine/stock
+// sets it (matching cannot import stock); with none, undoing such an
+// explanation is refused, and the database would refuse it at commit.
+var SaleUndoer func(ctx context.Context, tx pgx.Tx, tenant, sale uuid.UUID, by string, now time.Time) error
+
+// ExplainSaleTx is ExplainTx; sale, when given (Record it as a sale,
+// engine/stock), records the sale the money was once the explanation may
+// be said, for its amount, and answers the sale's id for the explanation
+// to name. The reason is then sale.
+func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Explain, by string, now time.Time,
+	sale func(amount int64) (uuid.UUID, error)) (Explanation, error) {
 	if err := x.check(); err != nil {
 		return Explanation{}, err
+	}
+	if sale != nil && x.Reason != ReasonSale {
+		return Explanation{}, fmt.Errorf("%w: only a sale with no invoice is recorded as a sale", invoicing.ErrInvalid)
 	}
 	var direction, status, kind, currency string
 	var amount *int64
@@ -276,8 +314,16 @@ func ExplainTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Explai
 		x.AmountKobo = left
 	}
 	out := Explanation{ID: uuid.New(), EntryID: entry, Reason: x.Reason, Words: x.Words, Note: x.Note, AmountKobo: x.AmountKobo, How: "person", By: by, At: now}
-	if _, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, by, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'person', $8, $9)`, out.ID, tenant, entry, x.Reason, x.Words, x.AmountKobo, x.Note, by, now); err != nil {
+	var saleID *uuid.UUID
+	if sale != nil {
+		id, err := sale(x.AmountKobo)
+		if err != nil {
+			return Explanation{}, err
+		}
+		saleID = &id
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, by, created_at, sale_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'person', $8, $9, $10)`, out.ID, tenant, entry, x.Reason, x.Words, x.AmountKobo, x.Note, by, now, saleID); err != nil {
 		return Explanation{}, err
 	}
 	if x.Reason == ReasonOther {
@@ -299,7 +345,12 @@ func ExplainTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Explai
 			return Explanation{}, err
 		}
 	}
-	return withWords(out), nil
+	if saleID != nil {
+		return ExplanationOf(ctx, tx, tenant, out.ID)
+	}
+	out = withWords(out)
+	out.ByName = actorName(ctx, tx, tenant, by)
+	return out, nil
 }
 
 // explainable is a kind of money in matching looks at, so a person may
@@ -337,27 +388,72 @@ func withWords(x Explanation) Explanation {
 }
 
 const explanationCols = `x.id, x.entry_id, x.reason, x.words, x.note, x.amount_kobo, x.how, x.by, x.created_at, u.id, u.by, u.created_at,
-	x.sent_back_entry, COALESCE(x.sent_back_note, ''), COALESCE(x.sent_back_by, ''), x.sent_back_at`
+	x.sent_back_entry, COALESCE(x.sent_back_note, ''), COALESCE(x.sent_back_by, ''), x.sent_back_at, x.sale_id, COALESCE(s.reference, ''), s.lines, s.undone_at`
 
-const explanationFrom = ` FROM money_entry_reasons x LEFT JOIN money_entry_reasons u ON u.undoes = x.id`
+const explanationFrom = ` FROM money_entry_reasons x LEFT JOIN money_entry_reasons u ON u.undoes = x.id LEFT JOIN stock_sales s ON s.id = x.sale_id`
+
+// explanationDest is where a row of explanationCols is read into.
+type explanationDest struct {
+	x       Explanation
+	undoBy  *string
+	sbEntry *uuid.UUID
+	sbNote  string
+	sbBy    string
+	sbAt    *time.Time
+	saleID  *uuid.UUID
+	saleRef string
+	lines   []byte
+	saleOff *time.Time
+}
+
+// SaleItems says a sale's lines (stock_sales.lines) in a few words, as
+// the stock pages do ("3 bags Rice, 1 Garri"); engine/stock sets it.
+var SaleItems func(lines []byte) string
+
+// saleItems is a sale's items in a few words: SaleItems, else each line's
+// quantity and item ("2 Rice, 1 Garri").
+func saleItems(raw []byte) string {
+	if SaleItems != nil {
+		return SaleItems(raw)
+	}
+	var lines []struct {
+		Item     string `json:"item"`
+		Quantity int64  `json:"quantity"`
+	}
+	_ = json.Unmarshal(raw, &lines)
+	parts := make([]string, len(lines))
+	for i, l := range lines {
+		parts[i] = strconv.FormatInt(l.Quantity, 10) + " " + l.Item
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (d *explanationDest) to() []any {
+	x := &d.x
+	return []any{&x.ID, &x.EntryID, &x.Reason, &x.Words, &x.Note, &x.AmountKobo, &x.How, &x.By, &x.At, &x.undoRowID, &d.undoBy, &x.UndoneAt,
+		&d.sbEntry, &d.sbNote, &d.sbBy, &d.sbAt, &d.saleID, &d.saleRef, &d.lines, &d.saleOff}
+}
+
+func (d *explanationDest) done() Explanation {
+	x := d.x
+	if d.undoBy != nil {
+		x.UndoneBy = *d.undoBy
+	}
+	if d.sbAt != nil {
+		x.SentBack = &SentBack{EntryID: d.sbEntry, Note: d.sbNote, By: d.sbBy, At: *d.sbAt}
+	}
+	if d.saleID != nil {
+		x.Sale = &ExplainedSale{ID: *d.saleID, Reference: d.saleRef, Items: saleItems(d.lines), UndoneAt: d.saleOff}
+	}
+	return withWords(x)
+}
 
 func scanExplanation(r pgx.CollectableRow) (Explanation, error) {
-	var x Explanation
-	var undoBy *string
-	var sbEntry *uuid.UUID
-	var sbNote, sbBy string
-	var sbAt *time.Time
-	if err := r.Scan(&x.ID, &x.EntryID, &x.Reason, &x.Words, &x.Note, &x.AmountKobo, &x.How, &x.By, &x.At, &x.undoRowID, &undoBy, &x.UndoneAt,
-		&sbEntry, &sbNote, &sbBy, &sbAt); err != nil {
-		return x, err
+	var d explanationDest
+	if err := r.Scan(d.to()...); err != nil {
+		return d.x, err
 	}
-	if undoBy != nil {
-		x.UndoneBy = *undoBy
-	}
-	if sbAt != nil {
-		x.SentBack = &SentBack{EntryID: sbEntry, Note: sbNote, By: sbBy, At: *sbAt}
-	}
-	return withWords(x), nil
+	return d.done(), nil
 }
 
 // ExplanationOf is one explanation (never an undoing row).
@@ -369,6 +465,9 @@ func ExplanationOf(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Explan
 	x, err := pgx.CollectExactlyOneRow(rows, scanExplanation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, fmt.Errorf("%w: no such explanation", invoicing.ErrNotFound)
+	}
+	if err == nil {
+		named(ctx, tx, tenant, []*Explanation{&x})
 	}
 	return x, err
 }
@@ -386,6 +485,13 @@ func ExplanationsOf(ctx context.Context, tx pgx.Tx, tenant, movement uuid.UUID) 
 	list, err := pgx.CollectRows(rows, scanExplanation)
 	if list == nil {
 		list = []Explanation{}
+	}
+	if err == nil {
+		ptrs := make([]*Explanation, len(list))
+		for i := range list {
+			ptrs[i] = &list[i]
+		}
+		named(ctx, tx, tenant, ptrs)
 	}
 	return list, err
 }
@@ -433,8 +539,17 @@ func UndoExplanationTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, by 
 	return ExplanationOf(ctx, tx, tenant, id)
 }
 
-// undoExplanation writes the row undoing x (the payment's lock held).
+// undoExplanation writes the row undoing x (the payment's lock held), and
+// undoes the sale recorded from it, its stock given back.
 func undoExplanation(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Explanation, by string, now time.Time) error {
+	if x.Sale != nil && x.Sale.UndoneAt == nil {
+		if SaleUndoer == nil {
+			return errors.New("matching: the sale recorded from this money cannot be undone here")
+		}
+		if err := SaleUndoer(ctx, tx, tenant, x.Sale.ID, by, now); err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, rule_id, by, undoes, created_at)
 		SELECT $3, tenant_id, entry_id, reason, words, amount_kobo, note, how, rule_id, $4, id, $5 FROM money_entry_reasons WHERE tenant_id = $1 AND id = $2`,
 		tenant, x.ID, uuid.New(), by, now)
@@ -556,17 +671,20 @@ func ToSendBackList(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int)
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ToSendBack, error) {
 		var t ToSendBack
-		var undoBy *string
-		var sbEntry *uuid.UUID
-		var sbNote, sbBy string
-		var sbAt *time.Time
-		err := r.Scan(&t.ID, &t.EntryID, &t.Reason, &t.Words, &t.Note, &t.AmountKobo, &t.How, &t.By, &t.At, &t.undoRowID, &undoBy, &t.UndoneAt,
-			&sbEntry, &sbNote, &sbBy, &sbAt, &t.Channel, &t.Reference, &t.ReceivedAt, &t.Offered)
-		t.Explanation = withWords(t.Explanation)
+		var d explanationDest
+		err := r.Scan(append(d.to(), &t.Channel, &t.Reference, &t.ReceivedAt, &t.Offered)...)
+		t.Explanation = d.done()
 		return t, err
 	})
 	if list == nil {
 		list = []ToSendBack{}
+	}
+	if err == nil {
+		ptrs := make([]*Explanation, len(list))
+		for i := range list {
+			ptrs[i] = &list[i].Explanation
+		}
+		named(ctx, tx, tenant, ptrs)
 	}
 	return list, err
 }

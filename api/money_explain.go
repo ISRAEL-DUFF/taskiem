@@ -24,6 +24,8 @@ func (s *Server) moneyExplainRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/money/entries/{id}/explain", s.explainMoney)
 	r.With(manage, s.tenantWide).Post("/money/explanations/{id}/undo", s.undoMoneyExplanation)
 	r.With(manage, s.tenantWide).Post("/money/explanations/{id}/sent-back", s.sentBackMoney)
+	// Record it as a sale (money_sale.go): explaining, and recording a sale.
+	r.With(manage, s.need(PermTableEdit), s.tenantWide).Post("/money/entries/{id}/sale", s.saleFromMoney)
 }
 
 // explainRefused answers an explanation refused with its code (409), or
@@ -140,7 +142,11 @@ func (s *Server) undoMoneyExplanation(w http.ResponseWriter, r *http.Request) {
 		if x, err = matching.UndoExplanationTx(r.Context(), tx, p.TenantID, id, p.Actor(), time.Now()); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "money.explain.undo", x.ID.String(), map[string]any{"entry": x.EntryID.String(), "reason": x.Reason, "amount_kobo": x.AmountKobo})
+		detail := map[string]any{"entry": x.EntryID.String(), "reason": x.Reason, "amount_kobo": x.AmountKobo}
+		if x.Sale != nil {
+			detail["sale_id"] = x.Sale.ID.String()
+		}
+		return auditTx(r, tx, "money.explain.undo", x.ID.String(), detail)
 	})
 	if explainRefused(w, err) {
 		return

@@ -33,6 +33,22 @@ type Payment struct {
 	// under Could be owed, the rest under Not explained yet.
 	CouldBeOwed bool   `json:"could_be_owed"`
 	OwedWhy     string `json:"owed_why,omitempty"`
+	// OfferedSale is a sale recorded that day, waiting for money of this
+	// amount, that this money could be (where the business keeps stock;
+	// docs/spec/money-in-not-for-an-invoice.md 4.4): taken with
+	// POST /v1/money/entries/{id}/sale {"sale_id"}.
+	OfferedSale *SaleOffer `json:"offered_sale,omitempty"`
+}
+
+// SaleOffer is a counter sale waiting for its money, offered beside money
+// in of its amount the same day.
+type SaleOffer struct {
+	ID         uuid.UUID `json:"id"`
+	Reference  string    `json:"reference"`
+	AmountKobo int64     `json:"amount_kobo"`
+	// Items is what was sold, in a few words ("2 bags Rice, 1 Garri").
+	Items  string    `json:"items"`
+	SoldAt time.Time `json:"sold_at"`
 }
 
 // Unmatched lists the money-in entries matching looked at and left for a
@@ -85,6 +101,9 @@ type Claim struct {
 	Reference  string    `json:"reference,omitempty"`
 	Note       string    `json:"note,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+	// Explained is money someone said was not for an invoice that could
+	// be what the family paid (ExplainedNear), to undo and match.
+	Explained []ExplainedMoney `json:"explained"`
 }
 
 // ClaimSource lists a business's open claims (engine/schools).
@@ -99,10 +118,18 @@ func (m *Matcher) OpenClaims(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l
 		return []Claim{}, nil
 	}
 	list, err := m.Claims.OpenClaims(ctx, tx, tenant, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].Explained, err = ExplainedNear(ctx, tx, tenant, list[i].AmountKobo, list[i].PaidOn); err != nil {
+			return nil, err
+		}
+	}
 	if list == nil {
 		list = []Claim{}
 	}
-	return list, err
+	return list, nil
 }
 
 // OpenOrder is a storefront order money can still be matched to by hand.

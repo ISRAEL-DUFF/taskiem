@@ -5,7 +5,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // listUnmatched serves GET /v1/money/unmatched: money received that
@@ -30,6 +32,26 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if list, err = matching.Unmatched(r.Context(), tx, tenant, 100); err != nil {
 			return err
+		}
+		// Where the business keeps stock, a sale recorded that day waiting
+		// for money of this amount is offered beside it (docs/spec/
+		// money-in-not-for-an-invoice.md 4.4).
+		if s.Stock.Ready() {
+			on, err := areas.Enabled(r.Context(), tx, tenant, areas.Stock)
+			if err != nil {
+				return err
+			}
+			for i := range list {
+				if !on {
+					break
+				}
+				if list[i].Currency != "" {
+					continue
+				}
+				if list[i].OfferedSale, err = stock.OfferedSaleTx(r.Context(), tx, tenant, list[i].EntryID); err != nil {
+					return err
+				}
+			}
 		}
 		// Money that was not ours, to send back (docs/spec/
 		// money-in-not-for-an-invoice.md 3.2).
