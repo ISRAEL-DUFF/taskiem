@@ -23272,7 +23272,7 @@ class GetMoneyEntryResponseEntryHistoryItem {
 }
 
 class MoneyExplanation {
-  const MoneyExplanation({required this.account, required this.amountKobo, required this.at, required this.by, this.byName, required this.entryId, required this.how, required this.id, this.note, required this.reason, this.sale, this.sentBack, this.undoneAt, this.undoneBy, this.undoneByName, required this.whatItWas, this.words});
+  const MoneyExplanation({required this.account, required this.amountKobo, required this.at, required this.by, this.byName, required this.entryId, required this.how, required this.id, this.note, this.pairedPayout, required this.reason, this.rule, this.ruleId, this.ruleOpen, this.sale, this.sentBack, this.undoneAt, this.undoneBy, this.undoneByName, required this.whatItWas, this.why, this.words});
 
   /// The journal account it credits
   final String account;
@@ -23289,7 +23289,16 @@ class MoneyExplanation {
   final String how;
   final String id;
   final String? note;
+  /// The payout to our own account this money was paired with (own_transfer);
+  /// the journal cancels the two
+  final String? pairedPayout;
   final String reason;
+  final MoneyInRule? rule;
+  /// The payer's rule that marked it (how rule)
+  final String? ruleId;
+  /// The rule still marks money; after Undo an owner is offered to stop it
+  /// (DELETE /v1/money/in-rules/{id})
+  final bool? ruleOpen;
   /// The sale this money was recorded as (Record it as a sale, reason sale
   /// only; POST /v1/money/entries/{id}/sale). Undoing the explanation undoes
   /// the sale and gives its stock back.
@@ -23302,6 +23311,9 @@ class MoneyExplanation {
   final String? undoneByName;
   /// It in words, such as "A loan: From Mama Bisi"
   final String whatItWas;
+  /// What Taskiem recognised it by (how recognised or rule), such as "From the
+  /// owner's own wallet on You"
+  final String? why;
   final String? words;
 
   factory MoneyExplanation.fromJson(Map<String, dynamic> j) => MoneyExplanation(
@@ -23314,13 +23326,18 @@ class MoneyExplanation {
         how: j['how'] as String,
         id: j['id'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        pairedPayout: j['paired_payout'] == null ? null : j['paired_payout'] as String,
         reason: j['reason'] as String,
+        rule: j['rule'] == null ? null : MoneyInRule.fromJson(j['rule'] as Map<String, dynamic>),
+        ruleId: j['rule_id'] == null ? null : j['rule_id'] as String,
+        ruleOpen: j['rule_open'] == null ? null : j['rule_open'] as bool,
         sale: j['sale'] == null ? null : MoneyExplanationSale.fromJson(j['sale'] as Map<String, dynamic>),
         sentBack: j['sent_back'] == null ? null : MoneyExplanationSentBack.fromJson(j['sent_back'] as Map<String, dynamic>),
         undoneAt: j['undone_at'] == null ? null : DateTime.parse(j['undone_at'] as String),
         undoneBy: j['undone_by'] == null ? null : j['undone_by'] as String,
         undoneByName: j['undone_by_name'] == null ? null : j['undone_by_name'] as String,
         whatItWas: j['what_it_was'] as String,
+        why: j['why'] == null ? null : j['why'] as String,
         words: j['words'] == null ? null : j['words'] as String,
       );
 
@@ -23334,12 +23351,80 @@ class MoneyExplanation {
         'how': how,
         'id': id,
         'note': ?note,
+        'paired_payout': ?pairedPayout,
         'reason': reason,
+        'rule': ?rule?.toJson(),
+        'rule_id': ?ruleId,
+        'rule_open': ?ruleOpen,
         'sale': ?sale?.toJson(),
         'sent_back': ?sentBack?.toJson(),
         'undone_at': ?undoneAt?.toUtc().toIso8601String(),
         'undone_by': ?undoneBy,
         'undone_by_name': ?undoneByName,
+        'what_it_was': whatItWas,
+        'why': ?why,
+        'words': ?words,
+      };
+}
+
+class MoneyInRule {
+  const MoneyInRule({required this.by, required this.createdAt, required this.createdBy, required this.createdByName, required this.id, this.note, required this.payer, this.payerAccount, required this.reason, this.stoppedAt, this.stoppedBy, this.stoppedByName, required this.times, required this.whatItWas, this.words});
+
+  /// How the payer is known - their paying account, or (when the rail gave
+  /// none) their name
+  final String by;
+  final DateTime createdAt;
+  final String createdBy;
+  final String createdByName;
+  final String id;
+  final String? note;
+  /// The payer's name as the rail sent it, masked unless revealed
+  final String payer;
+  /// The paying account's last four digits, masked, for a rule by account
+  final String? payerAccount;
+  final String reason;
+  final DateTime? stoppedAt;
+  final String? stoppedBy;
+  final String? stoppedByName;
+  /// How many payments it marked (not undone)
+  final int times;
+  /// What money from the payer is marked as, in words, such as "A loan: From
+  /// Mama Bisi"
+  final String whatItWas;
+  final String? words;
+
+  factory MoneyInRule.fromJson(Map<String, dynamic> j) => MoneyInRule(
+        by: j['by'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        createdBy: j['created_by'] as String,
+        createdByName: j['created_by_name'] as String,
+        id: j['id'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        payer: j['payer'] as String,
+        payerAccount: j['payer_account'] == null ? null : j['payer_account'] as String,
+        reason: j['reason'] as String,
+        stoppedAt: j['stopped_at'] == null ? null : DateTime.parse(j['stopped_at'] as String),
+        stoppedBy: j['stopped_by'] == null ? null : j['stopped_by'] as String,
+        stoppedByName: j['stopped_by_name'] == null ? null : j['stopped_by_name'] as String,
+        times: (j['times'] as num).toInt(),
+        whatItWas: j['what_it_was'] as String,
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'by': by,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'created_by': createdBy,
+        'created_by_name': createdByName,
+        'id': id,
+        'note': ?note,
+        'payer': payer,
+        'payer_account': ?payerAccount,
+        'reason': reason,
+        'stopped_at': ?stoppedAt?.toUtc().toIso8601String(),
+        'stopped_by': ?stoppedBy,
+        'stopped_by_name': ?stoppedByName,
+        'times': times,
         'what_it_was': whatItWas,
         'words': ?words,
       };
