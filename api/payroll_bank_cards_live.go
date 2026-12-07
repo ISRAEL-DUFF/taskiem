@@ -77,7 +77,10 @@ const eventBankEdit = "bank_edit"
 // payrollBankDecidedTx keeps a held change's decision and, when it is
 // news, queues the edits of the messages that showed it on Telegram and
 // Slack. It says whether it was news. A change is decided once: a later
-// event about it only fills in who, where and the employee's name.
+// event about it only fills in who, where and the employee's name; except
+// that an approval or rejection heard after it was taken for replaced (a
+// newer request heard before Payrolla's event about the older one's
+// decision) is the decision, and news.
 func payrollBankDecidedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m bankMove) (bool, error) {
 	if m.Change == "" || len(m.Change) > 64 || !slices.Contains([]string{bankApproved, bankRejected, bankReplaced}, m.Status) {
 		return false, nil
@@ -85,7 +88,10 @@ func payrollBankDecidedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m ba
 	m.By, m.Via, m.Employee = cutRunes(strings.TrimSpace(m.By), 120), cutRunes(strings.TrimSpace(m.Via), 60), cutRunes(strings.TrimSpace(m.Employee), 120)
 	var at time.Time
 	err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, kind, subject_id, status, by_name, via, employee) VALUES ($1, 'bank_change', $2, $3, $4, $5, $6)
-		ON CONFLICT (tenant_id, kind, subject_id) DO NOTHING RETURNING changed_at`, tenant, m.Change, m.Status, m.By, m.Via, m.Employee).Scan(&at)
+		ON CONFLICT (tenant_id, kind, subject_id) DO UPDATE SET status = EXCLUDED.status, by_name = EXCLUDED.by_name, via = EXCLUDED.via,
+			employee = CASE WHEN payroll_run_changes.employee = '' THEN EXCLUDED.employee ELSE payroll_run_changes.employee END, changed_at = clock_timestamp()
+			WHERE payroll_run_changes.status = 'REPLACED' AND EXCLUDED.status <> 'REPLACED'
+		RETURNING changed_at`, tenant, m.Change, m.Status, m.By, m.Via, m.Employee).Scan(&at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Heard already (Taskiem's own decision, then Payrolla's events
 		// about it): who, where and whose are kept once known.
@@ -119,7 +125,7 @@ func payrollBankDecidedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m ba
 	ref := string(mustJSON(payrollNews{Run: m.Change, Event: eventBankEdit}))
 	for _, x := range list {
 		it := whatsapp.OutboxItem{Tenant: tenant, Channel: x.channel, Kind: outboxPayroll, User: x.user, Reference: &ref}
-		if _, err := whatsapp.Enqueue(ctx, tx, it, fmt.Sprintf("payroll:bank_edit:%s:%s:%s", m.Change, x.user, x.channel)); err != nil {
+		if _, err := whatsapp.Enqueue(ctx, tx, it, fmt.Sprintf("payroll:bank_edit:%s:%s:%s:%s", m.Change, m.Status, x.user, x.channel)); err != nil {
 			return false, err
 		}
 	}

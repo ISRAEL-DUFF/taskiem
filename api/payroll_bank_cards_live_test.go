@@ -320,6 +320,20 @@ func TestBankChangeReplacedOnTelegram(t *testing.T) {
 	if len(edits) != 3 || edits[2].MessageID != alert2.MessageID || !strings.Contains(edits[2].Text, "Musa Ali: replaced by a newer request.") || len(keysOf(edits[2])) != 0 {
 		t.Fatalf("replaced in Payrolla: %+v", edits)
 	}
+
+	// Payrolla's approval of the first, heard late (it was approved just
+	// before the newer request): that is its decision, not "replaced"; a
+	// rejection heard after it changes nothing.
+	hear(team.EventBody("employee.bank_change_approved", emp, map[string]any{"change_id": first}))
+	w.tick(t)
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status FROM payroll_run_changes WHERE kind = 'bank_change' AND subject_id = $1`, first).Scan(&status); err != nil || status != "APPROVED" {
+		t.Fatalf("a late approval over replaced: %q %v", status, err)
+	}
+	hear(team.EventBody("employee.bank_change_rejected", emp, map[string]any{"change_id": first}))
+	w.tick(t)
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status FROM payroll_run_changes WHERE kind = 'bank_change' AND subject_id = $1`, first).Scan(&status); err != nil || status != "APPROVED" {
+		t.Fatalf("decided once: %q %v", status, err)
+	}
 	noAccountKept(t, w.world, "2222", "3333", "4444", "6789")
 }
 
