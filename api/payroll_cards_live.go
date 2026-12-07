@@ -308,7 +308,7 @@ func (s *Server) payrollStale(ctx context.Context, c *chat, r payrolla.Run, acti
 		}
 		if may {
 			words += " " + c.t("payroll.stale.lock_ask")
-			buttons = []whatsapp.Button{{ID: payrollPrefix + "l:" + r.ID, Title: c.t("payroll.button.lock")}}
+			buttons = []whatsapp.Button{{ID: payrollButton("l", r), Title: c.t("payroll.button.lock")}}
 		}
 	case "LOCKED":
 		words = c.t("payroll.stale.locked", "period", period, "date", dayWords(r.PayDate))
@@ -323,7 +323,7 @@ func (s *Server) payrollStale(ctx context.Context, c *chat, r payrolla.Run, acti
 	case "COMPUTED":
 		words = c.t("payroll.stale.waiting", "period", period)
 		if may {
-			buttons = []whatsapp.Button{{ID: payrollPrefix + "a:" + r.ID, Title: c.t("payroll.button.approve")}, {ID: payrollPrefix + "r:" + r.ID, Title: c.t("payroll.button.reject")}}
+			buttons = []whatsapp.Button{{ID: payrollButton("a", r), Title: c.t("payroll.button.approve")}, {ID: payrollPrefix + "r:" + r.ID, Title: c.t("payroll.button.reject")}}
 		}
 	default:
 		words = c.t("payroll.stale.now", "period", period, "state", runStateWords(c.lang.Tag, r.Status))

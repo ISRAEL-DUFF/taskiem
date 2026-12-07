@@ -76,7 +76,7 @@ func (s *Server) payrollPayPick(ctx context.Context, c *chat, action string) err
 		if c.cards() {
 			return s.sayPayrollCard(ctx, c, cl, r)
 		}
-		return s.payrollAskCode(ctx, c, r.ID, action)
+		return s.payrollAskCode(ctx, c, r.ID, action, "")
 	}
 	if action == payrolla.ActionRetryFailed {
 		return c.say(ctx, s, c.t("payroll.refused.nothing_to_retry"))

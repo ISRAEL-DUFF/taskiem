@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,10 +51,25 @@ import (
 // of a rejection with its note; a decision made in Payrolla is said with
 // who made it; a locked run's payment date is told.
 
-// payrollPrefix starts the payroll card's buttons: pr:a:<run> asks for a
-// code to approve, pr:l:<run> to lock, pr:r:<run> says how to reject;
-// pr:j:<adjustment> picks a bonus or deduction to remove.
+// payrollPrefix starts the payroll card's buttons: pr:a:<run>:<shown>
+// asks for a code to approve, pr:l:<run>:<shown> to lock (shown is what
+// the card showed, payrollShown; buttons sent before it have none),
+// pr:r:<run> says how to reject; pr:j:<adjustment> picks a bonus or
+// deduction to remove.
 const payrollPrefix = "pr:"
+
+// payrollShown is what a run's card shows, short: its people and totals
+// hashed. An Approve or a Lock and pay carries it, so one pressed after a
+// recalculation doesn't approve figures its card never showed.
+func payrollShown(r payrolla.Run) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%d|%d", r.EmployeeCount, r.TotalGrossKobo, r.TotalNetKobo))
+	return hex.EncodeToString(sum[:4])
+}
+
+// payrollButton is a card's Approve ("a") or Lock and pay ("l") for r.
+func payrollButton(what string, r payrolla.Run) string {
+	return payrollPrefix + what + ":" + r.ID + ":" + payrollShown(r)
+}
 
 var (
 	payrollShowWords    = regexp.MustCompile(`(?i)^\s*(?:this\s+month'?s\s+|show\s+(?:me\s+)?(?:the\s+)?)?payroll\s*[.?!]?\s*$`)
@@ -140,20 +157,23 @@ func (s *Server) waPayroll(ctx context.Context, c *chat, text, cmd string) (bool
 	}
 	if rest, ok := strings.CutPrefix(c.in.Reply, payrollPrefix); ok {
 		what, run, _ := strings.Cut(rest, ":")
+		// Approve and Lock and pay carry what their card showed
+		// (payrollShown); a button sent before they did has none.
+		run, shown, _ := strings.Cut(run, ":")
 		if _, err := uuid.Parse(run); err != nil {
 			return true, c.say(ctx, s, c.t("payroll.none"))
 		}
 		switch what {
 		case "a":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionApprove)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionApprove, shown)
 		case "l":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionLock)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionLock, shown)
 		case "r":
 			return true, s.payrollRejectHow(ctx, c, run)
 		case "p":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionPayNow)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionPayNow, "")
 		case "f":
-			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionRetryFailed)
+			return true, s.payrollAskCode(ctx, c, run, payrolla.ActionRetryFailed, "")
 		case "b":
 			// Approve on an account change (payroll_chat_words.go).
 			return true, s.payrollChangeAskCode(ctx, c, "", run)
@@ -266,13 +286,16 @@ func (s *Server) payrollPick(ctx context.Context, c *chat, status, action string
 	if c.cards() {
 		return s.sayPayrollCard(ctx, c, cl, runs[0])
 	}
-	return s.payrollAskCode(ctx, c, runs[0].ID, action)
+	return s.payrollAskCode(ctx, c, runs[0].ID, action, "")
 }
 
 // payrollAskCode asks Payrolla to send the person a code for action on
 // run, and waits for it in this thread. Slack gets a link to the web; the
-// Taskiem chat on the web and in the app has the card's code sheet.
-func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action string) error {
+// Taskiem chat on the web and in the app has the card's code sheet. shown
+// is what the pressed button's card showed (payrollShown), "" when not
+// known: a run whose figures changed since is shown again, its buttons
+// fresh, and nothing is asked of Payrolla.
+func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action, shown string) error {
 	if !c.p.Can(PermPayrollApprove) {
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
 	}
@@ -292,6 +315,10 @@ func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action string
 	// said from the run now, before Payrolla is asked for anything.
 	if stale, err := s.payrollStale(ctx, c, r, action); stale || err != nil {
 		return err
+	}
+	if shown != "" && shown != payrollShown(r) {
+		c.note = c.t("payroll.stale.changed", "period", periodWords(r.PeriodStart, r.PeriodEnd))
+		return s.sayPayrollCard(ctx, c, cl, r)
 	}
 	_, conn, wr, err := s.runWrite(ctx, c.p, "chat-code:"+action+":"+run, uuid.NewString())
 	if err != nil {
@@ -320,7 +347,8 @@ func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action string
 	case payrolla.ActionRetryFailed:
 		words += c.t("payroll.code.type_retry", "period", period)
 	default:
-		words += c.t("payroll.code.type_approve", "period", period)
+		// What is approved, as Payrolla has it now.
+		words += c.t("payroll.code.type_approve_sum", "period", period, "amount", invoicing.Naira(r.TotalNetKobo), "people", peopleWords(c.lang.Tag, r.EmployeeCount))
 	}
 	if ch.Channel == "SMS" {
 		words += "\n\n" + c.t("payroll.code.safer")
@@ -348,7 +376,7 @@ func (s *Server) payrollCodeTyped(ctx context.Context, c *chat, w *payrollWait, 
 	out := decidedOut(c.lang.Tag, w.Action, d)
 	words, _ := out["words"].(string)
 	if w.Action == payrolla.ActionApprove {
-		return c.say(ctx, s, words, whatsapp.Button{ID: payrollPrefix + "l:" + w.Run, Title: c.t("payroll.button.lock")})
+		return c.say(ctx, s, words, whatsapp.Button{ID: payrollButton("l", d.Run), Title: c.t("payroll.button.lock")})
 	}
 	return c.say(ctx, s, words)
 }
@@ -578,9 +606,9 @@ func (s *Server) payrollCardWords(ctx context.Context, l lang.Tag, p *Principal,
 	if p.Can(PermPayrollApprove) && (channel == "whatsapp" || channel == "telegram") {
 		switch r.Status {
 		case "COMPUTED":
-			buttons = []whatsapp.Button{{ID: payrollPrefix + "a:" + r.ID, Title: tr(l, "payroll.button.approve")}, {ID: payrollPrefix + "r:" + r.ID, Title: tr(l, "payroll.button.reject")}}
+			buttons = []whatsapp.Button{{ID: payrollButton("a", r), Title: tr(l, "payroll.button.approve")}, {ID: payrollPrefix + "r:" + r.ID, Title: tr(l, "payroll.button.reject")}}
 		case "APPROVED":
-			buttons = []whatsapp.Button{{ID: payrollPrefix + "l:" + r.ID, Title: tr(l, "payroll.button.lock")}}
+			buttons = []whatsapp.Button{{ID: payrollButton("l", r), Title: tr(l, "payroll.button.lock")}}
 		}
 	}
 	// After locking: the payment's state, and paying the failed ones

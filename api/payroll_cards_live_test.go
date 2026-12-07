@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -196,7 +197,7 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	run := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-11", "key": "p"})["run"].(map[string]any)["run_id"].(string)
 	f.Flush()
 	w.tick(t)
-	if card := lastSent(t, w.graph.Sent(num)); len(card.Buttons) != 2 || card.Buttons[0].ID != "pr:a:"+run {
+	if card := lastSent(t, w.graph.Sent(num)); len(card.Buttons) != 2 || !strings.HasPrefix(card.Buttons[0].ID, "pr:a:"+run+":") {
 		t.Fatalf("the card on WhatsApp: %+v", card)
 	}
 
@@ -225,7 +226,7 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	// Musa presses the old Approve: already approved, and Lock and pay.
 	said := w.press(t, num, "pr:a:"+run)
 	if len(said) != 1 || !strings.Contains(said[0].Text, "November 2026 payroll is already approved, by Owner in Taskiem. Lock and pay?") ||
-		len(said[0].Buttons) != 1 || said[0].Buttons[0].ID != "pr:l:"+run {
+		len(said[0].Buttons) != 1 || !strings.HasPrefix(said[0].Buttons[0].ID, "pr:l:"+run+":") {
 		t.Fatalf("a stale Approve: %+v", said)
 	}
 	var waits int
@@ -270,5 +271,75 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	w.tick(t)
 	if said := w.press(t, num, "pr:a:"+jan); len(said) != 1 || !strings.Contains(said[0].Text, "January 2027 payroll is already approved, by Musa Bello in Payrolla.") {
 		t.Fatalf("approved in Payrolla, pressed: %+v", said)
+	}
+}
+
+// An Approve carries what its card showed: pressed after the payroll was
+// recalculated (a bonus added), no code is asked, the chat says it
+// changed and shows it as it is now, with fresh buttons; that Approve,
+// pressed, asks for the code and names the total and the people. An
+// Approve sent before buttons carried it asks as before.
+func TestPayrollOldApproveAfterRecalculation(t *testing.T) {
+	ctx := context.Background()
+	w := newPayrollaWorld(t)
+	f := w.fake
+	payrollWorkers(f)
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	w.connect(t, owner, map[string]any{"mode": "test"})
+	owner.must(201, "PUT", "/v1/roles/payroll", map[string]any{"permissions": []string{"payroll.read", "payroll.approve"}})
+	musa := w.member(t, owner, "musa@amara.test", "payroll")
+	linkPayrolla(t, f, musa, musaPy)
+	num := "+2348031119111"
+	w.bind(t, musa, num)
+	w.send(t, num, whatsapptest.Text("hello"))
+	run := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-11", "key": "p"})["run"].(map[string]any)["run_id"].(string)
+	f.Flush()
+	w.tick(t)
+	card := lastSent(t, w.graph.Sent(num))
+	if len(card.Buttons) != 2 || !strings.HasPrefix(card.Buttons[0].ID, "pr:a:"+run+":") {
+		t.Fatalf("the card: %+v", card)
+	}
+	old := card.Buttons[0].ID
+	asked := func() int {
+		n := 0
+		for _, wr := range f.Writes() {
+			if strings.HasSuffix(wr.Path, "/confirmations") {
+				n++
+			}
+		}
+		return n
+	}
+
+	// A bonus added on the web: the run is worked out again.
+	owner.must(201, "POST", "/v1/payroll/runs/"+run+"/adjustments", map[string]any{"employee_id": zainabE, "type": "bonus", "amount_kobo": 5000000, "reason": "late shift", "key": "b1"})
+	before := asked()
+	said := w.press(t, num, old)
+	total := ""
+	if len(said) == 1 {
+		if m := regexp.MustCompile(`3 people · (₦[\d,]+) ·`).FindStringSubmatch(said[0].Text); m != nil {
+			total = m[1]
+		}
+	}
+	if len(said) != 1 || !strings.Contains(said[0].Text, "November 2026 payroll has changed since that message. Here it is now:") ||
+		total == "" || strings.Contains(card.Text, total) || len(said[0].Buttons) != 2 || !strings.HasPrefix(said[0].Buttons[0].ID, "pr:a:"+run+":") || said[0].Buttons[0].ID == old {
+		t.Fatalf("an old Approve after a recalculation: %+v", said)
+	}
+	var waits int
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payroll_code_waits`).Scan(&waits)
+	if waits != 0 || asked() != before {
+		t.Fatalf("a code asked for figures the card never showed: %d waits, %d asks", waits, asked()-before)
+	}
+
+	// The fresh Approve: the code, with what is approved.
+	said = w.press(t, num, said[0].Buttons[0].ID)
+	if len(said) != 1 || !strings.Contains(said[0].Text, "Type it here to approve November 2026 payroll: "+total+" for 3 people.") || asked() != before+1 {
+		t.Fatalf("the fresh Approve: %+v", said)
+	}
+	w.say(t, num, "stop")
+
+	// An Approve without what it showed (sent before): as before.
+	w.srv.ResetLimiters()
+	if said := w.press(t, num, "pr:a:"+run); len(said) != 1 || !strings.Contains(said[0].Text, "Type it here to approve November 2026 payroll: "+total) {
+		t.Fatalf("an old-style Approve: %+v", said)
 	}
 }
