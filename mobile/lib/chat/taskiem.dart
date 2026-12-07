@@ -52,6 +52,7 @@ import 'payments_page.dart' show SentPaymentsPage;
 import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_page.dart' show PayrollPage;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
+import 'payroll_team.dart' show PayrollAddChatCard, PayrollTeamPage, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
@@ -689,6 +690,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       '/schools/clearance' => ClearancePage(auth: auth),
       '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem'),
+      '/payroll/team' => PayrollTeamPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
       _ => null,
@@ -1321,6 +1323,14 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'payroll_run') {
             final card = payrollCardOf(m.text);
             if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period, live: d.chats.live);
+          }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind == 'payroll_add') {
+            final card = payrollAddCardOf(m.text);
+            if (card != null) {
+              return PayrollAddChatCard(key: ValueKey('payroll-add-${x.id}'), auth: d.chats.auth, id: x.id, staff: card.staff, name: card.name, employee: card.employee);
+            }
           }
           // A payslip (P4b-4): the employee's own card, drawn from Payrolla now.
           if (m.kind == 'payslip') {
