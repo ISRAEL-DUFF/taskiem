@@ -308,7 +308,7 @@ On 7 December 2026 the founder took each recommendation below as the decision ([
 
 ## 15. Phases
 
-Each is its own pull request, in this order, after forms that sell is merged.
+Built in this order, after forms that sell is merged. The founder asked on 7 December 2026 for the phases to be built on one branch and merged as one pull request.
 
 | Phase | What | Done when |
 | --- | --- | --- |
