@@ -380,3 +380,17 @@ Named here so the size is seen; migration numbers are taken when each phase is b
 | Follow-up reminders for sales people as a new thing | Tasks already nudge, tell the giver when late and work from WhatsApp; the desk's call-backs are the same mechanism |
 | Deposits as new work | Part payments with a deposit are built for bookings and hires; a commitment fee is that on an order form |
 | Tracking as a feature to add | Forms that sell chose not to track; adding pixels is a reversal to decide, not a task |
+
+## 21. As built: E0 (7 December 2026)
+
+What is in the code after the first phase, and where it differs from the sections above. The guide is [E-commerce](../ecommerce.md).
+
+- **The area.** `ecommerce` in `engine/areas`, off by default, needing `storefront`, `orders`, `stock` and `money`; `/v1/desk` is refused while it is off. It is turned on from What your business uses, where the Desk manager role is offered. A signup answer of its own ("I sell online and deliver") is not built: a business turns the area on.
+- **Permissions and roles.** `desk.work` and `desk.manage`. Sales person (`sales`) is built in and holds `desk.work` alone; such a session is refused every route but `/v1/me`, sign-out and `/v1/desk`, by the same list that confines the gate (`confined` in `api/desk.go`). Desk manager (`desk_manager`: `desk.manage`, `desk.work`, `order.handle`) is a custom role, added when asked for and the plan has custom roles. Owner and admin hold both permissions; operator holds `desk.work`.
+- **The desk.** `desk_orders` keeps who holds each order and its answer, `desk_events` what happened (migration 01120). `desk@1 give` gives an order to the sales person holding the fewest unanswered orders (then the one given to longest ago); with nobody on the desk the order waits there, unheld, for a manager. Rotation by who is clocked in is E1.
+- **The workflow.** `ecommerce-order`: `desk@1 give`, then a signal step waiting for `desk.answered` (72 hours, after which the order is declined as unanswered), then `storefront@1 decide` with the answer, and the rest as `dispatch-orders`. So Confirmed is the order's acceptance (§14, 2), recorded by the same step an owner's Accept uses. A form is put on the desk from the Desk page (`POST /v1/desk/forms`), which swaps the form's workflow as turning on deliveries does.
+- **Answers.** Confirmed and Cancelled (with one of six reasons). No answer, call back, switched off, the call-back reminders and the amount above which a manager is asked as well are E1.
+- **What a sales person sees.** The list carries no buyer's details; opening an order shows them and is audited the first time for each person. An order held by somebody else answers 404.
+- **Sources.** `?src=` on an order form's link is kept on the order (`storefront_orders.source`), shown on the desk, and given to the workflow as `trigger.body.source`. Lower-case letters, digits, `-` and `_`, forty at most; anything else is dropped. Booking forms and hosted forms do not carry it yet.
+- **Screens.** The web has the Desk page, the sales person's one screen, and Agents and Profit as pages that say what will be there. The phone app names the role and the area and shows a sales person where to work; the desk in the app and in chat is E1.
+

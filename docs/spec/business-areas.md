@@ -28,6 +28,7 @@ The Schools switch already works this way for one area (a settings row, `schools
 | `money` | Invoices, the money log and matching, bills, payments settings and reports (invoices and bills cross a link only where both businesses have `money` on) | none |
 | `links` | Business links (decision 0061): finding and linking businesses, the Linked businesses page, and the conversations between linked businesses. A link carries each kind of document only where both sides have that document's area on | none |
 | `schools` | The Schools area (unchanged behaviour) | `money` (fees are invoices) |
+| `ecommerce` | The order desk for sales people, and (as its phases are built) delivery agents with stock, remittance and profit ([E-commerce](ecommerce.md), decision 0075). Off by default, as Schools is | `storefront`, `orders`, `stock`, `money` |
 
 Always on, never switchable, since they are the product: workflows, forms, tables, runs and activity, approvals, connections, chat, templates, members, billing, audit, alerts and settings.
 

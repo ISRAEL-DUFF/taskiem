@@ -277,6 +277,18 @@ export const brevo = {
   send_sms: (input: BrevoSendSmsInput, extra?: ConnectorExtra): StepSpec => connector("brevo@1", "send_sms", input, extra),
 };
 
+// Order desk (desk@1)
+export interface DeskGiveInput {
+  /** The storefront order's reference, trigger.body.reference */
+  reference: Val<string>;
+  /** A member's id, to give it to them and not the rotation */
+  to?: Val<string>;
+}
+export const desk = {
+  /** Give an order to a sales person (idempotent_write) */
+  give: (input: DeskGiveInput, extra?: ConnectorExtra): StepSpec => connector("desk@1", "give", input, extra),
+};
+
 // Dojah (dojah@1)
 export interface DojahCheckBalanceInput {
   [key: string]: Value;
@@ -3952,6 +3964,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "bills@1": "bills",
   "breet@1": "breet",
   "brevo@1": "brevo",
+  "desk@1": "desk",
   "dojah@1": "dojah",
   "email@1": "email",
   "flutterwave@1": "flutterwave",
@@ -4007,6 +4020,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "bills@1": ["finish_bill_payment"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "brevo@1": ["add_to_list", "create_or_update_contact", "get_account", "list_lists", "send_campaign", "send_email", "send_sms"],
+  "desk@1": ["give"],
   "dojah@1": ["check_balance", "lookup_bvn", "lookup_nin"],
   "email@1": ["file_url"],
   "flutterwave@1": ["create_dynamic_account", "create_static_account", "get_balance", "get_transfer", "get_transfer_by_reference", "get_transfer_fee", "list_banks", "list_transactions", "resolve_account", "transfer", "verify_payment"],

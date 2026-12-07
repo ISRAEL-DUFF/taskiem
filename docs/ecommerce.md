@@ -37,6 +37,10 @@ Only the orders given to them. The list shows what was ordered, the total, where
 
 A manager sees every order with who holds it, and can give an unanswered order to another person or take it back.
 
+## In the phone app
+
+A sales person who signs in to the app sees the orders given to them, each with what was ordered, the total and where it goes, and nothing else of the business. Calling the buyer and answering are on the web for now: they open Taskiem in a browser and sign in there.
+
 ## Where a buyer came from
 
 Add `?src=` and a short word to an order form's link, a different word for each place you share it: `…/a/order?src=ig-ad1`, `…/a/order?src=whatsapp-status`. The word is kept on the order and shown on the desk. It is your own word on your own link: no pixel, no cookie, nothing sent to an advertising company. Lower-case letters, digits, `-` and `_`, forty at most; anything else is ignored.
