@@ -482,7 +482,7 @@ export function DeleteAccountPage() {
             ) : (
               <p>
                 <button type="button" disabled={act.busy} onClick={() => sendCode()} data-testid="delete-send-code">
-                  Send me a code
+                  Send code
                 </button>
               </p>
             ))}

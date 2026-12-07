@@ -183,7 +183,7 @@ test("a person opens their wallet, withdraws with their PIN, buys airtime and ta
   await card.getByRole("textbox", { name: /^PIN / }).fill("4829");
   await card.getByLabel("The same PIN again").fill("4829");
   const before = sent.length;
-  await card.getByRole("button", { name: "Send me a code" }).click();
+  await card.getByRole("button", { name: "Send code" }).click();
   await card.getByTestId("your-pin-code").fill(await codeFor(n.e164, before));
   await card.getByRole("button", { name: "Set PIN" }).click();
   await expect(card.getByTestId("your-pin-state")).toContainText("PIN set");
@@ -299,7 +299,7 @@ test("a friend's share card is paid from the wallet, wallet to wallet", async ({
   await card.getByRole("textbox", { name: /^PIN / }).fill("4829");
   await card.getByLabel("The same PIN again").fill("4829");
   const before = sent.length;
-  await card.getByRole("button", { name: "Send me a code" }).click();
+  await card.getByRole("button", { name: "Send code" }).click();
   await card.getByTestId("your-pin-code").fill(await codeFor(n.e164, before));
   await card.getByRole("button", { name: "Set PIN" }).click();
   await expect(card.getByTestId("your-pin-state")).toContainText("PIN set");

@@ -117,7 +117,7 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: mode, home: ChangeNumberScreen(auth: a)));
       await settle(t);
       await typeIn(t, find.byKey(const ValueKey('new-phone')), '0803 123 9999');
-      await press(t, find.text('Send a code').last);
+      await press(t, find.text('Send code').last);
       await press(t, find.text('Yes, send code').last);
       expect(find.text('Test mode: your code for your new number is 111222'), findsOneWidget);
       expect(find.text('Test mode: your code for your old number is 333444'), findsOneWidget);
@@ -140,7 +140,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChangeNumberScreen(auth: a)));
     await settle(t);
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '0803 123 9999');
-    await press(t, find.text('Send a code').last);
+    await press(t, find.text('Send code').last);
     await press(t, find.text('Yes, send code').last);
     expect(find.text('$_chatWords The code for your old number is there too.'), findsOneWidget);
     expect(find.byType(TestCodeCallout), findsNothing);

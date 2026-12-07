@@ -1162,7 +1162,7 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
               ),
             ],
           ),
-          TkCta(label: _busy ? 'Sending…' : 'Send a code', onTap: _busy ? null : _send),
+          TkCta(label: _busy ? 'Sending…' : 'Send code', onTap: _busy ? null : _send),
         ],
       _Step.old => [
           Text(

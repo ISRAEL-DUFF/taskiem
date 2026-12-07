@@ -38,7 +38,7 @@ export function ForgotPassword() {
           </Field>
           <ErrorBox error={act.error} />
           <button className="primary" type="submit" disabled={act.busy} style={{ width: "100%" }}>
-            {act.busy ? "Sending…" : "Email me a link"}
+            {act.busy ? "Sending…" : "Email a link"}
           </button>
         </form>
       )}
@@ -98,7 +98,7 @@ export function ResetPassword() {
           <button className="primary" type="submit" disabled={act.busy || !!problem || password !== again} style={{ width: "100%" }}>
             {act.busy ? "Saving…" : "Set password"}
           </button>
-          <p className="hint">At least {minLength} characters. Every session of yours is signed out; administrators still sign in with their passkey.</p>
+          <p className="hint">At least {minLength} characters. Every session of yours is signed out.</p>
         </form>
       )}
     </div>

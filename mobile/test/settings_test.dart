@@ -267,7 +267,7 @@ void main() {
     );
     await field(t, 'Your WhatsApp number', '+2348031239001');
     await field(t, 'Authenticator code, to link a number', '123456');
-    await press(t, 'Send a code');
+    await press(t, 'Send code');
     expect((o.asked.lastWhere((a) => a.$1 != 'GET').$1, o.asked.lastWhere((a) => a.$1 != 'GET').$2), ('POST', '/v1/me/whatsapp'));
     expect(o.asked.lastWhere((a) => a.$1 != 'GET').$3, {'number': '+2348031239001', 'totp': '123456'});
     await field(t, 'Code sent to your number', '654321');

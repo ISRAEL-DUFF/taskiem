@@ -464,7 +464,7 @@ function ApproveSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => vo
           <ErrorBox error={send.error} />
           <div className="toolbar">
             <button type="button" className="primary" disabled={send.busy} onClick={sendCode} data-testid="payroll-approve-send">
-              {send.busy ? "Sending…" : "Send me a code"}
+              {send.busy ? "Sending…" : "Send code"}
             </button>
             <button type="button" onClick={onClose}>
               Cancel
@@ -504,7 +504,7 @@ function ApproveSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => vo
               </button>
             )}
             <button type="button" className={needNew ? "primary" : "quiet"} disabled={send.busy} onClick={sendCode} data-testid="payroll-approve-resend">
-              Send a new code
+              Resend code
             </button>
           </div>
         </>
@@ -685,7 +685,7 @@ function MyAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: (wor
               </button>
             )}
             <button type="button" className={needNew ? "primary" : "quiet"} disabled={send.busy} onClick={sendCode} data-testid="mypay-resend">
-              Send a new code
+              Resend code
             </button>
             <button type="button" onClick={onClose}>
               It's not mine

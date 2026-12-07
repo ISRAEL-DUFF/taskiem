@@ -92,17 +92,17 @@ for (const width of [390, 360])
     await expect(first).toHaveAttribute("maxlength", "4");
     await first.fill("1234");
     await again.fill("1234");
-    await card.getByRole("button", { name: "Send me a code" }).click();
+    await card.getByRole("button", { name: "Send code" }).click();
     await expect(card.getByText("Choose a PIN that is not one digit repeated or a run like 1234.")).toBeVisible();
     await first.fill("4829");
     await again.fill("4828");
-    await card.getByRole("button", { name: "Send me a code" }).click();
+    await card.getByRole("button", { name: "Send code" }).click();
     await expect(card.getByText("The two PINs are not the same.")).toBeVisible();
 
     // The code, by WhatsApp; typed, the PIN is saved and pays at once.
     await again.fill("4829");
     const before = sent.length;
-    await card.getByRole("button", { name: "Send me a code" }).click();
+    await card.getByRole("button", { name: "Send code" }).click();
     let code = "";
     await expect
       .poll(() => {

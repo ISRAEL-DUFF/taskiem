@@ -135,7 +135,7 @@ export function RunCodeSheet({
             )}
             <div className="toolbar">
               <button type="button" className="primary" disabled={send.busy} onClick={sendCode} data-testid="payroll-code-send">
-                {send.busy ? "Sending…" : "Send me a code"}
+                {send.busy ? "Sending…" : "Send code"}
               </button>
               <button type="button" onClick={onClose}>
                 Cancel
@@ -167,7 +167,7 @@ export function RunCodeSheet({
                 </button>
               )}
               <button type="button" className={again ? "primary" : "quiet"} disabled={send.busy} onClick={sendCode} data-testid="payroll-code-resend">
-                Send a new code
+                Resend code
               </button>
             </div>
             <ErrorBox error={send.error} />

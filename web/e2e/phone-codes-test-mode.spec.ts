@@ -4,7 +4,7 @@ import { axe, describe } from "./a11y";
 // Staging's test mode for phone codes (TASKIEM_PHONE_CODES_TO_CHAT=staging,
 // docs/messages.md): the way in shows a code the server answered in a
 // "Test mode" note with Fill in, and says when it went to the Taskiem chat;
-// no "Send by SMS instead". Both themes pass axe and fit a phone.
+// no "Use SMS instead". Both themes pass axe and fit a phone.
 
 // axe is put into the page as a script (a11y.ts).
 test.use({ bypassCSP: true });
@@ -28,7 +28,7 @@ for (const scheme of ["light", "dark"] as const)
     await expect(page.getByRole("status")).toHaveText("We didn’t text +234 803 123 4567: this is a test server.");
     const note = page.getByTestId("test-code");
     await expect(note).toHaveText(/Test mode: your code is 482913/);
-    await expect(page.getByRole("button", { name: "Send by SMS instead" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Use SMS instead" })).toHaveCount(0);
     const vs = await axe(page);
     expect(vs, describe(`the test mode code (${scheme})`, vs)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -49,7 +49,7 @@ for (const scheme of ["light", "dark"] as const)
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("status")).toHaveText("We sent your code to your Taskiem chat. Open it on a phone or computer where you’re signed in.");
     await expect(page.getByTestId("test-code")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Send by SMS instead" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Use SMS instead" })).toHaveCount(0);
     const vs = await axe(page);
     expect(vs, describe(`sent to the Taskiem chat (${scheme})`, vs)).toEqual([]);
   });

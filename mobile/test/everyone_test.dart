@@ -376,7 +376,7 @@ void main() {
     server.answers['POST /v1/me/phone/verify'] = () => _json({'phone': '+2348039990000'});
     await press(t, 'Change number');
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '08039990000');
-    await press(t, 'Send a code');
+    await press(t, 'Send code');
     final start = server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body!;
     expect(start, {'phone': '+2348039990000'}, reason: 'asked first, not guessed');
     // The server says the old number is needed: asked, as on the web.
@@ -478,7 +478,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(home: ChangeNumberScreen(auth: auth)));
     await settle(t);
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '+44 7700 900123');
-    await press(t, 'Send a code');
+    await press(t, 'Send code');
     expect(server.calls.last.body, {'phone': '+447700900123'});
     await press(t, 'No, another way');
     expect(find.text('Prove it\'s you'), findsOneWidget);

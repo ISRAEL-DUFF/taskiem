@@ -704,7 +704,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
         Align(
           alignment: Alignment.centerLeft,
           child: _Btn(
-            label: 'Send a code',
+            label: 'Send code',
             primary: pending == null && !_sent,
             onTap: busy || proofAsked(widget.auth) == null
                 ? null

@@ -231,7 +231,7 @@ function LinkSheet({ who, onClose, onLinked }: { who: PayrollApprover; onClose: 
           <ErrorBox error={send.error} />
           <div className="toolbar">
             <button type="button" className="primary" disabled={send.busy} onClick={() => sendCode(sheetKey)} data-testid="payroll-link-send">
-              {send.busy ? "Sending…" : "Send me a code"}
+              {send.busy ? "Sending…" : "Send code"}
             </button>
             <button type="button" onClick={onClose}>
               Cancel
@@ -273,7 +273,7 @@ function LinkSheet({ who, onClose, onLinked }: { who: PayrollApprover; onClose: 
               }}
               data-testid="payroll-link-resend"
             >
-              Send a new code
+              Resend code
             </button>
           </div>
           <ErrorBox error={send.error} />

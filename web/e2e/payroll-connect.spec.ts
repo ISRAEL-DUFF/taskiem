@@ -8,7 +8,7 @@ test.use({ bypassCSP: true });
 // connects in one step, a key connection's owner sees Reconnect Payrolla,
 // an ended connection says so, and an approver links their own Payrolla
 // account with one code (a wrong code, then the right one; an expired code
-// offers Send a new code). Payrolla is stood in for: the e2e server has no
+// offers Resend code). Payrolla is stood in for: the e2e server has no
 // Payrolla to reach.
 
 const H = { "X-Taskiem-Request": "1" };
