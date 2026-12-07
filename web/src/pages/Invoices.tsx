@@ -137,6 +137,7 @@ import { isMasked, telLink } from "../lib/orders";
 import type { Claim } from "../lib/schoolFamily";
 import { ClaimsToMatch } from "./SchoolFamily";
 import { heldMatchLine, receiptPDF, type Receipt } from "../lib/schoolPayments";
+import { VoiceTextarea } from "../voiceType";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -1384,7 +1385,7 @@ function InvoiceEditor({
           />
         </Field>
         <Field label="Note for the customer" hint="Optional.">
-          <textarea
+          <VoiceTextarea
             value={form.note}
             maxLength={INVOICE_LIMITS.note}
             rows={2}
@@ -1668,7 +1669,7 @@ export function InvoicePage() {
                 send a new invoice.
               </p>
               <Field label="Reason">
-                <textarea
+                <VoiceTextarea
                   value={reason}
                   rows={2}
                   maxLength={INVOICE_LIMITS.note}
@@ -2068,7 +2069,7 @@ function Amend({
             </>
           )}
           <Field label="Reason">
-            <textarea
+            <VoiceTextarea
               value={f.reason}
               rows={2}
               maxLength={300}

@@ -41,6 +41,7 @@ import {
   type SheetProblem,
   type StudentTerm,
 } from "../lib/schoolresults";
+import { VoiceTextarea } from "../voiceType";
 
 const apiBase = (term: string, cls: string) => `/v1/schools/results/terms/${term}/classes/${cls}`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -206,7 +207,7 @@ function SendBackModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => 
       >
         <p className="hint">It goes back to collecting: sheets, scores and comments can change again, and it is checked and approved again after.</p>
         <Field label="Why" hint="Everyone who uploaded sheets for it sees this.">
-          <textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <VoiceTextarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {tried && !reason.trim() && <p className="error">Say why it goes back</p>}
         <ErrorBox error={act.error} />
@@ -295,7 +296,7 @@ function DeclineModal({ k, busy, onClose, onDecline }: { k: Correction; busy: bo
         {correctionTitle(k)}: {summaryWords(k.summary)}. Nothing changes; {k.asked_by} is told.
       </p>
       <Field label="Why">
-        <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <VoiceTextarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       <div className="row-actions">
         <button type="button" className="primary" disabled={busy || !reason.trim()} onClick={() => onDecline(reason.trim())}>
@@ -485,7 +486,7 @@ export function CorrectionModal({ c, onClose, onDone }: { c: ClassResult; onClos
           </div>
         )}
         <Field label="Why">
-          <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <VoiceTextarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {tried && !reason.trim() && <p className="error">Say why the correction is needed</p>}
         <button
@@ -643,6 +644,8 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
   const act = useAction();
   const changed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== (start[s.student_id] ?? "").trim());
   const typed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== "").length;
+  // A comment over its limit (typed by voice goes in whole) waits to be shortened.
+  const long = x.students.some((s) => (draft[s.student_id] ?? "").length > MAX_COMMENT);
   const needle = q.trim().toLowerCase();
   const shown = needle ? x.students.filter((s) => s.name.toLowerCase().includes(needle)) : x.students;
   const save = () =>
@@ -660,7 +663,7 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
         description={`${x.class} · ${termLabel(x.term)}`}
         actions={
           x.may_head && (
-            <button type="button" className="primary" disabled={act.busy || changed.length === 0} onClick={() => void save()}>
+            <button type="button" className="primary" disabled={act.busy || changed.length === 0 || long} onClick={() => void save()} data-testid="head-save">
               {saveWords(changed.length)}
             </button>
           )
@@ -699,7 +702,7 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
                 </p>
                 <label className="head-field">
                   <span className="sr-only">Head's comment for {s.name}</span>
-                  <textarea
+                  <VoiceTextarea
                     rows={2}
                     maxLength={MAX_COMMENT}
                     value={v}

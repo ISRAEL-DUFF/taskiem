@@ -54,6 +54,7 @@ import {
   useAction,
   useLoad,
 } from "../ui";
+import { VoiceTextarea } from "../voiceType";
 
 // Orders between linked businesses (business links L2;
 // docs/spec/business-links.md §7). The seller's side: a linked buyer's
@@ -587,7 +588,7 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
       {open === "decline" && (
         <Modal title={`Decline ${o.reference}`} onClose={close}>
           <Field label="Why (they are told)">
-            <textarea
+            <VoiceTextarea
               rows={3}
               maxLength={500}
               value={note}

@@ -29,6 +29,7 @@ import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
 import { ErrorBox, useLoad } from "../ui";
 import { AnswerView, useAnswer } from "./MadeToolSheet";
+import { VoiceTextarea } from "../voiceType";
 
 // The tools of a person's chat with a business (docs/spec/taskiem-for-
 // everyone.md §8.3): Their shop, Book, Your orders with them and Pay,
@@ -518,7 +519,7 @@ export function ShopSheet({
           {how === "delivery" && !chosen && (
             <>
               <KitField label="Your address">
-                <textarea
+                <VoiceTextarea
                   rows={2}
                   maxLength={keeping ? SAVED_LINE_MAX : 300}
                   value={address}
@@ -548,7 +549,7 @@ export function ShopSheet({
             </>
           )}
           <KitField label="A note for them" hint="Optional">
-            <textarea rows={2} maxLength={500} value={note} onChange={(e) => (setNote(e.target.value), (key.current = ""))} />
+            <VoiceTextarea rows={2} maxLength={500} value={note} onChange={(e) => (setNote(e.target.value), (key.current = ""))} />
           </KitField>
           <p className="hint">{payWords(s.payment, business)}</p>
           <p className="hint">{business} sees your name and phone number with your order.</p>
@@ -807,7 +808,7 @@ export function BookSheet({
             )}
           </p>
           <KitField label="A note for them" hint="Optional">
-            <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           <p className="hint">{business} sees your name and phone number with your booking.</p>
           <ErrorBox error={error} />

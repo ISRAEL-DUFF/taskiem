@@ -42,6 +42,7 @@ import {
   type StudentChasing,
 } from "../lib/schoolChasing";
 import { SchoolTabs } from "./Schools";
+import { VoiceTextarea } from "../voiceType";
 
 // Schools > Debtors (docs/spec/schools.md 11, B7; docs/schools.md#debtors):
 // every student with a balance, aged by days past the due date, with the
@@ -515,7 +516,7 @@ export function ReminderWording() {
           {RUNGS.map((r, i) => (
             <div key={r.value} className="panel">
               <Field label={`Rung ${r.label}`} hint={r.tone}>
-                <textarea rows={3} value={value(r.value)} placeholder={settings.data?.reminder_defaults?.[String(r.value)]} onChange={(e) => setDrafts({ ...drafts, [String(r.value)]: e.target.value })} />
+                <VoiceTextarea rows={3} value={value(r.value)} placeholder={settings.data?.reminder_defaults?.[String(r.value)]} onChange={(e) => setDrafts({ ...drafts, [String(r.value)]: e.target.value })} />
               </Field>
               {problems[i] && (
                 <div className="error" role="alert">

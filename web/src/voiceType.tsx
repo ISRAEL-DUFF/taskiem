@@ -1,0 +1,390 @@
+// The long box (docs/spec/voice.md §11, §31): a textarea that, when it is
+// long (3 lines or more, or a limit of 200 or more), has a microphone in
+// its corner. Tap it and say it: the box listens (up to five minutes), the
+// words go in where the cursor is when you finish, and a quiet line offers
+// Take it out. Nothing is kept but the words. Every long box on the pages
+// uses it; chat composers do not (voice={false}).
+
+import { forwardRef, useCallback, useContext, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type TextareaHTMLAttributes } from "react";
+import { uploadFile } from "./api";
+import { Icon } from "./icons";
+import { micProblem } from "./lib/partRecorder";
+import { voiceClock } from "./lib/voice";
+import {
+  NO_NETWORK,
+  VOICE_TYPE_API,
+  VOICE_TYPE_MAX_SECONDS,
+  insertWords,
+  overBy,
+  overWords,
+  subscribeVoiceType,
+  takeOut,
+  voiceMarks,
+  voiceTypeBox,
+  voiceTypeOn,
+  voiceTypeProblem,
+  type Inserted,
+  type VoiceTyped,
+} from "./lib/voiceType";
+import { FieldLabel } from "./ui";
+import { useVoice } from "./voice";
+
+export type VoiceTextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  /** false: no typing by voice here (chat composers). */
+  voice?: boolean;
+};
+
+/** This person's own on or off for typing by voice. */
+export const useVoiceTypeOn = () => useSyncExternalStore(subscribeVoiceType, voiceTypeOn, () => true);
+
+/** One box listens at a time: starting another stops the first. */
+let listening: (() => void) | null = null;
+
+const BARS = 24;
+
+/** Records with the browser's microphone (webm/opus where it can), with
+ * the sound's level for the bars. */
+class TypeRecorder {
+  private stream: MediaStream | null = null;
+  private rec: MediaRecorder | null = null;
+  private ctx: AudioContext | null = null;
+  private an: AnalyserNode | null = null;
+  private keep = false;
+  constructor(private done: (f: File | null) => void) {}
+
+  async start(): Promise<void> {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+    const r = new MediaRecorder(this.stream, type ? { mimeType: type } : undefined);
+    const chunks: Blob[] = [];
+    r.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    r.onstop = () => {
+      this.let();
+      if (!this.keep || chunks.length === 0) return this.done(null);
+      const mime = (r.mimeType || "audio/webm").split(";")[0] ?? "audio/webm";
+      const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
+      this.done(new File(chunks, `typed.${ext}`, { type: mime }));
+    };
+    r.start();
+    this.rec = r;
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    try {
+      this.ctx = new AC();
+      this.an = this.ctx.createAnalyser();
+      this.an.fftSize = 512;
+      this.ctx.createMediaStreamSource(this.stream).connect(this.an);
+    } catch {
+      this.an = null;
+    }
+  }
+
+  level(): number {
+    if (!this.an) return 0;
+    const buf = new Float32Array(this.an.fftSize);
+    this.an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    return Math.sqrt(sum / buf.length);
+  }
+
+  /** Stops: keep hands the recording on, else it is thrown away. */
+  stop(keep: boolean) {
+    this.keep = keep;
+    if (this.rec && this.rec.state !== "inactive") this.rec.stop();
+    else {
+      this.let();
+      this.done(null);
+    }
+  }
+
+  private let() {
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.rec = null;
+    void this.ctx?.close().catch(() => undefined);
+    this.ctx = null;
+    this.an = null;
+  }
+}
+
+/** Sets a controlled textarea's value as typing does, so the page's own
+ * onChange hears it. */
+function typeInto(el: HTMLTextAreaElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  if (set) set.call(el, value);
+  else el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+type Mode = { at: "idle" } | { at: "listening"; secs: number } | { at: "writing" };
+
+/** A textarea; a long one has the microphone for typing by voice. */
+export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>(function VoiceTextarea({ voice: allowed = true, className, ...props }, ref) {
+  const v = useVoice();
+  const own = useVoiceTypeOn();
+  const labelId = useContext(FieldLabel);
+  const id = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => box.current as HTMLTextAreaElement);
+  const [mode, setMode] = useState<Mode>({ at: "idle" });
+  const [levels, setLevels] = useState<number[]>([]);
+  const [problem, setProblem] = useState("");
+  const [ins, setIns] = useState<Inserted | null>(null);
+  const [flash, setFlash] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const rec = useRef<TypeRecorder | null>(null);
+  const cursor = useRef<[number, number] | null>(null);
+  const touched = useRef(false);
+  const doneBtn = useRef<HTMLButtonElement>(null);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      rec.current?.stop(false);
+    };
+  }, []);
+
+  const value = typeof props.value === "string" ? props.value : String(props.value ?? "");
+  const long = voiceTypeBox({ rows: props.rows, maxLength: props.maxLength });
+  const shown = allowed && long && own && !!v?.on && !props.readOnly && !props.disabled;
+  const over = overBy(value, props.maxLength);
+  const canTakeOut = takeOut(value, ins) !== null;
+
+  // Over the limit, a form waits as it would for typed words.
+  useEffect(() => {
+    box.current?.setCustomValidity(over > 0 ? overWords(over) : "");
+  }, [over]);
+
+  // While listening: the clock, the sound, and five minutes at most.
+  const secs = mode.at === "listening" ? mode.secs : 0;
+  useEffect(() => {
+    if (mode.at !== "listening") return;
+    if (mode.secs >= VOICE_TYPE_MAX_SECONDS) {
+      rec.current?.stop(true);
+      return;
+    }
+    const t = setTimeout(() => setMode((m) => (m.at === "listening" ? { at: "listening", secs: m.secs + 1 } : m)), 1000);
+    return () => clearTimeout(t);
+  }, [mode]);
+  useEffect(() => {
+    if (mode.at !== "listening") return;
+    const t = setInterval(() => {
+      const l = rec.current?.level() ?? 0;
+      setLevels((ls) => [...ls.slice(-(BARS - 1)), l]);
+    }, 120);
+    return () => clearInterval(t);
+  }, [mode.at]);
+  useEffect(() => {
+    if (mode.at === "listening") doneBtn.current?.focus();
+  }, [mode.at]);
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(false), 2400);
+    return () => clearTimeout(t);
+  }, [flash]);
+
+  const put = useCallback(
+    (words: string) => {
+      const el = box.current;
+      if (!el) return;
+      const [s, e] = cursor.current ?? [el.value.length, el.value.length];
+      const r = insertWords(el.value, s, e, voiceMarks(words));
+      typeInto(el, r.value);
+      setIns(r.inserted);
+      setFlash(true);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(r.inserted.to, r.inserted.to);
+      });
+    },
+    [],
+  );
+
+  const heard = useCallback(
+    async (file: File | null) => {
+      if (listening === stopHere.current) listening = null;
+      if (!live.current) return;
+      if (!file) {
+        setMode({ at: "idle" });
+        requestAnimationFrame(() => box.current?.focus());
+        return;
+      }
+      setMode({ at: "writing" });
+      try {
+        const r = await uploadFile<VoiceTyped>(VOICE_TYPE_API, file);
+        if (!live.current) return;
+        setMode({ at: "idle" });
+        if (!r.text?.trim()) setProblem("Nothing heard: try again closer to the microphone.");
+        else put(r.text);
+      } catch (e) {
+        if (!live.current) return;
+        const p = voiceTypeProblem(e);
+        setMode({ at: "idle" });
+        setProblem(p.text);
+        if (p.off) v?.refresh();
+        requestAnimationFrame(() => box.current?.focus());
+      }
+    },
+    [put, v],
+  );
+
+  const stopHere = useRef<() => void>(() => undefined);
+  stopHere.current = () => rec.current?.stop(false);
+
+  const start = async () => {
+    setProblem("");
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setProblem(NO_NETWORK);
+      return;
+    }
+    const el = box.current;
+    cursor.current = el && touched.current ? [el.selectionStart, el.selectionEnd] : null;
+    listening?.();
+    const r = new TypeRecorder((f) => {
+      rec.current = null;
+      void heard(f);
+    });
+    rec.current = r;
+    setLevels([]);
+    setMode({ at: "listening", secs: 0 });
+    listening = stopHere.current;
+    try {
+      await r.start();
+    } catch (e) {
+      rec.current = null;
+      if (listening === stopHere.current) listening = null;
+      if (!live.current) return;
+      setMode({ at: "idle" });
+      setProblem(micProblem(e).message);
+    }
+  };
+
+  const takeItOut = () => {
+    const el = box.current;
+    const next = takeOut(value, ins);
+    if (!el || next === null || !ins) return;
+    typeInto(el, next);
+    setIns(null);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(ins.from, ins.from);
+    });
+  };
+
+  const busy = mode.at !== "idle";
+  const named = props["aria-label"] || props["aria-labelledby"] ? {} : labelId ? { "aria-labelledby": labelId } : {};
+  const notes = [over > 0 && `${id}-over`, props["aria-describedby"]].filter(Boolean).join(" ") || undefined;
+  const classes = ["vt", shown && "vt-mic-on", busy && "vt-busy", over > 0 && "vt-over", flash && "vt-flash"].filter(Boolean).join(" ");
+  return (
+    <span className={classes} data-voice-type={shown ? "on" : undefined}>
+      <span className="vt-box">
+        <textarea
+          {...named}
+          {...props}
+          ref={box}
+          className={className}
+          hidden={busy}
+          aria-invalid={over > 0 ? true : props["aria-invalid"]}
+          aria-describedby={notes}
+          onFocus={(e) => {
+            setFocused(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            props.onBlur?.(e);
+          }}
+          onSelect={(e) => {
+            touched.current = true;
+            props.onSelect?.(e);
+          }}
+          onChange={(e) => {
+            touched.current = true;
+            if (problem) setProblem("");
+            props.onChange?.(e);
+          }}
+        />
+        {shown && !busy && (
+          <button
+            type="button"
+            className="vt-mic"
+            aria-label="Type by voice"
+            title="Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks."
+            onClick={() => void start()}
+            data-testid="voice-type-mic"
+          >
+            <Icon name="mic" />
+          </button>
+        )}
+        {mode.at === "listening" && (
+          <span
+            className="vt-listen"
+            data-testid="voice-type-listening"
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              e.stopPropagation();
+              rec.current?.stop(false);
+            }}
+          >
+            <span className="vt-listen-words" role="status">
+              Listening… the words go in when you finish.
+            </span>
+            <span className="vt-listen-row">
+              <span className="vt-dot" aria-hidden="true" />
+              <span className="vt-bars" aria-hidden="true">
+                {Array.from({ length: BARS }, (_, i) => {
+                  const l = levels[levels.length - BARS + i] ?? 0;
+                  return <span key={i} style={{ height: `${Math.round(4 + Math.min(1, l * 8) * 16)}px` }} />;
+                })}
+              </span>
+              <span className="vt-time" data-testid="voice-type-time">
+                {voiceClock(secs)} / {voiceClock(VOICE_TYPE_MAX_SECONDS)}
+              </span>
+              <button type="button" className="link vt-cancel" onClick={() => rec.current?.stop(false)}>
+                Cancel
+              </button>
+              <button ref={doneBtn} type="button" className="primary vt-done" onClick={() => rec.current?.stop(true)}>
+                <Icon name="tick" />
+                Done
+              </button>
+            </span>
+          </span>
+        )}
+        {mode.at === "writing" && (
+          <span className="vt-listen vt-writing" data-testid="voice-type-writing">
+            <span className="vt-listen-words" role="status">
+              Writing it down…
+            </span>
+          </span>
+        )}
+      </span>
+      {mode.at === "listening" && <span className="vt-note hint">Up to five minutes. Nothing is kept but the words.</span>}
+      {shown && !busy && focused && !value && !problem && (
+        <span className="vt-note hint">Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks.</span>
+      )}
+      {over > 0 && (
+        <span className="vt-note vt-over-words" id={`${id}-over`} data-testid="voice-type-over">
+          {overWords(over)}
+        </span>
+      )}
+      {problem && (
+        <span className="vt-note vt-problem" role="alert" data-testid="voice-type-problem">
+          {problem}
+        </span>
+      )}
+      {canTakeOut && !busy && (
+        <span className="vt-typed" role="status" data-testid="voice-type-typed">
+          <span>Typed by voice</span>
+          <button type="button" className="link" onClick={takeItOut}>
+            Take it out
+          </button>
+        </span>
+      )}
+    </span>
+  );
+});

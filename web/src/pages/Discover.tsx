@@ -31,6 +31,7 @@ import { hoursLines, type ChatLinkCard } from "../lib/personchat";
 import { ShareToPerson } from "./People";
 import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { ChatAvatar } from "./ChatAvatar";
+import { VoiceTextarea } from "../voiceType";
 
 // Discover (docs/spec/taskiem-for-everyone.md §10), on You: the public
 // finding businesses that chose to be found. A search box (a name or what
@@ -542,7 +543,7 @@ function ReportListing({ business, name, onClose }: { business: string; name: st
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           <p className="hint">Taskiem's moderators look at every report. {name} is not told who sent it.</p>
           {problem ? (

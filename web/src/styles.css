@@ -3086,3 +3086,33 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .voice-reminder { display: grid; gap: 8px; }
 .voice-reminder-message { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
 .reading-sub { margin: -8px 0 12px; }
+/* Typing by voice in a long box (voice.md §11, §31): the microphone in the
+   box's corner, listening in the box, the words in, over the limit. */
+.vt, label.field > span.vt { display: block; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
+.vt .vt-box, label.field > span.vt > .vt-box { position: relative; display: block; margin: 0; }
+.vt textarea[hidden] { display: none; }
+.vt.vt-mic-on textarea { padding-right: 54px; }
+.vt.vt-over textarea, .vt.vt-over textarea:focus { border-color: var(--danger); }
+.vt.vt-flash textarea { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); transition: background 0.3s; }
+.vt-mic { position: absolute; right: 14px; bottom: 10px; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); border-color: var(--border); color: var(--muted); box-shadow: none; }
+.vt-mic:hover:not(:disabled) { color: var(--text); }
+.vt-mic svg { width: 18px; height: 18px; }
+.vt-listen { display: grid; gap: 10px; padding: 12px; min-height: 90px; border: 1.5px solid var(--ok); border-radius: var(--radius-sm); background: var(--panel); align-content: center; }
+.vt-listen-words { color: var(--muted); font-size: 14px; }
+.vt-listen-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.vt-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+@media (prefers-reduced-motion: no-preference) { .vt-dot { animation: chat-pulse 1.2s ease-in-out infinite; } }
+.vt-bars { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 22px; overflow: hidden; }
+.vt-bars span { flex: 1 1 0; max-width: 3px; min-width: 2px; border-radius: 2px; background: var(--ok); }
+.vt-time { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vt-cancel { flex: none; }
+.vt-done { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 14px; border-radius: 999px; }
+.vt-done svg { width: 16px; height: 16px; }
+.vt-writing { color: var(--muted); }
+.vt-note, label.field > span.vt > .vt-note { display: block; margin: 6px 0 0; font-size: 13px; font-weight: 400; }
+.vt-over-words { color: var(--danger); }
+.vt-problem { color: var(--danger); }
+.vt-typed, label.field > span.vt > .vt-typed { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--tint); color: var(--text); font-size: 13px; font-weight: 400; }
+.vt-typed button.link { color: var(--tint-text); font-weight: 600; }
+label.field > span.record-count.over { color: var(--danger); }
+label.head-field:has(.vt-mic) > span.head-template { right: 58px; bottom: auto; top: 56px; }

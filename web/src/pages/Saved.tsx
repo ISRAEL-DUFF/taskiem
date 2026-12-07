@@ -44,6 +44,7 @@ import {
   type SavedThing,
 } from "../lib/saved";
 import { SavedRuns } from "./SavedRuns";
+import { VoiceTextarea } from "../voiceType";
 
 // Saved things, S0 (docs/spec/saved-objects.md; build plan S0): saved bank
 // accounts, called up by @name. A business's are on Settings > Saved
@@ -691,7 +692,7 @@ export function ThingSheet({
         {fields.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint}>
             {f.long ? (
-              <textarea value={String(d[f.key] ?? "")} rows={6} maxLength={4000} onChange={(e) => setD((cur) => ({ ...cur, [f.key]: e.target.value }))} />
+              <VoiceTextarea value={String(d[f.key] ?? "")} rows={6} maxLength={4000} onChange={(e) => setD((cur) => ({ ...cur, [f.key]: e.target.value }))} />
             ) : (
               <input
                 value={String(d[f.key] ?? "")}

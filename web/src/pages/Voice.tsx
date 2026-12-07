@@ -65,6 +65,8 @@ import type { ChatRef } from "../lib/refs";
 import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 import { RecordingBar, useVoiceNote } from "./VoiceNote";
+import { VoiceTextarea, useVoiceTypeOn } from "../voiceType";
+import { setVoiceTypeOn } from "../lib/voiceType";
 
 // Voice on the web (docs/spec/voice.md §7, §14, §19, §25): everything said
 // to Taskiem, with its questions first and the notes it kept; one voice
@@ -1430,7 +1432,7 @@ function MakeModal({
           label="Say it as I should read it"
           hint="The note stays, joined to what it makes."
         >
-          <textarea
+          <VoiceTextarea
             rows={3}
             value={w}
             onChange={(e) => setW(e.target.value)}
@@ -1483,7 +1485,7 @@ function WordsModal({
             (action === "Read it" ? "Read again as you put them." : undefined)
           }
         >
-          <textarea
+          <VoiceTextarea
             rows={3}
             value={w}
             onChange={(e) => setW(e.target.value)}
@@ -1641,6 +1643,7 @@ export function VoiceSettingsPage() {
               </Row>
             </Items>
           </section>
+          <TypingByVoice s={s} />
           <section aria-label="Hearing">
             <h2>Hearing</h2>
             <Items label="Hearing">
@@ -1780,6 +1783,49 @@ export function VoiceSettingsPage() {
         </>
       )}
     </>
+  );
+}
+
+/** Settings › Voice › Typing by voice (§11, §31 drawing 9): on or off for
+ * this person, on this browser; what it hears, keeps and counts. */
+function TypingByVoice({ s }: { s: VoiceSettings }) {
+  const on = useVoiceTypeOn();
+  const usable = s.on && s.available !== false;
+  return (
+    <section aria-label="Typing by voice" data-testid="voice-type">
+      <h2>Typing by voice</h2>
+      <Items label="Typing by voice">
+        <Row
+          icon="mic"
+          title="In long boxes"
+          sub={
+            <span className="sub">
+              {usable
+                ? `${on ? "On" : "Off"} · comments, notes, descriptions, reasons and messages, for you on this browser`
+                : "Off while voice is off for the business"}
+            </span>
+          }
+          testid="voice-type-on"
+        >
+          <label className="switch-line">
+            <input type="checkbox" checked={on} onChange={(e) => setVoiceTypeOn(e.target.checked)} />
+            <span>Typing by voice</span>
+          </label>
+        </Row>
+        <Row icon="chat" title="Language" sub={<span className="sub">As the app: English · Pidgin, Yorùbá, Hausa and Igbo in beta</span>} />
+        <Row icon="lock" title="Kept" sub={<span className="sub">Only the words you keep in the box. The recording is not kept.</span>} />
+        <Row
+          icon="clock"
+          title="Counted"
+          sub={
+            <span className="sub">
+              In this month's voice minutes{s.month ? ` · ${voiceMonthWords(s.month)} used` : ""}
+            </span>
+          }
+        />
+      </Items>
+      <p className="hint">Voice off for the business turns this off too.</p>
+    </section>
   );
 }
 

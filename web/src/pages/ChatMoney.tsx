@@ -37,6 +37,7 @@ import {
 import { useAuth } from "../auth";
 import { personFill } from "../lib/saved";
 import { SavedFill } from "./SavedFill";
+import { VoiceTextarea } from "../voiceType";
 
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -177,7 +178,7 @@ export function InvoiceView({
             label={`Why cancel ${x.number}?`}
             hint="Kept with the invoice. The customer can no longer pay it."
           >
-            <textarea
+            <VoiceTextarea
               rows={2}
               value={reason}
               onChange={(e) => setReason(e.target.value)}

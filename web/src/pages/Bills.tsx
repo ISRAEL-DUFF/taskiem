@@ -8,6 +8,7 @@ import { DocThread } from "./Conversation";
 import { useBillPay } from "./PayByTransfer";
 import { useBillMarks } from "./TreatLine";
 import { EmptyState, ErrorBox, Field, fmtTime, Item, Items, Modal, PageHeader, Skeleton, useAction, useLoad } from "../ui";
+import { VoiceTextarea } from "../voiceType";
 
 // Bills (business links L1; docs/spec/business-links.md §6): linked
 // suppliers' invoices, in the buyer's business. The supplier's figures
@@ -346,7 +347,7 @@ function BillActions({ bill, onDone }: { bill: Bill; onDone: () => void }) {
         <Modal title="Query this bill" onClose={close}>
           <p className="hint">{bill.supplier_name} is told why. Until they settle it, the bill is not paid from Taskiem.</p>
           <Field label="What is wrong">
-            <textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <ErrorBox error={act.error} />
           <button

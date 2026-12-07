@@ -18,6 +18,7 @@ import {
   type Trust,
   type TrustState,
 } from "../lib/trust";
+import { VoiceTextarea } from "../voiceType";
 
 /** A page status as a badge, in words. */
 export function PageStatusBadge({ status }: { status: string }) {
@@ -120,7 +121,7 @@ function AppealForm({ onDone }: { onDone: () => void }) {
       }}
     >
       <Field label="Appeal" hint={<span className={over ? "error-text" : undefined}>{`Say what you changed, or why the page should be live. ${message.length}/1000`}</span>}>
-        <textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} aria-invalid={over} />
+        <VoiceTextarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} aria-invalid={over} />
       </Field>
       <ErrorBox error={act.error} />
       <button type="submit" disabled={act.busy || !message.trim() || over}>
@@ -249,7 +250,7 @@ function VerifyForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         <input value={f.cac_number} onChange={(e) => set("cac_number", e.target.value)} maxLength={20} autoComplete="off" />
       </Field>
       <Field label="Note (optional)" hint={`Anything that helps the check. ${f.note.length}/500`}>
-        <textarea rows={2} value={f.note} onChange={(e) => set("note", e.target.value)} maxLength={500} />
+        <VoiceTextarea rows={2} value={f.note} onChange={(e) => set("note", e.target.value)} maxLength={500} />
       </Field>
       <ErrorBox error={act.error} />
       <div className="toolbar">

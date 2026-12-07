@@ -70,6 +70,7 @@ import { groupPreview, invitesWords, rowsWithGroup } from "../lib/groups";
 import { groupDraft } from "./GroupChat";
 import { NewGroupSheet } from "./Groups";
 import { MoreRows } from "./MoreRows";
+import { VoiceTextarea } from "../voiceType";
 
 // A person's chats with businesses, on their own side (You;
 // docs/spec/taskiem-for-everyone.md §7, §8.3, §9, §15): the list, a
@@ -1165,7 +1166,7 @@ function ReportSheet({ chat, business, blocked, onClose, onBlock }: { chat: stri
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           <label className="switch-line pc-consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{" "}

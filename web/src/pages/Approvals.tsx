@@ -8,6 +8,7 @@ import { requestDetails, requestTitle, type Posting } from "../lib/schoolPayment
 import { subjectWords } from "../lib/approvals";
 import { shortWhen } from "../lib/time";
 import { Icon } from "../icons";
+import { VoiceTextarea } from "../voiceType";
 
 export function Approvals() {
   const { can, me } = useAuth();
@@ -183,7 +184,7 @@ function SchoolRequests() {
             Decline <strong>{requestTitle(declining)}</strong>? Nothing reaches the fees; the person who asked is told why.
           </p>
           <Field label="Why (required, audited)">
-            <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <VoiceTextarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <ErrorBox error={act.error} />
           <div className="toolbar">
@@ -231,7 +232,7 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
         </div>
       )}
       <Field label="Comment (optional, audited)">
-        <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+        <VoiceTextarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
       {needsCode && passkeysSupported() && (
         <p>

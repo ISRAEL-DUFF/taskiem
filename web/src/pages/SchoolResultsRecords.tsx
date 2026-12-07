@@ -29,6 +29,7 @@ import {
   type SavedRecords,
   type StudentTerm,
 } from "../lib/schoolresults";
+import { VoiceTextarea } from "../voiceType";
 
 const BLANK: RecordDraft = { days: "", comment: "", ratings: {} };
 
@@ -127,8 +128,8 @@ function RecordFields({
       )}
       <label className="field">
         <span>Class teacher's comment</span>
-        <textarea rows={2} maxLength={MAX_COMMENT} value={draft.comment} onChange={(e) => onChange({ ...draft, comment: e.target.value })} data-testid="record-comment" />
-        <span className="hint record-count" aria-live="polite">
+        <VoiceTextarea rows={2} maxLength={MAX_COMMENT} value={draft.comment} onChange={(e) => onChange({ ...draft, comment: e.target.value })} data-testid="record-comment" />
+        <span className={draft.comment.length > MAX_COMMENT ? "hint record-count over" : "hint record-count"} aria-live="polite">
           {draft.comment.length} of {MAX_COMMENT}
         </span>
       </label>
@@ -156,7 +157,8 @@ export function RecordModal({ x, onClose, onSaved }: { x: StudentTerm; onClose: 
   const act = useAction();
   const typedOpen = rec.days_open == null;
   const open = typedOpen ? (daysOf(openDraft) ?? null) : rec.days_open;
-  const bad = !!daysProblem(draft.days, open) || (typedOpen && daysOf(openDraft) === undefined);
+  // A comment over its limit (typed by voice goes in whole) waits to be shortened.
+  const bad = !!daysProblem(draft.days, open) || (typedOpen && daysOf(openDraft) === undefined) || draft.comment.length > MAX_COMMENT;
   const save = (next: boolean) =>
     act.run(async () => {
       const e = editOf(x.result.student_id, draft);
@@ -253,7 +255,8 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
   const openChanged = open.trim() !== baseOpen.trim() && open.trim() !== "";
   const count = changed.length + (openChanged ? 1 : 0);
   const problems = x.students.filter((s) => daysProblem(dr(s.student_id).days, openNum));
-  const bad = (open.trim() !== "" && openBad) || problems.length > 0;
+  const long = x.students.some((s) => dr(s.student_id).comment.length > MAX_COMMENT);
+  const bad = (open.trim() !== "" && openBad) || problems.length > 0 || long;
   useUnsaved(count > 0);
   const done = x.students.filter((s) => draftDone(dr(s.student_id), x.traits)).length;
   const set = (id: string, d: RecordDraft) => setDrafts((all) => ({ ...all, [id]: d }));
@@ -428,7 +431,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
                       />
                     </td>
                     <td>
-                      <textarea
+                      <VoiceTextarea
                         className="record-comment-in"
                         rows={2}
                         maxLength={MAX_COMMENT}

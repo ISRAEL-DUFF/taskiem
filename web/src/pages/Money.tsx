@@ -88,6 +88,7 @@ import {
   type WaitingLine,
   otherCurrenciesLine,
 } from "../lib/money";
+import { VoiceTextarea } from "../voiceType";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -653,7 +654,7 @@ function LeakCard({
                 </Field>
               )}
               <Field label="Note (optional)">
-                <textarea rows={2} maxLength={NOTE_LIMIT} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+                <VoiceTextarea rows={2} maxLength={NOTE_LIMIT} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
               </Field>
               <Problem shown={tried} problem={problem} />
               <div className="toolbar">

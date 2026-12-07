@@ -326,6 +326,9 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   const make = page.getByRole("dialog", { name: "Make it into something" });
   await expect(make.getByRole("button", { name: "A debt" })).toHaveAttribute("aria-pressed", "true");
   await expect(make.getByLabel("Say it as I should read it")).toHaveValue("Ada Obi owes ");
+  // Joined and Taken off have gone: their toasts no longer cover the box
+  // (and its microphone for typing by voice).
+  await expect(page.locator(".toast")).toHaveCount(0, { timeout: 10_000 });
   await axeBoth(page, "make it into something");
   await make.getByLabel("Say it as I should read it").fill("Ada Obi owes 5000");
   await make.getByRole("button", { name: "Make it" }).click();

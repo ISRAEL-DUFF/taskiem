@@ -10,6 +10,7 @@ import { useAuth } from "../auth";
 import { embedSnippet, linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
 import { saveFile } from "../lib/saveFile";
 import { Badge, EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { VoiceTextarea } from "../voiceType";
 
 export interface FormInfo {
   id: string;
@@ -301,7 +302,7 @@ function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; onClose: 
         <input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} />
       </Field>
       <Field label="Closed message" hint="Shown when the form is closed or paused; up to 300 characters, no links">
-        <textarea rows={2} maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <VoiceTextarea rows={2} maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} />
       </Field>
       <ErrorBox error={act.error} />
       <div className="toolbar">
