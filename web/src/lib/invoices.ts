@@ -7,6 +7,7 @@
 // Nothing here marks an invoice paid: only payments counted towards it do.
 
 import type { OfferedSale } from "./moneyIn";
+import type { Recognised } from "./moneyRecognise";
 import { formatPrice } from "./storefront";
 import { parseNaira } from "./forms";
 import type { Tone } from "./orders";
@@ -765,6 +766,8 @@ export interface WaitingPayment {
   owed_why?: string;
   /** A sale waiting for money of this amount, recorded the same day (money in not for an invoice §4.4). */
   offered_sale?: OfferedSale;
+  /** What Taskiem recognises it as, offered with Yes and No (money in not for an invoice §4). */
+  recognised?: Recognised;
   channel: string;
   reference: string;
   received_at: string;
@@ -801,6 +804,7 @@ export interface UnmatchedMoney {
   could_be_owed?: boolean;
   owed_why?: string;
   offered_sale?: OfferedSale;
+  recognised?: Recognised;
   channel: string;
   reference: string;
   received_at: string;

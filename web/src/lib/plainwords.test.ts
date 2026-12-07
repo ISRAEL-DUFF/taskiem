@@ -114,6 +114,8 @@ const OWNER_FILES = [
   // Money in that is not for an invoice (phase 2): the sheet, What it was, Money in by kind.
   "pages/MoneyIn.tsx",
   "lib/moneyIn.ts",
+  "pages/MoneyInSettings.tsx",
+  "lib/moneyRecognise.ts",
   // A family's claim beside money someone explained (phase 2 leftovers).
   "pages/SchoolFamily.tsx",
   "lib/schoolFamily.ts",

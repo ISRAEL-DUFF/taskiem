@@ -3101,6 +3101,23 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .offered-sale h3 { margin: 0 0 4px; font-size: 14px; }
 .offered-sale p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .offered-sale .toolbar { margin: 0; }
+/* Recognised on their own (phase 4): the suggestion at the top of a To match
+   card, Always on the sheet, stopping a rule after Undo, Money settings. */
+.recognised { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--ok); border-radius: 12px; background: var(--panel-2); }
+.recognised h3 { margin: 0 0 4px; font-size: 15px; }
+.recognised p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.recognised .toolbar { margin: 0; }
+.always-tick { margin: 0 0 14px; }
+.stop-rule { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.stop-rule h3 { margin: 0 0 4px; font-size: 15px; }
+.stop-rule .hint { margin: 0 0 8px; }
+.stop-rule .toolbar { margin: 0; }
+.money-settings .switch-line { flex-wrap: wrap; max-width: 100%; }
+.money-settings .row-actions .switch-line { min-height: 44px; }
+.money-settings .act-row .sub { overflow-wrap: anywhere; }
+.money-settings-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.money-settings-head h2 { margin: 0; }
+.money-settings-head .toggles { display: flex; flex-wrap: wrap; gap: 8px; }
 .claim-explained { margin: 6px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); }
 .claim-explained li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 0; }
 .claim-explained li .grow { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }

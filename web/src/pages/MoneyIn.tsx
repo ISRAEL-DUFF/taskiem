@@ -5,7 +5,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { get, post, postOnce } from "../api";
+import { del, get, post, postOnce } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { areaOn } from "../lib/areas";
@@ -61,6 +61,7 @@ import {
   type SentBackForm,
   type ToSendBack,
 } from "../lib/moneyIn";
+import { STOP_ASK, alwaysOffered, isOwner, stopRulePath } from "../lib/moneyRecognise";
 import { shownReference } from "../lib/transactions";
 import { ErrorBox, Field, Items, Modal, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
@@ -162,6 +163,9 @@ export interface ExplainTarget {
   left_kobo?: number | null;
   currency?: string;
   received_at?: string;
+  /** The money's kind, and whether it names a payer, for Always. */
+  kind?: string;
+  hasPayer?: boolean;
 }
 
 /** The stock that can be sold from money in, where recording a sale is
@@ -190,7 +194,10 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
   // The sale's Idempotency-Key: asked again with the same one only after no answer, a 429 or a 5xx.
   const [key, setKey] = useState(newSaleKey);
   const act = useAction();
+  const { me } = useAuth();
+  const [always, setAlways] = useState(false);
   const asSale = !!stockItems && form.reason === "sale" && recording && left > 0;
+  const offerAlways = !asSale && alwaysOffered({ owner: isOwner(me?.roles), currency: p.currency, kind: p.kind, hasPayer: p.hasPayer });
   const problem = asSale ? (explainProblem(form, left, false) || moneySaleProblem(stockItems, sale, left, form.note)) : explainProblem(form, left, withAmount);
   const money = p.currency ? otherMoney(left, p.currency) : naira(left);
   return (
@@ -214,7 +221,7 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
               }
               return;
             }
-            const x = await refusedPlainly(post<MoneyExplanation>(explainPath(p.entry_id), explainRequest(form, left, withAmount)));
+            const x = await refusedPlainly(post<MoneyExplanation>(explainPath(p.entry_id), explainRequest(form, left, withAmount, offerAlways && always)));
             onDone(x);
           }, false);
         }}
@@ -243,6 +250,15 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
           <Field label="Amount (₦)" hint={`All that is left is ${naira(left)}. Make it smaller to say what only part of it was.`}>
             <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
           </Field>
+        )}
+        {offerAlways && (
+          <label className="reason-choice always-tick" data-testid="always-tick">
+            <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />
+            <span>
+              <span className="reason-label">Always treat money from this payer as this</span>
+              <span className="hint">Taskiem marks their next money the same way on its own. Stop it any time in Money settings.</span>
+            </span>
+          </label>
         )}
         {tried && problem && (
           <div className="error" role="alert">
@@ -315,7 +331,11 @@ function SaleLines({ items, form: f, onChange, left }: { items: StockItem[]; for
 /** What it was: each explanation of a transaction, who said it and when, with Undo. */
 export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[] | null | undefined; manage: boolean; onChange: (line: string) => void }) {
   const { names, me } = useMemberNames();
+  const auth = useAuth();
   const act = useAction();
+  // After Undo of a rule's mark, an owner is asked whether to stop the rule.
+  const [asking, setAsking] = useState<MoneyExplanation | null>(null);
+  const owner = isOwner(auth.me?.roles) && manage;
   const shown = explanationsShown(list);
   if (shown.length === 0) return null;
   return (
@@ -342,6 +362,21 @@ export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[]
                     </>
                   )}
                   {saidBy(x, names, me)} · {fmtTime(x.at)}
+                  {x.how !== "person" && x.why && (
+                    <>
+                      <br />
+                      <span data-testid="tx-why">{x.why}</span>
+                    </>
+                  )}
+                  {x.paired_payout && (
+                    <>
+                      <br />
+                      <span data-testid="tx-paired">
+                        Paired with money sent to our own account: the two cancel out in your books.{" "}
+                        <Link to={`/money/transactions/${encodeURIComponent(x.paired_payout)}`}>See the money sent</Link>
+                      </span>
+                    </>
+                  )}
                   {state === "undone" && (
                     <>
                       <br />
@@ -377,6 +412,7 @@ export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[]
                   onClick={() =>
                     void act.run(async () => {
                       await refusedPlainly(post(undoExplanationPath(x.id)), "undo");
+                      if (owner && x.rule_id && x.rule_open) setAsking(x);
                       onChange(x.sale ? `Undone: ${naira(x.amount_kobo)} is back in To match, and the stock of sale ${x.sale.reference} comes back.` : `Undone: ${naira(x.amount_kobo)} is back in To match.`);
                     }, false)
                   }
@@ -388,6 +424,33 @@ export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[]
           );
         })}
       </Items>
+      {asking?.rule_id && (
+        <div className="stop-rule" role="group" aria-labelledby="stop-rule-h" data-testid="stop-rule">
+          <h3 id="stop-rule-h">{STOP_ASK}</h3>
+          <p className="hint">
+            Taskiem marked this as {asking.what_it_was} because you said to always treat money from this payer that way. Stop it, and their next money waits in To match for a person.
+          </p>
+          <div className="toolbar">
+            <button
+              type="button"
+              className="primary"
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  await refusedPlainly(del(stopRulePath(asking.rule_id ?? "")));
+                  setAsking(null);
+                  onChange("Stopped. Taskiem no longer marks money from this payer on its own.");
+                }, false)
+              }
+            >
+              Stop it
+            </button>
+            <button type="button" disabled={act.busy} onClick={() => setAsking(null)}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
       <ErrorBox error={act.error} />
     </section>
   );

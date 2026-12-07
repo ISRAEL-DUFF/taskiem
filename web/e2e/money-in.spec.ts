@@ -142,7 +142,8 @@ for (const scheme of ["light", "dark"] as const)
       await expect(sheet.getByTestId("quick-words").getByRole("radio")).toHaveCount(3);
       await expect(sheet.getByTestId("quick-words").locator("label").first()).toHaveText("POS settlement");
       await expect(sheet.getByLabel("Amount (₦)")).toHaveValue("40000");
-      await expect(sheet.getByText("Always treat money from this payer")).toHaveCount(0);
+      // An owner may tick Always (phase 4, money-recognised.spec.ts); left unticked here.
+      await expect(sheet.getByRole("checkbox", { name: /^Always treat money from this payer/ })).not.toBeChecked();
       await check(page, "the Not for an invoice sheet", width, scheme, "02-sheet");
       await sheet.getByRole("button", { name: "Save" }).click();
       await expect(sheet.getByRole("alert")).toHaveText("Choose what the money was.");

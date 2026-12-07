@@ -137,6 +137,7 @@ import { ClaimsToMatch } from "./SchoolFamily";
 import { heldMatchLine, receiptPDF, type Receipt } from "../lib/schoolPayments";
 import {
   byOwed,
+  explainPath,
   explainedLine,
   newRest,
   offeredSaleDone,
@@ -151,6 +152,8 @@ import {
   type ToSendBack,
 } from "../lib/moneyIn";
 import { ExplainSheet, ReasonPicker, ToSendBackList, useReasons } from "./MoneyIn";
+import { recognisedHead, recognisedLine, recognisedRequest } from "../lib/moneyRecognise";
+import type { MoneyExplanation } from "../lib/moneyIn";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -352,6 +355,9 @@ function WaitingCard({
   const [other, setOther] = useState("");
   const [otherTried, setOtherTried] = useState(false);
   const [explaining, setExplaining] = useState(false);
+  // No on the recognised suggestion: nothing is sent; it is hidden for this view.
+  const [notIt, setNotIt] = useState(false);
+  const rec = notIt ? undefined : p.recognised;
   const offered = p.offered_sale;
   const title = `match-${p.entry_id}`;
   const choices: MatchChoice[] = matchChoices(open, orders, p.candidates);
@@ -378,6 +384,33 @@ function WaitingCard({
         <span className="sf-price">{amountWords(p.amount_kobo, p.currency)}</span>{" "}
         <span className="hint">{kindWords(p.kind)}</span>
       </h2>
+      {rec && (
+        <div className="recognised" data-testid="recognised">
+          <h3 id={`${title}-rec`}>{recognisedHead(rec)}</h3>
+          <p>{recognisedLine(rec)}</p>
+          {manage && (
+            <div className="toolbar">
+              <button
+                type="button"
+                className="primary"
+                disabled={act.busy}
+                aria-label={`Yes, ${rec.what_it_was}`}
+                onClick={() =>
+                  void act.run(async () => {
+                    const x = await refusedPlainly(post<MoneyExplanation>(explainPath(p.entry_id), recognisedRequest(rec)));
+                    onDone(explainedLine(x));
+                  }, false)
+                }
+              >
+                Yes
+              </button>
+              <button type="button" disabled={act.busy} aria-label={`No, not ${rec.what_it_was}`} onClick={() => setNotIt(true)}>
+                No
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <dl className="kv">
         <dt>Received</dt>
         <dd id={`${title}-when`}>{fmtTime(p.received_at)}</dd>

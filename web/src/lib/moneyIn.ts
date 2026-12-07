@@ -133,11 +133,15 @@ export interface ExplainBody {
   words?: string;
   note?: string;
   amount_kobo?: number;
+  /** Always treat money from this payer as this (owners only). */
+  always?: boolean;
+  /** For own_transfer: the payout to our own account that sent it. */
+  payout?: string;
 }
 
 /** The POST /v1/money/entries/{id}/explain body. All that is left is sent
  * as no amount, so money matched meanwhile is not asked for again. */
-export function explainRequest(f: ExplainForm, leftKobo: number, withAmount = true): ExplainBody {
+export function explainRequest(f: ExplainForm, leftKobo: number, withAmount = true, always = false): ExplainBody {
   const body: ExplainBody = { reason: f.reason as ReasonKey };
   if (f.reason === "other") body.words = f.words.trim();
   if (f.note.trim()) body.note = f.note.trim();
@@ -145,6 +149,7 @@ export function explainRequest(f: ExplainForm, leftKobo: number, withAmount = tr
     const k = toKobo(f.amount);
     if (k !== undefined && !Number.isNaN(k) && k > 0 && k < leftKobo) body.amount_kobo = k;
   }
+  if (always) body.always = true;
   return body;
 }
 
@@ -175,6 +180,15 @@ export interface MoneyExplanation {
   sent_back?: { entry_id?: string; note?: string; by: string; by_name?: string; at: string };
   /** The sale this money was recorded as (Record what was sold). */
   sale?: ExplainedSale;
+  /** What Taskiem recognised it by (how recognised or rule), in words. */
+  why?: string;
+  /** The payer's rule that marked it (how rule), and whether it still marks money. */
+  rule_id?: string;
+  rule_open?: boolean;
+  /** The payout to our own account this money was paired with. */
+  paired_payout?: string;
+  /** On the explain answer: the rule Always made. */
+  rule?: { id: string; what_it_was: string };
 }
 
 /** A sale recorded from money in: its reference and what was sold, in words. */
@@ -194,7 +208,8 @@ export interface ToSendBack extends MoneyExplanation {
 }
 
 /** What To match says once money is explained. */
-export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason" | "sale">): string {
+export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason" | "sale" | "rule">): string {
+  if (x.rule) return `${naira(x.amount_kobo)} marked as ${x.what_it_was}. Money from this payer will be marked the same way from now on; stop it in Money settings. Undo this one on the transaction's page.`;
   if (x.sale) return `${naira(x.amount_kobo)} recorded as sale ${x.sale.reference} (${x.sale.items}): the stock went down. It has left To match. Undo it on the transaction's page.`;
   const where = x.reason === "not_ours" ? "It is listed under To send back until you send it back." : "It has left To match.";
   return `${naira(x.amount_kobo)} marked as ${x.what_it_was}. ${where} Undo it on the transaction's page.`;
@@ -214,7 +229,7 @@ export function nameOf(by: string | undefined, byName: string | undefined, names
 /** Who said it: "Said by you", "Said by Ada Obi", "Recognised by Taskiem". */
 export function saidBy(x: Pick<MoneyExplanation, "how" | "by" | "by_name">, names: Map<string, string>, me?: string): string {
   if (x.how === "recognised") return "Recognised by Taskiem";
-  if (x.how === "rule") return "Taskiem, as you said to treat this payer";
+  if (x.how === "rule") return "Recognised by Taskiem";
   return `Said by ${nameOf(x.by, x.by_name, names, me)}`;
 }
 
@@ -259,6 +274,9 @@ const REFUSALS: Record<string, string> = {
   not_to_send_back: "Only money marked as not ours can be sent back.",
   not_a_payout: "That is not money the business sent out. Choose another, or say you sent it from your bank.",
   not_yet: "Treating a payer's money the same way every time is coming soon. Say what this one payment was for now.",
+  no_payer: "Taskiem was not told who paid this, so it cannot know their money next time. Untick Always and save it for this payment only.",
+  paired: "That money sent to our own account is already paired with other money. Say what this was without it.",
+  stopped: "This was already stopped: Taskiem no longer marks money from this payer on its own.",
   stock_off: "This business keeps no stock in Taskiem, so a sale cannot be recorded. Mark it as a sale with no invoice instead.",
   key_used: "Something else was recorded from this form. Close it and open it again to record this sale.",
   sale_not_waiting: "That sale was already paid or matched to other money, so it cannot be matched to this.",

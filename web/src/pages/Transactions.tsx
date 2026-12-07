@@ -371,7 +371,7 @@ export function MoneyTransaction() {
           )}
           {explaining && (
             <ExplainSheet
-              payment={{ entry_id: m.id, amount_kobo: m.amount_kobo ?? null, left_kobo: m.left_kobo, currency: m.currency, received_at: m.when }}
+              payment={{ entry_id: m.id, amount_kobo: m.amount_kobo ?? null, left_kobo: m.left_kobo, currency: m.currency, received_at: m.when, kind: m.kind, hasPayer: !!(a?.payer || a?.payer_account) }}
               onClose={() => setExplaining(false)}
               onDone={(x) => {
                 setExplaining(false);

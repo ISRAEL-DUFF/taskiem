@@ -118,7 +118,7 @@ describe("the sheet", () => {
 
 describe("refusals in plain words", () => {
   it("words every code", () => {
-    for (const c of ["nothing_left", "reversed", "not_settled", "customer_credit", "not_money_in", "too_much", "undone", "sent_back", "not_to_send_back", "not_a_payout", "not_yet"]) {
+    for (const c of ["nothing_left", "reversed", "not_settled", "customer_credit", "not_money_in", "too_much", "undone", "sent_back", "not_to_send_back", "not_a_payout", "not_yet", "no_payer", "paired", "stopped"]) {
       const w = refusalWords(c);
       expect(w, c).not.toBe("");
       expect(w, c).not.toMatch(/_/);

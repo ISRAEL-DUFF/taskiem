@@ -129,6 +129,7 @@ export function MoneyTabs() {
       <AreaPageTabs areas={["money"]} />
       {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
       {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}
+      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/settings">Settings</NavLink>}
     </nav>
   );
 }
