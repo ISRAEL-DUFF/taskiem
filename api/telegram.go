@@ -540,20 +540,14 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 	// An account change waiting (payroll_team_heard.go): Approve, for an
 	// approver, and the message kept to be changed in place once it is
 	// decided (payroll_bank_cards_live.go).
-	var buttons []whatsapp.Button
-	change := ""
-	if kind == "payroll_bank_change" && dedup != nil {
-		if _, err := uuid.Parse(*dedup); err == nil {
-			change = *dedup
-			if p, err := s.principalOf(ctx, it.Tenant, it.User); err == nil && p.Can(PermPayrollApprove) {
-				lt := s.chooseLang(ctx, it.Tenant, addr, "").Tag
-				buttons = []whatsapp.Button{{ID: payrollPrefix + "b:" + change, Title: tr(lt, "payroll.button.approve")}}
-			}
-		}
+	d := ""
+	if dedup != nil {
+		d = *dedup
 	}
+	change, buttons := s.bankAlertButtons(ctx, it.Tenant, it.User, addr, kind, d, detail)
 	id, err := s.Telegram.Send(ctx, addr, whatsapp.Message{Text: m.Text, Buttons: buttons})
-	if err == nil && change != "" {
-		s.keepBankCards(ctx, it.Tenant, it.User, "telegram", addr, id, []string{change})
+	if err == nil && change.Change != "" {
+		s.keepBankCards(ctx, it.Tenant, it.User, "telegram", addr, id, []bankShown{change})
 	}
 	return err
 }

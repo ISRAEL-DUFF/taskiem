@@ -1383,7 +1383,11 @@ func (s *Server) payrollChangesChat(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
-	s.keepBankCards(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), c.addr, id, ids)
+	shown := make([]bankShown, len(list))
+	for i, x := range list {
+		shown[i] = bankShown{Change: x.ID, Employee: x.EmployeeID}
+	}
+	s.keepBankCards(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), c.addr, id, shown)
 	return nil
 }
 

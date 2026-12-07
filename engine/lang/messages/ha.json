@@ -9411,6 +9411,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
     },
+    "payroll.change.done.replaced": {
+      "text": "{name}: an maye gurbinsa da sabuwar buƙata.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
     "payroll.change.done.gone": {
       "text": "Wani canjin asusu na baya ba ya jira kuma.",
       "reviewed": false,
@@ -9445,6 +9450,11 @@
       "text": "An riga an ƙi sabon asusun {name}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "An maye gurbin buƙatar {name} ta baya da sabuwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
     },
     "payroll.change.stale.gone": {
       "text": "Wannan canjin asusu ba ya jira kuma.",

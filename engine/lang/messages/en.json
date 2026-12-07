@@ -11014,6 +11014,11 @@
       "reviewed": true,
       "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
     },
+    "payroll.change.done.replaced": {
+      "text": "{name}: replaced by a newer request.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
     "payroll.change.done.gone": {
       "text": "An earlier account change is no longer waiting.",
       "reviewed": true,
@@ -11048,6 +11053,11 @@
       "text": "{name}'s new account was already rejected.",
       "reviewed": true,
       "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "{name}'s earlier request was replaced by a newer one.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
     },
     "payroll.change.stale.gone": {
       "text": "This account change is no longer waiting.",

@@ -39,6 +39,14 @@ import (
 //   - the chat's live stream says payroll_bank_change {change_id} to those
 //     who may see account changes, and the web's and the app's Account
 //     changes read the list again;
+//   - a held change replaced by a newer one asked for the same employee
+//     (Payrolla marks it REPLACED and sends no event of its own) is heard
+//     from the newer one: employee.bank_change_requested, or Taskiem's own
+//     ask (on the web, in the app, the employee's My pay). Each earlier
+//     change of theirs that a message showed (payroll_card_sent keeps
+//     Payrolla's id of the employee: an id, never an account) is decided
+//     REPLACED, with no one, and goes the same way ("Musa Ali: replaced by
+//     a newer request.");
 //   - WhatsApp stays quiet: a stale Approve (pr:b:<change>), pressed, says
 //     what happened before Payrolla is asked for a code (bankStale);
 //     Telegram the same, for a message not changed.
@@ -47,6 +55,9 @@ import (
 const (
 	bankApproved = "APPROVED"
 	bankRejected = "REJECTED"
+	// bankReplaced is a held change a newer one for the same employee
+	// replaced: decided by no one.
+	bankReplaced = "REPLACED"
 )
 
 // bankMove is a held account change decided, as heard.
@@ -68,7 +79,7 @@ const eventBankEdit = "bank_edit"
 // Slack. It says whether it was news. A change is decided once: a later
 // event about it only fills in who, where and the employee's name.
 func payrollBankDecidedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m bankMove) (bool, error) {
-	if m.Change == "" || len(m.Change) > 64 || (m.Status != bankApproved && m.Status != bankRejected) {
+	if m.Change == "" || len(m.Change) > 64 || !slices.Contains([]string{bankApproved, bankRejected, bankReplaced}, m.Status) {
 		return false, nil
 	}
 	m.By, m.Via, m.Employee = cutRunes(strings.TrimSpace(m.By), 120), cutRunes(strings.TrimSpace(m.Via), 60), cutRunes(strings.TrimSpace(m.Employee), 120)
@@ -126,6 +137,49 @@ func (s *Server) payrollBankDecided(ctx context.Context, tenant uuid.UUID, m ban
 	}
 }
 
+// payrollBankReplacedTx decides, as replaced, the earlier held changes of
+// employee (Payrolla's id) that a message on Telegram or Slack showed and
+// that are not yet known to be decided, other than keep (the newer change,
+// and any Payrolla still has waiting). name is the employee's, when known.
+// It says how many were news.
+func payrollBankReplacedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, employee string, keep []string, name string) (int, error) {
+	if employee == "" || len(employee) > 64 {
+		return 0, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT c.subject_id FROM payroll_card_sent c WHERE c.tenant_id = $1 AND c.kind = 'bank_change' AND c.employee_id = $2
+		AND NOT (c.subject_id = ANY ($3)) AND NOT EXISTS (SELECT 1 FROM payroll_run_changes r WHERE r.tenant_id = c.tenant_id AND r.kind = 'bank_change' AND r.subject_id = c.subject_id)
+		ORDER BY c.subject_id`, tenant, employee, keep)
+	if err != nil {
+		return 0, err
+	}
+	earlier, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, id := range earlier {
+		news, err := payrollBankDecidedTx(ctx, tx, tenant, bankMove{Change: id, Status: bankReplaced, Employee: name})
+		if err != nil {
+			return n, err
+		}
+		if news {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// payrollBankReplaced is payrollBankReplacedTx for a change Taskiem itself
+// just asked for (change): a failure is logged, never the ask's.
+func (s *Server) payrollBankReplaced(ctx context.Context, tenant uuid.UUID, employee, change, name string) {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := payrollBankReplacedTx(ctx, tx, tenant, employee, []string{change}, name)
+		return err
+	}); err != nil {
+		s.Logger.Warn("payroll: an account change replaced by a newer one", "tenant", tenant, "err", err)
+	}
+}
+
 // ownBankMove is a decision Taskiem made as p: the employee's name read
 // from Payrolla when not known (for a stale button's words).
 func (s *Server) ownBankMove(ctx context.Context, p *Principal, cl *payrolla.Client, change, status, employee, employeeID string) bankMove {
@@ -137,21 +191,31 @@ func (s *Server) ownBankMove(ctx context.Context, p *Principal, cl *payrolla.Cli
 	return bankMove{Change: change, Status: status, Employee: employee, By: s.actingName(ctx, p), Via: "Taskiem"}
 }
 
+// bankShown is a held change a message shows: its id and Payrolla's id of
+// its employee ("" when not known).
+type bankShown struct {
+	Change, Employee string
+}
+
 // keepBankCards remembers where a message showing held changes (in this
 // order) with their buttons was sent on Telegram or Slack, to be changed
-// in place once each is decided.
-func (s *Server) keepBankCards(ctx context.Context, tenant, user uuid.UUID, channel, addr, id string, changes []string) {
+// in place once each is decided (or replaced by a newer one).
+func (s *Server) keepBankCards(ctx context.Context, tenant, user uuid.UUID, channel, addr, id string, changes []bankShown) {
 	if (channel != "telegram" && channel != "slack") || id == "" || len(id) > 64 || user == uuid.Nil || len(changes) == 0 {
 		return
 	}
 	hash := s.chatAddrHash(tenant, channel, addr)
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		for i, c := range changes {
-			if c == "" || len(c) > 64 || i > 100 {
+			if c.Change == "" || len(c.Change) > 64 || i > 100 {
 				continue
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, kind, subject_id, pos, status_shown)
-				VALUES ($1, $2, $3, $4, $5, 'bank_change', $6, $7, 'PENDING') ON CONFLICT DO NOTHING`, tenant, user, channel, hash, id, c, i); err != nil {
+			var emp *string
+			if c.Employee != "" && len(c.Employee) <= 64 {
+				emp = &c.Employee
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, kind, subject_id, pos, status_shown, employee_id)
+				VALUES ($1, $2, $3, $4, $5, 'bank_change', $6, $7, 'PENDING', $8) ON CONFLICT DO NOTHING`, tenant, user, channel, hash, id, c.Change, i, emp); err != nil {
 				return err
 			}
 		}
@@ -159,6 +223,42 @@ func (s *Server) keepBankCards(ctx context.Context, tenant, user uuid.UUID, chan
 	}); err != nil {
 		s.Logger.Warn("payroll: keeping where an account change went", "tenant", tenant, "channel", channel, "err", err)
 	}
+}
+
+// bankAlertButtons are the Approve of an alert telling user an account
+// change waits (payroll_team_heard.go: kind payroll_bank_change, its dedup
+// the change's id, its detail the employee's name and Payrolla's id of
+// them), on Telegram or WhatsApp at addr: "Approve Musa" for whoever may
+// approve, nothing for anyone else or another alert. change is what the
+// alert shows, "" for another alert.
+func (s *Server) bankAlertButtons(ctx context.Context, tenant, user uuid.UUID, addr, kind, dedup string, detail map[string]any) (bankShown, []whatsapp.Button) {
+	if kind != "payroll_bank_change" {
+		return bankShown{}, nil
+	}
+	if _, err := uuid.Parse(dedup); err != nil {
+		return bankShown{}, nil
+	}
+	name, _ := detail["employee"].(string)
+	emp, _ := detail["employee_id"].(string)
+	change := bankShown{Change: dedup, Employee: emp}
+	p, err := s.principalOf(ctx, tenant, user)
+	if err != nil || !p.Can(PermPayrollApprove) {
+		return change, nil
+	}
+	l := s.chooseLang(ctx, tenant, addr, "").Tag
+	title := tr(l, "payroll.button.approve")
+	if name = strings.TrimSpace(name); name != "" {
+		title = approveTitles([]string{name}, func(n string) string { return tr(l, "payroll.button.approve_who", "name", n) })[0]
+	}
+	return change, []whatsapp.Button{{ID: payrollPrefix + "b:" + dedup, Title: title}}
+}
+
+// waAlertButtons is the WhatsApp platform's AlertButtons: an account
+// change's Approve (bankAlertButtons). WhatsApp's message is not changed
+// in place later: a stale press answers from the decision (bankStale).
+func (s *Server) waAlertButtons(ctx context.Context, it whatsapp.OutboxItem, number, kind, dedup string, detail map[string]any) []whatsapp.Button {
+	_, b := s.bankAlertButtons(ctx, it.Tenant, it.User, number, kind, dedup, detail)
+	return b
 }
 
 // bankDecision is a held change's decision as heard.
@@ -200,12 +300,17 @@ func (s *Server) bankDecided(ctx context.Context, tenant uuid.UUID, change strin
 }
 
 // bankDoneWords say a decision: in a changed message ("Musa Ali: approved
-// by Ada Obi in Taskiem."), or to a stale button ("Musa Ali's new account
-// was already approved, by Ada Obi in Taskiem.").
+// by Ada Obi in Taskiem.", "Musa Ali: replaced by a newer request."), or
+// to a stale button ("Musa Ali's new account was already approved, by Ada
+// Obi in Taskiem.", "Musa Ali's earlier request was replaced by a newer
+// one.").
 func bankDoneWords(l lang.Tag, d bankDecision, stale bool) string {
 	what := "approved"
-	if d.Status == bankRejected {
+	switch d.Status {
+	case bankRejected:
 		what = "rejected"
+	case bankReplaced:
+		what = "replaced"
 	}
 	id := "payroll.change.done." + what
 	if stale {
@@ -214,6 +319,10 @@ func bankDoneWords(l lang.Tag, d bankDecision, stale bool) string {
 	name := whatsapp.SafeText(d.Employee)
 	if name == "" {
 		name = tr(l, "payroll.change.this_person")
+	}
+	if d.Status == bankReplaced {
+		// No one decided it.
+		return tr(l, id, "name", name)
 	}
 	by := whatsapp.SafeText(d.By)
 	switch {

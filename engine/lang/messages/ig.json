@@ -9410,6 +9410,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
     },
+    "payroll.change.done.replaced": {
+      "text": "{name}: arịrịọ ọhụrụ nọchiri ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
     "payroll.change.done.gone": {
       "text": "Mgbanwe akaụntụ gara aga anaghị eche ọzọ.",
       "reviewed": false,
@@ -9444,6 +9449,11 @@
       "text": "Ajụla akaụntụ ọhụrụ {name}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "Arịrịọ ọhụrụ nọchiri arịrịọ mbụ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
     },
     "payroll.change.stale.gone": {
       "text": "Mgbanwe akaụntụ a anaghị eche ọzọ.",

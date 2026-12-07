@@ -8,14 +8,18 @@
 -- the address itself is not kept here), the channel's id of the message,
 -- what the card is about (kind: a run, or a bank change; subject_id:
 -- Payrolla's id of it; pos: its place in a message that lists several
--- changes) and the status the card last showed. No pay and no account:
+-- changes), for a bank change Payrolla's id of its employee (employee_id:
+-- an id, never an account; a newer change asked for them replaces the
+-- earlier ones still held, which Payrolla sends no event for) and the
+-- status the card last showed. No pay and no account:
 -- the words are read from Payrolla when the card is changed. Kept 14
 -- days, and dropped once the run is over (cancelled, paid in full) or the
 -- change decided.
 --
 -- payroll_run_changes: the last change heard of each run or bank change,
 -- wherever it was decided (in Taskiem, on the web, in the app or a chat,
--- or in Payrolla): its status, who decided it and where when that is
+-- or in Payrolla): its status (a bank change replaced by a newer one is
+-- REPLACED, with no one), who decided it and where when that is
 -- known (a name and "Taskiem" or "Payrolla", for a stale button's answer),
 -- a bank change's employee's name (for the same; never an account), and
 -- when it changed, which the chat's live stream reads to tell open cards
@@ -35,12 +39,14 @@ CREATE TABLE payroll_card_sent (
   kind         text NOT NULL DEFAULT 'run' CHECK (kind IN ('run', 'bank_change')),
   subject_id   text NOT NULL CHECK (length(subject_id) <= 64),
   pos          smallint NOT NULL DEFAULT 0 CHECK (pos BETWEEN 0 AND 100),
+  employee_id  text CHECK (length(employee_id) BETWEEN 1 AND 64),
   status_shown text NOT NULL DEFAULT '' CHECK (length(status_shown) <= 32),
   sent_at      timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, channel, message_id, user_id, kind, subject_id)
 );
 CREATE INDEX payroll_card_sent_subject ON payroll_card_sent (tenant_id, kind, subject_id);
 CREATE INDEX payroll_card_sent_at ON payroll_card_sent (sent_at);
+CREATE INDEX payroll_card_sent_employee ON payroll_card_sent (tenant_id, employee_id) WHERE employee_id IS NOT NULL;
 ALTER TABLE payroll_card_sent ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payroll_card_sent FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON payroll_card_sent TO taskiem_app

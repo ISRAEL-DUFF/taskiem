@@ -99,7 +99,7 @@ func TestBankChangeCardChangedOnTelegram(t *testing.T) {
 	w.tick(t)
 	sent := w.bot.Sent(account)[before:]
 	if len(sent) != 1 || !strings.Contains(sent[0].Text, "Musa Ali's salary account change is waiting") || len(sent[0].Keyboard) == 0 ||
-		sent[0].Keyboard[0][0].Text != "Approve" {
+		sent[0].Keyboard[0][0].Text != "Approve Musa" {
 		t.Fatalf("the alert on Telegram: %+v", sent)
 	}
 	alert := sent[0]
@@ -188,6 +188,139 @@ func TestBankChangeCardChangedOnTelegram(t *testing.T) {
 		t.Fatalf("rejected in Payrolla: %+v", edits)
 	}
 	noAccountKept(t, w.world, "2222", "3333", "6789")
+}
+
+// A held change replaced by a newer one asked for the same employee
+// (Payrolla marks it REPLACED, with no event of its own) changes its
+// messages on Telegram as a decision does: "replaced by a newer request.",
+// its Approve gone; heard from Taskiem's own ask, and from Payrolla's
+// employee.bank_change_requested for one asked in its own screens. Its old
+// Approve, pressed, says so and asks Payrolla for nothing. Payrolla's id
+// of the employee is kept with where the messages went, never an account.
+func TestBankChangeReplacedOnTelegram(t *testing.T) {
+	ctx := context.Background()
+	w := newTGWorld(t)
+	w.srv.Egress = &egress.Guard{Blocked: func(netip.Addr) bool { return false }}
+	f := payrollatest.New(payrollatest.Client{ID: "pyc", Secret: "pys"})
+	t.Cleanup(f.Close)
+	f.ServeRuns()
+	team := payrollatest.NewTeam(f)
+	team.AddAccount("058", "0123456789", "MUSA I. ALI")
+	team.AddAccount("044", "2222222222", "MUSA I. ALI")
+	team.AddAccount("057", "3333333333", "MUSA IBRAHIM ALI")
+	team.AddAccount("033", "4444444444", "MUSA I. ALI")
+	if err := w.env.Registry.Register(payrolla.New(payrolla.Options{BaseURL: f.API(), TestURL: f.API(), LiveURL: f.API()})); err != nil {
+		t.Fatal(err)
+	}
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	key := f.AddKey("payroll:read", "employees:read", "employees:write", "payroll:write", "payroll:approve")
+	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "payrolla@1", "name": "main", "mode": "test",
+		"credentials": map[string]string{"api_key": key}})
+	owner.must(201, "PUT", "/v1/roles/payroll", map[string]any{"permissions": []string{"payroll.read", "payroll.approve"}})
+	owner.must(201, "POST", "/v1/members", map[string]any{"email": "ada@amara.test", "name": "Ada Obi", "password": testPassword, "roles": []string{"payroll"}})
+	ada := w.login(t, "ada@amara.test", testPassword)
+	ngoziA, adaA := "a0000000-0000-4000-8000-000000000001", "a0000000-0000-4000-8000-000000000003"
+	f.AddApprover(payrollatest.Approver{UserID: ngoziA, Name: "Ngozi Eze", Email: "ngozi@amara.test", Role: "OWNER", CanApprove: true, CanPay: true, CanConfirm: true,
+		LinkedAs: payrolla.ActingUser(personID(t, owner))})
+	f.AddApprover(payrollatest.Approver{UserID: adaA, Name: "Ada Obi", Email: "ada@amara.test", Role: "APPROVER", CanApprove: true, CanConfirm: true,
+		LinkedAs: payrolla.ActingUser(personID(t, ada))})
+	emp := team.AddEmployee(payrollatest.Employee{FirstName: "Musa", LastName: "Ali", Phone: "+2348011112201", BankCode: "058", AccountNumber: "0123456789"})
+	hear := teamHearer(t, w.world, "main", uuid.MustParse(tenantOf(t, owner)))
+	const account = int64(7202)
+	w.link(t, ada, account, "ada")
+
+	// The owner asks for Musa's new account: Ada is told, with Approve, and
+	// asks for the list.
+	owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-1", "bank_code": "044", "account_number": "2222222222"})
+	first := team.BankChanges()[0].ID
+	before := len(w.bot.Sent(account))
+	hear(team.EventBody("employee.bank_change_requested", emp, map[string]any{"change_id": first, "requested_via": "connect"}))
+	w.tick(t)
+	sent := w.bot.Sent(account)[before:]
+	if len(sent) != 1 || len(keysOf(sent[0])) != 1 {
+		t.Fatalf("the alert: %+v", sent)
+	}
+	alert := sent[0]
+	list := w.say(t, account, "account changes")
+	if got := keysOf(list); len(got) != 1 || got[0] != "Approve Musa" {
+		t.Fatalf("the list: %+v", list)
+	}
+	var kept int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payroll_card_sent WHERE kind = 'bank_change' AND subject_id = $1 AND employee_id = $2`, first, emp).Scan(&kept); err != nil || kept != 2 {
+		t.Fatalf("whose change each message showed: %d %v", kept, err)
+	}
+
+	// The owner asks again, for another account: the first is replaced, and
+	// both its messages say so, Approve gone.
+	owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-2", "bank_code": "057", "account_number": "3333333333"})
+	var second string
+	for _, c := range team.BankChanges() {
+		if c.Status == "PENDING" {
+			second = c.ID
+		}
+	}
+	if second == "" || second == first {
+		t.Fatalf("the second change: %+v", team.BankChanges())
+	}
+	w.tick(t)
+	edits := w.bot.Calls("editMessageText")
+	if len(edits) != 2 {
+		t.Fatalf("the messages changed: %+v", edits)
+	}
+	changed := map[int64]bool{}
+	for _, e := range edits {
+		changed[e.MessageID] = true
+		if !strings.Contains(e.Text, "Musa Ali: replaced by a newer request.") || len(keysOf(e)) != 0 || strings.Contains(e.Text, "waiting:") {
+			t.Fatalf("a message changed: %+v", e)
+		}
+	}
+	if !changed[alert.MessageID] || !changed[list.MessageID] {
+		t.Fatalf("the wrong messages changed: %v", changed)
+	}
+	var status, by string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status, by_name FROM payroll_run_changes WHERE kind = 'bank_change' AND subject_id = $1`, first).Scan(&status, &by); err != nil ||
+		status != "REPLACED" || by != "" {
+		t.Fatalf("the first change kept as replaced: %q %q %v", status, by, err)
+	}
+	// Payrolla's event for the second: Ada is told of it; nothing more of
+	// the first changes.
+	before = len(w.bot.Sent(account))
+	hear(team.EventBody("employee.bank_change_requested", emp, map[string]any{"change_id": second, "requested_via": "connect"}))
+	w.tick(t)
+	sent = w.bot.Sent(account)[before:]
+	if len(sent) != 1 || len(keysOf(sent[0])) != 1 || len(w.bot.Calls("editMessageText")) != 2 {
+		t.Fatalf("the second alert: %+v", sent)
+	}
+	alert2 := sent[0]
+
+	// The old Approve, pressed: replaced, and no code asked for.
+	writes := len(f.Writes())
+	got := w.update(t, account, func(id int64) []byte {
+		return telegramtest.Callback(id, account, list.MessageID, "q1", list.Keyboard[0][0].Data)
+	})
+	var said telegramtest.Call
+	for _, c := range got {
+		if c.Method == "sendMessage" {
+			said = c
+		}
+	}
+	if !strings.Contains(said.Text, "Musa Ali's earlier request was replaced by a newer one.") || len(keysOf(said)) != 0 {
+		t.Fatalf("a replaced change's Approve: %+v", got)
+	}
+	if len(f.Writes()) != writes {
+		t.Fatal("Payrolla was asked for a code for a replaced change")
+	}
+
+	// A third, asked in Payrolla's own screens: heard from its event, the
+	// second's alert says it was replaced.
+	third := team.RequestInPayrolla(emp, "033", "4444444444", ngoziA)
+	hear(team.EventBody("employee.bank_change_requested", emp, map[string]any{"change_id": third, "requested_via": "payrolla"}))
+	w.tick(t)
+	edits = w.bot.Calls("editMessageText")
+	if len(edits) != 3 || edits[2].MessageID != alert2.MessageID || !strings.Contains(edits[2].Text, "Musa Ali: replaced by a newer request.") || len(keysOf(edits[2])) != 0 {
+		t.Fatalf("replaced in Payrolla: %+v", edits)
+	}
+	noAccountKept(t, w.world, "2222", "3333", "4444", "6789")
 }
 
 // On Slack, the list (no Approve: its code is typed on the page) changes
@@ -319,6 +452,78 @@ func TestBankChangeDecidedElsewhereOnWhatsApp(t *testing.T) {
 	team.RequestInPayrolla(emp, "057", "3333333333", ngoziA)
 	if said := oneBare(t, w.press(t, adaNum, "pr:b:"+third)); said.Text != "This account change is no longer waiting." {
 		t.Fatalf("a replaced change, pressed: %+v", said)
+	}
+	noAccountKept(t, w.world, "2222", "3333", "6789")
+}
+
+// On WhatsApp, the alert telling an approver an account change waits has
+// Approve ("Approve Musa", pr:b:<change>), as Telegram's has, for those
+// who may approve; pressed, Payrolla sends a code. It is not changed in
+// place later: replaced by a newer request, its Approve, pressed, says so
+// before Payrolla is asked for anything.
+func TestBankChangeAlertApproveOnWhatsApp(t *testing.T) {
+	ctx := context.Background()
+	w := newPayrollaWorld(t)
+	f := w.fake
+	team := payrollatest.NewTeam(f)
+	team.AddAccount("058", "0123456789", "MUSA I. ALI")
+	team.AddAccount("044", "2222222222", "MUSA I. ALI")
+	team.AddAccount("057", "3333333333", "MUSA IBRAHIM ALI")
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	w.connect(t, owner, map[string]any{"mode": "test"})
+	connName := owner.must(200, "GET", "/v1/payroll/connection", nil)["connection"].(map[string]any)["name"].(string)
+	owner.must(201, "PUT", "/v1/roles/payroll", map[string]any{"permissions": []string{"payroll.read", "payroll.approve"}})
+	ada := namedMember(t, w, owner, "ada@amara.test", "Ada Obi", "payroll")
+	ngoziA, adaA := "a0000000-0000-4000-8000-000000000001", "a0000000-0000-4000-8000-000000000003"
+	f.AddApprover(payrollatest.Approver{UserID: ngoziA, Name: "Ngozi Eze", Email: "ngozi@amara.test", Role: "OWNER", CanApprove: true, CanPay: true, CanConfirm: true,
+		LinkedAs: payrolla.ActingUser(personID(t, owner))})
+	f.AddApprover(payrollatest.Approver{UserID: adaA, Name: "Ada Obi", Email: "ada@amara.test", Role: "APPROVER", CanApprove: true, CanConfirm: true,
+		LinkedAs: payrolla.ActingUser(personID(t, ada))})
+	emp := team.AddEmployee(payrollatest.Employee{FirstName: "Musa", LastName: "Ali", Phone: "+2348011112201", BankCode: "058", AccountNumber: "0123456789"})
+	tenant := uuid.MustParse(tenantOf(t, owner))
+	hear := teamHearer(t, w.world, connName, tenant)
+	adaNum := "+2348031119502"
+	w.bind(t, ada, adaNum)
+	w.send(t, adaNum, whatsapptest.Text("hi")) // the window is open
+
+	owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-1", "bank_code": "044", "account_number": "2222222222"})
+	change := team.BankChanges()[0].ID
+	n := len(w.graph.Sent(adaNum))
+	hear(team.EventBody("employee.bank_change_requested", emp, map[string]any{"change_id": change, "requested_via": "connect"}))
+	w.tick(t)
+	got := w.graph.Sent(adaNum)[n:]
+	if len(got) != 1 || !strings.Contains(got[0].Text, "Musa Ali's salary account change is waiting") || len(got[0].Buttons) != 1 ||
+		got[0].Buttons[0].ID != "pr:b:"+change || got[0].Buttons[0].Title != "Approve Musa" {
+		t.Fatalf("the alert on WhatsApp: %+v", got)
+	}
+	// Pressed: Payrolla sends Ada a code, and the chat waits for it.
+	writes := len(f.Writes())
+	w.press(t, adaNum, "pr:b:"+change)
+	var waits int
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payroll_code_waits`).Scan(&waits)
+	if waits != 1 || len(f.Writes()) == writes {
+		t.Fatalf("Approve pressed: %d waits, %d writes", waits, len(f.Writes())-writes)
+	}
+	w.send(t, adaNum, whatsapptest.Text("stop"))
+
+	// The owner was told on Telegram too (kept as the Telegram alert keeps
+	// it), and asks again: the first is replaced. Ada's WhatsApp hears
+	// nothing new; its old Approve says so and asks Payrolla for nothing.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, kind, subject_id, status_shown, employee_id)
+		VALUES ($1, $2, 'telegram', decode(repeat('ab', 32), 'hex'), '9', 'bank_change', $3, 'PENDING', $4)`, tenant, personID(t, owner), change, emp); err != nil {
+		t.Fatal(err)
+	}
+	n = len(w.graph.Sent(adaNum))
+	owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-2", "bank_code": "057", "account_number": "3333333333"})
+	if got := w.graph.Sent(adaNum); len(got) != n {
+		t.Fatalf("WhatsApp told of a change replaced: %+v", got[n:])
+	}
+	writes = len(f.Writes())
+	if said := oneBare(t, w.press(t, adaNum, "pr:b:"+change)); said.Text != "Musa Ali's earlier request was replaced by a newer one." || len(said.Buttons) != 0 {
+		t.Fatalf("a replaced change's Approve: %+v", said)
+	}
+	if len(f.Writes()) != writes {
+		t.Fatal("Payrolla was asked for a code for a replaced change")
 	}
 	noAccountKept(t, w.world, "2222", "3333", "6789")
 }

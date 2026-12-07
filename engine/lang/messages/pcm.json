@@ -9678,6 +9678,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
     },
+    "payroll.change.done.replaced": {
+      "text": "{name}: new request don replace am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
     "payroll.change.done.gone": {
       "text": "One account change wey dem ask before no dey wait again.",
       "reviewed": false,
@@ -9712,6 +9717,11 @@
       "text": "Dem don already reject {name} new account.",
       "reviewed": false,
       "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "New request don replace {name} old request.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
     },
     "payroll.change.stale.gone": {
       "text": "Dis account change no dey wait again.",

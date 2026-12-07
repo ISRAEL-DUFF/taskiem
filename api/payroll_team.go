@@ -844,6 +844,9 @@ func (s *Server) askPayrollBankChange(w http.ResponseWriter, r *http.Request) {
 			_ = s.tx(r, func(tx pgx.Tx) error {
 				return auditTx(r, tx, "payroll.bank_change_ask", bankChangeTarget(e.PendingBank.ID), map[string]any{"employee_id": id})
 			})
+			// Their earlier change still held, shown on Telegram or Slack,
+			// is replaced by this one: its messages say so.
+			s.payrollBankReplaced(ctx, p.TenantID, id, e.PendingBank.ID, e.Name())
 			links, _ := s.payrollaLinks(ctx, p.TenantID)
 			out := map[string]any{"employee": memberOf(e, seesPay(p), links), "words": heldWords("Held until another approver approves it.", "They're", e.Bank)}
 			writeJSON(w, http.StatusOK, out)
@@ -1317,9 +1320,12 @@ func (s *Server) confirmMyBankChange(w http.ResponseWriter, r *http.Request) {
 				return auditTx(r, tx, "payroll.my_bank_change", bankChangeTarget(c.ID), map[string]any{"employee_id": emp, "confirmed_with_code": true})
 			})
 			var current *payrolla.MaskedBank
+			name := ""
 			if e, err := cl.Employee(ctx, emp); err == nil {
-				current = e.Bank
+				current, name = e.Bank, e.Name()
 			}
+			// Their earlier change still held is replaced by this one.
+			s.payrollBankReplaced(ctx, p.TenantID, emp, c.ID, name)
 			writeJSON(w, http.StatusOK, map[string]any{"change": changeOf(&c), "words": heldWords("Held for your employer to approve.", "You're", current)})
 			return
 		}

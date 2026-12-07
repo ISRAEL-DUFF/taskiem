@@ -51,11 +51,15 @@ func (s *Server) chatHistoryTTL() time.Duration {
 	return time.Duration(d) * 24 * time.Hour
 }
 
-// chatHooks has every channel tell the history what it sent. Idempotent;
-// called wherever the server starts sending.
+// chatHooks has every channel tell the history what it sent, and gives
+// WhatsApp's alerts their buttons (an account change's Approve).
+// Idempotent; called wherever the server starts sending.
 func (s *Server) chatHooks() {
 	if s.WhatsApp != nil && s.WhatsApp.Sent == nil {
 		s.WhatsApp.Sent = s.recordSent
+	}
+	if s.WhatsApp != nil && s.WhatsApp.AlertButtons == nil {
+		s.WhatsApp.AlertButtons = s.waAlertButtons
 	}
 	if s.Telegram != nil && s.Telegram.Sent == nil {
 		s.Telegram.Sent = s.recordSent
