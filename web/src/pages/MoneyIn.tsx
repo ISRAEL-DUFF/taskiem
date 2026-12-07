@@ -5,14 +5,17 @@
 
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { get, post } from "../api";
+import { get, post, postOnce } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
+import { areaOn } from "../lib/areas";
 import { channelWords, dateLabel, naira, otherMoney } from "../lib/invoices";
+import { stockLine, type StockItem, type StockView } from "../lib/stock";
 import {
   MAX_NOTE,
   MAX_WORDS,
   REASONS_PATH,
+  canRecordSale,
   canUndo,
   explainPath,
   explainProblem,
@@ -21,10 +24,16 @@ import {
   explanationsShown,
   fixedReasons,
   incomeLine,
+  keepSaleKey,
   kindLink,
   kindRows,
   length,
+  moneySaleProblem,
+  moneySaleRequest,
   newExplainForm,
+  newMoneySale,
+  newSaleKey,
+  newSaleLine,
   newSentBack,
   otherReason,
   pickOther,
@@ -33,16 +42,22 @@ import {
   quickChoices,
   refusedPlainly,
   saidBy,
+  saleLine,
+  saleLinesWords,
+  salePath,
+  sellable,
   sentBackPath,
   sentBackProblem,
   sentBackRequest,
   sentBackWords,
   share,
   undoExplanationPath,
+  undoneBy,
   type ExplainForm,
   type InByKind,
   type MoneyExplanation,
   type MoneyReasons,
+  type MoneySaleForm,
   type SentBackForm,
   type ToSendBack,
 } from "../lib/moneyIn";
@@ -149,7 +164,19 @@ export interface ExplainTarget {
   received_at?: string;
 }
 
-/** Not for an invoice…: the sheet that says what money in was. */
+/** The stock that can be sold from money in, where recording a sale is
+ * offered (the Stock area on, table.edit): null while not offered. */
+function useSaleStock(currency?: string) {
+  const { can, me } = useAuth();
+  const offered = areaOn(me?.areas, "stock") && can("table.edit") && !currency;
+  const stock = useLoad(() => (offered ? get<StockView>("/v1/stock").catch(() => null) : Promise.resolve(null)), [offered]);
+  const items = sellable(stock.data?.items);
+  const ok = canRecordSale({ stockArea: offered, tableEdit: offered, keepsStock: !!stock.data?.keeps_stock, items: items.length, currency });
+  return ok ? items : null;
+}
+
+/** Not for an invoice…: the sheet that says what money in was. Where
+ * stock is kept, A sale with no invoice can record what was sold. */
 export function ExplainSheet({ payment: p, onClose, onDone }: { payment: ExplainTarget; onClose: () => void; onDone: (x: MoneyExplanation) => void }) {
   const reasons = useReasons();
   const left = p.left_kobo ?? p.amount_kobo ?? 0;
@@ -157,8 +184,14 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
   const withAmount = !p.currency && left > 0;
   const [form, setForm] = useState<ExplainForm>(() => newExplainForm(left));
   const [tried, setTried] = useState(false);
+  const stockItems = useSaleStock(p.currency);
+  const [recording, setRecording] = useState(false);
+  const [sale, setSale] = useState<MoneySaleForm>(newMoneySale);
+  // The sale's Idempotency-Key: asked again with the same one only after no answer, a 429 or a 5xx.
+  const [key, setKey] = useState(newSaleKey);
   const act = useAction();
-  const problem = explainProblem(form, left, withAmount);
+  const asSale = !!stockItems && form.reason === "sale" && recording && left > 0;
+  const problem = asSale ? (explainProblem(form, left, false) || moneySaleProblem(stockItems, sale, left, form.note)) : explainProblem(form, left, withAmount);
   const money = p.currency ? otherMoney(left, p.currency) : naira(left);
   return (
     <Modal title="Not for an invoice" onClose={onClose}>
@@ -171,6 +204,16 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
           setTried(true);
           if (problem) return;
           void act.run(async () => {
+            if (asSale && stockItems) {
+              try {
+                const r = await refusedPlainly(postOnce<{ explanation?: MoneyExplanation }>(salePath(p.entry_id), key, moneySaleRequest(stockItems, sale, form.note)), "sale");
+                if (r.explanation) onDone(r.explanation);
+              } catch (err) {
+                if (!keepSaleKey(err)) setKey(newSaleKey());
+                throw err;
+              }
+              return;
+            }
             const x = await refusedPlainly(post<MoneyExplanation>(explainPath(p.entry_id), explainRequest(form, left, withAmount)));
             onDone(x);
           }, false);
@@ -183,10 +226,20 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
         <p className="hint">Say what it was and it leaves To match. You can undo it on the transaction's page.</p>
         <ErrorBox error={reasons.error} />
         <ReasonPicker reasons={reasons.data} form={form} onChange={setForm} />
+        {stockItems && form.reason === "sale" && left > 0 && (
+          <label className="reason-choice record-sale" data-testid="record-sale">
+            <input type="checkbox" checked={recording} onChange={(e) => setRecording(e.target.checked)} />
+            <span>
+              <span className="reason-label">Record what was sold</span>
+              <span className="hint">Choose the items from your stock: the stock goes down. Undo brings it back.</span>
+            </span>
+          </label>
+        )}
+        {asSale && stockItems && <SaleLines items={stockItems} form={sale} onChange={setSale} left={left} />}
         <Field label="Note (optional)" hint={`Up to ${MAX_NOTE} characters, like Loan from Mama Bisi`}>
           <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
-        {withAmount && (
+        {withAmount && !asSale && (
           <Field label="Amount (₦)" hint={`All that is left is ${naira(left)}. Make it smaller to say what only part of it was.`}>
             <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
           </Field>
@@ -199,7 +252,7 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
         <ErrorBox error={act.error} />
         <div className="toolbar">
           <button type="submit" className="primary" disabled={act.busy}>
-            Save
+            {asSale ? "Record the sale" : "Save"}
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -207,6 +260,55 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Record what was sold: items from stock, how many, the price for one,
+ * and how much of the money the sale was. */
+function SaleLines({ items, form: f, onChange, left }: { items: StockItem[]; form: MoneySaleForm; onChange: (f: MoneySaleForm) => void; left: number }) {
+  const setLine = (i: number, patch: Partial<MoneySaleForm["lines"][number]>) => onChange({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  return (
+    <div className="sale-lines" data-testid="sale-lines">
+      {f.lines.map((l, i) => {
+        const it = items.find((x) => x.id === l.item_id);
+        return (
+          <fieldset key={i} className="sale-line" data-testid="sale-line">
+            <legend>{f.lines.length > 1 ? `Item ${i + 1}` : "What was sold"}</legend>
+            <Field label="Item">
+              <select value={l.item_id} onChange={(e) => setLine(i, { item_id: e.target.value })}>
+                <option value="">Choose an item</option>
+                {items.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} ({stockLine(x)})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="sale-line-nums">
+              <Field label="How many">
+                <input inputMode="numeric" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+              </Field>
+              <Field label="Price for one (₦)" hint={it?.price_kobo !== undefined ? `Left empty: ${naira(it.price_kobo)}, its price` : it ? "No price kept" : undefined}>
+                <input inputMode="decimal" value={l.price} placeholder={it?.price_kobo !== undefined ? String(it.price_kobo / 100) : ""} onChange={(e) => setLine(i, { price: e.target.value })} />
+              </Field>
+            </div>
+            {f.lines.length > 1 && (
+              <button type="button" className="small" onClick={() => onChange({ ...f, lines: f.lines.filter((_, j) => j !== i) })}>
+                Take this item off<span className="sr-only"> {i + 1}</span>
+              </button>
+            )}
+          </fieldset>
+        );
+      })}
+      <p className="toolbar">
+        <button type="button" className="small" onClick={() => onChange({ ...f, lines: [...f.lines, newSaleLine()] })}>
+          Add another item
+        </button>
+      </p>
+      <Field label="Amount of this money the sale was (₦)" hint={saleLinesWords(items, f, left)}>
+        <input inputMode="decimal" value={f.amount} onChange={(e) => onChange({ ...f, amount: e.target.value })} />
+      </Field>
+    </div>
   );
 }
 
@@ -233,11 +335,23 @@ export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[]
               attrs={{ "data-state": state }}
               sub={
                 <span className="sub">
+                  {x.sale && (
+                    <>
+                      <span data-testid="tx-sale">{saleLine(x.sale)}</span>
+                      <br />
+                    </>
+                  )}
                   {saidBy(x, names, me)} · {fmtTime(x.at)}
                   {state === "undone" && (
                     <>
                       <br />
-                      Undone{x.undone_by ? ` by ${saidBy({ how: "person", by: x.undone_by }, names, me).replace(/^Said by /, "")}` : ""} · {fmtTime(x.undone_at)}
+                      {undoneBy(x, names, me)} · {fmtTime(x.undone_at)}
+                    </>
+                  )}
+                  {manage && x.sale && canUndo(x) && (
+                    <>
+                      <br />
+                      Undo undoes the sale too: the stock comes back.
                     </>
                   )}
                   {state === "to_send_back" && (
@@ -249,7 +363,7 @@ export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[]
                   {x.sent_back && (
                     <>
                       <br />
-                      {sentBackWords(x.sent_back)} · {fmtTime(x.sent_back.at)}
+                      {sentBackWords(x.sent_back, names, me)} · {fmtTime(x.sent_back.at)}
                     </>
                   )}
                 </span>
@@ -263,7 +377,7 @@ export function WhatItWas({ list, manage, onChange }: { list: MoneyExplanation[]
                   onClick={() =>
                     void act.run(async () => {
                       await refusedPlainly(post(undoExplanationPath(x.id)), "undo");
-                      onChange(`Undone: ${naira(x.amount_kobo)} is back in To match.`);
+                      onChange(x.sale ? `Undone: ${naira(x.amount_kobo)} is back in To match, and the stock of sale ${x.sale.reference} comes back.` : `Undone: ${naira(x.amount_kobo)} is back in To match.`);
                     }, false)
                   }
                 >
@@ -352,6 +466,7 @@ function SentBackSheet({ item: x, onClose, onDone }: { item: ToSendBack; onClose
 
 /** To send back: money said not to be ours, until it is sent back. */
 export function ToSendBackList({ list, manage, onDone }: { list: ToSendBack[] | null | undefined; manage: boolean; onDone: (line: string) => void }) {
+  const { names, me } = useMemberNames();
   const [sending, setSending] = useState<ToSendBack | null>(null);
   const act = useAction();
   const items = list ?? [];
@@ -371,7 +486,7 @@ export function ToSendBackList({ list, manage, onDone }: { list: ToSendBack[] | 
               title={<Link to={`/money/transactions/${encodeURIComponent(x.entry_id)}`}>{naira(x.amount_kobo)}</Link>}
               side={<span className="item-figure">{dateLabel(x.received_at)}</span>}
               testid="send-back-row"
-              sub={<span className="sub">{[channelWords(x.channel), ref, x.note].filter(Boolean).join(" · ")}</span>}
+              sub={<span className="sub">{[channelWords(x.channel), ref, x.note, saidBy(x, names, me)].filter(Boolean).join(" · ")}</span>}
             >
               {manage && (
                 <>

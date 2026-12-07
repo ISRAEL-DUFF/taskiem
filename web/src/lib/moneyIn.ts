@@ -4,8 +4,9 @@
 // tested on their own (moneyIn.test.ts).
 
 import { ApiError } from "../api";
-import { koboInput, naira, toKobo } from "./invoices";
+import { channelWords, dateLabel, koboInput, naira, toKobo } from "./invoices";
 import { whoWords } from "./money";
+import { quantity, type StockItem } from "./stock";
 
 // --- the reasons ---
 
@@ -165,10 +166,23 @@ export interface MoneyExplanation {
   account: string;
   how: "person" | "recognised" | "rule";
   by: string;
+  /** Who said it, as a person reads it ("Ada Obi", "Taskiem", "A member"). */
+  by_name?: string;
   at: string;
   undone_by?: string;
+  undone_by_name?: string;
   undone_at?: string;
-  sent_back?: { entry_id?: string; note?: string; by: string; at: string };
+  sent_back?: { entry_id?: string; note?: string; by: string; by_name?: string; at: string };
+  /** The sale this money was recorded as (Record what was sold). */
+  sale?: ExplainedSale;
+}
+
+/** A sale recorded from money in: its reference and what was sold, in words. */
+export interface ExplainedSale {
+  id: string;
+  reference: string;
+  items: string;
+  undone_at?: string;
 }
 
 /** Money said not to be ours, waiting to be sent back (GET /v1/money/unmatched, to_send_back). */
@@ -180,17 +194,39 @@ export interface ToSendBack extends MoneyExplanation {
 }
 
 /** What To match says once money is explained. */
-export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason">): string {
+export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason" | "sale">): string {
+  if (x.sale) return `${naira(x.amount_kobo)} recorded as sale ${x.sale.reference} (${x.sale.items}): the stock went down. It has left To match. Undo it on the transaction's page.`;
   const where = x.reason === "not_ours" ? "It is listed under To send back until you send it back." : "It has left To match.";
   return `${naira(x.amount_kobo)} marked as ${x.what_it_was}. ${where} Undo it on the transaction's page.`;
 }
 
-/** Who said it: "Said by you", "Recognised by Taskiem". */
-export function saidBy(x: Pick<MoneyExplanation, "how" | "by">, names: Map<string, string>, me?: string): string {
+/** A person's name for who did something: "you" for the one reading,
+ * else the name the server gave (by_name), else a member's name from the
+ * list, else "a member". */
+export function nameOf(by: string | undefined, byName: string | undefined, names: Map<string, string>, me?: string): string {
+  if (by && me && by === me) return "you";
+  const n = (byName ?? "").trim();
+  // The server's words for who is not a named person ("A member", "An API key") read mid-sentence.
+  if (n) return /^(A|An) (member|workflow|API key|assistant|app connected to Taskiem)$/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n;
+  return (by && whoWords(by, names, me)) || "a member";
+}
+
+/** Who said it: "Said by you", "Said by Ada Obi", "Recognised by Taskiem". */
+export function saidBy(x: Pick<MoneyExplanation, "how" | "by" | "by_name">, names: Map<string, string>, me?: string): string {
   if (x.how === "recognised") return "Recognised by Taskiem";
   if (x.how === "rule") return "Taskiem, as you said to treat this payer";
-  const who = whoWords(x.by, names, me);
-  return who ? `Said by ${who}` : "Said by a member";
+  return `Said by ${nameOf(x.by, x.by_name, names, me)}`;
+}
+
+/** Who undid it: "Undone by Ada Obi". */
+export function undoneBy(x: Pick<MoneyExplanation, "undone_by" | "undone_by_name">, names: Map<string, string>, me?: string): string {
+  if (!x.undone_by && !x.undone_by_name) return "Undone";
+  return `Undone by ${nameOf(x.undone_by, x.undone_by_name, names, me)}`;
+}
+
+/** The sale under a reason on What it was: "Sale S-7QX4KD: 2 bags Rice". */
+export function saleLine(s: ExplainedSale): string {
+  return s.undone_at ? `Sale ${s.reference}: ${s.items}. Undone: the stock came back.` : `Sale ${s.reference}: ${s.items}`;
 }
 
 /** How it stands: undone, sent back, or still counting. */
@@ -210,7 +246,7 @@ export function explanationsShown<T extends Pick<MoneyExplanation, "at" | "undon
 
 // --- refusals ---
 
-export type Doing = "explain" | "undo" | "send_back";
+export type Doing = "explain" | "undo" | "send_back" | "sale";
 
 const REFUSALS: Record<string, string> = {
   nothing_left: "Nothing is left of this payment to explain: all of it already counts towards an invoice, an order or what was said before.",
@@ -223,6 +259,10 @@ const REFUSALS: Record<string, string> = {
   not_to_send_back: "Only money marked as not ours can be sent back.",
   not_a_payout: "That is not money the business sent out. Choose another, or say you sent it from your bank.",
   not_yet: "Treating a payer's money the same way every time is coming soon. Say what this one payment was for now.",
+  stock_off: "This business keeps no stock in Taskiem, so a sale cannot be recorded. Mark it as a sale with no invoice instead.",
+  key_used: "Something else was recorded from this form. Close it and open it again to record this sale.",
+  sale_not_waiting: "That sale was already paid or matched to other money, so it cannot be matched to this.",
+  not_free: "This money cannot pay that sale: it is not the sale's amount, or something already counts it.",
 };
 
 /** A refusal's code as a sentence a person can act on. */
@@ -273,8 +313,10 @@ export function sentBackRequest(f: SentBackForm, offered?: string): { payout: st
 }
 
 /** How it was sent back, in words. */
-export function sentBackWords(s: NonNullable<MoneyExplanation["sent_back"]>): string {
-  return s.entry_id ? "Sent back by money the business sent out" : s.note ? `Sent back: ${s.note}` : "Sent back";
+export function sentBackWords(s: NonNullable<MoneyExplanation["sent_back"]>, names?: Map<string, string>, me?: string): string {
+  const how = s.entry_id ? "Sent back by money the business sent out" : s.note ? `Sent back: ${s.note}` : "Sent back";
+  if (!names || (!s.by && !s.by_name)) return how;
+  return `${how}, said by ${nameOf(s.by, s.by_name, names, me)}`;
 }
 
 // --- To match's two headings ---
@@ -354,7 +396,7 @@ export function kindRows(k: InByKind): KindRow[] {
   const explained = (reason: ReasonKey) => ({ direction: "in", matched: "explained", reason });
   const rows: KindRow[] = [
     { key: "invoices", label: "Invoices and orders", kobo: k.invoices_and_orders_kobo, sub: "Counted towards an invoice or an order", filter: { direction: "in", matched: "yes" } },
-    { key: "sales", label: "Sales", kobo: k.sales_kobo, sub: "Card and cash takings, counter sales and sales with no invoice", filter: explained("sale") },
+    { key: "sales", label: "Sales", kobo: k.sales_kobo, sub: "Card and cash takings, counter sales and sales with no invoice", filter: { direction: "in", sales: "all" } },
     { key: "owner_money", label: "Owner's money", kobo: k.owner_money_kobo, sub: "The owner or a partner put their own money in", filter: explained("owner_money") },
     { key: "loans", label: "Loans", kobo: k.loans_kobo, sub: "Money borrowed, to be paid back", filter: explained("loan") },
     { key: "own_transfers", label: "From our own accounts", kobo: k.own_transfers_kobo, sub: "Moved from another of our accounts", filter: explained("own_transfer") },
@@ -394,3 +436,182 @@ export { whoWords };
 export function explainAccess(can: (perm: string) => boolean): { see: boolean; act: boolean } {
   return { see: can("invoice.read") || can("invoice.manage"), act: can("invoice.manage") };
 }
+
+// --- Record what was sold (Q9) ---
+
+/** One line of the sale: an item from stock, how many, its price for one (empty: the item's). */
+export interface SaleLineForm {
+  item_id: string;
+  quantity: string;
+  price: string;
+}
+
+/** Record what was sold: the lines, the amount of the money the sale was
+ * (empty: the lines' prices added up), a note shared with the sale. */
+export interface MoneySaleForm {
+  lines: SaleLineForm[];
+  amount: string;
+}
+
+export const newSaleLine = (): SaleLineForm => ({ item_id: "", quantity: "1", price: "" });
+export const newMoneySale = (): MoneySaleForm => ({ lines: [newSaleLine()], amount: "" });
+
+/** What can be sold from stock: products, not materials, not a product of sizes (its sizes are sold). */
+export function sellable(items: StockItem[] | null | undefined): StockItem[] {
+  return (items ?? []).filter((i) => !i.material && !(i.choices && i.choices.length > 0));
+}
+
+const wholeNumber = (s: string) => (/^\s*\d+\s*$/.test(s) ? Number(s) : NaN);
+
+/** The lines' prices added up, in kobo, or null when one is unknown. */
+export function saleLinesKobo(items: StockItem[], f: MoneySaleForm): number | null {
+  let sum = 0;
+  for (const l of f.lines) {
+    const it = items.find((i) => i.id === l.item_id);
+    const n = wholeNumber(l.quantity);
+    const p = l.price.trim() !== "" ? toKobo(l.price) : it?.price_kobo;
+    if (!it || Number.isNaN(n) || p === undefined || Number.isNaN(p)) return null;
+    sum += p * n;
+  }
+  return sum;
+}
+
+/** The amount the sale is of the money, in kobo: as typed, else the lines' prices. */
+export function saleAmountKobo(items: StockItem[], f: MoneySaleForm): number | null {
+  if (f.amount.trim() !== "") {
+    const k = toKobo(f.amount);
+    return k === undefined || Number.isNaN(k) ? null : k;
+  }
+  return saleLinesKobo(items, f);
+}
+
+/** Why the sale cannot be recorded, or "". */
+export function moneySaleProblem(items: StockItem[], f: MoneySaleForm, leftKobo: number, note = ""): string {
+  if (f.lines.length === 0) return "Add what was sold.";
+  for (const l of f.lines) {
+    const it = items.find((i) => i.id === l.item_id);
+    if (!it) return "Choose the item sold on each line.";
+    const n = wholeNumber(l.quantity);
+    if (Number.isNaN(n) || n <= 0 || n > 1_000_000) return `How many ${it.name} is a whole number, like 2.`;
+    if (l.price.trim() !== "") {
+      const p = toKobo(l.price);
+      if (p === undefined || Number.isNaN(p) || p < 0) return `The price of ${it.name} is an amount, like 4,500.`;
+    }
+  }
+  if (f.amount.trim() !== "") {
+    const k = toKobo(f.amount);
+    if (k === undefined || Number.isNaN(k) || k <= 0) return "Type the amount as naira, like 20,000.";
+  } else {
+    const missing = f.lines.find((l) => l.price.trim() === "" && items.find((i) => i.id === l.item_id)?.price_kobo === undefined);
+    if (missing) return `${items.find((i) => i.id === missing.item_id)?.name ?? "An item"} has no price: give its price, or the amount.`;
+  }
+  const amount = saleAmountKobo(items, f);
+  if (amount === null || amount <= 0) return "The sale comes to ₦0. Give a price or the amount.";
+  if (amount > leftKobo) return `That is more than the ${naira(leftKobo)} left of this payment. Make the amount smaller, or sell fewer.`;
+  if (length(note) > MAX_NOTE) return `The note is at most ${MAX_NOTE} characters; this is ${length(note)}.`;
+  return "";
+}
+
+export interface MoneySaleBody {
+  lines: { item_id: string; quantity: number; price_kobo?: number }[];
+  amount_kobo: number;
+  note?: string;
+}
+
+/** The POST /v1/money/entries/{id}/sale body: the amount always sent, so
+ * the prices and the money can differ. */
+export function moneySaleRequest(items: StockItem[], f: MoneySaleForm, note = ""): MoneySaleBody {
+  const body: MoneySaleBody = {
+    lines: f.lines.map((l) => {
+      const line: { item_id: string; quantity: number; price_kobo?: number } = { item_id: l.item_id, quantity: wholeNumber(l.quantity) };
+      if (l.price.trim() !== "") line.price_kobo = toKobo(l.price);
+      return line;
+    }),
+    amount_kobo: saleAmountKobo(items, f) ?? 0,
+  };
+  if (note.trim()) body.note = note.trim();
+  return body;
+}
+
+/** What the lines come to, in words, for the amount's hint. */
+export function saleLinesWords(items: StockItem[], f: MoneySaleForm, leftKobo: number): string {
+  const t = saleLinesKobo(items, f);
+  if (t === null) return `Leave it empty for the items' prices. ${naira(leftKobo)} is left of this payment.`;
+  return `Leave it empty for ${naira(t)}, the items' prices. ${naira(leftKobo)} is left of this payment; the rest can be explained or matched after.`;
+}
+
+export const salePath = (entry: string) => `/v1/money/entries/${encodeURIComponent(entry)}/sale`;
+
+/** Whether to ask again with the same Idempotency-Key: only when no answer
+ * came (the network), or the server was busy (429) or failed (5xx), as the
+ * sale may have been recorded. Any other answer: a new key next time. */
+export function keepSaleKey(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return true;
+  return e.status === 0 || e.status === 429 || e.status >= 500;
+}
+
+/** A fresh Idempotency-Key for recording a sale. */
+export const newSaleKey = () => `web-sale-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Where recording a sale is offered: money in naira, the Stock area on,
+ * stock kept with something to sell, and a person who may edit tables too. */
+export function canRecordSale(o: { stockArea: boolean; tableEdit: boolean; keepsStock: boolean; items: number; currency?: string }): boolean {
+  return o.stockArea && o.tableEdit && o.keepsStock && o.items > 0 && !o.currency;
+}
+
+/** One line in words, for the sheet's summary: "2 bags Rice". */
+export function saleLineWords(items: StockItem[], l: SaleLineForm): string {
+  const it = items.find((i) => i.id === l.item_id);
+  const n = wholeNumber(l.quantity);
+  return it && !Number.isNaN(n) ? `${quantity(n, it.unit)} ${it.name}` : "";
+}
+
+// --- the sale To match offers (§4.4) ---
+
+/** A sale waiting for money of this payment's amount (GET /v1/money/unmatched, offered_sale). */
+export interface OfferedSale {
+  id: string;
+  reference: string;
+  amount_kobo: number;
+  items: string;
+  sold_at: string;
+}
+
+/** "Sale S-12 (2 bags Rice) — same day, same amount, recorded at 10:15". */
+export function offeredSaleLine(o: OfferedSale): string {
+  return `Sale ${o.reference} (${o.items}) — same day, same amount, recorded ${fmtClock(o.sold_at)}`;
+}
+
+/** "at 10:15", in the same clock as the card's Received (the browser's). */
+function fmtClock(at: string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "the same day";
+  return `at ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+}
+
+/** The body that takes the offered sale. */
+export const offeredSaleRequest = (o: OfferedSale) => ({ sale_id: o.id });
+
+/** What To match says once the offered sale is taken. */
+export const offeredSaleDone = (o: OfferedSale) => `${naira(o.amount_kobo)} matched to sale ${o.reference}. It has left To match.`;
+
+// --- a family's claim beside money someone explained (§6.9) ---
+
+/** Money said not to be for an invoice that a family's claim could be (a claim's `explained`). */
+export interface ExplainedNear extends MoneyExplanation {
+  channel: string;
+  reference: string;
+  received_at: string;
+  entry_amount_kobo?: number | null;
+}
+
+/** "Maybe this: ₦40,000 on 3 Dec 2026 via Paystack (main), marked Donation by Ada Bursar". */
+export function explainedNearLine(x: ExplainedNear, names: Map<string, string> = new Map(), me?: string): string {
+  const via = channelWords(x.channel);
+  const by = x.how === "person" ? ` by ${nameOf(x.by, x.by_name, names, me)}` : " by Taskiem";
+  return `Maybe this: ${naira(x.amount_kobo)} on ${dateLabel(x.received_at)}${via ? ` via ${via}` : ""}, marked ${x.what_it_was}${by}`;
+}
+
+/** What the claim says once that money is undone. */
+export const explainedNearUndone = (x: Pick<ExplainedNear, "amount_kobo">) =>
+  `Undone: ${naira(x.amount_kobo)} is back in To match, to match to the student's fees.`;

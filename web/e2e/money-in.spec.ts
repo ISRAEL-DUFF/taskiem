@@ -239,6 +239,196 @@ for (const scheme of ["light", "dark"] as const)
       expect(closed).toEqual({ status: "not_a_leak", explain: { reason: "sale" } });
     });
 
+// --- the phase 2 leftovers: Record what was sold, the offered sale, a
+// family's claim beside explained money, the Sales filter, names ---
+
+const SOLD = "0192e2e0-0000-7000-8000-00000000a301";
+const OFFERED = "0192e2e0-0000-7000-8000-00000000a302";
+const WAITING_SALE = "0192e2e0-0000-7000-8000-00000000a303";
+const RICE = "0192e2e0-0000-7000-8000-00000000a311";
+const GARRI = "0192e2e0-0000-7000-8000-00000000a312";
+
+const STOCK = {
+  keeps_stock: true,
+  catalogue: "products",
+  items: [
+    { id: RICE, name: "Rice", available: true, stock: 10, unit: "bag", price_kobo: 3_000_000 },
+    { id: GARRI, name: "Garri", available: true, stock: 5, unit: "bag" },
+    { id: "0192e2e0-0000-7000-8000-00000000a313", name: "Ankara fabric", available: false, stock: 20, unit: "yard", material: true },
+  ],
+};
+
+const saleExplanation = (over: Record<string, unknown> = {}) =>
+  explanation({
+    id: "0192e2e0-0000-7000-8000-00000000a321",
+    entry_id: SOLD,
+    reason: "sale",
+    note: "Walk-in",
+    amount_kobo: 6_000_000,
+    what_it_was: "A sale with no invoice: Walk-in",
+    account: "Sales",
+    by: "0192e2e0-0000-7000-8000-00000000aaaa",
+    by_name: "Bisi Ade",
+    sale: { id: "0192e2e0-0000-7000-8000-00000000a322", reference: "S-7QX4KD", items: "2 bags Rice" },
+    ...over,
+  });
+
+/** The stand-in for the leftovers' routes; `sale` answers each POST …/sale in turn. */
+async function leftoversStandIn(page: Page, asked: { path: string; body: unknown; key?: string }[], sale: { status: number; body: unknown }[]) {
+  await page.route("**/v1/money/suggestions", (r) => r.fulfill(json({ suggestions: [] })));
+  await page.route(/\/v1\/invoices(\?|$)/, (r) => r.fulfill(json({ invoices: [] })));
+  await page.route("**/v1/money/reasons", (r) => r.fulfill(json(REASONS)));
+  await page.route(/\/v1\/stock$/, (r) => r.fulfill(json(STOCK)));
+  await page.route(/\/v1\/money\/unmatched(\?|$)/, (r) =>
+    r.fulfill(
+      json({
+        payments: [
+          { entry_id: SOLD, amount_kobo: 10_000_000, channel: "paystack/main", reference: "TRF-55100", received_at: ago(0), kind: "payment", could_be_owed: false },
+          {
+            entry_id: OFFERED, amount_kobo: 9_000_000, channel: "moniepointpos/shop", reference: "POS-2231", received_at: ago(0), kind: "pos_sale", could_be_owed: false,
+            offered_sale: { id: WAITING_SALE, reference: "S-12", amount_kobo: 9_000_000, items: "2 bags Rice, 1 Garri", sold_at: ago(0) },
+          },
+        ],
+        orders: [],
+        claims: [
+          {
+            id: "c1", family_id: "f1", student_id: "st1", student: "ADM-104", name: "Tobi Ade", class: "JSS 2", amount_kobo: 4_000_000, paid_on: ago(2).slice(0, 10), how: "transfer", reference: "GTB/88", status: "open", created_at: ago(1),
+            explained: [{ ...explanation({ id: "0192e2e0-0000-7000-8000-00000000a331", entry_id: NOT_EXPLAINED, reason: "other", words: "Donation", note: "", what_it_was: "Donation", account: "Other income", by_name: "Ada Bursar" }), channel: "paystack/main", reference: "TRF-1", received_at: ago(2), entry_amount_kobo: 4_000_000 }],
+          },
+        ],
+        to_send_back: [],
+      }),
+    ),
+  );
+  await page.route(/\/v1\/money\/entries\/[^/]+\/sale$/, (r) => {
+    const body = r.request().postDataJSON() as Record<string, unknown>;
+    asked.push({ path: new URL(r.request().url()).pathname, body, key: r.request().headers()["idempotency-key"] });
+    const next = body.sale_id ? { status: 200, body: { sale: { id: WAITING_SALE, reference: "S-12", status: "matched" } } } : (sale.shift() ?? { status: 500, body: {} });
+    return r.fulfill({ status: next.status, contentType: "application/json", body: JSON.stringify(next.body) });
+  });
+  await page.route(/\/v1\/money\/explanations\/[^/]+\/undo$/, (r) => {
+    asked.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() });
+    return r.fulfill(json(explanation({ undone_at: now, undone_by: "someone" })));
+  });
+}
+
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [360, 390, 1280])
+    test(`money in as a sale, a claim beside explained money and the Sales filter pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await signIn(page);
+      const asked: { path: string; body: unknown; key?: string }[] = [];
+      const sale = [
+        { status: 503, body: { error: "unavailable" } },
+        { status: 409, body: { error: "too_much", code: "too_much" } },
+        { status: 201, body: { explanation: saleExplanation(), sale: { id: "0192e2e0-0000-7000-8000-00000000a322", reference: "S-7QX4KD", status: "explained" } } },
+      ];
+      await leftoversStandIn(page, asked, sale);
+
+      // To match: the sale Taskiem offers, and a family's claim beside money someone explained.
+      await page.goto("/invoices/match");
+      const offered = page.getByTestId("offered-sale");
+      await expect(offered).toContainText("Sale S-12 (2 bags Rice, 1 Garri) — same day, same amount");
+      const claim = page.getByTestId("claim-explained");
+      await expect(claim).toContainText("Maybe this: ₦40,000 on");
+      await expect(claim).toContainText("via Paystack (main), marked Donation by Ada Bursar");
+      await offered.scrollIntoViewIfNeeded();
+      await check(page, "To match with an offered sale and a claim beside explained money", width, scheme, "11-offered-sale");
+      await claim.scrollIntoViewIfNeeded();
+      await check(page, "a claim beside explained money", width, scheme, "12-claim-explained");
+      await claim.getByRole("button", { name: /^Undo: ₦40,000 marked Donation/ }).click();
+      await expect(page.getByTestId("claim-status")).toContainText("Undone: ₦40,000 is back in To match, to match to the student's fees.");
+      expect(asked.at(-1)?.path).toBe("/v1/money/explanations/0192e2e0-0000-7000-8000-00000000a331/undo");
+      await offered.getByRole("button", { name: "This is it: sale S-12" }).click();
+      await expect(page.getByTestId("match-status")).toContainText("₦90,000 matched to sale S-12.");
+      expect(asked.at(-1)).toMatchObject({ path: `/v1/money/entries/${OFFERED}/sale`, body: { sale_id: WAITING_SALE } });
+
+      // The sheet: A sale with no invoice offers Record what was sold.
+      const card = page.getByTestId("waiting-payment").filter({ hasText: "TRF-55100" });
+      await card.getByRole("button", { name: /^Not for an invoice/ }).click();
+      const sheet = page.getByTestId("explain-sheet");
+      await expect(sheet.getByTestId("record-sale")).toHaveCount(0);
+      await sheet.getByRole("radio", { name: /A sale with no invoice/ }).check();
+      await sheet.getByRole("checkbox", { name: /Record what was sold/ }).check();
+      const line = sheet.getByTestId("sale-line");
+      await expect(line.getByLabel("Item").locator("option")).toHaveCount(3); // Choose, Rice, Garri: no materials
+      await line.getByLabel("Item").selectOption({ label: "Rice (10 bags)" });
+      await line.getByLabel("How many").fill("2");
+      await expect(sheet.getByTestId("sale-lines")).toContainText("Leave it empty for ₦60,000, the items' prices.");
+      await sheet.getByLabel("Note (optional)").fill("Walk-in");
+      await check(page, "the sheet recording what was sold", width, scheme, "13-sale-form");
+      // No answer (503): Try again sends the same key.
+      await sheet.getByRole("button", { name: "Record the sale" }).click();
+      await expect(sheet.locator(".error, [role=alert]").first()).toBeVisible();
+      await sheet.getByRole("button", { name: "Record the sale" }).click();
+      await expect(sheet.getByText("That is more than is left of this payment.")).toBeVisible();
+      const sales = asked.filter((a) => a.path === `/v1/money/entries/${SOLD}/sale`);
+      expect(sales).toHaveLength(2);
+      expect(sales[0]?.key).toBeTruthy();
+      expect(sales[1]?.key).toBe(sales[0]?.key);
+      expect(sales[0]?.body).toEqual({ lines: [{ item_id: RICE, quantity: 2 }], amount_kobo: 6_000_000, note: "Walk-in" });
+      // Refused (409): the next try is a new sale, with a new key.
+      await sheet.getByRole("button", { name: "Record the sale" }).click();
+      await expect(sheet).toHaveCount(0);
+      const third = asked.filter((a) => a.path === `/v1/money/entries/${SOLD}/sale`)[2];
+      expect(third?.key).toBeTruthy();
+      expect(third?.key).not.toBe(sales[0]?.key);
+      await expect(page.getByTestId("match-status")).toContainText("₦60,000 recorded as sale S-7QX4KD (2 bags Rice): the stock went down.");
+
+      // The transaction's page: the sale under What it was, who said it by name, Undo says the stock comes back.
+      await page.route(`**/v1/money/entries/${SOLD}`, (r) =>
+        r.fulfill(
+          json({
+            revealed: false,
+            entry: {
+              id: SOLD, movement: SOLD, kind: "payment", direction: "in", amount_kobo: 10_000_000, left_kobo: 4_000_000, status: "settled", channel: "paystack/main", reference: "TRF-55100",
+              when: ago(0), recorded_at: ago(0), source: "event", to_match: true, what_it_was: "A sale with no invoice: Walk-in", statuses: 1,
+              history: [{ status: "settled", kind: "payment", amount_kobo: 10_000_000, at: ago(0), source: "event" }],
+              counts: [],
+            },
+            explanations: [
+              saleExplanation(),
+              saleExplanation({ id: "0192e2e0-0000-7000-8000-00000000a323", amount_kobo: 1_000_000, at: ago(1), undone_at: ago(0), undone_by: "0192e2e0-0000-7000-8000-00000000aaab", undone_by_name: "Kunle Obi", sale: { id: "s0", reference: "S-OLD1", items: "1 bag Garri", undone_at: ago(0) } }),
+            ],
+          }),
+        ),
+      );
+      await page.goto(`/money/transactions/${SOLD}`);
+      const what = page.getByTestId("tx-what");
+      await expect(what.getByTestId("tx-sale").first()).toHaveText("Sale S-7QX4KD: 2 bags Rice");
+      await expect(what).toContainText("Said by Bisi Ade");
+      await expect(what).toContainText("Undo undoes the sale too: the stock comes back.");
+      await expect(what.locator('[data-state="undone"]')).toContainText("Undone by Kunle Obi");
+      await expect(what.locator('[data-state="undone"]')).toContainText("Undone: the stock came back.");
+      await check(page, "the transaction's page with a sale", width, scheme, "14-transaction-sale");
+      await what.getByRole("button", { name: "Undo: A sale with no invoice: Walk-in" }).click();
+      await expect(page.getByTestId("tx-status")).toContainText("the stock of sale S-7QX4KD comes back");
+
+      // Transactions: the Sales filter, kept in the address and the downloads.
+      let listed = "";
+      await page.route(/\/v1\/money\/entries\?/, (r) => {
+        listed = r.request().url();
+        return r.fulfill(
+          json({
+            entries: [{ id: SOLD, movement: SOLD, kind: "payment", direction: "in", amount_kobo: 10_000_000, status: "settled", channel: "paystack/main", reference: "TRF-55100", when: ago(0), to_match: false, what_it_was: "A sale with no invoice: Walk-in" }],
+            totals: { count: 1, in_settled_kobo: 10_000_000, in_pending_kobo: 0, out_settled_kobo: 0, out_pending_kobo: 0, fees_kobo: 0 },
+            channels: ["paystack/main"],
+          }),
+        );
+      });
+      await page.goto("/money/transactions?direction=in&sales=all");
+      await expect(page.getByLabel("Sales")).toHaveValue("all");
+      await expect(page.getByTestId("tx-sales-words")).toContainText("Every sale");
+      await expect(page.getByTestId("tx-row")).toHaveCount(1);
+      expect(listed).toContain("sales=all");
+      await expect(page.getByRole("link", { name: "CSV spreadsheet" })).toHaveAttribute("href", /sales=all/);
+      await check(page, "Transactions filtered to every sale", width, scheme, "15-sales-filter");
+      await page.getByLabel("Sales").selectOption("");
+      await expect(page).not.toHaveURL(/sales=all/);
+    });
+
 // Someone who may only read invoices sees what money was, never the actions.
 test("a reader sees the reasons but none of the actions", async ({ page }) => {
   await signIn(page);
@@ -304,4 +494,42 @@ test("a payment is explained from To match and undone on its page", async ({ pag
 
   await page.goto("/invoices/match");
   await expect(page.getByTestId("waiting-payment").filter({ hasText: ref })).toBeVisible();
+});
+
+// The leftovers against the real server: serve.sh keeps no stock (no
+// Xenibase), so recording a sale is refused as stock_off, and the sheet
+// never offers it; every sale lists and downloads.
+test("without stock the sheet offers no sale, and every sale lists", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const tenant = sql("SELECT id FROM tenants WHERE name = 'E2E'");
+  const entry = randomUUID();
+  const ref = `E2E-MONEYIN-SALE-${entry.slice(0, 8)}`;
+  sql(
+    `INSERT INTO money_entries (id, tenant_id, entry_key, occurred_at, direction, kind, amount_kobo, status, channel, reference, source, mirrored_at)
+       VALUES ('${entry}', '${tenant}', 'paystack/main|e2e|${ref}', now(), 'in', 'account_credit', 4500000, 'settled', 'paystack/main', '${ref}', 'event', now());
+     INSERT INTO money_match_state (entry_id, tenant_id, state) VALUES ('${entry}', '${tenant}', 'unmatched');`,
+  );
+  const refused = await page.request.post(`/v1/money/entries/${entry}/sale`, { headers: { ...H, "Idempotency-Key": `e2e-${entry}` }, data: { lines: [{ item_id: randomUUID(), quantity: 1, price_kobo: 4500000 }] } });
+  expect(refused.status(), await refused.text()).toBe(409);
+  expect(((await refused.json()) as { code: string }).code).toBe("stock_off");
+
+  await page.goto("/invoices/match");
+  const card = page.getByTestId("waiting-payment").filter({ hasText: ref });
+  await card.getByRole("button", { name: /^Not for an invoice/ }).click();
+  const sheet = page.getByTestId("explain-sheet");
+  await sheet.getByRole("radio", { name: /A sale with no invoice/ }).check();
+  await expect(sheet.getByTestId("record-sale")).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("match-status")).toContainText("₦45,000 marked as A sale with no invoice");
+
+  // Every sale: the money marked as a sale with no invoice is listed, by name on its page.
+  await page.goto("/money/transactions?period=today&direction=in&sales=all");
+  await expect(page.getByTestId("tx-row").filter({ hasText: "A sale with no invoice" }).first()).toBeVisible();
+  const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+  const csv = await page.request.get(`/v1/money/exports/log?from=${day(-1)}&to=${day(1)}&direction=in&sales=all`, { headers: H });
+  expect(csv.status()).toBe(200);
+  expect(await csv.text()).toContain(ref);
+  await page.goto(`/money/transactions/${entry}`);
+  await expect(page.getByTestId("tx-what")).toContainText("Said by you");
 });

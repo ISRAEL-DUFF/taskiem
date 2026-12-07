@@ -9,6 +9,8 @@ import {
   DIRECTIONS,
   MATCHED,
   REASON_FILTERS,
+  SALES,
+  SALES_WORDS,
   STATUSES,
   TX_PERIODS,
   byDay,
@@ -216,8 +218,23 @@ export function MoneyTransactions() {
             </select>
           </label>
         )}
+        <label>
+          <span className="sr-only">Sales</span>
+          <select aria-label="Sales" value={f.sales ?? ""} onChange={(e) => set(e.target.value === "all" ? { sales: "all", direction: "in" } : { sales: undefined })}>
+            {SALES.map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
         </>)}
       </div>
+      {!you && f.sales && (
+        <p className="hint" data-testid="tx-sales-words">
+          {SALES_WORDS}
+        </p>
+      )}
       {problem && (
         <div className="error" role="alert">
           {problem}

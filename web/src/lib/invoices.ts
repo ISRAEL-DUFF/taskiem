@@ -6,6 +6,7 @@
 // in, and how an invoice and a suggested match read.
 // Nothing here marks an invoice paid: only payments counted towards it do.
 
+import type { OfferedSale } from "./moneyIn";
 import { formatPrice } from "./storefront";
 import { parseNaira } from "./forms";
 import type { Tone } from "./orders";
@@ -762,6 +763,8 @@ export interface WaitingPayment {
   /** It may be for an invoice or order (money in not for an invoice §5.1), and why. */
   could_be_owed?: boolean;
   owed_why?: string;
+  /** A sale waiting for money of this amount, recorded the same day (money in not for an invoice §4.4). */
+  offered_sale?: OfferedSale;
   channel: string;
   reference: string;
   received_at: string;
@@ -797,6 +800,7 @@ export interface UnmatchedMoney {
   currency?: string;
   could_be_owed?: boolean;
   owed_why?: string;
+  offered_sale?: OfferedSale;
   channel: string;
   reference: string;
   received_at: string;

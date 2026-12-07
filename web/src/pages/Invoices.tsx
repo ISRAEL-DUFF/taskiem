@@ -139,7 +139,11 @@ import {
   byOwed,
   explainedLine,
   newRest,
+  offeredSaleDone,
+  offeredSaleLine,
+  offeredSaleRequest,
   owedLine,
+  salePath,
   restProblem,
   restRequest,
   refusedPlainly,
@@ -344,9 +348,11 @@ function WaitingCard({
   onDone: (line: string) => void;
 }) {
   const act = useAction();
+  const { can } = useAuth();
   const [other, setOther] = useState("");
   const [otherTried, setOtherTried] = useState(false);
   const [explaining, setExplaining] = useState(false);
+  const offered = p.offered_sale;
   const title = `match-${p.entry_id}`;
   const choices: MatchChoice[] = matchChoices(open, orders, p.candidates);
   const words = pickerWords((orders ?? []).length > 0);
@@ -396,6 +402,30 @@ function WaitingCard({
         <p className="hint" data-testid="left-to-match">
           {leftWords(p)}
         </p>
+      )}
+      {offered && (
+        <div className="offered-sale" data-testid="offered-sale">
+          <h3>May be this sale</h3>
+          <p>{offeredSaleLine(offered)}</p>
+          {manage && can("table.edit") && (
+            <div className="toolbar">
+              <button
+                type="button"
+                className="primary"
+                disabled={act.busy}
+                aria-label={`This is it: sale ${offered.reference}`}
+                onClick={() =>
+                  void act.run(async () => {
+                    await refusedPlainly(post(salePath(p.entry_id), offeredSaleRequest(offered)), "sale");
+                    onDone(offeredSaleDone(offered));
+                  }, false)
+                }
+              >
+                This is it
+              </button>
+            </div>
+          )}
+        </div>
       )}
       {p.candidates.length > 0 && <h3>May be for</h3>}
       <ul className="match-candidates">

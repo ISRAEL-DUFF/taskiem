@@ -4,6 +4,8 @@ import { get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Field, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
+import { explainedNearLine, explainedNearUndone, refusedPlainly, undoExplanationPath, type ExplainedNear } from "../lib/moneyIn";
+import { useMemberNames } from "./MoneyIn";
 import type { SchoolSettings } from "../lib/schools";
 import {
   claimLine,
@@ -58,6 +60,7 @@ export function ClaimList({ claims, manage, onChange, students }: { claims: Clai
 function ClaimRow({ claim: c, manage, onChange, student }: { claim: Claim; manage: boolean; onChange: () => void; student?: boolean }) {
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
+  const [undone, setUndone] = useState("");
   const act = useAction();
   const st = claimStatus(c.status);
   const who = c.admission_number ?? c.student ?? "";
@@ -76,6 +79,28 @@ function ClaimRow({ claim: c, manage, onChange, student }: { claim: Claim; manag
       </div>
       {c.note && <p className="hint">"{c.note}"</p>}
       {c.status === "dismissed" && c.resolution_reason && <p className="hint">Dismissed: {c.resolution_reason}</p>}
+      {(c.status ?? "open") === "open" && (c.explained ?? []).length > 0 && (
+        <ClaimExplained
+          list={c.explained ?? []}
+          onUndone={(line) => {
+            setUndone(line);
+            onChange();
+          }}
+        />
+      )}
+      <div role="status" data-testid="claim-status">
+        {undone && (
+          <p className="notice">
+            {undone}
+            {!student && (
+              <>
+                {" "}
+                <Link to="/invoices/match">Open To match</Link>
+              </>
+            )}
+          </p>
+        )}
+      </div>
       {manage && (c.status ?? "open") === "open" && !open && (
         <button type="button" className="secondary" onClick={() => setOpen(true)}>
           Dismiss
@@ -108,6 +133,46 @@ function ClaimRow({ claim: c, manage, onChange, student }: { claim: Claim; manag
         </form>
       )}
     </li>
+  );
+}
+
+/** Money near the day a family says it paid, of the amount claimed, that
+ * someone said was not for an invoice: each with Undo (invoice.manage), so
+ * it is back in To match to match to the student's fees. */
+function ClaimExplained({ list, onUndone }: { list: ExplainedNear[]; onUndone: (line: string) => void }) {
+  const { can } = useAuth();
+  const { names, me } = useMemberNames();
+  const act = useAction();
+  return (
+    <div className="claim-explained" data-testid="claim-explained">
+      <ul className="plain-list">
+        {list.map((x) => (
+          <li key={x.id} data-testid="claim-explained-row">
+            <span className="grow">
+              <Link to={`/money/transactions/${encodeURIComponent(x.entry_id)}`}>{explainedNearLine(x, names, me)}</Link>
+              {x.note ? <> · {x.note}</> : null}
+            </span>{" "}
+            {can("invoice.manage") && !x.undone_at && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={act.busy}
+                aria-label={`Undo: ${naira(x.amount_kobo)} marked ${x.what_it_was}`}
+                onClick={() =>
+                  void act.run(async () => {
+                    await refusedPlainly(post(undoExplanationPath(x.id)), "undo");
+                    onUndone(explainedNearUndone(x));
+                  }, false)
+                }
+              >
+                Undo
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ErrorBox error={act.error} />
+    </div>
   );
 }
 

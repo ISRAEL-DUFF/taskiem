@@ -117,8 +117,19 @@ export interface TxFilter {
   matched: "" | "yes" | "no" | "explained";
   /** With Not for an invoice: the reason ("loan"). */
   reason?: string;
+  /** Every sale (sales=all): counter sales, card and cash takings, sales with no invoice. */
+  sales?: "all";
   q: string;
 }
+
+/** The Sales filter. */
+export const SALES = [
+  { value: "", label: "Sales or not" },
+  { value: "all", label: "Every sale" },
+] as const;
+
+/** What Every sale shows, in words. */
+export const SALES_WORDS = "Every sale: counter sales, card and cash takings, and money marked as a sale with no invoice.";
 
 /** The filters in the page's address; This month unless it says. */
 export function txFilter(p: URLSearchParams): TxFilter {
@@ -135,6 +146,7 @@ export function txFilter(p: URLSearchParams): TxFilter {
     channel: p.get("channel") ?? "",
     matched: m === "yes" || m === "no" || m === "explained" ? m : "",
     ...(m === "explained" && REASONS.some((x) => x.reason === p.get("reason")) ? { reason: p.get("reason") ?? "" } : {}),
+    ...(p.get("sales") === "all" ? { sales: "all" as const } : {}),
     q: p.get("q") ?? "",
   };
 }
@@ -152,6 +164,7 @@ export function txParams(f: TxFilter): Record<string, string> {
   if (f.channel) out.channel = f.channel;
   if (f.matched) out.matched = f.matched;
   if (f.matched === "explained" && f.reason) out.reason = f.reason;
+  if (f.sales) out.sales = f.sales;
   if (f.q.trim()) out.q = f.q;
   return out;
 }
@@ -182,6 +195,7 @@ export function txPath(f: TxFilter, cursor?: string, now = new Date()): string {
   if (f.channel) q.set("channel", f.channel);
   if (f.matched) q.set("matched", f.matched);
   if (f.matched === "explained" && f.reason) q.set("reason", f.reason);
+  if (f.sales) q.set("sales", f.sales);
   if (f.status) q.set("status", f.status);
   if (f.q.trim()) q.set("q", f.q.trim());
   if (cursor) q.set("cursor", cursor);
@@ -196,6 +210,7 @@ export function txExportPath(f: TxFilter, p: Period, format: "csv" | "pdf"): str
   if (f.channel) q.set("channel", f.channel);
   if (f.matched) q.set("matched", f.matched);
   if (f.matched === "explained" && f.reason) q.set("reason", f.reason);
+  if (f.sales) q.set("sales", f.sales);
   if (f.status) q.set("status", f.status);
   if (f.q.trim()) q.set("q", f.q.trim());
   if (format === "pdf") q.set("format", "pdf");
@@ -226,7 +241,7 @@ export function transactionsLink(choice: PeriodChoice, p: Period): string {
 }
 
 /** Whether any filter but the period is set. */
-export const narrowed = (f: TxFilter) => !!(f.direction || f.status || f.channel || f.matched || f.q.trim());
+export const narrowed = (f: TxFilter) => !!(f.direction || f.status || f.channel || f.matched || f.sales || f.q.trim());
 
 // --- words ---
 

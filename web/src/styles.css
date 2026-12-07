@@ -3091,6 +3091,20 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .kind-bar > span { display: block; height: 100%; background: var(--chart-in); border-radius: inherit; }
 .kind-bar > span.warn { background: var(--warn); }
 .explain-what { margin: 0 0 4px; }
+/* Record what was sold (Q9): items from stock in the sheet; the sale To match offers; a claim's explained money. */
+.record-sale { margin: -6px 0 14px; }
+.sale-lines { margin: 0 0 14px; }
+.modal fieldset.sale-line:not(.card) { min-width: 0; }
+.sale-line select { max-width: 100%; }
+.sale-line-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.offered-sale { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.offered-sale h3 { margin: 0 0 4px; font-size: 14px; }
+.offered-sale p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.offered-sale .toolbar { margin: 0; }
+.claim-explained { margin: 6px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); }
+.claim-explained li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 0; }
+.claim-explained li .grow { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.claim-explained a { color: inherit; }
 /* What it was beside What it paid for, when a payment is split, on wide screens. */
 @media (min-width: 1000px) {
   .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
